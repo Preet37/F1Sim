@@ -73,3 +73,4 @@ scratch/
 
 # The symlink an agent worktree makes to the main checkout.
 /public/assets
+look-out/

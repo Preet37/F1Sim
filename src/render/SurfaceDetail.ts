@@ -36,6 +36,25 @@ import type { TrackSpline } from '../track/TrackSpline';
  * session — and nothing to download.
  */
 
+/*
+ * ON THE STRENGTHS BELOW, WHICH WERE ALL RAISED.
+ *
+ * The first pass at these was cautious — 0.45 to 0.7 — on the theory that the
+ * procedural field underneath was carrying most of the surface and the
+ * photograph was there to add specificity on top. The measurement said the
+ * photographs were reaching the shader (`probe:materials`: 47x the noise
+ * floor) and the picture said they were barely visible, and both were true:
+ * a photograph mixed in at 0.55 IS a real change to the pixels and is NOT a
+ * change to what the surface reads as.
+ *
+ * The reason is that these are multiplied around a mean of 1.0, so the term
+ * that survives is the photograph's CONTRAST, and half of a photograph's
+ * contrast looks like a slightly dirty flat colour rather than like ground.
+ * The procedural octaves are still underneath at full strength and still carry
+ * everything that changes during a race; what changed is that the capture now
+ * dominates the static appearance, which is the whole reason to sample one.
+ */
+
 /** How a captured material set is laid over one surface. */
 export interface PhotoSpec {
   /** Set id in `public/assets/materials/manifest.json` — `asphalt`, `grass`. */
@@ -238,7 +257,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
      * stacks with the aggregate bump rather than replacing it, and two bump
      * fields at full strength is a road that looks like gravel.
      */
-    photo: { set: 'asphalt', scale: 0.42, strength: 0.55, roughness: 0.35, normalStrength: 0.3 },
+    photo: { set: 'asphalt', scale: 0.42, strength: 0.82, roughness: 0.55, normalStrength: 0.42 },
     // Just over half the frequency, and most of the strength kept.
     //
     // Doubling the stone size takes the finest octave from a fifth of a pixel
@@ -338,7 +357,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     // is also the surface a procedural field serves worst, because noise makes
     // a rough tint and stones make discrete objects with shadows between them.
     // So it takes the highest strength of any surface here.
-    photo: { set: 'gravel', scale: 0.6, strength: 0.7, roughness: 0.4, normalStrength: 0.5 },
+    photo: { set: 'gravel', scale: 0.6, strength: 0.92, roughness: 0.6, normalStrength: 0.7 },
     wetResponse: 0.85,
   },
   /** Grass: large-scale mottling, mowing variation, no sheen at all. */
@@ -352,7 +371,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     // 0.5) because grass has no features large enough for a repeat to be
     // legible in, and because the verge is almost always seen at a grazing
     // angle where a finer tile survives better.
-    photo: { set: 'grass', scale: 0.55, strength: 0.62, roughness: 0.2, normalStrength: 0.35 },
+    photo: { set: 'grass', scale: 0.62, strength: 0.9, roughness: 0.3, normalStrength: 0.5 },
     // Water soaks in rather than sitting on top. Grass gets darker; it does
     // not become a mirror, and a scene where it does looks flooded.
     wetResponse: 0.3,
@@ -370,7 +389,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     // photographed normal as of a procedural one. The albedo survives the
     // stretch (a smeared stain still reads as a stain); a normal does not
     // (a smeared bump reads as corduroy).
-    photo: { set: 'concrete', scale: 0.35, strength: 0.45, roughness: 0.25 },
+    photo: { set: 'concrete', scale: 0.35, strength: 0.72, roughness: 0.45 },
     // Only the splash line at the bottom is ever really wet, and this shader
     // has no way to know where that is.
     wetResponse: 0.4,

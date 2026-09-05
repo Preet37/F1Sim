@@ -1105,7 +1105,15 @@ export class Renderer {
         .copy(this.sun.position).normalize();
     }
 
-    this.scene.background = null; // the sky dome is the background now
+    // Cleared here and possibly REPLACED a moment later by `EnvProbe`, which
+    // assigns the captured sky once its file arrives. The order is safe because
+    // that assignment happens in a promise callback and this line has already
+    // run by then; the dome below hides itself when the capture wins.
+    //
+    // With no `public/assets/hdri/` on the machine the capture never arrives,
+    // this stays null, and the generated dome is the background exactly as it
+    // was before any of this — which is the guarantee `probe:env` holds.
+    this.scene.background = null;
 
     // Fog matched to the horizon colour so distance fades into the sky rather
     // than into a differently-coloured haze.
@@ -1661,7 +1669,23 @@ export class Renderer {
       Math.max(engine.weather.wetness * 0.7, engine.weather.rainRate),
     );
     // Keep the sky centred on the camera so it never clips or parallaxes.
-    if (this.sky) this.sky.position.copy(cam.position);
+    if (this.sky) {
+      this.sky.position.copy(cam.position);
+      /**
+       * THE GENERATED DOME STANDS DOWN WHEN THERE IS A REAL SKY.
+       *
+       * Both would otherwise be drawn — the dome writes no depth and has
+       * `renderOrder = -1`, so it would paint straight over the capture and the
+       * player would see the gradient regardless of which sky was loaded. That
+       * is not a hypothetical: it is what happens the moment `EnvProbe` starts
+       * assigning `scene.background`, and it would have made the whole change
+       * look like it had done nothing.
+       *
+       * A visibility flag rather than removing the mesh, because the ambience
+       * can change mid-session and the fallback has to be one frame away.
+       */
+      this.sky.visible = !this.envProbe.hdriActive;
+    }
 
     // Move the shadow frustum with the car; a fixed one covering the circuit
     // would have roughly one texel per metre.

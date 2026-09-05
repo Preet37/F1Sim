@@ -4102,12 +4102,68 @@ function shellMaterial(
   const key = `shell:${colour}:${accent}:${number}:${code}:${size}:${detail ? 'd' : ''}:${team}`;
   return material(key, () => {
     const livery = buildLivery({ colour, accent, number, code, team }, size);
-    const mat = new THREE.MeshStandardMaterial({
+    /**
+     * PAINT, NOT PLASTIC — and the difference is one layer.
+     *
+     * =======================================================================
+     * WHAT WAS WRONG
+     * =======================================================================
+     *
+     * This was a `MeshStandardMaterial`. Standard shading is a SINGLE lobe: one
+     * roughness, one specular response, tinted by the base colour where the
+     * surface is metallic. There is no such physical object as a Formula 1 car
+     * painted that way.
+     *
+     * Automotive paint is two layers and always has been. A pigmented basecoat
+     * — which is where the red, the blue, the flake and the livery live — and
+     * over it a CLEAR LACQUER, perhaps 50 microns of it, polished. Those two
+     * layers reflect independently:
+     *
+     *   - The lacquer gives a sharp, bright, ACHROMATIC highlight. It is clear,
+     *     so what it reflects is the sky's own colour, not the car's. This is
+     *     the long white smear you see running down the flank of every real car
+     *     in every photograph ever taken of one.
+     *   - The basecoat underneath gives the broad, coloured, softer response
+     *     that carries the actual hue.
+     *
+     * A single-lobe material has to be one or the other. Set it glossy and the
+     * whole car goes mirror-like and the livery disappears into the reflection;
+     * set it matte — which is what was happening here, because the livery's
+     * roughness map is generous — and you get exactly what was reported: a car
+     * that looks like coloured clay. No amount of environment map, tone
+     * mapping or texture resolution fixes it, because the missing thing is not
+     * detail, it is a second specular lobe.
+     *
+     * =======================================================================
+     * WHY THE NUMBERS ARE WHAT THEY ARE
+     * =======================================================================
+     *
+     * `clearcoat: 1` — the lacquer covers the whole shell. It is not a partial
+     * effect; every painted panel has it.
+     *
+     * `clearcoatRoughness: 0.035` — a polished race car is very smooth but not
+     * a mirror. Zero gives a perfectly sharp reflection that looks like chrome
+     * and aliases badly on a curved panel at distance; a few hundredths keeps
+     * the highlight compact while giving it an edge the mip chain can filter.
+     *
+     * NO `clearcoatNormalMap`, deliberately. The carbon weave below is applied
+     * to the base normal, which is right — the weave reads through the paint in
+     * raking light, and that note is already written a few lines down. But
+     * lacquer LEVELS: it is a liquid that flowed before it cured, so its own
+     * surface is smoother than what is underneath it. Giving the clearcoat the
+     * weave normal too would put a woven pattern in the sharp highlight, which
+     * is what a bare dry-carbon panel looks like, not a painted one.
+     *
+     * Cost is one extra lobe in the fragment shader on the car shell only.
+     */
+    const mat = new THREE.MeshPhysicalMaterial({
       map: livery.map,
       roughnessMap: livery.surface,
       metalnessMap: livery.surface,
       roughness: 1,
       metalness: 1,
+      clearcoat: 1,
+      clearcoatRoughness: 0.035,
       // 0.92, not 1.15.
       //
       // This is a multiplier on everything the car takes from the environment

@@ -124,7 +124,8 @@
     "shoot:safetycar": "tsx scripts/shootSafetyCar.ts",
     "probe:ratings": "tsx scripts/probeRatings.ts",
     "shoot:driver": "tsx scripts/shootDriver.ts",
-    "shoot:crewchief": "tsx scripts/shootCrewChief.ts"
+    "shoot:crewchief": "tsx scripts/shootCrewChief.ts",
+    "shoot:look": "tsx scripts/shootLook.ts"
   },
   "dependencies": {
     "three": "^0.185.1"
