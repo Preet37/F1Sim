@@ -6,6 +6,7 @@ import {
   type PitStopRequest, type PitStopResult,
 } from '../race/PitStopChoreography';
 import { Rng } from '../core/MathUtils';
+import { SurfaceDetail, SURFACES } from './SurfaceDetail';
 
 /**
  * A pit stop, on its own, on a canvas.
@@ -225,14 +226,52 @@ export class PitStopStage {
 
   /** The room: a pad, a box, and the light rig above it. */
   private buildRoom(quality: 'low' | 'high'): void {
-    const pad = new THREE.Mesh(
-      new THREE.PlaneGeometry(PAD_W, PAD_D),
-      new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.82, metalness: 0.04 }),
-    );
+    /**
+     * THE PAD IS REAL ASPHALT, not a grey plane.
+     *
+     * The first version of this stage was `MeshStandardMaterial({ color:
+     * 0x2a2d33 })` — a flat colour over three hundred square metres, which is
+     * the single strongest "untextured 3D scene" signal there is and is the
+     * exact thing `SurfaceDetail` was written to stop. It was also absurd on
+     * its own terms: the captured ambientCG asphalt had just been wired into
+     * every OTHER surface in the game, and the one screen built to show the
+     * work off was the one screen still drawing bare grey.
+     *
+     * `SurfaceDetail` is used rather than binding the maps here directly, so
+     * this floor gets the same treatment the circuit gets — the same two
+     * incommensurate procedural octaves under the same photograph, the same
+     * aggregate response to the camera's footprint, the same band limits from
+     * issue #48. A second, simpler way of texturing asphalt would be a second
+     * description of asphalt, and it would look different from the road on the
+     * screen the player just came from.
+     *
+     * A pit box is asphalt, not concrete: the lane is part of the circuit
+     * surface. The garage floor behind it is the painted concrete, and that is
+     * what the apron below uses.
+     */
+    const detail = new SurfaceDetail();
+    this.disposables.push(detail);
+
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x4a4d52 });
+    detail.apply(padMat, SURFACES.asphalt);
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(PAD_W, PAD_D), padMat);
     pad.rotation.x = -Math.PI / 2;
     pad.receiveShadow = quality === 'high';
     this.scene.add(pad);
-    this.disposables.push(pad.geometry, pad.material);
+    this.disposables.push(pad.geometry, padMat);
+
+    // The garage apron the crew's outboard side stands against, in concrete.
+    // It is what stops the box reading as a rectangle painted on an infinite
+    // plane — a pit lane has a building down one side of it, and the eye reads
+    // "indoors" from the change of material long before it reads the wall.
+    const apronMat = new THREE.MeshStandardMaterial({ color: 0x5a5c60 });
+    detail.apply(apronMat, SURFACES.wall);
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(9, PAD_D), apronMat);
+    apron.rotation.x = -Math.PI / 2;
+    apron.position.set(-9.6, 0.09, 0);
+    apron.receiveShadow = quality === 'high';
+    this.scene.add(apron);
+    this.disposables.push(apron.geometry, apronMat);
 
     // The box markings. A real pit box is a painted rectangle with a cross at
     // the target the front jack man stands on, and the driver aims at it — so
