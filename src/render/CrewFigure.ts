@@ -164,9 +164,47 @@ export function crewBuild(seed: number): CrewBuild {
     kneelSide: c < 0.5 ? -1 : 1,
     armBias: (d - 0.5) * 0.34,
     accent: r1(seed * 9.7 + 21.3) < 0.7 ? 0 : 1,
-    accentSleeves: r1(seed * 11.3 + 2.7) < 0.55,
-    accentLegs: r1(seed * 4.3 + 31.9) < 0.6,
-    helmet: (Math.floor(r1(seed * 13.1 + 6.5) * 3) % 3) as 0 | 1 | 2,
+    /**
+     * WHOLE-LIMB ACCENTS ARE NOW RARE, AND LEGS NEVER GET ONE.
+     *
+     * These were 0.55 and 0.60, so more than half the crew had sleeves in a
+     * contrasting colour and three fifths had contrasting shins — and one
+     * accent in three was an off-white. A team-coloured trunk with pale arms
+     * and pale lower legs is not a person in overalls, it is a figure ASSEMBLED
+     * FROM COLOURED SEGMENTS, and that is the whole of the "the people are
+     * still like legos" report. The geometry was never the problem: the trunk
+     * is three tapered ovals, the shoulders are balls, the helmet has a visor.
+     * The colouring was undoing all of it.
+     *
+     * Look at any pit stop. A crew is a WALL OF ONE COLOUR — Ferrari red head
+     * to toe, Red Bull navy head to toe — because a race suit is one garment.
+     * What varies between two people on the same crew is their helmet, their
+     * build and what they are doing, not whether their arms are a different
+     * colour from their chest.
+     *
+     * 0.18 for sleeves keeps a few suits with a contrast panel down the arm,
+     * which some teams really do run. Legs go to zero: no team runs
+     * contrasting lower legs, and shins are the segment that read worst
+     * because they sit right next to the boot.
+     */
+    accentSleeves: r1(seed * 11.3 + 2.7) < 0.18,
+    accentLegs: false,
+    /**
+     * Helmets, weighted rather than split three ways.
+     *
+     * An even third-each split put a pale helmet on seven of twenty-one people,
+     * and a pale sphere is the brightest thing on a figure — so a crew read as
+     * a scatter of white balls over a blue mass, which is the last of the lego
+     * cue after the overalls were fixed.
+     *
+     * A real crew is mostly TEAM-COLOURED lids with a few dark ones; the pale
+     * helmet exists (a few teams issue white to particular roles) but it is the
+     * exception. 60 / 28 / 12.
+     */
+    helmet: ((): 0 | 1 | 2 => {
+      const r = r1(seed * 13.1 + 6.5);
+      return r < 0.60 ? 0 : r < 0.88 ? 1 : 2;
+    })(),
   };
 }
 
@@ -625,8 +663,12 @@ export function crewPartColours(
   _acc.setRGB(0.13, 0.125, 0.135);
   const accent = build.accent === 0 ? _acc : _pale;
   const other = build.accent === 0 ? _pale : _acc;
-  const sleeve = build.accentSleeves ? accent : _t;
-  const shin = build.accentLegs ? accent : _t;
+  // A limb accent is ALWAYS the charcoal, never the off-white. Charcoal on a
+  // sleeve reads as a panel in shadow; off-white reads as a different body
+  // part, which is the failure this is fixing. The pale colour is still used —
+  // on helmets, where a pale lid is correct and common.
+  const sleeve = build.accentSleeves ? _acc : _t;
+  const shin = build.accentLegs ? _acc : _t;
   const helmet = build.helmet === 0 ? _t : build.helmet === 1 ? accent : other;
   // thigh L, thigh R, shin L, shin R, torso, head, upper L, upper R, fore L, fore R
   out[0].copy(_t); out[1].copy(_t);
