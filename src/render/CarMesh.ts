@@ -7,7 +7,7 @@ import {
 } from './Loft';
 import {
   buildLivery, disposeLiveryCache, suitColour, swatchUV, PANEL,
-  type PanelName, type SwatchName,
+  type PanelName, type SwatchName, panelDetailMap,
 } from './Livery';
 import { clamp01 } from '../core/MathUtils';
 import { buildDriverParts } from './DriverMesh';
@@ -4202,6 +4202,39 @@ function shellMaterial(
       // uv1, not uv. See `addDetailUV`.
       mat.normalMap.channel = 1;
       mat.normalScale = new THREE.Vector2(0.24, 0.24);
+    }
+
+    /**
+     * THE SHUTLINES, IN THE LACQUER.
+     *
+     * See `buildPanelDetail` in `Livery.ts` for what is drawn and why it is
+     * placed in metres. What matters here is which slot it goes in.
+     *
+     * `normalMap` is taken by the carbon weave above, on the box-projected
+     * second UV set — the weave has to be world-ish scaled, so it cannot live
+     * on the livery atlas. The panel lines are the opposite: they are at fixed
+     * places on specific panels, so they MUST be on the atlas, channel 0.
+     *
+     * `clearcoatNormalMap` is therefore both the only free slot and the
+     * physically correct one. A panel gap is not a texture of the paint, it is
+     * a hole in the bodywork, and what it does optically is interrupt the clear
+     * coat: in any photograph of a real car the shutline is the dark line that
+     * cuts straight through the long highlight down the flank. Putting it in
+     * the clearcoat lobe reproduces that exactly — the line is invisible where
+     * there is no highlight to break, and sharp where there is, which is what a
+     * real one does and what an albedo stripe never would.
+     *
+     * Skipped on the low tier along with the weave, for the same reason: one
+     * more sampler and one more fetch per fragment on the devices least able to
+     * pay for it.
+     */
+    if (detail) {
+      mat.clearcoatNormalMap = panelDetailMap(size);
+      mat.clearcoatNormalMap.channel = 0;
+      // Stronger than the weave's 0.24, and it should be: a weave is a
+      // micro-texture that only has to break the highlight up, whereas a
+      // shutline is a real gap that has to read as one.
+      mat.clearcoatNormalScale = new THREE.Vector2(0.85, 0.85);
     }
     return mat;
   });

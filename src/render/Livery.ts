@@ -157,6 +157,248 @@ const PANEL_SIZE: Record<PanelName, { lengthM: number; girthM: number }> = {
   helmet: { lengthM: 0.90, girthM: 0.45 },
 };
 
+// ===========================================================================
+// Panel lines
+// ===========================================================================
+
+/**
+ * THE SHUTLINES, THE FASTENERS AND THE LOUVRES.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY THE CAR READ AS ONE MOULDED LUMP
+ * ---------------------------------------------------------------------------
+ *
+ * `CarMesh` builds a genuinely complete car: monocoque, coaming, sidepods,
+ * floor, brake ducts, airbox, shark fin, halo, mirrors, suspension, wings, and
+ * wheels with discs and calipers inside them. The SHAPE is not what was wrong.
+ *
+ * What was wrong is that a real racing car is an ASSEMBLY OF REMOVABLE PARTS
+ * and this one had no evidence of that anywhere on it. The engine cover comes
+ * off in one piece; the nose is a separate crash structure bolted to the
+ * bulkhead; the sidepod bodywork lifts away; there are access hatches, and every
+ * one of those joints is a shutline with a row of quarter-turn fasteners down
+ * it. Those lines are the single strongest cue that an object was MANUFACTURED
+ * rather than grown, and without them a perfectly accurate hull reads as one
+ * continuous piece of moulded plastic — which is exactly the report.
+ *
+ * ---------------------------------------------------------------------------
+ * WHERE THEY GO, AND WHY THIS IS THE RIGHT TEXTURE TO PUT THEM IN
+ * ---------------------------------------------------------------------------
+ *
+ * The livery atlas already unwraps the car into panels whose REAL EXTENTS are
+ * known — `PANEL_SIZE` gives each one a length along the car and a girth round
+ * its section — so a shutline can be placed at "1.30 metres back from the nose"
+ * and land in the right place, rather than at some hand-tuned UV that would
+ * drift the moment a panel's parameterisation changed.
+ *
+ * The result is bound as `clearcoatNormalMap`, and that is a physical argument
+ * rather than a spare slot. `normalMap` is already carrying the carbon weave on
+ * the box-projected second UV set. But a shutline is not a texture of the paint
+ * — it is a GAP IN THE BODYWORK, and what it does optically is interrupt the
+ * lacquer. On a real car in a photograph, the panel gap is the black line that
+ * cuts straight through the long white highlight running down the flank. That
+ * is the clearcoat lobe, and putting the lines there is what makes them behave
+ * correctly: invisible where there is no highlight, sharp where there is.
+ */
+
+/** A groove on one panel, positioned in METRES rather than in UV. */
+interface Shutline {
+  panel: PanelName;
+  /** Distance along the car from the panel's front edge, metres. */
+  atM: number;
+  /** How far round the girth it runs, 0..1 of the panel's half-girth each way. */
+  spread: number;
+  /** Fasteners along it. Real panel joints are bolted at 80-120mm pitch. */
+  fasteners: boolean;
+}
+
+/**
+ * The joints, taken from where they are on a real car.
+ *
+ * `body` is unwrapped nose-first over 4.86m, `pod` over 2.87m from the sidepod
+ * inlet, `airbox` over 1.31m from the roll hoop.
+ */
+const SHUTLINES: Shutline[] = [
+  // Nose crash structure to the front bulkhead. The one joint a marshal
+  // undoes with the car still moving on a wheel-change.
+  { panel: 'body', atM: 1.24, spread: 0.62, fasteners: true },
+  // Front of the cockpit opening, where the dash bulkhead panel lifts out.
+  { panel: 'body', atM: 2.02, spread: 0.40, fasteners: false },
+  // Engine cover front joint, immediately behind the airbox.
+  { panel: 'body', atM: 3.02, spread: 0.86, fasteners: true },
+  // Engine cover rear, at the gearbox bulkhead.
+  { panel: 'body', atM: 4.24, spread: 0.72, fasteners: true },
+  // The sidepod bodywork's own leading joint, and an access hatch behind it.
+  { panel: 'pod', atM: 0.42, spread: 0.78, fasteners: true },
+  { panel: 'pod', atM: 1.74, spread: 0.46, fasteners: false },
+  // The airbox to engine-cover joint.
+  { panel: 'airbox', atM: 0.86, spread: 0.70, fasteners: true },
+];
+
+/**
+ * The cooling louvre bank on the engine cover shoulder.
+ *
+ * The 2026 regulations widened what teams may open up here and the result is
+ * the most visually distinctive thing on the current cars — a bank of gills
+ * over the radiator exit, different on every car. Drawn as a set of short
+ * grooves rather than as geometry: they are 3mm slots, they are only ever seen
+ * from above and behind, and cutting them into the mesh would cost more
+ * triangles than the whole rest of the shell.
+ */
+const LOUVRES = { panel: 'pod' as PanelName, fromM: 1.95, toM: 2.62, rows: 7 };
+
+/**
+ * Builds the panel-line normal map for the atlas.
+ *
+ * Drawn as a HEIGHT FIELD first and differentiated into a normal at the end,
+ * because that is the only way to get a groove whose two walls slope opposite
+ * ways. Painting a normal map directly — the obvious shortcut — gives a line
+ * that lights identically whichever side the sun is on, which reads as a
+ * printed stripe rather than as a gap.
+ */
+function buildPanelDetail(size: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d')!;
+
+  // Mid-grey is "flat". Grooves are darker, fastener heads slightly proud.
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, size, size);
+
+  /** Panel rect in canvas pixels. `v` points up, canvas y points down. */
+  const px = (p: PanelName) => {
+    const r = PANEL[p];
+    return {
+      x: r.u0 * size, w: (r.u1 - r.u0) * size,
+      y: (1 - r.v1) * size, h: (r.v1 - r.v0) * size,
+    };
+  };
+
+  for (const line of SHUTLINES) {
+    const r = px(line.panel);
+    const sizeM = PANEL_SIZE[line.panel];
+    const x = r.x + (line.atM / sizeM.lengthM) * r.w;
+    const half = (r.h * line.spread) / 2;
+    const yMid = r.y + r.h / 2;
+
+    // The groove. Two dark passes at different widths make a V rather than a
+    // step: a wide soft one for the shadowed opening and a narrow black one
+    // for the gap itself.
+    g.lineCap = 'butt';
+    g.strokeStyle = '#5e5e5e';
+    g.lineWidth = Math.max(2, size / 320);
+    g.beginPath();
+    g.moveTo(x, yMid - half);
+    g.lineTo(x, yMid + half);
+    g.stroke();
+    g.strokeStyle = '#3a3a3a';
+    g.lineWidth = Math.max(1, size / 700);
+    g.beginPath();
+    g.moveTo(x, yMid - half);
+    g.lineTo(x, yMid + half);
+    g.stroke();
+
+    if (!line.fasteners) continue;
+    // Quarter-turn fasteners at a real 100mm pitch, offset just off the joint
+    // the way they are on a car — the fastener goes through the panel a
+    // centimetre from its edge, not through the gap.
+    const pitchPx = (0.1 / sizeM.girthM) * r.h;
+    const offset = Math.max(2, size / 190);
+    for (let y = yMid - half + pitchPx; y < yMid + half; y += pitchPx) {
+      g.fillStyle = '#9a9a9a';
+      g.beginPath();
+      g.arc(x + offset, y, Math.max(1.2, size / 480), 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#6a6a6a';
+      g.beginPath();
+      g.arc(x + offset, y, Math.max(0.6, size / 1000), 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  // The louvre bank.
+  {
+    const r = px(LOUVRES.panel);
+    const sizeM = PANEL_SIZE[LOUVRES.panel];
+    const x0 = r.x + (LOUVRES.fromM / sizeM.lengthM) * r.w;
+    const x1 = r.x + (LOUVRES.toM / sizeM.lengthM) * r.w;
+    // Up on the shoulder, not down the flank: the radiator exit is on top.
+    const yTop = r.y + r.h * 0.12;
+    const step = (r.h * 0.26) / LOUVRES.rows;
+    g.lineCap = 'round';
+    for (let i = 0; i < LOUVRES.rows; i++) {
+      const y = yTop + i * step;
+      // Each gill is a slot with a lip: dark slot, light trailing edge just
+      // below it, which is what makes a louvre read as an opening rather than
+      // as a scratch.
+      g.strokeStyle = '#3f3f3f';
+      g.lineWidth = Math.max(1.5, size / 420);
+      g.beginPath();
+      g.moveTo(x0, y);
+      g.lineTo(x1, y);
+      g.stroke();
+      g.strokeStyle = '#a4a4a4';
+      g.lineWidth = Math.max(1, size / 700);
+      g.beginPath();
+      g.moveTo(x0, y + Math.max(1.5, size / 420));
+      g.lineTo(x1, y + Math.max(1.5, size / 420));
+      g.stroke();
+    }
+  }
+
+  // --- Height field -> normal map ------------------------------------------
+  //
+  // Central-difference Sobel on the red channel. The scale is deliberately
+  // modest: these are millimetre features on a metre-scale panel and an
+  // over-driven normal turns a shutline into a canyon.
+  const src = g.getImageData(0, 0, size, size).data;
+  const out = new ImageData(size, size);
+  const h = (x: number, y: number): number => {
+    const xi = x < 0 ? 0 : x >= size ? size - 1 : x;
+    const yi = y < 0 ? 0 : y >= size ? size - 1 : y;
+    return src[(yi * size + xi) * 4] / 255;
+  };
+  const STRENGTH = 6.0;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (h(x + 1, y) - h(x - 1, y)) * STRENGTH;
+      const dy = (h(x, y + 1) - h(x, y - 1)) * STRENGTH;
+      // Normalise (-dx, -dy, 1) and pack to 0..255.
+      const len = Math.sqrt(dx * dx + dy * dy + 1);
+      const o = (y * size + x) * 4;
+      out.data[o] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      out.data[o + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      out.data[o + 2] = Math.round((1 / len) * 0.5 * 255 + 127.5);
+      out.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(out, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const panelDetails = new Map<number, THREE.CanvasTexture>();
+
+/**
+ * The panel-line map, shared by every car on the grid.
+ *
+ * Cached on size alone, because shutlines are a property of a Formula 1 car and
+ * not of a team's paint. Twenty cars share one texture.
+ */
+export function panelDetailMap(size: number): THREE.CanvasTexture {
+  let tex = panelDetails.get(size);
+  if (!tex) {
+    tex = buildPanelDetail(size);
+    panelDetails.set(size, tex);
+  }
+  return tex;
+}
+
 const SWATCH_REGION: Rect = { u0: 0.0, v0: 0.0, u1: 1.0, v1: 0.18 };
 const SWATCH_COLS = 6;
 /**
