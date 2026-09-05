@@ -2858,7 +2858,69 @@ function buildSceneryInstances(
   const standMat = new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
   });
+  /**
+   * BUILDINGS WITH FACADES, PROJECTED FROM WORLD SPACE.
+   *
+   * They were flat untextured boxes, and a flat untextured box at forty metres
+   * is the most obviously synthetic object a renderer can put on a horizon —
+   * it has a silhouette and nothing else, so the eye reads "grey solid" and
+   * never resolves it into a building.
+   *
+   * ---------------------------------------------------------------------------
+   * WHY THE UVs CANNOT BE USED
+   * ---------------------------------------------------------------------------
+   *
+   * These are ONE instanced unit cube scaled per instance — nine metres wide
+   * here, forty there. The geometry's UVs are shared, so a window texture
+   * mapped through them is stretched by whatever each instance's scale happens
+   * to be: the same texture gives two-metre windows on the small block and
+   * nine-metre windows on the tower, and a nine-metre window is a garage door.
+   * Per-instance UV scaling is not something `InstancedMesh` offers.
+   *
+   * So the facade is projected from WORLD POSITION instead, in metres, exactly
+   * the way `SurfaceDetail` projects the road. Every building then gets windows
+   * of the same real size whatever its dimensions, adjacent faces line up at
+   * the corners for free, and nothing has to be unwrapped.
+   *
+   * Vertical faces are projected from XY or ZY depending on which way the
+   * normal points, so a facade never smears; the roof takes XZ and gets the
+   * plant-room speckle rather than windows, which is what you see from a
+   * trackside camera looking slightly up at a distant block.
+   */
   const buildingMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.1 });
+  {
+    const facade = makeFacadeTexture();
+    buildingMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uFacade = { value: facade };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>',
+          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;')
+        .replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n'
+          + 'vWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n'
+          + 'vWorldNrm = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>',
+          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\n'
+          + 'uniform sampler2D uFacade;')
+        .replace('#include <color_fragment>', /* glsl */`
+          #include <color_fragment>
+          vec3 an = abs(vWorldNrm);
+          // Whichever axis the face points down decides the projection. The
+          // roof (y-dominant) gets XZ and reads as plant and ducting; the walls
+          // get the elevation they actually face.
+          vec2 fUv = an.y > max(an.x, an.z)
+            ? vWorldPos.xz * 0.11
+            : (an.x > an.z ? vec2(vWorldPos.z, vWorldPos.y) : vec2(vWorldPos.x, vWorldPos.y)) * 0.11;
+          vec4 fac = texture2D(uFacade, fUv);
+          // Multiplied, so the instance's own colour still decides the
+          // building's overall tone and the texture only ever removes light —
+          // the same rule the road's grain follows.
+          diffuseColor.rgb *= mix(vec3(1.0), fac.rgb, 0.9);
+        `);
+    };
+    buildingMat.customProgramCacheKey = () => 'facade';
+  }
 
   let treeSlots = 0;
   let standSlots = 0;
@@ -3234,6 +3296,79 @@ const FOLIAGE_ALPHA_TEST = 0.35;
  * edges, which is the whole silhouette: a palm reads as a palm from the
  * ragged comb along each side of an arc.
  */
+/**
+ * A building elevation: floor bands, window rows, and a bit of grime.
+ *
+ * Tiled at 0.11 cycles per metre by the projection above, so one tile is about
+ * nine metres — three storeys. Drawn once for every building on the circuit.
+ */
+function makeFacadeTexture(): THREE.Texture {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const g = canvas.getContext('2d')!;
+
+  let seed = 0x2f3d5b17;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // Concrete base.
+  g.fillStyle = '#c8c6c1';
+  g.fillRect(0, 0, S, S);
+  // Broad soiling, so the wall is not one flat value. Two scales, because one
+  // reads as a pattern.
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = `rgba(120,118,112,${0.02 + rnd() * 0.05})`;
+    const r = 12 + rnd() * 90;
+    g.beginPath();
+    g.ellipse(rnd() * S, rnd() * S, r, r * (0.4 + rnd() * 0.9), rnd() * 3.14, 0, 6.283);
+    g.fill();
+  }
+
+  // Three storeys per tile. A floor is a band of glazing with a spandrel under
+  // it — which is what almost every modern paddock building actually is.
+  const FLOORS = 3;
+  const floorH = S / FLOORS;
+  for (let f = 0; f < FLOORS; f++) {
+    const y = f * floorH;
+    // Spandrel: the solid strip between one floor's glazing and the next.
+    g.fillStyle = '#b4b1ab';
+    g.fillRect(0, y + floorH * 0.62, S, floorH * 0.38);
+    // The glazing band.
+    const bandY = y + floorH * 0.14;
+    const bandH = floorH * 0.44;
+    const COLS = 8;
+    const colW = S / COLS;
+    for (let c = 0; c < COLS; c++) {
+      // Glass, with a per-pane tint so a facade is not a grid of identical
+      // rectangles — real glazing reflects a different amount of sky per pane.
+      const lit = rnd();
+      const v = 58 + lit * 46;
+      g.fillStyle = `rgb(${Math.round(v * 0.86)},${Math.round(v * 0.95)},${Math.round(v * 1.08)})`;
+      g.fillRect(c * colW + colW * 0.10, bandY, colW * 0.80, bandH);
+      // The mullion's own highlight down the left edge of each pane.
+      g.fillStyle = 'rgba(220,220,214,0.55)';
+      g.fillRect(c * colW + colW * 0.06, bandY, colW * 0.045, bandH);
+    }
+    // The floor slab edge, a bright line that catches the sun.
+    g.fillStyle = '#d8d5cf';
+    g.fillRect(0, y + floorH * 0.60, S, Math.max(1, S / 380));
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function makePalmFrondTexture(): THREE.Texture {
   const S = 256;
   const canvas = document.createElement('canvas');
