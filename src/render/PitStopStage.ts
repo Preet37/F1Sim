@@ -7,6 +7,8 @@ import {
 } from '../race/PitStopChoreography';
 import { Rng } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES } from './SurfaceDetail';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /**
  * A pit stop, on its own, on a canvas.
@@ -158,6 +160,7 @@ export class PitStopStage {
     this.setLook('three-quarter');
 
     this.buildRoom(quality);
+    this.buildEnvironment();
 
     // The car, from the same builder the race uses, so what is being worked on
     // is the object the wheels actually come off in a session — same geometry,
@@ -317,6 +320,88 @@ export class PitStopStage {
     fill.position.set(-5, 4, -7);
     this.scene.add(fill);
     this.scene.add(new THREE.HemisphereLight(0x8fa6c8, 0x1a1c20, 0.7));
+  }
+
+  /**
+   * WHAT THE PAINT REFLECTS — and the reason this stage looked like plastic.
+   *
+   * =========================================================================
+   * THE DEFECT
+   * =========================================================================
+   *
+   * This stage shipped with `scene.environment` never set. Not set to
+   * something cheap — never set at all.
+   *
+   * A Formula 1 car's bodywork in this renderer is a clearcoat over metallic
+   * paint, and the overwhelming majority of what makes such a surface look
+   * like a physical object is the SPECULAR term: the long soft smear of the
+   * light rig down a flank, the horizon line running along a sidepod, the sky
+   * caught in the top of the airbox. All of that is sampled from the
+   * environment map. With no environment map every one of those goes to black
+   * and what is left is the diffuse term alone — which is, exactly and
+   * literally, what flat plastic looks like.
+   *
+   * `CarStage` has known this since it was written; its own note says the car
+   * stands in "a photographer's lighting rig, as a PMREM". This stage was
+   * built alongside it and did not copy the one thing that mattered most.
+   *
+   * =========================================================================
+   * WHY THE HDRI AND NOT A GENERATED RIG
+   * =========================================================================
+   *
+   * `CarStage` generates six emissive panels because it is a SHOWROOM: a
+   * launch photograph, lit the way a launch photograph is lit, and a captured
+   * sky would be wrong in it.
+   *
+   * A pit box is not a showroom. It is outdoors, under a gantry, beside a
+   * building, and the thing a real car reflects there is the sky. So this
+   * takes the Poly Haven CC0 HDRI the race already uses — the same file, the
+   * same `assets/hdri/` directory, via the same loader — because it is the
+   * right image and because it is already on disk.
+   *
+   * FALLBACK, and it is not the black it was. `RoomEnvironment` is three's own
+   * generated interior: no files, a few hundred triangles of emissive geometry
+   * filtered into a PMREM, and it is a perfectly reasonable thing for a car in
+   * a garage to reflect. A clean clone with no assets therefore gets a lit car
+   * rather than a dark one, which is the standard this project holds every
+   * other optional asset to.
+   */
+  private buildEnvironment(): void {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.disposables.push(pmrem);
+
+    // The fallback goes in FIRST and synchronously, so there is never a frame
+    // with no environment — including the very first one, which is the frame a
+    // screenshot harness is most likely to catch.
+    const room = new RoomEnvironment();
+    const generated = pmrem.fromScene(room, 0.04);
+    this.scene.environment = generated.texture;
+    this.scene.environmentIntensity = 0.85;
+    this.disposables.push(generated);
+
+    const base = (import.meta as unknown as { env?: { BASE_URL?: string } })
+      .env?.BASE_URL ?? '/';
+    const loader = new HDRLoader();
+    loader.setDataType(THREE.HalfFloatType);
+    loader.load(
+      `${base}assets/hdri/partly_cloudy/partly_cloudy.hdr`,
+      (tex: THREE.DataTexture) => {
+        if (this.disposed) { tex.dispose(); return; }
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        const target = pmrem.fromEquirectangular(tex);
+        tex.dispose();
+        this.scene.environment = target.texture;
+        // Below 1.0 because a pit box is shaded by the gantry and the garage
+        // above it; the car is not standing in open sky and should not reflect
+        // as though it were.
+        this.scene.environmentIntensity = 0.72;
+        this.disposables.push(target);
+      },
+      undefined,
+      // The directory is gitignored and optional. The generated room above is
+      // already bound, so a 404 costs nothing and must not reach the console.
+      () => { /* keep the generated room */ },
+    );
   }
 
   /** Where the camera stands. */
