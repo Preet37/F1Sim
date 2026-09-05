@@ -19,6 +19,7 @@ import {
 import { CarStage } from './render/CarStage';
 import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from './render/CameraDirector';
 import { setRubberLine } from './render/SurfaceDetail';
+import { photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
 import { InputController, pitBindingHints } from './input/InputController';
 import {
   applySteeringFeel, STEERING_FEELS, STEERING_FEEL_IDS, type SteeringFeelId,
@@ -71,6 +72,7 @@ import { playerHelmet } from './career/CareerState';
 import { buildPodium } from './ui/Podium';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
+import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
 import { IntroSequence, openingBeats } from './ui/IntroSequence';
 import { driverCard } from './ui/DriverPortrait';
 import { SaveManager, type GameSettings } from './career/SaveManager';
@@ -133,6 +135,12 @@ type Screen =
   | 'podium'
   | 'presser'
   | 'garage'
+  // The pit stop, from outside, with the clock handed to the player. A screen
+  // id for the same reason the three above have one: it is what lets
+  // `probe:smoke` name it in its required set and notice the day the route to
+  // it breaks. `PitStopChoreography` and `PitCrew` spent months fully built and
+  // effectively unseen; an id is the cheapest guard against that recurring.
+  | 'crew-chief'
   | 'event'
   | 'standings'
   // The three screens of issue #77. Every one is a view onto
@@ -358,6 +366,35 @@ class Game {
         resolution: Number.isFinite(res) && res > 0 ? res : this.settings.graphics.resolution,
       },
     });
+    /**
+     * The captured CC0 material sets, started as early as there is a GL context
+     * to ask for an anisotropy limit.
+     *
+     * Started here and AWAITED at the top of `startSession`, which is the only
+     * place it matters: `SurfaceDetail.apply` decides which GLSL to compile
+     * from whether these have resolved, and a track built before they land
+     * compiles the untextured program and keeps it for the session. Kicking it
+     * off at boot means that by the time anybody has walked the menus to a
+     * session it has almost always already finished, and the await costs
+     * nothing.
+     *
+     * `void` rather than awaited here: the menu does not need it, and blocking
+     * the first paint on 40MB of JPEG to texture a road nobody is looking at
+     * yet would be the wrong trade in the one place this project has been
+     * strictest about — see `IntroSequence`, "the one thing an opening sequence
+     * must never do is make somebody wait to be allowed to start".
+     *
+     * `?photo=off` skips the load entirely, which is the DELETED-DIRECTORY arm
+     * without deleting a directory. `probe:materials` shoots the same frame
+     * with and without it and asserts that the two differ on the road and are
+     * identical on the sky — the same shape of proof `probe:assets` uses for
+     * the badge slots, and the only way to know the override is a branch that
+     * is not taken rather than a code path that happens to look similar.
+     */
+    if (new URLSearchParams(window.location.search).get('photo') !== 'off') {
+      void preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy());
+    }
+
     // The adaptive pass moves the tier during a session, so the Video tab has
     // to be told rather than assumed — otherwise the "Running now" readout is
     // stale exactly when it is most interesting.
@@ -649,6 +686,58 @@ class Game {
   private disposeStage(): void {
     this.stage?.dispose();
     this.stage = null;
+    // The pit stop stage owns a SECOND GL context, so it has to go the moment
+    // the screen does. A browser hands out a small, fixed number of contexts
+    // and silently drops the oldest when it runs out — which presents as the
+    // main race canvas going black several screens later, a long way from the
+    // menu that leaked.
+    this.crewChief?.dispose();
+    this.crewChief = null;
+  }
+
+  private crewChief: CrewChiefScreen | null = null;
+
+  /**
+   * CREW CHIEF — the pit stop, studied.
+   *
+   * Reached from the garage, which is where a crew is between stops, and held
+   * in `probe:smoke`'s required set by the route [Paddock > Into the garage >
+   * Watch a pit stop].
+   *
+   * Everything on it comes out of `PitStopChoreography` and `PitCrew`: the same
+   * resolve, the same twenty-one people, the same per-corner gating. The team's
+   * own `pitCrewTimeS` is passed in, so a top team's stop on this screen really
+   * is faster than a backmarker's by the amount the career says it is, and a
+   * crew upgrade bought in Team HQ shows up here without anything being wired
+   * to make it.
+   */
+  private showCrewChief(teamId: string): void {
+    this.setScreen('crew-chief');
+    const team = getTeam(teamId);
+    const drivers = DRIVERS.filter((d) => d.teamId === team.id)
+      .sort((a, b) => a.raceNumber - b.raceNumber);
+    const { body, actions } = this.page({
+      tab: 'Paddock',
+      where: 'Crew chief',
+      title: 'The stop',
+      sub: 'Twenty-one people, four wheels, about two seconds. '
+        + 'Slow it down and watch who is waiting for whom.',
+      back: () => this.showGarage(team.id),
+    });
+
+    this.crewChief = buildCrewChief(body, {
+      teamId: team.id,
+      teamName: team.name,
+      colour: team.colour,
+      accent: team.accent,
+      number: drivers[0]?.raceNumber,
+      code: drivers[0]?.code,
+      crewTimeS: team.performance.pitCrewTimeS,
+      quality: this.renderer.menuQuality,
+    });
+
+    this.spacer(actions);
+    this.button('Back to the garage', actions, () => this.showGarage(team.id), 'btn primary');
   }
 
   private el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
@@ -2672,6 +2761,11 @@ class Game {
     }, hole);
 
     this.spacer(actions);
+    // The way in to the stop. On the garage screen because that is where a crew
+    // IS between stops — they are inside the bay, and they come over the wall
+    // when their car is on its way in.
+    this.button('Watch a pit stop', actions,
+      () => this.showCrewChief(team.id), 'btn ghost');
     this.button('Back to the paddock', actions, () => this.showPaddock(), 'btn primary');
   }
 
@@ -4410,7 +4504,19 @@ class Game {
 
     // Yield a frame so the loading screen paints before the synchronous build,
     // which takes a few hundred milliseconds for the racing line solve.
-    window.requestAnimationFrame(() => {
+    //
+    // The captured materials are waited on FIRST, and the wait is real rather
+    // than defensive: `SurfaceDetail.apply` runs inside the build below and
+    // what it decides there is which shader program gets compiled for the
+    // asphalt, the run-off, the verge and the barriers. Arriving one frame
+    // late means the whole session runs on the untextured program. It has
+    // normally settled during the menus and resolves immediately; when it has
+    // not, the loading screen is already up and saying so.
+    const photoOff = new URLSearchParams(window.location.search).get('photo') === 'off';
+    void (photoOff
+      ? Promise.resolve()
+      : preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy())
+    ).then(() => window.requestAnimationFrame(() => {
       const def = getCircuit(circuitId);
       const field = this.fieldFor(config);
       this.seatPlayer(config, field);
@@ -4457,7 +4563,7 @@ class Game {
       this.clock.paused = false;
       this.setLoading(false);
       this.setScreen('racing');
-    });
+    }));
   }
 
   /**
@@ -6311,6 +6417,10 @@ try {
   const game = new Game();
   void game.start();
   (window as unknown as { __game: Game }).__game = game;
+  // How many captured material sets resolved, for `probe:materials`. A getter
+  // rather than a value because the load is in flight while this runs, and a
+  // number sampled here would always be zero.
+  Object.defineProperty(window, '__photoSets', { get: () => photoSetCount() });
 } catch (err) {
   const el = document.getElementById('loading');
   if (el) {

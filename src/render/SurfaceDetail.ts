@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { photoSet } from './PhotoMaterials';
 import type { TrackSpline } from '../track/TrackSpline';
 
 /**
@@ -35,6 +36,45 @@ import type { TrackSpline } from '../track/TrackSpline';
  * session — and nothing to download.
  */
 
+/** How a captured material set is laid over one surface. */
+export interface PhotoSpec {
+  /** Set id in `public/assets/materials/manifest.json` — `asphalt`, `grass`. */
+  set: string;
+  /**
+   * Tiling frequency, cycles per metre.
+   *
+   * Deliberately NOT the same number as `scaleA`. These are 2K photographs of a
+   * real patch of ground at a real size, and ambientCG shoots them at roughly
+   * 2m square, so about 0.5 is life size. Tiling faster than life buys detail
+   * and buys a visible repeat; the repeat is hidden here by the fact that the
+   * procedural octaves are still multiplying on top at two incommensurate
+   * scales, which is the whole reason they were built that way.
+   */
+  scale: number;
+  /** How much of the photograph's structure reaches the albedo, 0..1. */
+  strength: number;
+  /** How much of it reaches the roughness. Usually lower. */
+  roughness?: number;
+  /**
+   * Bump strength from the captured normal map.
+   *
+   * Zero on any near-vertical face, for the same reason `normalStrength` is:
+   * the projection is planar in XZ and smears on a wall.
+   */
+  normalStrength?: number;
+}
+
+/**
+ * The finest band a 2K captured map carries, in cycles per tile.
+ *
+ * Not 1024. A photograph's top octave is lens blur and sensor noise, not
+ * surface relief, and treating it as relief is how a captured normal map
+ * sparkles worse than the procedural one it replaced. 96 is roughly where
+ * ambientCG's 2K normals stop carrying real structure, and it is what
+ * `detailResolve` fades the bump out on.
+ */
+const PHOTO_CYCLES_PER_TILE = 96;
+
 /** Per-surface detail tuning. */
 export interface SurfaceProfile {
   /** Tiling frequency of the two octaves, in cycles per metre. */
@@ -49,6 +89,32 @@ export interface SurfaceProfile {
   roughnessVariation: number;
   roughness: number;
   metalness: number;
+
+  /**
+   * A captured material to lay over the procedural field. Optional in every
+   * sense: optional to author, and absent at runtime on any machine that has
+   * not fetched `public/assets/materials/`.
+   *
+   * ---------------------------------------------------------------------
+   * WHY IT BLENDS OVER THE GRAIN RATHER THAN REPLACING IT
+   * ---------------------------------------------------------------------
+   *
+   * The obvious implementation is to bind a colour/normal/roughness set to the
+   * material and delete everything above. It is wrong, and it is wrong for a
+   * reason specific to this game rather than for a general one.
+   *
+   * The procedural field is not decoration. `rub` is the rubber band the
+   * simulation computes grip from; `wetAmount` is the pooling map the drainage
+   * model fills; `agg` responds to the camera's footprint so the stones appear
+   * as you get close and stop being drawn when they cannot be resolved. Those
+   * are simulation outputs and a photograph knows about none of them.
+   *
+   * What a photograph has that noise cannot is SPECIFICITY — this stone here,
+   * that repair with that edge, that stain. So the photograph supplies the
+   * static history of the surface and the procedural field keeps supplying
+   * everything that changes during a race, and the two multiply.
+   */
+  photo?: PhotoSpec;
 
   // --- Road-surface terms --------------------------------------------------
   //
@@ -149,6 +215,30 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     // 0.55 it goes the other way and the lobe tightens into a single glaring
     // hotspot that fills the onboard camera.
     roughness: 0.58, metalness: 0.05,
+    /**
+     * ambientCG Asphalt033, CC0. The one surface in the game a player looks at
+     * from two metres for an hour at a time, so it gets the most of the
+     * photograph and it is worth being precise about the numbers.
+     *
+     * `scale: 0.42` — ambientCG shoots its 2K ground sets at roughly two metres
+     * square, so 0.5 is life size and 0.42 is very slightly LARGER than life.
+     * That is deliberate: enlarging pushes the repeat period out and pushes the
+     * finest captured detail up above the sampling limit at the distances this
+     * surface is actually viewed from, and the aggregate term above is already
+     * supplying the sub-centimetre stones procedurally, correctly faded.
+     *
+     * `strength: 0.55` rather than 1.0 because the procedural field underneath
+     * is still doing four jobs no photograph can do — rubber, water, patches,
+     * camera-aware aggregate — and drowning it out to get a crisper still
+     * frame would cost the wet race and the dry line.
+     *
+     * `normalStrength: 0.30`, well under the procedural 0.42. A captured normal
+     * at 0.42 tiles per metre puts its finest real structure at about a
+     * centimetre, which is coarse enough to survive minification — but it
+     * stacks with the aggregate bump rather than replacing it, and two bump
+     * fields at full strength is a road that looks like gravel.
+     */
+    photo: { set: 'asphalt', scale: 0.42, strength: 0.55, roughness: 0.35, normalStrength: 0.3 },
     // Just over half the frequency, and most of the strength kept.
     //
     // Doubling the stone size takes the finest octave from a fifth of a pixel
@@ -243,6 +333,12 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     normalStrength: 0.85,
     roughnessVariation: 0.15,
     roughness: 0.92, metalness: 0,
+    // ambientCG Gravel023, CC0. Run-off is the one surface whose entire visual
+    // identity IS its aggregate — a gravel trap is nothing but stones — and it
+    // is also the surface a procedural field serves worst, because noise makes
+    // a rough tint and stones make discrete objects with shadows between them.
+    // So it takes the highest strength of any surface here.
+    photo: { set: 'gravel', scale: 0.6, strength: 0.7, roughness: 0.4, normalStrength: 0.5 },
     wetResponse: 0.85,
   },
   /** Grass: large-scale mottling, mowing variation, no sheen at all. */
@@ -252,6 +348,11 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     normalStrength: 0.8,
     roughnessVariation: 0.08,
     roughness: 0.97, metalness: 0,
+    // ambientCG Grass004, CC0. Tiled faster than life (0.55 against a life-size
+    // 0.5) because grass has no features large enough for a repeat to be
+    // legible in, and because the verge is almost always seen at a grazing
+    // angle where a finer tile survives better.
+    photo: { set: 'grass', scale: 0.55, strength: 0.62, roughness: 0.2, normalStrength: 0.35 },
     // Water soaks in rather than sitting on top. Grass gets darker; it does
     // not become a mirror, and a scene where it does looks flooded.
     wetResponse: 0.3,
@@ -263,6 +364,13 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     normalStrength: 0,
     roughnessVariation: 0.1,
     roughness: 0.8, metalness: 0.04,
+    // ambientCG Concrete034, CC0, and NO captured normal — `normalStrength` is
+    // omitted rather than set small. The projection is planar in XZ, so on a
+    // barrier it is stretched into vertical streaks, and that is as true of a
+    // photographed normal as of a procedural one. The albedo survives the
+    // stretch (a smeared stain still reads as a stain); a normal does not
+    // (a smeared bump reads as corduroy).
+    photo: { set: 'concrete', scale: 0.35, strength: 0.45, roughness: 0.25 },
     // Only the splash line at the bottom is ever really wet, and this shader
     // has no way to know where that is.
     wetResponse: 0.4,
@@ -945,6 +1053,27 @@ export class SurfaceDetail {
     const patches = profile.patches ?? 0;
     const rubber = profile.rubber ?? 0;
 
+    /**
+     * The captured set, if this machine has one.
+     *
+     * Resolved HERE, synchronously, because what happens next is a decision
+     * about which GLSL to compile. `preloadPhotoMaterials()` has already
+     * settled by the time any track material exists — see the note in that
+     * module about why it preloads rather than streams — so a null here means
+     * the assets are genuinely absent, not merely late.
+     *
+     * When it is null every string below is empty, no uniform is bound, and
+     * the program is character-for-character the one this file compiled before
+     * captured materials existed. That is the guarantee, and it is why the
+     * override is an absent branch rather than a neutral value.
+     */
+    const photo = profile.photo ? photoSet(profile.photo.set) : null;
+    const pScale = profile.photo?.scale ?? 0;
+    const pStrength = photo ? (profile.photo?.strength ?? 0) : 0;
+    const pRough = photo && profile.photo?.roughness ? profile.photo.roughness : 0;
+    const pNormal = photo?.normal && profile.photo?.normalStrength
+      ? profile.photo.normalStrength : 0;
+
     // Each road term is compiled in only where it is asked for. Grass, run-off
     // and walls keep the two-fetch program they had; only the asphalt pays for
     // aggregate, seams, patches and rubber, and it is the only surface anyone
@@ -1003,6 +1132,47 @@ export class SurfaceDetail {
     `;
 
     /**
+     * The photograph's albedo, divided by its own mean.
+     *
+     * `uPhotoInvMean` is measured from the image at load time rather than
+     * authored, so what comes out of this averages 1.0 whatever set is bound
+     * and multiplies the vertex colour exactly the way `dMix` does. The
+     * surface keeps the hue `TrackMesh` gave it — which weather, circuit and
+     * age all move — and gains the structure only a photograph has.
+     *
+     * NO RESOLVE FADE, deliberately, and this is the one place a captured map
+     * is easier than a procedural one: the mip chain of an albedo converges to
+     * its own mean as it minifies, and its mean is 1.0 after this division. It
+     * fades itself out, correctly, for free. The normal map below cannot do
+     * that and needs the fade spelled out.
+     */
+    const photoColourCode = pStrength <= 0 ? '' : /* glsl */`
+      vec3 pDet = texture2D(uPhotoColor, pUv).rgb * uPhotoInvMean;
+      diffuseColor.rgb *= mix(vec3(1.0), pDet, ${f(pStrength)});
+      ${!photo?.ao ? '' : /* glsl */`
+        // Cavity occlusion from the capture. Held well below the albedo's
+        // strength: this is contact shadowing that the real lighting cannot
+        // know about, and laying it on hard is what makes a photo-textured
+        // surface read as a printed picture of ground rather than as ground.
+        diffuseColor.rgb *= mix(1.0, texture2D(uPhotoAO, pUv).r, ${f(pStrength * 0.55)});
+      `}
+    `;
+    const photoRoughCode = pRough <= 0 || !photo?.roughness ? '' : /* glsl */`
+      roughnessFactor = mix(roughnessFactor, texture2D(uPhotoRough, pUv).g, ${f(pRough)});
+    `;
+    const photoNormalCode = pNormal <= 0 ? '' : /* glsl */`
+      {
+        vec3 pn = texture2D(uPhotoNormal, pUv).xyz * 2.0 - 1.0;
+        float pRes = detailResolve(${f(pScale * PHOTO_CYCLES_PER_TILE)});
+        // Flattened by water for the same reason every other bump here is:
+        // standing water is a mirror, and a mirror with relief in it reads as
+        // a shiny road rather than a wet one.
+        normal = normalize(normal
+          + vec3(pn.x, 0.0, pn.y) * ${f(pNormal)} * pRes * (1.0 - wetAmount * 0.85));
+      }
+    `;
+
+    /**
      * Water, in three terms.
      *
      * DEPTH is the mean water scaled by the pooling map, so the dips flood and
@@ -1048,6 +1218,14 @@ export class SurfaceDetail {
       // that were compiled on lap one.
       shader.uniforms.uWet = { value: WET };
       shader.uniforms.uWetResponse = { value: profile.wetResponse ?? 1 };
+      if (photo) {
+        shader.uniforms.uPhotoColor = { value: photo.color };
+        shader.uniforms.uPhotoInvMean = { value: photo.invMean };
+        shader.uniforms.uPhotoScale = { value: pScale };
+        if (photo.ao) shader.uniforms.uPhotoAO = { value: photo.ao };
+        if (pRough > 0 && photo.roughness) shader.uniforms.uPhotoRough = { value: photo.roughness };
+        if (pNormal > 0 && photo.normal) shader.uniforms.uPhotoNormal = { value: photo.normal };
+      }
 
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;')
@@ -1071,6 +1249,14 @@ export class SurfaceDetail {
           uniform sampler2D uPool;
           uniform vec4 uWet;
           uniform float uWetResponse;
+          ${!photo ? '' : /* glsl */`
+            uniform sampler2D uPhotoColor;
+            uniform vec3 uPhotoInvMean;
+            uniform float uPhotoScale;
+          `}
+          ${!photo?.ao || pStrength <= 0 ? '' : 'uniform sampler2D uPhotoAO;'}
+          ${pRough <= 0 || !photo?.roughness ? '' : 'uniform sampler2D uPhotoRough;'}
+          ${pNormal <= 0 ? '' : 'uniform sampler2D uPhotoNormal;'}
           float detailGrain(out float coarse) {
             float a = texture2D(uGrain, vDetailPos.xz * uScale.x).r;
             coarse = texture2D(uGrain, vDetailPos.xz * uScale.y).r;
@@ -1147,12 +1333,17 @@ export class SurfaceDetail {
           vec2 rUv = uRubberXf.z > 0.0
             ? (vDetailPos.xz - uRubberXf.xy) * uRubberXf.zw
             : vec2(0.0);
+          ${!photo ? '' : 'vec2 pUv = vDetailPos.xz * uPhotoScale;'}
           ${aggCode}
           ${seamCode}
           ${patchCode}
           ${rubberCode}
           ${wetCode}
           diffuseColor.rgb *= dMix;
+          // The photograph goes on the DRY surface, under the rubber tint and
+          // under the water, because that is the order the real materials are
+          // stacked in: asphalt, then rubber laid on it, then water on top.
+          ${photoColourCode}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.655, 0.70), rub);
           // Water last, over the rubber tint, because the water is on top of
           // the rubber. Tinted very slightly toward blue as well as darkened:
@@ -1195,6 +1386,7 @@ export class SurfaceDetail {
           // subtraction is what stops a wet run-off area — which starts at
           // 0.92 — ending up rougher than wet asphalt, which would be exactly
           // backwards.
+          ${photoRoughCode}
           roughnessFactor = mix(roughnessFactor, 0.06, wetAmount * 0.92);
         `)
         // Bump last, so it perturbs the normal three.js has already resolved.
@@ -1228,6 +1420,12 @@ export class SurfaceDetail {
             // a shiny road rather than a wet one.
             normal = normalize(normal + bump * (1.0 - rub * 0.65) * (1.0 - wetAmount * 0.85));
           }
+          // Outside the block above, and on its own strength: a wall sets
+          // its procedural normalStrength to zero because a planar-projected
+          // bump smears on a vertical face, but a captured normal at a sane
+          // tiling frequency is a different question, decided per surface by
+          // the PhotoSpec rather than inherited from the procedural one.
+          ${photoNormalCode}
         `);
     };
 
@@ -1238,7 +1436,14 @@ export class SurfaceDetail {
       `sd:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
-      `:${patches}:${profile.patchScale ?? 0}:${rubber}`;
+      `:${patches}:${profile.patchScale ?? 0}:${rubber}` +
+      // The captured set changes which fetches are compiled in, so two
+      // surfaces that differ only in their photograph must not share a
+      // program. Includes whether each optional map RESOLVED, not just what
+      // was asked for, because a set that arrived without a roughness map
+      // compiles a different program from one that arrived with it.
+      `:p${photo ? profile.photo?.set : ''}:${pScale}:${pStrength}:${pRough}:${pNormal}` +
+      `:${photo?.ao ? 'a' : ''}${photo?.roughness ? 'r' : ''}${photo?.normal ? 'n' : ''}`;
     material.needsUpdate = true;
   }
 

@@ -1,0 +1,291 @@
+/*
+ * CREW CHIEF — the pit stop study screen.
+ *
+ * Built out of the same tokens as every other screen (`styles.css`): the
+ * carbon surfaces, the five signal colours, the tungsten key. Nothing here
+ * invents a colour, because the one thing this screen must not do is look like
+ * a different game from the timing board it is quoting.
+ *
+ * The layout is deliberately one column on a phone and two on anything wider.
+ * The box is the subject and the timeline is the reading of it, and on a narrow
+ * screen a reading that pushes the subject off the top is no reading at all.
+ */
+
+.crewchief {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 900px) {
+  .crewchief {
+    grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.85fr);
+    grid-template-areas:
+      'view side'
+      'transport side';
+    align-items: start;
+  }
+  .cc-view { grid-area: view; }
+  .cc-transport { grid-area: transport; }
+  .cc-side { grid-area: side; }
+}
+
+.cc-side {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+/* --- the box ------------------------------------------------------------ */
+
+.cc-view {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  min-height: 240px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0a0e14;
+}
+
+.pitstage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The clock, over the picture, where a pit wall screen would have it. */
+.cc-clock {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(6, 8, 11, 0.78);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+}
+
+.cc-clock.green { border-color: var(--sig-green); }
+
+.cc-clock-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  min-width: 4.2ch;
+}
+
+.cc-clock.green .cc-clock-num { color: var(--sig-green); }
+
+/* Four lamps, one per corner, lit as that corner's gun reports. */
+.cc-light { display: flex; gap: 5px; }
+
+.cc-lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sig-grey);
+  opacity: 0.45;
+  transition: background 90ms linear, opacity 90ms linear;
+}
+
+.cc-lamp.on {
+  background: var(--sig-green);
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(0, 217, 95, 0.7);
+}
+
+.cc-phase {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+  text-transform: uppercase;
+}
+
+/* --- transport ---------------------------------------------------------- */
+
+.cc-transport { display: grid; gap: 8px; }
+
+.cc-scrub {
+  width: 100%;
+  accent-color: var(--sig-yellow);
+}
+
+.cc-buttons,
+.cc-cams,
+.cc-rates {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.cc-btn {
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--carbon-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.cc-btn:hover { color: var(--ink); border-color: rgba(150, 180, 214, 0.4); }
+.cc-btn.on { color: var(--carbon-0); background: var(--sig-yellow); border-color: var(--sig-yellow); }
+.cc-play { min-width: 74px; }
+.cc-again { margin-left: auto; }
+
+/* --- the four corners --------------------------------------------------- */
+
+.cc-timeline,
+.cc-crew {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--carbon-1);
+}
+
+.cc-h {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.cc-note {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.cc-row {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr 4rem;
+  grid-template-areas: 'corner track time' '. problem problem';
+  align-items: center;
+  gap: 4px 9px;
+  margin-bottom: 9px;
+}
+
+.cc-corner {
+  grid-area: corner;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.cc-track {
+  grid-area: track;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--carbon-3);
+  overflow: hidden;
+}
+
+.cc-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 5px;
+  background: var(--sig-green);
+}
+
+.cc-row.bad .cc-fill { background: var(--sig-yellow); }
+.cc-row.slowest .cc-fill { background: var(--sig-red); }
+
+.cc-time {
+  grid-area: time;
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.cc-row.slowest .cc-time { color: var(--sig-red); }
+
+.cc-problem {
+  grid-area: problem;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--sig-yellow);
+}
+
+.cc-problem:empty { display: none; }
+
+.cc-verdict {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink);
+  min-height: 1.2em;
+}
+
+/* --- who is out there --------------------------------------------------- */
+
+/*
+ * The legend fills the width it is given rather than the width it wants.
+ *
+ * Nine roles at a 210px minimum wrapped to three columns and left the timeline
+ * panel beside it two-thirds empty, so the screen read as one dense box and one
+ * mostly-blank one. Narrower cards, more of them per row: the notes are one
+ * short sentence each and do not need the space.
+ */
+.cc-roles {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+
+.cc-role {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--carbon-2);
+}
+
+.cc-role-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 3px;
+}
+
+.cc-role-n {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  color: var(--sig-yellow);
+}
+
+.cc-role-name {
+  font-size: 12px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.cc-role-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+/* The stage never animates for somebody who has asked it not to; the render
+   loop still runs (the crew have to be posed at all) but the transport starts
+   paused, which is what `prefers-reduced-motion` actually asks for on a screen
+   whose entire subject is a two-second movement. */
+@media (prefers-reduced-motion: reduce) {
+  .cc-lamp { transition: none; }
+}

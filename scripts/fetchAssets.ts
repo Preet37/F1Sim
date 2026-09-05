@@ -265,6 +265,28 @@ for (const a of wanted) {
 
 if (done.length) await writeLicences(done);
 
+// The index the browser reads. The files land under their ambientCG names
+// inside directories named for their role, and nothing in a browser can list a
+// directory — so if this is not written, `PhotoMaterials` finds nothing and
+// every surface silently falls back to the procedural field. That is exactly
+// what happened for the several months these sets sat on disk unread.
+//
+// Spawned rather than imported because the writer is a standalone script that
+// also has to work on a machine whose assets are already downloaded and which
+// is running no fetch at all.
+if (done.some((a) => a.group === 'materials')) {
+  const { execFileSync } = await import('node:child_process');
+  try {
+    execFileSync(process.execPath, ['--import', 'tsx', 'scripts/writeMaterialManifest.ts'], {
+      stdio: 'inherit',
+    });
+  } catch {
+    console.error('  WARN  could not write materials/manifest.json — run '
+      + 'npx tsx scripts/writeMaterialManifest.ts by hand, or the captured '
+      + 'materials will not be loaded.');
+  }
+}
+
 console.log(`\n${ok} ok, ${failed} failed, ${(total / 1e6).toFixed(1)} MB fetched this run.`);
 console.log(`Licences recorded in public/assets/LICENSES.md\n`);
 if (failed) process.exitCode = 1;

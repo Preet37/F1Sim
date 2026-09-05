@@ -79,6 +79,8 @@
     "probe:autotier": "tsx scripts/probeAutoTier.ts",
     "probe:sharpness": "tsx scripts/probeSharpness.ts",
     "probe:grain": "tsx scripts/probeGrain.ts",
+    "probe:materials": "tsx scripts/probeMaterials.ts",
+    "assets:manifest": "tsx scripts/writeMaterialManifest.ts",
     "probe:halo": "tsx scripts/probeHalo.ts",
     "probe:frontwing": "tsx scripts/probeFrontWing.ts",
     "probe:kerbs": "tsx scripts/probeKerbs.ts",
@@ -121,7 +123,8 @@
     "probe:assets": "tsx scripts/probeAssets.ts",
     "shoot:safetycar": "tsx scripts/shootSafetyCar.ts",
     "probe:ratings": "tsx scripts/probeRatings.ts",
-    "shoot:driver": "tsx scripts/shootDriver.ts"
+    "shoot:driver": "tsx scripts/shootDriver.ts",
+    "shoot:crewchief": "tsx scripts/shootCrewChief.ts"
   },
   "dependencies": {
     "three": "^0.185.1"
