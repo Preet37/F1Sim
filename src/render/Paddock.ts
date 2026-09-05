@@ -3,6 +3,7 @@ import {
   PartsBin, chamferBox, chamferCylinder, quadXY, rand, structureMaterial,
 } from './ChamferKit';
 import {
+  BONE,
   CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, crewBuild, mergeCrewFigure,
   type CrewDetail, type PostureName,
 } from './CrewFigure';
@@ -583,23 +584,45 @@ export function buildPaddock(
     // top of it is the team's, and it is one of the most recognisable objects
     // at a Grand Prix: a two-tier gantry in the team's colours with the
     // engineers on the top deck facing the track.
+    /**
+     * THE STAND WAS A STOREY TOO TALL.
+     *
+     * Its deck sat at `PIT_WALL_HEIGHT_M + 1.5` — two and a half metres above
+     * the pit lane — and its roof at 4.35m, which is the height of a small
+     * building. A real pit wall gantry is not a grandstand and does not tower
+     * over the lane: it stands ON the wall, its floor is at roughly wall
+     * height, and the people on it are close enough to the cars to be shouted
+     * at. Head height for a seated engineer is about two metres and the canopy
+     * clears it by a metre.
+     *
+     * Every figure below is then hung off `DECK_TOP` rather than off its own
+     * constant, so the deck and the people on it cannot drift apart the way
+     * they had.
+     */
+    const DECK_TOP = PIT_WALL_HEIGHT_M + 0.425;
+    const ROOF_Y = PIT_WALL_HEIGHT_M + 2.05;
+    const POST_H = ROOF_Y - PIT_WALL_HEIGHT_M + 0.9;
+
+    // The box the deck sits on, tucked against the wall rather than stacked
+    // above it.
     const standBase = chamferBox(6.4, 0.5, 2.2, 0.06);
-    bay.add(standBase, STEEL_DARK, -1.5, PIT_WALL_HEIGHT_M + 0.3, wallZ + 1.4);
+    bay.add(standBase, STEEL_DARK, -1.5, PIT_WALL_HEIGHT_M - 0.2, wallZ + 1.4);
     standBase.dispose();
     const standDeck = chamferBox(6.6, 0.25, 2.3, 0.05);
-    bay.add(standDeck, colour.getHex(), -1.5, PIT_WALL_HEIGHT_M + 1.5, wallZ + 1.4);
+    bay.add(standDeck, colour.getHex(), -1.5, DECK_TOP - 0.125, wallZ + 1.4);
     standDeck.dispose();
     const standRoof = chamferBox(7.0, 0.28, 2.6, 0.07);
-    bay.add(standRoof, colour.clone().multiplyScalar(0.55).getHex(), -1.5, PIT_WALL_HEIGHT_M + 3.3, wallZ + 1.4);
+    bay.add(standRoof, colour.clone().multiplyScalar(0.55).getHex(), -1.5, ROOF_Y, wallZ + 1.4);
     standRoof.dispose();
-    const standPost = chamferBox(0.16, PIT_WALL_HEIGHT_M + 3.2, 0.16, D.trim);
+    const standPost = chamferBox(0.16, POST_H, 0.16, D.trim);
     for (const sx of [-4.4, 1.4]) {
-      bay.add(standPost, STEEL, sx, (PIT_WALL_HEIGHT_M + 3.2) * 0.5, wallZ + 0.4);
-      bay.add(standPost, STEEL, sx, (PIT_WALL_HEIGHT_M + 3.2) * 0.5, wallZ + 2.4);
+      bay.add(standPost, STEEL, sx, PIT_WALL_HEIGHT_M - 0.45 + POST_H * 0.5, wallZ + 0.4);
+      bay.add(standPost, STEEL, sx, PIT_WALL_HEIGHT_M - 0.45 + POST_H * 0.5, wallZ + 2.4);
     }
     standPost.dispose();
+    // The bank of screens, at the height somebody sitting at it would read it.
     const standScreen = chamferBox(5.6, 0.7, 0.12, D.trim);
-    bayGlass.add(standScreen, STAND_SCREEN_TINT, -1.5, PIT_WALL_HEIGHT_M + 2.25, wallZ + 0.45);
+    bayGlass.add(standScreen, STAND_SCREEN_TINT, -1.5, DECK_TOP + 0.62, wallZ + 0.45);
     standScreen.dispose();
 
     // Engineers sitting along the stand facing the track, and one crew member
@@ -611,14 +634,34 @@ export function buildPaddock(
         const fig = crewGeometry(team.colour, 'sit', k * 3 + e);
         const fm = new THREE.Matrix4()
           .makeRotationY(Math.PI)
-          // The deck's top face, so the seated figure's hips land on it.
-          .setPosition(-3.6 + e * 1.8, PIT_WALL_HEIGHT_M + 1.62, wallZ + 2.0);
+          /**
+           * FEET, NOT HIPS — which is what was wrong.
+           *
+           * The comment here used to say "the deck's top face, so the seated
+           * figure's hips land on it", and that is the right intent placed on
+           * the wrong point. `CrewFigure`'s frame has its ORIGIN BETWEEN THE
+           * FEET ON THE GROUND (see its skeleton note), so putting the origin
+           * on the deck put the figure's FEET on the deck and left its hips
+           * forty-five centimetres in the air. Three engineers hovering above
+           * their own bench, which is the "they are floating" report.
+           *
+           * A person sitting on a bench has their hips on it and their feet
+           * hanging below, so the origin belongs one shin below the deck.
+           * `BONE.shin` plus an ankle, taken from the rig rather than guessed,
+           * so it stays correct if the figure is ever reproportioned.
+           */
+          .setPosition(-3.6 + e * 1.8, DECK_TOP - (BONE.shin + 0.05), wallZ + 2.0);
         const placed = fig.clone().applyMatrix4(fm);
         fig.dispose();
         bay.addPrepared(placed);
       }
       const fig = crewGeometry(team.colour, 'stand', k * 5 + 2);
-      const fm = new THREE.Matrix4().makeRotationY(0.4).setPosition(4.0, 0.1, wallZ + 1.4);
+      // ZERO, not 0.1. This one stands in the pit LANE, not up on the garage
+      // apron, and a tenth of a metre is a visible gap under a pair of boots.
+      // The figures inside the bay above are at 0.12 because that is
+      // `PIT_APRON_HEIGHT_M` exactly — they really are on a raised apron. This
+      // one is not, and had simply inherited the number.
+      const fm = new THREE.Matrix4().makeRotationY(0.4).setPosition(4.0, 0, wallZ + 1.4);
       const placed = fig.clone().applyMatrix4(fm);
       fig.dispose();
       bay.addPrepared(placed);
