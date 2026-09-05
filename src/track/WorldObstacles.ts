@@ -767,6 +767,47 @@ export function buildSceneryLayout(track: TrackSpline, keepOut: KeepOutField): S
         continue;
       }
 
+      /**
+       * A DESERT SKYLINE.
+       *
+       * Buildings were placed only on street circuits, so Bahrain and Jeddah
+       * had literally nothing on the horizon but a grey field — which is the
+       * "which sky have you seen is gray" report, and the report was about the
+       * right thing looked at from the wrong angle: the sky's COLOUR is correct
+       * (it is solved against `reference/target/90.png`), what was missing was
+       * everything that should have been standing in front of it.
+       *
+       * That reference frame is defined by its buildings: the paddock tower,
+       * the pit complex behind it, hospitality blocks and grandstand roofs, all
+       * well above the barrier line and all a long way back. Without them a
+       * night desert circuit is a lit strip of road in a void.
+       *
+       * SPARSE and FAR BACK, which is what makes it a skyline rather than a
+       * street. One in roughly six slots, forty to a hundred metres out, so
+       * they read as a complex on the far side of the run-off rather than as
+       * walls beside the track.
+       */
+      if (scenery === 'desert' && h2 > 0.82) {
+        const height = 9 + h * 34;
+        const w = 14 + h2 * 26;
+        const found = place(baseLat + 40 + h * 55, (lat) => {
+          const p = anchor(lat);
+          return {
+            kind: 'building',
+            x: p.x, y: groundY, z: p.z,
+            yaw: heading,
+            spanX: w, spanZ: w * (0.7 + h2 * 0.6), height,
+            h, h2,
+          };
+        });
+        if (found) {
+          items.push(found);
+          continue;
+        }
+        // Fell through: no clear footprint out there. Carry on to the
+        // grandstand and tree cases rather than leaving the slot empty.
+      }
+
       // A grandstand on the straights, where a real circuit puts them, and as
       // close to the track as it can legitimately stand.
       if (fast && h2 > 0.72) {

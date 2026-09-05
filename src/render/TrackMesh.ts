@@ -2761,7 +2761,6 @@ function buildSceneryInstances(
   if (items.length === 0) return null;
 
   const scenery = track.def.scenery;
-  const isStreet = scenery === 'street';
 
   // --- Tree: trunk plus two staggered cones -------------------------------
   // A six-sided trunk and eight-sided cones are hexagonal and octagonal from
@@ -2794,10 +2793,28 @@ function buildSceneryInstances(
     card.translate(0, 4.5, 0);
     cards.push(card);
   }
-  const treeMerged = mergeGeometries([trunk, ...cards], false)
+  const broadleafMerged = mergeGeometries([trunk, ...cards], false)
     ?? new THREE.ConeGeometry(2, 6, treeSeg + 2);
   trunk.dispose();
   for (const c of cards) c.dispose();
+
+  /**
+   * A DESERT CIRCUIT GETS PALMS, NOT SHRUBS.
+   *
+   * Bahrain and Jeddah were drawing the Silverstone broadleaf tinted brown at
+   * half a metre tall. `reference/target/90.png` has date palms as the tallest
+   * things in frame after the floodlight towers, and they are most of what
+   * makes that skyline read as the Gulf.
+   *
+   * NOTE THE SCALE CONVENTIONS DIFFER and that is deliberate rather than
+   * sloppy: the broadleaf is authored at its real size and instanced around
+   * 1.0, the palm is authored at ONE METRE and instanced by its height in
+   * metres. Mixing them silently is exactly how the desert got shrubs, so the
+   * placement loop below branches on scenery for the scale too.
+   */
+  const isDesert = scenery === 'desert';
+  const treeMerged = isDesert ? makePalmGeometry(quality) : broadleafMerged;
+  if (isDesert) broadleafMerged.dispose();
   // Angle-based, not `computeVertexNormals`: the merge is non-indexed, so
   // recomputing could only give per-face normals and the trunk and both canopy
   // cones came out flat-shaded. Smoothing round each one and leaving the joins
@@ -2829,7 +2846,7 @@ function buildSceneryInstances(
    * detail no shot contains.
    */
   const treeMat = new THREE.MeshStandardMaterial({
-    map: makeFoliageTexture(),
+    map: isDesert ? makePalmFrondTexture() : makeFoliageTexture(),
     alphaTest: FOLIAGE_ALPHA_TEST,
     // Cutout, not blend — same reasoning as the fence: a blended canopy needs
     // sorting against every other tree and flickers as the camera moves.
@@ -2921,12 +2938,23 @@ function buildSceneryInstances(
     // The tree geometry is authored around a canopy radius of 1.9m, so the
     // layout's footprint and this scale have to be derived from the same
     // number — see `buildSceneryLayout`.
-    const size = scenery === 'desert' ? 0.5 + item.h * 0.4 : 0.8 + item.h * 0.85;
+    // Desert: the palm is authored at one metre, so this IS its height. Date
+    // palms along a Gulf circuit run eight to fifteen metres and vary a lot,
+    // which is what stops a row of them reading as a fence.
+    const size = scenery === 'desert' ? 8.0 + item.h * 7.0 : 0.8 + item.h * 0.85;
     pos.set(item.x, item.y, item.z);
-    scale.set(size, size * (0.85 + item.h2 * 0.5), size);
+    // A palm's crown does not get wider as the trunk gets taller anything like
+    // proportionally, so the horizontal scale is held back hard. Applying the
+    // broadleaf's near-uniform scaling to a fifteen-metre palm gives a crown
+    // eight metres across, which is a tree from a children's book.
+    const wide = scenery === 'desert' ? size * (0.32 + item.h2 * 0.10) : size;
+    scale.set(wide, size * (scenery === 'desert' ? 1 : 0.85 + item.h2 * 0.5), wide);
     matrix.compose(pos, quat, scale);
     trees.setMatrixAt(treeN, matrix);
-    if (scenery === 'desert') colour.setHSL(0.11, 0.3, 0.32 + item.h2 * 0.1);
+    // Palms are green. The old brown was the broadleaf being disguised as
+    // scrub; a real date palm's crown is as green as any other tree and only
+    // the trunk is fibrous brown.
+    if (scenery === 'desert') colour.setHSL(0.24, 0.30, 0.34 + item.h2 * 0.10);
     else if (scenery === 'forest') colour.setHSL(0.31, 0.42, 0.13 + item.h2 * 0.09);
     else colour.setHSL(0.28, 0.38, 0.15 + item.h2 * 0.12);
     trees.setColorAt(treeN, colour);
@@ -2944,7 +2972,12 @@ function buildSceneryInstances(
   const meshes: THREE.InstancedMesh[] = [];
   if (treeN > 0) meshes.push(trees);
   if (standN > 0) meshes.push(stands);
-  if (isStreet && buildingN > 0) meshes.push(buildings);
+  // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
+  // grey field. A desert circuit has the paddock tower, the pit complex and the
+  // hospitality blocks standing well above everything else, and the reference
+  // frame is defined by them. Any scenery that placed a building gets to draw
+  // it; the layout decides whether to place any.
+  if (buildingN > 0) meshes.push(buildings);
 
   return {
     meshes,
@@ -3178,6 +3211,140 @@ function makeFoliageTexture(): THREE.Texture {
 /** Where a canopy card stops being canopy. Lower than the fence's: foliage is
  * supposed to have soft ragged edges, and a high cut-off squares them off. */
 const FOLIAGE_ALPHA_TEST = 0.35;
+
+/**
+ * A palm frond, as an alpha cutout.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY THE DESERT NEEDED ITS OWN PLANT
+ * ---------------------------------------------------------------------------
+ *
+ * The desert circuits were drawing the SAME broadleaf tree as Silverstone, at
+ * `0.5 + h * 0.4` scale and tinted brown — so metre-high brown shrubs, dotted
+ * along a horizon that at Bahrain is defined by date palms eight to fifteen
+ * metres tall. `reference/target/90.png` is the evidence: the palms are the
+ * tallest things in frame after the floodlight towers and they are what makes
+ * the skyline read as the Gulf rather than as anywhere.
+ *
+ * A palm is the opposite shape from a broadleaf — a bare vertical trunk with
+ * everything happening in a crown at the very top — so scaling the broadleaf
+ * was never going to get there no matter what number it was given.
+ *
+ * The frond is drawn as a long tapered blade with the leaflets cut into both
+ * edges, which is the whole silhouette: a palm reads as a palm from the
+ * ragged comb along each side of an arc.
+ */
+function makePalmFrondTexture(): THREE.Texture {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const g = canvas.getContext('2d')!;
+  g.clearRect(0, 0, S, S);
+
+  let seed = 0x51ed270b;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // The frond runs left to right across the tile and DROOPS: a date palm's
+  // frond arcs over under its own weight, and a straight one reads as a fern.
+  const y0 = S * 0.30;
+  const droop = S * 0.34;
+  const rib = (u: number): number => y0 + droop * u * u;
+
+  // The leaflets, in pairs off the rib, shortening toward the tip.
+  const LEAFLETS = 46;
+  for (let i = 0; i < LEAFLETS; i++) {
+    const u = i / (LEAFLETS - 1);
+    const x = u * S;
+    const y = rib(u);
+    // Long in the middle of the frond, short at both ends.
+    const len = Math.sin(Math.min(1, u * 1.15) * Math.PI) * S * 0.20 * (0.75 + rnd() * 0.5);
+    const lean = 0.55 + u * 0.5;
+    const shade = rnd();
+    g.strokeStyle = shade < 0.3 ? '#3f6b2c' : shade < 0.7 ? '#598c3a' : '#74a850';
+    g.lineWidth = 2.4 + rnd() * 1.4;
+    g.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + len * lean * 0.45, y + side * len);
+      g.stroke();
+    }
+  }
+  // The rib itself, drawn last and slightly lighter so it reads as the spine.
+  g.strokeStyle = '#7d9a52';
+  g.lineWidth = 3.2;
+  g.beginPath();
+  for (let i = 0; i <= 32; i++) {
+    const u = i / 32;
+    const x = u * S;
+    const y = rib(u);
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+
+  const src = g.getImageData(0, 0, S, S).data;
+  const levels = coveragePreservingMips(new Uint8Array(src), S, FOLIAGE_ALPHA_TEST);
+  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = false;
+  tex.mipmaps = levels;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * A date palm: a slim tapered trunk and a crown of fronds.
+ *
+ * Authored at ONE METRE so the instance scale in the placement loop is the
+ * palm's height in metres directly — the broadleaf is authored at its real size
+ * and scaled around 1, which is a different convention and mixing them silently
+ * is how the desert ended up with shrubs.
+ */
+function makePalmGeometry(quality: CarTierLike): THREE.BufferGeometry {
+  const seg = quality === 'low' ? 5 : 9;
+  const parts: THREE.BufferGeometry[] = [];
+
+  // The trunk: 0.9 of the height, leaning very slightly, tapering upward.
+  const trunk = new THREE.CylinderGeometry(0.022, 0.040, 0.90, seg);
+  trunk.translate(0, 0.45, 0);
+  parts.push(trunk);
+
+  // The crown. Fronds radiate and droop; the geometry is a flat card and the
+  // droop is in the texture, so a card only has to be rotated outward.
+  const FRONDS = quality === 'low' ? 5 : 8;
+  for (let i = 0; i < FRONDS; i++) {
+    const a = (i / FRONDS) * Math.PI * 2;
+    // Alternating pitch, so the crown is a dome rather than a wheel.
+    const pitch = i % 2 === 0 ? -0.30 : -0.10;
+    const card = new THREE.PlaneGeometry(0.52, 0.30, 1, 1);
+    // The frond's own root is at its left edge, so shift it out along +x
+    // before rotating: a card rotated about its centre puts half the frond
+    // inside the trunk.
+    card.translate(0.26, 0, 0);
+    card.rotateZ(pitch);
+    card.rotateY(a);
+    card.translate(0, 0.92, 0);
+    parts.push(card);
+  }
+
+  const merged = mergeGeometries(parts, false) ?? trunk;
+  for (const p of parts) if (p !== merged) p.dispose();
+  return merged;
+}
+
+/** Local alias so this file does not have to import the car's tier type. */
+type CarTierLike = 'low' | 'high';
 
 function makeFenceTexture(): THREE.Texture {
   // 1024. One texture for the whole circuit, so it costs 4MB and is the only
