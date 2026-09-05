@@ -26,6 +26,11 @@ const SHOTS = [
   { id: 'chase', q: 'circuit=monza&session=race&rolling=1&laps=5&seed=21', cam: 'chase', wait: 16000 },
   { id: 'tv', q: 'circuit=silverstone&session=race&rolling=1&laps=5&seed=5', cam: 'tv', wait: 18000 },
   { id: 'pitlane', q: 'circuit=bahrain&session=qualifying&seed=7', cam: 'trackside', wait: 6000 },
+  // Onboard and bumper: the two framings where the car's OWN surface fills the
+  // frame, which is where missing panel detail is most obvious and where a
+  // track shot cannot tell you anything.
+  { id: 'bumper', q: 'circuit=monza&session=race&rolling=1&laps=5&seed=21', cam: 'bumper', wait: 16000 },
+  { id: 'cockpit', q: 'circuit=monza&session=race&rolling=1&laps=5&seed=21', cam: 'onboard-t', wait: 16000 },
 ];
 
 function chromePath(): string {

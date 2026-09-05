@@ -2771,15 +2771,33 @@ function buildSceneryInstances(
   const treeSeg = quality === 'low' ? 6 : 12;
   const trunk = new THREE.CylinderGeometry(0.22, 0.34, 2.6, treeSeg);
   trunk.translate(0, 1.3, 0);
-  const canopyLow = new THREE.ConeGeometry(1.9, 4.2, treeSeg + 2);
-  canopyLow.translate(0, 3.6, 0);
-  const canopyHigh = new THREE.ConeGeometry(1.35, 3.4, treeSeg + 2);
-  canopyHigh.translate(0, 5.6, 0);
-  const treeMerged = mergeGeometries([trunk, canopyLow, canopyHigh], false)
+  /**
+   * The canopy: three cards through the trunk axis, at sixty degrees.
+   *
+   * Three rather than two, because two crossed cards have a viewing angle —
+   * along the bisector — from which both are edge-on at once and the tree
+   * momentarily vanishes. Three never leaves a gap wider than sixty degrees,
+   * which is the standard arrangement and the cheapest one that has no dead
+   * angle. Six quads for a whole tree against the cone pair's ~30 triangles, so
+   * this is also LIGHTER than what it replaces.
+   *
+   * The cards are `DoubleSide` in the material below: a leaf mass has no
+   * inside, and back-face culling a canopy card removes half the tree whenever
+   * you walk round it.
+   */
+  const CANOPY_W = 5.4;
+  const CANOPY_H = 6.2;
+  const cards: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 3; i++) {
+    const card = new THREE.PlaneGeometry(CANOPY_W, CANOPY_H, 1, 1);
+    card.rotateY((i * Math.PI) / 3);
+    card.translate(0, 4.5, 0);
+    cards.push(card);
+  }
+  const treeMerged = mergeGeometries([trunk, ...cards], false)
     ?? new THREE.ConeGeometry(2, 6, treeSeg + 2);
   trunk.dispose();
-  canopyLow.dispose();
-  canopyHigh.dispose();
+  for (const c of cards) c.dispose();
   // Angle-based, not `computeVertexNormals`: the merge is non-indexed, so
   // recomputing could only give per-face normals and the trunk and both canopy
   // cones came out flat-shaded. Smoothing round each one and leaving the joins
@@ -2800,7 +2818,26 @@ function buildSceneryInstances(
     ? new THREE.BoxGeometry(1, 1, 1)
     : chamferBox(1, 1, 1, 0.012);
 
-  const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  /**
+   * One material for trunk and canopy both.
+   *
+   * The trunk shares the canopy's texture, and that is not laziness: the
+   * merged geometry has one UV set, the trunk's cylinder unwraps into the
+   * texture's dense middle where alpha is solid, and a bark-coloured trunk
+   * under a canopy that reaches the ground is not visible from any camera this
+   * game has. Splitting them would cost a second draw call per circuit for a
+   * detail no shot contains.
+   */
+  const treeMat = new THREE.MeshStandardMaterial({
+    map: makeFoliageTexture(),
+    alphaTest: FOLIAGE_ALPHA_TEST,
+    // Cutout, not blend — same reasoning as the fence: a blended canopy needs
+    // sorting against every other tree and flickers as the camera moves.
+    transparent: false,
+    side: THREE.DoubleSide,
+    roughness: 0.92,
+    metalness: 0,
+  });
   const standMat = new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
   });
@@ -3019,21 +3056,172 @@ function coveragePreservingMips(
  * `coveragePreservingMips` for the reason, which is the largest single source
  * of shimmer anywhere in the game.
  */
-function makeFenceTexture(): THREE.Texture {
-  // 256, not 64. The wire gauge below is expressed as a fraction of S so the
-  // fence looks identical — but at 64 pixels an alpha-tested diagonal is a
-  // visible staircase on the largest surface in almost every frame, and a
-  // staircase reads as "blocky" for exactly the same reason a facet does.
-  // One texture for the whole circuit, so this costs 256KB.
+/**
+ * Foliage, as an alpha-cutout canopy texture.
+ *
+ * ===========================================================================
+ * WHY THE TREES WERE THE WORST OBJECT IN THE GAME
+ * ===========================================================================
+ *
+ * A tree was a cylinder trunk and two `ConeGeometry` canopies, smooth-shaded,
+ * in one flat green. That is a fine placeholder and it is the single most
+ * artificial thing in any wide shot, for a reason worth naming: a real tree has
+ * NO SOLID SILHOUETTE. Its outline is thousands of separate leaves against the
+ * sky, so the eye reads "tree" from a ragged, semi-transparent edge with light
+ * coming through it. A cone has a hard mathematical outline, and no amount of
+ * shading rescues that — it will always read as a cone that is the colour of a
+ * tree.
+ *
+ * The fix is the same one every renderer has used for thirty years and it costs
+ * nothing here: draw the canopy as a few intersecting ALPHA-CUTOUT CARDS
+ * instead of as solid geometry. The silhouette then comes from the texture's
+ * alpha rather than from the mesh, which is exactly where a tree's silhouette
+ * comes from in life.
+ *
+ * ===========================================================================
+ * GENERATED, NOT DOWNLOADED
+ * ===========================================================================
+ *
+ * There is no foliage photograph in `public/assets/` and this does not need
+ * one. Leaf masses are the one natural subject that clustered noise genuinely
+ * reproduces: a canopy is a self-similar spray of small elements with a density
+ * that falls off toward its edge, which is a handful of lines of canvas work.
+ * What a photograph would add is leaf SHAPE, and at the fifteen-to-two-hundred
+ * metres these are ever seen from, leaf shape is well under a pixel.
+ *
+ * One texture for every tree on the circuit, built once.
+ */
+function makeFoliageTexture(): THREE.Texture {
   const S = 512;
-  // Six diamonds per tile rather than four. One tile covers four metres of
-  // barrier, so the old pitch made every link a metre across — which is not a
-  // catch fence, it is a cargo net, and at that size its stepped diagonals were
-  // the most obviously pixelated thing in the frame. The wire keeps the same
-  // fraction of the opening it had, so it is no more prone to shimmering at
-  // speed than before.
-  const PITCH = S / 6;
-  const GAUGE = PITCH * 0.13;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const g = canvas.getContext('2d')!;
+  g.clearRect(0, 0, S, S);
+
+  // A deterministic hash, so every circuit gets the same canopy and a
+  // screenshot taken twice is the same screenshot.
+  let seed = 0x9e3779b9;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // Density falls off toward the edges of the card, so the canopy has a soft
+  // ragged boundary rather than a rectangular one. Clusters are drawn largest
+  // first so the small ones sit on top and break up the big ones' outlines.
+  const CLUSTERS = 900;
+  for (let i = 0; i < CLUSTERS; i++) {
+    const t = i / CLUSTERS;
+    const r = (1 - t) * 26 + 4;
+    // Rejection-sampled into a soft ellipse: a leaf mass is taller than it is
+    // wide and thins out at the top where the branches do not reach.
+    let x = 0;
+    let y = 0;
+    for (let tries = 0; tries < 8; tries++) {
+      x = rnd();
+      y = rnd();
+      const dx = (x - 0.5) * 2.15;
+      const dy = (y - 0.46) * 1.85;
+      const d = dx * dx + dy * dy;
+      if (d < 1 - rnd() * 0.55) break;
+      x = -1;
+    }
+    if (x < 0) continue;
+
+    /**
+     * Four greens, and they are much lighter than the obvious choice.
+     *
+     * The first attempt used #1e3d1a to #5d9440 — the colours a leaf actually
+     * looks in a photograph — and the tree came out a black blob. The mistake
+     * is a classic one and worth writing down: a photograph is already lit and
+     * tone-mapped, so sampling colours from one and using them as ALBEDO
+     * applies the lighting twice. An albedo is what the surface reflects, and
+     * sunlit foliage reflects far more than it appears to.
+     *
+     * Weighted toward the lighter end for the same reason a canopy looks light
+     * from outside: most of what you see is the sunlit outer layer, and the
+     * dark green is the shaded interior showing through the gaps.
+     */
+    const shade = rnd();
+    const green = shade < 0.16 ? '#3c5c2e'
+      : shade < 0.46 ? '#5c8a3c'
+        : shade < 0.78 ? '#76a84a' : '#94c25c';
+    g.fillStyle = green;
+    g.globalAlpha = 0.55 + rnd() * 0.45;
+    g.beginPath();
+    g.ellipse(x * S, y * S, r, r * (0.72 + rnd() * 0.4), rnd() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+
+  const src = g.getImageData(0, 0, S, S).data;
+  // The same coverage-preserving chain the fence uses, and for the same reason:
+  // a box filter dissolves a cutout as it minifies, so a stand of trees two
+  // hundred metres away would fade out instead of merging into a mass.
+  const levels = coveragePreservingMips(new Uint8Array(src), S, FOLIAGE_ALPHA_TEST);
+  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = false;
+  tex.mipmaps = levels;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Where a canopy card stops being canopy. Lower than the fence's: foliage is
+ * supposed to have soft ragged edges, and a high cut-off squares them off. */
+const FOLIAGE_ALPHA_TEST = 0.35;
+
+function makeFenceTexture(): THREE.Texture {
+  // 1024. One texture for the whole circuit, so it costs 4MB and is the only
+  // texture in the game allowed to be this size — see the link count below for
+  // why it has to be.
+  const S = 1024;
+  /**
+   * THE LINKS WERE SIXTY-SEVEN CENTIMETRES ACROSS.
+   *
+   * One tile covers four metres of barrier (`uA = track.dist / 4` where the
+   * mesh is built) and this used to draw six diamonds into it. Six. So every
+   * opening in the debris fence was two feet wide, and since the fence stands
+   * between the camera and the run-off on the outside of every corner, that
+   * enormous dark diamond lattice was laid across most of the frame in most of
+   * the shots this game produces.
+   *
+   * The previous note here already spotted the shape of the problem — it moved
+   * four to six and said "this is not a catch fence, it is a cargo net" — but
+   * six is still a cargo net. A real FIA debris fence is roughly a fifty
+   * millimetre mesh. The reference frame the whole game is measured against
+   * (`reference/target/76.png`) shows exactly what that looks like from a car:
+   * a fine grey haze you see straight through and stop noticing within a
+   * second, not a lattice.
+   *
+   * Forty diamonds per four metres is a TEN centimetre link. Still twice life
+   * size, and that is deliberate rather than a compromise on realism: at 1024
+   * pixels a forty-link tile gives each opening 25 pixels and each wire about
+   * three, which is the finest this can be drawn and still have a wire that
+   * survives its own mip chain. Eighty links would be a sub-pixel wire in the
+   * source texture, which is not a thinner fence, it is a broken one.
+   *
+   * The aliasing this used to risk is handled by machinery that already exists
+   * and was built for it: `coveragePreservingMips` keeps the wire's coverage
+   * constant as it minifies instead of letting a box filter dissolve it, and
+   * alpha-to-coverage below turns the cutout into a multisample mask. A fine
+   * fence that converges to an even grey haze in the distance is not a
+   * rendering failure — it is precisely what a real one does on television.
+   */
+  const PITCH = S / 40;
+  // A slightly heavier wire as a fraction of the opening, because the openings
+  // are now small: real chain-link is a thicker wire relative to its aperture
+  // than 13% at this gauge, and a hairline wire at ten centimetres reads as
+  // nothing at all rather than as a fence.
+  const GAUGE = PITCH * 0.17;
   const canvas = document.createElement('canvas');
   canvas.width = S;
   canvas.height = S;
