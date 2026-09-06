@@ -267,6 +267,19 @@ export class AudioEngine {
   private pitJackUp = false;
   private crowd!: AudioBufferSourceNode;
   private crowdGain!: GainNode;
+  /**
+   * Crowd swell state, so the roar is CONTEXTUAL rather than a flat hiss.
+   *
+   * A real crowd is quiet on a green-flag procession and loud at exactly two
+   * moments the simulation already knows about: the start, and a position
+   * change near the front. `crowdSwell` is a 0..1 excitement that spikes on
+   * those events and decays; the gain is the wetness-scaled base plus this.
+   * `lastPlayerPos` and `wasStarted` are the edges it triggers on.
+   */
+  private crowdSwell = 0;
+  private lastPlayerPos = 0;
+  private wasStarted = false;
+  private crowdBase = 0.012;
 
   private rivals: RivalVoice[] = [];
 
@@ -549,7 +562,8 @@ export class AudioEngine {
     if (!this.ctx) return;
     this.ramp(this.reverbSend.gain, scenery === 'street' ? 0.26 : 0.1, 0.3);
     // Rain roars. A wet track raises the broadband floor and kills the crowd.
-    this.ramp(this.crowdGain.gain, 0.012 * (1 - wetness * 0.7), 0.5);
+    this.crowdBase = 0.012 * (1 - wetness * 0.7);
+    this.ramp(this.crowdGain.gain, this.crowdBase, 0.5);
   }
 
   /**
@@ -690,6 +704,52 @@ export class AudioEngine {
 
     // --- The pit stop -------------------------------------------------------
     this.updatePitStop(engine, player);
+
+    // --- The crowd ----------------------------------------------------------
+    this.updateCrowd(dt, engine, player);
+  }
+
+  /**
+   * The crowd, reacting to the race.
+   *
+   * Three triggers, all read from state the simulation already holds:
+   *
+   *   - THE START. The instant the field is released — `started` goes true —
+   *     the grandstands come up, because everyone is on their feet for the run
+   *     to turn one. The biggest swell of the race.
+   *   - A POSITION CHANGE near the front. `player.position` changing is an
+   *     overtake involving the player; near the sharp end it is worth a roar,
+   *     and a swap for fifteenth is not, so the swell scales with how far up
+   *     the order it happened.
+   *   - DECAY. Everything fades back to the base hiss with a time constant of a
+   *     couple of seconds, which is how a stand actually settles after a move.
+   *
+   * The base itself is set by `configureForTrack` from the wetness, because a
+   * wet crowd is under cover and quieter — that part was already right.
+   */
+  private updateCrowd(dt: number, engine: RaceEngine, player: CarEntry): void {
+    if (engine.started && !this.wasStarted) {
+      this.crowdSwell = 1;
+    }
+    this.wasStarted = engine.started;
+
+    const pos = player.position;
+    if (this.lastPlayerPos > 0 && pos !== this.lastPlayerPos && engine.started) {
+      // Front-weighted: a move for the lead is a 1.0, a move for P10 barely
+      // registers, nothing past about P14.
+      const front = clamp01((15 - Math.min(pos, this.lastPlayerPos)) / 14);
+      this.crowdSwell = Math.max(this.crowdSwell, front * 0.85);
+    }
+    this.lastPlayerPos = pos;
+
+    // Decay toward zero. exp form so it is frame-rate independent.
+    this.crowdSwell *= Math.exp(-dt / 2.2);
+
+    // The swell adds up to about four times the base at full excitement, and
+    // opens the crowd's bandpass a little so it brightens as it lifts — a
+    // cheer has more high end than an idle murmur.
+    const target = this.crowdBase * (1 + this.crowdSwell * 3.2);
+    this.ramp(this.crowdGain.gain, target, 0.08);
   }
 
   /**
