@@ -23,6 +23,9 @@ const SHOTS = [
   // Seeds and waits chosen so the car is DRIVING when the shutter falls. The
   // first version caught a virtual safety car and a crashed car in the gravel,
   // which are interesting frames and useless ones for judging paint.
+  // The start lights, from behind pole. Standing start (no rolling=1), caught
+  // during the countdown before lights out.
+  { id: 'gridstart', q: 'circuit=bahrain&session=race&laps=5&seed=4', cam: 'chase', wait: 900, onGrid: true },
   { id: 'chase', q: 'circuit=monza&session=race&rolling=1&laps=5&seed=21', cam: 'chase', wait: 16000 },
   { id: 'tv', q: 'circuit=silverstone&session=race&rolling=1&laps=5&seed=5', cam: 'tv', wait: 18000 },
   { id: 'pitlane', q: 'circuit=bahrain&session=qualifying&seed=7', cam: 'trackside', wait: 6000 },
@@ -112,7 +115,7 @@ async function main(): Promise<void> {
         "!!window.__game && window.__game.screen === 'racing'",
         { timeout: 300_000, polling: 250 });
       await new Promise((r) => setTimeout(r, shot.wait));
-      if (await stillRacing()) break;
+      if ((shot as { onGrid?: boolean }).onGrid || await stillRacing()) break;
 
       /**
        * THE PLAYER'S CAR CRASHES BECAUSE NOBODY IS DRIVING IT.
@@ -138,7 +141,7 @@ async function main(): Promise<void> {
       })()`) as boolean;
       if (spectated) {
         await new Promise((r) => setTimeout(r, 3500));
-        if (await stillRacing()) break;
+        if ((shot as { onGrid?: boolean }).onGrid || await stillRacing()) break;
       }
       console.log(`  ${shot.id}: player not running, retrying with another seed`);
     }
@@ -146,11 +149,21 @@ async function main(): Promise<void> {
       const g = window.__game;
       if (g.renderer && g.renderer.director) g.renderer.director.setMode('${shot.cam}');
     })()`);
+    if (!(shot as { onGrid?: boolean }).onGrid) {
+      await new Promise((r) => setTimeout(r, 2500));
+    }
     // Pause FIRST, then settle. The previous order let the car crash during
     // the 2.5s camera settle after a check that had just passed, which is how
     // a shot of a wreck got through a predicate that was working correctly.
-    await page.evaluate('window.__game.clock.paused = true');
-    await new Promise((r) => setTimeout(r, 1200));
+    //
+    // The grid-start shot is the exception: it has to catch the lights DURING
+    // the five-second countdown, so it does not pause (pausing freezes the
+    // countdown wherever it happens to be) and it does not wait — the `wait`
+    // above already placed it inside the countdown.
+    if (!(shot as { onGrid?: boolean }).onGrid) {
+      await page.evaluate('window.__game.clock.paused = true');
+      await new Promise((r) => setTimeout(r, 1200));
+    }
 
     const sky = await page.evaluate('window.__game.renderer.environmentSource');
     await page.screenshot({ path: resolve(OUT_DIR, `${shot.id}.png`) as `${string}.png` });

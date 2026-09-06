@@ -29,6 +29,7 @@ import {
 import { RacingLine, capabilityOf } from './RacingLine';
 import { buildPitBoxMarker, type PitBoxMarker } from './PitBoxMarker';
 import { buildPitCrew, PIT_JACK_LIFT_M, type PitCrewScene } from './PitCrew';
+import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
 import { buildSafetyCar, type SafetyCarVisual } from './SafetyCarMesh';
@@ -293,6 +294,7 @@ export class Renderer {
   /** The player's own pit box, highlighted so they can find it. */
   private pitBox: PitBoxMarker | null = null;
   private pitCrew: PitCrewScene | null = null;
+  private startGantry: StartGantryScene | null = null;
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
   private floodlights: FloodlightTowers | null = null;
@@ -885,6 +887,12 @@ export class Renderer {
     this.pitCrew = buildPitCrew(this.features.detail);
     this.scene.add(this.pitCrew.root);
 
+    // The start-light gantry over the line. Present for every session — a
+    // practice out-lap passes under a dark one, which is correct — and driven
+    // by the same `startLights` countdown the HUD reads.
+    this.startGantry = buildStartGantry(engine.track);
+    this.scene.add(this.startGantry.root);
+
     // The safety car, parked in its garage until race control sends it out.
     this.safetyCar = buildSafetyCar(this.features.detail);
     this.safetyCar.root.visible = false;
@@ -1235,6 +1243,11 @@ export class Renderer {
       this.scene.remove(this.pitBox.root);
       this.pitBox.dispose();
       this.pitBox = null;
+    }
+    if (this.startGantry) {
+      this.scene.remove(this.startGantry.root);
+      this.startGantry.dispose();
+      this.startGantry = null;
     }
     if (this.pitCrew) {
       this.scene.remove(this.pitCrew.root);
@@ -1649,6 +1662,7 @@ export class Renderer {
     // The crew. Poses twenty-one figures from the engine's own resolved stop
     // while a car is in its box, and returns after one branch when none is.
     this.pitCrew?.update(engine);
+    this.startGantry?.update(engine);
 
     // The marshal panels. Cheap: the colour buffer is only touched on the frame
     // a sector's flag actually changes.
