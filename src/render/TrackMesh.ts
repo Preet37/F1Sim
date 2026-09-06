@@ -2658,6 +2658,7 @@ export function buildTrackMeshes(
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
       materials.push(...dressing.materials);
+      textures.push(...dressing.textures);
     }
   }
 
@@ -2757,8 +2758,22 @@ function buildSceneryInstances(
   track: TrackSpline,
   quality: 'low' | 'high',
   items: readonly SceneryItem[],
-): { meshes: THREE.InstancedMesh[]; geometries: THREE.BufferGeometry[]; materials: THREE.Material[] } | null {
+): {
+  meshes: THREE.InstancedMesh[];
+  geometries: THREE.BufferGeometry[];
+  materials: THREE.Material[];
+  /**
+   * The textures the materials above sample. Returned SEPARATELY because
+   * `material.dispose()` does not dispose a material's textures — that is
+   * three.js's contract, not an oversight — and the session-exit regression
+   * counts `renderer.info.memory.textures` across an abandon-and-re-enter.
+   * The foliage map and the facade atlas leaked exactly this way the day
+   * they were added.
+   */
+  textures: THREE.Texture[];
+} | null {
   if (items.length === 0) return null;
+  const textures: THREE.Texture[] = [];
 
   const scenery = track.def.scenery;
 
@@ -2845,8 +2860,10 @@ function buildSceneryInstances(
    * game has. Splitting them would cost a second draw call per circuit for a
    * detail no shot contains.
    */
+  const treeMap = isDesert ? makePalmFrondTexture() : makeFoliageTexture();
+  textures.push(treeMap);
   const treeMat = new THREE.MeshStandardMaterial({
-    map: isDesert ? makePalmFrondTexture() : makeFoliageTexture(),
+    map: treeMap,
     alphaTest: FOLIAGE_ALPHA_TEST,
     // Cutout, not blend — same reasoning as the fence: a blended canopy needs
     // sorting against every other tree and flickers as the camera moves.
@@ -2890,6 +2907,7 @@ function buildSceneryInstances(
   const buildingMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.1 });
   {
     const facade = makeFacadeTexture();
+    textures.push(facade);
     buildingMat.onBeforeCompile = (shader) => {
       shader.uniforms.uFacade = { value: facade };
       shader.vertexShader = shader.vertexShader
@@ -3045,6 +3063,7 @@ function buildSceneryInstances(
     meshes,
     geometries: [treeGeo, standGeo, buildingGeo],
     materials: [treeMat, standMat, buildingMat],
+    textures,
   };
 }
 
