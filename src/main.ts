@@ -5902,12 +5902,14 @@ class Game {
    * actually happened in the round rather than being a fixed script, so the
    * room is asking about the race that was just run.
    *
-   * WHAT THIS DELIBERATELY DOES NOT DO: apply consequences. `PressAnswer`
-   * carries an `effects` list and `PressConferenceSpec` an `onAnswer` hook, and
-   * a reputation model behind them is career-system work that belongs with the
-   * publicist and the agencies §7 records as not built. The effects shown here
-   * are the ones the scene was authored to display; nothing reads them back.
-   * Routing the room is this change; furnishing it is not.
+   * AND THE ANSWERS LAND. Every effect printed on an answer card is applied
+   * through `Career.applyPressEffects` the moment the answer is chosen — the
+   * displayed list and the applied list are the same object, so the card
+   * cannot promise one thing and do another. The targets are all fields
+   * something already reads (pressure -> consistency, fan rating -> sponsors,
+   * reputation -> seat offers, morale -> project cost and QC), so the room is
+   * now a real lever rather than a scene. The save rides the same autosave the
+   * rest of the weekend uses, on Continue.
    */
   private showPresser(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
@@ -5972,7 +5974,11 @@ class Game {
           {
             id: 'placed-sharp', tone: 'sharp',
             text: 'Pace was there. We lost it in the window we chose to stop in.',
-            effects: [{ label: 'Strategy morale', value: -7 }],
+            // 'Team morale', not the 'Strategy morale' it used to claim: there
+            // is no strategy department to demoralise, and a card must never
+            // name a consequence the career cannot deliver. Hanging the pit
+            // wall out in public lands on everybody in the building anyway.
+            effects: [{ label: 'Team morale', value: -7 }],
           },
           {
             id: 'placed-cool', tone: 'cool',
@@ -6053,10 +6059,21 @@ class Game {
         };
       }),
       questions,
+      // The wiring the scene shipped without. The card already showed the
+      // numbers; this is what makes them true.
+      onAnswer: (_q, a) => {
+        if (a.effects) career.applyPressEffects(a.effects);
+      },
     });
 
     this.spacer(actions);
-    this.button('Continue', actions, onContinue, 'btn primary');
+    this.button('Continue', actions, () => {
+      // Persisted HERE rather than trusting the next screen to do it: the
+      // effects mutated the career during the scene, and the podium/ratings
+      // path this hands on to saves at its own moments, not this one's.
+      this.profiles.saveCareer(this.careerId, career.state);
+      onContinue();
+    }, 'btn primary');
   }
 
   /** After a race, offer a narrative event if one is eligible. */

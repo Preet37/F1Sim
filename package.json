@@ -80,6 +80,7 @@
     "probe:sharpness": "tsx scripts/probeSharpness.ts",
     "probe:grain": "tsx scripts/probeGrain.ts",
     "probe:materials": "tsx scripts/probeMaterials.ts",
+    "probe:press": "tsx scripts/probePress.ts",
     "assets:manifest": "tsx scripts/writeMaterialManifest.ts",
     "probe:halo": "tsx scripts/probeHalo.ts",
     "probe:frontwing": "tsx scripts/probeFrontWing.ts",
