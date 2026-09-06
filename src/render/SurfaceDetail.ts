@@ -1147,7 +1147,41 @@ export class SurfaceDetail {
       dMix *= 1.0 - sdPatch * ${f(patches * 0.15)};
     `;
     const rubberCode = rubber <= 0 ? '' : /* glsl */`
-      rub = texture2D(uRubber, rUv).r * ${f(rubber)};
+      float rubRaw = texture2D(uRubber, rUv).r;
+      rub = rubRaw * ${f(rubber)};
+
+      /*
+       * MARBLES — the other half of the rubber the line sheds.
+       *
+       * The band the tyres polish INTO the road is already drawn (rub, above).
+       * But the rubber that leaves a tyre does not vanish: it comes off as
+       * pea-sized balls that are flung outward and collect in a strip BESIDE
+       * the line — the marbles every commentator warns about, dull and grey
+       * and slippery, and the visual reason nobody parks a car off-line in the
+       * last stint.
+       *
+       * They are drawn from the SAME map the grip band is, at its fringe: the
+       * rasterised band falls off softly, so the low-but-non-zero skirt of it
+       * is exactly the few metres beside the line where marbles really settle,
+       * and they grow as the band does because they are the same rubber. No
+       * new map, no new upload.
+       *
+       * Two terms: a broad dulling that survives any viewing distance, and a
+       * speckle on top that resolves only near the camera — an individual
+       * marble is two centimetres and has no business being visible from a
+       * drone shot, but the STRIP has to be. The speckle rides detailResolve
+       * so it fades out before it can sparkle, which is the lesson of #48.
+       *
+       * Rain sweeps them: wet running scatters and dissolves the marbles, so
+       * the whole term fades with the water the map already carries.
+       */
+      float marbFringe = smoothstep(0.30, 0.12, rubRaw) * smoothstep(0.015, 0.06, rubRaw);
+      float marbN = texture2D(uGrain, vDetailPos.xz * 6.5 + vec2(0.57, 0.13)).g;
+      float marbW = fwidth(marbN);
+      float marbSpeck = smoothstep(0.60 - marbW, 0.82 + marbW, marbN);
+      float resolveMarb = detailResolve(6.5 * 64.0);
+      float marb = marbFringe * (0.16 + marbSpeck * 0.34 * resolveMarb)
+        * (1.0 - clamp(uWet.x * 1.6, 0.0, 1.0));
     `;
 
     /**
@@ -1364,6 +1398,12 @@ export class SurfaceDetail {
           // stacked in: asphalt, then rubber laid on it, then water on top.
           ${photoColourCode}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.655, 0.70), rub);
+          ${rubber <= 0 ? '' : /* glsl */`
+            // Marbles darken like the band but stay NEUTRAL: laid rubber is
+            // polished into the surface and picks up its warmth, shed rubber
+            // sits on top as dull grey balls.
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.62, 0.63), marb);
+          `}
           // Water last, over the rubber tint, because the water is on top of
           // the rubber. Tinted very slightly toward blue as well as darkened:
           // a wet road picks up the sky, and a purely neutral darkening reads
@@ -1397,7 +1437,12 @@ export class SurfaceDetail {
           roughnessFactor = clamp(
             roughnessFactor + (dFine - 0.5) * uRoughVar * resolveA
               + (1.0 - resolveN) * uRoughVar * 0.5
-              - rub * 0.26 + sdPatch * 0.07,
+              - rub * 0.26 + sdPatch * 0.07
+              // The band is polished smooth; the marbles beside it go the
+              // other way. A marble strip catching a floodlight as a dull
+              // matte break in the sheen is exactly how it reads on a real
+              // night broadcast.
+              ${rubber <= 0 ? '' : '+ marb * 0.20'},
             0.04, 1.0);
           // A film of water is a smooth dielectric sitting on top of whatever
           // the surface was, so it does not modulate the roughness, it

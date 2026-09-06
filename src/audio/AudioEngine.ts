@@ -141,6 +141,38 @@ function reverbIR(ctx: AudioContext, seconds: number, decay: number): AudioBuffe
   return buf;
 }
 
+/**
+ * A wheel gun's burst, pre-rendered once.
+ *
+ * The most recognisable sound in a pit stop and, until now, entirely absent:
+ * the stop was drawn, timed, choreographed and silent. A pneumatic gun is a
+ * RATCHET — a hammer mechanism striking tens of times a second — so the sound
+ * is noise chopped by an asymmetric ~52Hz duty cycle, with a hard attack and a
+ * fast die-away. The metallic character comes from a bandpass at play time
+ * rather than being baked in, so the same buffer serves near and far corners
+ * at different filter settings.
+ *
+ * Pre-rendered rather than assembled from nodes per shot because a stop fires
+ * eight of these inside two seconds, and eight oscillator+gain graphs built in
+ * one frame is a stutter waiting to happen.
+ */
+function gunBuffer(ctx: AudioContext): AudioBuffer {
+  const dur = 0.34;
+  const sr = ctx.sampleRate;
+  const len = Math.max(1, Math.floor(dur * sr));
+  const buf = ctx.createBuffer(1, len, sr);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    // Asymmetric duty: the hammer strikes, then a short quieter interval.
+    const ratchet = Math.sin(2 * Math.PI * 52 * t) > -0.25 ? 1 : 0.12;
+    // 12ms attack so it cracks; exp(-7t) so the tail is gone inside the burst.
+    const env = Math.exp(-t * 7) * (t < 0.012 ? t / 0.012 : 1);
+    d[i] = (Math.random() * 2 - 1) * ratchet * env;
+  }
+  return buf;
+}
+
 /** One rival car's engine voice: oscillator, gain, pan. */
 interface RivalVoice {
   osc: OscillatorNode;
@@ -224,6 +256,15 @@ export class AudioEngine {
   private windGain!: GainNode;
 
   // Ambience
+  private gun!: AudioBuffer;
+  /**
+   * Per-corner pit stop state, in `WHEEL_CORNERS` order: 0 idle, 1 the
+   * loosening gun has fired, 2 the tightening gun has too. Edge detection,
+   * because the progress the choreography hands out is continuous and a sound
+   * is an event.
+   */
+  private readonly pitPhase = [0, 0, 0, 0];
+  private pitJackUp = false;
   private crowd!: AudioBufferSourceNode;
   private crowdGain!: GainNode;
 
@@ -262,6 +303,7 @@ export class AudioEngine {
     const ctx = new Ctor({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.noise = noiseBuffer(ctx);
+    this.gun = gunBuffer(ctx);
     this.build(ctx);
     this.started = true;
     await ctx.resume();
@@ -645,6 +687,87 @@ export class AudioEngine {
 
     // --- Rivals -------------------------------------------------------------
     this.updateRivals(dt, engine, player, listenerYaw);
+
+    // --- The pit stop -------------------------------------------------------
+    this.updatePitStop(engine, player);
+  }
+
+  /**
+   * The player's own pit stop, heard from the cockpit.
+   *
+   * Everything here is edge-triggered off `pitStopOf` — the same resolved stop
+   * the crew animation and the timing screen read, so the burst you hear IS the
+   * gun you can see on that corner, at the moment the model says it engaged.
+   * Two bursts per corner (off, then on), a jack clunk up and a heavier one
+   * when the car drops. Panned by which side of the car the corner is on,
+   * because a driver knows a left-side problem by ear before the board tells
+   * them, and rears sit slightly darker in the filter — they are behind the
+   * listener's head and heard through the airbox.
+   *
+   * PLAYER ONLY, deliberately. A rival's stop twenty metres up the lane is
+   * audible in life, but the rival voices already model engines by distance and
+   * a second event system tracking twenty cars' stop phases would buy very
+   * little for what it costs; the one stop that matters to the ear is the one
+   * happening around it.
+   */
+  private updatePitStop(engine: RaceEngine, player: CarEntry): void {
+    const view = engine.pitStopOf(player);
+    const prog = player.inPitBox && view.result ? view.progress : null;
+    if (!prog) {
+      this.pitPhase.fill(0);
+      this.pitJackUp = false;
+      return;
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const c = prog.corners[i];
+      // FL, FR, RL, RR: evens are the car's left. From the cockpit that is the
+      // listener's left too.
+      const pan = i % 2 === 0 ? -0.55 : 0.55;
+      const rear = i >= 2;
+      if (this.pitPhase[i] === 0 && c.loosening > 0.03) {
+        this.gunShot(pan, rear);
+        this.pitPhase[i] = 1;
+      }
+      if (this.pitPhase[i] === 1 && c.tightening > 0.03) {
+        this.gunShot(pan, rear);
+        this.pitPhase[i] = 2;
+      }
+    }
+
+    if (!this.pitJackUp && prog.jack > 0.1) {
+      // The jack biting: a short mechanical knock.
+      this.burst(180, 0.06, 0.22, 'lowpass', 1.2);
+      this.pitJackUp = true;
+    } else if (this.pitJackUp && prog.jack < 0.05) {
+      // The car dropping off the jacks is the heavier of the two — a full
+      // car's corner landing on its tyre.
+      this.burst(110, 0.10, 0.34, 'lowpass', 1.0);
+      this.pitJackUp = false;
+    }
+  }
+
+  /** One wheel gun burst, panned to its corner. */
+  private gunShot(pan: number, rear: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.gun) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.gun;
+    // Every gun on a crew sounds slightly different, and the same gun sounds
+    // different on and off: a spread of rate keeps eight bursts in two seconds
+    // from reading as one sample repeated.
+    src.playbackRate.value = 0.92 + Math.random() * 0.16;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = rear ? 1900 : 2600;
+    f.Q.value = 1.1;
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    const g = ctx.createGain();
+    g.gain.value = rear ? 0.30 : 0.38;
+    src.connect(f).connect(p).connect(g).connect(this.gameBus);
+    src.start();
+    src.stop(ctx.currentTime + 0.4);
   }
 
   /**

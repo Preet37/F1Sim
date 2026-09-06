@@ -787,7 +787,11 @@ export function buildSceneryLayout(track: TrackSpline, keepOut: KeepOutField): S
        * they read as a complex on the far side of the run-off rather than as
        * walls beside the track.
        */
-      if (scenery === 'desert' && h2 > 0.82) {
+      // 0.88, tuned down from 0.82 against the first contact sheet: at 0.82
+      // the blocks ran along most of the horizon and read as a city. Bahrain
+      // is a complex standing in a desert — the emptiness between buildings is
+      // as much a part of the skyline as the buildings.
+      if (scenery === 'desert' && h2 > 0.88) {
         const height = 9 + h * 34;
         const w = 14 + h2 * 26;
         const found = place(baseLat + 40 + h * 55, (lat) => {
