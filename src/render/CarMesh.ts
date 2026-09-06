@@ -354,6 +354,23 @@ export interface CarVisual {
    * exists, and it should stay that way.
    */
   setCompound(id: CompoundId): void;
+  /**
+   * How dirty this car is, 0..1. Grime on the lower bodywork.
+   *
+   * Written by the renderer every frame from `totalDistance` and off-track
+   * excursions; a shared-material design would smear one car's gravel trip
+   * across its teammate, which is why the shell material is cached per DRIVER
+   * (the key carries the race number) and each visual owns its own uniform.
+   */
+  setDirt(d: number): void;
+  /**
+   * Renderer-owned scratch: dirt accumulated from off-track excursions.
+   *
+   * Lives on the visual because the visual is the one object with the same
+   * lifetime as the thing being remembered — a session's worth of grime — and
+   * the renderer's sync loop is the only writer.
+   */
+  dirtExcursion?: number;
   dispose(): void;
 }
 
@@ -4236,6 +4253,45 @@ function shellMaterial(
       // shutline is a real gap that has to read as one.
       mat.clearcoatNormalScale = new THREE.Vector2(0.85, 0.85);
     }
+
+    /**
+     * GRIME. A race car gets dirtier for the whole of a race — rubber spray,
+     * brake dust, oil haze, and whatever the gravel threw at it — and it
+     * gathers on the LOWER bodywork: floor edge, lower sidepod, the wing
+     * endplates, everything in the wheels' spray line. `uDirt` is written per
+     * frame by the renderer (see `setDirt`); the mask is model-space height,
+     * which the vertex shader already has for free.
+     *
+     * Dust is not paint: it dulls as well as darkens, so roughness comes up
+     * with it and the grime tint is a dusty warm grey rather than black.
+     */
+    const dirtUniform = { value: 0 };
+    (mat.userData as { dirt?: { value: number } }).dirt = dirtUniform;
+    mat.onBeforeCompile = (shader) => {
+      // The uniform OBJECT the renderer writes must be the one the program
+      // reads, so the shared record is aliased in rather than recreated.
+      shader.uniforms.uDirt = dirtUniform as { value: number };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vShellY;')
+        .replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nvShellY = transformed.y;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>',
+          '#include <common>\nvarying float vShellY;\nuniform float uDirt;')
+        .replace('#include <color_fragment>', /* glsl */`
+          #include <color_fragment>
+          // Heavy below the floor line, gone by the cockpit rim. The noise-free
+          // vertical ramp is right here: spray settles by height, and the panel
+          // detail and weave already break the surface up.
+          float grime = uDirt * smoothstep(0.62, 0.10, vShellY);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.50, 0.46) + vec3(0.045, 0.042, 0.036), grime * 0.85);
+        `)
+        .replace('#include <roughnessmap_fragment>', /* glsl */`
+          #include <roughnessmap_fragment>
+          roughnessFactor = min(1.0, roughnessFactor + uDirt * smoothstep(0.62, 0.10, vShellY) * 0.35);
+        `);
+    };
+    mat.customProgramCacheKey = () => 'shell-grime';
     return mat;
   });
 }
@@ -4616,6 +4672,10 @@ export function buildCar(
     },
     setCockpitVisible(v: boolean): void {
       cockpit?.setVisible(v);
+    },
+    setDirt(d: number): void {
+      const u = (shellMat.userData as { dirt?: { value: number } }).dirt;
+      if (u) u.value = d < 0 ? 0 : d > 1 ? 1 : d;
     },
     setCompound(id: CompoundId): void {
       if (id === fittedCompound) return;

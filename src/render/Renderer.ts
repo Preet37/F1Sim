@@ -2048,6 +2048,19 @@ export class Renderer {
       const v = this.carVisuals[i];
       if (!v) continue;
 
+      /**
+       * GRIME, from the car's own history. The base builds over the race —
+       * half the scale by 300km, which is most of a distance — and an
+       * off-track excursion adds a visible chunk while it lasts, because a
+       * trip through the gravel is what actually dirties a car. It never
+       * washes off; parc fermé cars are filthy and that is the point.
+       */
+      const dirtBase = Math.min(0.45, (car.totalDistance / 300_000) * 0.45);
+      if (car.offTrackNow && car.physics.speedMs > 8) {
+        v.dirtExcursion = Math.min(0.45, (v.dirtExcursion ?? 0) + dt * 0.25);
+      }
+      v.setDirt(dirtBase + (v.dirtExcursion ?? 0));
+
       // A retired car is a WRECK, and a wreck stays where it stopped.
       //
       // This used to read `car.retired && car.recovered`, and because the race
