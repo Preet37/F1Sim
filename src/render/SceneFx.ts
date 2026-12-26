@@ -208,7 +208,7 @@ const REFLECT_FRAG = /* glsl */`
     vec2 e = smoothstep(vec2(0.0), vec2(0.08), hit) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - hit);
     gl_FragColor = vec4(min(s.rgb, vec3(12.0)), clamp(fres * 1.25, 0.0, 0.95) * water * e.x * e.y
       // Far things are a few steps wide and come back as confetti.
-      * (1.0 - smoothstep(18.0, 45.0, last)));
+      * (1.0 - smoothstep(18.0, 45.0, last)) * (1.0 - smoothstep(22.0, 50.0, z)));
   }
 `;
 

@@ -132,8 +132,11 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  * nothing to shoot and no reference frame for it. Night is unchanged, because
  * the night gap measured as a scene problem rather than an exposure one: the
  * sky and the light rig in `applyAmbience`, and `GRADES.night` in `PostFX.ts`.
+ *
+ * RAISED TO 0.4 when the captures moved into the repository, with a softer
+ * `GRADES.day`: 0.333 left the inside of the car and shaded tarmac black.
  */
-const EXPOSURE = { day: 0.333, dusk: 0.37, night: 1.7 };
+const EXPOSURE = { day: 0.4, dusk: 0.37, night: 1.7 };
 
 /**
  * The same, under the generated sky.
@@ -1708,7 +1711,9 @@ export class Renderer {
        */
       this.sky.visible = !this.envProbe.hdriActive;
       this.renderer.toneMappingExposure =
-        (this.envProbe.hdriActive ? EXPOSURE : EXPOSURE_GENERATED)[this.ambience];
+        (this.envProbe.hdriActive ? EXPOSURE : EXPOSURE_GENERATED)[this.ambience]
+        // The overcast capture is as bright as the sunny one; rain is darker.
+        * (this.envProbe.hdriActive ? 1 - 0.4 * engine.weather.wetness : 1);
       this.post.setGrade(
         this.ambience === 'day' && !this.envProbe.hdriActive ? 'dayGenerated' : this.ambience);
     }

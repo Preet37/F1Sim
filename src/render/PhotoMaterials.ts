@@ -36,7 +36,7 @@ import * as THREE from 'three';
  * THE GUARANTEE
  * ===========================================================================
  *
- * `public/assets/` is gitignored. A clean clone has no manifest, every fetch
+ * The scans are optional. Delete them and there is no manifest, every fetch
  * 404s, `photoSet()` returns `null` for everything, and `SurfaceDetail` compiles
  * the exact program it compiled before this module existed — not a similar one,
  * and not the same one with a white texture bound. That is the same contract

@@ -29,9 +29,8 @@
  * machine while testing and they cannot ship, and mixing the two categories in
  * one pipeline is how the unshippable one ends up committed by accident.
  *
- * Output goes to `public/assets/`, which is gitignored for the same reason
- * `public/brand/` is (issue #36): the repository stays clean and shippable, and
- * a fresh clone regenerates by running this.
+ * Output goes to `public/assets/`. The skies and scans the game loads are
+ * committed, so a fresh clone has them; the rest of that directory is ignored.
  *
  *   npx tsx scripts/fetchAssets.ts            # everything in the manifest
  *   npx tsx scripts/fetchAssets.ts hdri        # one group
@@ -62,8 +61,23 @@ interface Asset {
   url: string;
   /** A zip that needs unpacking, and which members to keep. */
   zip?: { keep: RegExp };
+  /** Separate files instead of one: map name in our naming -> URL. */
+  maps?: Record<string, string>;
   /** Where this is meant to be used, so a reader knows why it was fetched. */
   purpose: string;
+}
+
+/** One Poly Haven scan, saved under the map names `writeMaterialManifest` knows. */
+function polyHaven(slug: string, res: '1k' | '2k'): Pick<Asset, 'source' | 'licence' | 'url' | 'maps'> {
+  const at = (map: string) =>
+    `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/${res}/${slug}/${slug}_${map}_${res}.jpg`;
+  return {
+    source: `https://polyhaven.com/a/${slug}`, licence: 'CC0-1.0', url: at('diff'),
+    maps: {
+      Color: at('diff'), NormalGL: at('nor_gl'), Roughness: at('rough'),
+      Displacement: at('disp'), AmbientOcclusion: at('ao'),
+    },
+  };
 }
 
 /**
@@ -88,9 +102,9 @@ const MANIFEST: Asset[] = [
     purpose: 'Daylight environment. Matches the overcast key in reference/target/76.png.',
   },
   {
-    group: 'hdri', id: 'overcast', name: 'Kloppenheim 02 (Pure Sky)',
-    source: 'https://polyhaven.com/a/kloppenheim_02_puresky', licence: 'CC0-1.0',
-    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_02_puresky_2k.hdr',
+    group: 'hdri', id: 'overcast', name: 'Kloofendal Overcast (Pure Sky)',
+    source: 'https://polyhaven.com/a/kloofendal_overcast_puresky', licence: 'CC0-1.0',
+    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_overcast_puresky_2k.hdr',
     purpose: 'Flat overcast, the broadcast default.',
   },
   {
@@ -114,17 +128,13 @@ const MANIFEST: Asset[] = [
   // wants GL (green up). Keeping the lot would put ~70MB per material on disk
   // for no benefit.
   {
-    group: 'materials', id: 'asphalt', name: 'Asphalt033',
-    source: 'https://ambientcg.com/a/Asphalt033', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Asphalt033_2K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness|AmbientOcclusion|Displacement)\.(jpg|png)$/i },
+    group: 'materials', id: 'asphalt', name: 'Asphalt Pit Lane',
+    ...polyHaven('asphalt_pit_lane', '1k'),
     purpose: 'The racing surface. Issue #48 — the near-field reads as static.',
   },
   {
-    group: 'materials', id: 'concrete', name: 'Concrete034',
-    source: 'https://ambientcg.com/a/Concrete034', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Concrete034_1K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness|AmbientOcclusion|Displacement)\.(jpg|png)$/i },
+    group: 'materials', id: 'concrete', name: 'Asphalt 04',
+    ...polyHaven('asphalt_04', '1k'),
     purpose: 'Run-off, pit lane, barrier bases, grandstand structure.',
   },
   {
@@ -136,17 +146,13 @@ const MANIFEST: Asset[] = [
       + 'near-black carbon reading as heavy on the front wing (#8).',
   },
   {
-    group: 'materials', id: 'grass', name: 'Grass004',
-    source: 'https://ambientcg.com/a/Grass004', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Grass004_1K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness|Displacement)\.(jpg|png)$/i },
+    group: 'materials', id: 'grass', name: 'Leafy Grass',
+    ...polyHaven('leafy_grass', '1k'),
     purpose: 'Verges and infield.',
   },
   {
-    group: 'materials', id: 'gravel', name: 'Gravel023',
-    source: 'https://ambientcg.com/a/Gravel023', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Gravel023_1K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness|Displacement)\.(jpg|png)$/i },
+    group: 'materials', id: 'gravel', name: 'Gravel Floor',
+    ...polyHaven('gravel_floor', '1k'),
     purpose: 'Gravel traps. The player spends real time in these (#26).',
   },
 
@@ -186,6 +192,14 @@ async function fetchTo(url: string, dest: string): Promise<number> {
 async function fetchAsset(a: Asset): Promise<{ bytes: number; files: number }> {
   const dir = join(OUT, a.group, a.id);
 
+  if (a.maps) {
+    let bytes = 0;
+    for (const [map, url] of Object.entries(a.maps)) {
+      bytes += await fetchTo(url, join(dir, `${a.id}_${map}.jpg`));
+    }
+    return { bytes, files: Object.keys(a.maps).length };
+  }
+
   if (!a.zip) {
     const ext = a.url.slice(a.url.lastIndexOf('.'));
     const bytes = await fetchTo(a.url, join(dir, a.id + ext));
@@ -224,7 +238,8 @@ async function writeLicences(fetched: Asset[]): Promise<void> {
     `# Fetched assets\n\n`
     + `Generated by \`scripts/fetchAssets.ts\`. Every entry is CC0 or OFL: no attribution\n`
     + `required, no share-alike, nothing to renegotiate before release.\n\n`
-    + `This directory is gitignored. Re-fetch with \`npx tsx scripts/fetchAssets.ts\`.\n\n`
+    + `The skies and scans the game loads are committed; fonts and unused sets are\n`
+    + `not. Re-fetch with \`npx tsx scripts/fetchAssets.ts\`.\n\n`
     + `| path | asset | licence | source |\n|---|---|---|---|\n${rows}\n`);
 }
 
@@ -263,7 +278,10 @@ for (const a of wanted) {
   }
 }
 
-if (done.length) await writeLicences(done);
+// Everything on disk, not only what this run touched.
+const present: Asset[] = [];
+for (const a of MANIFEST) if (await exists(join(OUT, a.group, a.id))) present.push(a);
+if (present.length) await writeLicences(present);
 
 // The index the browser reads. The files land under their ambientCG names
 // inside directories named for their role, and nothing in a browser can list a

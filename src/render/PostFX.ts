@@ -227,11 +227,12 @@ const GRADES: Record<'day' | 'dayGenerated' | 'dusk' | 'night' | 'off', Grade> =
    */
   day: {
     balance: [1, 1, 1],
-    contrast: 1.38,
+    // Eased from 1.38 / 0.39 / 0.82, which left shade with no detail in it.
+    contrast: 1.18,
     pivot: 0.19,
-    toe: 0.39,
-    toeRange: 0.066,
-    saturation: 0.82,
+    toe: 0.16,
+    toeRange: 0.05,
+    saturation: 0.9,
   },
   /**
    * Daylight under the generated sky, which gives far less light than the
