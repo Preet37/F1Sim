@@ -1333,7 +1333,8 @@ export class Hud {
     // that buffer every physics step and the player's request never survived
     // in it, so the button never lit even when the call had been made.
     setClass(this.pitButton, 'hud-btn' + (player.pitRequested || player.inPitLane ? ' armed' : ''));
-    setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
+    // A developer's readout: `?stats=1` asks for it.
+    if (SHOW_STATS) setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
 
     // --- Touch overlay ----------------------------------------------------
     this.updateTouch(input);
@@ -4381,6 +4382,9 @@ export function messageRoute(
   // pixels tall on a landscape phone and the second card evicts the first.
   return ours ? 'team' : 'race-control';
 }
+
+const SHOW_STATS = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('stats') === '1';
 
 /** Steps in an investigation, as against its outcome. */
 const PROCEDURE = /^(NOTED|UNDER INVESTIGATION|NO FURTHER ACTION|WARNING.*|LAP TIME DELETED|BLACK AND WHITE FLAG|POSITION TO BE GIVEN BACK|GIVE THE POSITION BACK|SERVED)$/;

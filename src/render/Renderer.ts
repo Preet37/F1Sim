@@ -656,6 +656,7 @@ export class Renderer {
         sunColor: { value: new THREE.Color(0xfff0d0) },
         sunDir: { value: new THREE.Vector3(-0.45, 0.62, 0.36).normalize() },
         cloudAmount: { value: 0.5 },
+        uRain: { value: 0 },
         uTime: { value: 0 },
       },
       vertexShader: `
@@ -674,6 +675,7 @@ export class Renderer {
         uniform vec3 sunColor;
         uniform vec3 sunDir;
         uniform float cloudAmount;
+        uniform float uRain;
         uniform float uTime;
         varying vec3 vWorld;
 
@@ -716,6 +718,9 @@ export class Renderer {
           float t = pow(max(h, 0.0), 0.9);
           vec3 sky = mix(bottomColor, midColor, smoothstep(0.0, 0.28, t));
           sky = mix(sky, topColor, smoothstep(0.22, 1.0, t));
+          // It does not rain out of blue. The gaps in a rain deck show more
+          // deck, so the clear sky behind it greys out with the weather.
+          sky = mix(sky, mix(cloudColor * 0.72, cloudShadow, smoothstep(0.0, 0.5, t)), uRain);
 
           // --- Sun ------------------------------------------------------
           // A disc plus a wide forward-scattering halo. The halo is what makes
@@ -768,7 +773,7 @@ export class Renderer {
             // needed to imply a light direction.
             float lit = fbm(p + normalize(vec3(sunDir.xz, 0.0)) * 0.16);
             float shade = clamp((warped - lit) * 3.4 + 0.46, 0.0, 1.0);
-            vec3 body = mix(cloudShadow, cloudColor, shade);
+            vec3 body = mix(cloudShadow, cloudColor, shade * (1.0 - 0.45 * uRain));
             // Silver lining: cloud edges near the sun glow.
             body += sunColor * pow(sd, 6.0) * 0.5 * (1.0 - shade);
             sky = mix(sky, body, cloud * 0.92);
@@ -1200,6 +1205,15 @@ export class Renderer {
       const night = engine.track.def.ambience === 'night';
       const base = clamp01(0.35 + wet * 0.6);
       skyMat.uniforms.cloudAmount.value = night ? base * 0.3 : base;
+      // A rain deck takes the sun with it and scatters what is left, or the wet
+      // road throws back a white glare from a sun nobody can see.
+      if (this.ambience === 'day') {
+        const dim = clamp01(wet * 1.6);
+        this.sun.intensity = 2.6 * (1 - 0.8 * dim);
+        this.rim.intensity = 0.9 * (1 - 0.5 * dim);
+        this.hemi.intensity = 0.75 * (1 + 1.1 * dim);
+      }
+      skyMat.uniforms.uRain.value = night ? 0 : clamp01(wet * 1.6) * 0.92;
     }
 
     // The road, and everything else the detail shader owns.

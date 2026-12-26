@@ -79,7 +79,10 @@ const VERT = /* glsl */`
     // opacity reads as a glitch; 12% of its life is enough to hide the birth.
     float fadeIn = smoothstep(0.0, 0.12, u);
     float fadeOut = 1.0 - smoothstep(0.35, 1.0, u);
-    vAlpha = fadeIn * fadeOut * aMisc.w;
+    // And out again at the lens. The chase camera flies through whatever its own
+    // car throws up, and one puff a metre away is the whole picture.
+    float near = smoothstep(1.0, 5.5, -mv.z - 0.4 * size);
+    vAlpha = fadeIn * fadeOut * near * aMisc.w;
     vColor = aColor;
     vSeed = aMisc.z;
     vAge = u;
