@@ -21,6 +21,8 @@ node tools/car/bake.mjs
 2. `tools/car/prepare.py` cuts it into the pieces the game moves or removes on
    its own, decides what each is painted with, and adapts the wings to 2026: a
    slot that can open, and nothing above the height limit.
+   It also bolts on the fittings in `tools/car/details.py`: exhaust, brake
+   ducts, fasteners, mirror stays, wheel-cover ribs.
 3. `tools/car/bake.mjs` thins it to four levels of detail and packs them. It
    prints the triangle count and worst error of each.
 

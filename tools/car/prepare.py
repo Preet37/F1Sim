@@ -123,6 +123,10 @@ for t in 'FR':
     for n, tag in (('Rim', 'rimLip'), ('Cover', 'rimFace'), ('Band', 'rimBand'), ('Nut', 'hub')): emit('wheel' + t, n + t, tag, get(n + t))
 def reach(T): T = T.copy(); q = (np.hypot(T[..., 0], T[..., 2]) < .24) & (T[..., 1] > (T[np.hypot(T[..., 0], T[..., 2]) < .24][:, 1].mean())); T[..., 1] += q * .03; return T   # the drum runs on into the back of the wheel
 emit('uprightF', 'brow and drum', 'carbon', reach(get('Brow'))); emit('uprightR', 'drum', 'carbon', reach(get('DrumR')))
+# the fittings, drawn with the sculptor's own tools
+src = open(os.path.join(ROOT, 'film/src/car_shape.py')).read(); toolbox = {'__file__': os.path.join(ROOT, 'film/src/car_shape.py'), '__name__': 'toolbox'}; exec(compile(src[:src.index("xs, ys, zs =")], 'car_shape', 'exec'), toolbox)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from details import parts
+for bucket, name, tag, V_, F_ in parts(toolbox, G): emit(bucket, name, tag, corners(V_, tris(F_)))
 at0 = 0; idx = []
 with open(os.path.join(B, 'car_parts.bin'), 'wb') as f:
     for o in OUT: d = o.pop('data'); f.write(d.tobytes()); idx.append(dict(o, start=at0, count=len(d))); at0 += len(d)

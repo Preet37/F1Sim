@@ -1768,7 +1768,8 @@ export class Renderer {
     setAdvancedSurfaces(high && this.post.fx ? 1 : 0, this.sunDir);
     this.effects.setVolumes(this.post.fx);
 
-    if (high) {
+    // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
+    if (high && this.sun.shadow.map) {
       const v = this.carVisuals[engine.cars.indexOf(focusCar)];
       if (v) {
         this.reflections ??= new LiveReflections(this.renderer);
@@ -1803,8 +1804,8 @@ export class Renderer {
     this.post.setFrame({
       camera: cam,
       sun: this.sunDir,
-      sunColor: this.fxColor.copy(this.sun.color).multiplyScalar(night ? 0.55 : 1),
-      shafts: night ? 0 : (this.ambience === 'dusk' ? 0.42 : 0.2) * (1 - cover),
+      sunColor: this.fxColor.copy(this.sun.color).multiplyScalar(night ? 0.55 : 1 - cover * 0.7),
+      shafts: night ? 0 : (this.ambience === 'dusk' ? 0.5 : 0.32) * (1 - cover),
       wetness: w.wetness,
       reflections: high,
     }, dt, cars, night ? 0 : clamp01((w.trackTempC - 24) / 18) * (1 - cover));

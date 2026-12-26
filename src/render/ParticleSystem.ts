@@ -559,6 +559,10 @@ export class ParticleSystem {
     speed: number, wetness: number, count: number,
   ): void {
     const n = Math.round(count * this.density);
+    // A volume builds its own cover up along the ray: the flat puffs' opacity
+    // through it is a wall.
+    const thin = this.pass ? 0.3 : 1;
+    const lit = this.pass ? 0.72 : 1;
     for (let i = 0; i < n; i++) {
       const back = 0.35 + Math.random() * 0.5;
       this.soft.spawn(
@@ -571,9 +575,9 @@ export class ParticleSystem {
         this.time,
         0.8 + Math.random() * 0.9,
         0.7, 3.2 + wetness * 2.5,
-        0.82, 0.86, 0.9,
+        0.82 * lit, 0.86 * lit, 0.9 * lit,
         -1.2, 2.4,
-        0.22 + wetness * 0.2,
+        (0.22 + wetness * 0.2) * thin,
       );
     }
   }

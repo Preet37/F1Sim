@@ -1077,10 +1077,10 @@ const FLAKE_PARS = /* glsl */`
 const FLAKE_NORMAL = /* glsl */`
   {
     float px = max(length(dFdx(vShellP)), length(dFdy(vShellP)));
-    float oct = max(log2(px * 1.3 / 0.0011), 0.0);
+    float oct = max(log2(px * 1.3 / 0.0008), 0.0);
     float base = floor(oct);
-    vec3 a = flakeHash(floor(vShellP / (0.0011 * exp2(base))) + 200.0) - 0.5;
-    vec3 b = flakeHash(floor(vShellP / (0.0011 * exp2(base + 1.0))) + 200.0) - 0.5;
+    vec3 a = flakeHash(floor(vShellP / (0.0008 * exp2(base))) + 200.0) - 0.5;
+    vec3 b = flakeHash(floor(vShellP / (0.0008 * exp2(base + 1.0))) + 200.0) - 0.5;
     flakeTilt = mix(a, b, smoothstep(0.35, 0.65, fract(oct)));
     // Bare carbon has none; it is the dark part of the sheet.
     float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -1091,11 +1091,11 @@ const FLAKE_NORMAL = /* glsl */`
 const FLAKE_GLINT = /* glsl */`
   #if NUM_DIR_LIGHTS > 0
   if (flakeOn > 0.0) {
-    vec3 fn = normalize(nonPerturbedNormal + flakeTilt * 0.85);
+    vec3 fn = normalize(nonPerturbedNormal + flakeTilt * 0.5);
     vec3 fh = normalize(directionalLights[0].direction + normalize(vViewPosition));
     float glint = pow(clamp(dot(fn, fh), 0.0, 1.0), 240.0);
     reflectedLight.directSpecular += directionalLights[0].color * sunShadow * glint * flakeOn
-      * mix(vec3(1.0), diffuseColor.rgb, 0.45) * 0.55;
+      * mix(vec3(1.0), diffuseColor.rgb, 0.6) * 0.32;
   }
   #endif
 `;

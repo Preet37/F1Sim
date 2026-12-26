@@ -19,7 +19,7 @@ const raw = new Float32Array(file.buffer, file.byteOffset, file.byteLength / 4);
 
 /** error: metres. grain: how much a bent normal counts, metres per unit. only: pieces dropped below this level. */
 const LEVELS = [
-  { name: 'l0', error: 0.0008, grain: 0.012 },
+  { name: 'l0', error: 0.0006, grain: 0.012 },
   { name: 'l1', error: 0.0036, grain: 0.016 },
   { name: 'l2', error: 0.0110, grain: 0.026 },
   { name: 'l3', error: 0.0500, grain: 0.040 },
@@ -29,6 +29,14 @@ const DROP = {
   l2: new Set(['Antenna', 'Glass', 'gloves', 'steering wheel', 'Plank']),
   l3: new Set(['Antenna', 'Glass', 'gloves', 'steering wheel', 'Plank', 'Fences', 'MirrorArm', 'Headrest', 'NutF', 'NutR', 'BandF', 'BandR', 'drum', 'swan neck']),
 };
+// The fittings are millimetres across: past the first level they are a few pixels, then none.
+const FINE = ['fasteners core', 'fasteners sidepodL', 'fasteners sidepodR', 'cover bolts F', 'cover bolts R', 'wheel buttons', 'wheel dials',
+  'shift lights', 'wheel screen', 'paddles', 'harness', 'flap adjusters', 'exhaust bore', 'wastegates'];
+const FITTINGS = [...FINE, 'endplate gills', 'floor stays', 'cover ribs F', 'cover ribs R', 'inlet vanes L', 'inlet vanes R', 'airbox splitter',
+  'scoop mouth', 'floor fins', 'brake winglets R', 'brake scoop F', 'mirror stays'];
+DROP.l1 = new Set(FINE);
+for (const n of FITTINGS) DROP.l2.add(n);
+for (const n of [...FITTINGS, 'nose cameras', 'exhaust']) DROP.l3.add(n);
 const SCALE = 32767 / 3.2;
 
 function weld(level) {

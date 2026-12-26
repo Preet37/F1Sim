@@ -3247,6 +3247,9 @@ function makeBroadleafGeometry(quality: 'low' | 'high'): THREE.BufferGeometry {
       const size = r * (quality === 'low' ? 1.9 : 1.35) * (0.85 + rnd() * 0.35);
       const g = new THREE.PlaneGeometry(size, size, 1, 1);
       g.rotateZ(rnd() * Math.PI * 2);
+      // Clear of the corner the bark is painted in.
+      const uv = g.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.07 + uv.getX(k) * 0.93, 0.07 + uv.getY(k) * 0.93);
       // Mostly facing out, tipped at random so no two lie in one plane.
       v.copy(n).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.3)).normalize();
       g.applyQuaternion(q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v));
