@@ -3469,6 +3469,7 @@ canvas#view {
   .hud[data-camera='driver'] .flagband-cause { display: none; }
   .hud[data-mirrors] .hud-control ~ .hud-control { display: none; }
   .hud[data-camera='driver'] .hud-wheel { top: calc(82px + var(--safe-t)); }
+  .hud[data-camera='driver'] .hud-neutral-cue { padding-top: 4px; padding-bottom: 4px; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
   .hud[data-camera='driver'] .hud-radiocard,

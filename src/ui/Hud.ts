@@ -1480,7 +1480,8 @@ export class Hud {
   private updateTower(engine: RaceEngine, player: CarEntry): void {
     const standings = engine.standings;
     const fit = towerFit(
-      window.innerWidth, window.innerHeight, this.mirrorFloorPx, this.towerChromePx);
+      window.innerWidth, window.innerHeight, this.mirrorFloorPx, this.towerChromePx,
+      this.pitSheetOpen);
     // THE TOWER GIVES WAY TO THE PIT SHEET on a short screen. 390 pixels of
     // height leaves the notice rail an 82-pixel band between the running order
     // and the tyre panel, and no arrangement of a tyre choice and a wing choice
@@ -3585,7 +3586,7 @@ const TOWER_ROW_MAX_PX = { compact: 22, full: 30 };
  * screen — without standing up a browser to measure it.
  */
 export function towerFit(
-  w: number, h: number, floorPx = 0, chromePx = 0,
+  w: number, h: number, floorPx = 0, chromePx = 0, sheetOpen = false,
 ): { rows: number; compact: boolean; budgetPx: number; rowPx: number } {
   // Written the same way round as the media query that shrinks the row —
   // `@media (max-width: 900px), (max-height: 470px)`. If these two ever
@@ -3682,8 +3683,12 @@ export function towerFit(
   //    long enough that PROJECT.md carried it as unowned. The rail's foot is 94
   //    now, and the running order pays one row of twenty for it.
   const portrait = w <= 620 && h > w;
-  const railBase = portrait ? (floorPx > 0 ? 150 : 196)
-    : h <= 470 ? (floorPx > 0 ? 6 : 94) : 86;
+  // On a wide screen the rail comes down to the glass itself when there is any.
+  // From the driver's own eye a portrait phone's does too: the glass is half way
+  // up that frame and there is nothing under it to clear.
+  // Not while a pit sheet is up: that is 250px the rail needs back.
+  const railBase = portrait ? (floorPx > h * 0.4 && !sheetOpen ? 8 : floorPx > 0 ? 150 : 196)
+    : h <= 470 ? (floorPx > 0 ? 6 : 94) : floorPx > 0 && w > 900 && !sheetOpen ? 8 : 86;
   const takenBelow = floorPx + railBase;
   // The radio plate is the whole of the rail's floor, and there are viewports
   // where the stylesheet does not draw one: a landscape phone has an 82-pixel
