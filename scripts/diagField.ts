@@ -8,7 +8,7 @@ const laps = Number(arg('laps', '5')); const wet = Number(arg('wet', '0')); cons
 for (const id of ids) for (const seed of seeds) {
   const t0 = Date.now();
   const e = new RaceEngine(getCircuit(id), { kind: 'race', name: 'r', durationS: 0, laps, playerIndex: -1, standingStart: true, pitLaneStart: false, seed } as never);
-  if (wet > 0) e.weather.forceRain(wet, true);
+  if (wet > 0) e.weather.forceRain(wet, true), e.fitStartingTyres();
   let contacts = 0, off = 0; const was = new Set<number>(); let sc = 0, last = 0;
   const v = arg('verbose', '') !== '';
   let last0 = 0;

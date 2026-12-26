@@ -3,7 +3,7 @@ import { RaceEngine } from '../src/race/RaceEngine';
 import { getCircuit } from '../src/data/tracks/circuits';
 const arg = (k: string, d: string): string => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const e = new RaceEngine(getCircuit(arg('circuit', 'monza')), { kind: 'race', name: 'r', durationS: 0, laps: Number(arg('laps', '5')), playerIndex: -1, standingStart: true, pitLaneStart: false, seed: Number(arg('seed', '7')) } as never);
-const wet = Number(arg('wet', '0')); if (wet > 0) e.weather.forceRain(wet, true);
+const wet = Number(arg('wet', '0')); if (wet > 0) e.weather.forceRain(wet, true), e.fitStartingTyres();
 const back = Number(arg('back', '4')), max = Number(arg('max', '3')), every = Number(arg('every', '0.25')), until = Number(arg('until', '600'));
 const logs = e.cars.map(() => [] as string[]); const seen = new Set<number>(); let last = 0;
 const f = (x: number, n = 1): string => x.toFixed(n).padStart(6);

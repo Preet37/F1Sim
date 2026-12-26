@@ -3348,6 +3348,7 @@ class Game {
       // The opposition's level, chosen in Settings. Applied at construction, so
       // it takes effect from the next session rather than mid-lap.
       aiDifficulty: this.settings.aiDifficulty,
+      conditions: this.career ? 'forecast' : this.settings.weekend.conditions,
       seed: (Math.random() * 0x7fffffff) | 0,
       ...extra,
     };
@@ -3445,6 +3446,22 @@ class Game {
         commit();
       });
       field.appendChild(input);
+    }
+
+    // --- The sky ------------------------------------------------------------
+    if (!this.career) {
+      this.el('div', 'section-title', parent, 'Conditions');
+      const wg = this.el('div', 'card-grid', parent);
+      for (const w of [
+        { id: 'forecast', label: 'Forecast', blurb: 'Whatever this circuit usually gets. It can change mid-race.' },
+        { id: 'dry', label: 'Dry', blurb: 'Dry from lights to flag.' },
+        { id: 'wet', label: 'Wet', blurb: 'Rain before the start and all race long. The grid is on wet tyres.' },
+      ] as const) {
+        const card = this.el('div', 'card' + (opts.conditions === w.id ? ' selected' : ''), wg);
+        this.el('div', 'card-name', card, w.label);
+        this.el('div', 'card-meta', card, w.blurb);
+        card.addEventListener('click', () => { opts.conditions = w.id; commit(); });
+      }
     }
 
     // --- Practice and qualifying -----------------------------------------
@@ -4526,6 +4543,7 @@ class Game {
         this.engine.weather.forceRain(clamp(wetParam, 0, 1), true);
       }
       this.applyStrategy(this.engine);
+      this.engine.fitStartingTyres();
       this.applyPlayerSetup(this.engine);
       this.applyAids();
       // A fresh session is a fresh chance to crash.

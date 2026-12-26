@@ -9,7 +9,7 @@ for (const id of ids) {
   const cfg = { kind: 'race', name: 'r', durationS: 0, laps, playerIndex: -1, standingStart: true, pitLaneStart: false, seed: 5 } as never;
   const all = new RaceEngine(getCircuit(id), cfg);
   const e = new RaceEngine(getCircuit(id), cfg, [all.cars[drv].driver]);
-  if (wet) e.weather.forceRain(wet, true);
+  if (wet) { e.weather.forceRain(wet, true); e.fitStartingTyres(); }
   const c = e.cars[0]; let off = false; const offs: string[] = []; let worst = 0, sum = 0, n = 0, step = 0, max = 0, ws = 0;
   while (!e.over && e.time < laps * 200 + 60 && !c.retired) {
     e.step(); step++;

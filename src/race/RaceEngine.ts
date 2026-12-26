@@ -64,6 +64,8 @@ export interface SessionConfig {
    * decides — see `RaceEngine.secondCompoundApplies`.
    */
   mandatoryStop?: boolean;
+  /** The sky for this session. Left out, the circuit's own climate decides. */
+  conditions?: 'forecast' | 'dry' | 'wet';
   kind: SessionKind;
   /** Display name: FP1, Q2, Grand Prix. */
   name: string;
@@ -785,7 +787,11 @@ export class RaceEngine {
       }
     }
 
+    if (config.conditions === 'wet' || config.conditions === 'dry') {
+      this.weather.settle(config.conditions);
+    }
     this.planStrategies();
+    this.fitStartingTyres();
     this.placeGrid();
     this.updateEnvironment();
   }
@@ -807,6 +813,29 @@ export class RaceEngine {
     if (this.config.mandatoryStop !== undefined) return this.config.mandatoryStop;
     const laps = this.config.laps || this.track.def.raceLaps;
     return laps > this.track.def.raceLaps / 3;
+  }
+
+  /**
+   * Puts every car on the tyre it will start the race on: the first stint of
+   * its plan, unless the road is wet, in which case no plan survives and the
+   * whole grid is on inters or wets like any other.
+   *
+   * Public because the shell rewrites the player's plan after construction.
+   */
+  fitStartingTyres(): void {
+    if (this.config.kind !== 'race' || this.time > 0) return;
+    const wet = wetCompoundFor(this.weather.wetness, this.weather.trackTempC);
+    for (const car of this.cars) {
+      const want = wet ?? car.plan[0]?.compound ?? car.compound;
+      if (car.compound === want) continue;
+      car.compound = want;
+      car.usedCompounds.length = 0;
+      car.usedCompounds.push(want);
+      const blanketC = wet ? 60 : this.weather.trackTempC + 40;
+      car.physics.frontTires.fit(want, blanketC);
+      car.physics.rearTires.fit(want, blanketC);
+      if (wet) car.targetPitLap = -1;
+    }
   }
 
   /**

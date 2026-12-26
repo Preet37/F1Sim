@@ -115,6 +115,8 @@ export interface WeekendOptions {
   practiceCount: number;
   /** False to go straight to the grid on championship order. */
   runQualifying: boolean;
+  /** The sky for a single race weekend. A career takes the weather it is given. */
+  conditions: 'forecast' | 'dry' | 'wet';
 }
 
 export const DEFAULT_WEEKEND_OPTIONS: WeekendOptions = {
@@ -123,6 +125,7 @@ export const DEFAULT_WEEKEND_OPTIONS: WeekendOptions = {
   sessionLength: 'full',
   practiceCount: 3,
   runQualifying: true,
+  conditions: 'forecast',
 };
 
 /** Race laps for a circuit under these options. Never below 3. */
