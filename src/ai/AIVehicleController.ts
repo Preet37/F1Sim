@@ -13,7 +13,7 @@ import {
 import {
   BLOCKAGE_CLEARANCE_M, BLOCKAGE_CRAWL_MS, BLOCKAGE_SIDE_DEADBAND_M, CONTACT_GAP_M,
   PIT_DECEL_MS2, PIT_STANDOFF_M, RACING_ROOM_M, TRAFFIC_STANDOFF_M,
-  requiredDecelMs2, safeFollowSpeedMs,
+  HAZARD_CORRIDOR_M, isAlongside, requiredDecelMs2, safeFollowSpeedMs,
 } from './TrafficAwareness';
 
 import type { Driver } from '../data/teams';
@@ -53,6 +53,11 @@ export type AIState =
   | 'RECOVER'
   | 'PIT_APPROACH'
   | 'PIT_EXIT';
+
+/** How long a driver holds the lane the car was parked in, off the grid, seconds. */
+const LAUNCH_HOLD_S = 4.5;
+/** The most a driver gives away to open a gap to the car in front, m/s. */
+const FOLLOW_OPEN_MS = 4;
 
 /** What the AI knows about a neighbouring car. Filled in by the race sim. */
 export interface Neighbour {
@@ -711,6 +716,9 @@ export class AIVehicleController {
   /** Start the path from where the car is: on the grid, or after a spin. */
   private reseatPath = true;
   /** Front slip angle being asked for, after the hands' own lag. */
+  /** Seconds left of holding the grid lane after a standing start, and the lane. */
+  private launchS = 0;
+  private launchLateral = 0;
   private slipCommand = 0;
   private planTimer = 0;
   private plannedDecel = 0;
@@ -797,6 +805,7 @@ export class AIVehicleController {
     this.updateLineAvoidance(dt, perception.lineAvoidance);
     // Owned by `steerForPath`; anything else that drives sets a wheel angle.
     car.slipSteerBlend = 0;
+    if (this.launchS > 0 && car.speedMs >= 1) this.launchS -= dt;
     if (this.shakenTimer > 0) this.shakenTimer -= dt;
 
     const closeQuarters =
@@ -1085,6 +1094,26 @@ export class AIVehicleController {
     const ahead = p.ahead;
     const behind = p.behind;
     const prof = this.profile;
+
+    // --- LAUNCH. Off the grid a driver goes straight.
+    //
+    // Two columns twenty cars long, all steering for the same metre of road in
+    // the first second, is not a race start, it is a zip fastener: every car
+    // finds another in front of it, lifts, and the back of the grid stops. So
+    // the lane the car was parked in is its lane until there is some speed and
+    // some road between it and the others, or until the first corner comes.
+    if (car.speedMs < 1) { this.launchS = LAUNCH_HOLD_S; this.launchLateral = lateral; }
+    if (this.launchS > 0) {
+      if (this.straightLeftS(s, Math.max(car.speedMs, 20)) < 1.8) this.launchS = 0;
+      else {
+        this.setState('FOLLOW');
+        this.targetLateral = this.launchLateral;
+        // Unless the car in front has not got away, which is what mirrors and
+        // the empty half of the road are for.
+        const slow = ahead !== null && ahead.closingMs > 2 && Math.abs(ahead.lateral - lateral) < 2.4;
+        if (!slow) return;
+      }
+    }
 
     // --- DEFEND. Being attacked takes priority over attacking: losing a place
     // costs more than gaining one is worth, and it is what real drivers do.
@@ -1767,8 +1796,18 @@ export class AIVehicleController {
     if (p.ahead !== null && this.state !== 'OVERTAKE') {
       const desiredGapM = Math.max(6, prof.followDistanceS * speed);
       if (p.ahead.gapM < desiredGapM) {
+        // Metres a second, not a share of the speed. A share compounds: twenty
+        // cars each asking for 78 per cent of the car in front is a target of
+        // nought by the back of the queue, and a gap only needs a gentle opening
+        // rate to come back. And only behind a car that is in front: one in the
+        // other lane is not something to drop back from.
         const deficit = 1 - clamp01(p.ahead.gapM / Math.max(desiredGapM, 1));
-        targetSpeed = Math.min(targetSpeed, p.ahead.speedMs * (1 - deficit * 0.22));
+        const inFront = clamp01((HAZARD_CORRIDOR_M + 0.6 - Math.abs(p.ahead.lateral - lateral)) / 0.8);
+        if (inFront > 0 && !isAlongside(p.ahead.gapM, p.ahead.lateral - lateral)) {
+          targetSpeed = Math.min(targetSpeed,
+            p.ahead.speedMs - deficit * inFront * Math.min(FOLLOW_OPEN_MS, p.ahead.speedMs * 0.22)
+            + (1 - inFront) * 20);
+        }
       }
     }
 

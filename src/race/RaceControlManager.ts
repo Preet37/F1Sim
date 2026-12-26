@@ -434,7 +434,7 @@ const SC_MAX_GAP_CAR_LENGTHS_LOW_VIS = 20;
  * it.
  */
 const SC_PACE_MS = 40;
-const VSC_PACE_MS = 50;
+const VSC_PACE_MS = 44;
 
 /**
  * The other half of the neutralised pace: a fraction of the racing-line speed.
@@ -461,7 +461,7 @@ const VSC_PACE_MS = 50;
  * `scripts/probeFlags.ts` measures exactly that and fails if it drifts.
  */
 const SC_PACE_SCALE = 0.42;
-const VSC_PACE_SCALE = 0.5;
+const VSC_PACE_SCALE = 0.46;
 
 /**
  * How much of its pace the safety car keeps while it is still picking the

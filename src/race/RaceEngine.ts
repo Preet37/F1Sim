@@ -23,7 +23,7 @@ import type { EnvironmentState, SurfaceType, VehicleControls } from '../physics/
 import type { Neighbour, AIDifficultyId } from '../ai/AIVehicleController';
 import { corneringSpeedLimitMs, createNeighbour } from '../ai/AIVehicleController';
 import {
-  CONTACT_GAP_M, CONTACT_WIDTH_M, HAZARD_CORRIDOR_M, lateralOverlap, safeFollowSpeedMs,
+  CONTACT_GAP_M, CONTACT_WIDTH_M, HAZARD_CORRIDOR_M, isAlongside, lateralOverlap, safeFollowSpeedMs,
 } from '../ai/TrafficAwareness';
 import { RECOVERY_CRANE_OFFROAD_M } from './Recovery';
 import {
@@ -2318,7 +2318,7 @@ export class RaceEngine {
       const dLat = other.lateral - car.lateral;
 
       // In front, and in the corridor this car is driving down.
-      if (gap > 0 && Math.abs(dLat) < HAZARD_CORRIDOR_M) {
+      if (gap > 0 && Math.abs(dLat) < HAZARD_CORRIDOR_M && !isAlongside(gap, dLat)) {
         const safe = safeFollowSpeedMs(gap, theirSpeed, HAZARD_REFERENCE_DECEL_MS2, 1.1);
         if (safe < hazardScore) { hazardScore = safe; hazardCar = other; hazardGap = gap; }
       }
