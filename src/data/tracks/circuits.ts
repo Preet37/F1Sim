@@ -279,7 +279,7 @@ const MONACO: CircuitSpec = {
     sector1EndS: 1050,
     sector2EndS: 2250,
     pitLane: {
-      entryS: 3130, exitS: 160, lateralOffsetM: -12,
+      entryS: 3130, exitS: 150, lateralOffsetM: -12,
       boxS: 3240, speedLimitKph: 60, transitLossS: 10.8,
     },
     baseAirTempC: 22, baseTrackTempC: 34,
