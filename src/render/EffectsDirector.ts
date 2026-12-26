@@ -599,7 +599,7 @@ export class EffectsDirector {
     // flame and the bang happen on the same frame.
     if (p.gear < fx.lastGear && car.appliedControls.throttle < 0.15 && p.rpmFraction > 0.45) {
       this.particles.emitFlame(
-        x - fwdX * (rear + 0.5), y + 0.42, z - fwdZ * (rear + 0.5),
+        x - fwdX * (rear + 0.62), y + 0.455, z - fwdZ * (rear + 0.62),
         vx, vz, clamp01(p.rpmFraction),
       );
     }

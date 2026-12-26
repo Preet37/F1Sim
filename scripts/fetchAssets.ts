@@ -123,30 +123,30 @@ const MANIFEST: Asset[] = [
   {
     group: 'materials', id: 'concrete', name: 'Concrete034',
     source: 'https://ambientcg.com/a/Concrete034', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Concrete034_2K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness|AmbientOcclusion)\.(jpg|png)$/i },
+    url: 'https://ambientcg.com/get?file=Concrete034_1K-JPG.zip',
+    zip: { keep: /_(Color|NormalGL|Roughness|AmbientOcclusion|Displacement)\.(jpg|png)$/i },
     purpose: 'Run-off, pit lane, barrier bases, grandstand structure.',
   },
   {
     group: 'materials', id: 'carbon', name: 'Fabric063 (carbon weave)',
     source: 'https://ambientcg.com/a/Fabric063', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Fabric063_2K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness)\.(jpg|png)$/i },
+    url: 'https://ambientcg.com/get?file=Fabric063_1K-JPG.zip',
+    zip: { keep: /_(Color|NormalGL|Roughness|Displacement)\.(jpg|png)$/i },
     purpose: 'Carbon bodywork weave under clear coat. §6 records 1.35m2 of '
       + 'near-black carbon reading as heavy on the front wing (#8).',
   },
   {
     group: 'materials', id: 'grass', name: 'Grass004',
     source: 'https://ambientcg.com/a/Grass004', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Grass004_2K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness)\.(jpg|png)$/i },
+    url: 'https://ambientcg.com/get?file=Grass004_1K-JPG.zip',
+    zip: { keep: /_(Color|NormalGL|Roughness|Displacement)\.(jpg|png)$/i },
     purpose: 'Verges and infield.',
   },
   {
     group: 'materials', id: 'gravel', name: 'Gravel023',
     source: 'https://ambientcg.com/a/Gravel023', licence: 'CC0-1.0',
-    url: 'https://ambientcg.com/get?file=Gravel023_2K-JPG.zip',
-    zip: { keep: /_(Color|NormalGL|Roughness)\.(jpg|png)$/i },
+    url: 'https://ambientcg.com/get?file=Gravel023_1K-JPG.zip',
+    zip: { keep: /_(Color|NormalGL|Roughness|Displacement)\.(jpg|png)$/i },
     purpose: 'Gravel traps. The player spends real time in these (#26).',
   },
 

@@ -623,9 +623,10 @@ export class ParticleSystem {
     for (let i = 0; i < n; i++) {
       this.bright.spawn(
         x, y, z,
-        -vx * 0.1 + (Math.random() - 0.5) * 1.2,
-        0.4 + Math.random() * 0.8,
-        -vz * 0.1 + (Math.random() - 0.5) * 1.2,
+        // Out of a pipe that is itself doing 80 m/s: it trails, it is not left behind.
+        vx * 0.85 + (Math.random() - 0.5) * 1.2,
+        0.2 + Math.random() * 0.5,
+        vz * 0.85 + (Math.random() - 0.5) * 1.2,
         this.time, 0.14 + Math.random() * 0.12,
         0.28, 0.05,
         1.0, 0.42, 0.1,
