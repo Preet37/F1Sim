@@ -18,7 +18,8 @@ import {
   type GraphicsPref, type QualityTier,
 } from './render/QualityTiers';
 import { CarStage } from './render/CarStage';
-import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from './render/CameraDirector';
+import type { Listener } from './audio/EngineSound';
+import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './render/CameraDirector';
 import { setRubberLine } from './render/SurfaceDetail';
 import { photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
 import { InputController, pitBindingHints } from './input/InputController';
@@ -3331,6 +3332,22 @@ class Game {
   // Sessions
   // =======================================================================
 
+  private readonly ear: Listener = { x: 0, y: 0, z: 0, yaw: 0, onboard: false };
+
+  /** The microphone is wherever the camera is. */
+  private listener(): Listener {
+    const { camera, mode } = this.renderer.director;
+    this.ear.x = camera.position.x;
+    this.ear.y = camera.position.y;
+    this.ear.z = camera.position.z;
+    // From where it looks and not from its Euler angles, which flip when a
+    // camera pitches past the pole.
+    const m = camera.matrixWorld.elements;
+    this.ear.yaw = Math.atan2(m[8], m[10]);
+    this.ear.onboard = isOnboardMode(mode) || mode === 'bumper';
+    return this.ear;
+  }
+
   private sessionConfig(
     kind: SessionKind, name: string, circuitId: string,
     durationS: number, laps: number,
@@ -6328,7 +6345,7 @@ class Game {
         this.clock.frameDt,
         engine,
         focus,
-        this.renderer.director.camera.rotation.y,
+        this.listener(),
       );
 
       if (player) {

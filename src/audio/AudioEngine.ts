@@ -1,8 +1,9 @@
 import type { RaceEngine } from '../race/RaceEngine';
 import type { CarEntry } from '../race/CarEntry';
-import { clamp, clamp01 } from '../core/MathUtils';
+import { clamp01 } from '../core/MathUtils';
 import { TeamRadio } from './TeamRadio';
 import { noiseBuffer } from './Noise';
+import { EngineSound, type Listener } from './EngineSound';
 
 /**
  * Procedural audio. Every sound in this game is synthesised at runtime from the
@@ -23,27 +24,14 @@ import { noiseBuffer } from './Noise';
  *
  * The layers, roughly in order of how much they matter:
  *
- *  - ENGINE. A V6's firing frequency is rpm/60 * 3. Two harmonic-rich periodic
- *    waves an octave apart cover the body and the wail, a third detuned voice
- *    thickens it, and band-limited noise supplies the combustion roughness that
- *    stops it sounding like a synthesiser playing a note.
- *  - TURBO. Spool whine tracking boost, and a wastegate flutter on lift.
+ *  - ENGINE. One pressure pulse per cylinder firing, through resonant pipes, on
+ *    the audio thread. The player's car and the five nearest rivals, each at the
+ *    end of a delay as long as its distance. See `EngineSound`, `EngineVoice`.
  *  - TYRES. Slip speed from the physics drives a resonant squeal; surface type
  *    drives the scrub and gravel noise.
  *  - AERO. Wind noise rising with v^2, which is most of the sense of speed at
  *    300 km/h and the reason a chase camera feels fast.
- *  - RIVALS. The nearest few cars each get a cheap engine voice, panned and
- *    Doppler-shifted. This is what turns a lap into a race.
  */
-
-/** Cylinders. A V6 fires three times per crank revolution on a four-stroke. */
-const FIRING_PER_REV = 3;
-/** Speed of sound, m/s, for the Doppler shift on rival cars. */
-const C_SOUND = 343;
-/** How many rival engines are voiced at once. Beyond this nobody can pick them out. */
-const RIVAL_VOICES = 5;
-/** Rivals beyond this distance are inaudible and get no voice. */
-const RIVAL_RANGE_M = 140;
 
 /**
  * How much the radio link degrades between the pit wall and the far side of the
@@ -55,72 +43,6 @@ const RIVAL_RANGE_M = 140;
  * everywhere, which stops reading as atmosphere and starts reading as a fault.
  */
 const RADIO_FADE_WITH_DISTANCE = 0.55;
-
-/**
- * Builds an engine-like harmonic series as a PeriodicWave.
- *
- * One oscillator with a custom waveform costs the same as one oscillator, so
- * this buys a twenty-harmonic timbre for the price of a sine. `tilt` controls
- * how fast the harmonics fall away: a low tilt is dark and boomy, a high tilt
- * is the metallic top end that only arrives near the limiter.
- */
-function engineWave(ctx: AudioContext, tilt: number, oddBias: number): PeriodicWave {
-  // 64 partials rather than 24. An F1 engine's character lives in the high
-  // harmonics — the metallic edge that carries across a circuit is energy at
-  // ten to twenty times the firing frequency, and truncating at 24 removed
-  // exactly the part that makes it sound like a racing engine instead of a
-  // synthesiser playing a sawtooth. Measured, the extension plus the exhaust
-  // formants roughly doubles the share of energy above the tenth harmonic,
-  // from 1.9% to 3.7%.
-  const n = 64;
-  const real = new Float32Array(n);
-  const imag = new Float32Array(n);
-
-  for (let h = 1; h < n; h++) {
-    let a = 1 / Math.pow(h, tilt);
-    if (h % 2 === 1) a *= oddBias;
-
-    // Exhaust resonances. A real exhaust is a set of pipes with standing waves
-    // in them, which lifts specific harmonics far above the smooth 1/h curve.
-    // Those peaks are the difference between a note and an engine — without
-    // them the spectrum is featureless and the ear hears a buzzer.
-    for (const [centre, width, gain] of FORMANTS) {
-      a *= 1 + gain * Math.exp(-Math.pow((h - centre) / width, 2));
-    }
-
-    // Phase scatter across the harmonics.
-    //
-    // With every partial sharing a phase the waveform is a single coherent
-    // shape repeating exactly — mathematically a sawtooth, and it sounds like
-    // one. Real combustion has no such coherence between its partials, so
-    // spreading them around the circle decorrelates the waveform into
-    // something closer to noise with a pitch.
-    //
-    // Measured, this RAISES crest factor slightly (1.79 to 2.16) rather than
-    // lowering it, so it is not a headroom optimisation — the compressor on the
-    // master bus handles that. It is purely a timbre change.
-    const phase = Math.sin(h * 12.9898) * 43758.5453;
-    const frac = phase - Math.floor(phase);
-    const angle = frac * Math.PI * 2;
-    real[h] = a * Math.cos(angle);
-    imag[h] = a * Math.sin(angle);
-  }
-  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
-}
-
-/**
- * Exhaust formants as [harmonic number, width, gain].
- *
- * Positioned to give a strong low-mid body, the characteristic mid-range rasp,
- * and a bright top end that only shows up when the higher harmonics have any
- * energy in them — which is to say, at high rpm and open throttle.
- */
-const FORMANTS: ReadonlyArray<readonly [number, number, number]> = [
-  [3, 1.8, 0.9],
-  [7, 2.6, 0.7],
-  [13, 4.0, 0.55],
-  [22, 6.0, 0.4],
-];
 
 /**
  * A short synthetic impulse response: exponentially decaying noise.
@@ -173,18 +95,6 @@ function gunBuffer(ctx: AudioContext): AudioBuffer {
   return buf;
 }
 
-/** One rival car's engine voice: oscillator, gain, pan. */
-interface RivalVoice {
-  osc: OscillatorNode;
-  gain: GainNode;
-  pan: StereoPannerNode;
-  filter: BiquadFilterNode;
-  /** Index of the car this voice is currently rendering, or -1 when idle. */
-  car: number;
-  /** Previous distance, for the closing rate the Doppler shift needs. */
-  lastDist: number;
-}
-
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private started = false;
@@ -224,22 +134,8 @@ export class AudioEngine {
    */
   readonly radio = new TeamRadio();
 
-  // Engine
-  private engBody!: OscillatorNode;
-  private engBodyGain!: GainNode;
-  private engWail!: OscillatorNode;
-  private engWailGain!: GainNode;
-  private engSub!: OscillatorNode;
-  private engSubGain!: GainNode;
-  private engTone!: BiquadFilterNode;
-  private engGain!: GainNode;
-  private combustion!: AudioBufferSourceNode;
-  private combustionFilter!: BiquadFilterNode;
-  private combustionGain!: GainNode;
-
-  // Turbo
-  private turbo!: OscillatorNode;
-  private turboGain!: GainNode;
+  /** The player's engine and everybody else's. See `EngineSound`. */
+  private engines: EngineSound | null = null;
 
   // Tyres and surface
   private squeal!: AudioBufferSourceNode;
@@ -281,14 +177,10 @@ export class AudioEngine {
   private wasStarted = false;
   private crowdBase = 0.012;
 
-  private rivals: RivalVoice[] = [];
-
   // --- Transition detection ------------------------------------------------
   private lastGear = 1;
   private lastDrs = false;
-  private lastThrottle = 0;
   private lastSurface = 'track';
-  private limiterPhase = 0;
 
   /** Cached per-frame so the caller does not have to thread it through. */
   private wetness = 0;
@@ -370,78 +262,10 @@ export class AudioEngine {
     this.reverbSend.gain.value = 0.12;
     this.reverbSend.connect(convolver);
 
-    // --- Engine ------------------------------------------------------------
-    this.engGain = ctx.createGain();
-    this.engGain.gain.value = 0;
-    this.engGain.connect(this.gameBus);
-    this.engGain.connect(this.reverbSend);
-
-    // One shared tone control. Throttle opens it; a closed throttle is muffled
-    // because the intake is shut, and that contrast is most of what makes
-    // lifting for a corner audible.
-    this.engTone = ctx.createBiquadFilter();
-    this.engTone.type = 'lowpass';
-    this.engTone.frequency.value = 2400;
-    this.engTone.Q.value = 0.9;
-    this.engTone.connect(this.engGain);
-
-    const bodyWave = engineWave(ctx, 1.05, 1.25);
-    const wailWave = engineWave(ctx, 0.72, 0.9);
-
-    this.engBody = ctx.createOscillator();
-    this.engBody.setPeriodicWave(bodyWave);
-    this.engBodyGain = ctx.createGain();
-    this.engBodyGain.gain.value = 0.5;
-    this.engBody.connect(this.engBodyGain).connect(this.engTone);
-
-    // The wail sits an octave up and only comes in with revs and throttle. It
-    // is the part people recognise as "F1" rather than "engine".
-    this.engWail = ctx.createOscillator();
-    this.engWail.setPeriodicWave(wailWave);
-    this.engWail.detune.value = 6;
-    this.engWailGain = ctx.createGain();
-    this.engWailGain.gain.value = 0;
-    this.engWail.connect(this.engWailGain).connect(this.engTone);
-
-    // The crank-rate growl.
-    //
-    // A V6 fires three times per crank revolution, so the firing frequency is
-    // the note you hear — but the six cylinders are never identical, and that
-    // cylinder-to-cylinder variation repeats once per REVOLUTION, not once per
-    // firing. It puts real energy a third of the way down from the fundamental.
-    // That subharmonic is the growl underneath the wail, and it is most of what
-    // separates a real engine from an oscillator: without it the sound has no
-    // bottom and reads as a buzzer.
-    //
-    // This was previously an octave down (firing/2), which is not a frequency a
-    // six-cylinder engine produces at all.
-    this.engSub = ctx.createOscillator();
-    this.engSub.setPeriodicWave(engineWave(ctx, 0.9, 1.1));
-    this.engSub.detune.value = -8;
-    this.engSubGain = ctx.createGain();
-    this.engSubGain.gain.value = 0.34;
-    this.engSub.connect(this.engSubGain).connect(this.engTone);
-
-    // Combustion roughness: noise band-passed around the firing frequency and
-    // amplitude-modulated by it. Without this the engine is a clean synth tone.
-    this.combustion = ctx.createBufferSource();
-    this.combustion.buffer = this.noise;
-    this.combustion.loop = true;
-    this.combustionFilter = ctx.createBiquadFilter();
-    this.combustionFilter.type = 'bandpass';
-    this.combustionFilter.frequency.value = 600;
-    this.combustionFilter.Q.value = 1.4;
-    this.combustionGain = ctx.createGain();
-    this.combustionGain.gain.value = 0;
-    this.combustion.connect(this.combustionFilter).connect(this.combustionGain).connect(this.engGain);
-
-    // --- Turbo -------------------------------------------------------------
-    this.turbo = ctx.createOscillator();
-    this.turbo.type = 'triangle';
-    this.turbo.frequency.value = 3000;
-    this.turboGain = ctx.createGain();
-    this.turboGain.gain.value = 0;
-    this.turbo.connect(this.turboGain).connect(this.gameBus);
+    // --- Engines -----------------------------------------------------------
+    // Loads its processor asynchronously; the rest of the graph does not wait.
+    this.engines = new EngineSound(ctx, this.gameBus, this.reverbSend);
+    void this.engines.start();
 
     // --- Tyre squeal -------------------------------------------------------
     // Two high-Q bandpasses on noise. A single one sounds like a hiss; two
@@ -499,25 +323,7 @@ export class AudioEngine {
     this.crowdGain.gain.value = 0.012;
     this.crowd.connect(crowdFilter).connect(this.crowdGain).connect(this.gameBus);
 
-    // --- Rival voices ------------------------------------------------------
-    for (let i = 0; i < RIVAL_VOICES; i++) {
-      const osc = ctx.createOscillator();
-      osc.setPeriodicWave(bodyWave);
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1800;
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const pan = ctx.createStereoPanner();
-      osc.connect(filter).connect(gain).connect(pan);
-      pan.connect(this.gameBus);
-      pan.connect(this.reverbSend);
-      osc.start();
-      this.rivals.push({ osc, gain, pan, filter, car: -1, lastDist: 0 });
-    }
-
-    for (const n of [this.engBody, this.engWail, this.engSub, this.turbo]) n.start();
-    for (const n of [this.combustion, this.squeal, this.scrub, this.wind, this.crowd]) n.start();
+    for (const n of [this.squeal, this.scrub, this.wind, this.crowd]) n.start();
   }
 
   setEnabled(on: boolean): void {
@@ -575,69 +381,18 @@ export class AudioEngine {
    * constantly. The time constants here are short enough to feel immediate and
    * long enough to interpolate the step away.
    */
-  update(dt: number, engine: RaceEngine, player: CarEntry, listenerYaw: number): void {
+  update(dt: number, engine: RaceEngine, player: CarEntry, ear: Listener): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const p = player.physics;
-    const spec = p.spec;
 
-    // --- Engine pitch ------------------------------------------------------
-    const rpm = Math.max(p.rpm, spec.idleRpm * 0.6);
-    const firing = (rpm / 60) * FIRING_PER_REV;
-    const rpmFrac = clamp01(p.rpmFraction);
-    const throttle = player.appliedControls.throttle;
-
-    // Under load the note is fuller; a trailing throttle is thin and dark.
-    // `load` blends the two, and is smoothed so a stab of throttle does not
-    // switch timbre instantly.
-    const load = clamp01(throttle * 0.85 + rpmFrac * 0.15);
-
-    this.ramp(this.engBody.frequency, firing, 0.012);
-    this.ramp(this.engWail.frequency, firing * 2, 0.012);
-    this.ramp(this.engSub.frequency, firing / FIRING_PER_REV, 0.012);
-    this.ramp(this.combustionFilter.frequency, clamp(firing * 1.6, 120, 5000), 0.02);
-
-    // --- Engine level and timbre -------------------------------------------
-    // The rev limiter chops the ignition. Modulating gain at ~55 Hz reproduces
-    // the stutter, and it is the clearest possible signal that a shift is due.
-    let limiterCut = 1;
-    if (rpmFrac > 0.985 && throttle > 0.4) {
-      this.limiterPhase += dt * 55;
-      limiterCut = Math.sin(this.limiterPhase) > 0 ? 1 : 0.28;
-    }
-
-    const shifting = p.isShifting ? 0.35 : 1;
-    const baseLevel = (0.1 + load * 0.5 + rpmFrac * 0.22) * limiterCut * shifting;
-    this.ramp(this.engGain.gain, baseLevel, 0.02);
-    this.ramp(this.engWailGain.gain, rpmFrac * rpmFrac * load * 0.55, 0.05);
-    this.ramp(this.engBodyGain.gain, 0.34 + load * 0.24, 0.05);
-    this.ramp(this.combustionGain.gain, 0.05 + load * 0.16 + rpmFrac * 0.06, 0.04);
-
-    // Open throttle opens the filter. This single line carries more of the
-    // "the driver is on it" impression than the level change does.
-    const cutoff = 420 + load * 5200 + rpmFrac * 2600;
-    this.ramp(this.engTone.frequency, cutoff, 0.03);
-
-    // --- Overrun ------------------------------------------------------------
-    // Snapping the throttle shut at high rpm pops unburnt fuel in the exhaust.
-    if (this.lastThrottle > 0.55 && throttle < 0.12 && rpmFrac > 0.5) {
-      this.burst(360, 0.09, 0.22 * rpmFrac, 'bandpass', 3.5);
-      // Wastegate flutter as boost dumps.
-      this.burst(2400, 0.16, 0.07, 'bandpass', 8);
-    }
-    this.lastThrottle = throttle;
-
-    // --- Turbo --------------------------------------------------------------
-    const boost = clamp01(throttle * 0.7 + rpmFrac * 0.5);
-    this.ramp(this.turbo.frequency, 1800 + rpmFrac * 5200, 0.06);
-    this.ramp(this.turboGain.gain, boost * rpmFrac * 0.035, 0.09);
+    // --- Engines -------------------------------------------------------------
+    // The firing, the shift cuts, the blips and the crackle are all in the voice.
+    this.engines?.update(dt, engine, player, ear);
 
     // --- Gearshift ----------------------------------------------------------
     if (p.gear !== this.lastGear) {
-      const up = p.gear > this.lastGear;
-      // Upshift: a hard pneumatic crack. Downshift: crack plus a blip of
-      // exhaust as the engine is matched to the lower gear.
-      this.burst(up ? 1800 : 900, 0.045, 0.16, 'bandpass', 2.2);
-      if (!up && rpmFrac > 0.3) this.burst(320, 0.11, 0.18, 'bandpass', 3);
+      // The dogs going home, which only the driver is close enough to hear.
+      if (ear.onboard) this.burst(1500, 0.03, 0.07, 'bandpass', 2.2);
       this.lastGear = p.gear;
     }
 
@@ -698,9 +453,6 @@ export class AudioEngine {
       const fromPits = Math.min(player.s, lapLen - player.s) / (lapLen * 0.5);
       this.radio.setLinkQuality(1 - clamp01(fromPits) * RADIO_FADE_WITH_DISTANCE);
     }
-
-    // --- Rivals -------------------------------------------------------------
-    this.updateRivals(dt, engine, player, listenerYaw);
 
     // --- The pit stop -------------------------------------------------------
     this.updatePitStop(engine, player);
@@ -830,91 +582,6 @@ export class AudioEngine {
     src.stop(ctx.currentTime + 0.4);
   }
 
-  /**
-   * Voices the nearest cars.
-   *
-   * Assignment is recomputed every frame from distance. A voice that changes
-   * which car it represents would glissando between two unrelated engine
-   * speeds, so a voice that gets reassigned is faded through zero first by
-   * virtue of the new car being at the edge of range and therefore quiet.
-   */
-  private updateRivals(dt: number, engine: RaceEngine, player: CarEntry, listenerYaw: number): void {
-    const px = player.physics.position.x;
-    const py = player.physics.position.y;
-
-    // Rank rivals by distance without allocating: a small insertion into a
-    // fixed array. Twenty cars, five slots — this is cheaper than a sort.
-    const bestIdx = this.scratchIdx;
-    const bestDist = this.scratchDist;
-    bestIdx.fill(-1);
-    bestDist.fill(Infinity);
-
-    for (const car of engine.cars) {
-      if (car === player || (car.retired && car.recovered)) continue;
-      const dx = car.physics.position.x - px;
-      const dy = car.physics.position.y - py;
-      const d = Math.hypot(dx, dy);
-      if (d > RIVAL_RANGE_M) continue;
-      for (let k = 0; k < RIVAL_VOICES; k++) {
-        if (d < bestDist[k]) {
-          for (let j = RIVAL_VOICES - 1; j > k; j--) {
-            bestDist[j] = bestDist[j - 1];
-            bestIdx[j] = bestIdx[j - 1];
-          }
-          bestDist[k] = d;
-          bestIdx[k] = car.index;
-          break;
-        }
-      }
-    }
-
-    const cos = Math.cos(listenerYaw);
-    const sin = Math.sin(listenerYaw);
-
-    for (let k = 0; k < RIVAL_VOICES; k++) {
-      const v = this.rivals[k];
-      const idx = bestIdx[k];
-      if (idx < 0) {
-        this.ramp(v.gain.gain, 0, 0.12);
-        v.car = -1;
-        continue;
-      }
-      const car = engine.cars[idx];
-      const d = bestDist[k];
-      const dx = car.physics.position.x - px;
-      const dy = car.physics.position.y - py;
-
-      const rp = car.physics;
-      const firing = (Math.max(rp.rpm, 3000) / 60) * FIRING_PER_REV;
-
-      // Doppler from the rate of change of distance. A car going away drops in
-      // pitch; the classic pass-by is this line and nothing else.
-      const closing = v.car === idx ? (v.lastDist - d) / Math.max(dt, 1e-4) : 0;
-      const doppler = clamp(C_SOUND / (C_SOUND - clamp(closing, -90, 90)), 0.78, 1.28);
-      v.lastDist = d;
-      v.car = idx;
-
-      // Inverse-square-ish rolloff with a floor so a car alongside is not
-      // deafening. Distance also rolls off the top end, because air absorbs
-      // high frequencies far faster than low ones — that is why a distant car
-      // is a drone and a close one is a scream.
-      const near = clamp01(1 - d / RIVAL_RANGE_M);
-      const level = near * near * 0.28 * (0.35 + clamp01(rp.rpmFraction) * 0.65);
-      this.ramp(v.gain.gain, level, 0.07);
-      this.ramp(v.osc.frequency, firing * doppler, 0.03);
-      this.ramp(v.filter.frequency, 500 + near * 3200, 0.08);
-
-      // Pan by bearing relative to where the camera is looking.
-      const relX = dx * cos - dy * sin;
-      const relY = dx * sin + dy * cos;
-      const bearing = Math.atan2(relX, Math.max(Math.abs(relY), 0.001) * Math.sign(relY || 1));
-      this.ramp(v.pan.pan, clamp(Math.sin(bearing) * clamp01(d / 8), -0.85, 0.85), 0.06);
-    }
-  }
-
-  private readonly scratchIdx = new Int32Array(RIVAL_VOICES);
-  private readonly scratchDist = new Float64Array(RIVAL_VOICES);
-
   // =========================================================================
   // One-shots
   // =========================================================================
@@ -1022,18 +689,19 @@ export class AudioEngine {
    */
   silenceCar(): void {
     if (!this.ctx || !this.started) return;
-    for (const g of [this.engGain, this.squealGain, this.scrubGain, this.windGain, this.turboGain]) {
+    this.engines?.silence();
+    for (const g of [this.squealGain, this.scrubGain, this.windGain]) {
       this.ramp(g.gain, 0, 0.15);
     }
-    for (const v of this.rivals) this.ramp(v.gain.gain, 0, 0.15);
   }
 
   dispose(): void {
     this.radio.dispose();
+    this.engines?.dispose();
     if (!this.ctx) return;
     void this.ctx.close();
     this.ctx = null;
     this.started = false;
-    this.rivals.length = 0;
+    this.engines = null;
   }
 }

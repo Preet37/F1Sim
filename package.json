@@ -28,6 +28,8 @@
     "probe:framerate": "tsx scripts/probeFrameRate.ts",
     "validate:world": "tsx scripts/probeWorld.ts",
     "probe:racingline": "tsx scripts/probeRacingLine.ts",
+    "probe:audio": "node scripts/probeAudio.mjs",
+    "compare:engine": "python3 scripts/compareEngineVoice.py",
     "probe:envelope": "tsx scripts/probeEnvelope.ts",
     "diag:aipace": "tsx scripts/diagAiPace.ts",
     "diag:paceprofile": "tsx scripts/diagPaceProfile.ts",
