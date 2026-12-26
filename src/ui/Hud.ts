@@ -3128,25 +3128,20 @@ export interface PaneRect {
  * table plus a point, and nothing else.
  */
 export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
-  // The driver's own eye: the panes are nearest and largest here, a fifth of
-  // the frame across, and both reach the frame edge under a 14-degree head turn.
+  // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
-    { x0: 0, y0: 65.0, x1: 37.0, y1: 89.0 },
-    { x0: 63.5, y0: 65.0, x1: 100, y1: 89.5 },
+    { x0: 0, y0: 53.8, x1: 30.4, y1: 72.0 },
+    { x0: 64.0, y0: 51.9, x1: 100, y1: 66.5 },
   ],
-  // The roll-hoop pod, 0.2m behind and above the eye: the panes are half the
-  // size and sit lower, and an 11-degree head turn still carries the outside one
-  // off the edge of a 16:9 frame.
+  // The roll-hoop pod, 0.7m behind and above the eye.
   cockpit: [
-    { x0: 0, y0: 77.5, x1: 44.5, y1: 92.5 },
-    { x0: 55.5, y0: 77.0, x1: 100, y1: 93.0 },
+    { x0: 0, y0: 80.9, x1: 38.1, y1: 94.4 },
+    { x0: 56.6, y0: 79.4, x1: 100, y1: 92.2 },
   ],
-  // The T-cam, 0.8m further back again. Small, low and close to the centre —
-  // and the only one of the three with no head turn on it at all, which is why
-  // its rectangles are barely wider than the glass.
+  // The T-cam, further back again: small, low and close to the centre.
   'onboard-t': [
-    { x0: 23.0, y0: 77.0, x1: 37.5, y1: 87.5 },
-    { x0: 62.5, y0: 76.5, x1: 76.5, y1: 87.5 },
+    { x0: 21.4, y0: 63.8, x1: 36.9, y1: 73.5 },
+    { x0: 64.4, y0: 64.8, x1: 78.5, y1: 75.3 },
   ],
 };
 

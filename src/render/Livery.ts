@@ -3,6 +3,9 @@ import {
   DEFAULT_LIVERY_DESIGN, drawMark,
   type LiveryDesign, type LiveryFamilyId, type LiveryFinish,
 } from './LiveryDesign';
+import {
+  HELMET_RECT, SWATCH_REGION, VIEW, viewScale, viewUV, type Rect, type ViewName,
+} from './CarSheet';
 import { brandImage, onBrandChange, type BrandImage } from './BrandAssets';
 
 /**
@@ -19,24 +22,15 @@ import { brandImage, onBrandChange, type BrandImage } from './BrandAssets';
  * Everything is drawn into a canvas at runtime. There are no image files in this
  * project and there will not be any.
  *
- * ONE TEXTURE PER CAR, ONE DRAW CALL PER CAR. The atlas holds three unwrapped
- * panels — monocoque, sidepod, airbox — plus a grid of flat swatches. Parts that
- * are a single colour (a wishbone, a tyre, a visor) pin all of their UVs to one
- * swatch texel, so they can live in the same merged geometry and the same
- * material as the painted panels. That is what keeps the whole shell of the car,
- * driver included, to a single draw call while still letting twenty cars look
- * completely different from one another.
+ * ONE TEXTURE PER CAR, ONE DRAW CALL PER CAR. The sheet holds the car seen from
+ * its left, from its right and from above (see `CarSheet`), the rear wing, the
+ * helmet, and a strip of flat swatches. Parts that are a single colour pin their
+ * UVs to one swatch, so they share the painted panels' mesh and material.
  *
  * The roughness/metalness map is SHARED across every car, because how shiny a
- * panel is does not depend on what colour it is. Twenty cars therefore cost
- * twenty colour textures and one surface map.
+ * panel is does not depend on what colour it is.
  *
- * PANEL COORDINATES. Every painter works in (L, G): L runs 0 at the front of the
- * part to 1 at the back, G runs round the section — 0 and 1 on the bottom
- * centreline, 0.25 the left flank, 0.5 the top centreline, 0.75 the right flank.
- * The seam falls under the car where nothing is drawn. Sizes are given in METRES
- * and converted using each panel's real extent, because the atlas is not
- * isotropic and guessing in pixels produces text a metre long.
+ * Painters work in METRES on the car: (x, z) on the flanks, (x, y) from above.
  */
 
 export interface LiverySpec {
@@ -125,246 +119,78 @@ export interface LiveryTextures {
   surface: THREE.Texture;
 }
 
-/** A rectangle of the atlas, in UV space with v pointing up. */
-interface Rect { u0: number; v0: number; u1: number; v1: number }
-
-export type PanelName = 'body' | 'pod' | 'airbox' | 'helmet';
-
-/**
- * Unwrapped panels, laid out so each one's LENGTH runs along the atlas's u axis.
- * The body gets the full width because it is by far the longest part.
- */
-export const PANEL: Record<PanelName, Rect> = {
-  body: { u0: 0.0, v0: 0.62, u1: 1.0, v1: 1.0 },
-  pod: { u0: 0.0, v0: 0.40, u1: 1.0, v1: 0.60 },
-  airbox: { u0: 0.0, v0: 0.20, u1: 0.62, v1: 0.38 },
-  // The one piece of unused atlas there was, beside the airbox. At 512 it is
-  // 184 by 97 pixels for a helmet whose circumference is about 600mm, which is
-  // 300 pixels per metre — the densest thing on the sheet, and it has to be:
-  // the helmet is 300mm across and the chase camera looks straight down onto it.
-  helmet: { u0: 0.640, v0: 0.195, u1: 1.0, v1: 0.385 },
-};
-
-/** Real extents of each panel: length along the car, girth round the section. */
-const PANEL_SIZE: Record<PanelName, { lengthM: number; girthM: number }> = {
-  body: { lengthM: 4.86, girthM: 1.85 },
-  pod: { lengthM: 2.87, girthM: 1.40 },
-  airbox: { lengthM: 1.31, girthM: 0.80 },
-  // Not a loft, so these are not a length and a girth: the helmet is unwrapped
-  // as a projection (see `helmetUV` in DriverMesh) and the numbers below are
-  // the circumference and the half-circumference of a 142mm shell, which is
-  // what makes text on it come out the size it is asked for.
-  helmet: { lengthM: 0.90, girthM: 0.45 },
-};
-
 // ===========================================================================
 // Panel lines
 // ===========================================================================
 
 /**
- * THE SHUTLINES, THE FASTENERS AND THE LOUVRES.
+ * The joints a racing car comes apart at, in metres on the car.
  *
- * ---------------------------------------------------------------------------
- * WHY THE CAR READ AS ONE MOULDED LUMP
- * ---------------------------------------------------------------------------
- *
- * `CarMesh` builds a genuinely complete car: monocoque, coaming, sidepods,
- * floor, brake ducts, airbox, shark fin, halo, mirrors, suspension, wings, and
- * wheels with discs and calipers inside them. The SHAPE is not what was wrong.
- *
- * What was wrong is that a real racing car is an ASSEMBLY OF REMOVABLE PARTS
- * and this one had no evidence of that anywhere on it. The engine cover comes
- * off in one piece; the nose is a separate crash structure bolted to the
- * bulkhead; the sidepod bodywork lifts away; there are access hatches, and every
- * one of those joints is a shutline with a row of quarter-turn fasteners down
- * it. Those lines are the single strongest cue that an object was MANUFACTURED
- * rather than grown, and without them a perfectly accurate hull reads as one
- * continuous piece of moulded plastic — which is exactly the report.
- *
- * ---------------------------------------------------------------------------
- * WHERE THEY GO, AND WHY THIS IS THE RIGHT TEXTURE TO PUT THEM IN
- * ---------------------------------------------------------------------------
- *
- * The livery atlas already unwraps the car into panels whose REAL EXTENTS are
- * known — `PANEL_SIZE` gives each one a length along the car and a girth round
- * its section — so a shutline can be placed at "1.30 metres back from the nose"
- * and land in the right place, rather than at some hand-tuned UV that would
- * drift the moment a panel's parameterisation changed.
- *
- * The result is bound as `clearcoatNormalMap`, and that is a physical argument
- * rather than a spare slot. `normalMap` is already carrying the carbon weave on
- * the box-projected second UV set. But a shutline is not a texture of the paint
- * — it is a GAP IN THE BODYWORK, and what it does optically is interrupt the
- * lacquer. On a real car in a photograph, the panel gap is the black line that
- * cuts straight through the long white highlight running down the flank. That
- * is the clearcoat lobe, and putting the lines there is what makes them behave
- * correctly: invisible where there is no highlight, sharp where there is.
+ * Drawn into the lacquer's normal map rather than as paint: a shutline is a gap,
+ * and what it does to light is interrupt the highlight that runs down the flank.
  */
+interface Shutline { view: 'side' | 'top'; path: readonly [number, number][]; fasteners: boolean }
 
-/** A groove on one panel, positioned in METRES rather than in UV. */
-interface Shutline {
-  panel: PanelName;
-  /** Distance along the car from the panel's front edge, metres. */
-  atM: number;
-  /** How far round the girth it runs, 0..1 of the panel's half-girth each way. */
-  spread: number;
-  /** Fasteners along it. Real panel joints are bolted at 80-120mm pitch. */
-  fasteners: boolean;
-}
-
-/**
- * The joints, taken from where they are on a real car.
- *
- * `body` is unwrapped nose-first over 4.86m, `pod` over 2.87m from the sidepod
- * inlet, `airbox` over 1.31m from the roll hoop.
- */
-const SHUTLINES: Shutline[] = [
-  // Nose crash structure to the front bulkhead. The one joint a marshal
-  // undoes with the car still moving on a wheel-change.
-  { panel: 'body', atM: 1.24, spread: 0.62, fasteners: true },
-  // Front of the cockpit opening, where the dash bulkhead panel lifts out.
-  { panel: 'body', atM: 2.02, spread: 0.40, fasteners: false },
-  // Engine cover front joint, immediately behind the airbox.
-  { panel: 'body', atM: 3.02, spread: 0.86, fasteners: true },
-  // Engine cover rear, at the gearbox bulkhead.
-  { panel: 'body', atM: 4.24, spread: 0.72, fasteners: true },
-  // The sidepod bodywork's own leading joint, and an access hatch behind it.
-  { panel: 'pod', atM: 0.42, spread: 0.78, fasteners: true },
-  { panel: 'pod', atM: 1.74, spread: 0.46, fasteners: false },
-  // The airbox to engine-cover joint.
-  { panel: 'airbox', atM: 0.86, spread: 0.70, fasteners: true },
+const SHUTLINES: readonly Shutline[] = [
+  // Nose to front bulkhead.
+  { view: 'side', path: [[2.02, 0.20], [1.98, 0.56]], fasteners: true },
+  { view: 'top', path: [[1.98, -0.17], [1.98, 0.17]], fasteners: true },
+  // Vanity panel ahead of the cockpit.
+  { view: 'top', path: [[1.50, -0.20], [1.50, 0.20]], fasteners: false },
+  // Engine cover: down from behind the roll hoop, then back along the shoulder.
+  { view: 'side', path: [[-0.40, 1.0], [-0.36, 0.72], [-0.52, 0.60], [-1.30, 0.46], [-1.95, 0.36]], fasteners: true },
+  { view: 'side', path: [[-1.52, 0.72], [-1.52, 0.34]], fasteners: false },
+  // Sidepod: behind the inlet, and the access hatch in the flank.
+  { view: 'side', path: [[0.62, 0.64], [0.60, 0.36], [0.36, 0.22]], fasteners: true },
+  { view: 'top', path: [[0.62, 0.30], [0.62, 0.72]], fasteners: true },
+  { view: 'top', path: [[0.62, -0.72], [0.62, -0.30]], fasteners: true },
 ];
 
 /**
- * The cooling louvre bank on the engine cover shoulder.
+ * The panel lines as a normal map.
  *
- * The 2026 regulations widened what teams may open up here and the result is
- * the most visually distinctive thing on the current cars — a bank of gills
- * over the radiator exit, different on every car. Drawn as a set of short
- * grooves rather than as geometry: they are 3mm slots, they are only ever seen
- * from above and behind, and cutting them into the mesh would cost more
- * triangles than the whole rest of the shell.
- */
-const LOUVRES = { panel: 'pod' as PanelName, fromM: 1.95, toM: 2.62, rows: 7 };
-
-/**
- * Builds the panel-line normal map for the atlas.
- *
- * Drawn as a HEIGHT FIELD first and differentiated into a normal at the end,
- * because that is the only way to get a groove whose two walls slope opposite
- * ways. Painting a normal map directly — the obvious shortcut — gives a line
- * that lights identically whichever side the sun is on, which reads as a
- * printed stripe rather than as a gap.
+ * Drawn as a height field and differentiated, because that is what gives a
+ * groove two walls that slope opposite ways.
  */
 function buildPanelDetail(size: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const g = canvas.getContext('2d')!;
-
-  // Mid-grey is "flat". Grooves are darker, fastener heads slightly proud.
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#808080';
   g.fillRect(0, 0, size, size);
 
-  /** Panel rect in canvas pixels. `v` points up, canvas y points down. */
-  const px = (p: PanelName) => {
-    const r = PANEL[p];
-    return {
-      x: r.u0 * size, w: (r.u1 - r.u0) * size,
-      y: (1 - r.v1) * size, h: (r.v1 - r.v0) * size,
-    };
-  };
-
   for (const line of SHUTLINES) {
-    const r = px(line.panel);
-    const sizeM = PANEL_SIZE[line.panel];
-    const x = r.x + (line.atM / sizeM.lengthM) * r.w;
-    const half = (r.h * line.spread) / 2;
-    const yMid = r.y + r.h / 2;
-
-    // The groove. Two dark passes at different widths make a V rather than a
-    // step: a wide soft one for the shadowed opening and a narrow black one
-    // for the gap itself.
-    g.lineCap = 'butt';
-    g.strokeStyle = '#5e5e5e';
-    g.lineWidth = Math.max(2, size / 320);
-    g.beginPath();
-    g.moveTo(x, yMid - half);
-    g.lineTo(x, yMid + half);
-    g.stroke();
-    g.strokeStyle = '#3a3a3a';
-    g.lineWidth = Math.max(1, size / 700);
-    g.beginPath();
-    g.moveTo(x, yMid - half);
-    g.lineTo(x, yMid + half);
-    g.stroke();
-
-    if (!line.fasteners) continue;
-    // Quarter-turn fasteners at a real 100mm pitch, offset just off the joint
-    // the way they are on a car — the fastener goes through the panel a
-    // centimetre from its edge, not through the gap.
-    const pitchPx = (0.1 / sizeM.girthM) * r.h;
-    const offset = Math.max(2, size / 190);
-    for (let y = yMid - half + pitchPx; y < yMid + half; y += pitchPx) {
-      g.fillStyle = '#9a9a9a';
-      g.beginPath();
-      g.arc(x + offset, y, Math.max(1.2, size / 480), 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#6a6a6a';
-      g.beginPath();
-      g.arc(x + offset, y, Math.max(0.6, size / 1000), 0, Math.PI * 2);
-      g.fill();
+    for (const view of line.view === 'side' ? ['sideL', 'sideR'] as const : ['top'] as const) {
+      const v = new View(g, view, size);
+      v.line(line.path, '#5e5e5e', Math.max(2, size / 400) / v.scale);
+      v.line(line.path, '#3a3a3a', Math.max(1, size / 900) / v.scale);
+      if (!line.fasteners) continue;
+      // Quarter-turn fasteners at 100mm, a centimetre in from the edge.
+      for (let i = 1; i < line.path.length; i++) {
+        const [a0, b0] = line.path[i - 1];
+        const [a1, b1] = line.path[i];
+        const len = Math.hypot(a1 - a0, b1 - b0);
+        for (let d = 0.05; d < len; d += 0.1) {
+          const k = d / len;
+          const [x, y] = v.at(a0 + (a1 - a0) * k - 0.014, b0 + (b1 - b0) * k - 0.014);
+          g.fillStyle = '#6a6a6a';
+          g.beginPath();
+          g.arc(x, y, Math.max(1, size / 640), 0, Math.PI * 2);
+          g.fill();
+        }
+      }
     }
   }
 
-  // The louvre bank.
-  {
-    const r = px(LOUVRES.panel);
-    const sizeM = PANEL_SIZE[LOUVRES.panel];
-    const x0 = r.x + (LOUVRES.fromM / sizeM.lengthM) * r.w;
-    const x1 = r.x + (LOUVRES.toM / sizeM.lengthM) * r.w;
-    // Up on the shoulder, not down the flank: the radiator exit is on top.
-    const yTop = r.y + r.h * 0.12;
-    const step = (r.h * 0.26) / LOUVRES.rows;
-    g.lineCap = 'round';
-    for (let i = 0; i < LOUVRES.rows; i++) {
-      const y = yTop + i * step;
-      // Each gill is a slot with a lip: dark slot, light trailing edge just
-      // below it, which is what makes a louvre read as an opening rather than
-      // as a scratch.
-      g.strokeStyle = '#3f3f3f';
-      g.lineWidth = Math.max(1.5, size / 420);
-      g.beginPath();
-      g.moveTo(x0, y);
-      g.lineTo(x1, y);
-      g.stroke();
-      g.strokeStyle = '#a4a4a4';
-      g.lineWidth = Math.max(1, size / 700);
-      g.beginPath();
-      g.moveTo(x0, y + Math.max(1.5, size / 420));
-      g.lineTo(x1, y + Math.max(1.5, size / 420));
-      g.stroke();
-    }
-  }
-
-  // --- Height field -> normal map ------------------------------------------
-  //
-  // Central-difference Sobel on the red channel. The scale is deliberately
-  // modest: these are millimetre features on a metre-scale panel and an
-  // over-driven normal turns a shutline into a canyon.
   const src = g.getImageData(0, 0, size, size).data;
   const out = new ImageData(size, size);
-  const h = (x: number, y: number): number => {
-    const xi = x < 0 ? 0 : x >= size ? size - 1 : x;
-    const yi = y < 0 ? 0 : y >= size ? size - 1 : y;
-    return src[(yi * size + xi) * 4] / 255;
-  };
+  const h = (x: number, y: number): number => src[
+    ((y < 0 ? 0 : y >= size ? size - 1 : y) * size + (x < 0 ? 0 : x >= size ? size - 1 : x)) * 4] / 255;
   const STRENGTH = 6.0;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const dx = (h(x + 1, y) - h(x - 1, y)) * STRENGTH;
       const dy = (h(x, y + 1) - h(x, y - 1)) * STRENGTH;
-      // Normalise (-dx, -dy, 1) and pack to 0..255.
       const len = Math.sqrt(dx * dx + dy * dy + 1);
       const o = (y * size + x) * 4;
       out.data[o] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
@@ -374,7 +200,6 @@ function buildPanelDetail(size: number): THREE.CanvasTexture {
     }
   }
   g.putImageData(out, 0, 0);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.NoColorSpace;
   tex.anisotropy = 8;
@@ -399,64 +224,17 @@ export function panelDetailMap(size: number): THREE.CanvasTexture {
   return tex;
 }
 
-const SWATCH_REGION: Rect = { u0: 0.0, v0: 0.0, u1: 1.0, v1: 0.18 };
-const SWATCH_COLS = 6;
-/**
- * THREE ROWS, NOT TWO, since the halo got its own paint (issue #34).
- *
- * Twelve names fitted a 6x2 grid exactly and the thirteenth does not, so the
- * grid grew a row rather than the region growing downward: `SWATCH_REGION` ends
- * at v = 0.18 and `PANEL.airbox` begins at 0.20, and taking that 0.02 would have
- * moved the airbox's own parameterisation. A third row costs each cell a third
- * of its height — 85 by 31 pixels at 512, 85 by 15 at 256 — and every cell is a
- * flat fill sampled at its centre, so its size is not load-bearing. The unused
- * cells in the last row are never sampled by anything.
- *
- * The FOURTEENTH name (`wingpaint`, issue #8) took one of those five and the
- * grid did not have to move again, which is the whole point of having grown it
- * to a round number rather than to exactly what #34 needed.
- */
-const SWATCH_ROWS = 3;
+const SWATCH_COLS = 9;
+const SWATCH_ROWS = 2;
 
 export type SwatchName =
   | 'body' | 'accent' | 'carbon' | 'wingpaint' | 'trim' | 'halo' | 'rim' | 'tyre'
-  | 'glass' | 'light' | 'helmet' | 'suit' | 'glove' | 'dark';
+  | 'glass' | 'light' | 'helmet' | 'suit' | 'glove' | 'dark' | 'plank';
 
-/**
- * TWO ADJACENCIES IN THIS LIST ARE LOAD-BEARING, and neither is alphabetical.
- *
- * `halo` SITS IMMEDIATELY AFTER `trim` (issue #34). The halo hoop is ONE tube
- * carrying TWO swatches — the painted crown and the dark fairing under it (see
- * `flatSplit` in `CarMesh`) — so the triangles that straddle the paint line
- * have one vertex in each cell and the rasteriser interpolates the UV between
- * the two cell centres. Neighbouring cells in the same row means that path
- * crosses exactly one boundary between two flat fills: a hard paint line with a
- * texel of bilinear softening on it. Put the two cells anywhere else on the
- * sheet and the same interpolation sweeps through every swatch in between, and
- * the paint line acquires a band of tyre black and rim silver in the middle.
- *
- * `wingpaint` SITS IMMEDIATELY AFTER `carbon` (issue #8), for exactly the same
- * reason and on the same kind of part. Both of its users are one shell carrying
- * two swatches: the endplate's OUTER face is painted and its INNER face stays
- * bare carbon, and each element's UPPER surface is painted and its underside
- * stays bare carbon. `carbon` is the other half in both cases, so the two cells
- * have to be neighbours.
- *
- * THIS IS ALSO WHY THE ELEMENTS DO NOT SIMPLY TAKE `body`, which is the colour
- * `wingpaint` resolves to for nine teams of eleven. `body` is at index 0 and
- * `carbon` at 2, so a triangle straddling an element's paint line would
- * interpolate its UV straight through `accent` and the paint line would acquire
- * a band of the team's flash colour down the middle of it.
- *
- * INSERTING IT AT INDEX 3 KEEPS `trim`+`halo` TOGETHER — they move from
- * (3,4) to (4,5) and are still side by side in row 0. Nothing else in this list
- * has a neighbour it depends on, and the grid is unchanged at 6x3: fourteen
- * names in eighteen cells.
- */
 const SWATCH_ORDER: SwatchName[] = [
   'body', 'accent', 'carbon', 'wingpaint', 'trim', 'halo',
   'rim', 'tyre', 'glass', 'light', 'helmet', 'suit',
-  'glove', 'dark',
+  'glove', 'dark', 'plank',
 ];
 
 function swatchRect(name: SwatchName): Rect {
@@ -963,772 +741,469 @@ function brandFor(spec: LiverySpec): BrandOverrides {
 // Canvas plumbing
 // ===========================================================================
 
-/**
- * Drawing helper bound to one atlas rectangle.
- *
- * Local coordinates are (L, G) — see the file header — and text sizes are in
- * metres, converted through the panel's real extent. Without that conversion the
- * atlas's anisotropy leaks into every graphic drawn on the car.
- */
+/** The helmet's rectangle, in (longitude, latitude) 0..1. Text sizes in metres. */
 class Panel {
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  /** Canvas pixels per metre along the car, and round the section. */
-  readonly pxL: number;
-  readonly pxG: number;
 
   constructor(
-    readonly ctx: CanvasRenderingContext2D,
-    rect: Rect,
-    size: number,
-    lengthM = 1,
-    girthM = 1,
+    readonly ctx: CanvasRenderingContext2D, rect: Rect, size: number,
+    readonly lengthM = 1, readonly girthM = 1,
   ) {
     this.x = rect.u0 * size;
     this.y = (1 - rect.v1) * size;
     this.w = (rect.u1 - rect.u0) * size;
     this.h = (rect.v1 - rect.v0) * size;
-    this.pxL = this.w / lengthM;
-    this.pxG = this.h / girthM;
   }
-
-  px(l: number): number { return this.x + l * this.w; }
-  py(g: number): number { return this.y + g * this.h; }
 
   fill(colour: string): void {
     this.ctx.fillStyle = colour;
     this.ctx.fillRect(this.x, this.y, this.w, this.h);
   }
 
-  /** Fills a rectangle of the panel. */
   band(l0: number, l1: number, g0: number, g1: number, colour: string): void {
     this.ctx.fillStyle = colour;
-    this.ctx.fillRect(this.px(l0), this.py(g0), (l1 - l0) * this.w, (g1 - g0) * this.h);
-  }
-
-  /** Fills a rectangle of the panel with carbon-fibre twill. */
-  carbon(l0: number, l1: number, g0: number, g1: number, base: string): void {
-    // The weave cell is sized in metres, so it comes out the same physical
-    // scale on the sidepod as on the monocoque despite the two panels having
-    // completely different pixel densities.
-    carbonFill(
-      this.ctx, this.px(l0), this.py(g0), (l1 - l0) * this.w, (g1 - g0) * this.h,
-      base, Math.max(2, 0.011 * this.pxG),
+    this.ctx.fillRect(
+      this.x + l0 * this.w, this.y + g0 * this.h, (l1 - l0) * this.w, (g1 - g0) * this.h,
     );
   }
 
-  /**
-   * Darkens a strip with a soft gradient — occlusion, painted in.
-   *
-   * Screen-space AO cannot see into a gap narrower than its sampling radius,
-   * and the places a car is darkest are exactly those: the shut line where the
-   * engine cover meets the chassis, the tuck under a shoulder, the inside of an
-   * inlet. Painting them costs nothing at runtime and it is what makes the
-   * bodywork read as separate mouldings bolted together rather than as one
-   * extruded lump.
-   */
+  poly(points: readonly [number, number][], colour: string): void {
+    this.ctx.fillStyle = colour;
+    this.ctx.beginPath();
+    for (const [l, g] of points) this.ctx.lineTo(this.x + l * this.w, this.y + g * this.h);
+    this.ctx.fill();
+  }
+
   shadeBand(l0: number, l1: number, g0: number, g1: number, strength: number): void {
-    const c = this.ctx;
-    const y0 = this.py(g0);
-    const y1 = this.py(g1);
-    const grad = c.createLinearGradient(0, y0, 0, y1);
+    const y0 = this.y + g0 * this.h;
+    const y1 = this.y + g1 * this.h;
+    const grad = this.ctx.createLinearGradient(0, y0, 0, y1);
     grad.addColorStop(0, `rgba(0,0,0,${strength})`);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = grad;
-    c.fillRect(this.px(l0), Math.min(y0, y1), (l1 - l0) * this.w, Math.abs(y1 - y0));
+    this.ctx.fillStyle = grad;
+    this.ctx.fillRect(this.x + l0 * this.w, Math.min(y0, y1), (l1 - l0) * this.w, Math.abs(y1 - y0));
   }
 
-  /** A small sponsor decal. Returns nothing; purely decorative. */
-  decal(
-    l: number, g: number, str: string,
-    opts: { face: 'left' | 'right' | 'deck'; heightM: number; colour: string; weight?: number },
-  ): void {
-    this.text(l, g, str, {
-      face: opts.face,
-      heightM: opts.heightM,
-      colour: opts.colour,
-      weight: opts.weight ?? 700,
-      tracking: 0.02,
-    });
-  }
-
-  /** Fills a closed polygon given in local (L, G). */
-  poly(points: readonly [number, number][], colour: string): void {
-    const c = this.ctx;
-    c.fillStyle = colour;
-    c.beginPath();
-    c.moveTo(this.px(points[0][0]), this.py(points[0][1]));
-    for (let i = 1; i < points.length; i++) c.lineTo(this.px(points[i][0]), this.py(points[i][1]));
-    c.closePath();
-    c.fill();
-  }
-
-  /**
-   * Outlines a closed polygon — the pinstripe.
-   *
-   * THE SINGLE MOST VALUABLE MARK ON A RACING CAR, and the one a generated
-   * livery never has. Real paint schemes almost always separate two fields of
-   * colour with a thin line of a third: a white hairline between a red flash and
-   * a black body, a gold line round a green panel. It is the difference between
-   * a shape that has been PLACED on the car and two colours that happen to meet,
-   * and it costs one stroke.
-   *
-   * Width is given as a fraction of the panel's girth so it comes out the same
-   * physical thickness on the sidepod as on the monocoque despite the two having
-   * entirely different pixel densities.
-   */
-  edge(points: readonly [number, number][], colour: string, widthG: number): void {
-    const c = this.ctx;
-    c.save();
-    c.strokeStyle = colour;
-    c.lineWidth = Math.max(1, widthG * this.h);
-    c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(this.px(points[0][0]), this.py(points[0][1]));
-    for (let i = 1; i < points.length; i++) c.lineTo(this.px(points[i][0]), this.py(points[i][1]));
-    c.closePath();
-    c.stroke();
-    c.restore();
-  }
-
-  /** Strokes an open path in (L, G). A hairline that does not close on itself. */
-  line(points: readonly [number, number][], colour: string, widthG: number): void {
-    const c = this.ctx;
-    c.save();
-    c.strokeStyle = colour;
-    c.lineWidth = Math.max(1, widthG * this.h);
-    c.lineCap = 'butt';
-    c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(this.px(points[0][0]), this.py(points[0][1]));
-    for (let i = 1; i < points.length; i++) c.lineTo(this.px(points[i][0]), this.py(points[i][1]));
-    c.stroke();
-    c.restore();
-  }
-
-  /** Paints the team's mark, sized in metres like every other graphic here. */
-  mark(l: number, g: number, device: number, diameterM: number,
-    ground: string, accent: string): void {
-    // Sized on the girth axis, which is the one a mark on the deck is read
-    // across; the atlas is anisotropic, so the disc is squashed back on the
-    // other axis to come out round on the car.
-    const size = diameterM * this.pxG;
-    const c = this.ctx;
-    c.save();
-    c.translate(this.px(l), this.py(g));
-    c.scale(this.pxL / this.pxG, 1);
-    drawMark(c, 0, 0, size, device, ground, accent);
-    c.restore();
-  }
-
-  /**
-   * Stamps a supplied badge where `mark` would have drawn a generated one.
-   *
-   * Same framing rule as `mark` — sized on the girth axis, squashed back on the
-   * other so the atlas's anisotropy does not oval it — and the image is fitted
-   * INSIDE the diameter rather than stretched to it, because a badge that is
-   * not square is the normal case and a stretched one is instantly wrong. A
-   * wide badge therefore comes out the full width and short; a tall one comes
-   * out the full height and narrow. Nothing is cropped.
-   */
-  badge(l: number, g: number, img: BrandImage, diameterM: number): void {
-    const w = imageWidth(img);
-    const h = imageHeight(img);
-    if (w <= 0 || h <= 0) return;
-    const size = diameterM * this.pxG;
-    const scale = Math.min(size / w, size / h);
-    const c = this.ctx;
-    c.save();
-    c.translate(this.px(l), this.py(g));
-    c.scale(this.pxL / this.pxG, 1);
-    c.drawImage(img, -w * scale * 0.5, -h * scale * 0.5, w * scale, h * scale);
-    c.restore();
-  }
-
-  /**
-   * Stamps a supplied wordmark where `decal` would have drawn type.
-   *
-   * Sized by HEIGHT in metres, exactly as the text it replaces is sized by cap
-   * height, with the width following the image's own aspect. Rotated by the
-   * same rule `text` resolves — see that method for why the three faces differ.
-   */
-  decalImage(l: number, g: number, img: BrandImage,
-    opts: { face: 'left' | 'right' | 'deck'; heightM: number }): void {
-    const w = imageWidth(img);
-    const h = imageHeight(img);
-    if (w <= 0 || h <= 0) return;
-    const c = this.ctx;
-    c.save();
-    c.translate(this.px(l), this.py(g));
-    let drawH: number;
-    let squash: number;
-    if (opts.face === 'deck') {
-      c.rotate(-Math.PI / 2);
-      drawH = opts.heightM * this.pxL;
-      squash = this.pxG / this.pxL;
-    } else {
-      if (opts.face === 'left') c.rotate(Math.PI);
-      drawH = opts.heightM * this.pxG;
-      squash = this.pxL / this.pxG;
-    }
-    c.scale(squash, 1);
-    const drawW = drawH * (w / h);
-    c.drawImage(img, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-    c.restore();
-  }
-
-  /**
-   * Draws text so it reads the right way up on the car.
-   *
-   * The (L, G) frame points in a different direction on each face of the body,
-   * so the same string has to be rotated differently depending on where it
-   * lands. Getting this wrong is not subtle — the number comes out sideways or
-   * mirrored — so it is resolved once, here:
-   *
-   *  - right flank: L runs to the viewer's right and G upward. Draw as-is.
-   *  - left flank: both axes reverse. Draw upside down.
-   *  - deck: seen from above or from behind, G runs across the screen and L down
-   *    it, so deck text reads ACROSS the car, which is where a real engine-cover
-   *    number reads too.
-   */
-  text(
-    l: number, g: number, str: string,
-    opts: {
-      face: 'left' | 'right' | 'deck';
-      /** Cap height on the car, in metres. */
-      heightM: number;
-      colour: string;
-      weight?: number;
-      slant?: number;
-      outline?: string;
-      tracking?: number;
-    },
-  ): void {
-    const c = this.ctx;
-    c.save();
-    c.translate(this.px(l), this.py(g));
-
-    // Font size is measured along the glyph's own height axis, and the two axes
-    // of this atlas do not have the same pixel density, so the other axis has to
-    // be scaled back to keep the letterforms in proportion.
-    let fontPx: number;
-    let squash: number;
-    if (opts.face === 'deck') {
-      c.rotate(-Math.PI / 2);
-      fontPx = opts.heightM * this.pxL;
-      squash = this.pxG / this.pxL;
-    } else {
-      if (opts.face === 'left') c.rotate(Math.PI);
-      fontPx = opts.heightM * this.pxG;
-      squash = this.pxL / this.pxG;
-    }
-    c.scale(squash, 1);
-    // A forward lean is most of what makes racing numerals look like racing
-    // numerals rather than like a spreadsheet.
-    if (opts.slant) c.transform(1, 0, -opts.slant, 1, 0, 0);
-
-    c.font = `${opts.weight ?? 800} ${Math.max(4, fontPx)}px Helvetica, Arial, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    const spaced = c as CanvasRenderingContext2D & { letterSpacing: string };
-    if (opts.tracking) spaced.letterSpacing = `${opts.tracking * fontPx}px`;
-    if (opts.outline) {
-      c.lineWidth = Math.max(1.2, fontPx * 0.085);
-      c.strokeStyle = opts.outline;
-      c.lineJoin = 'round';
-      c.strokeText(str, 0, 0);
-    }
-    c.fillStyle = opts.colour;
-    c.fillText(str, 0, 0);
-    if (opts.tracking) spaced.letterSpacing = '0px';
-    c.restore();
+  text(l: number, g: number, str: string, o: TextStyle): void {
+    const px = this.h / this.girthM;
+    stampText(this.ctx, str, this.x + l * this.w, this.y + g * this.h, o.heightM * px,
+      { ...o, squash: this.w / this.lengthM / px });
   }
 }
 
-// ===========================================================================
-// The livery itself
-// ===========================================================================
+interface TextStyle {
+  /** Cap height on the car, metres. */
+  heightM: number;
+  colour: string;
+  weight?: number;
+  slant?: number;
+  outline?: string;
+  tracking?: number;
+  /** Never wider than this, metres. */
+  maxM?: number;
+  /** Radians, counter-clockwise as seen. */
+  turn?: number;
+}
+
+function stampText(
+  c: CanvasRenderingContext2D, str: string, x: number, y: number, px: number,
+  o: TextStyle & { squash?: number; maxPx?: number },
+): void {
+  c.save();
+  c.translate(x, y);
+  if (o.turn) c.rotate(-o.turn);
+  c.scale(o.squash ?? 1, 1);
+  // A forward lean is most of what makes racing numerals look like racing numerals.
+  if (o.slant) c.transform(1, 0, -o.slant, 1, 0, 0);
+  // `px` is a cap height and a font's size is not: caps are 0.72 of it.
+  const font = Math.max(3, px / 0.72);
+  c.font = `${o.weight ?? 800} ${font}px Archivo, "Arial Black", Arial, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  if (o.tracking) (c as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${o.tracking * font}px`;
+  if (o.maxPx) {
+    const w = c.measureText(str).width;
+    if (w > o.maxPx) c.scale(o.maxPx / w, o.maxPx / w);
+  }
+  if (o.outline) {
+    c.lineWidth = Math.max(1.2, font * 0.085);
+    c.strokeStyle = o.outline;
+    c.lineJoin = 'round';
+    c.strokeText(str, 0, font * 0.04);
+  }
+  c.fillStyle = o.colour;
+  c.fillText(str, 0, font * 0.04);
+  c.restore();
+}
+
+/**
+ * One view of the car, drawn on in metres.
+ *
+ * `(a, b)` is (x, z) from either side, (x, y) from above, and (across, back) on
+ * the rear wing. Everything reads the right way up in its own view, so nothing
+ * that draws on a flank needs to know which flank it is.
+ */
+class View {
+  /** Canvas pixels per metre. */
+  readonly scale: number;
+
+  constructor(
+    readonly ctx: CanvasRenderingContext2D, readonly name: ViewName, readonly size: number,
+  ) {
+    this.scale = viewScale(name) * size;
+  }
+
+  at(a: number, b: number): [number, number] {
+    const [u, v] = viewUV(this.name, a, b);
+    return [u * this.size, (1 - v) * this.size];
+  }
+
+  /** Runs `draw` with the canvas clipped to this view, so nothing spills into the next. */
+  clip(draw: () => void): void {
+    const r = VIEW[this.name];
+    const c = this.ctx;
+    c.save();
+    c.beginPath();
+    c.rect(r.u0 * this.size, (1 - r.v1) * this.size, (r.u1 - r.u0) * this.size, (r.v1 - r.v0) * this.size);
+    c.clip();
+    draw();
+    c.restore();
+  }
+
+  fill(colour: string): void {
+    const r = VIEW[this.name];
+    this.ctx.fillStyle = colour;
+    this.ctx.fillRect(r.u0 * this.size, (1 - r.v1) * this.size, (r.u1 - r.u0) * this.size, (r.v1 - r.v0) * this.size);
+  }
+
+  /** The path through these points, rounded at each corner unless `hard`. */
+  private trace(points: readonly [number, number][], hard: boolean): void {
+    const c = this.ctx;
+    const p = points.map(([a, b]) => this.at(a, b));
+    c.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < p.length - 1; i++) {
+      if (hard) { c.lineTo(p[i][0], p[i][1]); continue; }
+      const mid = i === p.length - 2 ? p[i + 1] : [(p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2];
+      c.quadraticCurveTo(p[i][0], p[i][1], mid[0], mid[1]);
+    }
+    if (hard || p.length === 2) c.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
+  }
+
+  poly(points: readonly [number, number][], colour: string): void {
+    this.ctx.fillStyle = colour;
+    this.ctx.beginPath();
+    this.trace(points, true);
+    this.ctx.fill();
+  }
+
+  box(a0: number, a1: number, b0: number, b1: number, colour: string): void {
+    this.poly([[a0, b0], [a1, b0], [a1, b1], [a0, b1]], colour);
+  }
+
+  /** Fills from a smooth edge out to the corners given in `round`. */
+  region(edge: readonly [number, number][], round: readonly [number, number][], colour: string | CanvasPattern): void {
+    const c = this.ctx;
+    c.fillStyle = colour;
+    c.beginPath();
+    this.trace(edge, false);
+    for (const [a, b] of round) c.lineTo(...this.at(a, b));
+    c.fill();
+  }
+
+  /** `widthM` thick, moved `offM` up (or left, from above). */
+  line(points: readonly [number, number][], colour: string, widthM: number, offM = 0): void {
+    const c = this.ctx;
+    c.strokeStyle = colour;
+    c.lineWidth = Math.max(0.8, widthM * this.scale);
+    c.lineCap = 'butt';
+    c.lineJoin = 'round';
+    c.beginPath();
+    this.trace(offM ? points.map(([a, b]) => [a, b + offM] as [number, number]) : points, false);
+    c.stroke();
+  }
+
+  text(a: number, b: number, str: string, o: TextStyle): void {
+    stampText(this.ctx, str, ...this.at(a, b), o.heightM * this.scale,
+      { ...o, maxPx: o.maxM ? o.maxM * this.scale : undefined });
+  }
+
+  mark(a: number, b: number, device: number, diameterM: number, ground: string, accent: string): void {
+    this.ctx.save();
+    this.ctx.translate(...this.at(a, b));
+    drawMark(this.ctx, 0, 0, diameterM * this.scale, device, ground, accent);
+    this.ctx.restore();
+  }
+
+  /** A supplied image, fitted inside a box in metres and never stretched. */
+  image(a: number, b: number, img: BrandImage, wM: number, hM: number): void {
+    const w = imageWidth(img);
+    const h = imageHeight(img);
+    if (w <= 0 || h <= 0) return;
+    const k = Math.min(wM / w, hM / h) * this.scale;
+    const [x, y] = this.at(a, b);
+    this.ctx.drawImage(img, x - w * k / 2, y - h * k / 2, w * k, h * k);
+  }
+}
 
 // ===========================================================================
 // The pattern families
 // ===========================================================================
 
+type Line = readonly [number, number][];
+
+/** The colours a family arranges, already resolved against each other. */
+interface Paints {
+  main: string;
+  /** The dark field: the team's accent if that is dark, else its own colour nearly black. */
+  deep: string;
+  accent: string;
+  /** The hairline between fields. */
+  trim: string;
+  /** Legible on `main`. */
+  ink: string;
+}
+
+/** Where the paint stops and bare laminate starts, along the flank. */
+const SILL: Line = [
+  [3.2, 0.10], [1.55, 0.33], [0.95, 0.33], [0.30, 0.27], [-0.60, 0.25], [-1.50, 0.28], [-2.70, 0.33],
+];
+
 /**
- * The graphics each family draws on each panel.
+ * An arrangement of colour, drawn once from the side and once from above.
  *
- * WHAT IS AND IS NOT IN HERE. A family owns the ARRANGEMENT of colour and
- * nothing else: the base coat, the bare-laminate underside, the race numbers,
- * the driver code, the sponsor set, the panel seams and the painted-in occlusion
- * are identical for every car and live in the three `paint*` functions below.
- * That split is what stops six families becoming six copies of one painter that
- * slowly disagree about where the number goes.
- *
- * `bolt` is byte-for-byte the design this file painted before families existed,
- * and it is the default. Every car on the real 2026 grid therefore looks exactly
- * as it did; the five below it are new surface, reachable only by a team that
- * has chosen one.
+ * WHAT IS AND IS NOT IN HERE. A family owns the arrangement and nothing else:
+ * numbers, code, sponsors, marks and shading are the same for every car and live
+ * in `paintCar`. The two views have to agree where they meet, which is along the
+ * shoulder of the sidepod and the crown of the nose.
  */
 interface FamilyPainter {
-  body(p: Panel, spec: LiverySpec, acc: string, trim: string): void;
-  pod(p: Panel, spec: LiverySpec, acc: string, trim: string): void;
-  airbox(p: Panel, spec: LiverySpec, acc: string, trim: string): void;
+  side(v: View, c: Paints): void;
+  top(v: View, c: Paints): void;
 }
 
-/** Smooth 0..1, for the curves the wave family is made of. */
-function smoothstep(t: number): number {
-  return t * t * (3 - 2 * t);
-}
+/** Both sides of the centreline. */
+const both = (draw: (s: 1 | -1) => void): void => { draw(1); draw(-1); };
 
-/**
- * A rising curve across a panel, as a closed polygon.
- *
- * Sampled rather than a bezier because a bezier through the atlas's anisotropy
- * would need its control points converted twice, and sixteen segments is already
- * smoother than the texel grid it lands on.
- */
-function risingBand(
-  gFrom: number, gTo: number, thickness: number, samples = 16,
-): [number, number][] {
-  const top: [number, number][] = [];
-  const bottom: [number, number][] = [];
-  for (let i = 0; i <= samples; i++) {
-    const t = i / samples;
-    const g = gFrom + (gTo - gFrom) * smoothstep(t);
-    top.push([t, g]);
-    bottom.push([t, g + thickness]);
-  }
-  return [...top, ...bottom.reverse()];
-}
+/** The bolt's edge: low along the nose and the pod, then up over the engine cover. */
+const BOLT_EDGE: Line = [
+  [3.2, 0.10], [1.55, 0.345], [0.95, 0.365], [0.10, 0.395], [-0.36, 0.47], [-0.70, 0.63], [-0.96, 0.82], [-1.12, 1.12],
+];
+const BOLT_DECK: Line = [[-0.18, 0.95], [-0.34, 0.62], [-0.52, 0.42], [-0.84, 0.24], [-1.02, 0]];
 
 const FAMILIES: Record<LiveryFamilyId, FamilyPainter> = {
-  /**
-   * BOLT — the original. A swept nose, a deck spine, a flank flash.
-   *
-   * Unchanged, deliberately and permanently. It is what the whole grid wears.
-   */
+  /** BOLT: colour above, dark below, one line sweeping from the nose up over the engine cover. */
   bolt: {
-    body(p, _spec, acc) {
-      // Swept back further along the deck than down the sides, which is how a
-      // real nose flash is shaped and reads instantly as livery rather than as
-      // two-tone.
-      p.poly([
-        [0.0, 0.10], [0.075, 0.10], [0.110, 0.22], [0.145, 0.40],
-        [0.145, 0.60], [0.110, 0.78], [0.075, 0.90], [0.0, 0.90],
-      ], acc);
-      // Runs from behind the cockpit to the tail, widening over the engine cover.
-      p.poly([
-        [0.40, 0.475], [0.40, 0.525],
-        [0.55, 0.560], [0.80, 0.565], [1.0, 0.545],
-        [1.0, 0.455], [0.80, 0.435], [0.55, 0.440],
-      ], acc);
-      // The visible sliver between the nose and the sidepod inlet, rising toward
-      // the shoulder as it goes back.
-      for (const g of [0.25, 0.75] as const) {
-        const s = g > 0.5 ? -1 : 1;
-        p.poly([
-          [0.14, g + s * 0.055], [0.33, g + s * 0.10],
-          [0.33, g + s * 0.045], [0.14, g - s * 0.02],
-        ], acc);
-      }
+    side(v, c) {
+      v.region(BOLT_EDGE, [[-2.7, 1.12], [-2.7, 0], [3.2, 0]], c.deep);
+      v.line(BOLT_EDGE, c.trim, 0.022);
+      v.line(BOLT_EDGE.map(([x, z]) => [x - 0.03, z - 0.030]), c.accent, 0.013);
     },
-    pod(p, _spec, acc) {
-      for (const g of [0.25, 0.75] as const) {
-        const s = g > 0.5 ? -1 : 1;
-        p.poly([
-          [0.03, g - s * 0.075], [0.03, g + s * 0.085],
-          [0.30, g + s * 0.095], [0.62, g + s * 0.075],
-          [0.90, g + s * 0.030], [1.0, g],
-          [1.0, g - s * 0.035], [0.72, g - s * 0.005],
-          [0.40, g + s * 0.010], [0.14, g - s * 0.020],
-        ], acc);
-      }
-    },
-    airbox(p, _spec, acc) {
-      p.band(0, 1, 0.43, 0.57, acc);
+    top(v, c) {
+      both((s) => {
+        const edge = BOLT_DECK.map(([x, y]) => [x, y * s] as [number, number]);
+        v.region(edge, [[-2.7, 0], [-2.7, s]], c.deep);
+        v.line(edge, c.trim, 0.022);
+        v.line(edge.map(([x, y]) => [x - 0.036, y]), c.accent, 0.013);
+      });
+      // The blade down the nose.
+      v.poly([[3.2, 0.028], [1.9, 0.092], [1.12, 0.185], [1.12, -0.185], [1.9, -0.092], [3.2, -0.028]], c.deep);
+      both((s) => v.line([[3.2, 0.030 * s], [1.9, 0.097 * s], [1.12, 0.190 * s]], c.trim, 0.012));
     },
   },
 
-  /**
-   * STRIPE — twin racing stripes, nose to tail, straight over the airbox.
-   *
-   * The oldest motor-racing graphic there is and still the best-looking one,
-   * because it follows the car's own axis rather than fighting it. The trim
-   * hairline down each outer edge is doing the real work: without it the pair
-   * reads as one wide band with a slot in it.
-   */
+  /** STRIPE: twin stripes nose to tail, and one along the shoulder of the pod. */
   stripe: {
-    body(p, _spec, acc, trim) {
-      /**
-       * WIDE, AND WIDER THAN THEY FIRST WERE.
-       *
-       * The body panel's girth is the whole circumference of the section, so a
-       * band of a few per cent of it is only a few centimetres on the car — and
-       * the first attempt at this drew a pair of 6cm stripes that vanished into
-       * a gold hairline down the engine cover. Real racing stripes are wide
-       * enough to run over the shoulder of the bodywork and be visible from the
-       * side as well as from above, which is what the 12cm here does.
-       */
-      for (const [g0, g1] of [[0.400, 0.464], [0.536, 0.600]] as const) {
-        p.band(0, 1, g0 - 0.014, g0, trim);
-        p.band(0, 1, g0, g1, acc);
-        p.band(0, 1, g1, g1 + 0.014, trim);
-      }
+    side(v, c) {
+      const shoulder: Line = [[3.2, 0.14], [2.2, 0.30], [1.4, 0.42], [0.9, 0.45], [0, 0.42], [-1.0, 0.36], [-2.7, 0.42]];
+      v.line(shoulder, c.trim, 0.105);
+      v.line(shoulder, c.accent, 0.080);
+      // The deck pair, where the engine cover turns over and shows them from the side.
+      v.box(-1.95, -0.30, 0.90, 1.0, c.accent);
     },
-    pod(p, _spec, acc, trim) {
-      // The pods are outboard of the centreline, so the stripes cannot run over
-      // them. They get the shoulder line instead, which is what carries the eye
-      // from the nose stripes to the rear wing.
-      p.band(0, 1, 0.255, 0.315, acc);
-      p.band(0, 1, 0.315, 0.327, trim);
-      p.band(0, 1, 0.685, 0.745, acc);
-      p.band(0, 1, 0.673, 0.685, trim);
-    },
-    airbox(p, _spec, acc, trim) {
-      // The SAME fractions as the body deck, so the pair runs unbroken from the
-      // nose over the roll hoop rather than stepping sideways at the panel join.
-      for (const [g0, g1] of [[0.400, 0.464], [0.536, 0.600]] as const) {
-        p.band(0, 1, g0 - 0.014, g0, trim);
-        p.band(0, 1, g0, g1, acc);
-        p.band(0, 1, g1, g1 + 0.014, trim);
-      }
+    top(v, c) {
+      both((s) => {
+        v.box(-2.7, 3.2, 0.030 * s, 0.148 * s, c.trim);
+        v.box(-2.7, 3.2, 0.042 * s, 0.136 * s, c.accent);
+      });
     },
   },
 
-  /**
-   * CHEVRON — forward chevrons repeated down the flank and across the deck.
-   *
-   * A rhythm rather than a shape: four of them make a car look like it is
-   * already moving in a static screenshot, which is the only reason a repeating
-   * device is worth the paint. Alternating accent and trim is what keeps the
-   * repeat from turning into a fence.
-   */
+  /** CHEVRON: four of them pointing down the flank. */
   chevron: {
-    body(p, _spec, acc, trim) {
-      // A blunt accent nose, cut square with a trim edge — the chevrons need a
-      // solid mass at the front of the car to point away from.
-      p.poly([[0.0, 0.10], [0.088, 0.10], [0.088, 0.90], [0.0, 0.90]], acc);
-      p.line([[0.092, 0.10], [0.092, 0.90]], trim, 0.020);
-      const t = 0.042;
+    side(v, c) {
       for (let i = 0; i < 4; i++) {
-        const l = 0.455 + i * 0.132;
-        p.poly([
-          [l, 0.500], [l + 0.072, 0.408], [l + 0.072 + t, 0.408],
-          [l + t, 0.500], [l + 0.072 + t, 0.592], [l + 0.072, 0.592],
-        ], i % 2 === 0 ? acc : trim);
+        const x = 0.62 - i * 0.40;
+        v.poly([
+          [x, 0.46], [x - 0.20, 0.80], [x - 0.36, 0.80], [x - 0.16, 0.46], [x - 0.36, 0.12], [x - 0.20, 0.12],
+        ], i % 2 === 0 ? c.accent : c.trim);
       }
+      v.box(2.62, 3.2, 0, 0.5, c.accent);
+      v.box(2.59, 2.62, 0, 0.5, c.trim);
     },
-    pod(p, _spec, acc, trim) {
-      const t = 0.055;
-      for (const g of [0.25, 0.75] as const) {
-        const s = g > 0.5 ? -1 : 1;
-        for (let i = 0; i < 4; i++) {
-          const l = 0.10 + i * 0.20;
-          p.poly([
-            [l, g], [l + 0.085, g + s * 0.125], [l + 0.085 + t, g + s * 0.125],
-            [l + t, g], [l + 0.085 + t, g - s * 0.125], [l + 0.085, g - s * 0.125],
-          ], i % 2 === 0 ? acc : trim);
-        }
+    top(v, c) {
+      v.box(2.62, 3.2, -0.3, 0.3, c.accent);
+      v.box(2.59, 2.62, -0.3, 0.3, c.trim);
+      for (let i = 0; i < 4; i++) {
+        const x = -0.62 - i * 0.40;
+        both((s) => v.poly([[x, 0], [x - 0.18, 0.5 * s], [x - 0.34, 0.5 * s], [x - 0.16, 0]], i % 2 === 0 ? c.accent : c.trim));
       }
-    },
-    airbox(p, _spec, acc, trim) {
-      p.poly([
-        [0.10, 0.50], [0.36, 0.28], [0.46, 0.28],
-        [0.20, 0.50], [0.46, 0.72], [0.36, 0.72],
-      ], acc);
-      p.band(0, 1, 0.485, 0.515, trim);
     },
   },
 
-  /**
-   * WAVE — a curve rising off the floor, over the sidepod, into the airbox.
-   *
-   * The only family whose boundary is not a straight line, and the one that
-   * follows the car's actual surface: the sidepod undercut rises toward the
-   * rear on a real car, and a graphic that rises with it looks moulded in rather
-   * than stuck on.
-   */
+  /** WAVE: a curve that rises off the floor and breaks over the engine cover. */
   wave: {
-    body(p, _spec, acc, trim) {
-      for (const g of [0.16, 0.84] as const) {
-        const s = g > 0.5 ? -1 : 1;
-        const pts = risingBand(g, g + s * 0.20, s * 0.085);
-        p.poly(pts, acc);
-        p.edge(pts, trim, 0.014);
-      }
-      // The crest carries over the deck at the tail, closing the shape.
-      p.poly([[0.86, 0.44], [1.0, 0.425], [1.0, 0.575], [0.86, 0.56]], acc);
+    side(v, c) {
+      const crest: Line = [[1.5, 0.20], [0.7, 0.30], [0.1, 0.40], [-0.45, 0.60], [-0.95, 0.80], [-1.6, 0.86], [-2.7, 0.84]];
+      const trough: Line = crest.map(([x, z]) => [x, z - 0.20]);
+      v.region(crest, [[-2.7, 0], [1.5, 0]], c.accent);
+      v.line(crest, c.trim, 0.024);
+      v.region(trough, [[-2.7, 0], [1.5, 0]], c.deep);
     },
-    pod(p, _spec, acc, trim) {
-      for (const g of [0.14, 0.86] as const) {
-        const s = g > 0.5 ? -1 : 1;
-        const pts = risingBand(g, g + s * 0.26, s * 0.115);
-        p.poly(pts, acc);
-        p.edge(pts, trim, 0.012);
-      }
-    },
-    airbox(p, _spec, acc, trim) {
-      const pts = risingBand(0.72, 0.42, 0.24);
-      p.poly(pts, acc);
-      p.edge(pts, trim, 0.018);
+    top(v, c) {
+      both((s) => {
+        const edge: Line = [[-0.05, 0.95 * s], [-0.32, 0.60 * s], [-0.70, 0.30 * s], [-1.55, 0.02 * s], [-2.7, 0]];
+        v.region(edge, [[-2.7, s]], c.accent);
+        v.line(edge, c.trim, 0.024);
+      });
     },
   },
 
-  /**
-   * SPLIT — one hard diagonal, front half against rear half.
-   *
-   * The most legible livery on a grid and the one that survives being a hundred
-   * pixels across in a trackside shot, because it is a single edge rather than a
-   * set of details. It leans forward as it goes up, so the car looks like it is
-   * being driven into the split rather than wearing a stripe.
-   */
+  /** SPLIT: one hard diagonal, leaning the way the car is going. */
   split: {
-    body(p, _spec, acc, trim) {
-      p.poly([[0.66, 0.10], [0.42, 0.90], [1.0, 0.90], [1.0, 0.10]], acc);
-      p.line([[0.66, 0.10], [0.42, 0.90]], trim, 0.030);
+    side(v, c) {
+      v.poly([[0.32, 0], [-0.44, 1.12], [-2.7, 1.12], [-2.7, 0]], c.accent);
+      v.line([[0.32, 0], [-0.44, 1.12]], c.trim, 0.035);
     },
-    pod(p, _spec, acc, trim) {
-      p.poly([[0.46, 0.0], [0.20, 1.0], [1.0, 1.0], [1.0, 0.0]], acc);
-      p.line([[0.46, 0.0], [0.20, 1.0]], trim, 0.026);
-    },
-    airbox(p, _spec, acc, trim) {
-      p.poly([[0.62, 0.0], [0.40, 1.0], [1.0, 1.0], [1.0, 0.0]], acc);
-      p.line([[0.62, 0.0], [0.40, 1.0]], trim, 0.030);
+    top(v, c) {
+      both((s) => {
+        const edge: Line = [[-0.06, s], [-0.10, 0.44 * s], [-0.33, 0.06 * s], [-0.35, 0]];
+        v.region(edge, [[-2.7, 0], [-2.7, s]], c.accent);
+        v.line(edge, c.trim, 0.035);
+      });
     },
   },
 
-  /**
-   * HALO — the accent confined to the shoulder line and the airbox crown.
-   *
-   * The restrained one, and it is the best-looking of the six. A car is a shape
-   * before it is a graphic, and a single band following the highest line on the
-   * bodywork does nothing except tell the eye where that line is. Matte black
-   * with one band of colour along the shoulder is the livery most players will
-   * reach for first and it was previously impossible to make.
-   */
+  /** HALO: one band on the car's highest line and nothing else. The quiet one. */
   halo: {
-    body(p, _spec, acc, trim) {
-      p.band(0, 1, 0.285, 0.330, acc);
-      p.band(0, 1, 0.330, 0.342, trim);
-      p.band(0, 1, 0.670, 0.715, acc);
-      p.band(0, 1, 0.658, 0.670, trim);
-      // A cap right on the tip of the nose. One accent mark at the front of the
-      // car, so it is not read from head-on as unpainted.
-      p.band(0.0, 0.030, 0.10, 0.90, acc);
+    side(v, c) {
+      const high: Line = [[3.2, 0.17], [2.8, 0.25], [2.2, 0.40], [1.4, 0.53], [0.9, 0.555], [0.2, 0.545], [-0.4, 0.46], [-1.2, 0.36], [-2.7, 0.36]];
+      v.line(high, c.accent, 0.050);
+      v.line(high, c.trim, 0.011, -0.031);
     },
-    pod(p, _spec, acc, trim) {
-      p.band(0, 1, 0.300, 0.352, acc);
-      p.band(0, 1, 0.352, 0.364, trim);
-      p.band(0, 1, 0.648, 0.700, acc);
-      p.band(0, 1, 0.636, 0.648, trim);
-    },
-    airbox(p, _spec, acc, trim) {
-      p.band(0, 1, 0.455, 0.545, acc);
-      p.band(0, 1, 0.443, 0.455, trim);
-      p.band(0, 1, 0.545, 0.557, trim);
+    top(v, c) {
+      v.box(3.0, 3.2, -0.3, 0.3, c.accent);
+      v.box(-2.7, -0.25, -0.030, 0.030, c.accent);
     },
   },
 };
 
 /**
- * Monocoque panel: nose, chassis flanks, engine-cover deck.
- *
- * Only some of this surface is ever seen. The chassis flanks disappear behind
- * the sidepods from L about 0.31 back, and everything below G 0.15 is inside the
- * floor. So the graphics go where they will actually be looked at: the nose, the
- * short stretch of flank between the nose and the sidepod inlet, and the deck.
+ * The whole car: base, laminate, the family's graphic, then everything a
+ * scrutineer or a sponsor insists on.
  */
-function paintBody(
-  p: Panel, spec: LiverySpec, flash: number, ink: string, d: LiveryDesign,
-  brand: BrandOverrides = NO_BRAND,
+function paintCar(
+  ctx: CanvasRenderingContext2D, spec: LiverySpec, size: number, flash: number,
+  d: LiveryDesign, brand: BrandOverrides,
 ): void {
-  const base = css(spec.colour);
-  const acc = css(flash);
-  const trim = css(d.trim);
-  const carbon = '#101216';
-
-  p.fill(base);
-
-  // Underside and the lower flanks: never painted on a real car — they are bare
-  // laminate, so they get a real weave rather than a flat dark fill.
-  p.carbon(0, 1, 0.0, 0.10, carbon);
-  p.carbon(0, 1, 0.90, 1.0, carbon);
-  p.band(0, 1, 0.10, 0.15, css(shade(spec.colour, -0.45)));
-  p.band(0, 1, 0.85, 0.90, css(shade(spec.colour, -0.45)));
-
-  FAMILIES[d.family].body(p, spec, acc, trim);
-
-  // --- Race numbers -------------------------------------------------------
-  //
-  // WHY THE OUTLINE IS CONDITIONAL. `bolt` puts every number on the nose flash
-  // or the deck spine, so a single ink colour read from the accent is correct
-  // and is what this file has always drawn. The other five families do not
-  // guarantee what is underneath a number — a `halo` nose is base colour, a
-  // `split` engine cover depends on where the diagonal fell — so those get a
-  // contrasting outline, which is what a real racing number carries anyway and
-  // which is legible on any ground.
+  const light = luminance(spec.colour) > 0.45;
+  const deep = luminance(spec.accent) < 0.16
+    ? shade(spec.accent, -0.2)
+    : shade(spec.colour, light ? -0.90 : -0.82);
+  // The default trim is a hardware grey, which between two dark fields is no line at all.
+  const trim = d.trim === DEFAULT_LIVERY_DESIGN.trim ? 0xeef1f4 : d.trim;
+  const c: Paints = {
+    main: css(spec.colour), deep: css(deep), accent: css(flash), trim: css(trim), ink: readable(spec.colour),
+  };
+  const onDeep = readable(deep);
   const num = String(spec.number);
-  const plain = d.family === 'bolt';
-  const numInk = plain ? ink : readable(spec.colour);
-  const outline = plain ? undefined : (luminance(spec.colour) > 0.45 ? '#f4f7fa' : '#0b0e13');
-  p.text(0.062, 0.26, num,
-    { face: 'left', heightM: 0.135, colour: numInk, slant: 0.16, outline });
-  p.text(0.062, 0.74, num,
-    { face: 'right', heightM: 0.135, colour: numInk, slant: 0.16, outline });
-  // On the deck of the nose, where the overhead and chase cameras see it.
-  p.text(0.075, 0.50, num,
-    { face: 'deck', heightM: 0.15, colour: numInk, slant: 0.16, outline });
-  // And on the engine cover, sitting on the spine.
-  p.text(0.72, 0.50, num,
-    { face: 'deck', heightM: 0.19, colour: numInk, slant: 0.16, outline });
+  const names = sponsorSet(d);
+  const sponsor = (i: number): string => names[(spec.number + i) % names.length];
+  // Only the default is guaranteed to put a number on a plain ground.
+  const outline = d.family === 'bolt' ? undefined : light ? '#f4f7fa' : '#0b0e13';
+  const tailInk = d.family === 'bolt' ? onDeep : c.ink;
 
-  // --- Driver code by the cockpit ----------------------------------------
-  const codeInk = readable(spec.colour);
-  p.text(0.255, 0.245, spec.code, {
-    face: 'left', heightM: 0.075, colour: codeInk, weight: 700, tracking: 0.07,
-  });
-  p.text(0.255, 0.755, spec.code, {
-    face: 'right', heightM: 0.075, colour: codeInk, weight: 700, tracking: 0.07,
-  });
+  for (const name of ['sideL', 'sideR'] as const) {
+    const v = new View(ctx, name, size);
+    v.clip(() => {
+      v.fill(c.main);
+      FAMILIES[d.family].side(v, c);
+      if (d.family !== 'bolt') {
+        v.region(SILL, [[-2.7, 0], [3.2, 0]], '#101216');
+        v.line(SILL, c.trim, 0.008);
+      }
+      if (brand.livery) return;
 
-  // --- Sponsors -----------------------------------------------------------
-  // On the deck behind the cockpit and along the nose, which are the two places
-  // a chase camera actually reads. Kept in the ink colour rather than in a
-  // third hue: a real car's sponsor set is nearly all white or black, because
-  // that is what stays legible across a whole grid of liveries.
-  const decalInk = readable(spec.colour);
-  const faint = luminance(spec.colour) > 0.45 ? 'rgba(12,16,22,0.62)' : 'rgba(240,244,248,0.62)';
-  const brands = sponsorSet(d);
-  p.decal(0.185, 0.50, brands[spec.number % brands.length], {
-    face: 'deck', heightM: 0.052, colour: decalInk, weight: 800,
-  });
-  p.decal(0.325, 0.50, brands[(spec.number + 3) % brands.length], {
-    face: 'deck', heightM: 0.034, colour: faint,
-  });
-  p.decal(0.545, 0.50, brands[(spec.number + 6) % brands.length], {
-    face: 'deck', heightM: 0.040, colour: faint,
-  });
-  for (const [g, face] of [[0.30, 'left'], [0.70, 'right']] as const) {
-    p.decal(0.185, g, brands[(spec.number + 1) % brands.length], {
-      face, heightM: 0.042, colour: faint,
+      // The title sponsor has the sidepod: the one place a trackside camera reads.
+      if (!brand.sponsor) v.text(0.27, 0.478, sponsor(2), { heightM: 0.088, colour: c.ink, weight: 900, slant: 0.16, maxM: 0.66, outline });
+      // Engine cover.
+      v.text(-0.66, 0.845, spec.code, { heightM: 0.085, colour: c.ink, weight: 900, slant: 0.14, maxM: 0.5, outline });
+      v.text(-1.44, 0.745, num, { heightM: 0.085, colour: tailInk, weight: 900, slant: 0.16, outline });
+      // Lower flank, cockpit side, chassis, nose.
+      v.text(-0.62, 0.275, sponsor(5), { heightM: 0.050, colour: d.family === 'bolt' ? onDeep : '#e8ecf0', weight: 700, maxM: 0.62 });
+      v.text(0.62, 0.685, sponsor(8), { heightM: 0.024, colour: c.ink, weight: 700, maxM: 0.36 });
+      v.text(1.42, 0.495, sponsor(1), { heightM: 0.044, colour: c.ink, weight: 800, maxM: 0.42 });
+      v.text(2.10, 0.385, spec.code, { heightM: 0.040, colour: c.ink, weight: 800, maxM: 0.34 });
+      // Endplates.
+      v.text(2.53, 0.265, num, { heightM: 0.075, colour: c.ink, weight: 900, slant: 0.16, outline });
+      v.text(2.60, 0.115, sponsor(4), { heightM: 0.036, colour: d.family === 'bolt' ? onDeep : '#e8ecf0', weight: 800, maxM: 0.34 });
+      v.text(-2.23, 0.720, sponsor(1), { heightM: 0.050, colour: tailInk, weight: 800, maxM: 0.38 });
+      v.text(-2.23, 0.565, sponsor(6), { heightM: 0.034, colour: d.family === 'bolt' ? css(flash) : tailInk, weight: 700, maxM: 0.34 });
+      if (d.mark >= 0 && !brand.badge) v.mark(1.02, 0.545, d.mark, 0.10, css(shade(spec.colour, light ? -0.55 : 0.18)), c.accent);
+
+      // Painted-in occlusion under the pod, where nothing but the road lights it.
+      const [, y0] = v.at(0, 0.10);
+      const [, y1] = v.at(0, 0.34);
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, 'rgba(0,0,0,0.45)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      const [a] = v.at(-2.0, 0);
+      const [b] = v.at(1.1, 0);
+      ctx.fillRect(Math.min(a, b), y1, Math.abs(b - a), y0 - y1);
     });
   }
 
-  // --- The team's mark ------------------------------------------------------
-  //
-  // On the engine cover, ahead of the number, where the overhead and chase
-  // cameras hold it — and on the nose deck, which is what a front-on shot and
-  // the podium camera see. The SAME device the timing tower draws beside this
-  // team's name, so the badge on the screen and the badge on the car are one
-  // badge. Only a team that has chosen one carries it; `mark: -1` is the
-  // default and is what every car on the real grid has.
-  //
-  // A DROPPED-IN BADGE SUPPRESSES THE GENERATED ONE rather than sitting on top
-  // of it, and it is drawn later, in `stampBrand`, so that it lands over a
-  // replacement livery atlas rather than under it. Note the asymmetry with
-  // `mark >= 0`: an override shows even for a team that never chose a device,
-  // because a user who has put `ferrari/badge.png` on disk has chosen one.
-  if (d.mark >= 0 && !brand.badge) {
-    const ground = css(shade(spec.colour, luminance(spec.colour) > 0.45 ? -0.55 : 0.18));
-    p.mark(0.585, 0.50, d.mark, 0.20, ground, acc);
-    p.mark(0.305, 0.300, d.mark, 0.11, ground, acc);
-    p.mark(0.305, 0.700, d.mark, 0.11, ground, acc);
-  }
-
-  // --- Panel seams and occlusion -------------------------------------------
-  // Hairlines where the engine cover meets the chassis, plus the soft darkening
-  // that lives in every shut line and under every shoulder. The hairline alone
-  // reads as a drawn-on stripe; it is the gradient beside it that makes it read
-  // as a gap between two pieces.
-  p.ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  p.ctx.fillRect(p.px(0.40), p.py(0.15), Math.max(1, p.w * 0.0025), p.h * 0.70);
-  p.ctx.fillRect(p.px(0.895), p.py(0.15), Math.max(1, p.w * 0.002), p.h * 0.70);
-
-  // Under the shoulders, where the flank turns under toward the floor and no
-  // sky reaches.
-  p.shadeBand(0, 1, 0.155, 0.245, 0.45);
-  p.shadeBand(0, 1, 0.845, 0.755, 0.45);
-}
-
-/** Sidepod: inlet surround, downwash ramp, and the flash that runs off the body. */
-function paintPod(
-  p: Panel, spec: LiverySpec, flash: number, d: LiveryDesign,
-  brand: BrandOverrides = NO_BRAND,
-): void {
-  p.fill(css(spec.colour));
-  // The undercut is bare laminate on every current car, and it is a large area
-  // seen from every trackside and chase angle.
-  p.carbon(0, 1, 0.0, 0.12, '#101216');
-  p.carbon(0, 1, 0.88, 1.0, '#101216');
-
-  // Dark surround at the inlet, so the mouth reads as a hole in bodywork.
-  p.band(0.0, 0.035, 0.0, 1.0, '#0a0c11');
-
-  FAMILIES[d.family].pod(p, spec, css(flash), css(d.trim));
-
-  // Sponsors down the flank, which is the largest uninterrupted painted area on
-  // the car and the one a trackside camera sees most of.
-  //
-  // THE TITLE SPONSOR GETS THE SIDEPOD, at 115mm, and it is the only piece of
-  // type on the car big enough to read from a trackside camera. When the
-  // sponsorship system exists these will be the deals the player signed; today
-  // they are the invented house set, and either way they come through
-  // `sponsorSet` so the painter never needs to know which.
-  const podInk = readable(spec.colour);
-  const podFaint = luminance(spec.colour) > 0.45 ? 'rgba(12,16,22,0.58)' : 'rgba(240,244,248,0.58)';
-  const brands = sponsorSet(d);
-  for (const [g, face] of [[0.30, 'left'], [0.70, 'right']] as const) {
-    // The title slot only. A supplied decal replaces the 115mm wordmark and
-    // nothing else — the two faint ones below it stay generated, because a
-    // sidepod carrying one graphic and no small print reads emptier than one
-    // carrying none at all. Drawn later, in `stampBrand`, for the same reason
-    // the badge is.
-    if (!brand.sponsor) {
-      p.decal(0.30, g, brands[(spec.number + 2) % brands.length], {
-        face, heightM: 0.115, colour: podInk, weight: 800,
-      });
-    }
-    p.decal(0.60, g, brands[(spec.number + 5) % brands.length], {
-      face, heightM: 0.065, colour: podFaint,
+  const up = Math.PI / 2;
+  const top = new View(ctx, 'top', size);
+  top.clip(() => {
+    top.fill(c.main);
+    FAMILIES[d.family].top(top, c);
+    if (brand.livery) return;
+    // Read from behind, the way the chase camera and the car following see it.
+    const noseInk = d.family === 'bolt' ? onDeep : c.ink;
+    top.text(2.20, 0, num, { heightM: 0.125, colour: noseInk, weight: 900, turn: up, outline });
+    top.text(1.86, 0, spec.code, { heightM: 0.034, colour: noseInk, weight: 800, maxM: 0.19, turn: up });
+    top.text(1.66, 0, sponsor(0), { heightM: 0.028, colour: noseInk, weight: 700, maxM: 0.24, turn: up });
+    top.text(2.70, 0, sponsor(3), { heightM: 0.024, colour: c.ink, weight: 700, maxM: 0.14, turn: up });
+    both((s) => {
+      top.text(2.64, 0.54 * s, sponsor(2), { heightM: 0.075, colour: c.ink, weight: 900, maxM: 0.62, turn: up });
+      top.text(0.30, 0.35 * s, sponsor(7), { heightM: 0.044, colour: c.ink, weight: 800, maxM: 0.24, turn: up });
     });
-    p.decal(0.79, g, brands[(spec.number + 8) % brands.length], {
-      face, heightM: 0.048, colour: podFaint,
-    });
+    if (d.mark >= 0 && !brand.badge) top.mark(1.32, 0, d.mark, 0.16, css(shade(spec.colour, light ? -0.55 : 0.18)), c.accent);
+  });
+
+  const wing = new View(ctx, 'rearWing', size);
+  wing.clip(() => {
+    // Main plane, then the flap behind it.
+    wing.fill(c.deep);
+    wing.box(-0.5, 0.5, 0, 0.30, c.main);
+    wing.text(0, 0.150, sponsor(2), { heightM: 0.090, colour: c.ink, weight: 900, slant: 0.16, maxM: 0.80 });
+    wing.text(0, 0.395, sponsor(1), { heightM: 0.060, colour: onDeep, weight: 900, maxM: 0.62 });
+  });
+
+  // Artwork dropped into `public/brand/<team>/`. A replacement livery is a whole
+  // sheet, laid out as `CarSheet` says; the badge and the sponsor go over it, so
+  // a downloaded one still carries this team's badge where the game puts badges.
+  if (brand.livery) ctx.drawImage(brand.livery, 0, 0, size, size);
+  for (const name of ['sideL', 'sideR'] as const) {
+    const v = new View(ctx, name, size);
+    if (brand.sponsor) v.image(0.27, 0.478, brand.sponsor, 0.66, 0.10);
+    if (brand.badge) v.image(1.02, 0.545, brand.badge, 0.12, 0.10);
   }
-
-  // Shoulder hairline: the pod's own panel split, with the tuck under it.
-  p.ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  p.ctx.fillRect(p.x, p.py(0.605), p.w, Math.max(1, p.h * 0.012));
-  p.ctx.fillRect(p.x, p.py(0.385), p.w, Math.max(1, p.h * 0.012));
-  // The undercut is the darkest place on the whole car: it faces the floor,
-  // and nothing but bounced light off the asphalt reaches it.
-  p.shadeBand(0, 1, 0.135, 0.30, 0.55);
-  p.shadeBand(0, 1, 0.865, 0.70, 0.55);
-}
-
-/** Airbox and roll hoop: accent crown, driver code on the flanks. */
-function paintAirbox(p: Panel, spec: LiverySpec, flash: number, d: LiveryDesign): void {
-  p.fill(css(spec.colour));
-  FAMILIES[d.family].airbox(p, spec, css(flash), css(d.trim));
-  p.band(0, 1, 0.0, 0.10, '#101216');
-  p.band(0, 1, 0.90, 1.0, '#101216');
-  // The mouth end goes dark: it is a duct, not a nose.
-  //
-  // FOUR PER CENT, NOT TEN. The airbox loft's first stations are its forward
-  // fairing, and a tenth of the panel's length is 130mm of it — so the whole
-  // front of the roll hoop came out near-black, which with a flat first ring
-  // under it read as a carton stood behind the driver's head. What wants to be
-  // dark is the LIP around the intake and nothing else.
-  p.band(0.0, 0.04, 0.0, 1.0, '#08090e');
-
-  const codeInk = readable(spec.colour);
-  p.text(0.42, 0.255, spec.code, {
-    face: 'left', heightM: 0.105, colour: codeInk, weight: 800, slant: 0.12, tracking: 0.04,
-  });
-  p.text(0.42, 0.745, spec.code, {
-    face: 'right', heightM: 0.105, colour: codeInk, weight: 800, slant: 0.12, tracking: 0.04,
-  });
+  if (brand.badge) top.image(1.32, 0, brand.badge, 0.16, 0.16);
 }
 
 /**
@@ -1832,14 +1307,14 @@ function paintHelmet(p: Panel, spec: LiverySpec, flash: number): void {
   // The race number, on both sides. After the design itself this is the thing
   // that identifies a helmet at any distance, and it is on every real one.
   const num = String(spec.number);
-  p.text(0.25, 0.50, num, { face: 'right', heightM: 0.075, colour: ink, weight: 800, slant: 0.14 });
-  p.text(0.75, 0.50, num, { face: 'right', heightM: 0.075, colour: ink, weight: 800, slant: 0.14 });
+  p.text(0.25, 0.50, num, { heightM: 0.055, colour: ink, weight: 800, slant: 0.14 });
+  p.text(0.75, 0.50, num, { heightM: 0.055, colour: ink, weight: 800, slant: 0.14 });
   // And the code across the back, where a real one carries the driver's name.
   p.text(0.06, 0.40, spec.code, {
-    face: 'right', heightM: 0.045, colour: ink, weight: 700, tracking: 0.06,
+    heightM: 0.032, colour: ink, weight: 700, tracking: 0.06,
   });
   p.text(0.94, 0.40, spec.code, {
-    face: 'right', heightM: 0.045, colour: ink, weight: 700, tracking: 0.06,
+    heightM: 0.032, colour: ink, weight: 700, tracking: 0.06,
   });
 }
 
@@ -1916,6 +1391,8 @@ function swatchColour(
     case 'suit': return suitColour(spec.colour);
     case 'glove': return 0x15181e;
     case 'dark': return 0x04050a;
+    // Jabroc: beech laminate, and it shows when a car goes over.
+    case 'plank': return 0x5a4632;
   }
 }
 
@@ -2020,41 +1497,15 @@ function buildSurfaceMap(size: number, finish: LiveryFinish): THREE.Texture {
   // read as grey plastic.
   const CARBON = set(0.40, 0.02);
 
-  /**
-   * The satin strip along the top centreline.
-   *
-   * Every deck band below used to carry metalness 0.15-0.16 for the same
-   * mistaken reason the paint did. It is the flattest, most upward-facing
-   * surface on the car, so it sees the brightest part of the probe over its
-   * whole area — which made it the first thing to blow out and the reason the
-   * engine cover came back as a white stripe in three-quarter shots.
-   */
-  const DECK = set(R.deck, 0.02);
-
-  const body = new Panel(ctx, PANEL.body, size);
-  body.fill(PAINT);
-  body.band(0, 1, 0.42, 0.58, DECK);
-  // Carbon underside.
-  body.band(0, 1, 0.0, 0.13, CARBON);
-  body.band(0, 1, 0.87, 1.0, CARBON);
-
-  const pod = new Panel(ctx, PANEL.pod, size);
-  pod.fill(PAINT);
-  pod.band(0, 1, 0.42, 0.58, DECK);
-  pod.band(0, 1, 0.0, 0.12, CARBON);
-  pod.band(0, 1, 0.88, 1.0, CARBON);
-  pod.band(0.0, 0.05, 0.0, 1.0, set(0.85, 0.02));
-
-  // A painted helmet shell: the same clear-coated paint as the bodywork, a
-  // little glossier because a helmet is polished and a sidepod is not.
-  // The helmet is the driver's, not the team's, so it keeps the satin shell it
-  // has always had whatever the car was painted with.
-  new Panel(ctx, PANEL.helmet, size).fill(set(FINISH_ROUGHNESS.satin.helmet, 0.02));
-
-  const air = new Panel(ctx, PANEL.airbox, size);
-  air.fill(PAINT);
-  air.band(0, 1, 0.42, 0.58, DECK);
-  air.band(0.0, 0.12, 0.0, 1.0, set(0.9, 0.02));
+  for (const view of ['sideL', 'sideR', 'top', 'rearWing'] as const) {
+    const v = new View(ctx, view, size);
+    v.fill(PAINT);
+    // Nearly level, and facing the brightest of the sky over its whole area.
+    if (view === 'top') v.box(-2.6, 3.2, -0.12, 0.12, set(R.deck, 0.02));
+    if (view === 'sideL' || view === 'sideR') v.box(-2.6, 3.2, 0, 0.12, CARBON);
+  }
+  // The helmet is the driver's, not the team's: satin whatever the car wears.
+  new Panel(ctx, HELMET_RECT, size).fill(set(FINISH_ROUGHNESS.satin.helmet, 0.02));
 
   /**
    * Roughness and metalness for each flat swatch.
@@ -2138,6 +1589,7 @@ function buildSurfaceMap(size: number, finish: LiveryFinish): THREE.Texture {
     suit: [0.78, 0.02],
     glove: [0.86, 0.02],
     dark: [0.90, 0.02],
+    plank: [0.75, 0.02],
   };
   for (const name of SWATCH_ORDER) {
     const [r, m] = surfaceFor[name];
@@ -2171,73 +1623,19 @@ export function paintLiveryAtlas(
   design: LiveryDesign = DEFAULT_LIVERY_DESIGN,
 ): void {
   const flash = contrastFlash(spec.colour, spec.accent);
-  const ink = readable(flash);
   const brand = brandFor(spec);
 
   ctx.fillStyle = css(spec.colour);
   ctx.fillRect(0, 0, size, size);
 
-  const mk = (name: PanelName) =>
-    new Panel(ctx, PANEL[name], size, PANEL_SIZE[name].lengthM, PANEL_SIZE[name].girthM);
-
-  paintBody(mk('body'), spec, flash, ink, design, brand);
-  paintPod(mk('pod'), spec, flash, design, brand);
-  paintAirbox(mk('airbox'), spec, flash, design);
-
-  stampBrand(ctx, mk, size, brand);
-
+  paintCar(ctx, spec, size, flash, design, brand);
   for (const name of SWATCH_ORDER) {
     new Panel(ctx, swatchRect(name), size).fill(css(swatchColour(name, spec, flash, design)));
   }
 }
 
-/**
- * Lays the dropped-in artwork over the painted atlas.
- *
- * NO-OP WHEN NOTHING IS ON DISK, which is the point: `brand` is `NO_BRAND`,
- * every branch below is skipped, and the function returns having issued no
- * canvas call at all. `probe:assets` §3 is the proof.
- *
- * THE ORDER IS THE DESIGN. A replacement `livery.png` is a whole atlas and goes
- * down FIRST, over the generated panels; the badge and the sponsor go on top of
- * it, so a community livery downloaded from somewhere still gets this team's
- * badge stamped where the game puts badges. The flat swatches are repainted by
- * the caller AFTERWARDS and are deliberately out of reach: they are not
- * graphics, they are the single texel a wishbone, a tyre and a visor pin their
- * UVs to, and a supplied atlas that got those wrong would turn parts of the car
- * a colour nobody asked for with no visible cause.
- */
-function stampBrand(
-  ctx: CanvasRenderingContext2D,
-  mk: (name: PanelName) => Panel,
-  size: number,
-  brand: BrandOverrides,
-): void {
-  if (brand === NO_BRAND) return;
-
-  // A whole replacement atlas. Drawn to the full sheet, so what an author has
-  // to match is `PANEL` and `SWATCH_REGION` in this file at any square size.
-  if (brand.livery) ctx.drawImage(brand.livery, 0, 0, size, size);
-
-  if (brand.badge) {
-    // The same three stations the generated mark uses, so a team that swaps
-    // between them does not have its badge move.
-    const body = mk('body');
-    body.badge(0.585, 0.50, brand.badge, 0.20);
-    body.badge(0.305, 0.300, brand.badge, 0.11);
-    body.badge(0.305, 0.700, brand.badge, 0.11);
-  }
-
-  if (brand.sponsor) {
-    const pod = mk('pod');
-    for (const [g, face] of [[0.30, 'left'], [0.70, 'right']] as const) {
-      pod.decalImage(0.30, g, brand.sponsor, { face, heightM: 0.115 });
-    }
-  }
-}
-
-/** Where the monocoque panel sits in the atlas, so a chip can crop to it. */
-export const BODY_PANEL_RECT = PANEL.body;
+/** The car seen from its left, so a chip can crop to it. */
+export const BODY_PANEL_RECT = VIEW.sideL;
 
 /**
  * Paints one car's whole atlas into a context.
@@ -2253,7 +1651,6 @@ function paintFullAtlas(
   ctx: CanvasRenderingContext2D, spec: LiverySpec, size: number, design: LiveryDesign,
 ): void {
   const flash = contrastFlash(spec.colour, spec.accent);
-  const ink = readable(flash);
   const brand = brandFor(spec);
 
   // Fill everything with the body colour first, so a UV that lands on unused
@@ -2261,16 +1658,8 @@ function paintFullAtlas(
   ctx.fillStyle = css(spec.colour);
   ctx.fillRect(0, 0, size, size);
 
-  const mk = (name: PanelName) =>
-    new Panel(ctx, PANEL[name], size, PANEL_SIZE[name].lengthM, PANEL_SIZE[name].girthM);
-
-  paintBody(mk('body'), spec, flash, ink, design, brand);
-  paintPod(mk('pod'), spec, flash, design, brand);
-  paintAirbox(mk('airbox'), spec, flash, design);
-  paintHelmet(mk('helmet'), spec, flash);
-
-  stampBrand(ctx, mk, size, brand);
-
+  paintCar(ctx, spec, size, flash, design, brand);
+  paintHelmet(new Panel(ctx, HELMET_RECT, size, 0.90, 0.45), spec, flash);
   for (const name of SWATCH_ORDER) {
     new Panel(ctx, swatchRect(name), size).fill(css(swatchColour(name, spec, flash, design)));
   }

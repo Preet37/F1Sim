@@ -123,15 +123,17 @@ const SWATCH_LOOK: Record<WheelSwatch, { colour: string; rough: number; metal: n
 };
 
 /** UV of the centre of a swatch cell, for `setFlatUV`. */
-export function wheelSwatchUV(name: WheelSwatch): [number, number] {
+export function wheelSwatchUV(name: WheelSwatch, a = 0, b = 0): [number, number] {
   const i = SWATCHES.indexOf(name);
   const cols = 4;
   const col = i % cols;
   const row = Math.floor(i / cols);
   const w = 1 / cols;
   const h = TYRE_BAND.v0 / 2;
-  return [(col + 0.5) * w, (row + 0.5) * h];
+  return [(col + 0.5 + clampHalf(a) * 0.5) * w, (row + 0.5 + clampHalf(b) * 0.5) * h];
 }
+
+const clampHalf = (v: number): number => Math.max(-0.5, Math.min(0.5, v));
 
 function swatchRectPx(name: WheelSwatch, size: number): [number, number, number, number] {
   const i = SWATCHES.indexOf(name);
