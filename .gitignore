@@ -76,3 +76,4 @@ scratch/
 look-out/
 __pycache__/
 film/build/
+*.whl
