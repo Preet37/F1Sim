@@ -7,6 +7,7 @@ import {
 } from './Signage';
 import { isPaddockGround } from './Paddock';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
   pitLaneGeometry,
@@ -503,7 +504,7 @@ const COLOUR = {
    * read as a mat rather than as a lawn.
    */
   astroturf: new THREE.Color(0x2c6136),
-  grass: new THREE.Color(0x2c4526),
+  grass: new THREE.Color(0x456a34),
   desert: new THREE.Color(0x8a7355),
   wall: new THREE.Color(0x9aa0a8),
   /** Painted stripe along the top of a street circuit's wall. */
@@ -2720,6 +2721,7 @@ function addMesh(
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
   mesh.receiveShadow = true;
+  mesh.castShadow = profile === SURFACES.wall;
   mesh.frustumCulled = false; // one object spanning the whole circuit
   root.add(mesh);
   geometries.push(geo);
@@ -2770,42 +2772,7 @@ function buildSceneryInstances(
 
   const scenery = track.def.scenery;
 
-  // --- Tree: trunk plus two staggered cones -------------------------------
-  // A six-sided trunk and eight-sided cones are hexagonal and octagonal from
-  // any angle, and there are hundreds of them lining every circuit, so the
-  // faceting repeats across the whole background. One geometry, instanced, so
-  // the extra segments are paid for once.
-  const treeSeg = quality === 'low' ? 6 : 12;
-  const trunk = new THREE.CylinderGeometry(0.22, 0.34, 2.6, treeSeg);
-  trunk.translate(0, 1.3, 0);
-  /**
-   * The canopy: three cards through the trunk axis, at sixty degrees.
-   *
-   * Three rather than two, because two crossed cards have a viewing angle —
-   * along the bisector — from which both are edge-on at once and the tree
-   * momentarily vanishes. Three never leaves a gap wider than sixty degrees,
-   * which is the standard arrangement and the cheapest one that has no dead
-   * angle. Six quads for a whole tree against the cone pair's ~30 triangles, so
-   * this is also LIGHTER than what it replaces.
-   *
-   * The cards are `DoubleSide` in the material below: a leaf mass has no
-   * inside, and back-face culling a canopy card removes half the tree whenever
-   * you walk round it.
-   */
-  const CANOPY_W = 5.4;
-  const CANOPY_H = 6.2;
-  const cards: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 3; i++) {
-    const card = new THREE.PlaneGeometry(CANOPY_W, CANOPY_H, 1, 1);
-    card.rotateY((i * Math.PI) / 3);
-    card.translate(0, 4.5, 0);
-    cards.push(card);
-  }
-  const broadleafMerged = mergeGeometries([trunk, ...cards], false)
-    ?? new THREE.ConeGeometry(2, 6, treeSeg + 2);
-  trunk.dispose();
-  for (const c of cards) c.dispose();
-
+  // --- Tree ---------------------------------------------------------------
   /**
    * A DESERT CIRCUIT GETS PALMS, NOT SHRUBS.
    *
@@ -2821,13 +2788,16 @@ function buildSceneryInstances(
    * placement loop below branches on scenery for the scale too.
    */
   const isDesert = scenery === 'desert';
-  const treeMerged = isDesert ? makePalmGeometry(quality) : broadleafMerged;
-  if (isDesert) broadleafMerged.dispose();
-  // Angle-based, not `computeVertexNormals`: the merge is non-indexed, so
-  // recomputing could only give per-face normals and the trunk and both canopy
-  // cones came out flat-shaded. Smoothing round each one and leaving the joins
-  // between them hard is what a smoothing group would do.
-  const treeGeo = toCreasedNormals(treeMerged, (50 * Math.PI) / 180);
+  let treeGeo: THREE.BufferGeometry;
+  if (isDesert) {
+    const palm = makePalmGeometry(quality);
+    treeGeo = toCreasedNormals(palm, (50 * Math.PI) / 180);
+    treeGeo.setAttribute('color', new THREE.BufferAttribute(
+      new Float32Array(treeGeo.getAttribute('position').count * 3).fill(1), 3));
+    if (treeGeo !== palm) palm.dispose();
+  } else {
+    treeGeo = makeBroadleafGeometry(quality);
+  }
 
   // --- Grandstand: a raked seating deck, a cantilever roof, and a crowd ----
   // Vertex-coloured, so one instanced mesh covers every stand on the circuit
@@ -2864,7 +2834,34 @@ function buildSceneryInstances(
     side: THREE.DoubleSide,
     roughness: 0.92,
     metalness: 0,
+    vertexColors: true,
   });
+  // LEAVES LET LIGHT THROUGH. Looking toward the sun a canopy is brighter than
+  // looking away from it, and yellower: what arrives has been through a leaf.
+  treeMat.onBeforeCompile = (shader) => {
+    // A canopy is lit as one round mass, so both faces of a card share the
+    // canopy's own normal rather than flipping to the card's.
+    if (!isDesert) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize(vNormal);');
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */`
+      #include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      {
+        vec3 L = directionalLights[0].direction;
+        vec3 V = normalize(vViewPosition);
+        // The bark is the part of the sheet that is not green.
+        float leaf = smoothstep(0.0, 0.03, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+        float through = pow(clamp(dot(V, -normalize(L + normal * 0.4)), 0.0, 1.0), 3.0) * 1.3
+                      + clamp(-dot(normal, L), 0.0, 1.0) * 0.45;
+        reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb
+          * vec3(1.05, 1.2, 0.42) * RECIPROCAL_PI * through * leaf * 1.6;
+      }
+      #endif
+    `);
+  };
+  treeMat.customProgramCacheKey = () => (isDesert ? 'fronds' : 'leaves');
   const standMat = new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
   });
@@ -2965,7 +2962,8 @@ function buildSceneryInstances(
   const trees = new THREE.InstancedMesh(treeGeo, treeMat, Math.max(1, treeSlots));
   const stands = new THREE.InstancedMesh(standGeo, standMat, Math.max(1, standSlots));
   const buildings = new THREE.InstancedMesh(buildingGeo, buildingMat, Math.max(1, buildingSlots));
-  for (const m of [trees, stands, buildings]) m.frustumCulled = false;
+  for (const m of [trees, stands, buildings]) { m.frustumCulled = false; m.castShadow = true; }
+  stands.receiveShadow = buildings.receiveShadow = true;
 
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -3028,8 +3026,8 @@ function buildSceneryInstances(
     // scrub; a real date palm's crown is as green as any other tree and only
     // the trunk is fibrous brown.
     if (scenery === 'desert') colour.setHSL(0.24, 0.30, 0.34 + item.h2 * 0.10);
-    else if (scenery === 'forest') colour.setHSL(0.31, 0.42, 0.13 + item.h2 * 0.09);
-    else colour.setHSL(0.28, 0.38, 0.15 + item.h2 * 0.12);
+    else if (scenery === 'forest') colour.setHSL(0.31, 0.34, 0.40 + item.h2 * 0.16);
+    else colour.setHSL(0.28, 0.30, 0.46 + item.h2 * 0.2);
     trees.setColorAt(treeN, colour);
     treeN++;
   }
@@ -3197,6 +3195,84 @@ function coveragePreservingMips(
  *
  * One texture for every tree on the circuit, built once.
  */
+/**
+ * A broadleaf: a trunk, limbs, and sprays of leaves set round a lumpy crown.
+ *
+ * Each spray is a card, but it carries the crown's normal, not its own, so the
+ * whole thing shades as a solid with a lit side and a dark underside. The
+ * vertex colour is how deep in the shade of the rest of the crown a spray is.
+ */
+function makeBroadleafGeometry(quality: 'low' | 'high'): THREE.BufferGeometry {
+  let seed = 71;
+  const rnd = (): number => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => [number, number, number]): void => {
+    const p = g.getAttribute('position');
+    const c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) c.set(f(p.getX(i), p.getY(i), p.getZ(i)), i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  };
+  const wood = (g: THREE.BufferGeometry): void => {
+    // One leaf-green texel, tinted to bark.
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.02, 0.02);
+    paint(g, () => [0.95, 0.42, 0.62]);
+    parts.push(g);
+  };
+  const seg = quality === 'low' ? 5 : 9;
+  const trunk = new THREE.CylinderGeometry(0.16, 0.34, 3.6, seg);
+  trunk.translate(0, 1.8, 0);
+  wood(trunk);
+  // Lobes: a crown is several rounded masses, not one egg.
+  const lobes = [[0, 5.6, 0, 1.9], [1.15, 4.5, 0.4, 1.45], [-1.05, 4.7, 0.65, 1.4], [0.1, 4.3, -1.25, 1.5], [-0.3, 6.7, 0.2, 1.2]];
+  for (const [x, y, z] of lobes.slice(1, 4)) {
+    const limb = new THREE.CylinderGeometry(0.05, 0.13, 2.1, 5);
+    limb.translate(0, 1.05, 0);
+    limb.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y - 2.6, z).normalize()));
+    limb.translate(0, 2.6, 0);
+    wood(limb);
+  }
+  const sprays = quality === 'low' ? 5 : 13;
+  const n = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+  const middle = new THREE.Vector3(0, 4.7, 0);
+  for (const [lx, ly, lz, r] of lobes) {
+    for (let i = 0; i < sprays; i++) {
+      const up = 1 - (2 * (i + 0.5)) / sprays;
+      const a = i * 2.399963 + lx * 3;
+      const ring = Math.sqrt(1 - up * up);
+      n.set(Math.cos(a) * ring, up, Math.sin(a) * ring);
+      const size = r * (quality === 'low' ? 1.9 : 1.35) * (0.85 + rnd() * 0.35);
+      const g = new THREE.PlaneGeometry(size, size, 1, 1);
+      g.rotateZ(rnd() * Math.PI * 2);
+      // Mostly facing out, tipped at random so no two lie in one plane.
+      v.copy(n).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.3)).normalize();
+      g.applyQuaternion(q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v));
+      g.translate(lx + n.x * r * 0.62, ly + n.y * r * 0.62, lz + n.z * r * 0.62);
+      const pos = g.getAttribute('position');
+      const nor = g.getAttribute('normal');
+      for (let k = 0; k < pos.count; k++) {
+        v.set(pos.getX(k) - lx, pos.getY(k) - ly, pos.getZ(k) - lz).normalize();
+        const m = new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)).sub(middle).normalize();
+        v.lerp(m, 0.45).normalize();
+        nor.setXYZ(k, v.x, v.y, v.z);
+      }
+      const tint = 0.86 + rnd() * 0.28;
+      paint(g, (px, py, pz) => {
+        const out = Math.hypot(px / 2.9, (py - 5.1) / 3, pz / 2.9);
+        const k = tint * (0.34 + 0.66 * clamp01(out * 0.62 + (py - 4.2) * 0.13));
+        return [k, k, k];
+      });
+      parts.push(g);
+    }
+  }
+  const merged = mergeGeometries(parts, false) ?? trunk;
+  for (const g of parts) if (g !== merged) g.dispose();
+  return merged;
+}
+
 function makeFoliageTexture(): THREE.Texture {
   const S = 512;
   const canvas = document.createElement('canvas');
@@ -3216,51 +3292,33 @@ function makeFoliageTexture(): THREE.Texture {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  // Density falls off toward the edges of the card, so the canopy has a soft
-  // ragged boundary rather than a rectangular one. Clusters are drawn largest
-  // first so the small ones sit on top and break up the big ones' outlines.
-  const CLUSTERS = 900;
-  for (let i = 0; i < CLUSTERS; i++) {
-    const t = i / CLUSTERS;
-    const r = (1 - t) * 26 + 4;
-    // Rejection-sampled into a soft ellipse: a leaf mass is taller than it is
-    // wide and thins out at the top where the branches do not reach.
-    let x = 0;
-    let y = 0;
-    for (let tries = 0; tries < 8; tries++) {
-      x = rnd();
-      y = rnd();
-      const dx = (x - 0.5) * 2.15;
-      const dy = (y - 0.46) * 1.85;
-      const d = dx * dx + dy * dy;
-      if (d < 1 - rnd() * 0.55) break;
-      x = -1;
+  // A solid corner for the bark to take its colour from.
+  g.fillStyle = '#6f9a50';
+  g.fillRect(0, 0, 32, 32);
+  // A spray of real leaf shapes: pointed, creased down the middle, drawn dark
+  // ones first so the lit ones lie on top. The colours are albedo, not what a
+  // leaf looks like in a photograph, so they are lighter than they seem.
+  const LEAVES = 1500;
+  for (let i = 0; i < LEAVES; i++) {
+    const t = i / LEAVES;
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * (0.40 + 0.07 * Math.sin(a * 5) + 0.03 * Math.sin(a * 11));
+    const len = 17 + rnd() * 15;
+    const wide = len * (0.24 + rnd() * 0.12);
+    const l = 25 + t * 22 + rnd() * 9;
+    const h = 88 + rnd() * 26;
+    g.save();
+    g.translate((0.5 + Math.cos(a) * r) * S, (0.5 + Math.sin(a) * r) * S);
+    g.rotate(a + (rnd() - 0.5) * 2.2);
+    for (const side of [-1, 1]) {
+      g.fillStyle = `hsl(${h}, 40%, ${l + side * 4}%)`;
+      g.beginPath();
+      g.moveTo(-len * 0.5, 0);
+      g.quadraticCurveTo(-len * 0.1, side * wide * 1.5, len * 0.5, 0);
+      g.closePath();
+      g.fill();
     }
-    if (x < 0) continue;
-
-    /**
-     * Four greens, and they are much lighter than the obvious choice.
-     *
-     * The first attempt used #1e3d1a to #5d9440 — the colours a leaf actually
-     * looks in a photograph — and the tree came out a black blob. The mistake
-     * is a classic one and worth writing down: a photograph is already lit and
-     * tone-mapped, so sampling colours from one and using them as ALBEDO
-     * applies the lighting twice. An albedo is what the surface reflects, and
-     * sunlit foliage reflects far more than it appears to.
-     *
-     * Weighted toward the lighter end for the same reason a canopy looks light
-     * from outside: most of what you see is the sunlit outer layer, and the
-     * dark green is the shaded interior showing through the gaps.
-     */
-    const shade = rnd();
-    const green = shade < 0.16 ? '#3c5c2e'
-      : shade < 0.46 ? '#5c8a3c'
-        : shade < 0.78 ? '#76a84a' : '#94c25c';
-    g.fillStyle = green;
-    g.globalAlpha = 0.55 + rnd() * 0.45;
-    g.beginPath();
-    g.ellipse(x * S, y * S, r, r * (0.72 + rnd() * 0.4), rnd() * Math.PI, 0, Math.PI * 2);
-    g.fill();
+    g.restore();
   }
   g.globalAlpha = 1;
 

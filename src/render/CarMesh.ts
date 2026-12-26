@@ -36,6 +36,8 @@ import { carbonWeaveMap, disposeDetailMaps } from './DetailMaps';
 
 export interface CarVisual {
   root: THREE.Group;
+  /** The bodywork's paint, for the renderer to hand reflections to. */
+  paint: THREE.MeshPhysicalMaterial;
   /**
    * Front wheels are a STEER group containing a SPIN group.
    *
@@ -1054,6 +1056,50 @@ function material(key: string, make: () => THREE.Material): THREE.Material {
  * rubber, and a rim that actually looks like machined metal — all in one draw
  * call. The multipliers are left at 1 so the map is in sole charge.
  */
+/**
+ * METALLIC FLAKE, under the lacquer.
+ *
+ * Aluminium flakes a millimetre across, each lying at its own slight angle, so
+ * the paint sparkles as the car turns while the clear coat over it stays a
+ * smooth mirror. Flakes smaller than a pixel would flicker, so the cell doubles
+ * in size with distance and fades as it does.
+ */
+const FLAKE_PARS = /* glsl */`
+  varying vec3 vShellP;
+  float flakeOn = 0.0;
+  vec3 flakeTilt = vec3(0.0);
+  vec3 flakeHash(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+  }
+`;
+const FLAKE_NORMAL = /* glsl */`
+  {
+    float px = max(length(dFdx(vShellP)), length(dFdy(vShellP)));
+    float oct = max(log2(px * 1.3 / 0.0011), 0.0);
+    float base = floor(oct);
+    vec3 a = flakeHash(floor(vShellP / (0.0011 * exp2(base))) + 200.0) - 0.5;
+    vec3 b = flakeHash(floor(vShellP / (0.0011 * exp2(base + 1.0))) + 200.0) - 0.5;
+    flakeTilt = mix(a, b, smoothstep(0.35, 0.65, fract(oct)));
+    // Bare carbon has none; it is the dark part of the sheet.
+    float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    flakeOn = smoothstep(0.012, 0.05, lum) * (1.0 - smoothstep(0.5, 3.6, oct)) * (1.0 - uDirt * 0.6);
+    normal = normalize(normal + flakeTilt * 0.16 * flakeOn);
+  }
+`;
+const FLAKE_GLINT = /* glsl */`
+  #if NUM_DIR_LIGHTS > 0
+  if (flakeOn > 0.0) {
+    vec3 fn = normalize(nonPerturbedNormal + flakeTilt * 0.85);
+    vec3 fh = normalize(directionalLights[0].direction + normalize(vViewPosition));
+    float glint = pow(clamp(dot(fn, fh), 0.0, 1.0), 240.0);
+    reflectedLight.directSpecular += directionalLights[0].color * sunShadow * glint * flakeOn
+      * mix(vec3(1.0), diffuseColor.rgb, 0.45) * 0.55;
+  }
+  #endif
+`;
+
 function shellMaterial(
   colour: number, accent: number, number: number, code: string, size: number,
   detail: boolean, team: string,
@@ -1160,7 +1206,8 @@ function shellMaterial(
       mat.normalMap = weave;
       // uv1, not uv. See `addDetailUV`.
       mat.normalMap.channel = 1;
-      mat.normalScale = new THREE.Vector2(0.24, 0.24);
+      // Read through lacquer, not printed on it: any stronger and it moires.
+      mat.normalScale = new THREE.Vector2(0.09, 0.09);
     }
 
     /**
@@ -1214,12 +1261,12 @@ function shellMaterial(
       // reads, so the shared record is aliased in rather than recreated.
       shader.uniforms.uDirt = dirtUniform as { value: number };
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vShellY;')
+        .replace('#include <common>', '#include <common>\nvarying float vShellY;\nvarying vec3 vShellP;')
         .replace('#include <begin_vertex>',
-          '#include <begin_vertex>\nvShellY = transformed.y;');
+          '#include <begin_vertex>\nvShellY = transformed.y;\nvShellP = transformed;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>',
-          '#include <common>\nvarying float vShellY;\nuniform float uDirt;')
+          '#include <common>\nvarying float vShellY;\nuniform float uDirt;\n' + FLAKE_PARS)
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
           // Heavy below the floor line, gone by the cockpit rim. The noise-free
@@ -1231,9 +1278,11 @@ function shellMaterial(
         .replace('#include <roughnessmap_fragment>', /* glsl */`
           #include <roughnessmap_fragment>
           roughnessFactor = min(1.0, roughnessFactor + uDirt * smoothstep(0.62, 0.10, vShellY) * 0.35);
-        `);
+        `)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (detail ? FLAKE_NORMAL : ''))
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (detail ? FLAKE_GLINT : ''));
     };
-    mat.customProgramCacheKey = () => 'shell-grime';
+    mat.customProgramCacheKey = () => (detail ? 'shell-flake' : 'shell-grime');
     return mat;
   });
 }
@@ -1507,6 +1556,7 @@ export function buildCar(
   }
 
   return {
+    paint: shellMat as THREE.MeshPhysicalMaterial,
     updateDetail(distance: number): void {
       let want = step;
       while (want < lod.length - 1 && distance > lod[want][1] * LOD_HYSTERESIS) want++;

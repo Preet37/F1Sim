@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SceneFxPass } from './SceneFx';
 import { ParticleSystem } from './ParticleSystem';
 import { SkidMarks } from './SkidMarks';
 import { RainCurtain } from './Rain';
@@ -246,6 +247,8 @@ export class EffectsDirector {
     }
     this.particles.clear();
   }
+
+  setVolumes(pass: SceneFxPass | null): void { this.particles.setVolumes(pass); }
 
   setProjection(fovDeg: number, viewportHeight: number): void {
     this.particles.setProjection(fovDeg, viewportHeight);

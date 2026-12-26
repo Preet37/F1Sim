@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RIPPLE, RIPPLE_TEX } from './Ripples';
 import { photoSet } from './PhotoMaterials';
 import type { TrackSpline } from '../track/TrackSpline';
 
@@ -134,6 +135,8 @@ export interface SurfaceProfile {
    * everything that changes during a race, and the two multiply.
    */
   photo?: PhotoSpec;
+  /** How deep the surface is, metres, for parallax occlusion. 0 is flat. */
+  relief?: number;
 
   // --- Road-surface terms --------------------------------------------------
   //
@@ -192,12 +195,23 @@ export interface SurfaceProfile {
   rubber?: number;
 }
 
+/** x: relief on or off. y: write how wet the road is into the frame's alpha. */
+const ADVANCED = { value: new THREE.Vector2(0, 0) };
+
+/** Parallax relief and the wet mask, for machines that can carry them. */
+export function setAdvancedSurfaces(level: number, sun: THREE.Vector3): void {
+  ADVANCED.value.set(level, level);
+  SUN_DIR.value.copy(sun);
+}
+const SUN_DIR = { value: new THREE.Vector3(0, 1, 0) };
+
 export const SURFACES: Record<string, SurfaceProfile> = {
   /**
    * Asphalt. Fine aggregate grain plus a much broader patchiness for the
    * resurfacing seams and age variation every real circuit has.
    */
   asphalt: {
+    relief: 0.009,
     scaleA: 1.4, scaleB: 0.055,
     strengthA: 0.3, strengthB: 0.22,
     normalStrength: 0.42,
@@ -301,6 +315,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
    * into a blown-out white stripe across the racing line.
    */
   paint: {
+    relief: 0.004,
     scaleA: 1.4, scaleB: 0.055,
     strengthA: 0.12, strengthB: 0.1,
     // 0.15 IS A DECISION NOW, NOT A LEFTOVER — issue #86, closed.
@@ -343,6 +358,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
   },
   /** Gravel and tarmac run-off: coarse, matte, strongly broken up. */
   runoff: {
+    relief: 0.035,
     scaleA: 0.75, scaleB: 0.09,
     strengthA: 0.42, strengthB: 0.3,
     // 0.85, not 1.1, for the same sampling reason as the asphalt above: run-off
@@ -362,6 +378,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
   },
   /** Grass: large-scale mottling, mowing variation, no sheen at all. */
   grass: {
+    relief: 0.045,
     scaleA: 0.55, scaleB: 0.035,
     strengthA: 0.4, strengthB: 0.34,
     normalStrength: 0.8,
@@ -1254,6 +1271,54 @@ export class SurfaceDetail {
       }
     `;
 
+    /**
+     * PARALLAX OCCLUSION. The view ray is walked down through the height of the
+     * surface and the lookup moved to where it hits, so stones stand in front of
+     * each other. Then a shorter walk toward the sun, so they shade each other
+     * as well. Height is the scan's own where there is one, else the grain.
+     */
+    const reliefM = profile.relief ?? 0;
+    const heightAt = photo?.height
+      ? `textureGrad(uPhotoHeight, p * ${f(pScale)}, gx * ${f(pScale)}, gy * ${f(pScale)}).r`
+      : `(textureGrad(uGrain, p * ${f(profile.aggregateScale ?? profile.scaleA * 2)} + vec2(0.31, 0.67), gx * ${f(profile.aggregateScale ?? profile.scaleA * 2)}, gy * ${f(profile.aggregateScale ?? profile.scaleA * 2)}).r)`;
+    const reliefPars = reliefM <= 0 ? '' : /* glsl */`
+      float sdHeight(vec2 p, vec2 gx, vec2 gy) { return ${heightAt}; }
+      void sdRelief() {
+        if (uAdvanced.x < 0.5) return;
+        vec3 V = cameraPosition - vDetailPos;
+        float dist = length(V);
+        float fade = 1.0 - smoothstep(7.0, 18.0, dist);
+        if (fade <= 0.0) return;
+        V /= dist;
+        vec2 gx = dFdx(vDetailPos.xz);
+        vec2 gy = dFdy(vDetailPos.xz);
+        float depth = ${f(reliefM)} * fade;
+        vec2 slide = -V.xz / max(V.y, 0.16) * depth;
+        const int LAYERS = 14;
+        float prevGap = 0.0;
+        for (int i = 1; i <= LAYERS; i++) {
+          float k = float(i) / float(LAYERS);
+          float gap = (1.0 - k) - sdHeight(vDetailPos.xz + slide * k, gx, gy);
+          if (gap <= 0.0) {
+            k -= gap / (gap - prevGap - 1e-5) / float(LAYERS);
+            float h = 1.0 - k;
+            sdXZ = vDetailPos.xz + slide * k;
+              vec3 L = uSunDir;
+              vec2 toSun = L.xz / max(L.y, 0.2) * depth;
+              float block = 0.0;
+              for (int s = 1; s <= 4; s++) {
+                float a = float(s) / 4.0 * (1.0 - h);
+                block = max(block, sdHeight(sdXZ + toSun * a, gx, gy) - (h + a));
+              }
+              sdShade = 1.0 - clamp(block * 3.0, 0.0, 0.55) * fade;
+            return;
+          }
+          prevGap = gap;
+        }
+        sdXZ = vDetailPos.xz + slide;
+      }
+    `;
+
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uGrain = { value: this.grain };
       shader.uniforms.uGrainNormal = { value: this.normal };
@@ -1270,6 +1335,11 @@ export class SurfaceDetail {
       // a session that starts dry and rains on lap ten has to reach programs
       // that were compiled on lap one.
       shader.uniforms.uWet = { value: WET };
+      shader.uniforms.uAdvanced = ADVANCED;
+      shader.uniforms.uSunDir = SUN_DIR;
+      shader.uniforms.uRippleTex = RIPPLE_TEX;
+      shader.uniforms.uRipple = RIPPLE;
+      if (photo?.height) shader.uniforms.uPhotoHeight = { value: photo.height };
       shader.uniforms.uWetResponse = { value: profile.wetResponse ?? 1 };
       if (photo) {
         shader.uniforms.uPhotoColor = { value: photo.color };
@@ -1302,6 +1372,15 @@ export class SurfaceDetail {
           uniform sampler2D uPool;
           uniform vec4 uWet;
           uniform float uWetResponse;
+          uniform vec2 uAdvanced;
+          uniform vec3 uSunDir;
+          uniform sampler2D uRippleTex;
+          uniform vec4 uRipple;
+          /** Where on the ground this pixel lands once relief is allowed for. */
+          vec2 sdXZ;
+          float sdShade;
+          ${!photo?.height ? '' : 'uniform sampler2D uPhotoHeight;'}
+          ${reliefPars}
           ${!photo ? '' : /* glsl */`
             uniform sampler2D uPhotoColor;
             uniform vec3 uPhotoInvMean;
@@ -1360,6 +1439,9 @@ export class SurfaceDetail {
         // it is a different material sitting on top of it.
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
+          sdXZ = vDetailPos.xz;
+          sdShade = 1.0;
+          ${reliefM > 0 ? 'sdRelief();' : ''}
           float dCoarse;
           float dFine = detailGrain(dCoarse);
           float dMix = mix(1.0, 0.45 + dFine, uStrength.x)
@@ -1410,6 +1492,7 @@ export class SurfaceDetail {
           // as a shadow rather than as water.
           diffuseColor.rgb = mix(
             diffuseColor.rgb, diffuseColor.rgb * vec3(0.40, 0.42, 0.47), wetAmount);
+          diffuseColor.rgb *= mix(sdShade, 1.0, wetAmount);
         `)
         // Rougher where the grain is high. Gives the road patches of sheen that
         // slide across it as the car moves, which is most of what makes asphalt
@@ -1490,14 +1573,36 @@ export class SurfaceDetail {
           // tiling frequency is a different question, decided per surface by
           // the PhotoSpec rather than inherited from the procedural one.
           ${photoNormalCode}
+          // The rings rain makes on standing water, from the simulation.
+          if (uRipple.x > 0.01 && wetAmount > 0.15) {
+            float rRes = 1.0 - smoothstep(10.0, 34.0, length(vDetailPos - cameraPosition));
+            if (rRes > 0.0) {
+              vec2 ru = vDetailPos.xz * uRipple.y;
+              float e = uRipple.z;
+              vec2 slope = vec2(
+                texture2D(uRippleTex, ru + vec2(e, 0.0)).x - texture2D(uRippleTex, ru - vec2(e, 0.0)).x,
+                texture2D(uRippleTex, ru + vec2(0.0, e)).x - texture2D(uRippleTex, ru - vec2(0.0, e)).x);
+              normal = normalize(normal
+                - (viewMatrix * vec4(slope.x, 0.0, slope.y, 0.0)).xyz * 1.5 * rRes * wetAmount);
+            }
+          }
+        `)
+        .replace('#include <opaque_fragment>', /* glsl */`
+          #include <opaque_fragment>
+          gl_FragColor.a = 1.0 - 0.5 * wetAmount * uAdvanced.y;
         `);
+      // Every lookup after the relief march lands where the march says.
+      shader.fragmentShader = shader.fragmentShader
+        .replaceAll('vDetailPos.xz *', 'sdXZ *')
+        .replaceAll('(vDetailPos.xz - uRubberXf', '(sdXZ - uRubberXf')
+        .replaceAll('sdXZ * uRipple.y', 'vDetailPos.xz * uRipple.y');
     };
 
     // Materials that compile to different programs must not share a cache key,
     // or three.js hands the second one the first one's compiled shader and
     // every surface silently gets the asphalt profile.
     material.customProgramCacheKey = () =>
-      `sd:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
+      `sd:h${reliefM}${photo?.height ? 'p' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
       `:${patches}:${profile.patchScale ?? 0}:${rubber}` +

@@ -69,6 +69,8 @@ export interface PhotoSet {
   normal: THREE.Texture | null;
   roughness: THREE.Texture | null;
   ao: THREE.Texture | null;
+  /** Scanned displacement, for parallax. */
+  height: THREE.Texture | null;
   /**
    * 1 / the photograph's mean linear colour.
    *
@@ -212,11 +214,12 @@ async function load(anisotropy: number): Promise<void> {
   await Promise.all(
     Object.entries(manifest).map(async ([id, maps]) => {
       if (!maps.color) return;
-      const [color, normal, roughness, ao] = await Promise.all([
+      const [color, normal, roughness, ao, height] = await Promise.all([
         loadTexture(loader, dir + maps.color, true, anisotropy),
         maps.normal ? loadTexture(loader, dir + maps.normal, false, anisotropy) : null,
         maps.roughness ? loadTexture(loader, dir + maps.roughness, false, anisotropy) : null,
         maps.ao ? loadTexture(loader, dir + maps.ao, false, anisotropy) : null,
+        maps.height ? loadTexture(loader, dir + maps.height, false, anisotropy) : null,
       ]);
       // Colour is the one map that is not optional. A set whose photograph
       // failed to decode contributes nothing and must not be registered, or
@@ -232,7 +235,7 @@ async function load(anisotropy: number): Promise<void> {
         invMean.set(1 / mean.x, 1 / mean.y, 1 / mean.z);
       }
 
-      LOADED.set(id, { color, normal, roughness, ao, invMean });
+      LOADED.set(id, { color, normal, roughness, ao, height, invMean });
     }),
   );
 }
@@ -259,6 +262,7 @@ export function resetPhotoMaterials(): void {
     set.normal?.dispose();
     set.roughness?.dispose();
     set.ao?.dispose();
+    set.height?.dispose();
   }
   LOADED.clear();
   inFlight = null;

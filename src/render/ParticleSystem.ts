@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SMOKE_FRAG, type SceneFxPass } from './SceneFx';
 
 /**
  * The particle layer: tyre smoke, dust, gravel, spray, sparks and exhaust flame.
@@ -44,6 +45,8 @@ const VERT = /* glsl */`
   varying float vAlpha;
   varying float vSeed;
   varying float vAge;
+  varying vec3 vCentre;
+  varying float vRadius;
 
   void main() {
     float t = uTime - aLife.x;
@@ -86,6 +89,8 @@ const VERT = /* glsl */`
     vColor = aColor;
     vSeed = aMisc.z;
     vAge = u;
+    vCentre = mv.xyz;
+    vRadius = size * 0.5;
   }
 `;
 
@@ -390,8 +395,38 @@ export class ParticleSystem {
    */
   setProjection(fovDeg: number, viewportHeight: number): void {
     const scale = viewportHeight / (2 * Math.tan((fovDeg * Math.PI) / 360));
-    (this.soft.material.uniforms.uPixelScale.value as number) = scale;
+    this.soft.material.uniforms.uPixelScale.value = scale;
+    // The volume target is half the size of the frame.
+    if (this.pass) (this.soft.points.material as THREE.ShaderMaterial).uniforms.uPixelScale.value = scale * 0.5;
     (this.bright.material.uniforms.uPixelScale.value as number) = scale;
+  }
+
+  private flat: THREE.ShaderMaterial | null = null;
+  private pass: SceneFxPass | null = null;
+
+  /**
+   * Draws smoke, dust and spray as volumes through the post chain's own pass,
+   * or, with null, as the flat puffs a machine without that chain gets.
+   */
+  setVolumes(pass: SceneFxPass | null): void {
+    if (pass === this.pass) return;
+    const pts = this.soft.points;
+    if (this.pass) {
+      (pts.material as THREE.ShaderMaterial).dispose();
+      pts.material = this.flat!;
+      this.root.add(pts);
+    }
+    this.pass = pass;
+    if (!pass) return;
+    this.flat = pts.material as THREE.ShaderMaterial;
+    pts.material = new THREE.ShaderMaterial({
+      uniforms: { ...pass.smokeUniforms, uTime: this.flat.uniforms.uTime, uPixelScale: { value: 300 } },
+      vertexShader: VERT, fragmentShader: SMOKE_FRAG,
+      transparent: true, depthWrite: false, depthTest: false,
+      // Colour arrives already multiplied by its cover.
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    pass.smokeScene.add(pts);
   }
 
   advance(dt: number): void {
@@ -627,6 +662,7 @@ export class ParticleSystem {
   }
 
   dispose(): void {
+    this.setVolumes(null);
     this.soft.dispose();
     this.bright.dispose();
     this.puff.dispose();

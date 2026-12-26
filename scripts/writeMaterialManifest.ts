@@ -50,15 +50,12 @@ const DIR = join(ROOT, 'public', 'assets', 'materials');
  * and three.js expects OpenGL convention. Getting it backwards inverts every
  * bump on every surface in the game, which reads as "the lighting is wrong"
  * rather than as "the normal map is upside down" and costs a day.
- *
- * Displacement is deliberately not listed. The track surface is a swept spline
- * with no tessellation to displace, and a parallax term on it would fight the
- * world-XZ projection `SurfaceDetail` is built around.
  */
 const MAPS: Record<string, RegExp> = {
   color: /_Color\.(jpg|png)$/i,
   normal: /_NormalGL\.(jpg|png)$/i,
   roughness: /_Roughness\.(jpg|png)$/i,
+  height: /_Displacement\.(jpg|png)$/i,
   ao: /_AmbientOcclusion\.(jpg|png)$/i,
 };
 

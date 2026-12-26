@@ -5,6 +5,7 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { clamp01 } from '../core/MathUtils';
+import { BLUR_CARS, FX_DEPTH, HEAT_PLUMES, SceneFxPass, type FxFrame } from './SceneFx';
 
 /**
  * The post-processing chain.
@@ -360,7 +361,23 @@ const GRADE_SHADER = {
     /** How much of the bloom is scattered back in. */
     uBloom: { value: 0 },
     /** 0..1 blur strength, driven by speed. */
-    uSpeed: { value: 0 },
+    tSmoke: { value: null as THREE.Texture | null },
+    tMirror: { value: null as THREE.Texture | null },
+    tShafts: { value: null as THREE.Texture | null },
+    uSmokeTexel: { value: new THREE.Vector2() },
+    uMirror: { value: 0 },
+    uShaftColor: { value: new THREE.Color(0, 0, 0) },
+    uTan: { value: new THREE.Vector2(1, 1) },
+    uWorld: { value: new THREE.Matrix4() },
+    uPrevClip: { value: new THREE.Matrix4() },
+    uShutter: { value: 0 },
+    uCars: { value: 0 },
+    uCarInv: { value: Array.from({ length: BLUR_CARS }, () => new THREE.Matrix4()) },
+    uCarPrev: { value: Array.from({ length: BLUR_CARS }, () => new THREE.Matrix4()) },
+    uCarSpin: { value: new Array<number>(BLUR_CARS).fill(0) },
+    uPlumes: { value: 0 },
+    uPlume: { value: Array.from({ length: HEAT_PLUMES }, () => new THREE.Vector4()) },
+    uRoadHeat: { value: 0 },
     /** Vanishing point in UV space — where the blur streaks converge. */
     uFocus: { value: new THREE.Vector2(0.5, 0.5) },
     uVignette: { value: 0.14 },
@@ -428,7 +445,23 @@ const GRADE_SHADER = {
     uniform sampler2D tDepth;
     uniform sampler2D tBloom;
     uniform float uBloom;
-    uniform float uSpeed;
+    uniform sampler2D tSmoke;
+    uniform sampler2D tMirror;
+    uniform sampler2D tShafts;
+    uniform vec2 uSmokeTexel;
+    uniform float uMirror;
+    uniform vec3 uShaftColor;
+    uniform vec2 uTan;
+    uniform mat4 uWorld;
+    uniform mat4 uPrevClip;
+    uniform float uShutter;
+    uniform int uCars;
+    uniform mat4 uCarInv[${BLUR_CARS}];
+    uniform mat4 uCarPrev[${BLUR_CARS}];
+    uniform float uCarSpin[${BLUR_CARS}];
+    uniform int uPlumes;
+    uniform vec4 uPlume[${HEAT_PLUMES}];
+    uniform float uRoadHeat;
     uniform vec2 uFocus;
     uniform float uVignette;
     uniform float uWet;
@@ -459,6 +492,14 @@ const GRADE_SHADER = {
     }
 
     /** Depth buffer value to distance from the eye, in metres. */
+    // Tap spacing is what separates a smear from a row of ghosts: 0.02 of the
+    // frame over fourteen taps stays under three pixels at 1920. probe:effects
+    // holds it there.
+    const float MAX_BLUR = 0.02;
+    const int BLUR_TAPS = 14;
+
+    ${FX_DEPTH}
+
     float linearDepth(vec2 uv) {
       float d = texture2D(tDepth, uv).x;
       // Perspective depth is stored non-linearly; this is the standard inverse.
@@ -583,50 +624,111 @@ const GRADE_SHADER = {
       return clamp(occ, 0.0, 1.0);
     }
 
+    /** How far this pixel has moved across the screen since the last frame. */
+    vec2 motion(vec2 uv) {
+      if (uShutter <= 0.0) return vec2(0.0);
+      vec4 world = uWorld * vec4(fxView(uv, fxDepth(uv)), 1.0);
+      vec4 was = uPrevClip * world;
+      for (int i = 0; i < ${BLUR_CARS}; i++) {
+        if (i >= uCars) break;
+        vec3 p = (uCarInv[i] * world).xyz;
+        // Inside this car's box, and off the road under it.
+        if (abs(p.x) > 1.08 || abs(p.z) > 2.95 || p.y < 0.012 || p.y > 1.25) continue;
+        // On a wheel, add the turning of the wheel.
+        vec2 axle = vec2(p.y - 0.36, abs(p.z) - 1.8);
+        if (abs(p.x) > 0.58 && dot(axle, axle) < 0.1369) {
+          float s = sin(uCarSpin[i]), c = cos(uCarSpin[i]);
+          float dy = p.y - 0.36;
+          float dz = p.z - sign(p.z) * 1.8;
+          p.y += dy * (c - 1.0) + dz * s;
+          p.z += dz * (c - 1.0) - dy * s;
+        }
+        was = uCarPrev[i] * vec4(p, 1.0);
+        break;
+      }
+      if (was.w < 0.05) return vec2(0.0);
+      return uv - (was.xy / was.w * 0.5 + 0.5);
+    }
+
+    float ripple(vec2 p, float t) {
+      return sin(p.x * 1.7 + t * 3.1 + sin(p.y * 1.3 - t * 5.3) * 1.4)
+           * sin(p.y * 2.1 - t * 6.7 + sin(p.x * 0.9 + t * 2.3) * 1.7);
+    }
+
+    /** Air over hot exhausts and a hot road bends what is seen through it. */
+    vec2 heatHaze(vec2 uv) {
+      vec2 bend = vec2(0.0);
+      float z = (uPlumes > 0 || uRoadHeat > 0.0) ? fxDepth(uv) : 0.0;
+      for (int i = 0; i < ${HEAT_PLUMES}; i++) {
+        if (i >= uPlumes) break;
+        vec4 h = uPlume[i];                          // centre, radius, distance
+        if (z < h.w - 0.25) continue;
+        vec2 q = (uv - h.xy) * vec2(uAspect, 1.0) / h.z;
+        q.y *= q.y > 0.0 ? 0.62 : 1.5;               // it rises
+        float k = max(0.0, 1.0 - dot(q, q));
+        vec2 n = q * 5.0;
+        bend += vec2(ripple(n, uTime), ripple(n.yx + 4.7, uTime)) * k * k * h.z * 0.022;
+      }
+      if (uRoadHeat > 0.0 && z > 60.0 && z < uFar * 0.8) {
+        vec3 w = (uWorld * vec4(fxView(uv, 1.0), 0.0)).xyz;
+        float grazing = 1.0 - smoothstep(0.0, 0.035, abs(normalize(w).y + 0.008));
+        float k = uRoadHeat * grazing * smoothstep(60.0, 220.0, z);
+        bend += vec2(0.25, 1.0) * ripple(vec2(uv.x * 90.0 * uAspect, uv.y * 330.0), uTime * 1.3) * k * 0.0011;
+      }
+      return clamp(uv + bend, vec2(0.0005), vec2(0.9995));
+    }
+
+    /** Half-size smoke, taking only samples from the same side of an edge. */
+    vec4 smokeAt(vec2 uv) {
+      float z = linearDepth(uv);
+      vec4 sum = vec4(0.0);
+      float weight = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec2 q = uv + (vec2(float(i & 1), float(i >> 1)) - 0.5) * uSmokeTexel;
+        float w = 1.0 / (0.02 + abs(linearDepth(q) - z) / z);
+        sum += texture2D(tSmoke, q) * w;
+        weight += w;
+      }
+      return sum / weight;
+    }
+
     void main() {
       vec2 dir = vUv - uFocus;
       float dist = length(dir);
 
-      // Blur only the periphery. The centre of the screen is where the driver
-      // is looking and where the apex is; smearing it would just look broken.
-      float falloff = smoothstep(0.06, 0.75, dist);
+      // Heat first: it bends everything that follows.
+      vec2 at = heatHaze(vUv);
 
-      // "WHEN THEY SPED UP THERE WAS THIS PURPLE ALMOST HOLO IMAGING, I THINK
-      // THAT WAS TRYING TO SHOW THAT THE CARS WERE GOING REALLY FAST."
-      //
-      // It was, and it was this line and the chromatic aberration under it.
-      // Two separate mistakes stacked into one artefact:
-      //
-      // THE GHOSTING. The coefficient was 0.055. dir runs to about 0.7 at a
-      // screen corner, so the smear reached 0.0385 in UV — 3.85% of the frame,
-      // which is 74 pixels across a 1920 buffer. Spread over EIGHT taps that is
-      // 9 pixels between samples, and eight copies of a car spaced 9 pixels
-      // apart is not a motion blur. It is eight copies of a car. That is the
-      // "holo imaging" exactly: a ghosted multiple image, appearing on whatever
-      // is in the periphery, which at racing speed is every other car.
-      //
-      // A radial blur only reads as blur when consecutive taps land within a
-      // pixel or two of each other. 0.012 puts the worst case at 0.0084 UV = 16
-      // pixels over 8 taps, so 2 pixels between samples, and the taps merge into
-      // a smear instead of resolving as copies. It is also strictly CHEAPER
-      // than what it replaces — same tap count, shorter reads, better cache
-      // coherence — so the fix costs nothing.
-      float amount = uSpeed * falloff * 0.012;
+      // MOTION BLUR, from where this point really was a moment ago: the camera's
+      // own movement for the world, and each car's for that car. A car running
+      // alongside stays sharp while the barrier behind it streaks.
+      vec2 smear = motion(at) * uShutter;
+      float far = length(smear);
+      if (far > MAX_BLUR) smear *= MAX_BLUR / far;
 
       vec3 colour;
-      if (amount > 0.0008) {
-        // Eight taps along the radius, jittered per pixel so the taps do not
-        // band into visible concentric rings on a smooth gradient like the sky.
-        float jitter = dither(gl_FragCoord.xy + uTime * 60.0);
+      if (far > 0.0007) {
+        float jitter = dither(gl_FragCoord.xy + uTime * 60.0) - 0.5;
+        float z = linearDepth(at);
         vec3 sum = vec3(0.0);
-        const int TAPS = 8;
-        for (int i = 0; i < TAPS; i++) {
-          float t = (float(i) + jitter) / float(TAPS);
-          sum += texture2D(tDiffuse, vUv - dir * amount * t).rgb;
+        float weight = 0.0;
+        for (int i = 0; i < BLUR_TAPS; i++) {
+          vec2 q = at + smear * ((float(i) + 0.5 + jitter) / float(BLUR_TAPS) - 0.5);
+          // Something nearer than this point is in front of it, not part of its
+          // smear: without this the car bleeds into the road it is driving on.
+          float w = 1.0 - smoothstep(0.3, 0.9 + z * 0.03, z - linearDepth(q));
+          w = max(w, 0.0001);
+          sum += texture2D(tDiffuse, q).rgb * w;
+          weight += w;
         }
-        colour = sum / float(TAPS);
+        colour = sum / weight;
       } else {
-        colour = texture2D(tDiffuse, vUv).rgb;
+        colour = texture2D(tDiffuse, at).rgb;
+      }
+
+      if (uMirror > 0.5) {
+        vec4 m = texture2D(tMirror, at);
+        colour = mix(colour, m.rgb, m.a);
       }
 
       // CHROMATIC ABERRATION: REMOVED, and this is where the PURPLE came from.
@@ -681,6 +783,12 @@ const GRADE_SHADER = {
         float protect = 1.0 - smoothstep(0.55, 2.0, lum);
         colour *= 1.0 - ao * uAO * protect;
       }
+
+      // Smoke goes on after the contact shading: it hides a crease, it does not
+      // have one. Light shafts are in the air in front of both.
+      vec4 smoke = smokeAt(vUv);
+      colour = colour * (1.0 - smoke.a) + smoke.rgb;
+      colour += texture2D(tShafts, vUv).r * uShaftColor;
 
       // Vignette. Squared so it stays clear of the centre and rolls in fast at
       // the corners rather than dimming the whole frame.
@@ -953,6 +1061,8 @@ export class PostFX {
   private composer: EffectComposer | null = null;
   private bloom: BloomChainPass | null = null;
   private grade: ShaderPass | null = null;
+  /** Smoke, reflections and light shafts. Null when the chain is off. */
+  fx: SceneFxPass | null = null;
   private depth: THREE.DepthTexture | null = null;
   private readonly renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -1064,6 +1174,9 @@ export class PostFX {
     // Bloom BEFORE the grade pass, because the grade pass is what adds it.
     // It reads the composer's read buffer — the scene, in linear radiance,
     // untouched — and writes only into its own pyramid.
+    this.fx = new SceneFxPass(size.x, size.y, depth);
+    composer.addPass(this.fx);
+
     this.bloom = new BloomChainPass(size.x, size.y);
     this.bloom.threshold = BLOOM_THRESHOLD;
     composer.addPass(this.bloom);
@@ -1072,6 +1185,10 @@ export class PostFX {
     this.grade.uniforms.tDepth.value = depth;
     this.grade.uniforms.tBloom.value = this.bloom.texture;
     this.grade.uniforms.uBloom.value = BLOOM_STRENGTH;
+    this.grade.uniforms.tSmoke.value = this.fx.smoke.texture;
+    this.grade.uniforms.tMirror.value = this.fx.mirror.texture;
+    this.grade.uniforms.tShafts.value = this.fx.shafts.texture;
+    this.cut = true;
     // 0.6, down from 0.85. The occlusion this pass produces is a twelve-tap
     // estimate with no blur after it, so its noise scales with its strength;
     // measured against a frame with the pass disabled it was contributing
@@ -1130,7 +1247,6 @@ export class PostFX {
    */
   update(
     dt: number,
-    speedMs: number,
     focusX: number,
     focusY: number,
     nightBias: number,
@@ -1153,10 +1269,6 @@ export class PostFX {
       u.uProjScale.value = 0.5 / Math.tan((camera.fov * Math.PI) / 360);
       u.uAspect.value = camera.aspect;
     }
-    // Blur starts around 130 km/h and is at full strength near 320. Below that
-    // there is nothing to sell — a slow car should look calm.
-    const t = clamp01((speedMs - 36) / 54);
-    u.uSpeed.value = t * t;
     (u.uFocus.value as THREE.Vector2).set(focusX, focusY);
     u.uTime.value = this.time;
 
@@ -1188,6 +1300,71 @@ export class PostFX {
    * because the chain is built and torn down on demand (issue #29) and a grade
    * set while the chain was off would otherwise be lost on the way back.
    */
+  private cut = true;
+  private readonly prevClip = new THREE.Matrix4();
+  private readonly prevEye = new THREE.Vector3();
+  private readonly prevCar = new WeakMap<THREE.Object3D, THREE.Matrix4>();
+  private readonly p = new THREE.Vector3();
+
+  /**
+   * This frame's movement and heat. `cars` nearest first, with how far their
+   * wheels turned; `heat` 0..1 is how hot the road is.
+   */
+  setFrame(
+    f: FxFrame, dt: number,
+    cars: readonly { root: THREE.Object3D; spin: number; hot: boolean }[], heat: number,
+  ): void {
+    if (!this.grade || !this.fx) return;
+    this.fx.setFrame(f);
+    const u = this.grade.uniforms;
+    const cam = f.camera;
+    (u.uTan.value as THREE.Vector2).copy(this.fx.smokeUniforms.uTan.value);
+    (u.uSmokeTexel.value as THREE.Vector2).set(1 / this.fx.smoke.width, 1 / this.fx.smoke.height);
+    (u.uWorld.value as THREE.Matrix4).copy(cam.matrixWorld);
+    u.uMirror.value = this.fx.mirrorOn ? 1 : 0;
+    (u.uShaftColor.value as THREE.Color).copy(f.sunColor).multiplyScalar(this.fx.shaftsOn ? 1 : 0);
+
+    // A cut is not a movement.
+    if (cam.position.distanceTo(this.prevEye) > 25) this.cut = true;
+    (u.uPrevClip.value as THREE.Matrix4).copy(this.prevClip);
+    // The shutter is open for a hundredth of a second whatever the frame rate.
+    u.uShutter.value = this.cut || dt < 1e-4 ? 0 : Math.min(1, 0.01 / dt);
+
+    let n = 0;
+    let plumes = 0;
+    for (const { root, spin, hot } of cars) {
+      root.updateMatrixWorld();
+      const prev = this.prevCar.get(root);
+      if (n < BLUR_CARS && prev) {
+        (u.uCarInv.value as THREE.Matrix4[])[n].copy(root.matrixWorld).invert();
+        (u.uCarPrev.value as THREE.Matrix4[])[n].multiplyMatrices(this.prevClip, prev);
+        (u.uCarSpin.value as number[])[n] = Math.min(spin, 0.6);
+        n++;
+      }
+      if (hot && plumes < HEAT_PLUMES) {
+        this.p.set(0, 0.72, -2.75).applyMatrix4(root.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+        const z = -this.p.z;
+        if (z > 1.2 && z < 90) {
+          this.p.applyMatrix4(cam.projectionMatrix);
+          (u.uPlume.value as THREE.Vector4[])[plumes++].set(
+            this.p.x * 0.5 + 0.5, this.p.y * 0.5 + 0.5, Math.min(0.55 * (u.uProjScale.value as number) / z, 0.3), z);
+        }
+      }
+      if (prev) prev.copy(root.matrixWorld);
+      else this.prevCar.set(root, root.matrixWorld.clone());
+    }
+    u.uCars.value = n;
+    u.uPlumes.value = plumes;
+    u.uRoadHeat.value = heat;
+
+    this.prevClip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.prevEye.copy(cam.position);
+    this.cut = false;
+  }
+
+  /** The next frame is a different shot. */
+  noteCut(): void { this.cut = true; }
+
   private gradeParams: Grade = GRADES.off;
 
   /**
@@ -1231,6 +1408,8 @@ export class PostFX {
   }
 
   dispose(): void {
+    this.fx?.dispose();
+    this.fx = null;
     this.bloom?.dispose();
     this.bloom = null;
     this.composer?.dispose();
