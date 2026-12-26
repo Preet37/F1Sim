@@ -1102,7 +1102,7 @@ export class Renderer {
     // the pass named `grade` in `PostFX` only ever added bloom, occluded and
     // vignetted. See `GRADES` there for the four terms and where each of their
     // values was measured from.
-    this.post.setGrade(this.ambience);
+    // `render` picks it, because it also depends on which sky arrived.
     // Point the shader's sun at the same place as the light, so the halo, the
     // silver lining on the cloud edges and the shadows on the track all agree.
     if (skyMat) {
@@ -1709,6 +1709,8 @@ export class Renderer {
       this.sky.visible = !this.envProbe.hdriActive;
       this.renderer.toneMappingExposure =
         (this.envProbe.hdriActive ? EXPOSURE : EXPOSURE_GENERATED)[this.ambience];
+      this.post.setGrade(
+        this.ambience === 'day' && !this.envProbe.hdriActive ? 'dayGenerated' : this.ambience);
     }
 
     this.cascades.update(

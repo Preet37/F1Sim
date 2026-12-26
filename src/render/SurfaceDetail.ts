@@ -1279,26 +1279,34 @@ export class SurfaceDetail {
      */
     const reliefM = profile.relief ?? 0;
     const heightAt = photo?.height
-      ? `textureGrad(uPhotoHeight, p * ${f(pScale)}, gx * ${f(pScale)}, gy * ${f(pScale)}).r`
-      : `(textureGrad(uGrain, p * ${f(profile.aggregateScale ?? profile.scaleA * 2)} + vec2(0.31, 0.67), gx * ${f(profile.aggregateScale ?? profile.scaleA * 2)}, gy * ${f(profile.aggregateScale ?? profile.scaleA * 2)}).r)`;
+      ? `textureLod(uPhotoHeight, p * ${f(pScale)}, lod).r`
+      : `textureLod(uGrain, p * ${f(profile.aggregateScale ?? profile.scaleA * 2)} + vec2(0.31, 0.67), lod).r`;
+    // Texels per metre: the mip is chosen once for the whole walk. Letting the
+    // sampler choose means up to sixteen reads a step for a height that is
+    // about to be thrown away.
+    const heightTpm = photo?.height
+      ? pScale * ((photo.height.image as { width?: number } | null)?.width ?? 1024)
+      : (profile.aggregateScale ?? profile.scaleA * 2) * ((this.grain.image as { width?: number } | null)?.width ?? 512);
     const reliefPars = reliefM <= 0 ? '' : /* glsl */`
-      float sdHeight(vec2 p, vec2 gx, vec2 gy) { return ${heightAt}; }
+      float sdHeight(vec2 p, float lod) { return ${heightAt}; }
       void sdRelief() {
         if (uAdvanced.x < 0.5) return;
         vec3 V = cameraPosition - vDetailPos;
         float dist = length(V);
-        float fade = 1.0 - smoothstep(7.0, 18.0, dist);
+        float fade = 1.0 - smoothstep(6.0, 14.0, dist);
         if (fade <= 0.0) return;
         V /= dist;
         vec2 gx = dFdx(vDetailPos.xz);
         vec2 gy = dFdy(vDetailPos.xz);
         float depth = ${f(reliefM)} * fade;
         vec2 slide = -V.xz / max(V.y, 0.16) * depth;
-        const int LAYERS = 14;
+        vec2 foot = min(abs(gx) + abs(gy), vec2(1.0));
+        float lod = max(log2(min(foot.x, foot.y) * ${f(heightTpm)} + 1e-4), 0.0);
+        const int LAYERS = 8;
         float prevGap = 0.0;
         for (int i = 1; i <= LAYERS; i++) {
           float k = float(i) / float(LAYERS);
-          float gap = (1.0 - k) - sdHeight(vDetailPos.xz + slide * k, gx, gy);
+          float gap = (1.0 - k) - sdHeight(vDetailPos.xz + slide * k, lod);
           if (gap <= 0.0) {
             k -= gap / (gap - prevGap - 1e-5) / float(LAYERS);
             float h = 1.0 - k;
@@ -1306,9 +1314,9 @@ export class SurfaceDetail {
               vec3 L = uSunDir;
               vec2 toSun = L.xz / max(L.y, 0.2) * depth;
               float block = 0.0;
-              for (int s = 1; s <= 4; s++) {
-                float a = float(s) / 4.0 * (1.0 - h);
-                block = max(block, sdHeight(sdXZ + toSun * a, gx, gy) - (h + a));
+              for (int s = 1; s <= 3; s++) {
+                float a = float(s) / 3.0 * (1.0 - h);
+                block = max(block, sdHeight(sdXZ + toSun * a, lod) - (h + a));
               }
               sdShade = 1.0 - clamp(block * 3.0, 0.0, 0.55) * fade;
             return;

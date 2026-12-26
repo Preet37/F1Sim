@@ -193,7 +193,9 @@ const REFLECT_FRAG = /* glsl */`
           vec2 m = (M.xy / (-M.z * uTan)) * 0.5 + 0.5;
           if (-M.z > fxDepth(m)) { hi = mid; q = m; } else lo = mid;
         }
-        hit = q;
+        // Landed on a surface, not in the gap behind one.
+        if (abs(fxDepth(q) + (P + R * hi).z) < 0.4 + hi * 0.02) hit = q;
+        last = hi;
         break;
       }
       last = t + grow * jitter;
@@ -204,7 +206,9 @@ const REFLECT_FRAG = /* glsl */`
     vec4 s = texture2D(tDiffuse, hit);
     if (s.a < 0.98) return;                    // the road does not reflect the road
     vec2 e = smoothstep(vec2(0.0), vec2(0.08), hit) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - hit);
-    gl_FragColor = vec4(min(s.rgb, vec3(12.0)), clamp(fres * 1.25, 0.0, 0.95) * water * e.x * e.y);
+    gl_FragColor = vec4(min(s.rgb, vec3(12.0)), clamp(fres * 1.25, 0.0, 0.95) * water * e.x * e.y
+      // Far things are a few steps wide and come back as confetti.
+      * (1.0 - smoothstep(18.0, 45.0, last)));
   }
 `;
 

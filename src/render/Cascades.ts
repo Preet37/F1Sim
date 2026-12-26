@@ -48,9 +48,12 @@ export function patchLightingChunks(): void {
       vec2 e = abs( vDirectionalShadowCoord[ c ].xy * 2.0 - 1.0 );
       cEdge[ c ] = smoothstep( 0.86, 0.98, max( e.x, e.y ) );
     }
-    float far3 = cEdge.z < 1.0 ? mix( ${map(2)}, 1.0, cEdge.z ) : 1.0;
-    float mid3 = cEdge.y < 1.0 ? mix( ${map(1)}, far3, cEdge.y ) : far3;
-    sunShadow = cEdge.x < 1.0 ? mix( ${map(0)}, mid3, cEdge.x ) : mid3;
+    // One map for nearly every pixel, and two only where they cross over.
+    if ( cEdge.x > 0.0 ) {
+      if ( cEdge.y > 0.0 && cEdge.z < 1.0 ) sunShadow = mix( ${map(2)}, 1.0, cEdge.z );
+      if ( cEdge.y < 1.0 ) sunShadow = mix( ${map(1)}, sunShadow, cEdge.y );
+    }
+    if ( cEdge.x < 1.0 ) sunShadow = mix( ${map(0)}, sunShadow, cEdge.x );
   }
 #endif
 ${LOOP}`)

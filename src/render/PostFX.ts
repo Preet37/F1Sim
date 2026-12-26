@@ -183,7 +183,7 @@ export interface Grade {
  * ambience and it does not all point the same way, which is the whole reason it
  * is a table rather than a constant.
  */
-const GRADES: Record<'day' | 'dusk' | 'night' | 'off', Grade> = {
+const GRADES: Record<'day' | 'dayGenerated' | 'dusk' | 'night' | 'off', Grade> = {
   off: { balance: [1, 1, 1], contrast: 1, pivot: 0.18, toe: 0, toeRange: 0.06, saturation: 1 },
   /**
    * Fitted against `reference/target/76.png` — the frame the user named "the
@@ -232,6 +232,19 @@ const GRADES: Record<'day' | 'dusk' | 'night' | 'off', Grade> = {
     toe: 0.39,
     toeRange: 0.066,
     saturation: 0.82,
+  },
+  /**
+   * Daylight under the generated sky, which gives far less light than the
+   * captured one `day` was fitted to: that curve put sunlit asphalt at 30 out
+   * of 255. This leaves the shadow end nearly alone.
+   */
+  dayGenerated: {
+    balance: [1, 1, 1],
+    contrast: 1.06,
+    pivot: 0.19,
+    toe: 0.08,
+    toeRange: 0.04,
+    saturation: 0.95,
   },
   /**
    * NOT FITTED, AND SAID SO. No circuit in `src/data/tracks/circuits.ts` uses
@@ -1375,7 +1388,8 @@ export class PostFX {
    * same white balance and the reference frames measure differently on every
    * one of the four terms.
    */
-  setGrade(which: 'day' | 'dusk' | 'night' | 'off'): void {
+  setGrade(which: keyof typeof GRADES): void {
+    if (this.gradeParams === GRADES[which]) return;
     this.gradeParams = GRADES[which];
     this.applyGrade();
   }
