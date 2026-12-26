@@ -1893,6 +1893,10 @@ export class RaceControlManager {
    * each within a couple of car lengths of the limit IS formed up, and demanding
    * that all twenty simultaneously sit inside it is a condition a real safety
    * car period never satisfies either.
+   *
+   * And the queue as a whole has to average the stated gap. Without that, twenty
+   * cars evenly strung out at just under the per-car tolerance counted as formed
+   * up while they were still closing, and the safety car came in too soon.
    */
   private fieldFormedUp(standings: readonly CarEntry[]): boolean {
     const running = standings.filter((c) => !c.retired && !c.inPitLane);
@@ -1904,12 +1908,16 @@ export class RaceControlManager {
     if (toSafetyCar < 0 || toSafetyCar > this.maxQueueGapM * 3) return false;
 
     const tolerance = this.maxQueueGapM * 2.5;
+    let total = 0;
+    let pairs = 0;
     for (let i = 1; i < running.length; i++) {
       if (this.isLapped(running[i], leader)) continue;
       const gap = loopDelta(running[i].s, running[i - 1].s, this.track.length);
       if (gap < 0 || gap > tolerance) return false;
+      total += gap;
+      pairs++;
     }
-    return true;
+    return pairs === 0 || total / pairs <= this.maxQueueGapM;
   }
 
   /**
