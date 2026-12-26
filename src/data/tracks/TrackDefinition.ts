@@ -59,6 +59,11 @@ export interface CornerMarker {
  */
 export interface PitLane {
   entryS: number;
+  /**
+   * Before the first corner, never round the inside of it. Fifteen metres inside
+   * a hairpin the lane's own radius is a metre or two, and a car on the limiter
+   * went into the wall there.
+   */
   exitS: number;
   /** Lateral offset of the pit lane centre from the track centreline, +left. */
   lateralOffsetM: number;

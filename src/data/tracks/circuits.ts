@@ -144,7 +144,7 @@ const SPA: CircuitSpec = {
     sector1EndS: 2100,
     sector2EndS: 4900,
     pitLane: {
-      entryS: 6650, exitS: 380, lateralOffsetM: -15,
+      entryS: 6650, exitS: 100, lateralOffsetM: -15,
       boxS: 6870, speedLimitKph: 80, transitLossS: 9.1,
     },
     baseAirTempC: 18, baseTrackTempC: 28,
@@ -279,7 +279,7 @@ const MONACO: CircuitSpec = {
     sector1EndS: 1050,
     sector2EndS: 2250,
     pitLane: {
-      entryS: 3130, exitS: 240, lateralOffsetM: -12,
+      entryS: 3130, exitS: 160, lateralOffsetM: -12,
       boxS: 3240, speedLimitKph: 60, transitLossS: 10.8,
     },
     baseAirTempC: 22, baseTrackTempC: 34,
@@ -439,7 +439,7 @@ const INTERLAGOS: CircuitSpec = {
     sector1EndS: 1400,
     sector2EndS: 2900,
     pitLane: {
-      entryS: 4000, exitS: 300, lateralOffsetM: 14,
+      entryS: 4000, exitS: 230, lateralOffsetM: 14,
       boxS: 4150, speedLimitKph: 80, transitLossS: 8.2,
     },
     baseAirTempC: 24, baseTrackTempC: 38,
@@ -634,7 +634,7 @@ const COTA: CircuitSpec = {
     sector1EndS: 1800,
     sector2EndS: 3800,
     pitLane: {
-      entryS: 5150, exitS: 400, lateralOffsetM: 16,
+      entryS: 5150, exitS: 250, lateralOffsetM: 16,
       boxS: 5320, speedLimitKph: 80, transitLossS: 8.8,
     },
     baseAirTempC: 25, baseTrackTempC: 36,
@@ -773,7 +773,7 @@ const RED_BULL_RING: CircuitSpec = {
     sector1EndS: 1400,
     sector2EndS: 2900,
     pitLane: {
-      entryS: 4000, exitS: 320, lateralOffsetM: -15,
+      entryS: 4000, exitS: 250, lateralOffsetM: -15,
       boxS: 4140, speedLimitKph: 80, transitLossS: 8.3,
     },
     baseAirTempC: 21, baseTrackTempC: 33,
