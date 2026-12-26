@@ -705,6 +705,9 @@ export class AIVehicleController {
   private pathBias = 0;
   /** How fast that offset is changing, m/s. */
   private biasRate = 0;
+  /** Held to a lane by a car alongside, and where that lane is. */
+  private pinned = false;
+  private pinnedLateral = 0;
   /** Start the path from where the car is: on the grid, or after a spin. */
   private reseatPath = true;
   /** Front slip angle being asked for, after the hands' own lag. */
@@ -1378,18 +1381,26 @@ export class AIVehicleController {
   /** Where the car means to be at `s`: the line, plus its offset, on the road. */
   private pathAt(s: number): number {
     const edge = this.track.halfWidthAt(s) - 1.05;
+    // Wheel to wheel, the line is not ours to follow: hold the lane.
+    if (this.pinned) return clamp(this.pinnedLateral, -edge, edge);
     return clamp(this.lineAt(s) + this.pathBias, -edge, edge);
   }
 
   /** Curvature of that path, positive to the LEFT. */
   private pathCurvLeft(s: number): number {
-    const H = 12;
-    const track = this.track;
-    const kc = -(this.sample(track.curvature, s - 6) + this.sample(track.curvature, s)
-      + this.sample(track.curvature, s + 6)) / 3;
-    const d = this.pathAt(s);
-    const bend = (this.pathAt(s + H) - 2 * d + this.pathAt(s - H)) / (H * H);
-    return kc / Math.max(1 - d * kc, 0.3) + bend;
+    if (this.pinned) {
+      const c = this.track.curvature;
+      const kc = -(this.sample(c, s) + this.sample(c, s - 5) + this.sample(c, s + 5)) / 3;
+      return kc / Math.max(1 - this.pathAt(s) * kc, 0.3);
+    }
+    // A curve parallel to the line, which has an exact answer, plus whatever the
+    // edge of the road bends it by where the offset runs out of tarmac.
+    const H = 10;
+    const k = -this.lineCurvAt(s);
+    const d = this.pathAt(s) - this.lineAt(s);
+    const bend = (this.pathAt(s + H) - this.lineAt(s + H) - 2 * d
+      + this.pathAt(s - H) - this.lineAt(s - H)) / (H * H);
+    return k / Math.max(1 - d * k, 0.3) + bend;
   }
 
   /**
@@ -1780,7 +1791,17 @@ export class AIVehicleController {
     //
     // In clean air the bound is hundreds of metres per second and binds nothing.
     // That is the design: this is not a caution term, it is a floor.
-    const hz = p.hazard;
+    let hz = p.hazard;
+    // The corridor asks who is in front of us NOW. Into a corner that is the
+    // wrong moment: a car ahead on the inside is not in our way until the line
+    // we are both turning onto brings us together at the apex. If our path at
+    // the point where they are runs through them, they are in front of us.
+    if (hz === null && !inLane && p.ahead !== null && p.ahead.gapM < speed * 0.6 &&
+        p.ahead.speedMs > NO_PASS_MIN_AHEAD_MS) {
+      const meet = s + p.ahead.gapM + p.ahead.speedMs * 0.5;
+      if (Math.abs(this.pathAt(meet) - p.ahead.lateral) < 2.2 &&
+          Math.abs(this.pathAt(meet) - lateral) > 1) hz = p.ahead;
+    }
     /*
      * A THING THAT WAS TRIED HERE AND MEASURED WORSE. Recorded so it is not
      * retried blind, because the reasoning for it is good and it is wrong.
@@ -2198,7 +2219,18 @@ export class AIVehicleController {
     }
     let path = inLane ? this.smoothedLateral : lineNow + this.pathBias;
     if (!inLane) {
-      path = this.roomLimited(path, lateral, p, false);
+      // Somebody is alongside, on the side the line wants to go. Following it
+      // anyway is how two cars that were level into a corner became one wreck at
+      // the apex, so the path becomes a lane: constant offset, the curvature of
+      // the road itself, and a speed that suits it.
+      const limited = this.roomLimited(path, lateral, p, false);
+      this.pinned = Math.abs(limited - path) > 0.05;
+      if (this.pinned) {
+        this.pinnedLateral = limited;
+        this.pathBias = limited - lineNow;
+        this.biasRate = 0;
+      }
+      path = limited;
       const edge = halfWidth - 1.05;
       if (this.state !== 'PIT_APPROACH') path = clamp(path, -edge, edge);
     }
