@@ -1,3 +1,4 @@
+import { AID_PRESET_IDS, AID_PRESETS, aidPreset } from './physics/DriverAids';
 import './ui/styles.css';
 
 import { SimClock } from './core/SimClock';
@@ -456,9 +457,7 @@ class Game {
     });
 
     this.input.attach(this.canvas);
-    this.input.config.speedSensitiveSteering = this.settings.speedSensitiveSteering;
-    this.input.config.tractionAssist = this.settings.tractionAssist;
-    this.input.config.brakingAssist = this.settings.brakingAssist;
+    this.applyAids();
     applySteeringFeel(this.input.config, this.settings.steeringFeel);
 
     // Shared by reference on purpose: the controller screen edits this object
@@ -2840,9 +2839,21 @@ class Game {
         id: 'driving',
         label: 'Driving',
         title: 'Driving and assists',
-        note: 'Assists are off by default. The car is the same either way — an '
-          + 'assist limits what your input can ask for, it does not change the machine.',
+        note: 'The car is the same at every level. An aid limits what your hands and '
+          + 'feet can ask for; it never adds grip or power.',
         build: (panel, k) => {
+          k.choice(panel, {
+            name: 'Driving aids',
+            value: s.aids,
+            options: AID_PRESET_IDS.map((id) => ({
+              id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note,
+            })),
+            onChange: (id) => {
+              s.aids = id;
+              this.applyAids();
+              save(); repaint();
+            },
+          });
           // Keyboard steering feel — issue #46. This is a FEEL decision that
           // changes the car for every player on every device, so it is offered
           // rather than imposed: the default is the measured recommendation and
@@ -2878,27 +2889,7 @@ class Game {
             value: s.speedSensitiveSteering,
             onChange: (v) => {
               s.speedSensitiveSteering = v;
-              this.input.config.speedSensitiveSteering = v;
-              save(); repaint();
-            },
-          });
-          k.toggle(panel, {
-            name: 'Traction assist',
-            note: 'Caps the throttle at the rear axle grip limit.',
-            value: s.tractionAssist,
-            onChange: (v) => {
-              s.tractionAssist = v;
-              this.input.config.tractionAssist = v;
-              save(); repaint();
-            },
-          });
-          k.toggle(panel, {
-            name: 'Braking assist',
-            note: 'Prevents locking the fronts.',
-            value: s.brakingAssist,
-            onChange: (v) => {
-              s.brakingAssist = v;
-              this.input.config.brakingAssist = v;
+              this.applyAids();
               save(); repaint();
             },
           });
@@ -4536,6 +4527,7 @@ class Game {
       }
       this.applyStrategy(this.engine);
       this.applyPlayerSetup(this.engine);
+      this.applyAids();
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.spectating = false;
@@ -4564,6 +4556,22 @@ class Game {
       this.setLoading(false);
       this.setScreen('racing');
     }));
+  }
+
+  /**
+   * Puts the chosen driving aids on the car, now and mid-session alike.
+   *
+   * They act inside the engine at 120Hz. The input layer's own per-frame
+   * versions stay off: two limiters on one pedal argue with each other.
+   */
+  private applyAids(): void {
+    const { aids } = aidPreset(this.settings.aids);
+    if (this.engine) this.engine.playerAids = aids;
+    this.input.config.tractionAssist = false;
+    this.input.config.brakingAssist = false;
+    // The steering aid already scales itself to what the tyres have at speed.
+    this.input.config.speedSensitiveSteering =
+      aids.steering === 0 && this.settings.speedSensitiveSteering;
   }
 
   /**

@@ -1,3 +1,4 @@
+import { applyDriverAids, createAidState, NO_AIDS, type AidState, type DriverAids } from '../physics/DriverAids';
 import { clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
 import { PHYSICS_DT } from '../core/SimClock';
 import { TrackSpline } from '../track/TrackSpline';
@@ -650,6 +651,13 @@ export class RaceEngine {
   /** Reused neighbour records, five per car, so perception never allocates. */
   private readonly neighbourPool: Neighbour[] = [];
   /** Player control input, written by the input layer each frame. */
+  /**
+   * The driving aids on the player's car. None by default, so everything that
+   * drives this engine without a shell measures the bare car.
+   */
+  playerAids: DriverAids = NO_AIDS;
+  readonly playerAidState: AidState = createAidState();
+
   readonly playerControls: VehicleControls = {
     throttle: 0, brake: 0, steer: 0,
     drsRequested: false, ersMode: 'balanced', gearRequest: 0, pitLimiter: false, speedLimitMs: 0,
@@ -1456,6 +1464,11 @@ export class RaceEngine {
       if (car.isPlayer) {
         this.applyNeutralisationAssist(car, car.appliedControls);
         this.applyPitLaneAssist(car, car.appliedControls);
+        // AFTER the two above, so anti-lock also covers the braking they add.
+        applyDriverAids(
+          this.playerAids, car.physics, car.appliedControls,
+          car.inPitLane ? null : this.track, car.s, this.playerAidState, dt,
+        );
       } else {
         this.applyCedeInstruction(car, car.appliedControls);
       }
