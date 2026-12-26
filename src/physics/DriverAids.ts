@@ -108,8 +108,13 @@ export function applyDriverAids(
   state.brakeIntervention = 0;
 
   // --- Steering ------------------------------------------------------------
-  car.slipSteerRad = 0;
-  car.slipSteerBlend = 0;
+  // Cleared only by whoever set it. With the steering aid off this function has
+  // no business with the slip command, and a stand-in driver may own it.
+  if (aids.steering > 0 || state.heldSlip) {
+    car.slipSteerRad = 0;
+    car.slipSteerBlend = 0;
+    state.heldSlip = false;
+  }
   if (aids.steering > 0 && vx > LOW_SPEED_MS && !car.inReverse) {
     // The hands. A key is on or off; an arm is not, and at 280 km/h the same
     // movement is worth five times the force it is at 60. So the demand winds on
@@ -140,6 +145,7 @@ export function applyDriverAids(
     // Positive steer is RIGHT, and a right turn needs positive front slip.
     car.slipSteerRad = Math.sign(demand) * alpha;
     car.slipSteerBlend = clamp01((vx - LOW_SPEED_MS) / (FULL_SPEED_MS - LOW_SPEED_MS));
+    state.heldSlip = true;
   }
 
   if (car.slipSteerBlend === 0) state.steer = clamp(c.steer, -1, 1);
@@ -194,11 +200,13 @@ export interface AidState {
   /** Steering demand after the hands' own rate limit. */
   steer: number;
   brake: number;
+  /** The slip command on the car is this function's own. */
+  heldSlip: boolean;
   /** Pedal the aid is applying over the driver's own, 0 when it is not. */
   brakeIntervention: number;
 }
 
-export function createAidState(): AidState { return { steer: 0, brake: 0, brakeIntervention: 0 }; }
+export function createAidState(): AidState { return { steer: 0, brake: 0, heldSlip: false, brakeIntervention: 0 }; }
 
 /**
  * Pedal needed NOW for every corner in view to be makeable, 0 when none is.

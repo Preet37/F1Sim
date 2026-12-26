@@ -348,17 +348,24 @@ console.log('    Full brake at racing speed on the straight, through the real ph
   fx.loadSession(engine);
   const cam = new THREE.Vector3();
   let quads = 0, peakLock = 0, acc = 0, braking = 0;
-  for (let step = 0; step < 400_000 && !engine.over; step++) {
-    engine.step();
-    const car = engine.cars[0];
-    // Once the car is up to speed, stand on the brake. `appliedControls` is
-    // what the engine hands the physics, so this is a real pedal input and the
-    // lock-up that follows is the tyre model's own answer to it.
-    if (engine.started && engine.time > 40 && car.physics.speedMs > 55 && braking < 90) {
-      car.appliedControls.brake = 1;
-      car.appliedControls.throttle = 0;
+  const car = engine.cars[0];
+  // Once the car is up to speed, stand on the brake. The pedal goes in where a
+  // driver's does, through the controls the engine reads each step: writing it
+  // on `appliedControls` afterwards was overwritten before the physics saw it.
+  const ai = car.ai!;
+  const driver = ai.update.bind(ai);
+  ai.update = (...args: Parameters<typeof driver>) => {
+    const c = driver(...args);
+    if (engine.started && engine.time > 40 && braking < 90 &&
+        (braking > 0 || car.physics.speedMs > 55)) {
+      c.brake = 1;
+      c.throttle = 0;
       braking++;
     }
+    return c;
+  };
+  for (let step = 0; step < 400_000 && !engine.over; step++) {
+    engine.step();
     if (++acc < 2) continue;
     acc = 0;
     updateRenderPoses(engine.cars, engine.track.length, 1);

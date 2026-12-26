@@ -3135,8 +3135,8 @@ export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
   ],
   // The roll-hoop pod, 0.7m behind and above the eye.
   cockpit: [
-    { x0: 0, y0: 80.9, x1: 38.1, y1: 94.4 },
-    { x0: 56.6, y0: 79.4, x1: 100, y1: 92.2 },
+    { x0: 0, y0: 79.3, x1: 38.1, y1: 92.3 },
+    { x0: 56.6, y0: 77.9, x1: 100, y1: 90.2 },
   ],
   // The T-cam, further back again: small, low and close to the centre.
   'onboard-t': [
@@ -3686,7 +3686,8 @@ export function towerFit(
   // on a 119-pixel mirror band leaves the notice rail forty pixels, and forty
   // pixels is not a rail. The other sixteen cars can wait for a straight; the
   // car about to be alongside cannot.
-  const min = floorPx > 0 ? 4 : compact ? 4 : 6;
+  // Three from inside the helmet on a phone, where the glass is half way up.
+  const min = compact && floorPx > h * 0.4 ? 3 : floorPx > 0 ? 4 : compact ? 4 : 6;
   // THE CEILING IS NOT A DESIGN DECISION ANY MORE. It was twenty on a desktop
   // and twelve on a phone, and twelve is what a portrait phone drew — half the
   // field, with 430 pixels of unused rail beneath it, measured. The size of

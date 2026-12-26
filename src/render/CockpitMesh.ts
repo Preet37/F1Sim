@@ -36,7 +36,7 @@ import { gloveNomexMap } from './DetailMaps';
  * the real rig on every circuit and says where each lands.
  */
 export const EYE_X = 0;
-export const EYE_Y = 1.21;
+export const EYE_Y = 1.19;
 export const EYE_Z = -0.62;
 
 /**
@@ -314,7 +314,7 @@ const MIRROR_H = 92;
  * moulded into the pod. 46mm leaves 12.5mm of daylight. Reflective area goes
  * from 2400mm2 to 6900mm2, which is 2.9x, and the aspect ratio is unchanged.
  */
-export const PANE_W = 0.150;
+export const PANE_W = 0.152;
 export const PANE_H = 0.046;
 
 /**
