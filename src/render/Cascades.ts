@@ -70,7 +70,7 @@ ${LOOP}`)
 
 export class Cascades {
   private readonly outer: THREE.DirectionalLight[] = [];
-  private readonly lights: THREE.DirectionalLight[];
+  readonly lights: readonly THREE.DirectionalLight[];
   private frame = 0;
   private readonly dir = new THREE.Vector3(0.4, 0.8, 0.3).normalize();
   private readonly right = new THREE.Vector3();

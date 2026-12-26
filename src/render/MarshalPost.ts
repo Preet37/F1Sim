@@ -190,6 +190,8 @@ export class MarshalPosts {
     const lit = litPanels(sig);
     for (let p = 0; p < 2; p++) {
       this.colour.setHex(p < lit ? SIGNAL_COLOUR[sig] : UNLIT);
+      // A lamp, not paint: bright enough to glow. Green is on all lap, so not that.
+      if (p < lit && sig !== 'green') this.colour.multiplyScalar(2.4);
       this.panels.setColorAt(post * 2 + p, this.colour);
     }
   }

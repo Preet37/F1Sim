@@ -802,7 +802,11 @@ const GRADE_SHADER = {
       // have one. Light shafts are in the air in front of both.
       vec4 smoke = smokeAt(vUv);
       colour = colour * (1.0 - smoke.a) + smoke.rgb;
-      colour += texture2D(tShafts, vUv).r * uShaftColor;
+      if (uShaftColor.r > 0.0) {
+        vec2 o = uSmokeTexel * 2.0;
+        colour += (texture2D(tShafts, vUv + o).rgb + texture2D(tShafts, vUv - o).rgb
+          + texture2D(tShafts, vUv + vec2(o.x, -o.y)).rgb + texture2D(tShafts, vUv + vec2(-o.x, o.y)).rgb) * 0.25;
+      }
 
       // Vignette. Squared so it stays clear of the centre and rolls in fast at
       // the corners rather than dimming the whole frame.
@@ -1336,7 +1340,7 @@ export class PostFX {
     (u.uSmokeTexel.value as THREE.Vector2).set(1 / this.fx.smoke.width, 1 / this.fx.smoke.height);
     (u.uWorld.value as THREE.Matrix4).copy(cam.matrixWorld);
     u.uMirror.value = this.fx.mirrorOn ? 1 : 0;
-    (u.uShaftColor.value as THREE.Color).copy(f.sunColor).multiplyScalar(this.fx.shaftsOn ? 1 : 0);
+    (u.uShaftColor.value as THREE.Color).setScalar(this.fx.shaftsOn ? 1 : 0);
 
     // A cut is not a movement.
     if (cam.position.distanceTo(this.prevEye) > 25) this.cut = true;

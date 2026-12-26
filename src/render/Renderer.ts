@@ -36,6 +36,8 @@ import { buildPitCrew, PIT_JACK_LIFT_M, type PitCrewScene } from './PitCrew';
 import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
+import { VergeField } from './VergeField';
+import { PlanarReflection } from './PlanarReflection';
 import { buildSafetyCar, type SafetyCarVisual } from './SafetyCarMesh';
 import type { RaceEngine } from '../race/RaceEngine';
 import type { CarEntry } from '../race/CarEntry';
@@ -146,6 +148,8 @@ const EXPOSURE = { day: 0.4, dusk: 0.37, night: 1.7 };
  * delivers far less light and drew its asphalt at 17 to 42 out of 255 at noon.
  */
 const EXPOSURE_GENERATED = { day: 0.8, dusk: 0.6, night: 1.7 };
+
+const NO_BEAMS: readonly number[] = [];
 
 /** Never scale below this fraction of native resolution. */
 const MIN_SCALE = 0.5;
@@ -314,6 +318,9 @@ export class Renderer {
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
   private floodlights: FloodlightTowers | null = null;
+  /** Grass and stones beside the road. */
+  private verges: VergeField[] = [];
+  private planar: PlanarReflection | null = null;
   /**
    * Readable so the audit harness can find the car with the cockpit in it and
    * project its mirror panes. A mirror pane is about sixty pixels across in a
@@ -812,6 +819,12 @@ export class Renderer {
 
     this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world);
     this.scene.add(this.trackMeshes.root);
+    if (this.quality !== 'low') {
+      const { grass, stones } = this.trackMeshes;
+      if (grass) this.verges.push(new VergeField(grass, 'grass'));
+      if (stones) this.verges.push(new VergeField(stones, 'stone'));
+      for (const v of this.verges) this.scene.add(v.root);
+    }
 
     // The pit garages, the paddock behind them and the main grandstand. Built
     // separately from the circuit because it is architecture rather than track
@@ -1240,6 +1253,11 @@ export class Renderer {
       this.wreckage.dispose();
       this.wreckage = null;
     }
+    for (const v of this.verges) {
+      this.scene.remove(v.root);
+      v.dispose();
+    }
+    this.verges.length = 0;
     if (this.trackMeshes) {
       this.scene.remove(this.trackMeshes.root);
       this.trackMeshes.dispose();
@@ -1774,6 +1792,10 @@ export class Renderer {
     this.ripples.update(this.renderer, dt, this.quality === 'low' ? 0 : clamp01(w.rainRate * 1.4));
     setAdvancedSurfaces(high && this.post.fx ? 1 : 0, this.sunDir);
     this.effects.setVolumes(this.post.fx);
+    for (const v of this.verges) {
+      v.root.visible = this.quality !== 'low';
+      v.update(dt, cam.position);
+    }
 
     // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
     if (high && this.sun.shadow.map) {
@@ -1783,6 +1805,7 @@ export class Renderer {
         const hide: THREE.Object3D[] = [v.root, this.effects.root];
         if (this.racingLine) hide.push(this.racingLine.mesh);
         if (this.pitBox) hide.push(this.pitBox.root);
+        for (const g of this.verges) hide.push(g.root);
         this.reflections.update(this.scene, v.root.position, hide, [v.paint]);
       }
     } else if (this.reflections) {
@@ -1796,6 +1819,23 @@ export class Renderer {
       this.post.noteCut();
     }
     cam.updateMatrixWorld();
+    if (high && w.wetness > 0.04 && this.sun.shadow.map) {
+      this.planar ??= new PlanarReflection(this.renderer);
+      const pl = this.planar;
+      const s = focusCar.renderS, t = engine.track, reach = 14;
+      const slope = (t.elevationAt(s + reach) - t.elevationAt(s - reach)) / (2 * reach);
+      const i = t.indexAt(s);
+      pl.normal.set(-t.tx[i] * slope, 1, -t.tz[i] * slope).normalize();
+      pl.point.set(t.px[i], t.elevationAt(s) + 0.02, t.pz[i]);
+      const hide: THREE.Object3D[] = [this.effects.root];
+      if (this.sky) hide.push(this.sky);
+      if (this.racingLine) hide.push(this.racingLine.mesh);
+      if (this.pitBox) hide.push(this.pitBox.root);
+      for (const g of this.verges) hide.push(g.root);
+      pl.update(this.scene, cam, hide);
+    } else if (this.planar) {
+      this.planar.valid = false;
+    }
     const cars = this.carVisuals
       .map((v, i) => ({ v, car: engine.cars[i] }))
       .filter(({ v, car }) => v && car && v.root.visible)
@@ -1815,6 +1855,10 @@ export class Renderer {
       shafts: night ? 0 : (this.ambience === 'dusk' ? 0.5 : 0.32) * (1 - cover),
       wetness: w.wetness,
       reflections: high,
+      planar: this.planar,
+      cascades: high ? this.cascades.lights : null,
+      beams: night && this.floodlights ? this.floodlights.beams : NO_BEAMS,
+      mist: 0.0014 + w.rainRate * 0.004 + (night ? 0.0016 : 0),
     }, dt, cars, night ? 0 : clamp01((w.trackTempC - 24) / 18) * (1 - cover));
   }
 
@@ -2453,6 +2497,7 @@ export class Renderer {
       this.sky = null;
     }
     this.envProbe.dispose();
+    this.planar?.dispose();
     this.renderer.dispose();
     if (this.tierNoticeTimer) { clearTimeout(this.tierNoticeTimer); this.tierNoticeTimer = 0; }
     this.tierNoticeEl?.remove();

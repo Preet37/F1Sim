@@ -1,3 +1,4 @@
+import type { VergePatches } from './VergeField';
 import * as THREE from 'three';
 import { patchLightingChunks } from './Cascades';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -49,6 +50,9 @@ patchLightingChunks();
 export interface TrackMeshes {
   /** Everything static: asphalt, kerbs, run-off, grass, walls, scenery. */
   root: THREE.Group;
+  /** Where grass grows and stones lie, for `VergeField`. Null where there is none. */
+  grass: VergePatches | null;
+  stones: VergePatches | null;
   /** Disposes every geometry and material this created. */
   dispose(): void;
 }
@@ -1216,6 +1220,12 @@ export function buildTrackMeshes(
   const runoffW = isStreet ? STREET_RUNOFF_W : RUNOFF_W;
   const runoffColour = runoffColourFor(track.def.scenery);
   const vergeColour = groundColour(track.def.scenery);
+  const grass: VergePatches | null = isStreet || track.def.scenery === 'desert'
+    ? null : { left: [], right: [], colour: vergeColour };
+  const stones: VergePatches | null = grass && { left: [], right: [], colour: runoffColour };
+  /** Tufts creep this far onto the gravel, and stones keep off the kerb. */
+  const CREEP_M = 0.9;
+  const KERB_CLEAR_M = 1.6;
 
   // How far the ground beside the road reaches, per node, per side. Capped by
   // the circuit itself where the lap folds back onto its own run-off — see
@@ -1834,6 +1844,15 @@ export function buildTrackMeshes(
 
         strip(runoff, 0, 0, in0, in1, runoffColour);
         if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, vergeColour);
+        const scatter = (to: VergePatches, fromA: number, fromB: number, toA: number, toB: number): void => {
+          (side > 0 ? to.left : to.right).push(
+            ...framePt(s0, side * (s0.hw + fromA), Y_RUNOFF), ...framePt(s1, side * (s1.hw + fromB), Y_RUNOFF),
+            ...framePt(s1, side * (s1.hw + toB), Y_RUNOFF), ...framePt(s0, side * (s0.hw + toA), Y_RUNOFF));
+        };
+        if (grass && w0 > in0 && w1 > in1) scatter(grass, in0 - CREEP_M, in1 - CREEP_M, w0, w1);
+        if (stones && in0 > KERB_CLEAR_M && in1 > KERB_CLEAR_M) {
+          scatter(stones, KERB_CLEAR_M, KERB_CLEAR_M, in0, in1);
+        }
 
         // The skirt down to the terrain. Into `verge`, which is drawn
         // double-sided: this is a near-vertical face, `quadFlat`'s
@@ -2661,6 +2680,8 @@ export function buildTrackMeshes(
 
   return {
     root,
+    grass,
+    stones,
     dispose(): void {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();

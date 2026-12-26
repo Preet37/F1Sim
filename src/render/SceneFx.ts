@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { RIPPLE, RIPPLE_TEX } from './Ripples';
+import type { PlanarReflection } from './PlanarReflection';
 
 /**
  * Everything that needs the finished frame and its depth: volumetric smoke,
@@ -22,6 +23,14 @@ export interface FxFrame {
   wetness: number;
   /** Whether wet-road reflections are worth their cost on this machine. */
   reflections: boolean;
+  /** The mirrored view of the road's own plane, when one was drawn. */
+  planar: PlanarReflection | null;
+  /** The sun's cascades, for its light to be seen in the air. Null without shadows. */
+  cascades: readonly THREE.DirectionalLight[] | null;
+  /** Floodlight decks and their aim, six numbers each. Empty by day. */
+  beams: readonly number[];
+  /** How much there is in the air to catch light, per metre. */
+  mist: number;
 }
 
 export const FX_VERT = /* glsl */`
@@ -149,8 +158,24 @@ const REFLECT_FRAG = /* glsl */`
   uniform vec2 uTan;
   uniform mat4 uView;
   uniform mat4 uWorld;
+  uniform sampler2D tPlanar;
+  uniform mat4 uPlanarMat;
+  uniform vec4 uPlane;
+  uniform float uPlanar;
   varying vec2 vUv;
   ${FX_DEPTH}
+
+  /** The mirrored view, smeared up and down the way rough water smears it. */
+  vec4 planar(vec3 onPlane, vec3 n, float jitter) {
+    vec4 c = uPlanarMat * vec4(onPlane, 1.0);
+    vec2 uv = c.xy / c.w + n.xz * 0.25;
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec4 s = texture2D(tPlanar, uv + vec2(0.0, (float(i) + jitter - 2.0) * 0.004));
+      sum += vec4(min(s.rgb, vec3(12.0)), 1.0) * s.a;
+    }
+    return sum * 0.25;
+  }
 
   void main() {
     gl_FragColor = vec4(0.0);
@@ -175,6 +200,18 @@ const REFLECT_FRAG = /* glsl */`
     float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(-I, N), 0.0, 1.0), 4.0);
 
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+
+    float off = dot(uPlane.xyz, world) + uPlane.w;
+    float flatness = uPlanar * (1.0 - smoothstep(0.06, 0.3, abs(off))) * (1.0 - smoothstep(60.0, 130.0, z));
+    vec4 flatHit = vec4(0.0);
+    if (flatness > 0.0) {
+      flatHit = planar(world - uPlane.xyz * off, n, jitter);
+      if (flatHit.a > 0.0) flatHit.rgb /= flatHit.a;
+      flatHit.a *= clamp(fres * 1.25, 0.0, 0.95) * water;
+      if (flatness > 0.99) { gl_FragColor = flatHit; return; }
+      gl_FragColor = vec4(flatHit.rgb, flatHit.a * flatness);
+    }
+
     float t = 0.15 + z * 0.01;
     float grow = 0.12 + z * 0.012;
     float last = 0.0;
@@ -206,19 +243,102 @@ const REFLECT_FRAG = /* glsl */`
     vec4 s = texture2D(tDiffuse, hit);
     if (s.a < 0.98) return;                    // the road does not reflect the road
     vec2 e = smoothstep(vec2(0.0), vec2(0.08), hit) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - hit);
-    gl_FragColor = vec4(min(s.rgb, vec3(12.0)), clamp(fres * 1.25, 0.0, 0.95) * water * e.x * e.y
+    float a = clamp(fres * 1.25, 0.0, 0.95) * water * e.x * e.y
       // Far things are a few steps wide and come back as confetti.
-      * (1.0 - smoothstep(18.0, 45.0, last)) * (1.0 - smoothstep(22.0, 50.0, z)));
+      * (1.0 - smoothstep(18.0, 45.0, last)) * (1.0 - smoothstep(22.0, 50.0, z));
+    float both = mix(a, flatHit.a, flatness);
+    gl_FragColor = vec4(mix(min(s.rgb, vec3(12.0)) * a, flatHit.rgb * flatHit.a, flatness) / max(both, 1e-4), both);
   }
 `;
 
+/** Floodlights drawn as beams, nearest first. */
+const BEAMS = 6;
+
+/**
+ * Light seen in the air. Three parts: the sun's own light walked through its
+ * shadow maps, so a tree or a stand leaves a dark lane in the haze; floodlight
+ * beams at night; and the glow streaming past whatever is in front of the sun.
+ */
 const SHAFT_FRAG = /* glsl */`
   precision highp float;
+  precision highp sampler2DShadow;
   uniform sampler2D tDepth;
+  uniform float uNear;
+  uniform float uFar;
+  uniform vec2 uTan;
+  uniform mat4 uWorld;
+  uniform vec3 uSun;
+  uniform vec3 uSunColor;
+  uniform float uMist;
+  uniform float uSunAir;
+  uniform sampler2DShadow uMap1;
+  uniform sampler2DShadow uMap2;
+  uniform mat4 uMat1;
+  uniform mat4 uMat2;
+  uniform vec4 uBeam[${BEAMS}];
+  uniform vec3 uAim[${BEAMS}];
+  uniform int uBeams;
   uniform vec2 uSunUv;
   uniform float uAspect;
   uniform float uPower;
   varying vec2 vUv;
+  ${FX_DEPTH}
+
+  float sunAt(vec3 p) {
+    vec3 c = (uMat1 * vec4(p, 1.0)).xyz;
+    if (max(abs(c.x - 0.5), abs(c.y - 0.5)) < 0.49) return texture(uMap1, c);
+    c = (uMat2 * vec4(p, 1.0)).xyz;
+    if (max(abs(c.x - 0.5), abs(c.y - 0.5)) < 0.49) return texture(uMap2, c);
+    return 1.0;
+  }
+
+  vec3 air(float jitter) {
+    vec3 eye = uWorld[3].xyz;
+    vec3 ray = mat3(uWorld) * fxView(vUv, 1.0);
+    float stretch = length(ray);
+    ray /= stretch;
+    float end = fxDepth(vUv) * stretch;
+    vec3 sum = vec3(0.0);
+
+    if (uSunAir > 0.0) {
+      float far = min(end, 150.0);
+      float lit = 0.0;
+      const int STEPS = 14;
+      for (int i = 0; i < STEPS; i++) {
+        // Closer together near the eye, where a lane is widest on the screen.
+        float a = (float(i) + jitter) / float(STEPS);
+        float t = far * a * a;
+        lit += sunAt(eye + ray * t) * 2.0 * a * exp(-t * uMist);
+      }
+      float c = dot(ray, uSun);
+      float phase = 0.0597 / pow(1.25 - c, 1.5);
+      sum += uSunColor * lit / float(STEPS) * far * uMist * phase * uSunAir;
+    }
+
+    for (int b = 0; b < ${BEAMS}; b++) {
+      if (b >= uBeams) break;
+      vec3 lamp = uBeam[b].xyz;
+      vec3 aim = uAim[b];
+      // Only the part of the ray near the beam is worth walking.
+      vec3 mid = lamp + aim * 20.0 - eye;
+      float along = dot(mid, ray);
+      float disc = along * along - dot(mid, mid) + 26.0 * 26.0;
+      if (disc <= 0.0) continue;
+      float t0 = max(along - sqrt(disc), 0.0);
+      float t1 = min(along + sqrt(disc), end);
+      if (t1 <= t0) continue;
+      float dt = (t1 - t0) / 7.0;
+      float glow = 0.0;
+      for (int i = 0; i < 7; i++) {
+        vec3 v = eye + ray * (t0 + (float(i) + jitter) * dt) - lamp;
+        float d = length(v) + 0.01;
+        glow += smoothstep(0.84, 0.97, dot(v, aim) / d) / (1.0 + d * d * 0.012) * (1.0 - smoothstep(30.0, 44.0, d));
+      }
+      sum += vec3(1.0, 0.96, 0.85) * glow * dt * uMist * uBeam[b].w * 9.0;
+    }
+    return sum;
+  }
+
   void main() {
     // Walk from the pixel to the sun, counting how much open sky is on the way.
     vec2 d = (uSunUv - vUv) / 40.0;
@@ -234,7 +354,7 @@ const SHAFT_FRAG = /* glsl */`
       p += d;
     }
     vec2 r = (vUv - uSunUv) * vec2(uAspect, 1.0);
-    gl_FragColor = vec4(vec3(sum / 26.0 * uPower * exp(-length(r) * 1.5)), 1.0);
+    gl_FragColor = vec4(uSunColor * sum / 26.0 * uPower * exp(-length(r) * 1.5) + air(jitter), 1.0);
   }
 `;
 
@@ -268,10 +388,20 @@ export class SceneFxPass extends Pass {
     uRippleTex: RIPPLE_TEX, uRipple: RIPPLE,
     uNear: this.smokeUniforms.uNear, uFar: this.smokeUniforms.uFar, uTan: this.smokeUniforms.uTan,
     uView: { value: new THREE.Matrix4() }, uWorld: { value: new THREE.Matrix4() },
+    tPlanar: { value: null }, uPlanarMat: { value: new THREE.Matrix4() },
+    uPlane: { value: new THREE.Vector4(0, 1, 0, 0) }, uPlanar: { value: 0 },
   });
   private readonly shaftMat = shader(SHAFT_FRAG, {
     tDepth: { value: null }, uSunUv: { value: new THREE.Vector2() },
     uAspect: { value: 1 }, uPower: { value: 0 },
+    uNear: this.smokeUniforms.uNear, uFar: this.smokeUniforms.uFar, uTan: this.smokeUniforms.uTan,
+    uWorld: this.mirrorMat.uniforms.uWorld, uSunColor: this.smokeUniforms.uSunColor,
+    uSun: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: 0 }, uSunAir: { value: 0 },
+    uMap1: { value: null }, uMap2: { value: null },
+    uMat1: { value: new THREE.Matrix4() }, uMat2: { value: new THREE.Matrix4() },
+    uBeam: { value: Array.from({ length: BEAMS }, () => new THREE.Vector4()) },
+    uAim: { value: Array.from({ length: BEAMS }, () => new THREE.Vector3()) },
+    uBeams: { value: 0 },
   });
   private frame: FxFrame | null = null;
   private readonly v = new THREE.Vector3();
@@ -306,16 +436,59 @@ export class SceneFxPass extends Pass {
     (this.mirrorMat.uniforms.uView.value as THREE.Matrix4).copy(cam.matrixWorldInverse);
     (this.mirrorMat.uniforms.uWorld.value as THREE.Matrix4).copy(cam.matrixWorld);
     this.mirrorOn = f.reflections && f.wetness > 0.04;
+    const m = this.mirrorMat.uniforms;
+    const pl = f.planar?.valid ? f.planar : null;
+    m.uPlanar.value = pl ? 1 : 0;
+    if (pl) {
+      m.tPlanar.value = pl.target.texture;
+      m.uPlanarMat.value = pl.matrix;
+      (m.uPlane.value as THREE.Vector4).set(pl.normal.x, pl.normal.y, pl.normal.z, -pl.normal.dot(pl.point));
+    }
 
     const facing = -u.uSunView.value.z;
     this.v.copy(f.sun).multiplyScalar(1000).add(cam.position).project(cam);
     const off = Math.max(Math.abs(this.v.x), Math.abs(this.v.y));
     const power = f.shafts * THREE.MathUtils.smoothstep(facing, 0.05, 0.45)
       * (1 - THREE.MathUtils.smoothstep(off, 1.2, 2.4));
-    this.shaftsOn = power > 0.01;
+    const s = this.shaftMat.uniforms;
+    const near = f.cascades?.[1].shadow, wide = f.cascades?.[2].shadow;
+    const maps = near?.map?.depthTexture && wide?.map?.depthTexture;
+    // Bound even when unused: a shadow sampler with no map is a rejected draw.
+    if (maps) {
+      s.uMap1.value = near!.map!.depthTexture;
+      s.uMap2.value = wide!.map!.depthTexture;
+      s.uMat1.value = near!.matrix;
+      s.uMat2.value = wide!.matrix;
+    }
+    s.uSunAir.value = maps ? f.shafts * 5 : 0;
+    s.uMist.value = f.mist;
+    (s.uSun.value as THREE.Vector3).copy(f.sun).normalize();
+    s.uBeams.value = this.pickBeams(f.beams, cam.position);
+    this.shaftsOn = power > 0.01 || s.uSunAir.value > 0.01 || s.uBeams.value > 0;
     this.shaftMat.uniforms.uPower.value = power;
     this.shaftMat.uniforms.uAspect.value = cam.aspect;
     (this.shaftMat.uniforms.uSunUv.value as THREE.Vector2).set(this.v.x * 0.5 + 0.5, this.v.y * 0.5 + 0.5);
+  }
+
+  private readonly order: { i: number; d: number }[] = [];
+
+  private pickBeams(beams: readonly number[], eye: THREE.Vector3): number {
+    this.order.length = 0;
+    for (let i = 0; i < beams.length; i += 6) {
+      const d = Math.hypot(beams[i] - eye.x, beams[i + 2] - eye.z);
+      if (d < 420) this.order.push({ i, d });
+    }
+    this.order.sort((a, b) => a.d - b.d);
+    const n = Math.min(BEAMS, this.order.length);
+    // The last one in is always faint, so none of them pops.
+    const last = this.order.length > BEAMS ? this.order[BEAMS].d : 420;
+    for (let k = 0; k < n; k++) {
+      const { i, d } = this.order[k];
+      (this.shaftMat.uniforms.uBeam.value as THREE.Vector4[])[k].set(
+        beams[i], beams[i + 1], beams[i + 2], 1 - THREE.MathUtils.smoothstep(d, last * 0.7, last));
+      (this.shaftMat.uniforms.uAim.value as THREE.Vector3[])[k].set(beams[i + 3], beams[i + 4], beams[i + 5]);
+    }
+    return n;
   }
 
   override render(r: THREE.WebGLRenderer, _w: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget): void {
