@@ -1765,7 +1765,12 @@ export class TrackSpline {
    * the overlay precisely so the two cannot drift apart.
    */
   corneringSpeedForCar(i: number, car: CarCapability): number {
-    const r = 1 / Math.max(this.lineCurvatureWorst[i], 1e-6);
+    return this.corneringSpeedOnCurve(i, this.lineCurvatureWorst[i], car);
+  }
+
+  /** The same question for a path of curvature `k` at node `i`, on or off the line. */
+  corneringSpeedOnCurve(i: number, k: number, car: CarCapability): number {
+    const r = 1 / Math.max(k, 1e-6);
     const bank = Math.abs(this.banking[i]);
     const effMu = car.mu * (Math.cos(bank) + Math.sin(bank) * 1.2);
     const denom = car.massKg / r - effMu * car.cl;

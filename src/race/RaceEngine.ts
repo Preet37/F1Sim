@@ -59,6 +59,11 @@ import {
 export type SessionKind = 'practice' | 'qualifying' | 'race';
 
 export interface SessionConfig {
+  /**
+   * Overrides whether two dry compounds are compulsory. Left out, the distance
+   * decides — see `RaceEngine.secondCompoundApplies`.
+   */
+  mandatoryStop?: boolean;
   kind: SessionKind;
   /** Display name: FP1, Q2, Grand Prix. */
   name: string;
@@ -578,6 +583,13 @@ export class RaceEngine {
   over = false;
   /** Countdown before a standing start releases the cars. */
   startLights = 0;
+  /** Length of the whole light sequence, hold included. */
+  private startSequenceS = 0;
+  /** Red pairs showing: one a second, then all five until they go out. */
+  get startLightsLit(): number {
+    if (this.started || this.startLights <= 0) return 0;
+    return clamp(Math.floor(this.startSequenceS - this.startLights), 0, 5);
+  }
   started = false;
 
   /** Cars in classified order. Rebuilt each timing tick, never reallocated. */
@@ -783,6 +795,21 @@ export class RaceEngine {
   // =========================================================================
 
   /**
+   * Whether this race obliges a car to run two dry compounds.
+   *
+   * The rule belongs to a Grand Prix. A Sprint — a third of the distance — has
+   * never carried it, and applying it to a three-lap race sent the whole field
+   * through the pit lane on lap one and told a new player they still owed a
+   * stop before they had finished a lap.
+   */
+  get secondCompoundApplies(): boolean {
+    if (this.config.kind !== 'race') return false;
+    if (this.config.mandatoryStop !== undefined) return this.config.mandatoryStop;
+    const laps = this.config.laps || this.track.def.raceLaps;
+    return laps > this.track.def.raceLaps / 3;
+  }
+
+  /**
    * Builds each AI car's pit strategy.
    *
    * Stint length comes from the compound's wear rate against the circuit's
@@ -793,6 +820,18 @@ export class RaceEngine {
   private planStrategies(): void {
     if (this.config.kind !== 'race') return;
     const laps = this.config.laps || this.track.def.raceLaps;
+
+    // A sprint: one set, no obligation to stop. A car whose tyres genuinely die
+    // still comes in, through the wear trigger in `shouldPit`.
+    if (!this.secondCompoundApplies) {
+      for (const car of this.cars) {
+        const life = stintLife(car.team, car.driver, this.track.def);
+        const soft = life.soft * 0.8 >= laps && this.rng.chance(0.6);
+        car.plan = [{ compound: soft ? 'soft' : 'medium', pitOnLap: -1 }];
+        car.targetPitLap = -1;
+      }
+      return;
+    }
 
     for (const car of this.cars) {
       // The tyre-life model lives in `Strategy.ts` so that the plan a car
@@ -982,7 +1021,10 @@ export class RaceEngine {
         car.placeOnTrack(this.track, s, side * GRID_SIDE_OFFSET_M, 0);
         car.lap = 0;
       }
-      this.startLights = 5;
+      // Five pairs, one a second, then a hold nobody can count: the starter
+      // chooses it, so it is drawn rather than fixed.
+      this.startSequenceS = 5 + 0.4 + this.rng.next() * 2.2;
+      this.startLights = this.startSequenceS;
       this.started = false;
       return;
     }
@@ -1334,7 +1376,7 @@ export class RaceEngine {
     const wetness = this.weather.surface.waterAt(i, car.lateral);
     const available = compoundsAvailableTo(
       car.usedCompounds.filter((c) => !getCompound(c).isWetWeather),
-      this.weather.hasRained, lapsLeft, MANDATORY_COMPOUND_MARGIN_LAPS,
+      this.weather.hasRained || !this.secondCompoundApplies, lapsLeft, MANDATORY_COMPOUND_MARGIN_LAPS,
     );
     // Restricted to the tyre on the car and the tyre the conditions want. Not
     // restricting it asks "is there a faster tyre", to which the answer on a
@@ -2790,7 +2832,7 @@ export class RaceEngine {
 
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsLeft = totalLaps - car.lap;
-    if (!this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
+    if (this.secondCompoundApplies && !this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
       const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
       if (dryUsed.size < 2) return 'SECOND COMPOUND REQUIRED';
     }
@@ -2841,7 +2883,7 @@ export class RaceEngine {
       compound,
       dryUsed,
       secondCompoundRequired:
-        this.config.kind === 'race' && !this.weather.hasRained && dryUsed.length < 2,
+        this.secondCompoundApplies && !this.weather.hasRained && dryUsed.length < 2,
       frontWing,
       noseChangeAdvised: frontWing < 0.7,
       noseChangeCostS: frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0,
@@ -2932,7 +2974,7 @@ export class RaceEngine {
     // costs the race. This is that decision.
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsLeft = totalLaps - car.lap;
-    if (!this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
+    if (this.secondCompoundApplies && !this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
       const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
       if (dryUsed.size < 2) return true;
     }
@@ -3824,7 +3866,7 @@ export class RaceEngine {
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsRemaining = totalLaps - car.lap;
     const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
-    if (dryUsed.size < 2 && lapsRemaining < 30) {
+    if (this.secondCompoundApplies && dryUsed.size < 2 && lapsRemaining < 30) {
       if (dryUsed.has(choice)) {
         for (const alt of DRY_COMPOUNDS) {
           if (!dryUsed.has(alt)) { choice = alt; break; }
@@ -4572,7 +4614,9 @@ export class RaceEngine {
       // place if somebody is within five seconds of them, and that comparison
       // happens in `updateStandings` through `classifiedTime`.
       this.raceControl.convertUnservedPenalties(this.cars, this.time);
-      this.raceControl.checkMandatoryCompounds(this.cars, this.weather.hasRained, this.time);
+      if (this.secondCompoundApplies) {
+        this.raceControl.checkMandatoryCompounds(this.cars, this.weather.hasRained, this.time);
+      }
     }
     this.updateStandings();
   }

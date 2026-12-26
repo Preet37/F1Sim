@@ -1,5 +1,6 @@
+import { slipForForce, USABLE_GRIP } from '../physics/DriverAids';
 import { clamp, clamp01, damp, lerp, loopDelta, Rng, wrapAngle, Vec2 } from '../core/MathUtils';
-import type { TrackSpline } from '../track/TrackSpline';
+import type { CarCapability, TrackSpline } from '../track/TrackSpline';
 import type { VehiclePhysics, VehicleControls, ErsMode } from '../physics/VehiclePhysics';
 import { steerRackLimit } from '../physics/VehiclePhysics';
 import {
@@ -15,21 +16,6 @@ import {
   requiredDecelMs2, safeFollowSpeedMs,
 } from './TrafficAwareness';
 
-/**
- * Speed taper on this controller's FEEDBACK gains (not its feedforward).
- *
- * This is not a new idea, only a newly honest one. Every feedback gain below was
- * tuned by measurement while the steering rack was quietly attenuating it by
- * exactly this curve, so the curve was already part of the tuning — it just was
- * not written down anywhere, and it lived in a constant whose real job is to
- * decide how much lock the front tire gets.
- *
- * Writing it here separates the two. Loop gain still falls from 1.0 at low speed
- * to about 0.6 at 260km/h, which is what keeps a 300km/h car from weaving, and
- * the rack ratio is now free to be chosen for the tire.
- */
-const AI_FEEDBACK_GAIN_SCHEDULE = (speedMs: number): number =>
-  1 / (1 + Math.max(0, speedMs - 14) * 0.020);
 import type { Driver } from '../data/teams';
 
 /**
@@ -467,7 +453,7 @@ function profileFor(d: Driver, wetness: number, diff: AIDifficulty): DriverProfi
  */
 export const AI_TUNING = {
   /** How close to its computed cornering limit the whole field runs. */
-  commitmentScale: 0.90,
+  commitmentScale: 0.985,
   /**
    * Share of the rear axle's remaining longitudinal capacity the AI will use.
    *
@@ -622,6 +608,20 @@ const DECISION_INTERVAL = 0.1;
 /** How often the proximity scan runs while committed to a move. */
 const CLOSE_QUARTERS_INTERVAL = 1 / 120;
 
+/**
+ * How often the braking scan runs. Forty times a second is a metre and a half at
+ * 300 km/h, and it is the most expensive thing twenty cars do.
+ */
+const PLAN_INTERVAL = 1 / 40;
+/** Share of a full stop that has to be needed before the brakes go on. */
+const BRAKE_TRIGGER_SHARE = 0.90;
+/** Share of the closed-form braking the car really delivers. See `diagAids`. */
+const BRAKING_YIELD = 0.92;
+/** Scratch for the per-car cornering solve. Never held across a call. */
+const CORNER_CAP: CarCapability = {
+  mu: 1, cl: 1, cd: 1, massKg: 1, maxBrakeForceN: 1, maxSpeedMs: 100,
+};
+
 export class AIVehicleController {
   readonly driver: Driver;
   private readonly track: TrackSpline;
@@ -701,6 +701,17 @@ export class AIVehicleController {
 
   /** Previous steering output, for the rate limiter. */
   private lastSteer = 0;
+  /** Metres left of the racing line this car is deliberately driving. */
+  private pathBias = 0;
+  /** How fast that offset is changing, m/s. */
+  private biasRate = 0;
+  /** Start the path from where the car is: on the grid, or after a spin. */
+  private reseatPath = true;
+  /** Front slip angle being asked for, after the hands' own lag. */
+  private slipCommand = 0;
+  private planTimer = 0;
+  private plannedDecel = 0;
+  private brakingForCorner = false;
 
   /**
    * How much margin this circuit demands, 0..1, applied to cornering speed.
@@ -781,6 +792,8 @@ export class AIVehicleController {
     this.stateTime += dt;
     this.decisionTimer -= dt;
     this.updateLineAvoidance(dt, perception.lineAvoidance);
+    // Owned by `steerForPath`; anything else that drives sets a wheel angle.
+    car.slipSteerBlend = 0;
     if (this.shakenTimer > 0) this.shakenTimer -= dt;
 
     const closeQuarters =
@@ -892,7 +905,11 @@ export class AIVehicleController {
       // holding three quarters of the half-width through those simply runs out
       // of road. Off-track excursions went UP by a third across the calendar,
       // and Spa acquired a hundred of its own. The approach stays on the line
-      // the solver produced until the car is actually in the lane.
+      // the solver produced until the car is actually in the lane — and that
+      // has to be SAID, every tick. Leaving `targetLateral` at whatever it last
+      // was pins the car to one absolute offset while the racing line moves
+      // across the road under it, which put cars on the grass on their in-lap.
+      else this.targetLateral = this.lineAtNode(track.indexAt(s));
       return;
     }
     if (p.pitThisLap) {
@@ -1087,15 +1104,17 @@ export class AIVehicleController {
       let defensive: number;
       if (Math.abs(nextCurve) > 1 / 900) {
         // Inside of a left-hander is the left of the track.
-        defensive = Math.sign(nextCurve) * halfWidth * 0.55 * prof.defenceCommitment;
+        // Curvature is positive to the right and lateral positive to the left,
+        // so the inside is the side the curvature is NOT signed for.
+        defensive = -Math.sign(nextCurve) * halfWidth * 0.55 * prof.defenceCommitment;
       } else {
         // On a pure straight, cover the side the attacker is using.
-        defensive = -Math.sign(behind.lateral || 1) * halfWidth * 0.4 * prof.defenceCommitment;
+        defensive = Math.sign(behind.lateral || 1) * halfWidth * 0.4 * prof.defenceCommitment;
       }
 
       // One change of direction only. If the move is already made, hold it.
-      if (this.defensiveMoveUsed) {
-        this.targetLateral = this.smoothedLateral;
+      if (this.defensiveMoveUsed || this.straightLeftS(s, car.speedMs) < 1.6) {
+        this.targetLateral = lineOffset + this.pathBias;
       } else {
         if (Math.abs(defensive - lineOffset) > halfWidth * 0.18) this.defensiveMoveUsed = true;
         this.targetLateral = clamp(defensive, -halfWidth * 0.8, halfWidth * 0.8);
@@ -1118,8 +1137,20 @@ export class AIVehicleController {
       const freeLeft = p.roomLeftM > RACING_ROOM_M + 1.0;
       const freeRight = p.roomRightM > RACING_ROOM_M + 1.0;
 
-      if (withinRange && catching && canPass && !p.localYellow && (freeLeft || freeRight)) {
+      // ...and enough straight to finish it. Already pulled out, a driver sees it
+      // through; still tucked in behind, they wait for the next one.
+      const committed = this.state === 'OVERTAKE' && this.overtakeTargetIndex === ahead.index;
+      const clearOf = Math.abs(lateral - ahead.lateral) > 1.9;
+      const roomToFinish = this.straightLeftS(s, car.speedMs) > (committed ? 0.9 : 2.2);
+
+      if (withinRange && (catching || committed) && canPass && !p.localYellow &&
+          (freeLeft || freeRight) && (roomToFinish || clearOf)) {
         this.setState('OVERTAKE');
+        if (!roomToFinish) {
+          // Alongside into the corner: hold the lane, both cars get round.
+          this.targetLateral = lineOffset + this.pathBias;
+          return;
+        }
         if (this.overtakeTargetIndex !== ahead.index) {
           this.overtakeTargetIndex = ahead.index;
           // Pick the side with more room, biased away from the car ahead.
@@ -1209,6 +1240,7 @@ export class AIVehicleController {
     const c = this.controls;
     const speed = car.speedMs;
     c.reverse = false;
+    this.reseatPath = true;
 
     // Aim at the racing line ahead. The look-ahead scales with speed for the same
     // reason it does in normal driving: a fixed short target at 120km/h demands a
@@ -1343,6 +1375,37 @@ export class AIVehicleController {
       + (this.sample(this.track.wetLineCurvature, s) - this.sample(this.track.lineCurvature, s)) * a;
   }
 
+  /** Where the car means to be at `s`: the line, plus its offset, on the road. */
+  private pathAt(s: number): number {
+    const edge = this.track.halfWidthAt(s) - 1.05;
+    return clamp(this.lineAt(s) + this.pathBias, -edge, edge);
+  }
+
+  /** Curvature of that path, positive to the LEFT. */
+  private pathCurvLeft(s: number): number {
+    const H = 12;
+    const track = this.track;
+    const kc = -(this.sample(track.curvature, s - 6) + this.sample(track.curvature, s)
+      + this.sample(track.curvature, s + 6)) / 3;
+    const d = this.pathAt(s);
+    const bend = (this.pathAt(s + H) - 2 * d + this.pathAt(s - H)) / (H * H);
+    return kc / Math.max(1 - d * kc, 0.3) + bend;
+  }
+
+  /**
+   * Seconds of straight road left before the next corner, on the line.
+   * What a driver weighs before pulling out: is there room to finish the move.
+   */
+  private straightLeftS(s: number, speed: number): number {
+    const v = Math.max(speed, 20);
+    const kCorner = 14 / (v * v);
+    const track = this.track;
+    for (let d = 10; d < v * 4.5; d += 12) {
+      if (Math.abs(track.lineCurvature[track.indexAt(s + d)]) > kCorner) return d / v;
+    }
+    return 4.5;
+  }
+
   /** Node-indexed form, for the decision layer which works in nodes. */
   private lineAtNode(i: number): number {
     return this.track.lineOffsetAt(i, this.lineAvoidance);
@@ -1468,159 +1531,16 @@ export class AIVehicleController {
         this.roomLimited(this.targetLateral, lateral, p, inLane), lateralRate, dt);
 
     // --- Steering ----------------------------------------------------------
-    // Feedforward plus cross-track correction, NOT pure pursuit.
+    // Decide the lateral acceleration, then ask the front tyres for it.
     //
-    // Pure pursuit aims the car at a point some distance ahead on the path, which
-    // means it drives the CHORD rather than the arc. Through a long corner that
-    // is a systematically tighter path than the racing line, demanding more grip
-    // than the speed profile allocated — so the car understeers and runs wide at
-    // the exit of every fast corner. It did exactly that at Curva Grande.
-    //
-    // Instead: take the steady-state steering angle the corner's curvature
-    // requires (the feedforward, which drives the arc correctly), then add a
-    // correction for how far off the target line the car actually is.
-    // Feedforward: the bicycle-model steer angle the path's curvature requires.
-    // Sampled slightly ahead to compensate for steering and tire lag — enough
-    // lead to be timely, not so much that it turns in early.
-    const lead = clamp(speed * 0.28, 5, 22);
-    // Averaged over a short window so a single noisy node cannot spike it.
-    const ffCurvature = (
-      this.lineCurvAt(s + lead - 3) +
-      this.lineCurvAt(s + lead) +
-      this.lineCurvAt(s + lead + 3)
-    ) / 3;
-    // Curvature is positive for a left turn, steering positive for a right turn.
-    const ffRad = -Math.atan(car.spec.wheelbaseM * ffCurvature);
+    // The controller this replaced produced a wheel ANGLE and pushed it through
+    // the rack taper. Whether that angle was before or past the front tyre's
+    // peak was somebody else's problem, so in every quick corner the front
+    // scrubbed past its peak, the car ran wide, and the margins that hid it cost
+    // twenty seconds a lap. This one works in the unit the tyre works in.
+    const satisfied = this.steerForPath(dt, car, s, lateral, p, inLane);
 
-    // Cross-track error measured against where the line is HERE, not where it
-    // will be at the look-ahead point.
-    //
-    // Comparing the car's current position against the line's offset 40m up the
-    // road is a lead/lag error: the car chases a target that has already moved
-    // toward the apex, so it turns in early and sits permanently inside the line.
-    // Through Lesmo it ran 2.5m inside and off the inner edge on every lap.
-    // LINE_FOLLOWER steers at the solved line directly rather than at the
-    // smoothed target, so the room limit has to be applied here too or the one
-    // state the field spends most of its time in would ignore it entirely.
-    const lineHere = this.state === 'LINE_FOLLOWER'
-      ? this.roomLimited(this.lineAt(s), lateral, p, inLane)
-      : this.smoothedLateral;
-    const latError = lineHere - lateral;
-
-    // The racing line's own heading relative to the centreline tangent. Without
-    // this the controller has to generate the whole of a corner's turn-in as
-    // "error", which means it is always behind the line rather than on it.
-    const H = 12;
-    const dOffsetDs =
-      (this.lineAt(s + H) - this.lineAt(s - H)) / (2 * H);
-    const lineHeadingOffset = Math.atan(dOffsetDs);
-
-    // Distance over which to close the remaining lateral error. Shorter in tight
-    // corners, where the line moves quickly and a long horizon is too coarse.
-    const tightness = clamp01(Math.abs(ffCurvature) * 190);
-    const closeOver = clamp(10 + speed * 0.42, 12, 46) * (1 - 0.4 * tightness);
-
-    // Lead compensation on the cross-track error.
-    //
-    // Without it the controller is pure proportional: it keeps demanding heading
-    // until the error reaches zero, by which point the car is crossing the line
-    // at several metres a second and sails straight past. Every corner-entry
-    // failure was this overshoot — the car set up on the outside and kept going
-    // over the white line.
-    //
-    // Subtracting the rate at which the error is ALREADY closing makes the
-    // controller ease off as it arrives, which is what a driver's hands do.
-    const nIdx = track.indexAt(s);
-    const latRate = car.velocity.x * track.nx[nIdx] + car.velocity.y * track.nz[nIdx];
-    const LEAD_S = 0.42;
-    const effectiveError = latError - latRate * LEAD_S;
-
-    const aimHeading =
-      track.headingAt(s) + lineHeadingOffset + Math.atan2(effectiveError, Math.max(closeOver, 10));
-    const headingError = wrapAngle(aimHeading - car.heading);
-
-    // --- From here the controller works in ROAD-WHEEL RADIANS ---------------
-    //
-    // It used to work in steering-input units and convert with `/ maxSteerRad`,
-    // which is only correct at a standstill: the rack is speed-sensitive, so an
-    // input of 1.0 is 24 degrees of lock parked and 11 at 260km/h. Two separate
-    // things went wrong as a result, and they pull in opposite directions.
-    //
-    // The FEEDFORWARD was simply under-delivered. It is a geometric angle the
-    // corner requires, and it arrived at the tires attenuated by the rack curve
-    // — 46% of it at 260km/h — on exactly the fast corners where it is the whole
-    // of the demand. The AI understeered through every quick corner and made the
-    // shortfall up with the error term a beat late. Delivering it properly is
-    // worth a lot: Silverstone went from 192% of reference lap time to 158%.
-    //
-    // The FEEDBACK gains are the opposite case. They were tuned by measurement
-    // with the same attenuation in the loop, so the rack curve was acting as an
-    // unintended gain schedule — loop gain falling from 1.3 at low speed to 0.6
-    // at 260km/h. That schedule is good control design, and simply removing it
-    // doubled the loop gain at racing speed: the cars weaved, overshot, and the
-    // spread between fastest and slowest blew out on eight circuits.
-    //
-    // So the schedule is kept, explicitly, as what it always was — a gain
-    // schedule on the feedback path — instead of being an accident of the rack
-    // ratio. The two are now independent: `RACK_TAPER_PER_MS` can be geared for
-    // what the front tire wants without silently retuning this controller.
-    const feedbackGain = AI_FEEDBACK_GAIN_SCHEDULE(speed);
-
-    // Road-wheel angle per unit of steering input, at THIS speed.
-    const radPerInput = car.spec.maxSteerRad * steerRackLimit(speed);
-
-    // Negated to match the corrected steer convention: positive steer is RIGHT,
-    // while increasing heading (which is what ffRad and headingError express) is
-    // a turn to the LEFT in this frame.
-    let steerRad = -(ffRad + headingError * 1.3 * feedbackGain);
-
-    // Counter-steer damping: oppose yaw the driver did not ask for. This is what
-    // lets the AI catch a slide instead of spinning, and it is exactly what a
-    // real driver does with their hands.
-    const desiredYawRate = -ffCurvature * speed;
-    // Excess left-hand yaw needs right-hand correction, which is now positive.
-    steerRad += (car.yawRate - desiredYawRate) * 0.05 * car.spec.maxSteerRad * feedbackGain;
-
-    // --- Edge guardrail ----------------------------------------------------
-    // An inward bias that grows sharply as the car approaches the track edge,
-    // added on top of the line-following demand.
-    //
-    // Line following is a compromise between where the car is and where the line
-    // is, and a compromise can still end up off the road. A driver does not treat
-    // it as a compromise: past a certain point they abandon the ideal line and
-    // simply keep the car on the asphalt, taking the lost time. Without this term
-    // the controller tracked well on average and still put a wheel over the white
-    // line at one specific corner on most circuits.
-    const halfWidthNow = track.halfWidthAt(s);
-    const edgeUse = Math.abs(lateral) / Math.max(halfWidthNow, 1);
-    if (edgeUse > 0.68) {
-      const urgency = clamp01((edgeUse - 0.68) / 0.28);
-      // Lateral is positive to the driver's LEFT, so drifting positive means
-      // coming back requires right-hand steer, which is positive.
-      steerRad += Math.sign(lateral) * urgency * urgency * 0.85 * car.spec.maxSteerRad * feedbackGain;
-    }
-
-    // Human imperfection. A slow sine plus per-driver noise, so cars wander a
-    // few centimetres and occasionally make a real mistake — without it, twenty
-    // AI cars run identical lines forever and the racing looks robotic.
-    this.errorPhase += dt * 1.7;
-    const wander = Math.sin(this.errorPhase) * 0.35 + Math.sin(this.errorPhase * 2.3) * 0.2;
-    // Scaled down with speed: as a raw steering offset the same number is a few
-    // centimetres of wander at 80km/h and a 20 m/s^2 lateral jolt at 330km/h,
-    // which is why the quick circuits always looked worse than the slow ones.
-    steerRad += wander * prof.errorScale * clamp(24 / speed, 0.12, 1) * car.spec.maxSteerRad * feedbackGain;
-
-    // Back to input units — the one place the rack ratio enters.
-    const steer = steerRad / radPerInput;
-
-    // Rate-limit the steering. Real hands take about a quarter second to go from
-    // centre to full lock, and without that limit the pure-pursuit controller
-    // slams between the stops as soon as the car is off-line — which is what sent
-    // it spiralling into the gravel.
-    c.steer = this.slewSteer(clamp(steer, -1, 1), dt, radPerInput, feedbackGain);
-
-    // --- Target speed ------------------------------------------------------
-    // Slow form drift, so a driver has better and worse laps.
+    // Slow random drift in a driver's pace, so laps are not identical.
     this.formNoise = damp(this.formNoise, this.rng.gaussian(0, 0.006), 0.35, dt);
 
     // One function computes the speed this driver will attempt at any point on
@@ -1984,14 +1904,17 @@ export class AIVehicleController {
       ? (speed * speed - holdSpeed * holdSpeed) / (2 * 30)
       : 0;
 
-    // Coarser sampling further away — the resolution that matters is near the
-    // braking point, and this keeps twenty cars at 120Hz affordable.
-    for (let d = 10; d <= horizon; d += Math.max(7, d * 0.1)) {
-      const vAhead = this.speedTargetAt(car, s + d, p);
-      if (vAhead >= speed) continue;
-      const a = (speed * speed - vAhead * vAhead) / (2 * d * reach);
-      if (a > aReq) aReq = a;
+    // A real driver is flat out until the board, then hard on the pedal. So a
+    // corner ahead counts for nothing until stopping for it needs most of what
+    // the car has, and from then on for exactly what it needs. Braking for the
+    // demand itself, at whatever fraction it happened to be, meant lifting two
+    // hundred metres early for every corner on the calendar.
+    this.planTimer -= dt;
+    if (this.planTimer <= 0) {
+      this.planTimer = PLAN_INTERVAL;
+      this.planBraking(car, s, p, speed, horizon, reach);
     }
+    if (this.brakingForCorner && this.plannedDecel > aReq) aReq = this.plannedDecel;
 
     // The car in front is a braking point like any other, and it enters the
     // model at exactly the same place a corner does.
@@ -2032,6 +1955,9 @@ export class AIVehicleController {
       const over = speed / Math.max(targetSpeed, 1) - 1;
       const want = clamp01(1 - over * 12);
       c.throttle = Math.min(want, car.tractionLimitFraction * AI_TUNING.throttleShare);
+      // The front is out of grip and the car is not going where it was asked:
+      // more power only makes that worse.
+      if (satisfied < 0.97) c.throttle *= clamp01((satisfied - 0.72) / 0.25);
     }
 
     // A target speed of zero means STOP, and neither of the two laws above can
@@ -2139,7 +2065,7 @@ export class AIVehicleController {
     if (this.rng.next() < prof.errorScale * dt * 0.35) {
       c.brake = Math.min(1, c.brake + 0.2);
       const bite = 0.3 * clamp(22 / speed, 0.1, 1);
-      c.steer = clamp(c.steer + this.rng.range(-bite, bite), -1, 1);
+      car.slipSteerRad += this.rng.range(-bite, bite) * 0.06;
     }
 
     // --- DRS ---------------------------------------------------------------
@@ -2165,59 +2091,176 @@ export class AIVehicleController {
   private speedTargetAt(car: VehiclePhysics, sAt: number, p: AIPerception): number {
     const track = this.track;
     const prof = this.profile;
+    const i = track.indexAt(sAt);
 
-    let v = track.targetSpeed[track.indexAt(sAt)] * prof.paceFactor * (1 + this.formNoise);
+    // What THIS car can do here on these tyres and this road — the same question
+    // the coloured racing line and the player's braking aid ask.
+    const cap = CORNER_CAP;
+    const balance = Math.min(car.frontTires.grip, car.rearTires.grip);
+    cap.mu = car.spec.baseMu * USABLE_GRIP * balance * car.weatherGripNow;
+    cap.cl = car.spec.clBase * car.dirtyAirDownforceMult;
+    cap.cd = car.spec.cdBase;
+    cap.massKg = car.totalMassKg;
+    cap.maxBrakeForceN = car.spec.maxBrakeForceN;
+    cap.maxSpeedMs = track.solverParams.maxSpeedMs;
+    // Off the line the corner is a different corner, usually a tighter one.
+    const off = clamp01(Math.abs(this.pathBias) / 1.2);
+    const worst = track.lineCurvatureWorst[i];
+    const k = off < 0.05 ? worst
+      : lerp(worst, Math.max(Math.abs(this.pathCurvLeft(sAt)), worst * 0.85), off);
+    let v = track.corneringSpeedOnCurve(i, k, cap);
 
-    // Cap by what THIS car can actually do through the corner, computed from its
-    // own live grip and downforce rather than from the reference profile.
-    //
-    // This replaces a stack of empirical fudge factors with the force balance the
-    // physics itself solves, and it is what makes the AI self-consistent: a car
-    // on worn tyres, in dirty air, on a damp track, or with a damaged wing
-    // computes a lower limit and slows down accordingly, with no special cases.
-    const limit = this.corneringSpeedLimit(car, sAt);
-    // Drivers do not run at the exact theoretical limit — the better ones run
-    // closer to it. This is where skill turns into lap time.
-    // The theoretical limit assumes a perfect line, ideal load distribution and
-    // no longitudinal force. A real car is never in all three states at once, so
-    // running at 97% of it simply understeers off at every corner exit. Even the
-    // best drivers leave several percent.
-    let commitment = lerp(0.855, 0.93, clamp01((this.driver.skill - 0.75) / 0.25));
-    // Narrow circuits punish the same tracking error far more than wide ones:
-    // there is no run-off at Monaco and 15 metres of asphalt at Monza, so the
-    // same driver commits less on the narrow one.
-    const widthHere = track.width[track.indexAt(sAt)];
-    commitment *= lerp(0.94, 1.0, clamp01((widthHere - 9.5) / 5));
+    // How much of it this driver dares use. One number per reason, each small:
+    // the four that used to be here multiplied out to 0.75.
+    let commitment = AI_TUNING.commitmentScale * prof.paceFactor * (1 + this.formNoise);
     commitment *= this.runoffCaution;
-    // A recent excursion makes a driver cautious for a while.
-    if (this.shakenTimer > 0) commitment *= 0.94;
-    commitment *= AI_TUNING.commitmentScale;
-    // Difficulty, applied to the one number that decides how close to the limit
-    // the driver runs. An easier field genuinely corners slower rather than
-    // being handicapped somewhere the player cannot see.
+    if (this.shakenTimer > 0) commitment *= 0.95;
     commitment *= this.difficulty.commitmentScale;
-    v = Math.min(v, limit * commitment);
-
-    // Wet track: slower everywhere, and the better wet drivers lose less.
     if (p.wetness > 0.02) {
-      v *= lerp(1, lerp(0.74, 0.84, this.driver.wetSkill), clamp01(p.wetness));
+      commitment *= lerp(1, lerp(0.93, 0.98, this.driver.wetSkill), clamp01(p.wetness));
     }
-
-    // Dirty air costs cornering speed. The physics already removed the
-    // downforce; this stops the AI trying to carry speed it no longer has.
-    if (car.dirtyAirDownforceMult < 0.98) {
-      v *= lerp(1, 0.955, clamp01((1 - car.dirtyAirDownforceMult) / 0.4));
-    }
-
+    v *= commitment;
     return v;
   }
 
-
-  private corneringSpeedLimit(car: VehiclePhysics, sAt: number): number {
-    return corneringSpeedLimitMs(this.track, car, sAt);
+  /**
+   * Finds the most demanding stop in view, and decides whether it has started.
+   *
+   * Measured as a SHARE of what the car has at the mean speed of each stop —
+   * downforce goes with v squared, so a car that could brake at 5g from 320 is
+   * down to 2g by the time it reaches a hairpin.
+   */
+  private planBraking(
+    car: VehiclePhysics, s: number, p: AIPerception,
+    speed: number, horizon: number, reach: number,
+  ): void {
+    const cap = CORNER_CAP;
+    let share = 0;
+    let decel = 0;
+    // Where the car will be by the time the pedal is up to pressure.
+    const lead = speed * 0.06;
+    for (let d = 6; d <= horizon; d += Math.max(5, d * 0.07)) {
+      const vAhead = this.speedTargetAt(car, s + d, p);
+      if (vAhead >= speed) continue;
+      const a = (speed * speed - vAhead * vAhead) / (2 * Math.max(d - lead, 3) * reach);
+      const have = this.track.brakingDecelForCar((speed + vAhead) * 0.5, cap) * BRAKING_YIELD;
+      const u = a / have;
+      if (u > share) { share = u; decel = a; }
+    }
+    this.plannedDecel = decel;
+    if (this.brakingForCorner) this.brakingForCorner = share > 0.30;
+    else this.brakingForCorner = share > BRAKE_TRIGGER_SHARE;
   }
 
+  /**
+   * Steers to the path and reports how much of what it asked for it can have.
+   *
+   * 1 means the front tyres have it covered; below 1 the car is being asked to
+   * go round tighter than it can at this speed.
+   */
+  private steerForPath(
+    dt: number, car: VehiclePhysics, s: number, lateral: number,
+    p: AIPerception, inLane: boolean,
+  ): number {
+    const track = this.track;
+    const c = this.controls;
+    const spec = car.spec;
+    const speed = Math.max(car.speedMs, 0.5);
+    const halfWidth = track.halfWidthAt(s);
 
+    // --- The path: the racing line plus however far off it we want to be -----
+    const lineNow = this.lineAt(s);
+    const free = this.state === 'LINE_FOLLOWER' ||
+      (!inLane && (this.state === 'PIT_APPROACH' || this.state === 'PIT_EXIT'));
+    const wantBias = free ? 0 : this.smoothedLateral - lineNow;
+    if (inLane) {
+      this.pathBias = wantBias;
+      this.biasRate = 0;
+    } else {
+      if (this.reseatPath) {
+        this.pathBias = lateral - lineNow;
+        this.biasRate = 0;
+        this.reseatPath = false;
+      }
+      // A move across the road is a manoeuvre, and it costs grip. On a straight
+      // a car changes line at three or four metres a second; with the brakes on
+      // or a corner in progress it has almost nothing to spare for it, and holds
+      // the lane it is in. Without this limit a pass begun at the braking board
+      // was a ten-metre swerve at 280 km/h, and it ended in the wall.
+      const corner = clamp01(Math.abs(this.lineCurvAt(s + speed * 0.4)) * speed * speed / 22);
+      const busy = Math.max(corner, c.brake > 0.15 ? 0.75 : 0);
+      const top = (this.state === 'AVOID' ? 4.6 : 3.4) * (1 - 0.8 * busy)
+        * clamp01(speed / 14);
+      const want = clamp((wantBias - this.pathBias) * 1.8, -top, top);
+      const grab = 7 * dt;
+      this.biasRate += clamp(want - this.biasRate, -grab, grab);
+      this.pathBias += this.biasRate * dt;
+    }
+    let path = inLane ? this.smoothedLateral : lineNow + this.pathBias;
+    if (!inLane) {
+      path = this.roomLimited(path, lateral, p, false);
+      const edge = halfWidth - 1.05;
+      if (this.state !== 'PIT_APPROACH') path = clamp(path, -edge, edge);
+    }
+
+    // --- Lateral error, as an acceleration -----------------------------------
+    const n = track.indexAt(s);
+    const latRate = car.velocity.x * track.nx[n] + car.velocity.y * track.nz[n];
+    const along = car.velocity.x * track.tx[n] + car.velocity.y * track.tz[n];
+    const H = 6;
+    const pathRate = inLane ? 0 : along
+      * (this.pathAt(s + H) - this.pathAt(s - H)) / (2 * H) + this.biasRate;
+    // Natural frequency of the correction. Slower than the car's yaw response by
+    // a factor of three or more, which is what keeps it from weaving.
+    const wn = clamp(speed * 0.11, 0.7, 2.1);
+    const err = clamp(path - lateral, -4, 4);
+    let fix = wn * wn * err - 2 * 0.95 * wn * (latRate - pathRate);
+    const capTotal = Math.max(car.capFrontN + car.capRearN, 1000) / car.totalMassKg;
+    const fixMax = Math.min(14, capTotal * 0.6);
+    fix = clamp(fix, -fixMax, fixMax);
+
+    this.errorPhase += dt * 1.7;
+    const wander = Math.sin(this.errorPhase) * 0.35 + Math.sin(this.errorPhase * 2.3) * 0.2;
+    fix += wander * this.profile.errorScale * Math.min(speed, 40);
+
+    // --- Feedforward: the corner itself, a yaw-response early -----------------
+    const lead = clamp(speed * 0.10, 1.5, 8);
+    const kPath = (this.lineCurvAt(s + lead - 2) + this.lineCurvAt(s + lead)
+      + this.lineCurvAt(s + lead + 2)) / 3;
+    // Curvature is positive to the RIGHT; everything below is positive LEFT.
+    const off = clamp01(Math.abs(this.pathBias) / 1.2);
+    const kLeft = (inLane ? -this.sample(track.curvature, s + lead)
+      : off < 0.05 ? -kPath : lerp(-kPath, this.pathCurvLeft(s + lead), off))
+      + fix / Math.max(speed * speed, 9);
+
+    // --- Slow: the wheel is just a wheel -------------------------------------
+    const radPerInput = spec.maxSteerRad * steerRackLimit(speed);
+    const kinematic = clamp(-Math.atan(spec.wheelbaseM * kLeft) / radPerInput, -1, 1);
+    this.lastSteer += clamp(kinematic - this.lastSteer, -6 * dt, 6 * dt);
+
+    // --- Moving: front force, by way of slip angle ----------------------------
+    const rearArm = spec.wheelbaseM - spec.cogToFrontM;
+    const mass = car.totalMassKg;
+    const bank = 9.81 * Math.sin(car.bankingRad);
+    const aLeft = speed * speed * kLeft - bank;
+    const wantYaw = speed * kLeft;
+    const front = mass * aLeft * (rearArm / spec.wheelbaseM)
+      + mass * 1.42 * (wantYaw - car.yawRate) * 7 / spec.wheelbaseM;
+    // Braking and turning share one circle. Leave the pedal a little of it.
+    const room = Math.max(car.capFrontN, 500) * (c.brake > 0.05 ? 0.90 : 0.985);
+    const share = front / room;
+    const slip = -slipForForce(clamp(share, -0.985, 0.985), spec.corneringStiffnessFront);
+    this.slipCommand = damp(this.slipCommand, slip, 26, dt);
+
+    car.slipSteerRad = this.slipCommand;
+    car.slipSteerBlend = clamp01((car.forwardSpeedMs - 5) / 6);
+    // Published for everything that reads the wheel: the cockpit, the stewards.
+    c.steer = car.slipSteerBlend > 0.5
+      ? clamp(-car.steerAngleRad / radPerInput, -1, 1) : this.lastSteer;
+
+    const steady = Math.abs(mass * aLeft * (rearArm / spec.wheelbaseM)) / room;
+    return steady > 1 ? 1 / steady : 1;
+  }
 
   /**
    * ERS strategy. Deploy where it pays (out of slow corners, on straights, when

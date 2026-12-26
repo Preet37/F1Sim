@@ -136,10 +136,7 @@ export function applyDriverAids(
     // Force is what the driver is asking for; invert the tyre curve for the
     // slip angle that makes it, so the response is linear in cornering force.
     const force = Math.min(shaped * share, 0.995);
-    const alpha = Math.min(
-      Math.tan(Math.asin(force) / FORMULA_C) / car.spec.corneringStiffnessFront,
-      peak,
-    );
+    const alpha = Math.min(slipForForce(force, car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
     car.slipSteerRad = Math.sign(demand) * alpha;
     car.slipSteerBlend = clamp01((vx - LOW_SPEED_MS) / (FULL_SPEED_MS - LOW_SPEED_MS));
@@ -180,6 +177,16 @@ export function applyDriverAids(
     // on it is unloaded, and a sharp lift is what starts half of all spins.
     if (urgency > 0) c.throttle *= 1 - 0.75 * urgency;
   }
+}
+
+/**
+ * Inverts the magic formula: the slip angle that makes `share` of an axle's peak
+ * lateral force. Clamped just short of the peak, so it can never ask for the
+ * falling side of the curve.
+ */
+export function slipForForce(share: number, stiffness: number): number {
+  const f = clamp(share, -0.995, 0.995);
+  return Math.tan(Math.asin(f) / FORMULA_C) / stiffness;
 }
 
 /** What an aid carries between steps, and what the HUD may read back. */

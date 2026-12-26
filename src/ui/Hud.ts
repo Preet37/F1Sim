@@ -1119,10 +1119,10 @@ export class Hud {
    * the flash on exactly the frame they happen, without keeping its own copy of
    * the sequence's progress and risking the two drifting apart.
    *
-   * @param remaining seconds until the lights go out
+   * @param lit red pairs showing, from `engine.startLightsLit`
    */
-  updateStartLights(remaining: number, started: boolean): StartLightEvent {
-    if (started || remaining <= 0) {
+  updateStartLights(lit: number, started: boolean): StartLightEvent {
+    if (started) {
       const wasCounting = this.litCount >= 0;
       if (wasCounting) {
         this.startLights.classList.add('hidden');
@@ -1136,14 +1136,6 @@ export class Hud {
     }
 
     this.startLights.classList.remove('hidden');
-    // Counting down from five: one more light every second.
-    //
-    // Indexed off elapsed time, not off `ceil(remaining)`. The latter is a
-    // one-second-late off-by-one — it leaves the gantry dark for the first
-    // second and the fifth light never comes on at all, because `remaining`
-    // reaches zero while its ceiling is still 1.
-    const elapsed = 5 - remaining;
-    const lit = Math.min(5, Math.max(0, Math.floor(elapsed) + 1));
     if (lit === this.litCount) return { kind: 'none' };
 
     for (let i = 0; i < 5; i++) {
@@ -1273,7 +1265,7 @@ export class Hud {
     setText(this.sessionName, sessionWord(engine.config));
     const totalLaps = engine.config.laps || engine.track.def.raceLaps;
     if (engine.config.kind === 'race') {
-      setText(this.lapCounter, String(Math.min(player.lap + 1, totalLaps)));
+      setText(this.lapCounter, String(currentLap(player, totalLaps)));
       setText(this.lapTotal, String(totalLaps));
       setClass(this.lapBlock, 'tower-lapblock');
     } else {
@@ -1367,15 +1359,10 @@ export class Hud {
    * looking at the middle of the frame for: the start.
    */
   private updateFlag(engine: RaceEngine, player: CarEntry): void {
-    if (!engine.started) {
-      const text = engine.startLights > 0
-        ? 'LIGHTS OUT IN ' + Math.ceil(engine.startLights) : 'GO';
-      setText(this.flagBanner, text);
-      setClass(this.flagBanner, 'hud-flag flag-start');
-      setStyle(this.flagBanner, 'display', 'block');
-    } else {
-      setStyle(this.flagBanner, 'display', 'none');
-    }
+    // No countdown under the lights. The hold after the fifth pair is the
+    // starter's, and a caption that says when it ends is telling the driver the
+    // one thing they are being tested on.
+    setStyle(this.flagBanner, 'display', 'none');
 
     const band = flagBandState(engine, player);
     if (band) {
@@ -3992,6 +3979,15 @@ export function flagBandState(
 }
 
 /**
+ * The lap a car is ON. `car.lap` counts crossings of the line, and the first of
+ * them is a few seconds after the start, so it already is the lap number — one
+ * more than it read "LAP 2" before turn one.
+ */
+export function currentLap(car: { lap: number }, totalLaps: number): number {
+  return Math.min(Math.max(1, car.lap), totalLaps);
+}
+
+/**
  * The stop the plan asks for, once it is close enough to matter.
  *
  * THE GAP THIS CLOSES. Every car in this game has had a stint plan since the
@@ -4011,7 +4007,7 @@ export function plannedStopCue(engine: RaceEngine, player: CarEntry): string | n
   if (player.retired || player.finished || player.inPitLane) return null;
   const lap = player.targetPitLap;
   if (lap <= 0) return null;
-  const away = lap - (player.lap + 1);
+  const away = lap - Math.max(1, player.lap);
   if (away < 0 || away > 5) return null;
 
   const next = player.plan[player.pitStops + 1];

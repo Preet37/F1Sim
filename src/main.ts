@@ -28,7 +28,7 @@ import {
 import {
   describeButton, unboundButton, type ButtonAction, type ButtonRef,
 } from './input/GamepadProfile';
-import { Hud } from './ui/Hud';
+import { currentLap, Hud } from './ui/Hud';
 import {
   cutLine, qualifyingStrip, splitName, timingBoard, timingRow, type TimingRowSpec,
 } from './ui/TimingRow';
@@ -4718,7 +4718,7 @@ class Game {
     const status = player
       ? 'P' + player.position + ' of ' + engine.cars.length +
         (engine.config.kind === 'race'
-          ? ' \u00b7 lap ' + Math.min(player.lap + 1, totalLaps) + '/' + totalLaps
+          ? ' \u00b7 lap ' + currentLap(player, totalLaps) + '/' + totalLaps
           : ' \u00b7 best ' + formatLapTime(player.bestLapTime)) +
         ' \u00b7 ' + flag
       : flag;
@@ -4898,7 +4898,7 @@ class Game {
     const reason = player.retirementReason || 'the car is beyond use';
 
     this.hud.sayRetirement(
-      player, reason, player.lap + 1,
+      player, reason, Math.max(1, player.lap),
       // Race control's own words, and they are not the race's words. A driver
       // who stops in Q1 is not retired from anything: Art. B2.4.3a classifies
       // them on the lap they set and Art. B2.4.3b's three routes out of the
@@ -6320,7 +6320,7 @@ class Game {
         // The start sequence. The HUD owns the gantry's state and reports the
         // transitions, so the beep, the flash and the bulb all happen on the
         // same frame instead of three near-misses.
-        const light = this.hud.updateStartLights(engine.startLights, engine.started);
+        const light = this.hud.updateStartLights(engine.startLightsLit, engine.started);
         if (light.kind === 'light') {
           this.audio.playStartLight(light.index);
         } else if (light.kind === 'go') {

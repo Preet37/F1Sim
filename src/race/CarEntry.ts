@@ -764,8 +764,11 @@ export class CarEntry {
   completeLap(sessionTime: number, sectorCount = 3): void {
     const lapTime = sessionTime - this.lapStartTime;
 
-    // Close out the final sector.
-    this.currentSectors[sectorCount - 1] = sessionTime - this.sectorStartTime;
+    // Close out the final sector — of a lap. The dash from the grid to the Line
+    // is not one, and showing it as S3 put a six-second sector on the board.
+    if (this.lap > 0 || this.onOutLap) {
+      this.currentSectors[sectorCount - 1] = sessionTime - this.sectorStartTime;
+    }
 
     // An out-lap is completed by this crossing, not timed by it. Discard the
     // time and let the flying lap that starts here be the one that counts.

@@ -583,6 +583,8 @@ export class VehiclePhysics {
   stabilityAid = 0;
   /** Surface and weather grip multiplier the last step used. */
   surfaceGripNow = 1;
+  /** The weather's share of that alone: water, rubber and dust, not grass. */
+  weatherGripNow = 1;
 
   /** Road-wheel steer angle actually applied this step, radians. Telemetry. */
   steerAngleRad = 0;
@@ -1019,6 +1021,7 @@ export class VehiclePhysics {
     // the racing line has, which is the defining move of a wet Grand Prix.
     const surfaceGrip = SURFACE_GRIP[this.surface] * env.surfaceGrip;
     this.surfaceGripNow = surfaceGrip;
+    this.weatherGripNow = env.surfaceGrip;
     const muFront = spec.baseMu * this.frontTires.grip * surfaceGrip;
     const muRear = spec.baseMu * this.rearTires.grip * surfaceGrip;
 

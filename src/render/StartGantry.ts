@@ -28,10 +28,9 @@ import type { RaceEngine } from '../race/RaceEngine';
  * Real procedure: the five pairs come on ONE PER SECOND, left to right; they
  * hold; and the race starts when they all go OUT — the gap after the fifth
  * pair is at the starter's discretion, which is why a field can be caught
- * napping. `startLights` runs 5 -> 0, so pair k lights when the countdown has
- * consumed its second (`5 - t >= k+1`), all five are lit through the last
- * second, and `engine.started` kills the lot. The HUD's "LIGHTS OUT IN n"
- * reads `Math.ceil` of the same field, so the two cannot disagree.
+ * napping. `engine.startLightsLit` counts the pairs, the hold is drawn from the
+ * session's seed, and `engine.started` kills the lot. The HUD's own gantry
+ * reads the same number, so the two cannot disagree.
  *
  * Nothing per-frame is allocated: the update flips lamp visibility by writing
  * one of two cached colours into the shared instance colour buffer.
@@ -121,10 +120,7 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
     update(engine: RaceEngine): void {
       // Lit pairs: one per elapsed second of the countdown; zero once started
       // (lights OUT is the start) and zero in any session with no countdown.
-      const t = engine.startLights;
-      const want = engine.started || t <= 0
-        ? 0
-        : Math.min(5, Math.max(0, Math.floor(5 - t) + 1));
+      const want = engine.startLightsLit;
       if (want === litPairs) return;
       litPairs = want;
       for (let col = 0; col < 5; col++) {
