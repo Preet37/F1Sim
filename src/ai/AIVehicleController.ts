@@ -2219,10 +2219,25 @@ export class AIVehicleController {
     let decel = 0;
     // Where the car will be by the time the pedal is up to pressure.
     const lead = speed * 0.06;
+    // In the wet, road that is already turning is not all braking distance: the
+    // tyres spend one budget on both. `lost` is how much of it the turning took.
+    // The share is measured: in full it costs seven per cent of a lap, at 0.35 one,
+    // and either keeps a wet field out of the barrier at La Source.
+    const wet = 0.35 * clamp01(p.wetness / 0.3);
+    const was = this.brakingForCorner ? this.plannedDecel : 0;
+    let lost = 0;
+    let dLast = 0;
     for (let d = 6; d <= horizon; d += Math.max(5, d * 0.07)) {
       const vAhead = this.speedTargetAt(car, s + d, p);
+      if (wet > 0) {
+        const v2 = Math.max(speed * speed - 2 * was * d, vAhead * vAhead * 0.8);
+        const turning = Math.min(0.9, v2 / Math.max(vAhead * vAhead, 1));
+        lost += (d - dLast) * wet * (1 - Math.sqrt(1 - turning * turning));
+        dLast = d;
+      }
       if (vAhead >= speed) continue;
-      const a = (speed * speed - vAhead * vAhead) / (2 * Math.max(d - lead, 3) * reach);
+      const a = (speed * speed - vAhead * vAhead)
+        / (2 * Math.max(d - lead - lost, d * 0.4, 3) * reach);
       const have = this.track.brakingDecelForCar((speed + vAhead) * 0.5, cap) * BRAKING_YIELD;
       const u = a / have;
       if (u > share) { share = u; decel = a; }
