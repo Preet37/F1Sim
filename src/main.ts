@@ -6277,6 +6277,7 @@ class Game {
           else this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
+        if (this.input.resetPressed) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
         //

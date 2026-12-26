@@ -534,6 +534,9 @@ export interface PitStopView {
   lastStationaryS: number;
 }
 
+/** How long a player pushes at a barrier before being put back on the road. */
+const PLAYER_RESCUE_S = 1.8;
+
 export class RaceEngine {
   readonly track: TrackSpline;
   /**
@@ -1587,6 +1590,7 @@ export class RaceEngine {
 
       if (crossedLine) this.onCrossLine(car);
       this.checkReliability(car, dt);
+      if (car.isPlayer) this.watchForStuckPlayer(car, dt);
       this.checkStranded(car, dt);
     }
 
@@ -4387,6 +4391,55 @@ export class RaceEngine {
    * it is finished. Nothing about the recovery is declared here; that is
    * `Recovery.ts`'s job and it does it from where the car is.
    */
+  /** Seconds the player has been asking a stationary car to go. */
+  private playerStuckS = 0;
+
+  /**
+   * Throttle on, car not going anywhere: nose in a barrier, or beached. There is
+   * nothing a player can do about that except reverse, and most never find the
+   * key, so after a moment the marshals put the car back.
+   */
+  private watchForStuckPlayer(car: CarEntry, dt: number): void {
+    const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3;
+    const still = car.physics.speedMs < 2;
+    this.playerStuckS = trying && still && !car.inPitLane ? this.playerStuckS + dt : 0;
+    if (this.playerStuckS > PLAYER_RESCUE_S) this.rescuePlayer();
+  }
+
+  /**
+   * Puts the player's car back on the road, pointing the right way and rolling.
+   * Costs the time it took and whatever is broken stays broken. False when there
+   * is nothing to rescue: before the start, in the pits, out of the race.
+   */
+  rescuePlayer(): boolean {
+    const car = this.playerCar;
+    if (!car || !this.started || car.retired || car.finished || car.inPitLane) return false;
+    if (car.physics.speedMs > 25) return false;
+    const track = this.track;
+    const len = track.length;
+    // The first gap in the traffic at or behind where it stopped.
+    let s = car.s;
+    for (let back = 0; back < 160; back += 8) {
+      const at = ((car.s - back) % len + len) % len;
+      s = at;
+      const clear = this.cars.every((o) => {
+        if (o === car || o.retired) return true;
+        const gap = loopDelta(at, o.s, len);
+        // Behind matters more than ahead: they arrive at racing speed.
+        return gap > 14 || gap < -Math.max(14, o.physics.speedMs * 1.2);
+      });
+      if (clear) break;
+    }
+    car.placeOnTrack(track, s, track.lineOffset[track.indexAt(s)], 14);
+    car.stuckTimer = 0;
+    car.stuckAnchorSet = false;
+    car.strandedTotalS = 0;
+    this.playerStuckS = 0;
+    this.raceControl.log(car.driver.code + ' is back on the road', 'info', this.time, car.index,
+      { feed: 'team' });
+    return true;
+  }
+
   private checkStranded(car: CarEntry, dt: number): void {
     // A car that has taken the chequered flag is not retired for stopping. It
     // has finished; where it comes to rest on the slowing-down lap is between

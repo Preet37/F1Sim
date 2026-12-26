@@ -2,9 +2,9 @@ import { clamp, clamp01, damp, moveToward } from '../core/MathUtils';
 import type { ErsMode, VehicleControls } from '../physics/VehiclePhysics';
 import { GamepadManager } from './GamepadManager';
 import {
-  applySteerCurve, buttonPressed, pedalValue, steerValue,
+  applySteerCurve, buttonPressed, pedalValue, rawAxis, steerValue,
   BUTTON_ACTIONS, DEFAULT_GAMEPAD_SETTINGS,
-  type ButtonAction, type GamepadSettings,
+  type AxisCal, type ButtonAction, type GamepadLike, type GamepadSettings,
 } from './GamepadProfile';
 import { DEFAULT_STEERING_FEEL, STEERING_FEELS } from './SteeringFeel';
 
@@ -298,6 +298,8 @@ export class InputController {
   gearMode: 'auto' | 'manual' = 'auto';
   /** The gear last asked for. Only published while `gearMode` is 'manual'. */
   gearRequest = 0;
+  /** Set for one frame when the player asks to be put back on the road. */
+  resetPressed = false;
   /** Set for one frame when the player asks to pit. */
   pitRequestToggled = false;
   /**
@@ -566,6 +568,7 @@ export class InputController {
       case 't': this.pitTyreCyclePressed = true; break;
       case 'f': this.pitRepairTogglePressed = true; break;
       case 'enter': this.pitConfirmPressed = true; break;
+      case 'backspace': this.resetPressed = true; break;
       // The gearbox mode, on its own key, printed in the controls overlay and
       // shown on the HUD beside the gear. Issue #45's second requirement: there
       // has to be a way back that a player can FIND. `0` was the old way back
@@ -776,9 +779,10 @@ export class InputController {
     const profile = pad ? this.gamepads.profileFor(this.gamepadSettings) : null;
 
     if (pad && profile) {
-      gamepadSteer = applySteerCurve(steerValue(pad, profile.axes.steer), profile.steer);
-      gamepadThrottle = pedalValue(pad, profile.axes.throttle);
-      gamepadBrake = pedalValue(pad, profile.axes.brake);
+      const live = (a: 'steer' | 'throttle' | 'brake'): boolean => this.axisIsLive(pad, a, profile.axes[a]);
+      if (live('steer')) gamepadSteer = applySteerCurve(steerValue(pad, profile.axes.steer), profile.steer);
+      if (live('throttle')) gamepadThrottle = pedalValue(pad, profile.axes.throttle);
+      if (live('brake')) gamepadBrake = pedalValue(pad, profile.axes.brake);
 
       if (Math.abs(gamepadSteer) > 0.001 || gamepadThrottle > 0.01 || gamepadBrake > 0.01) {
         gamepadActive = true;
@@ -881,6 +885,9 @@ export class InputController {
       const mag = clamp01(Math.abs(raw));
       tiltSteer = sign * mag * mag * (this.config.tiltInvert ? -1 : 1);
     }
+
+    // A hand on the keys beats a device that is merely plugged in.
+    if (this.drivingKeyDown()) gamepadActive = false;
 
     // --- Resolve into the unified targets ----------------------------------
     // Analogue sources are authoritative when present; digital sources ramp.
@@ -1013,6 +1020,36 @@ export class InputController {
     // pitLimiter is owned by the race engine, which knows where the pit lane is.
   }
 
+  private drivingKeyDown(): boolean {
+    for (const h of Object.values(this.holds)) if (h.isDown) return true;
+    return false;
+  }
+
+  /**
+   * Whether an axis has shown it is a real control.
+   *
+   * Plenty of things that are not controllers turn up in the gamepad list —
+   * headsets, keyboards, mice — and a guessed profile reads their idle zeros as
+   * half throttle and half brake: the car sat on the grid and the keyboard did
+   * nothing. So an axis first seen away from its rest is ignored until it moves.
+   */
+  private axisIsLive(pad: GamepadLike, name: string, cal: AxisCal): boolean {
+    if (cal.kind !== 'axis') return true;
+    const key = pad.id + '/' + name + '/' + cal.index;
+    const raw = rawAxis(pad, cal);
+    const seen = this.axisFirst.get(key);
+    if (seen === undefined) {
+      const span = Math.max(Math.abs(cal.max - cal.rest), 0.1);
+      this.axisFirst.set(key, Math.abs(raw - cal.rest) / span > 0.2 ? raw : null);
+      return this.axisFirst.get(key) === null;
+    }
+    if (seen === null) return true;
+    if (Math.abs(raw - seen) < 0.08) return false;
+    this.axisFirst.set(key, null);
+    return true;
+  }
+  private readonly axisFirst = new Map<string, number | null>();
+
   /** Clears one-frame edge flags. Call at the end of each frame. */
   endFrame(): void {
     this.cameraCyclePressed = false;
@@ -1020,6 +1057,7 @@ export class InputController {
     this.racingLineToggled = false;
     this.pausePressed = false;
     this.pitRequestToggled = false;
+    this.resetPressed = false;
     this.pitTyreCyclePressed = false;
     this.pitRepairTogglePressed = false;
     this.pitConfirmPressed = false;
@@ -1139,7 +1177,7 @@ function isTextEntry(target: EventTarget | null): boolean {
 
 const GAME_KEYS = new Set([
   'w', 'a', 's', 'd', 'b', 'h', ' ', 'c', 'p', 'e', 'l', 'shift', 'escape',
-  't', 'f', 'g', 'enter',
+  't', 'f', 'g', 'enter', 'backspace',
   'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
   '0', '1', '2', '3', '4', '5', '6', '7', '8',
 ]);

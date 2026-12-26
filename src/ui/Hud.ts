@@ -717,6 +717,7 @@ export class Hud {
       '<span class="k">Enter</span><span>Pit sheet: confirm</span>' +
       '<span class="k">P</span><span>Pause</span>' +
       '<span class="k">R</span><span>Racing line</span>' +
+      '<span class="k">Backspace</span><span>Put the car back on the track</span>' +
       '<span class="k">H</span><span>Toggle this help</span>' +
       '</div>';
 
