@@ -1,4 +1,5 @@
 import { clamp01, loopDelta } from '../core/MathUtils';
+import { SC_QUEUE_TARGET_SHARE } from '../physics/NeutralisedLimiter';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { CarEntry } from './CarEntry';
 import { RECOVERY_FAST_SECTION_MS, RECOVERY_TRACKSIDE_M } from './Recovery';
@@ -1858,10 +1859,13 @@ export class RaceControlManager {
       if (behind > tail) tail = behind;
     }
 
-    // The queue as it should be: every car within the limit of the one ahead.
-    // While the real one is longer than that, the safety car slows down.
-    const want = this.maxQueueGapM * Math.max(standings.length, 2);
-    const t = clamp01((tail - want) / (len * 0.35));
+    // The queue as it should be: every car at the gap it settles to, which is
+    // well inside the limit. While the real one is longer than that, the safety
+    // car waits. Waiting only down to the limit itself left the field hovering
+    // on it, because from there everybody was doing the same speed.
+    const limit = this.maxQueueGapM * Math.max(standings.length, 2);
+    const want = limit * SC_QUEUE_TARGET_SHARE;
+    const t = clamp01((tail - want) / limit);
     return pace * (1 - t * (1 - SC_BUNCHING_PACE_SHARE));
   }
 
