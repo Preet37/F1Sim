@@ -1282,7 +1282,7 @@ export class RaceControlManager {
 
         if (!car.yellowRaised) {
           car.yellowRaised = true;
-          const where = (this.track.cornerNameAt(car.s) || 'sector ' + (sec + 1));
+          const where = (this.track.cornerNameAt(car.s) || 'track sector ' + (sec + 1));
           // `either`: race control notes a stranger's excursion and raises the
           // flag; the pit wall reacts when the car in the gravel is one of
           // yours. The player's own principal has no business narrating a
@@ -2432,7 +2432,8 @@ export class RaceControlManager {
 
   private onTrackLimitInfraction(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
     const n = car.trackLimitStrikes;
-    const corner = this.track.cornerNameAt(car.s) || 'turn';
+    const corner = this.track.cornerNameAt(car.s)
+      || 'track sector ' + (this.sectorIndexAt(car.s) + 1);
 
     // In qualifying and practice, an off-track lap is simply deleted — there is
     // no strike system, because the penalty is losing the lap time (Art.

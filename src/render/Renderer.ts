@@ -131,6 +131,15 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  */
 const EXPOSURE = { day: 0.333, dusk: 0.37, night: 1.7 };
 
+/**
+ * The same, under the generated sky.
+ *
+ * 0.333 was swept with a captured sky in the frame. The captures are not in the
+ * repository, so a fresh copy of the game ran that exposure over a sky that
+ * delivers far less light and drew its asphalt at 17 to 42 out of 255 at noon.
+ */
+const EXPOSURE_GENERATED = { day: 0.8, dusk: 0.6, night: 1.7 };
+
 /** Never scale below this fraction of native resolution. */
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 1.0;
@@ -725,12 +734,12 @@ export class Renderer {
           // altitude and not a texture on a dome.
           float cloud = 0.0;
           if (h > 0.002) {
-            // The divisor is clamped well above zero. Left unclamped, the
-            // projection blows up toward the horizon — at h = 0.005 it is a 200x
-            // magnification — and the cloud field collapses into high-frequency
-            // mush that aliases into flat grey. Clamping keeps the foreshortening
-            // that sells the altitude while bounding the frequency.
-            vec2 proj = dir.xz / max(h, 0.11);
+            // Offset, not clamped. Unbounded, the projection blows up at the
+            // horizon into mush; clamped, everything under the clamp has the
+            // same coordinate and the deck runs down to the ground in vertical
+            // columns. An offset keeps compressing all the way and never does
+            // either: the finest it gets is eight cells across.
+            vec2 proj = dir.xz / (h + 0.06);
             vec3 p = vec3(proj * 0.5, uTime * 0.006);
             float base = fbm(p);
             // Warping the domain by another noise field breaks up the regular
@@ -752,7 +761,7 @@ export class Renderer {
             // visible sky is a shallow band just above the horizon and fading
             // over a wide angle here erases every cloud the player can actually
             // see.
-            cloud *= smoothstep(0.0, 0.05, h);
+            cloud *= smoothstep(0.005, 0.09, h);
 
             // Shade by the local density gradient toward the sun, so tops are
             // lit and undersides are grey. Two samples, which is all that is
@@ -1699,6 +1708,8 @@ export class Renderer {
        * can change mid-session and the fallback has to be one frame away.
        */
       this.sky.visible = !this.envProbe.hdriActive;
+      this.renderer.toneMappingExposure =
+        (this.envProbe.hdriActive ? EXPOSURE : EXPOSURE_GENERATED)[this.ambience];
     }
 
     // Move the shadow frustum with the car; a fixed one covering the circuit

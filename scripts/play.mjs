@@ -90,6 +90,9 @@ await page.evaluate(({ driver, input, fps, trace }) => {
   g.renderer.render = (dt, alpha, e, f) => {
     if (draw) return realRender(dt, alpha, e, f);
     g.renderer.updateRenderPoses(e, alpha);
+    // The camera has springs in it: left alone between photographs it would be
+    // caught half way through a move no player ever sees.
+    g.renderer.director.update(dt, f, e.track, e.world);
   };
   if (g.audio?.update) g.audio.update = () => {};
   vc.start();
@@ -133,7 +136,7 @@ await page.evaluate(({ driver, input, fps, trace }) => {
     const tr = e.track; const p = car.physics; const v = p.speedMs;
     noise = noise * 0.98 + (Math.random() - 0.5) * 0.12 * SKILL.noise;
     // Where the driver is aiming: a point on the coloured line ahead.
-    const look = 9 + v * 0.62;
+    const look = 6 + v * 0.56;
     tr.racingLineAt(car.s + look, V);
     const dx = V.x - p.position.x, dz = V.y - p.position.y;
     const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
@@ -170,8 +173,10 @@ await page.evaluate(({ driver, input, fps, trace }) => {
     } else {
       // An analogue hand: proportional to the angle, quantised by nothing.
       const cur = 2 * o.across / Math.max(o.across ** 2 + o.along ** 2, 1);
-      const maxK = g.__steerK?.(v) ?? Math.min(0.1, 34 / Math.max(v * v, 1) + 0.0);
-      const stick = Math.max(-1, Math.min(1, cur / maxK + noise * 0.05));
+      // What full stick is worth here, and the stick's own curve undone.
+      const maxK = Math.min(0.13, 0.9 * cap.mu * (9.81 + cap.cl * v * v / cap.massKg) / Math.max(v * v, 1));
+      const need = Math.min(1, Math.abs(cur) / maxK);
+      const stick = Math.max(-1, Math.min(1, Math.sign(cur) * need ** 0.75 + noise * 0.05));
       if (input === 'gamepad') {
         pad.axes[0] = stick; pad.timestamp = vc.now();
         const T = pad.buttons[7], B = pad.buttons[6];

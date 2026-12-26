@@ -1695,6 +1695,7 @@ export class Hud {
       if (route === 'none') continue;
 
       if (route === 'race-control') {
+        if (!worthABanner(m, player.driver.code)) continue;
         this.pushControlCard(m, about);
         continue;
       }
@@ -2209,8 +2210,19 @@ export class Hud {
     // ONE FIELD PER LINE. They used to be joined with ` · ` into a single
     // run, which is a caption; the reference sets `DO NOT EXCEED DELTA PACE`
     // and `- NO OVERTAKING` on their own lines, which is an instruction each.
-    for (const d of c.details) this.el('control-detail', body, d);
+    // The place is already in the headline, so it is not said twice.
+    for (const d of c.details) {
+      if (d !== m.notice?.where) this.el('control-detail', body, d);
+    }
     this.el('control-seq', card, String(++this.controlSeq));
+    // One incident, one banner. `NOTED`, `UNDER INVESTIGATION` and the outcome
+    // are the same strip being updated, not three strips.
+    const n = m.notice;
+    if (n && n.parties.length > 0) {
+      card.dataset.incident = [...n.parties].sort().join('+') + '@' + n.where;
+      const last = this.controlCards.find((o) => o.dataset.incident === card.dataset.incident);
+      if (last) this.dismissControl(last, true);
+    }
     this.mountControl(card);
   }
 
@@ -2968,7 +2980,8 @@ function progressFraction(car: CarEntry, engine: RaceEngine): number {
 
 /** Fuel used per lap, from what has actually been burned so far. */
 function fuelPerLap(car: CarEntry, engine: RaceEngine): number {
-  const laps = car.lap + progressFraction(car, engine);
+  // `car.lap` is the lap the car is ON, so the laps behind it are one fewer.
+  const laps = Math.max(0, car.lap - 1) + progressFraction(car, engine);
   if (laps < 0.4) return 0;
   const used = car.setup.fuelLoadL - car.physics.fuelRemaining;
   return used / laps;
@@ -4367,6 +4380,23 @@ export function messageRoute(
   // reacts to yours. One event, one card, and never both — the rail is sixty
   // pixels tall on a landscape phone and the second card evicts the first.
   return ours ? 'team' : 'race-control';
+}
+
+/** Steps in an investigation, as against its outcome. */
+const PROCEDURE = /^(NOTED|UNDER INVESTIGATION|NO FURTHER ACTION|WARNING.*|LAP TIME DELETED|BLACK AND WHITE FLAG|POSITION TO BE GIVEN BACK|GIVE THE POSITION BACK|SERVED)$/;
+
+/**
+ * Whether a bulletin earns a banner across the player's road.
+ *
+ * Race control notes every touch between any two of twenty cars, which was
+ * thirty banners in a two-lap race about people the player was not racing. The
+ * log keeps them all; the banner is for flags, stopped cars, penalties, and
+ * anything with the player's own name in it.
+ */
+export function worthABanner(m: RaceControlMessage, playerCode: string): boolean {
+  const n = m.notice;
+  if (!n || n.parties.length === 0 || n.parties.includes(playerCode)) return true;
+  return !PROCEDURE.test(n.status);
 }
 
 /**

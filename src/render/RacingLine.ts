@@ -87,10 +87,10 @@ const LOOKBEHIND_M = 25;
  *
  * A racing car is 2m wide and the track is 12-15m. At 0.55m the line was a
  * thread that disappeared into the asphalt at any distance — exactly where it
- * needs to be readable. 1.4m reads as a painted racing line from a long way
- * out without hiding the road under it.
+ * needs to be readable. At 1.4m and near opaque it was a carpet that hid the road
+ * under a chase camera. This is between the two.
  */
-const WIDTH_M = 1.4;
+const WIDTH_M = 0.9;
 /** Height above the road, metres. Above the kerbs and the painted lines. */
 const Y_OFFSET = 0.05;
 
@@ -195,7 +195,7 @@ export class RacingLine {
     this.material = new THREE.MeshBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.62,
       depthWrite: false,
       // Coplanar with the asphalt; without an offset this z-fights into a
       // shimmering line at any distance.

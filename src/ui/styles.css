@@ -7023,3 +7023,8 @@ table.standings tr.me td.who { font-weight: 700; }
   .strat-leg { width: 56px; }
   .strat-tyre { width: 32px; height: 32px; border-width: 3px; font-size: 11px; }
 }
+
+/* On a laptop the circuit is a figure beside the facts, not the top half of the page. */
+@media (max-height: 830px) {
+  .circuit-hero-map { width: 112px; height: 112px; }
+}

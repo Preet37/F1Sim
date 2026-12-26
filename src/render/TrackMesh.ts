@@ -2290,9 +2290,11 @@ export function buildTrackMeshes(
   // *through* it — which is the whole point of a fence and the reason a circuit
   // feels open rather than walled in.
   //
-  // Alpha test rather than alpha blend: a blended fence needs sorting against
-  // everything behind it and flickers as the camera moves, whereas a cutout
-  // writes depth normally and costs nothing.
+  // Blended, and written to no depth buffer. A ten-centimetre link is under a
+  // pixel from thirty metres off, and a cutout of something under a pixel is a
+  // field of black dots. A blended one averages to an even grey haze, which is
+  // what a debris fence looks like from a car. It stands behind everything the
+  // race happens in, so drawing it after the opaque scene is sorting enough.
   if (track.def.scenery !== 'street') {
     const FENCE_BOTTOM = 1.5;
     const FENCE_TOP = 5.4;
@@ -2347,27 +2349,18 @@ export function buildTrackMeshes(
 
       const tex = makeFenceTexture();
       const mat = new THREE.MeshStandardMaterial({
-        map: tex,
         alphaMap: tex,
-        transparent: false,
-        alphaTest: FENCE_ALPHA_TEST,
-        // The other half of the fence fix, and it is free.
-        //
-        // Alpha to coverage turns the one-bit cutout into a multisample
-        // coverage mask, so a wire that covers a third of a pixel shades a
-        // third of that pixel's samples instead of all or none of it. The high
-        // tier already renders into a 4x MSAA target for the composer and the
-        // low tier asks for an antialiased canvas, so the samples this needs
-        // are already being paid for; without it, coverage-preserving mips
-        // stop the fence strobing but leave every wire edge hard.
-        alphaToCoverage: true,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
         side: THREE.DoubleSide,
         roughness: 0.75,
         metalness: 0.25,
-        color: 0x2f4a38,
+        color: 0x7a827c,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
       // Fencing does not need to catch or cast shadows; it would only produce
       // a shimmering moire on the run-off for no readable gain.
       mesh.castShadow = false;
@@ -3069,7 +3062,6 @@ function buildSceneryInstances(
 
 
 /** Alpha threshold for the catch fence. Shared with its mip chain; see below. */
-const FENCE_ALPHA_TEST = 0.45;
 
 /**
  * Mip chain for an alpha-tested texture that keeps the same amount of stuff
@@ -3530,12 +3522,8 @@ function makeFenceTexture(): THREE.Texture {
    * survives its own mip chain. Eighty links would be a sub-pixel wire in the
    * source texture, which is not a thinner fence, it is a broken one.
    *
-   * The aliasing this used to risk is handled by machinery that already exists
-   * and was built for it: `coveragePreservingMips` keeps the wire's coverage
-   * constant as it minifies instead of letting a box filter dissolve it, and
-   * alpha-to-coverage below turns the cutout into a multisample mask. A fine
-   * fence that converges to an even grey haze in the distance is not a
-   * rendering failure — it is precisely what a real one does on television.
+   * Minified it converges to an even grey haze, which is what a real one does
+   * on television.
    */
   const PITCH = S / 40;
   // A slightly heavier wire as a fraction of the opening, because the openings
@@ -3563,16 +3551,12 @@ function makeFenceTexture(): THREE.Texture {
   g.stroke();
 
   const src = g.getImageData(0, 0, S, S).data;
-  const levels = coveragePreservingMips(new Uint8Array(src), S, FENCE_ALPHA_TEST);
-
-  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(new Uint8Array(src), S, S, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  // The chain is supplied, not generated: the driver's box filter is exactly
-  // what produces the strobing this replaces.
-  tex.generateMipmaps = false;
-  tex.mipmaps = levels;
+  // An ordinary box filter: blended, the average IS the right answer.
+  tex.generateMipmaps = true;
   // 16, not 8. A fence is seen at a glancing angle from almost every camera in
   // the game, and its footprint is stretched twenty to one along the barrier.
   // three clamps this to whatever the GPU actually offers.

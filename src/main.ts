@@ -84,7 +84,7 @@ import { buildPaddock, PADDOCK_ORDER, type PaddockHandle } from './ui/Paddock';
 import { circuitSvg, circuitLoadingArt } from './ui/CircuitArt';
 import { buildSetupScreen, defaultSetupFor, setupSummary } from './ui/SetupScreen';
 import { buildStrategyScreen } from './ui/StrategyScreen';
-import { applyPlanToCar, plannedStrategy, startingCompound } from './race/Strategy';
+import { applyPlanToCar, carriesSecondCompoundRule, plannedStrategy, startingCompound } from './race/Strategy';
 import { driversForTeam } from './data/teams';
 import { buildControllerScreen, type ControllerScreenHandle } from './ui/ControllerScreen';
 import { applySetup, specForTeam, type CarSetup } from './physics/VehicleSpec';
@@ -158,6 +158,9 @@ type Screen =
 
 /** The build, as the front page prints it. */
 const VERSION = 'v0.1.0';
+
+/** Laps in the quick-race screen's first row: long enough to race, short enough to finish. */
+const SHORT_RACE_LAPS = 5;
 
 class Game {
   private readonly canvas: HTMLCanvasElement;
@@ -2401,11 +2404,6 @@ class Game {
       : circuit.downforceDemand >= 0.4 ? 'Medium' : 'Low');
     fact('Rain risk', Math.round(circuit.rainChance * 100) + '%');
 
-    // The garage before the session, because the setup is a decision you make
-    // about the car and then go and drive — not an afterthought at the bottom
-    // of the page.
-    this.garageCard(body, circuit.id, () => this.showSessionSelect(quick));
-
     // The sessions, as a board. A session has a length and a distance, and
     // those are the two figures you choose between — so they get columns
     // rather than being buried in a sentence on a card.
@@ -2455,6 +2453,12 @@ class Game {
     const qualTotal = quali.reduce((a, q) => a + q.durationS, 0);
     const practiceTotal = practice.reduce((a, p) => a + p.durationS, 0);
 
+    // First, because it is what somebody opening the game for the first time
+    // wants: one race they can finish in ten minutes. Every other row is a
+    // session of a real weekend at a real weekend's length.
+    option('Short Race', '—', lapsOf(SHORT_RACE_LAPS),
+      () => [this.sessionConfig('race', 'Short Race', circuit.id, 0, SHORT_RACE_LAPS)],
+      { text: 'Start here', cls: 'go' });
     option('Free Practice', mins(practiceS), 'Open running',
       () => [this.sessionConfig('practice', 'Free Practice', circuit.id, practiceS, 0)]);
     option('Qualifying', mins(qualTotal), 'Q1 · Q2 · Q3',
@@ -2472,6 +2476,10 @@ class Game {
     option('Full Weekend', mins(practiceTotal + qualTotal), 'FP1-3 · Q · Race',
       () => this.weekendSessions(circuit.id),
       { text: 'All', cls: 'best' });
+
+    // Under the board and not over it: picking what to drive is why anybody is
+    // on this page, and on a laptop the sheet pushed the board off the screen.
+    this.garageCard(body, circuit.id, () => this.showSessionSelect(quick));
 
     // How long all of the above is, and the way to change it. Directly under
     // the board it governs, so the columns visibly move when it changes.
@@ -2574,6 +2582,7 @@ class Game {
     const config = this.weekend[this.weekendIndex];
     if (!config || config.kind !== 'race') return null;
     const circuit = getCircuit(circuitId);
+    if (!carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps)) return 'medium';
     const plan = plannedStrategy(
       this.playerTeam(), this.playerDriverRecord(), circuit,
       config.laps || circuit.raceLaps,
@@ -3772,6 +3781,8 @@ class Game {
 
     const circuit = getCircuit(circuitId);
     const isRace = config.kind === 'race';
+    const planned = isRace
+      && carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps);
     this.setScreen('briefing');
 
     const length = isRace
@@ -3782,7 +3793,8 @@ class Game {
       tab: circuit.name,
       title: config.name,
       sub: isRace
-        ? 'Grid up. What you start on decides what you have left for the stop.'
+        ? planned ? 'Grid up. What you start on decides what you have left for the stop.'
+          : 'Grid up. One set of tyres to the flag, and no stop to make.'
         : 'In the garage, waiting to be released. Set the car up before you go out.',
       back: () => this.afterWeekend(),
       meta: [
@@ -3894,7 +3906,11 @@ class Game {
     // decision one page later. Practice and qualifying still ask, because they
     // have no strategy page \u2014 there is no stint plan to make in a session that
     // is three laps of your own.
-    if (isRace) {
+    if (isRace && !planned) {
+      this.el('div', 'section-title', body, 'Starting tyre');
+      this.el('div', 'card-meta', body,
+        'A race this short is run on one set. You only stop if it rains or you damage the car.');
+    } else if (isRace) {
       const start = getCompound(this.raceStartCompound(circuitId) ?? 'medium');
       this.el('div', 'section-title', body, 'Starting tyre');
       this.el('div', 'card-meta', body,
@@ -3951,8 +3967,8 @@ class Game {
     }
     // A race goes via the pit wall. Practice and qualifying do not: there is
     // no stint plan to make when the session is three laps of your own.
-    this.button(isRace ? 'Race Strategy' : 'To the Garage', actions,
-      () => (isRace ? this.showStrategy(circuitId) : this.launchSession(circuitId)), 'btn primary');
+    this.button(planned ? 'Race Strategy' : isRace ? 'To the Grid' : 'To the Garage', actions,
+      () => (planned ? this.showStrategy(circuitId) : this.launchSession(circuitId)), 'btn primary');
   }
 
   /**
@@ -4036,6 +4052,8 @@ class Game {
     const car = engine.playerCar;
     if (!car) return;
     const laps = engine.config.laps || engine.track.def.raceLaps;
+    // One set to the flag. The engine has already put the whole grid on it.
+    if (!engine.secondCompoundApplies) return;
 
     for (const entry of engine.cars) {
       if (entry.team.id !== car.team.id) continue;

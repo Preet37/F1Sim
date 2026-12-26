@@ -181,6 +181,14 @@ export function strategyOptions(
 }
 
 /**
+ * Whether a race this long obliges a car to run two dry compounds. A Grand Prix
+ * does; a Sprint, a third of the distance, never has.
+ */
+export function carriesSecondCompoundRule(laps: number, grandPrixLaps: number): boolean {
+  return laps > grandPrixLaps / 3;
+}
+
+/**
  * The plan this car will actually start the race on.
  *
  * ONE function, called by the screen that states the plan and by the code that

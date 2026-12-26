@@ -5,6 +5,7 @@ import { TrackSpline } from '../track/TrackSpline';
 import { CarEntry } from './CarEntry';
 import {
   compoundsAvailableTo, crossoverCandidates, crossoverCase, isWetCompound, stintLife,
+  carriesSecondCompoundRule,
 } from './Strategy';
 import {
   PitWall, Weather, wetCompoundFor, type PitWallContext, type RadioAnswer,
@@ -812,7 +813,7 @@ export class RaceEngine {
     if (this.config.kind !== 'race') return false;
     if (this.config.mandatoryStop !== undefined) return this.config.mandatoryStop;
     const laps = this.config.laps || this.track.def.raceLaps;
-    return laps > this.track.def.raceLaps / 3;
+    return carriesSecondCompoundRule(laps, this.track.def.raceLaps);
   }
 
   /**
@@ -1314,8 +1315,9 @@ export class RaceEngine {
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const mate = this.cars.find((c) => c !== car && c.team.id === car.team.id) ?? null;
     const f = this.weather.forecast.reading;
-    const perLap = car.lap > 0
-      ? (car.setup.fuelLoadL - car.physics.fuelRemaining) / car.lap : 0;
+    const run = Math.max(0, car.lap - 1) + car.s / this.track.length;
+    const perLap = run > 0.4
+      ? (car.setup.fuelLoadL - car.physics.fuelRemaining) / run : 0;
     const lapsRemaining = Math.max(0, totalLaps - car.lap);
 
     const notes = this.engineer.update({
@@ -1797,9 +1799,10 @@ export class RaceEngine {
    * glancing brush at 300 km/h costs less than a square-on hit at 80.
    */
   private onSolidImpact(
-    car: CarEntry, severity: number, nx: number, nz: number, what: string,
+    car: CarEntry, impact: number, nx: number, nz: number, what: string,
   ): void {
-    this.reportImpact(car, severity);
+    this.reportImpact(car, impact);
+    const severity = impact * (car.isPlayer ? this.playerAids.damage : 1);
     // Decided before the damage is applied, because the damage model needs to
     // know: an impact that ends the session destroys the bodywork it hit, and
     // one that does not merely wears it. See `CarDamage.applyImpact`.
@@ -1835,6 +1838,9 @@ export class RaceEngine {
       // carrying its impact speed, so the HUD kept reading a speed for a car
       // that was out of the race and pinned against a barrier.
       car.physics.stop();
+      // Nobody has a foot on anything in a car that is out.
+      car.appliedControls.throttle = 0;
+      car.appliedControls.brake = 0;
       this.raceControl.log(
         car.driver.code + ' is out on the spot — heavy impact',
         'critical', this.time, car.index,
@@ -4225,9 +4231,11 @@ export class RaceEngine {
    *                 two actually breaks the field — see `DamageSource`.
    */
   private applyContactDamage(
-    car: CarEntry, severity: number, zone: ImpactZone = 'front', writeOff = false,
+    car: CarEntry, impact: number, zone: ImpactZone = 'front', writeOff = false,
     source: DamageSource = 'contact',
   ): void {
+    // A solid hit has been scaled already, where its write-off was decided.
+    const severity = impact * (car.isPlayer && source === 'contact' ? this.playerAids.damage : 1);
     const broken = car.damage.applyImpact(zone, severity, writeOff, source);
 
     // Rebuild the spec from the PRISTINE baseline every time. Deriving it from
@@ -4324,7 +4332,7 @@ export class RaceEngine {
         this.debris.clearOwner(car.index);
         rc.log(
           car.driver.code + '’s car has been recovered — ' +
-          (this.track.cornerNameAt(car.s) || 'sector ' + (rc.sectorIndexAt(car.s) + 1)) +
+          (this.track.cornerNameAt(car.s) || 'track sector ' + (rc.sectorIndexAt(car.s) + 1)) +
           ' is clear',
           'info', this.time, car.index,
           {
@@ -4332,7 +4340,7 @@ export class RaceEngine {
             notice: {
               parties: [car.driver.code],
               where: (this.track.cornerNameAt(car.s) ||
-                'sector ' + (rc.sectorIndexAt(car.s) + 1)).toUpperCase(),
+                'track sector ' + (rc.sectorIndexAt(car.s) + 1)).toUpperCase(),
               offence: 'CAR RECOVERED', status: 'TRACK CLEAR',
             },
             team: { kind: 'recovered' },
