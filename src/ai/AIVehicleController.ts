@@ -627,6 +627,17 @@ const CORNER_CAP: CarCapability = {
   mu: 1, cl: 1, cd: 1, massKg: 1, maxBrakeForceN: 1, maxSpeedMs: 100,
 };
 
+/** Clear air this driver keeps to a car alongside, bodywork to bodywork, m. */
+const LANE_ROOM_M = 0.9;
+/** How far ahead a driver reads two cars drifting together, s. */
+const SQUEEZE_LOOK_S = 0.45;
+/** Rate the room beside us is closing. A jump is a different car, not a rate. */
+function squeezeMs(before: number, now: number, dt: number): number {
+  if (!(before < 20) || !(now < 20)) return 0;
+  const rate = (before - now) / dt;
+  return rate > 0 && rate < 8 ? rate : 0;
+}
+
 export class AIVehicleController {
   readonly driver: Driver;
   private readonly track: TrackSpline;
@@ -704,6 +715,11 @@ export class AIVehicleController {
   /** Node index hint for the track projection, kept between ticks. */
   nodeHint = 0;
 
+  /** Room either side last tick, and how fast it is being taken away, m/s. */
+  private lastRoomLeftM = Infinity;
+  private lastRoomRightM = Infinity;
+  private squeezeLeftMs = 0;
+  private squeezeRightMs = 0;
   /** Previous steering output, for the rate limiter. */
   private lastSteer = 0;
   /** Metres left of the racing line this car is deliberately driving. */
@@ -803,6 +819,10 @@ export class AIVehicleController {
     this.stateTime += dt;
     this.decisionTimer -= dt;
     this.updateLineAvoidance(dt, perception.lineAvoidance);
+    this.squeezeLeftMs = squeezeMs(this.lastRoomLeftM, perception.roomLeftM, dt);
+    this.squeezeRightMs = squeezeMs(this.lastRoomRightM, perception.roomRightM, dt);
+    this.lastRoomLeftM = perception.roomLeftM;
+    this.lastRoomRightM = perception.roomRightM;
     // Owned by `steerForPath`; anything else that drives sets a wheel angle.
     car.slipSteerBlend = 0;
     if (this.launchS > 0 && car.speedMs >= 1) this.launchS -= dt;
@@ -1483,8 +1503,8 @@ export class AIVehicleController {
     // of the field spent the race stationary in the pit lane. Twenty-four
     // car-laps of a hundred simply never happened.
     if (inLane) return want;
-    const left = p.roomLeftM - RACING_ROOM_M;
-    const right = p.roomRightM - RACING_ROOM_M;
+    const left = p.roomLeftM - LANE_ROOM_M - this.squeezeLeftMs * SQUEEZE_LOOK_S;
+    const right = p.roomRightM - LANE_ROOM_M - this.squeezeRightMs * SQUEEZE_LOOK_S;
     if (left === Infinity && right === Infinity) return want;
     const capLeft = lateral + left;
     const capRight = lateral - right;
@@ -2279,8 +2299,15 @@ export class AIVehicleController {
     const latRate = car.velocity.x * track.nx[n] + car.velocity.y * track.nz[n];
     const along = car.velocity.x * track.tx[n] + car.velocity.y * track.tz[n];
     const H = 6;
-    const pathRate = inLane ? 0 : along
+    let pathRate = inLane ? 0 : along
       * (this.pathAt(s + H) - this.pathAt(s - H)) / (2 * H) + this.biasRate;
+    // The line may sweep across the road faster than a car beside us leaves room
+    // for. Move over no quicker than the gap allows.
+    if (!inLane) {
+      const top = Math.max(0, p.roomLeftM - LANE_ROOM_M) / SQUEEZE_LOOK_S;
+      const low = -Math.max(0, p.roomRightM - LANE_ROOM_M) / SQUEEZE_LOOK_S;
+      pathRate = clamp(pathRate, low, top);
+    }
     // Natural frequency of the correction. Slower than the car's yaw response by
     // a factor of three or more, which is what keeps it from weaving.
     const wn = clamp(speed * 0.11, 0.7, 2.1);
