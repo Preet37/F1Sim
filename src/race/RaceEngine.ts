@@ -1,5 +1,5 @@
 import { applyDriverAids, createAidState, NO_AIDS, type AidState, type DriverAids } from '../physics/DriverAids';
-import { clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
+import { Vec2, clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
 import { PHYSICS_DT } from '../core/SimClock';
 import { TrackSpline } from '../track/TrackSpline';
 import { CarEntry } from './CarEntry';
@@ -536,6 +536,8 @@ export interface PitStopView {
 
 /** How long a player pushes at a barrier before being put back on the road. */
 const PLAYER_RESCUE_S = 1.8;
+/** Less ground than this in that time, with the throttle down, is stuck. */
+const PLAYER_STUCK_M = 4;
 
 export class RaceEngine {
   readonly track: TrackSpline;
@@ -4393,6 +4395,7 @@ export class RaceEngine {
    */
   /** Seconds the player has been asking a stationary car to go. */
   private playerStuckS = 0;
+  private readonly playerStuckAt = new Vec2();
 
   /**
    * Throttle on, car not going anywhere: nose in a barrier, or beached. There is
@@ -4401,8 +4404,16 @@ export class RaceEngine {
    */
   private watchForStuckPlayer(car: CarEntry, dt: number): void {
     const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3;
-    const still = car.physics.speedMs < 2;
-    this.playerStuckS = trying && still && !car.inPitLane ? this.playerStuckS + dt : 0;
+    // Ground covered, not speed: a car grinding along a wall creeps at two or
+    // three metres a second for as long as the throttle is down.
+    const at = car.physics.position;
+    const moved = Math.hypot(at.x - this.playerStuckAt.x, at.y - this.playerStuckAt.y);
+    if (!trying || car.inPitLane || moved > PLAYER_STUCK_M) {
+      this.playerStuckAt.set(at.x, at.y);
+      this.playerStuckS = 0;
+      return;
+    }
+    this.playerStuckS += dt;
     if (this.playerStuckS > PLAYER_RESCUE_S) this.rescuePlayer();
   }
 

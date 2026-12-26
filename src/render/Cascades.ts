@@ -20,13 +20,18 @@ const LOOP = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
 const CALL = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*;/;
 
 let patched = false;
-function patchChunks(): void {
+/**
+ * Every material that reads `sunShadow` calls this as it is defined, not when a
+ * race starts: the menu's car is drawn before there is one.
+ */
+export function patchLightingChunks(): void {
   if (patched) return;
   patched = true;
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
   const original = chunk.match(CALL)?.[0];
   if (!original || !chunk.includes(LOOP)) {
     console.warn('Cascades: three changed its lighting chunk; using one shadow map.');
+    THREE.ShaderChunk.lights_fragment_begin = 'float sunShadow = 1.0;\n' + chunk;
     return;
   }
   const map = (i: number): string =>
@@ -70,7 +75,7 @@ export class Cascades {
   private readonly at = new THREE.Vector3();
 
   constructor(private readonly scene: THREE.Scene, sun: THREE.DirectionalLight) {
-    patchChunks();
+    patchLightingChunks();
     for (let i = 1; i < 3; i++) {
       const l = new THREE.DirectionalLight(0xffffff, 0);
       l.name = `cascade-${i}`;

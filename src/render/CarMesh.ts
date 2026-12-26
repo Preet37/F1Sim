@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchLightingChunks } from './Cascades';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { loft, section, setFlatUV } from './Loft';
 import {
@@ -16,6 +17,8 @@ import {
 import type { CompoundId } from '../data/tires';
 import { buildCockpit, type CockpitVisual } from './CockpitMesh';
 import { carbonWeaveMap, disposeDetailMaps } from './DetailMaps';
+
+patchLightingChunks();
 
 /**
  * A Formula 1 car: the sculpted shape from `CarModel`, put together so it can be

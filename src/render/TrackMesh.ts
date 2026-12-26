@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchLightingChunks } from './Cascades';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chamferBox } from './ChamferKit';
 import {
@@ -28,6 +29,8 @@ import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
+
+patchLightingChunks();
 
 /**
  * Builds the circuit's geometry once, at session load.
