@@ -85,7 +85,6 @@
     "probe:press": "tsx scripts/probePress.ts",
     "assets:manifest": "tsx scripts/writeMaterialManifest.ts",
     "probe:halo": "tsx scripts/probeHalo.ts",
-    "probe:frontwing": "tsx scripts/probeFrontWing.ts",
     "probe:kerbs": "tsx scripts/probeKerbs.ts",
     "probe:rideheight": "tsx scripts/probeRideHeight.ts",
     "probe:activeaero": "tsx scripts/probeActiveAero.ts",

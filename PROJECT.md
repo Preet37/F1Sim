@@ -189,7 +189,8 @@ src/
   track/TrackSpline.ts    Centreline, curvature, elevation, speed solver, racing line
   render/
     Renderer.ts           Frame loop, resolution scaler, quality tiers
-    CarMesh.ts            The car, built from FIA regulation volumes
+    CarModel.ts           The car's shape, unpacked from car/car.bin (see tools/car/README.md)
+    CarMesh.ts            Its materials, wheels, driver and moving parts
     TrackMesh.ts          Road, kerbs, shoulders, run-off. Owns Y_ROAD/carGroundY
     Terrain.ts            Height field beyond the circuit
     CameraDirector.ts     All camera modes incl. driver's eye
@@ -309,7 +310,6 @@ Run `npm run` to list. The important ones:
 | `probe:radio` | The team radio, in real Chrome: the link band by rendered-sample RMS, the two squelches, the dropout, the ONE MALE VOICE, the interrupt spacing, and that `speech` is emitted on the first `boundary` and never on `onstart` |
 | `probe:hudtext` | What the HUD says, including **every** authored radio variant off a fixed seed |
 | `probe:hudstrip` | **The race-control strip against `reference/target/77.png`, element by element.** Real `Hud`, real `RaceEngine`, the game's own stylesheet, `getBoundingClientRect`; the reference is DECODED on every run by `scripts/lib/png.ts`, so no number in it is a constant somebody copied out of a picture. Where each of the four blocks sits as a fraction of the strip, the wording, the colour system by HUE (luma cannot separate a red headline from a white one), the ground, the numeral's polarity, and the type ratio, on three frame shapes. **§4 is a PAIRED ARM**: the same message at three severities in one page, asserting the RESOLVED colours differ — because grepping the stylesheet for `tone-urgent` tests the instrument. `HUDSTRIP_BREAK=prefix\|tone\|seq\|ground` puts one row of #15's table back. Issue #15 |
-| `probe:frontwing` | **Is the front wing PAINTED, and can anybody see it?** `probe:halo`'s paired arm on another part: the same frame twice, the `wingpaint` cell of the REAL atlas overwritten by the REAL `carbon` cell in colour and surface map, the replacement read out of that cell. **CHROMA is asserted and LUMA is reported** — the opposite lesson to #34's and it was forced by eleven failures, all of them luma on a part in shadow (`interlagos day drone` draws the wing at luma 5.8 against 2.9 unpainted: the paint doubles it and fails a 3-level absolute floor). Asserted on the painted surfaces, with the WHOLE assembly's lift printed beside it so a fix that lights up its own mask cannot hide. 11 circuits × day/night × 4 cameras, plus every team on one grid, and it **prints what each camera can actually see** — `chase` gets ~340px of front wing and 0 of it painted, which is the finding that made the pass paint the elements as well as the endplate. `WING_BREAK=1` (`?wingUnpainted=1`) takes the lift to 0.0 exactly. Issue #8 |
 | `probe:tower` | **The running order, after layout, in a real browser** — real `Hud`, real `RaceEngine`, the game's own stylesheet, `getBoundingClientRect`. §1 every rival's lap time in a cell with pixels in it (#35); §2 the row count against the room the panel has, and that positions increment by exactly one (#17, #76); §3 fields of 18/20/22/24; §4 the five things the reference's row is, per row, drawn; **§5 the COPY — where each column sits as a fraction of the panel, against numbers measured off `reference/target/68.png` itself, plus the face, the size relationships, the compound's own colour, the header's wording, centring and weights, and the badge's shape (#76).** Writes `hud-out/tower/*.png` |
 | `probe:people` | **Two halves, and the second is not arithmetic.** §1–6: 42 principals, all named, all unique, none within a look distance. §Anatomy (#22): 40 figures × 5 poses, **measured off the drawn markup** — a hand overlaps its forearm, a forearm its upper arm, an upper arm the torso without being buried in it, a held object's grip is inside the hand, and every limb is a filled shape that measurably tapers. 3,615 checks. `PEOPLE_LEGACY=1` runs it against the body as it shipped at `5ac0a09` (**276 of 1,471 fail**); `PEOPLE_BREAK=hands|detach|stick|bury|grip` damages the drawing five ways |
 | `shoot:people` | Contact sheet of the cast, the five poses (`SHOOT_PEOPLE=bodies`), the shipped body beside the rig at one scale (`compare`), plus the presser/podium/garage scenes |
@@ -905,7 +905,21 @@ failed** unchanged.
 - A grandstand was drawn at the **world origin** on every circuit (an empty InstancedMesh
   drawing one instance at identity). At Jeddah the world origin is on the road.
 
-### The car
+### The game rebuild
+- **The car is new.** One sculpted shape (`film/src/car_shape.py`), cut and packed by
+  `tools/car/` into `src/render/car/car.bin` at four levels of detail (60k, 17k, 10k and 7k
+  triangles). Everything below about lofts describes the car it replaced.
+- **Steering is a slip target, not a wheel angle.** The aids ask for the slip angle the tyres can
+  use and a loop at physics rate finds it; the AI drives through the same path.
+- **The grid no longer jams at the start.** Twenty cars converged on one line, each giving up a
+  share of the last one's speed. They now hold their lane until there is room.
+- **Daylight exposure depends on which sky is loaded.** 0.333 was fitted to captured skies that
+  are not in the repository; without them the road drew at 17–42 of 255. See `EXPOSURE_GENERATED`.
+- **The engine is one pressure pulse per firing** on the audio thread. `npm run compare:engine`
+  measures it against the V6 in `film/src/engine.py`.
+- **`probe:frontwing` is gone with the car it measured**: it repainted one cell of the old atlas.
+
+### The old car
 - **`loft()` wound both end caps inward on every loft in the project.** Correct for
   sections whose z increases; every list in `CarMesh` is authored front-to-back. All
   "capped" lofts were hollow. **The airbox had no intake at all** — 250 of 250 throat

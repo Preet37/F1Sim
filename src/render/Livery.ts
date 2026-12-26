@@ -317,7 +317,7 @@ export function haloPaintForTeam(colour: number, accent: number): {
  * The front wing endplate's paint for one team, in Node — issue #8.
  *
  * `haloPaintForTeam`'s sibling and it exists for the same reason: so
- * `probe:frontwing` can print the paint rule for all eleven teams without
+ * a harness can print the paint rule for all eleven teams without
  * holding a copy of it. A probe that re-implements the rule it is checking
  * measures its own copy (PROJECT.md §3.2).
  *
@@ -506,7 +506,7 @@ function haloColour(body: number, flash: number): number {
  * with this set the `wingpaint` swatch returns the carbon the endplate used to
  * take, in colour AND in surface, so the frame it draws is the frame `main`
  * drew before this change — same geometry, same UVs, one texel of the atlas
- * filled differently. `probe:frontwing` measures both arms.
+ * filled differently. Nothing measures it any more: the old car's wing was the only part that used it.
  */
 const UNPAINTED_WING = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('wingUnpainted') === '1';

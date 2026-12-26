@@ -29,16 +29,14 @@ behind a button rather than triggered on load).
 
 ## Presentation
 
-Everything below is generated at runtime. There are no audio files, no texture
-files, and no models — the entire download is code.
+Almost everything below is generated at runtime: no audio files, no texture files. The
+one model is the car, packed into a 586 KB file by `tools/car/`.
 
-**Audio** (`src/audio/AudioEngine.ts`). The engine's firing frequency is computed
-from the crankshaft speed the physics reports, so it tracks load and rpm exactly
-rather than crossfading between recorded samples. Layers: harmonic engine voice with
-throttle-dependent timbre, turbo spool, wastegate flutter, overrun crackle on a
-closed throttle, rev-limiter chop, tyre squeal driven by contact-patch slip speed,
-surface scrub, aero noise rising with v², and the nearest five rivals as
-distance-attenuated, Doppler-shifted voices.
+**Audio** (`src/audio/`). The engine is synthesised on the audio thread, one pressure
+pulse per cylinder firing, from the crankshaft speed the physics reports. Around it:
+turbo, wastegate, overrun, limiter chop, tyre squeal driven by contact-patch slip
+speed, aero noise rising with v², and the nearest rivals as distance-attenuated,
+Doppler-shifted voices.
 
 **Particles** (`src/render/ParticleSystem.ts`). Simulated entirely on the GPU: each
 particle stores its birth state and the vertex shader evaluates a closed-form

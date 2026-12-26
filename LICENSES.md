@@ -34,5 +34,16 @@ No image files. Every other graphic in the game is generated at runtime:
 - Liveries, tyre sidewalls, trackside signage and the studio backdrop are drawn
   into a `<canvas>` and uploaded as textures (`src/render/Livery.ts`,
   `src/render/TyreTexture.ts`, `src/render/CarStage.ts`).
-- The car in the showcase is the same mesh the race renders, lofted from
-  section curves in code (`src/render/CarMesh.ts`).
+- The car is our own shape, sculpted in code (`film/src/car_shape.py`) and packed
+  into `src/render/car/car.bin` by `tools/car/`. No third-party model is in it.
+- The engine sound is synthesised in code (`src/audio/`). There are no recordings.
+
+## Code
+
+### meshoptimizer 1.3.0
+
+- **Used by:** `tools/car/bake.mjs`, to simplify and pack the car when it is rebuilt. The game
+  unpacks it with the matching decoder, as shipped inside three.js.
+- **Author:** Arseny Kapoulkine
+- **Source:** <https://github.com/zeux/meshoptimizer>
+- **Licence:** MIT

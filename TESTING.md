@@ -40,18 +40,15 @@ code. If the picture ever looks worse than you remember, check this setting firs
 | **Skid marks** | Lock a front under braking; then drive a normal lap | A lock-up leaves a black line. **An ordinary corner should leave nothing at all** — cars slide in every corner and none of that marks the road. |
 | **Rear lights** | Fit intermediates or wets, then brake hard | Three red lamps (one central, one in each rear-wing endplate pod). **Steady when merely on; they flash at 4Hz while you are braking**, because the MGU-K is recovering. On slicks in the dry they stay off however hard you brake — an F1 car has no brake light. |
 | **The halo** | Any onboard camera — `driver` or `cockpit`. Worth doing at night and in shadow, which is where it used to disappear | The **top of the hoop is painted in your team's colour**, the whole way round the arc, with the underside and the centre pillar black. That is what `reference/target/76.png` and `90.png` show and it is what makes the halo read as part of the car rather than as a black bar floating over the cockpit — which is what you were seeing when you asked *"the halo is also floating atp?"*. It was never actually detached: all 146 parts are measured as bolted, with no tolerance in the test. **A dark-liveried team gets a dark halo** — that is deliberate, and if it looks wrong on a particular car, say so; see §5. |
-| **The front wing** | **Not the chase camera** — see the note under this table. Use the `drone` camera, or look at your car in the garage, the paddock or the livery editor | Every **element's upper surface** is your team's colour with the slots between them black, and the **outer face of each endplate** is your colour too, with the inner face bare carbon. That is what `reference/target/90.png` shows. Before this it was the top flap alone on 1.35m² of near-black, which is what you meant by *"the front wing and the front is so big"* — the wing is exactly the regulation size, it was just the darkest thing on the car. |
 
-**Why the front wing is not a chase-camera check.** Measured, on a 1280×720 frame: from
-`chase` the whole front wing is **339 pixels — 0.037% of the picture** — and none of those
-pixels are on a surface the paint touches, because from directly behind a car what is in
-shot is the outboard tips edge-on and the undersides. From `drone` it is **20,138 pixels
-and 56% of them are paint**. So the wing's colour is a from-above, garage and paddock
-question, not a driving-view one. If it still looks like a black slab from any camera, say
-which camera.
+**Known and not yet fixed:** at **280 km/h on a straight** with every aid off the car still
+wanders 2.7m on a keyboard (it was 3.0–4.8m), against a limit of 2.0m. Tracked on #46.
 
-**Known and not yet fixed:** at **280 km/h on a straight** the car still wanders 2.6–3.3m
-on a keyboard where a wheel holds 0.02–0.11m. Undiagnosed, tracked on #46.
+**To play a whole race without touching the keys** — the way a player would, through the real
+page: `node scripts/play.mjs --circuit spa --laps 2 --driver novice --input keyboard --wet 0.7
+--shots 20 --out DIR` against a running dev server. `--driver` is `novice`, `steady`, `sharp` or
+`idle`; `--input` is `keyboard`, `gamepad` or `touch`. `node scripts/shootTeams.mjs --out DIR`
+photographs every team's car.
 
 ---
 
@@ -347,7 +344,6 @@ Useful individual probes:
 | `probe:graphics` | the quality setting reaches the GL context |
 | `probe:carrig` | every car part attached, nothing interpenetrating (146 parts) |
 | `probe:halo` | the halo is painted in the car's own colour rather than the shared near-black — the same frame drawn twice, one texel of the livery apart, on 11 circuits × day/night × two onboard cameras and behind ten teams' cars |
-| `probe:frontwing` | the front wing is painted rather than near-black — the same idea as `probe:halo`, one texel apart, but judged on **colour** rather than brightness, because the wing sits in the car's own shadow and brightness there says more about the light than about the paint. It also prints what each camera can see, which is how the endplate-only version of this fix was caught being invisible |
 | `probe:hudstrip` | the race-control banner matches `reference/target/77.png` block by block — and a red flag, a yellow flag and a note are three different graphics |
 | `probe:effects` | sparks, skid marks and the rear lamps fire when they should **and not when they should not**; the four wing actuations reach the grid |
 | `probe:crashrest` | a wreck stops moving, and every car — running or wrecked — lies ON the road rather than through it, on all 11 circuits |
@@ -452,7 +448,7 @@ See PROJECT.md §6/§7 under #26.
 `shoot:panels` **0 rail + 0 mirror** · `probe:banking` PASS *including between the mesh rows* ·
 `probe:grain` **132/0** · `probe:people` **3,615** · `probe:fieldsize` **0** · `probe:weather`
 **0** · `probe:smoke` **32/32 routes** · `validate:flags` PASS · `npm run build` PASS ·
-`probe:hudstrip` **46/0** (new, #15) · `probe:frontwing` (new, #8) · `probe:assets` **37/0**
+`probe:hudstrip` **46/0** (new, #15) · `probe:assets` **37/0**
 with the byte-identity guarantee intact · `probe:carrig` **146 parts in 1 cluster**.
 `probe:grain` **132/0** · `probe:kerbs` PASS *including the new paint ceiling* ·
 `probe:people` **3,615** · `probe:fieldsize` **0** · `probe:weather` **0** *and §3c asserts
