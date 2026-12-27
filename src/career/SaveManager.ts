@@ -9,6 +9,7 @@ import {
 import {
   aidPreset, DEFAULT_AID_PRESET, normaliseAidOverrides, type AidOverrides, type AidPresetId,
 } from '../physics/DriverAids';
+import { DEFAULT_VOICES, type VoiceSettings } from '../audio/voiceSettings';
 import { DEFAULT_STEERING_FEEL, steeringFeel } from '../input/SteeringFeel';
 import type { WeekendOptions } from '../race/WeekendFormat';
 import { CAREER_WEEKEND } from './Weekend';
@@ -141,21 +142,14 @@ export interface GameSettings {
   /** How big everything drawn over the race is. 1 is the designed size, 0 follows the screen. */
   hudScale: number;
   /**
-   * Speak the team radio out loud, using the browser's speech synthesiser.
+   * Who talks during a session. See `src/commentary/RaceVoices.ts`.
    *
-   * OFF BY DEFAULT, and that is a judgement rather than caution. Every other
-   * sound in this game is synthesised from the simulation and can be made as
-   * good as the effort put into it; this one is whatever voice the player's
-   * operating system happens to ship, and it cannot be processed — synthesised
-   * speech cannot be routed into WebAudio on any current browser, so the band
-   * limiting, the saturation and the limiter shape the squelch and the noise
-   * bed around the voice but never the voice itself. See `src/audio/RadioChain`.
-   *
-   * The result is good on macOS and Windows, where the system voices are
-   * decent, and merely acceptable on a phone. A bad voice is worse than no
-   * voice, so it is offered rather than imposed.
+   * Everything is on except the words along the bottom. There used to be a
+   * `teamRadioVoice` here, off by default, for a browser reading the radio out like a
+   * train station. Files that still have it are left as they are: these are people, and
+   * a "no" to the machine was not a "no" to them.
    */
-  teamRadioVoice: boolean;
+  voices: VoiceSettings;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -177,7 +171,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quickDriver: '',
   helpSeen: false,
   hudScale: 0,
-  teamRadioVoice: false,
+  voices: { ...DEFAULT_VOICES },
   // Copied rather than shared: DEFAULT_SETTINGS is spread into a live settings
   // object, and a shared `profiles` map would let one career's controller
   // configuration leak into the defaults every other one starts from.
@@ -370,6 +364,7 @@ export class SaveManager {
         aidOverrides: {},
         gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
         graphics: { ...DEFAULT_GRAPHICS },
+        voices: { ...DEFAULT_VOICES },
       };
     }
     try {
@@ -402,6 +397,7 @@ export class SaveManager {
       // fewer fields in it would leave the new ones undefined — which reaches
       // `raceLapsFor` as NaN and produces a race of NaN laps.
       merged.weekend = { ...CAREER_WEEKEND, ...(parsed.weekend ?? {}) };
+      merged.voices = { ...DEFAULT_VOICES, ...(parsed.voices ?? {}) };
       // And again for graphics, for the same reason and one more: this one
       // reaches `setPixelRatio`. A `resolution` of `null` or `NaN` from a save
       // written by hand or by a build that stored it differently produces a
@@ -419,6 +415,7 @@ export class SaveManager {
         gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
         weekend: { ...CAREER_WEEKEND },
         graphics: { ...DEFAULT_GRAPHICS },
+        voices: { ...DEFAULT_VOICES },
       };
     }
   }

@@ -336,6 +336,8 @@ export class InputController {
   pitConfirmPressed = false;
   /** Yes or no to the pit wall, when it has asked. */
   answerPressed: boolean | null = null;
+  /** Set for one frame when the driver wants a word with the engineer. */
+  askPressed = false;
   /**
    * Set for one frame on a paddle shift.
    *
@@ -627,6 +629,7 @@ export class InputController {
       case 'enter': this.pitConfirmPressed = true; break;
       case 'y': this.answerPressed = true; break;
       case 'n': this.answerPressed = false; break;
+      case 'x': this.askPressed = true; break;
       case 'backspace': this.resetPressed = true; break;
       // The gearbox mode, on its own key, printed in the controls overlay and
       // shown on the HUD beside the gear. Issue #45's second requirement: there
@@ -1158,6 +1161,7 @@ export class InputController {
     this.pitRepairTogglePressed = false;
     this.pitConfirmPressed = false;
     this.answerPressed = null;
+    this.askPressed = false;
     this.brakeBiasClicks = 0;
     this.shiftUpPressed = false;
     this.shiftDownPressed = false;
@@ -1275,7 +1279,7 @@ function isTextEntry(target: EventTarget | null): boolean {
 
 const GAME_KEYS = new Set([
   'w', 'a', 's', 'd', 'b', 'h', ' ', 'c', 'p', 'e', 'l', 'shift', 'escape',
-  't', 'f', 'g', 'enter', 'backspace', 'v', 'q', 'u', 'i',
+  't', 'f', 'g', 'enter', 'backspace', 'v', 'q', 'u', 'i', 'x',
   'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
   '0', '1', '2', '3', '4', '5', '6', '7', '8',
 ]);

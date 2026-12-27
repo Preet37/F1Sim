@@ -13,8 +13,19 @@ import type {
 } from '../race/RaceControlManager';
 import { TrackMap } from './TrackMap';
 import {
-  TeamRadio, type RadioEvent, type RadioSpeaker, type RadioTurnSpec,
+  TeamRadio, URGENT, type RadioEvent, type RadioSpeaker, type RadioTurnSpec,
 } from '../audio/TeamRadio';
+import {
+  pitCall, radioExchange, replyExchange, teamLine,
+  type AlertTone, type PitReason, type RadioMoment, type RadioTurn, type TeamContext,
+} from '../audio/radioLines';
+
+// What the radio says is written in `src/audio/script/radio.ts` and chosen by
+// `src/audio/radioLines.ts`. The checks read it through here, where it is shown.
+export {
+  pitCall, radioExchange, radioVariantCount, replyExchange, setRadioVariantSeed, teamLine,
+  type AlertTone, type PitReason, type RadioMoment, type RadioTurn, type TeamContext,
+} from '../audio/radioLines';
 
 /**
  * Telemetry HUD, timing tower, team radio and touch overlay.
@@ -197,6 +208,9 @@ export class Hud {
   private neutralCue!: HTMLElement;
   private neutralCueText!: HTMLElement;
 
+  private subtitleEl!: HTMLElement;
+  private subtitleWho!: HTMLElement;
+  private subtitleText!: HTMLElement;
   private radioCard!: HTMLElement;
   private radioMark!: HTMLElement;
   private radioDriver!: HTMLElement;
@@ -210,22 +224,12 @@ export class Hud {
   /**
    * THE ONE RADIO.
    *
-   * This class used to own a second one — `RadioVoice`, a private
-   * `speechSynthesis` client with its own 🔊 pip and its own
-   * `localStorage['f1sim.radioVoice']` flag — beside `TeamRadio`, which is the
-   * real one. Two implementations of one feature, two off-switches for it, and
-   * both of them calling `cancel()` on the same global synthesiser, so
-   * whichever spoke second silenced the other. Deleted. The switch is
-   * `GameSettings.teamRadioVoice` on the Audio tab of Settings, and this is the
+   * The switch for its voices is on the Audio tab of Settings, and this is the
    * only client.
    *
    * The typewriter is driven off this object's `word` events rather than off an
-   * interval of its own, which is the seam the previous version of this file
-   * left open in `speechRate`'s note: *"when the radio audio lands, the thing
-   * to do is write the utterance's real duration here."* That turned out to be
-   * the wrong shape of answer — a rate is a guess about a line, and a
-   * `boundary` event is the synthesiser telling us which characters it has
-   * actually said. So there is no rate any more. There is one clock.
+   * interval of its own. A rate is a guess about a line; every recording knows
+   * when each of its words starts. So there is no rate here. There is one clock.
    *
    * Injected where there is one to inject — `main.ts` hands over the
    * `AudioEngine`'s instance, which is the one attached to the mix and the only
@@ -299,6 +303,8 @@ export class Hud {
   private alertCards: HTMLElement[] = [];
   /** The pit advice the pop-up last spoke, so it speaks once per change. */
   private lastAdvice = '';
+  private readonly advisedAt = new Map<string, number>();
+  private scratchedAt = -1e9;
   /** Signature of what is pinned to the rail, for `enforceRailBudget`. */
   private lastPinned = '';
   /** Which team the portraits and the radio mark were drawn for. */
@@ -310,6 +316,8 @@ export class Hud {
   /** Race-control state the radio card has already reacted to. */
   private lastNeutral = 'none';
   private lastSessionFlag = 'green';
+  /** The flag is out and the driver has not been told yet. */
+  private flagOwed = false;
   private radioPitShown = false;
   /** The ending phase already announced, so each step of it fires once. */
   private lastEndingPhase = 'none';
@@ -777,6 +785,14 @@ export class Hud {
    * instant it appears is a pop-up that costs you the pit entry.
    */
   private buildNotices(): void {
+    // What the commentators are saying, one sentence at a time. Not in the rail: that is
+    // the team's, and these two are not talking to the driver.
+    this.subtitleEl = this.el('hud-subtitle', this.root);
+    this.subtitleEl.dataset.probe = 'subtitle';
+    this.subtitleEl.style.display = 'none';
+    this.subtitleWho = this.el('subtitle-who', this.subtitleEl, '');
+    this.subtitleText = this.el('subtitle-text', this.subtitleEl, '');
+
     this.notices = this.el('hud-notices', this.root);
 
     // --- The radio card, top of the stack ---------------------------------
@@ -809,8 +825,7 @@ export class Hud {
     // independent off-switches for one feature, the other being in Settings.
     // Two switches for one thing is worse than an inconvenient one, so the
     // Settings row is the survivor: it is the one that persists with the rest
-    // of the player's settings rather than in a `localStorage` flag of its own,
-    // and it is the one whose click can prime the speech engine for iOS.
+    // of the player's settings rather than in a `localStorage` flag of its own.
     this.el('radio-rule', this.radioCard);
 
     // THE WAVEFORM, behind the words, in the team's colour at low alpha.
@@ -1186,9 +1201,12 @@ export class Hud {
       this.lastMessage = log.length > 0 ? log[log.length - 1] : null;
       this.map = null;
       this.lastAdvice = '';
+      this.advisedAt.clear();
+      this.scratchedAt = -1e9;
       this.lastBias = -1;
       this.lastNeutral = 'none';
       this.lastSessionFlag = 'green';
+      this.flagOwed = false;
       this.radioPitShown = false;
       this.hideRadioCard(true);
       for (const c of this.alertCards.slice()) this.dismissAlert(c, true);
@@ -1741,16 +1759,23 @@ export class Hud {
       // as it stands rather than being dropped.
       if (m.team) {
         if (!noteAllowed(m.team, state)) continue;
+        // Places still change after the flag, as the others come in. Nobody passed anybody.
+        if (m.team.kind === 'position' && player.finished) continue;
+        // One bang can mark four parts of the car. That is one sentence.
+        if (m.team.kind === 'damage' && about === player && m.team.health >= 0.5) {
+          if (engine.time - this.scratchedAt < SCRATCH_AGAIN_S) continue;
+          this.scratchedAt = engine.time;
+        }
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
-        this.pushAlert(player, said.line, '', said.tone);
+        this.raiseCard(player, said.turns, said.tone, false);
       } else {
         // Unstructured text has no declared precondition, so it gets the
         // blanket one: a retired driver is told nothing further about a race
         // they are no longer in.
         if (state.retired) continue;
-        this.pushAlert(
-          player, relayed(m.text, this.keepCaps), '',
-          m.severity === 'critical' ? 'urgent' : m.severity === 'warning' ? 'warn' : 'info',
+        this.raiseCard(
+          player, [{ who: 'wall', line: relayed(m.text, this.keepCaps) }],
+          m.severity === 'critical' ? 'urgent' : m.severity === 'warning' ? 'warn' : 'info', false,
         );
       }
     }
@@ -1770,7 +1795,11 @@ export class Hud {
           repairable: repairableInBox(worst.id),
         }, this.pitAction, Math.round(engine.cheapStopSavesS()))
         : null;
-      if (call) this.pushAlert(player, call.line, call.chip, call.tone);
+      // Rain that stops and starts is one piece of advice, not five.
+      if (call && engine.time - (this.advisedAt.get(advice) ?? -1e9) > ADVICE_AGAIN_S) {
+        this.advisedAt.set(advice, engine.time);
+        this.raiseCard(player, call.turns, call.tone, false);
+      }
     }
   }
 
@@ -1800,6 +1829,7 @@ export class Hud {
       lapsLeft: engine.config.kind === 'race' ? Math.max(0, totalLaps - player.lap) : 0,
       rival: near ? engine.cars[ahead.index]?.driver.code ?? '' : '',
       rivalGapS: near ? ahead.gapS : 0,
+      rivalName: near ? engine.cars[ahead.index]?.driver.lastName ?? '' : '',
     };
   }
 
@@ -2109,36 +2139,6 @@ export class Hud {
   }
 
   /**
-   * The pit wall saying one thing.
-   *
-   * ONE RADIO, ONE LOOK. This used to build a completely different object: a
-   * chat bubble with a circular avatar, `MARCO VIDAL` on one line and `Team
-   * principal` under it in sentence case, sitting on the same rail as the
-   * broadcast plate.
-   *
-   *   "why are there two different types of radio messages happening, I can't
-   *    tell the difference?"
-   *
-   * They could not tell the difference because there was not one to tell. Both
-   * were the player's own pit wall, on the player's own team channel, saying
-   * the player's own team's business — rendered in two visual languages that
-   * shared no type, no colour and no shape. The bubble also carried a face and
-   * a name the plate did not, which made the two look like two different
-   * PEOPLE as well as two different systems.
-   *
-   * So there is one card now, and this is a transmission with a single turn in
-   * it. The tone survives as the card's accent; the chip is dropped, because a
-   * chip is a status string and this is somebody talking.
-   *
-   * The rail therefore carries ONE radio card, which is also what a radio is:
-   * two people cannot transmit at once, and a stack of three simultaneous
-   * transmissions was never a thing that could happen.
-   */
-  private pushAlert(player: CarEntry, line: string, _chip: string, tone: AlertTone): void {
-    this.raiseCard(player, [{ who: 'wall', line }], tone, false);
-  }
-
-  /**
    * A race-control bulletin, as the official strip.
    *
    *   "this doesn't look good, I showed you an image of the FIA, you should
@@ -2417,9 +2417,13 @@ export class Hud {
 
     if (rc.sessionFlag !== this.lastSessionFlag) {
       this.lastSessionFlag = rc.sessionFlag;
-      if (rc.sessionFlag === 'chequered') {
-        this.showRadioCard(player, { kind: 'chequered', position: player.position });
-      }
+      this.flagOwed = rc.sessionFlag === 'chequered';
+    }
+    // The flag falls for the leader. A driver a lap from home has not finished anything,
+    // and used to be told where they had come with a lap still to drive.
+    if (this.flagOwed && (engine.config.kind !== 'race' || player.finished || player.retired)) {
+      this.flagOwed = false;
+      this.showRadioCard(player, { kind: 'chequered', position: player.position, session: engine.config.kind });
     }
 
     // BEING IN THE PIT LANE IS NOT THE SAME EVENT AS BEING CALLED IN, and
@@ -2483,7 +2487,7 @@ export class Hud {
         const stale = this.question;
         this.question = null;
         setStyle(this.radioChoice, 'display', 'none');
-        this.raiseCard(player, replyExchange('lapsed', stale.compound), 'info', false);
+        this.raiseCard(player, replyExchange('lapsed', stale.compound), 'info', false, true);
       }
       return;
     }
@@ -2542,7 +2546,7 @@ export class Hud {
     const outcome = q.answer(yes);
     const player = engine.playerCar;
     if (!player) return;
-    this.raiseCard(player, replyExchange(outcome, q.compound), 'info', false);
+    this.raiseCard(player, replyExchange(outcome, q.compound), 'info', false, true);
   }
 
   /** A moment, in its own words. */
@@ -2563,8 +2567,40 @@ export class Hud {
     this.raiseCard(
       player, radioExchange(moment),
       moment.kind === 'call' && moment.callId > 0 ? 'warn' : 'info',
-      asking,
+      asking, asking || AT_ONCE.has(moment.kind),
     );
+  }
+
+  /**
+   * Something the driver or the engineer says that is not news from the engine: the
+   * lights, a chase, a quiet lap, an answer to the talk button. `now` for what cannot
+   * wait for the end of the sentence before it. See `RadioTalk`.
+   */
+  sayRadio(player: CarEntry, turns: RadioTurn[], tone: AlertTone = 'info', now = false): void {
+    this.raiseCard(player, turns, tone, false, now);
+  }
+
+  /** Whether the driver's own half is said out loud, or only shown. */
+  driverSpeaks = false;
+
+  /** Whether a commentator is in the middle of a sentence. */
+  boothTalking: (() => boolean) | null = null;
+  private boothTimer = 0;
+
+  /** Somebody is ready to talk on the radio, and is only waiting for the air. */
+  get radioWaiting(): boolean { return this.waitingCards.length > 0; }
+
+  /** Nobody is talking on the radio, and nobody is about to. */
+  get radioQuiet(): boolean {
+    return this.radioPending.size === 0 && this.waitingCards.length === 0 && !this.question && !this.pitSheetOpen;
+  }
+
+  /** One sentence of the commentary, or null to clear it. */
+  setSubtitle(s: { speaker: string; text: string } | null): void {
+    setStyle(this.subtitleEl, 'display', s ? 'block' : 'none');
+    if (!s) return;
+    setText(this.subtitleWho, s.speaker);
+    setText(this.subtitleText, s.text);
   }
 
   /** Who is on the other end of the radio. In a career it is somebody you know. */
@@ -2588,14 +2624,38 @@ export class Hud {
    * not tall enough to carry both.
    */
   private raiseCard(
-    player: CarEntry, ex: RadioTurn[], tone: AlertTone, asking: boolean,
+    player: CarEntry, ex: RadioTurn[], tone: AlertTone, asking: boolean, now = false,
+    still = placeHolds(player, ex), since = performance.now(),
   ): void {
-    if (ex.length === 0) return;
+    if (ex.length === 0 || !still()) return;
     if (this.pitSheetOpen) {
       // Not over the decision. Said as soon as it has been made.
-      if (!asking) this.heldCard = { at: performance.now(), raise: () => this.raiseCard(player, ex, tone, asking) };
+      if (!asking) this.heldCard = { at: performance.now(), raise: () => this.raiseCard(player, ex, tone, asking, false, still, since) };
       return;
     }
+    // SOMEBODY IS TALKING. A card used to throw the last one away in the middle of a word,
+    // which nobody minded while it was text. A man who is cut off by himself four times a
+    // lap is not a man. So a line waits for the one before it, unless it cannot.
+    const urgent = tone === 'urgent';
+    const behind = this.radioPending.size > 0 && !now && !(urgent && !this.cardUrgent);
+    // And for the commentators to finish their sentence, though not for ever.
+    const polite = !now && !urgent && performance.now() - since < POLITE_MS && this.boothTalking?.() === true;
+    if (behind || polite) {
+      this.waitingCards.push({ at: since, rank: RANK[tone], raise: () => this.raiseCard(player, ex, tone, asking, now, still, since) });
+      // Two is enough to be behind by. What is dropped is the oldest of the least important.
+      if (this.waitingCards.length > 2) {
+        const least = Math.min(...this.waitingCards.map((c) => c.rank));
+        this.waitingCards.splice(this.waitingCards.findIndex((c) => c.rank === least), 1);
+      }
+      if (!behind) {
+        window.clearTimeout(this.boothTimer);
+        this.boothTimer = window.setTimeout(() => {
+          if (this.waitingCards.length > 0 && this.radioPending.size === 0) this.nextCard();
+        }, 120);
+      }
+      return;
+    }
+    this.cardUrgent = urgent || asking || now;
     for (const t of this.radioTimers) window.clearTimeout(t);
     this.radioTimers.length = 0;
     // Whatever was being said is over. `cancelAll` ends the live transmission
@@ -2662,12 +2722,32 @@ export class Hud {
   private armDwell(): void {
     for (const t of this.radioTimers) window.clearTimeout(t);
     this.radioTimers.length = 0;
+    // Whoever was waiting goes next, after a breath and time to read the last line.
+    if (this.waitingCards.length > 0) {
+      this.radioTimers.push(window.setTimeout(() => this.nextCard(), CARD_BREATH_MS));
+      return;
+    }
     const dwell = this.radioAsking ? Math.max(this.radioDwellMs, 20_000) : this.radioDwellMs;
     this.radioTimers.push(window.setTimeout(() => {
       this.radioCard.classList.add('leaving');
       this.radioTimers.push(window.setTimeout(() => this.hideRadioCard(true), 440));
     }, dwell));
   }
+
+  /** Raises the next card that is still worth raising. News goes off quickly. */
+  private nextCard(): void {
+    while (this.waitingCards.length > 0) {
+      const most = Math.max(...this.waitingCards.map((c) => c.rank));
+      const [card] = this.waitingCards.splice(this.waitingCards.findIndex((c) => c.rank === most), 1);
+      if (performance.now() - card.at < (card.rank === 2 ? 20_000 : 9_000)) { card.raise(); return; }
+    }
+    this.armDwell();
+  }
+
+  /** Cards behind the one that is being said. */
+  private waitingCards: { at: number; rank: number; raise: () => void }[] = [];
+  /** Whether the one being said may not be cut off by another urgent one. */
+  private cardUrgent = false;
 
   /**
    * Broadcasts the driver's retirement, in place of the modal that used to.
@@ -2694,6 +2774,7 @@ export class Hud {
     // 1. THE PRINCIPAL, FIRST, AS A PERSON. "Are you okay?" — before the cause,
     //    before the classification, before anything. See the `retired` case in
     //    `radioExchange`.
+    this.waitingCards.length = 0;
     this.showRadioCard(player, { kind: 'retired', reason, lap });
     // No dwell on this one. The race the driver is no longer in carries on
     // behind it, and the only thing that takes the card away is the player
@@ -2752,20 +2833,14 @@ export class Hud {
    * only thing that separates a transmission from a caption. A card that
    * appears whole is a subtitle.
    *
-   * THERE IS NO TIMER IN THIS FUNCTION, AND THAT IS THE WHOLE CHANGE. It used
-   * to run a 66 ms `setInterval` at a fixed 45 characters a second and fire the
-   * voice once, at `at === 0`, per turn — two clocks, started together and free
-   * to drift, with the voice's own clock the one nobody could see. Measured,
-   * `speechSynthesis` does not even begin making a sound until about 1.1 s
-   * after `onstart`, so the typewriter ran a second and a bit ahead of the
-   * words for the whole of the first line. Now the synthesiser reports which
-   * characters it has said, in `boundary` events, and `TeamRadio` forwards them
-   * as `word`. The reveal cannot drift from the voice because it IS the voice.
+   * THERE IS NO TIMER IN THIS FUNCTION, AND THAT IS THE POINT. Two clocks
+   * started together are free to drift. The recording says when each word
+   * starts and `TeamRadio` passes it on as `word`, so the reveal cannot drift
+   * from the voice because it IS the voice.
    *
-   * With the voice switched off — the default — the same events arrive from
-   * `TeamRadio`'s estimated clock, which is calibrated against real speech by
-   * `scripts/probeRadio.ts`. The card types at the pace the line would be
-   * spoken at whether or not anybody is speaking it.
+   * With the voice switched off the same events arrive from `TeamRadio`'s
+   * estimated clock, which was fitted to the recordings. The card types at the
+   * pace the line would be spoken at whether or not anybody is speaking it.
    *
    * `Hud.update` never touches any of this.
    */
@@ -2777,7 +2852,8 @@ export class Hud {
       if (!turn) { setStyle(row, 'display', 'none'); continue; }
       setStyle(row, 'display', 'block');
       setClass(row, 'radio-turn is-' + turn.who);
-      row.textContent = '';
+      // Small print is there to be read, and nobody reads it out.
+      row.textContent = turn.quiet ? turn.line : '';
     }
 
     // Somebody who has asked for less motion gets the whole transmission at
@@ -2789,7 +2865,7 @@ export class Hud {
     if (still) {
       for (const [i, row] of rows.entries()) {
         const turn = shown[i];
-        if (turn) row.textContent = '“' + turn.line + '”';
+        if (turn && !turn.quiet) row.textContent = '“' + turn.line + '”';
       }
     }
 
@@ -2797,17 +2873,16 @@ export class Hud {
     // turns share a tag and a priority, so a safety car either supersedes the
     // whole exchange or waits for it, and no third party can land in the middle
     // of two people talking.
-    // `voiced: false` on the driver's half. The card shows it, the clock paces
-    // it, nothing says it — see `RadioSpeakOptions.voiced`, and the player's
-    // own reasoning: "you don't need to be saying what the driver says".
+    // The driver's half is said in a voice of its own, or only shown: a setting.
+    const aloud = shown.map((turn, row) => ({ turn, row })).filter((t) => !t.turn.quiet);
     const ids = this.radio.speakExchange(
-      shown.map(radioTurnSpec),
-      { priority: 0, tag: 'hud-card' },
+      aloud.map((t) => radioTurnSpec(t.turn, this.driverSpeaks)),
+      { priority: this.cardUrgent ? URGENT : 0, tag: 'hud-card' },
     );
     this.radioRowOf.clear();
     this.radioPending.clear();
     for (const [i, id] of ids.entries()) {
-      this.radioRowOf.set(id, i);
+      this.radioRowOf.set(id, aloud[i].row);
       this.radioPending.add(id);
     }
     this.radioReveal = still ? 'whole' : 'typed';
@@ -2818,12 +2893,7 @@ export class Hud {
     // the player came back. Anything without a transmission behind it is
     // revealed whole, which is the same backstop `end` provides for a turn that
     // produced no words.
-    if (ids.length < shown.length) {
-      for (const [i, row] of rows.entries()) {
-        const turn = shown[i];
-        if (turn && i >= ids.length) row.textContent = '“' + turn.line + '”';
-      }
-    }
+    for (const { turn, row } of aloud.slice(ids.length)) rows[row].textContent = '“' + turn.line + '”';
   }
 
   /** Whether the rows are being typed or were filled up front. */
@@ -2832,8 +2902,8 @@ export class Hud {
   /**
    * THE CLOCK, arriving.
    *
-   * One listener for the whole card. `word` carries the character range the
-   * synthesiser has actually uttered, so the reveal is a `slice` of the line at
+   * One listener for the whole card. `word` carries the character range that
+   * has actually been said, so the reveal is a `slice` of the line at
    * exactly the point the voice has reached; `end` reveals the rest, which is
    * the backstop for the real cases that produce no words at all — a platform
    * with no `boundary` events, or a turn cut off by something more urgent.
@@ -2878,6 +2948,7 @@ export class Hud {
     this.radioTimers.length = 0;
     this.radioRowOf.clear();
     this.radioPending.clear();
+    this.waitingCards.length = 0;
     this.radio.cancelAll();
     this.question = null;
     this.radioAsking = false;
@@ -3353,12 +3424,12 @@ const RADIO_CARD_MIN_PX = 104;
  *
  * The card tells the two apart by COLOUR — the driver in his team's colour, the
  * pit wall in white — and colour does not survive being spoken, so out loud
- * they are told apart by voice, rate and pitch. `TeamRadio.SPEAKERS` owns those
- * three; this is the only thing the HUD has to know about them.
+ * they are told apart by voice. `src/audio/cast.ts` says whose; this is the
+ * only thing the HUD has to know about them.
  *
  * There is no typewriter tick constant here any more. The reveal is driven by
- * `RadioEvent.word`, which carries the character range the synthesiser has
- * actually said — see `Hud.typeExchange`.
+ * `RadioEvent.word`, which carries the characters that have actually been
+ * said — see `Hud.typeExchange`.
  */
 const SPEAKER_OF: Record<'driver' | 'wall', RadioSpeaker> = {
   driver: 'driver',
@@ -3372,16 +3443,36 @@ const SPEAKER_OF: Record<'driver' | 'wall', RadioSpeaker> = {
  * capability. `TeamRadio` supports unvoiced transmissions and `probe:radio`
  * measures that support; neither of them says anything about whether this file
  * actually asks for one. A one-line regression here — `voiced: true`, or the
- * flag dropped in a refactor — would put a synthesised stranger back on the
- * player's own replies and pass both probes.
+ * flag dropped in a refactor — would give a player who turned their driver's
+ * voice off that voice back, and pass both probes.
  */
-export function radioTurnSpec(turn: RadioTurn): RadioTurnSpec {
+export function radioTurnSpec(turn: RadioTurn, driverSpeaks = false): RadioTurnSpec {
   return {
     speaker: SPEAKER_OF[turn.who],
     text: turn.line,
-    // "you don't need to be saying what the driver says ykwim?"
-    voiced: turn.who !== 'driver',
+    // Out loud only when a voice was chosen for them. See "Your driver's voice".
+    voiced: turn.who !== 'driver' || driverSpeaks,
+    said: turn.said,
   };
+}
+
+/** What the driver has to know this second, so it does not wait for the end of a sentence. */
+const AT_ONCE: ReadonlySet<RadioMoment['kind']> = new Set(['safety-car', 'vsc', 'neutral-ending', 'retired']);
+/** Between one card and the next one that was waiting. */
+const CARD_BREATH_MS = 900;
+/** As long as a call that is not urgent waits for the commentators. */
+const POLITE_MS = 4500;
+/** Before the same advice about stopping is worth saying again. */
+const ADVICE_AGAIN_S = 45;
+const SCRATCH_AGAIN_S = 25;
+/** Which of the calls that are waiting goes first, and which is dropped last. */
+const RANK: Readonly<Record<AlertTone, number>> = { info: 0, go: 1, warn: 1, urgent: 2 };
+
+/** A line with the player's place in it is dropped when the place changes before it can be said. */
+function placeHolds(player: CarEntry, ex: readonly RadioTurn[]): () => boolean {
+  const place = player.position;
+  if (player.finished || !ex.some((t) => new RegExp(`\\bP${place}\\b`).test(t.line))) return () => true;
+  return () => player.position === place;
 }
 
 /**
@@ -4207,52 +4298,6 @@ export function lapClock(
   return { text: formatLapTime(player.currentLapTime(engine.time)), timed: true };
 }
 
-/**
- * The pit call, said by a person.
- *
- * `RaceEngine.pitAdvice` returns machine text — `DAMAGE — PIT FOR REPAIRS` —
- * and the HUD used to set it in 22px capitals across the horizontal centre of
- * the screen. Two things were wrong with that and only one of them was the
- * position. Shouted capitals are how a warning light talks; a team principal
- * says "there's damage on the car, box this lap and we'll put a new nose on".
- * Same fact, and the second one gets read once instead of skimmed twenty
- * times and then ignored.
- *
- * `chip` is the control that acts on it, because a message that tells you what
- * is wrong and not what to press is half a message.
- *
- * Pure and exported so `probe:hudtext` can assert on the sentence the driver
- * is actually shown rather than on a reimplementation of it.
- */
-export function pitCall(
-  advice: string, damage?: { part: string; repairable: boolean }, action = 'PRESS L', savesS = 0,
-): { line: string; chip: string; tone: AlertTone } | null {
-  const v = PIT_VOICE[advice];
-  if (!v) return null;
-  if (advice === CHEAP_STOP && savesS > 1) {
-    return {
-      line: 'Everybody is driving slowly, so this is the time to stop. It saves about ' + savesS + ' seconds. Box this lap.',
-      chip: action, tone: v.tone,
-    };
-  }
-  // The damage call used to promise a new nose whatever was actually broken.
-  // `pitAdvice` fires on the WORST component and the crew can only reach the
-  // nose and the sidepods, so a car with a cracked floor was being told it
-  // would get a front wing — a claim the damage diagram beside it disproves.
-  if (advice === 'DAMAGE — PIT FOR REPAIRS' && damage) {
-    const part = spokenPart(damage.part);
-    return {
-      line: damage.repairable
-        ? 'The ' + part + ' has gone. Box this lap and we put a new one on.'
-        : 'There is ' + part + ' damage and we cannot fix that in the stop. ' +
-          'Box and we take what we can off the car.',
-      chip: action,
-      tone: v.tone,
-    };
-  }
-  return { line: v.line, chip: action, tone: v.tone };
-}
-
 /** What the crew can actually change in three seconds. Everything else stays. */
 export function repairableInBox(id: ComponentId): boolean {
   return id === 'frontWingL' || id === 'frontWingR' || id === 'sidepodL' || id === 'sidepodR';
@@ -4271,7 +4316,6 @@ export function spokenPart(name: string): string {
   return name.replace(/\s*\([LR]\)\s*$/, '').toLowerCase();
 }
 
-export type AlertTone = 'info' | 'warn' | 'urgent' | 'go';
 
 // ===========================================================================
 // THE GATE
@@ -4441,45 +4485,6 @@ const PIT_CUE: Readonly<Record<string, string>> = {
   'TYRES GONE': 'TYRES GONE',
   'SECOND COMPOUND REQUIRED': 'SECOND COMPOUND OWED',
   'TYRES WORN — PIT WINDOW OPEN': 'WINDOW OPEN',
-};
-
-const PIT_VOICE: Readonly<Record<string, { line: string; tone: AlertTone }>> = {
-  [CHEAP_STOP]: {
-    line: 'Everybody is driving slowly, so this is the time to stop. Box this lap.',
-    tone: 'go',
-  },
-  'DRIVE-THROUGH TO SERVE': {
-    line: 'Drive-through penalty. Take it this lap — through the pit lane, no stopping.',
-    tone: 'urgent',
-  },
-  'PENALTY TO SERVE': {
-    line: 'You have a penalty to serve. Box, and we take it at the stop.',
-    tone: 'urgent',
-  },
-  'DAMAGE — PIT FOR REPAIRS': {
-    line: "There's damage on the car. Box this lap and we'll put a new nose on.",
-    tone: 'urgent',
-  },
-  'RAIN — WET TYRES': {
-    line: "Rain's here and you're on slicks. Box for wets.",
-    tone: 'urgent',
-  },
-  'TRACK DRY — SLICKS': {
-    line: "Track's drying out. Box for slicks whenever you're ready.",
-    tone: 'warn',
-  },
-  'TYRES GONE': {
-    line: "Those tyres are finished. Box now — you're losing a second a lap.",
-    tone: 'urgent',
-  },
-  'SECOND COMPOUND REQUIRED': {
-    line: 'You still owe us a second compound. Box before the flag or we lose the result.',
-    tone: 'warn',
-  },
-  'TYRES WORN — PIT WINDOW OPEN': {
-    line: "Pit window's open and the rears are going off. Your call.",
-    tone: 'info',
-  },
 };
 
 // ===========================================================================
@@ -4667,406 +4672,6 @@ function twoLines(status: string): string[] {
   return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
 }
 
-/** What the pit wall knows when it speaks, so the line can be specific. */
-export interface TeamContext {
-  /** True when the event is about the team-mate rather than the player. */
-  mate: boolean;
-  /** The driver the note is about, by surname. */
-  surname: string;
-  /**
-   * The player's own given name.
-   *
-   * Because a principal uses it, and because the game HAS it — the career's
-   * creation screen asks for it and carries it all the way to `driver.firstName`
-   * on the car. A pit wall that has been given a driver's name and addresses
-   * them as nobody is a pit wall that reads as a rules engine.
-   */
-  firstName: string;
-  /** The player's own position, for a line about their race. */
-  position: number;
-  /** Laps left in the race, or 0 when it does not apply. */
-  lapsLeft: number;
-  /** Code of the car the player is racing, or '' when there is nobody near. */
-  rival: string;
-  /** Gap to that car, seconds. */
-  rivalGapS: number;
-}
-
-/**
- * The pit wall, talking like a person who knows the driver.
- *
- * "my team principal should be smart right like why the fuck is he saying
- *  retarded shit. like if im in an accident or off the track my principal
- *  shouldn't be saying 'off track - yellow flag' bro should be like acting like
- *  a team principal?"
- *
- * and, later, pointing at a virtual safety car exchange that read
- * `"VSC? GIVE ME THE DELTA." / "HOLD THE MINIMUM IN EVERY SECTOR."`:
- *
- * "whats this bullshit of holding the minimum every sector. make the radios
- *  legit and smart, think of it like a genuine interaction."
- *
- * BOTH COMPLAINTS ARE THE SAME COMPLAINT AND IT IS WORTH BEING PRECISE ABOUT
- * WHY, because "hold the minimum in every sector" is not wrong. It is exactly
- * what Art. 56.5 requires. It is a rule restatement, and a rule restatement is
- * the one category of true statement that is guaranteed to be worthless on a
- * radio: the driver is already obeying the rule, so it is the thing they most
- * certainly know. What they cannot see is their own number against it. Real
- * neutralisation radio is "delta positive", "you're plus one-two, that's good",
- * "you're negative, lift" — the same subject, the half the driver does not have.
- *
- * So there is one rule here and every line in this file is written against it:
- *
- *   SAY THE THING THE DRIVER DOES NOT ALREADY KNOW.
- *
- * Which rules out, permanently: restating a regulation they are obeying;
- * narrating a number that is on their own dashboard; and describing what just
- * happened to them, because they were there. What is left is measurement,
- * consequence and decision — and those are what a real engineer's radio is
- * almost entirely made of.
- *
- * Three things follow from it.
- *
- * BE SPECIFIC WITH THE GAME'S OWN STATE. A line naming a number is a person; a
- * line naming a category is a status string. The simulation knows the gap, the
- * rate it is closing at, the lap the rain lands on, the laps left in the tyre,
- * the deadline on a handed-back place — so every one of those appears as a
- * figure and never as "significant" or "critical".
- *
- * PEOPLE UNDER PRESSURE ARE TERSE. Most of these are one clause and a decision.
- * Nothing here is a paragraph, because it is being read by somebody at 300km/h
- * and, since `Hud` now speaks the line aloud, heard by somebody at 300km/h.
- * Anything that would be absurd read out loud is the wrong line.
- *
- * FIT THE MOMENT. A neutralisation is procedural. A wing failure is urgent.
- * Losing a place to your own team-mate is political, and cannot be said in the
- * words used for losing one to a stranger.
- *
- * Pure and exported so `probe:hudtext` can assert on the sentence rather than
- * on a reimplementation of it.
- */
-/** What the wall says about a stop, from how long it really took. */
-function stopVerdict(note: Extract<TeamNote, { kind: 'stop' }>): string {
-  const t = note.seconds ?? 0;
-  if (t <= 0) return 'Good stop.';
-  const took = t.toFixed(1) + ' seconds';
-  if (note.trouble) return took + ', sorry. ' + note.trouble[0].toUpperCase() + note.trouble.slice(1) + '.';
-  if (note.extra === 'wing') return took + ' with the new wing.';
-  if (note.extra === 'penalty') return took + ' with the penalty.';
-  if (note.extra === 'queue') return took + ', we were still busy with the other car.';
-  return took + (t < 2.6 ? ', great stop.' : t < 3.4 ? ', good stop.' : '.');
-}
-
-export function teamLine(
-  note: TeamNote, ctx: TeamContext,
-): { line: string; tone: AlertTone } {
-  const who = ctx.surname;
-  switch (note.kind) {
-    case 'off':
-      if (ctx.mate) {
-        return {
-          line: who + "'s off at " + note.corner + '. Yellows through there — lift and stay clean.',
-          tone: 'warn',
-        };
-      }
-      return note.heavy
-        ? { line: 'Big one at ' + note.corner + '. Are you okay? Talk to me.', tone: 'urgent' }
-        : {
-          line: 'Alright, that is fine, we go again. Nothing broken from here — rebuild the lap.',
-          tone: 'warn',
-        };
-
-    case 'damage': {
-      const part = spokenPart(note.part);
-      if (ctx.mate) {
-        return { line: who + ' has ' + part + ' damage. Their pace is going to fall away.', tone: 'info' };
-      }
-      return note.health < 0.5
-        ? {
-          line: 'That has hurt the ' + part + '. Box this lap — you are not finishing on that.',
-          tone: 'urgent',
-        }
-        : {
-          line: 'Some ' + part + ' damage. Numbers are still good, keep going and we watch it.',
-          tone: 'warn',
-        };
-    }
-
-    case 'retired':
-      return ctx.mate
-        ? { line: who + ' is out — ' + note.reason + '. You are the car now.', tone: 'warn' }
-        : { line: 'That is us done. Nothing in that for you — we go again in two weeks.', tone: 'urgent' };
-
-    case 'failure':
-      return ctx.mate
-        ? { line: who + ' has stopped, ' + note.cause.toLowerCase() + '. Watch your own temperatures.', tone: 'warn' }
-        : { line: note.cause + '. Pull off the road and stop the car. Sorry, that is our race.', tone: 'urgent' };
-
-    case 'stranded':
-      if (note.onTrack) {
-        return ctx.mate
-          ? { line: who + ' has stopped on track. Double yellows — expect a VSC.', tone: 'warn' }
-          : {
-            line: 'You are stopped on the racing line. Out of the car and behind the barrier, ' +
-              'quickly — they are still coming past.',
-            tone: 'urgent',
-          };
-      }
-      return ctx.mate
-        ? { line: who + ' is beached and out. Marshals are on it — expect yellows.', tone: 'warn' }
-        : { line: 'You are stuck. Leave it, get out of the car, keep the barrier between you and the track.', tone: 'urgent' };
-
-    case 'recovered':
-      return ctx.mate
-        ? { line: who + "'s car is away and the sector is green again.", tone: 'info' }
-        : { line: 'They have your car away. Sector is green.', tone: 'info' };
-
-    case 'stop':
-      if (ctx.mate) {
-        return { line: who + ' is out of the box on the ' + note.compound.toLowerCase() + '.', tone: 'info' };
-      }
-      // The one line where the game knows enough to be genuinely useful, so it
-      // says all of it: what went on, where it put you, and what the job is.
-      return {
-        line: stopVerdict(note) + ' ' + note.compound + 's on, you rejoin P' + (note.rejoin ?? ctx.position) +
-          (ctx.rival ? ' with ' + ctx.rival + ' ' + ctx.rivalGapS.toFixed(1) + ' up the road.' : '.') +
-          (ctx.lapsLeft > 0 ? ' ' + ctx.lapsLeft + ' to go — get your head down.' : ''),
-        tone: 'go',
-      };
-
-    case 'box-missed':
-      return ctx.mate
-        ? { line: who + ' went past the box. They have to come round again.', tone: 'info' }
-        : { line: 'You went past the box and the crew cannot reach you. Drive on, we go again next lap.', tone: 'warn' };
-    case 'stop-owed':
-      return ctx.mate
-        ? { line: who + ' is out again without new tyres. They still have to stop.', tone: 'info' }
-        : {
-          line: (note.served ? 'Penalty served, but you' : 'You') + ' still need tyres. Box again next lap.',
-          tone: 'warn',
-        };
-    case 'serve-now':
-      return ctx.mate
-        ? { line: who + ' has one lap left to serve that penalty.', tone: 'info' }
-        : { line: 'This is the last lap to serve the penalty. Come in now, or they throw us out of the race.', tone: 'urgent' };
-    case 'black-flag':
-      return ctx.mate
-        ? { line: who + ' never served the penalty. Black flag, they are out.', tone: 'warn' }
-        : { line: 'Black flag. We did not serve the penalty and we are out of the race. Pull off and stop.', tone: 'urgent' };
-    case 'plan':
-      return {
-        line: note.lap > 0
-          ? 'You stayed out. New plan: stop on lap ' + note.lap + ' for ' + note.compound.toLowerCase() + 's.'
-          : 'You stayed out, and these tyres will reach the end. No more stops, run to the flag.',
-        tone: 'info',
-      };
-
-    case 'flat-spot':
-      return ctx.mate
-        ? { line: who + ' has flat-spotted a tyre. Expect them to stop early.', tone: 'info' }
-        : {
-          line: 'You locked up and wore a flat patch on the ' + note.axle +
-            ' tyres. They will shake until we change them.',
-          tone: 'warn',
-        };
-    case 'rescue':
-      if (note.state === 'waiting') {
-        return { line: 'You are stuck. The marshals are waiting for a gap, then they push you back on.', tone: 'warn' };
-      }
-      return note.lapLost
-        ? { line: 'You are back on the road. That lap will not count, start again.', tone: 'info' }
-        : { line: 'You are back on the road. Check the car and get going.', tone: 'go' };
-    case 'blue':
-      return {
-        line: 'A faster car is lapping you. Lift on the straight and let them by, or it is five seconds.',
-        tone: 'urgent',
-      };
-    case 'final-lap':
-      return { line: 'Time is up, but this lap still counts. Final lap, finish it.', tone: 'go' };
-
-    // The four pit-lane notes. They are about a car that is being called in, so
-    // the team-mate's version names them and the player's does not — a driver
-    // does not need to be told which car he is in.
-    case 'pit-closed':
-      return ctx.mate
-        ? { line: 'They have closed the entry on ' + who + '. They stay out a lap.', tone: 'info' }
-        : { line: 'Stay out, stay out. Pit entry is closed, we go again next lap.', tone: 'warn' };
-    case 'pit-missed':
-      return ctx.mate
-        ? { line: who + ' went past the entry. They come round again.', tone: 'info' }
-        : { line: 'You went past the entry. Round again, same call, same tyre.', tone: 'warn' };
-    case 'pit-fast':
-      return ctx.mate
-        ? { line: who + ' was too quick for the entry and got waved past.', tone: 'info' }
-        : { line: 'Too quick for the entry, they will not take you. Round again.', tone: 'warn' };
-    case 'penalty-served':
-      return ctx.mate
-        ? { line: who + ' has served their penalty. That is them clear.', tone: 'info' }
-        : { line: 'Penalty served, that is behind us. Now go and take it back.', tone: 'go' };
-
-    // =======================================================================
-    // The pit wall's own traffic
-    // =======================================================================
-    //
-    // Everything above is an accident report. Everything below is the ordinary
-    // run of a race, and it is the half that was missing — which is why the
-    // team channel could go a whole twenty-minute race without speaking, and
-    // why a channel that only carries accidents cannot be made to go two ways.
-
-    case 'gap': {
-      // THE RATE, NOT THE GAP. A gap is in the mirror. A gap closing at two
-      // tenths a lap is three laps of arithmetic, and it is the number that
-      // decides whether the driver has to do anything about it.
-      const rate = Math.abs(note.perLapS).toFixed(1);
-      const laps = Math.max(1, Math.ceil(note.gapS / Math.max(Math.abs(note.perLapS), 0.01)));
-      if (note.behind) {
-        return {
-          line: name(ctx) + ', ' + note.who + ' is ' + note.gapS.toFixed(1) +
-            ' behind and taking ' + rate + ' a lap out of you. He is on you in ' + laps + '.',
-          tone: 'warn',
-        };
-      }
-      return {
-        line: 'You are ' + note.gapS.toFixed(1) + ' off ' + note.who + ' and closing ' +
-          rate + ' a lap. That is him in ' + laps + ' laps if you hold this.',
-        tone: 'go',
-      };
-    }
-
-    case 'penalty':
-      // The user's own example, almost to the word: "you have received a 5
-      // second penalty, Bob, for track limits — we will serve that at the next
-      // pit". Race control has already said WHAT it is on its own feed; the
-      // half the team owns is what the team is going to do about it.
-      return note.whenServed === 'now'
-        ? {
-          line: 'Drive-through for you, ' + name(ctx) + ', ' + note.offence.toLowerCase() +
-            '. You have 3 laps to take it and we are taking it now.',
-          tone: 'urgent',
-        }
-        : {
-          line: note.seconds + ' second penalty, ' + name(ctx) + ', ' +
-            note.offence.toLowerCase() + '. We serve it ' + note.whenServed + '.',
-          tone: 'urgent',
-        };
-
-    case 'cede':
-      // The deadline is the whole content. That a place has to go back is on
-      // the official banner; how long there is to do it is not anywhere.
-      return {
-        line: 'Give the place back to ' + note.who + '. You have ' + note.withinS +
-          ' seconds before they make it five.',
-        tone: 'urgent',
-      };
-
-    case 'weather':
-      // "predicted to rain at lap 3-7, change of strategy, box for inters" —
-      // the driver can see the sky. What they cannot see is the radar mapped
-      // onto their own lap counter, or what the team has decided to do with it.
-      return note.wet
-        ? {
-          line: 'Rain on the radar, laps ' + note.fromLap + ' to ' + note.toLap +
-            ', about ' + note.minutes + ' minutes out. We are going to ' + note.plan +
-            (note.confidence < 0.7 ? ' — not certain on it yet.' : '. Stay out until we call it.'),
-          tone: 'warn',
-        }
-        : {
-          line: 'It dries from lap ' + note.fromLap + '. ' + note.minutes +
-            ' minutes and we put you on ' + note.plan + '. Nurse what you have until then.',
-          tone: 'info',
-        };
-
-    case 'call':
-      // The strategist's own words, which already carry their reasoning. The
-      // question, if there is one, is asked by the card rather than said here —
-      // a line that ends in a question the pop-up cannot answer is worse than
-      // no line, and this pop-up cannot answer anything.
-      return {
-        line: note.message + ' ' + note.reason,
-        tone: note.urgent ? 'urgent' : 'info',
-      };
-
-    case 'reply':
-      // "the driver could be like 'no stay out' and they be like 'copy, box
-      // next lap'." The wall does not sulk and it does not go silent — that is
-      // the case that reads as a bug rather than as a decision.
-      return note.outcome === 'yes'
-        ? {
-          line: 'Copy that. Box this lap, ' + (note.compound || 'same tyre') + ' on the left.',
-          tone: 'go',
-        }
-        : note.outcome === 'no'
-          ? { line: 'Copy, box next lap. We will hold the crew.', tone: 'info' }
-          : { line: 'No answer, so we leave it. Coming back to you next lap.', tone: 'info' };
-
-    case 'tyres': {
-      // The wear bar is on the driver's own screen. How many laps are in it,
-      // and what each of those laps costs, is not — both come off a wear rate
-      // the car never displays.
-      const drop = note.dropOffS.toFixed(1);
-      return note.lapsLeft <= 2
-        ? {
-          line: 'The ' + note.axle + 's are done — ' + drop +
-            ' a lap and nothing left. Window is now.',
-          tone: 'urgent',
-        }
-        : {
-          line: 'About ' + note.lapsLeft + ' good laps in the ' + note.axle +
-            's, costing ' + drop + ' a lap. Start thinking about it.',
-          tone: 'warn',
-        };
-    }
-
-    case 'position':
-      // Losing a place to a stranger is racing. Losing it to the car the same
-      // people built is politics, and the two cannot be said in the same words.
-      if (note.teammate) {
-        return note.gained
-          ? {
-            line: 'That is ' + note.who + ' done, and it stays clean. P' +
-              note.position + '. Nothing more said about it.',
-            tone: 'go',
-          }
-          : {
-            line: note.who + ' is past and that puts you P' + note.position +
-              '. I know, ' + name(ctx) + '. No team orders this early — take it back.',
-            tone: 'warn',
-          };
-      }
-      return note.gained
-        ? {
-          line: 'P' + note.position + '. ' + note.who +
-            ' is behind you now — get out of his range before the straight.',
-          tone: 'go',
-        }
-        : {
-          line: 'That is ' + note.who + ' through. P' + note.position +
-            '. Stay in his mirrors, we get it back at the stop.',
-          tone: 'warn',
-        };
-
-    case 'fuel':
-      // A margin the fuel readout does not carry: litres are on the dash, laps
-      // are not, and laps are what the driver has to act on.
-      return {
-        line: 'You are ' + Math.abs(note.marginLaps).toFixed(1) +
-          ' laps short on fuel. Lift and coast into the slow corners from here.',
-        tone: 'warn',
-      };
-  }
-}
-
-/**
- * The driver's given name, or a form of address that works without one.
- *
- * A career driver always has one; a quick race off the fictional roster does
- * too. The fallback exists because a save from before the creation screen
- * carried a name would otherwise produce `", Sainz is 1.8 behind"`.
- */
-function name(ctx: TeamContext): string {
-  return ctx.firstName || 'mate';
-}
-
 /**
  * A race-control bulletin, relayed rather than shouted.
  *
@@ -5099,98 +4704,6 @@ const FIXED_CAPS = new Set([
 ]);
 
 /**
- * A radio exchange: an argument between two people who disagree.
- *
- * THIS IS NOT A NOTIFICATION AND THE DIFFERENCE IS THE WHOLE POINT. The
- * reference broadcasts read `"MY TYRES ARE OK, CAN I EXTEND? HOW MANY MORE LAPS
- * LEFT?"` — `"AND BOX, 20 LAPS"` — `"I DON'T WANNA STOP"` — `"BOX BOX"`, and
- * `"WHAT? I WAS AHEAD, MATE."` — `"MY ADVICE IS TO LET IT THROUGH"` — `"I WAS
- * AHEAD"` — `"THAT'S THE RULES"`. The driver pushes back. The wall insists. The
- * card is worth putting on screen because somebody is being overruled on it.
- *
- * So an exchange is a LIST OF TURNS rather than a question and an answer. The
- * card alternates them down the page — the driver's own words in his team's
- * colour on one side, the pit wall's in white on the other — and the alignment
- * plus the colour is the attribution, which is why no turn carries a label.
- *
- * Deliberately rare: five engine events fire it, each a moment a real
- * broadcast would actually play, and each an edge rather than a timer.
- */
-/**
- * Why a driver is being called in.
- *
- * It exists because the card used to assert a fact the simulation could
- * contradict: every pit exchange opened `"I've got nothing left on the rears"`,
- * including on a lap-3 stop for a broken front wing with the tyre wear bars
- * sitting at 90% two inches away on the same screen. A radio line that the HUD
- * beside it disproves is worse than no radio line.
- *
- * So the reason is read off the car at the moment the call is made, and each
- * one gets an exchange that only claims what is true.
- */
-export type PitReason = 'tyres' | 'damage' | 'weather' | 'penalty' | 'strategy';
-
-export type RadioMoment =
-  | { kind: 'pit'; compound: string; lapsLeft: number; reason: PitReason }
-  /** A safety car, with what it has just cost the driver in seconds. */
-  | { kind: 'safety-car'; position: number; lostS: number }
-  /** A VSC, with the cause the driver could not see and where it happened. */
-  | { kind: 'vsc'; position: number; where: string }
-  /**
-   * The driver's own standing against the delta.
-   *
-   * SEPARATE FROM THE DEPLOYMENT ON PURPOSE, and this split is the fix for the
-   * line the whole pass was reported over. At the moment a neutralisation is
-   * called the driver has no number yet, so there is nothing to say about one;
-   * a card that speaks then can only restate the rule, which is what
-   * `"HOLD THE MINIMUM IN EVERY SECTOR"` was. The number exists a sector later,
-   * and that is when it is worth a transmission.
-   */
-  | { kind: 'delta'; marginS: number; breaches: number }
-  /**
-   * A neutralisation ending, in the phase the regulations define for it.
-   *
-   * See `RaceControlManager.endingPhase` for the articles. The driver knows a
-   * neutralisation is running; what they cannot see from the cockpit is which
-   * step of the ending procedure it has reached, and every step changes what
-   * they are required to do.
-   */
-  | {
-    kind: 'neutral-ending';
-    phase: 'vsc-ending' | 'unlapping' | 'sc-in' | 'hold-line';
-    mustUnlap: boolean;
-  }
-  | { kind: 'chequered'; position: number }
-  | { kind: 'damage'; part: string }
-  /**
-   * The driver's race being over, said by the principal rather than by a modal.
-   *
-   *   "why do we still have this thing, I thought we talked about, remove the
-   *    retired. its just a radio message about you having to retire and then
-   *    top right continue or watch the race."
-   *
-   * Third time of asking. A full-screen `RETIRED` panel with a damage breakdown
-   * on it is the game stopping to file a report about something the player has
-   * just watched happen, and it lands about two seconds after the accident —
-   * which is the moment they most want to be looking at their own car in the
-   * barrier. The information is not wrong; it is being volunteered instead of
-   * offered. So the wall says it, and the stats wait to be asked for.
-   */
-  | { kind: 'retired'; reason: string; lap: number }
-  /**
-   * The strategist, asking something with an answer attached.
-   *
-   * The only moment in the game where the card carries buttons. The turns are
-   * the wall's half; the driver's half is the button they press, and what the
-   * wall says back to it comes from `replyExchange`.
-   */
-  | {
-    kind: 'call';
-    message: string; reason: string; question: string; compound: string;
-    callId: number;
-  };
-
-/**
  * What the car itself says is wrong, in the order a pit wall would weigh it.
  *
  * Exported and pure so a probe can assert that a stop on fresh tyres is never
@@ -5204,566 +4717,6 @@ export function pitReason(engine: RaceEngine, player: CarEntry): PitReason {
   if (engine.weather.wetness < 0.12 && !onSlicks) return 'weather';
   if (player.physics.rearTires.wear < 0.45) return 'tyres';
   return 'strategy';
-}
-
-export interface RadioTurn {
-  who: 'driver' | 'wall';
-  line: string;
-}
-
-/**
- * ===========================================================================
- * WHY THE RADIO KEPT SAYING THE SAME THING
- * ===========================================================================
- *
- *   "also the radio messages have to vary why is it always the same message?"
- *   "Also still seems like you have the same statement when something happens,
- *    we need to vary it up, like once you gotta ask if they okay or maybe
- *    another time, u say like better luck next time, or like im sorry we'll
- *    have to retrire the car here."
- *
- * THE CAUSE WAS NOT A SEEDED RANDOM RETURNING THE SAME INDEX, and it was not
- * one message crowding the queue. It was simpler and worse than either: THERE
- * WAS NO SELECTION AT ALL. `radioExchange` was a switch in which every branch
- * returned one hard-coded array — a search for `Math.random`, a seed or an
- * index anywhere in it returned nothing — so the pool for each situation was
- * of size one and there was nothing to choose between. Every retirement in the
- * game's history said "Are you okay? Talk to me.", because that was the only
- * thing it could say.
- *
- * That is why BOTH halves are fixed here and neither alone would have looked
- * fixed: `pickExchange` is the selection, and the arrays below are the pool.
- *
- * THE VARIANTS ARE DIFFERENT REGISTERS, NOT SYNONYMS. The player's three
- * examples for a retirement are concern, consolation and the call itself made
- * apologetically — three different things a person might say, not three ways
- * of phrasing one. A pool of paraphrases would read as a thesaurus and would
- * have been the wrong fix.
- */
-
-/**
- * Which variant each situation is on. Keyed by situation, not by moment.
- *
- * ROTATES RATHER THAN RANDOMISES, because random repeats. Three variants
- * chosen uniformly give the same line twice in a row one time in three, which
- * is exactly the complaint, and a player who hears it twice concludes there is
- * one line whatever the pool actually holds. Cycling guarantees a run of N
- * before anything comes round again.
- */
-const variantCursor = new Map<string, number>();
-
-/**
- * Where each situation's cycle starts, so two sessions do not open identically.
- *
- * Random once per page load rather than per pick: within a session the rotation
- * is what stops repeats, and between sessions this is what stops the game
- * always greeting a new player with the same first line.
- */
-let variantSeed = Math.floor(Math.random() * 0x7fffffff);
-
-/**
- * Fixes the rotation, for a harness that needs the same words twice.
- *
- * Exported for probes and screenshot sweeps. Nothing in `src/` calls it: a
- * game with a deterministic radio is the bug this whole section is about.
- */
-export function setRadioVariantSeed(n: number): void {
-  variantSeed = n >>> 0;
-  variantCursor.clear();
-}
-
-/** How many authored variants a situation has. For the probe. */
-export function radioVariantCount(key: string): number {
-  return VARIANT_COUNTS[key] ?? 0;
-}
-
-/** The next variant for `key`, never the one before it. */
-function pickExchange(key: string, options: readonly RadioTurn[][]): RadioTurn[] {
-  VARIANT_COUNTS[key] = options.length;
-  if (options.length <= 1) return options[0] ?? [];
-  const prev = variantCursor.get(key);
-  const next = prev === undefined
-    ? variantSeed % options.length
-    : (prev + 1) % options.length;
-  variantCursor.set(key, next);
-  return options[next];
-}
-
-/** Filled in as situations are reached, so the probe can count the pool. */
-const VARIANT_COUNTS: Record<string, number> = {};
-
-const wall = (line: string): RadioTurn => ({ who: 'wall', line });
-const drv = (line: string): RadioTurn => ({ who: 'driver', line });
-
-export function radioExchange(m: RadioMoment): RadioTurn[] {
-  switch (m.kind) {
-    case 'pit': {
-      // The wall's closing line is the same in every case because it is the
-      // only instruction: box, and this is what is going on. What changes is
-      // what the driver says first, and it may only claim what is true.
-      //
-      // EVERY VARIANT ALTERNATES AND ENDS ON `box`. That is not a stylistic
-      // choice: the card draws the driver in his team's colour and the wall in
-      // white and labels neither, so two turns from the same speaker in a row
-      // read as one line that wrapped. `probe:hudtext` fails on it, and it now
-      // fails on it for every variant rather than for whichever one the
-      // rotation happened to be on.
-      const box = wall('Box box. ' + m.compound + ' on the left.');
-      const laps = m.lapsLeft > 0 ? 'And box, ' + m.lapsLeft + ' laps.' : 'And box, box.';
-      const toGo = m.lapsLeft > 0 ? m.lapsLeft + ' laps to go.' : 'These are the last laps.';
-      switch (m.reason) {
-        case 'tyres':
-          return pickExchange('pit:tyres', [
-            [
-              drv('These rears are going away. How many more?'),
-              wall(laps),
-              drv('I can hold on a bit longer.'),
-              box,
-            ],
-            [
-              drv('I can feel the rears going on entry.'),
-              wall('They are done — it is costing you four tenths a lap. ' + laps),
-              drv('Understood.'),
-              box,
-            ],
-            [
-              drv('I have got nothing left out of the slow corners.'),
-              wall('That is the rears. We have to take new ones. ' + laps),
-              drv('Right. Your call.'),
-              box,
-            ],
-          ]);
-        case 'damage':
-          return pickExchange('pit:damage', [
-            [
-              drv('Something is not right with the car.'),
-              wall('We can see it. Box this lap and we fix it. ' + laps),
-              drv('How much is that going to cost me?'),
-              box,
-            ],
-            [
-              drv('It is driveable, but it moves around under braking.'),
-              wall('We see the damage on the data. It will not last. ' + laps),
-              drv('Your call.'),
-              box,
-            ],
-            [
-              drv('Did I pick something up back there?'),
-              wall('You did, and it is not going to hold together. ' + laps),
-              drv('Right. Coming in.'),
-              box,
-            ],
-          ]);
-        case 'weather':
-          return pickExchange('pit:weather', [
-            [
-              drv('I am on the wrong tyre out here.'),
-              wall('Agreed. Box box, we are changing you over. ' + laps),
-              drv('Is anyone else coming in?'),
-              box,
-            ],
-            [
-              drv('I have no grip anywhere on this tyre.'),
-              wall('Conditions have moved past it. Changing you over. ' + laps),
-              drv('About time.'),
-              box,
-            ],
-            [
-              drv('It is getting worse every lap out here.'),
-              wall('We can see it on the radar. The crossover is now. ' + laps),
-              drv('Copy.'),
-              box,
-            ],
-          ]);
-        case 'penalty':
-          return pickExchange('pit:penalty', [
-            [
-              drv('What is the penalty for?'),
-              wall('We argue about it later. Serve it this lap. ' + laps),
-              drv('That is not on me.'),
-              box,
-            ],
-            [
-              drv('Are we appealing this?'),
-              wall('After the flag. Right now we serve it with the stop. ' + laps),
-              drv('Understood. Not happy about it.'),
-              box,
-            ],
-            [
-              drv('Do I have to take it now?'),
-              wall('Stewards have confirmed it. Serve it and we move on. ' + laps),
-              drv('Copy.'),
-              box,
-            ],
-          ]);
-        case 'strategy':
-          return pickExchange('pit:strategy', [
-            [
-              drv('My tyres are okay — can I extend? How many laps left?'),
-              wall(laps),
-              drv("I don't wanna stop."),
-              box,
-            ],
-            [
-              drv('How are we looking on strategy?'),
-              wall('This is our window, and ' + toGo + ' ' + laps),
-              drv('I am quick on these.'),
-              box,
-            ],
-            [
-              drv('Do I have to come in now?'),
-              wall('Miss this and we come out in traffic. ' + laps),
-              drv('Then let us take it.'),
-              box,
-            ],
-          ]);
-      }
-    }
-    // A NEUTRALISATION IS PROCEDURAL, so the exchange is short and it is about
-    // the two things the driver in the car genuinely does not have: what caused
-    // it, and what it has done to their race.
-    case 'safety-car': {
-      const cost = m.lostS >= 0.5
-        ? 'Your ' + m.lostS.toFixed(1) + ' seconds is gone — everybody is together.'
-        : 'Close up, ten car lengths.';
-      return pickExchange('safety-car', [
-        [
-          drv('Safety car — what have we got?'),
-          wall('Car off, marshals on the track. ' + cost),
-          drv('And we restart where?'),
-          wall('P' + m.position + '. Nothing lost on track position.'),
-        ],
-        [
-          wall('Safety car, safety car. There is a car in the barrier.'),
-          drv('Anyone hurt?'),
-          wall('He is out and walking. ' + cost),
-          drv('Copy. Still P' + m.position + ', then.'),
-        ],
-        [
-          wall('Safety car deployed. Get behind it and mind the cold tyres.'),
-          drv('What happened?'),
-          wall('Incident on track. ' + cost + ' You hold P' + m.position + '.'),
-          drv('Copy that.'),
-        ],
-      ]);
-    }
-
-    case 'vsc':
-      // THE LINE THIS WHOLE PASS WAS REPORTED OVER used to sit here, and it was
-      // `"HOLD THE MINIMUM IN EVERY SECTOR"` — a restatement of Art. 56.5 to a
-      // driver who is at that moment obeying Art. 56.5. What they cannot see is
-      // what has happened and what it costs them, which is what they now ask
-      // for and what they now get. Their own number is a separate moment,
-      // because at this one it does not exist yet.
-      return pickExchange('vsc', [
-        [
-          drv('What have we got?'),
-          wall('Car stopped at ' + m.where + '. Marshals are recovering it.'),
-          drv('Am I losing anything?'),
-          wall('No. Everyone is on the same delta. You hold P' + m.position + '.'),
-        ],
-        [
-          wall('Virtual safety car. Car stopped at ' + m.where + '.'),
-          drv('Is it in a dangerous place?'),
-          wall('Off the line, but they want people out there. Nobody gains.'),
-          drv('Understood. Still P' + m.position + '.'),
-        ],
-        [
-          wall('VSC, VSC. Recovery at ' + m.where + ' — steady through there.'),
-          drv('What does it do to the order?'),
-          wall('Nothing. Unchanged, P' + m.position + ', the field is frozen.'),
-        ],
-      ]);
-
-    // The driver's own number, once there is one. The user's own example of
-    // what this should sound like: "delta positive", "you're plus one-two,
-    // that's good", "you're negative, lift".
-    case 'delta':
-      if (m.marginS >= 0) {
-        return pickExchange('delta:+', [
-          [
-            drv('Give me the delta.'),
-            wall('Positive. You are plus ' + m.marginS.toFixed(1) + '.'),
-            drv('Happy with that?'),
-            wall('Very. Hold exactly that and do not chase it.'),
-          ],
-          [
-            wall('Delta positive, plus ' + m.marginS.toFixed(1) + '. Good number.'),
-            drv('I will sit here then.'),
-            wall('Do. There is nothing to win and a penalty to lose.'),
-          ],
-        ]);
-      }
-      return pickExchange('delta:-', [
-        [
-          wall('You are negative — minus ' + Math.abs(m.marginS).toFixed(1) + '. Lift.'),
-          drv('Lifting.'),
-          wall(m.breaches > 0
-            ? 'That is ' + m.breaches + ' against you. One more and they penalise it.'
-            : 'Stay above it now. They only give you one.'),
-        ],
-        [
-          wall('Delta negative, minus ' + Math.abs(m.marginS).toFixed(1) + '. Lift now.'),
-          drv('Coming back to it.'),
-          wall(m.breaches > 0
-            ? 'You have ' + m.breaches + ' of these now. They act on the next one.'
-            : 'Get it back before the line and we say no more about it.'),
-        ],
-      ]);
-
-    // THE ENDING. Every phase below is a specific instruction in the
-    // regulations and each one changes what the driver has to do; see
-    // `RaceControlManager.endingPhase` for the articles.
-    case 'neutral-ending':
-      switch (m.phase) {
-        case 'vsc-ending':
-          // Art. 56.7 / B5.12.4. The wall may say a green is coming and must
-          // not say when — the window is drawn at random inside ten to fifteen
-          // seconds precisely so the restart cannot be timed.
-          return pickExchange('ending:vsc', [
-            [
-              wall('VSC ending. VSC ending.'),
-              drv('How long?'),
-              wall('They will not tell us. Temperature into the tyres now.'),
-            ],
-            [
-              wall('Green is coming. We get no countdown, so be ready for it.'),
-              drv('Understood. Building temperature.'),
-              wall('Good. Watch the man in front, not the boards.'),
-            ],
-          ]);
-        case 'unlapping':
-          // Art. 55.14 / B5.13.4c, and the two halves of it are opposite
-          // instructions to two halves of the field.
-          return m.mustUnlap
-            ? pickExchange('ending:unlap-go', [
-              [
-                wall('You are cleared to unlap. Go now, get round the queue.'),
-                drv('All the way to the back?'),
-                wall('All the way. Safety car is in at the end of the next lap.'),
-              ],
-              [
-                wall('Lapped cars may overtake. That is you — go, and quickly.'),
-                drv('On it, going now.'),
-                wall('Rejoin the back of the train before the safety car comes in.'),
-              ],
-            ])
-            : pickExchange('ending:unlap-hold', [
-              [
-                wall('Lapped cars coming through. Let them go, do not fight it.'),
-                drv('And the restart?'),
-                wall('End of the next lap. Start building your gap now.'),
-              ],
-              [
-                wall('Blue cars will come past. They are entitled to, leave them.'),
-                drv('Copy that.'),
-                wall('Once they are gone it is one more lap and we go racing.'),
-              ],
-            ]);
-        case 'sc-in':
-          // Art. 55.12 / B5.13.5c, and Art. 55.15 / B5.13.6 for what happens
-          // the moment the lights go out.
-          return pickExchange('ending:sc-in', [
-            [
-              wall('Safety car in this lap. Safety car in this lap.'),
-              drv('Copy that.'),
-              wall('Leader takes the pace from the lights. Get your gap now.'),
-            ],
-            [
-              wall('Safety car is in at the end of this lap. Wake the tyres up.'),
-              drv('Working on them.'),
-              wall('Brakes too. The first corner will be busy.'),
-            ],
-          ]);
-        case 'hold-line':
-          // Art. 55.8 / B5.13.2c. Green is showing but the obligation runs per
-          // car until each has crossed the Line, which is the fact a driver
-          // looking at a green flag has no way of holding on to.
-          return pickExchange('ending:hold-line', [
-            [
-              wall('Green, green — but no overtaking until you cross the Line.'),
-              drv('And after that?'),
-              wall('After that it is on. Go.'),
-            ],
-            [
-              wall('Track is green. You may not pass anybody before the Line.'),
-              drv('Understood, waiting for the Line.'),
-              wall('Then it is racing. Have the tyres ready for it.'),
-            ],
-          ]);
-      }
-      break;
-
-    case 'chequered':
-      return pickExchange('chequered', [
-        [
-          drv("That's the flag. Where did we finish?"),
-          wall('P' + m.position + '. Well driven.'),
-          drv('We had more than that in it.'),
-          wall('Bring it home. Cool the tyres on the in-lap.'),
-        ],
-        [
-          wall('Chequered flag, chequered flag. P' + m.position + '.'),
-          drv('Thank you, lads. Good car today.'),
-          wall('Good drive. Bring it back to us in one piece.'),
-        ],
-        [
-          wall('That is the flag. You finish P' + m.position + '.'),
-          drv('Copy. Anything on the car?'),
-          wall('Nothing. Lift and coast on the in-lap and we will look.'),
-        ],
-      ]);
-
-    case 'damage':
-      return pickExchange('damage', [
-        [
-          drv('Something let go — I can feel it in the high speed.'),
-          wall(m.part + ' has taken a hit. Numbers are still good.'),
-          drv('It does not feel good.'),
-          wall('Keep going. We are watching it.'),
-        ],
-        [
-          wall('We are seeing something on the ' + m.part + '. How does it feel?'),
-          drv('Loose. It moves around under braking.'),
-          wall('Understood. Stay off the kerbs and we will watch it.'),
-        ],
-        [
-          drv('Did you see that? Something hit me.'),
-          wall(m.part + ', and it has cost you a little downforce.'),
-          drv('Can I keep going?'),
-          wall('For now. We tell you the moment that changes.'),
-        ],
-      ]);
-
-    // FOUR REGISTERS, and they are the player's own examples:
-    //
-    //   "like once you gotta ask if they okay or maybe another time, u say
-    //    like better luck next time, or like im sorry we'll have to retrire
-    //    the car here."
-    //
-    // Concern, consolation, and the call itself made apologetically — three
-    // different things a person says, not three phrasings of one. The fourth
-    // is the shortest and the most urgent, for a car that is still moving.
-    case 'retired':
-      // THE FIRST THING A TEAM SAYS IS NOT ABOUT THE CAR.
-      //
-      //   "the principal should be asking 'are you okay?' or something along
-      //    those lines, and then obviously like the FIA notif you can do
-      //    something similar and be like 'unfortunately you have to retire'."
-      //
-      // Which is exactly the two-voice split this HUD already has, and it falls
-      // out of it rather than needing a special case. The human question is the
-      // TEAM's; the ruling is RACE CONTROL's, in its own impersonal register,
-      // on the official strip — see `Hud.sayRetirement`.
-      //
-      // Nothing in any variant mentions points, classification or the rest of
-      // the season. The driver is still in the car.
-      return pickExchange('retired', [
-        [
-          wall('Are you okay? Talk to me.'),
-          drv("I'm okay. I'm okay."),
-          wall('Good. Kill the switches and get out of the car.'),
-          drv('Copy. Sorry, lads.'),
-        ],
-        [
-          wall('I am sorry — we have to retire the car here.'),
-          drv('Understood. Nothing I could have done.'),
-          wall('Nothing on you at all. Switches off and step out.'),
-          drv('Copy that.'),
-        ],
-        [
-          wall('That is our race done. Better luck next time out.'),
-          drv('I know. Sorry, lads.'),
-          wall('Do not be. Get out and we will pick it up on Monday.'),
-          drv('Copy, understood.'),
-        ],
-        [
-          wall('Stop the car. Stop the car.'),
-          drv('Stopping now.'),
-          wall('Are you hurt anywhere?'),
-          drv('No. I am fine.'),
-        ],
-      ]);
-
-    // The strategist's case, and the only one that leaves the last word to the
-    // driver — because the card gives them buttons and the last word is theirs.
-    // No variants: both lines come from `PitWall`, which wrote them about this
-    // particular stop. Varying somebody else's words would be inventing facts.
-    case 'call':
-      return [wall(m.message), wall(m.reason)];
-  }
-  return [];
-}
-
-/**
- * What the wall says once the driver has answered — or has not.
- *
- * "not all of them have to be interactive but some should be like 'we think we
- *  should box this lap, box box' and the driver could be like 'no stay out' and
- *  they be like 'copy, box next lap'."
- *
- * That last clause is the whole reason this function exists as its own thing.
- * A question that produces silence when it is declined is a question the player
- * learns to ignore, because nothing they did had any effect. The wall answers
- * every outcome, including the one where nobody answered at all — an offer has
- * a clock on it and a driver busy in traffic is a real thing that happens, so
- * lapsing is a decision too and gets a reply of its own.
- *
- * Varied on the same rotation as everything else, and this is the one the
- * player meets most often in a race: a stop is offered several times over a
- * distance and the reply used to be word for word identical every time.
- *
- * EVERY `no` VARIANT STILL PROMISES NEXT LAP, because that is the content the
- * user asked for by name and not a turn of phrase — `probe:hudtext` requires it
- * of all of them.
- */
-export function replyExchange(
-  outcome: 'yes' | 'no' | 'lapsed', compound: string,
-): RadioTurn[] {
-  const onLeft = compound ? compound + ' on the left.' : 'Crew are out.';
-  switch (outcome) {
-    case 'yes':
-      return pickExchange('reply:yes', [
-        [
-          drv('Yeah, agreed. Coming in.'),
-          wall('Box box. ' + onLeft),
-        ],
-        [
-          drv('Copy, box this lap.'),
-          wall('Understood, crew are out. ' + onLeft),
-        ],
-        [
-          drv('Happy with that. Box.'),
-          wall('Box box, box box. ' + onLeft),
-        ],
-      ]);
-    case 'no':
-      return pickExchange('reply:no', [
-        [
-          drv('Negative, staying out.'),
-          wall('Copy, box next lap. Crew stay ready.'),
-        ],
-        [
-          drv('No, I want to stay out.'),
-          wall('Understood. Box next lap if the numbers still stand.'),
-        ],
-        [
-          drv('Not yet. Give me a couple more.'),
-          wall('Copy that — we box next lap instead. Crew stand by.'),
-        ],
-      ]);
-    case 'lapsed':
-      return pickExchange('reply:lapsed', [
-        [
-          wall('No answer, so we hold.'),
-          wall('Same call next lap if the numbers stand.'),
-        ],
-        [
-          wall('We did not hear you, so nothing has changed.'),
-          wall('Crew stay ready. We will put it to you again.'),
-        ],
-      ]);
-  }
 }
 
 // ===========================================================================
@@ -6016,9 +4969,8 @@ export function flagDeviceSvg(): SVGSVGElement {
  * rather than as a subtitle.
  *
  * STATIC, and deliberately. An animated waveform would be dancing to a signal
- * this game does not have — there is no audio stream behind these words, only a
- * speech synthesiser that may be switched off — and a meter that moves when
- * nothing is being measured is a decorative lie. It is also drawn behind text
+ * this game does not always have — the voice may be switched off — and a meter
+ * that moves when nothing is being measured is a decorative lie. It is also drawn behind text
  * that is already being written a character at a time, and two things moving in
  * the same 200 pixels is one too many.
  *

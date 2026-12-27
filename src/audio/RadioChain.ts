@@ -4,66 +4,21 @@ import { clamp, clamp01 } from '../core/MathUtils';
 /**
  * The pit-to-car radio link, as a WebAudio graph.
  *
- * ===========================================================================
- * WHAT THIS CAN AND CANNOT TOUCH — read this before changing anything
- * ===========================================================================
+ *   voice ──► even out ──► bite ──┐
+ *   noise ──► bedGain ────────────┤
+ *   squelch bursts ───────────────┼──► HP×3 ──► LP×3 ──► saturate ──► limit ──► out
+ *   flutter LFO ──────────────────┘      (the 300 Hz – 3.4 kHz link band)
  *
- * The voice in a team radio transmission comes from `speechSynthesis`, and
- * `speechSynthesis` output CANNOT BE ROUTED INTO WEBAUDIO. This is not a gap in
- * our implementation, it is the shape of the platform, and it was established
- * by probing a real browser rather than by reading a blog post — see
- * `scripts/probeRadio.ts`, which asserts it on every run so that the day a
- * browser does expose a stream, this file's design assumption fails loudly
- * instead of quietly staying pessimistic forever.
+ * The voice is a recording (see `VoiceBank`), so it goes through the same wire as the
+ * hiss around it. For a long time it was the browser's own speech, which cannot be sent
+ * anywhere, and only the hiss sounded like a radio.
  *
- * What the probe found, in Chrome 1xx on macOS:
+ * What makes it a radio, in order: the "kssht" when the key is let go; the narrow band;
+ * the drive on the loud words; the bed under them; and the engine being turned down,
+ * which is somebody else's job.
  *
- *   SpeechSynthesisUtterance.prototype  text, lang, voice, volume, rate, pitch,
- *                                       onstart, onend, onerror, onpause,
- *                                       onresume, onmark, onboundary
- *   speechSynthesis (prototype)         pending, speaking, paused, cancel,
- *                                       getVoices, pause, resume, speak
- *
- * There is no `audioNode`, no `stream`, no `destination`, no `sinkId`. The
- * utterance is handed to the operating system's speech service (SAPI, or
- * AVSpeechSynthesizer on macOS and iOS, or the Android TTS engine) and that
- * service mixes into the output device somewhere below the browser's audio
- * graph. `getDisplayMedia({ audio: true })` could in principle capture the tab
- * and feed it back in, but it needs a permission prompt and a picker every
- * session and it would capture the engine along with the voice, which is worse
- * than useless — the engine would come back through the band-pass too.
- *
- * SO: THIS CHAIN NEVER CARRIES THE VOICE. It carries everything around the
- * voice. The band-pass, the saturation and the limiter shape the noise bed and
- * the squelch, not the words.
- *
- * That sounds like a defeat and mostly is not, because of what a listener
- * actually keys on. Squelch is the single loudest signal that a sound is a
- * radio transmission — the "kssht" at the end of a message is more diagnostic
- * than the band-limiting is, and it is entirely ours to synthesise. The bed
- * sits under the voice for the whole transmission and, by psychoacoustic
- * masking, genuinely takes some of the cleanliness off it. The engine ducking
- * is what an intercom does. Those three carry most of the illusion.
- *
- * What we do NOT get is a band-limited voice. The words themselves stay
- * full-bandwidth, and no amount of work in this file changes that. The honest
- * summary is in the report attached to this change: the result reads as
- * "a voice on a radio" rather than "a screen reader", but it does not read as
- * "a 1970s VHF link", and it never will while the platform is shaped this way.
- *
- * ===========================================================================
- * THE CHAIN
- * ===========================================================================
- *
- *   noise ──► bedGain ──┐
- *   squelch bursts ─────┼──► HP×3 ──► LP×3 ──► saturate ──► limit ──► out
- *   flutter LFO ────────┘      (the 300 Hz – 3.4 kHz link band)
- *
- * Every stage is scheduled against an absolute time passed in by the caller,
- * never against `ctx.currentTime` read inside this file. That is what lets
- * `scripts/probeRadio.ts` render the identical graph into an
- * `OfflineAudioContext` and measure it. A chain that can only be evaluated by
- * listening to it is a chain nobody can safely change.
+ * Everything is scheduled at a time the caller gives, never at a time read in here. That
+ * is what lets `probe:radio` render the same graph offline and measure it.
  */
 
 // --- The link band ---------------------------------------------------------
@@ -215,8 +170,15 @@ export const LIMIT_KNEE_DB = 2;
 export const LIMIT_ATTACK_S = 0.002;
 export const LIMIT_RELEASE_S = 0.09;
 
-/** Output trim, so the radio sits under the engine rather than over it. */
+/** Output trim. */
 export const OUTPUT_LEVEL = 0.85;
+
+/**
+ * How hard the voice is pushed into the saturator. The recordings average -20 dB below
+ * full scale, so this puts the loud half of every word on the bend of the curve: grit on
+ * the stressed words, and the quiet ones clean.
+ */
+export const VOICE_DRIVE = 2.1;
 
 /**
  * Link quality below which dropouts start, and how bad they get.
@@ -246,8 +208,10 @@ export class RadioChain {
   private readonly ctx: BaseAudioContext;
   private readonly noise: AudioBuffer;
 
-  /** Where the squelch bursts and the bed are summed, pre-band-pass. */
+  /** Where everything is summed, before the band. */
   readonly input: GainNode;
+  /** Whoever is talking goes in here. */
+  readonly voice: AudioNode;
   /** Post-limiter output. The caller connects this wherever it belongs. */
   readonly output: GainNode;
 
@@ -281,6 +245,27 @@ export class RadioChain {
 
     this.input = ctx.createGain();
     this.input.gain.value = 1;
+
+    // --- The voice ---------------------------------------------------------
+    // Evened out first, because a headset microphone is a finger away from the mouth and
+    // the circuit behind it holds the level. Then a lift where consonants live: it is all
+    // that is left of a T once the band has closed at 3.4 kHz, and an engine is loudest
+    // underneath it.
+    const even = ctx.createDynamicsCompressor();
+    even.threshold.value = -28;
+    even.ratio.value = 3.5;
+    even.knee.value = 8;
+    even.attack.value = 0.004;
+    even.release.value = 0.12;
+    const bite = ctx.createBiquadFilter();
+    bite.type = 'peaking';
+    bite.frequency.value = 2300;
+    bite.Q.value = 0.8;
+    bite.gain.value = 4;
+    const drive = ctx.createGain();
+    drive.gain.value = VOICE_DRIVE;
+    even.connect(bite).connect(drive).connect(this.input);
+    this.voice = even;
 
     // --- The band ----------------------------------------------------------
     // Cascaded rather than one filter with a high Q. A single resonant band-pass

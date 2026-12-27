@@ -6207,3 +6207,30 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (min-aspect-ratio: 21 / 10) and (min-width: 1800px) {
   .hud { left: calc((100vw - 177.78vh) / 2); right: calc((100vw - 177.78vh) / 2); }
 }
+
+/* ===================================================================== */
+/* The commentary, in writing                                             */
+/* ===================================================================== */
+
+/* One small line along the bottom edge, below the car in every camera. It has no box,
+   because a box down there is a stripe across the road. */
+.hud-subtitle {
+  position: absolute; left: 50%; bottom: calc(8px + var(--safe-b));
+  transform: translateX(-50%); width: max-content; max-width: min(720px, 54vw);
+  text-align: center; text-wrap: balance; pointer-events: none;
+  font-size: 13px; line-height: 1.35; color: #fff;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.95), 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+.subtitle-who { display: inline; margin-right: 6px; font-weight: 700; color: #aeb8c5; }
+.subtitle-text { display: inline; font-weight: 500; }
+/* The bottom of a phone is buttons. The sky is free, unless the lights or a flag have it. */
+.hud.is-touch .hud-subtitle {
+  bottom: auto; top: calc(6px + var(--safe-t)); max-width: calc(100vw - 470px); font-size: 11.5px;
+}
+@media (orientation: landscape) {
+  .hud.is-touch:has(.hud-startlights:not(.hidden), .hud-flag:not([style*='none'])) .hud-subtitle { top: calc(56px + var(--safe-t)); }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  /* Held upright there is no sky left: over your own car, which hides nobody. */
+  .hud.is-touch .hud-subtitle, .hud.is-touch:has(.hud-startlights) .hud-subtitle { top: auto; bottom: calc(300px + var(--safe-b)); max-width: 72vw; }
+}

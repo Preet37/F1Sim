@@ -46,7 +46,6 @@ import { TIER_CAR, findDriver } from './career/World';
 import { REAL_ROSTER, type TierId } from './data/roster';
 import { sortedStandings, type RoundResult } from './career/Season';
 import type { StoryMoment } from './career/Events';
-import { AWAY, STORY_CAST } from './career/story/people';
 import { pressQuestions } from './career/PressRoom';
 import type { SeatOffer } from './career/Goals';
 import { buildCareerOver, buildSeasonEnd } from './ui/SeasonEnd';
@@ -91,7 +90,9 @@ import { jobLaps, JOB_IDS } from './career/PracticeJobs';
 import { PracticeCard, practiceJobs } from './ui/PracticeCard';
 import { AudioEngine } from './audio/AudioEngine';
 import { MIX_ROWS, loadMix, saveMix } from './audio/Mix';
-import { TeamRadio } from './audio/TeamRadio';
+import { ENGINEER_NAME } from './audio/people';
+import type { VoiceSettings } from './audio/voiceSettings';
+import { RaceVoices } from './commentary/RaceVoices';
 import type { TrackDefinition } from './data/tracks/TrackDefinition';
 import { buildDriverPage } from './ui/DriverPage';
 import { buildPaddock, PADDOCK_ORDER, type PaddockHandle } from './ui/Paddock';
@@ -216,6 +217,7 @@ class Game {
   private readonly awake = new StayAwake();
   private readonly comfort = loadComfort();
   private hud!: Hud;
+  private voices!: RaceVoices;
 
   private engine: RaceEngine | null = null;
   private career: Career | null = null;
@@ -378,13 +380,7 @@ class Game {
     this.loadingText = document.getElementById('loading-text') as HTMLElement;
     this.loadingArt = document.getElementById('loading-art') as HTMLElement;
     this.settings = this.saves.loadSettings();
-    // The dead switch. `Hud.RadioVoice` kept its own on/off flag here, outside
-    // the settings file, and it was the second of two independent controls for
-    // one feature. Both it and the class are gone; the key is removed rather
-    // than merely ignored so that a stale value on an existing install cannot
-    // be resurrected by anybody who finds the string in this file's history and
-    // reads it "for backwards compatibility". `GameSettings.teamRadioVoice` is
-    // the only memory the spoken radio has.
+    // An old on/off flag for the radio, kept outside the settings. `settings.voices` has it now.
     try { localStorage.removeItem('f1sim.radioVoice'); } catch { /* private mode */ }
   }
 
@@ -455,6 +451,8 @@ class Game {
     // there is only one thing to switch off. `AudioEngine` owns it because it
     // owns the mix the transmission ducks; the HUD is the only listener.
     this.hud = new Hud(document.getElementById('app') as HTMLElement, this.audio.radio);
+    this.voices = new RaceVoices(this.audio, this.hud);
+    this.voices.set(this.settings.voices);
     this.hud.setVisible(false);
     this.hud.onCameraPressed = () => this.cycleCamera();
     // The pit call is a latch on the CAR, not a value written into the
@@ -510,7 +508,6 @@ class Game {
       void this.audio.start().then(() => {
         this.audio.setVolume(this.settings.masterVolume);
         this.audio.setEnabled(this.settings.masterVolume > 0);
-        this.audio.radio.setEnabled(this.settings.teamRadioVoice);
         this.audio.setMix(this.mix);
         this.audio.setInMenus(this.screen !== 'racing');
       });
@@ -692,6 +689,10 @@ class Game {
     }
     this.screen = s;
     const inSession = s === 'racing';
+    // The commentators may finish over the results. Any other screen has nothing to do with them.
+    if (!inSession && this.scored !== this.engine) {
+      if (this.engine) this.voices.hush(); else this.voices.leave();
+    }
     if (!inSession) { this.school?.dispose(); this.school = null; this.practice?.dispose(); this.practice = null; }
     this.screenRoot.classList.toggle('hidden', inSession);
     this.hud.setVisible(inSession);
@@ -3484,42 +3485,55 @@ class Game {
               },
             });
           }
-          // THE ONE SWITCH FOR THE SPOKEN RADIO. There used to be a second one
-          // — a 🔊 pip on the radio card itself, backed by its own
-          // `localStorage` flag and its own `speechSynthesis` client — and two
-          // off-switches for one feature is the complaint this whole piece of
-          // work exists to answer. The card's pip is gone; this row is the
-          // feature's only control and `GameSettings.teamRadioVoice` its only
-          // memory.
-          //
-          // It sits under Audio rather than in its own tab because it is a
-          // sound, but it is deliberately a separate row from the volume
-          // slider: everything else in the mix is synthesised from the
-          // simulation and this is the operating system's own voice, which
-          // cannot be routed through WebAudio and therefore cannot be
-          // processed on the way past. See `src/audio/RadioChain`.
-          //
-          // TURNING IT ON IS A USER GESTURE, and that matters on iOS. WebKit
-          // requires user activation before `speechSynthesis.speak()` will
-          // make a sound, and every call the radio makes afterwards is from a
-          // `setTimeout` — outside activation. `primeSpeech()` spends this
-          // click on a silent utterance so the engine is unlocked before the
-          // first transmission. See `TeamRadio.primeSpeech`.
-          if (TeamRadio.supported) {
-            k.toggle(panel, {
-              name: 'Spoken team radio',
-              note: 'Reads the pit wall and your driver aloud, in your device’s '
-                + 'own voice. The radio card types either way.',
-              value: s.teamRadioVoice,
-              onChange: (v) => {
-                s.teamRadioVoice = v;
-                if (v) this.audio.radio.primeSpeech();
-                this.audio.radio.setEnabled(v);
-                if (s.masterVolume > 0) this.audio.playUiClick();
-                save(); repaint();
+          // Who talks. How loud they are is above.
+          const voice = (v: Partial<VoiceSettings>): void => {
+            s.voices = { ...s.voices, ...v };
+            this.voices.set(s.voices);
+            if (s.masterVolume > 0) this.audio.playUiClick();
+            save(); repaint();
+          };
+          k.toggle(panel, {
+            name: 'Team radio out loud',
+            note: 'Your engineer, Owen, talks to you while you drive. The radio card shows the words either way.',
+            value: s.voices.radio,
+            onChange: (v) => voice({ radio: v }),
+          });
+          k.choice(panel, {
+            name: 'Your voice on the radio',
+            value: s.voices.driver,
+            options: [
+              { id: 'man' as const, label: 'A man', note: 'Your driver answers with a man’s voice.' },
+              { id: 'woman' as const, label: 'A woman', note: 'Your driver answers with a woman’s voice.' },
+              { id: 'off' as const, label: 'Silent', note: 'Your answers are on the card and nobody says them.' },
+            ],
+            onChange: (v) => voice({ driver: v }),
+          });
+          k.toggle(panel, {
+            name: 'Commentary',
+            note: 'Two people talk you through the race. They say less in qualifying, and nothing in practice.',
+            value: s.voices.commentary,
+            onChange: (v) => voice({ commentary: v }),
+          });
+          k.toggle(panel, {
+            name: 'Commentary in writing',
+            note: 'What they say, in one small line under the race.',
+            value: s.voices.subtitles,
+            onChange: (v) => voice({ subtitles: v }),
+          });
+          const surname = this.career?.state.player.lastName ?? this.quickSeat.lastName;
+          k.choice(panel, {
+            name: 'What the commentators call you',
+            value: s.voices.called,
+            options: [
+              {
+                id: 'name' as const, label: surname,
+                note: RaceVoices.knows(surname) ? 'They can say your name.'
+                  : 'They have not learned to say this name yet, so they use your race number.',
               },
-            });
-          }
+              { id: 'number' as const, label: 'Your number', note: 'They call you by the number on your car.' },
+            ],
+            onChange: (v) => voice({ called: v }),
+          });
         },
       },
       {
@@ -5291,7 +5305,7 @@ class Game {
         this.renderer.renderer.capabilities.getMaxAnisotropy(), this.renderer.quality === 'low'),
       this.renderer.prepareSky(getCircuit(circuitId)),
     ]);
-    void this.waitForPictures(pictures).then(() => new Promise<void>((r) => { window.requestAnimationFrame(() => r()); })).then(() => {
+    void this.waitForPictures(pictures).then(() => new Promise<void>((r) => { window.requestAnimationFrame(() => r()); })).then(async () => {
       const def = getCircuit(circuitId);
       const field = this.fieldFor(config);
       this.seatPlayer(config, field);
@@ -5316,6 +5330,9 @@ class Game {
       if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
       releaseFirst(this.engine);
       this.applyAids();
+      // Before the slow part, so somebody is already talking while the circuit is built.
+      this.audio.setSuspended(false);
+      await this.voices.begin(this.engine);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;
@@ -6436,6 +6453,7 @@ class Game {
     const engine = this.engine;
     if (!engine || this.scored === engine) return;
     this.scored = engine;
+    if (this.screen === 'racing') this.voices.over(); else this.voices.leave();
 
     const config = engine.config;
     const player = engine.playerCar;
@@ -7173,12 +7191,8 @@ class Game {
     else this.showCareerHub();
   }
 
-  /** Whose voice is on the radio: the engineer the player talks to in the garage. */
-  private engineerName(): string | null {
-    const flags = this.career?.state.narrative.flags;
-    if (!flags) return null;
-    return STORY_CAST[flags[AWAY.engineer ?? ''] ? 'standin' : 'engineer'].name.split(' ')[0];
-  }
+  /** Whose voice is on the radio. The same man everywhere. */
+  private engineerName(): string { return ENGINEER_NAME.split(' ')[0]; }
 
   /** Somebody catches the player on their way to something, if anybody wants to. */
   private talkFirst(phase: 'opening' | 'pre' | 'closing', then: () => void): void {
@@ -7286,6 +7300,7 @@ class Game {
           else this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
+        if (this.input.askPressed) this.voices.ask();
         if (this.input.resetPressed) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
@@ -7304,8 +7319,11 @@ class Game {
           if (this.input.pitConfirmPressed) {
             // With no tyres to confirm it is the pad's K: without one, a lesson
             // that only wants reading could not be got past.
-            if (this.input.lastSource === 'gamepad' && !this.pitPrompt.choosing) (this.school ?? this.practice)?.press();
-            else this.pitPrompt.confirm();
+            // And in a race, with nothing to confirm either, it is how a pad asks the engineer.
+            const lesson = this.school ?? this.practice;
+            if (this.input.lastSource !== 'gamepad' || this.pitPrompt.choosing) this.pitPrompt.confirm();
+            else if (lesson) lesson.press();
+            else this.voices.ask();
           }
         }
 
@@ -7345,6 +7363,8 @@ class Game {
         if (engine.over) break;
       }
       if (steps) this.replay?.record();
+      // Looks at the race before the renderer clears what was hit.
+      this.voices.update(this.clock.paused ? 0 : this.clock.frameDt);
       // The gearbox can move on its own even in manual, off the limiter, so the
       // selector is brought to the gear the car is in.
       if (player) this.input.followGearbox(player.physics.gear, player.physics.gearServed);
