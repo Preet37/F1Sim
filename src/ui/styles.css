@@ -3072,6 +3072,20 @@ canvas#view {
    are the only two things in the bottom-right corner that survive. */
 .hud[data-mirrors] .hud-diag { bottom: calc(28px + var(--safe-b) + var(--floor)); }
 
+/* One column with two straight edges: everything in it is 244 wide, or adds up
+   to it. Before the laptop rules, which take the weather out of the column. */
+@media (min-width: 901px) and (min-height: 471px) {
+  .hud-buttons { width: 244px; }
+  .hud-buttons > .hud-btn { flex: 1; min-width: 0; }
+  .hud-carstate { width: 154px; right: calc(100px + var(--safe-r)); }
+}
+@media (min-width: 901px) and (min-height: 831px) {
+  .hud-weather { width: 244px; box-sizing: border-box; gap: 7px; padding: 6px 9px; min-height: 44px; }
+  .hud-weather .weather-pill { padding: 2px 8px; }
+  .hud-weather .weather-glyph { width: 24px; height: 24px; }
+  .hud-weather .weather-body { flex: 1; gap: 2px 4px; flex-flow: row wrap; align-items: center; justify-content: space-between; }
+}
+
 /* --- Laptops ---------------------------------------------------------
    720 to 830 pixels of height, which is most laptops with a browser bar on
    them. The right-hand column is 710 pixels long before the circuit map is
@@ -6035,8 +6049,9 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (max-height: 470px), (max-width: 620px) {
   /* A dry track says nothing worth the room on a phone. */
   .hud-weather.is-dry { display: none; }
-  .hud-fuelrow:has(.hud-fueldelta:empty) { display: none; }
 }
+.hud-fuelrow:has(.hud-fueldelta:empty) { display: none; }
+
 @media (max-height: 470px) {
   .hud-weather { bottom: calc(92px + var(--safe-b)); }
   /* The pedals have the bottom right corner, so the map goes under the running order. */

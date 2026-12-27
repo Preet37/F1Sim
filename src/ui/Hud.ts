@@ -1336,8 +1336,11 @@ export class Hud {
     // --- Gaps -------------------------------------------------------------
     const ahead = player.perception.ahead;
     const behind = player.perception.behind;
-    setText(this.gapAhead, ahead ? engine.cars[ahead.index].driver.code + ' ' + formatGap(ahead.gapS) : '—');
-    setText(this.gapBehind, behind ? engine.cars[behind.index].driver.code + ' ' + formatGap(behind.gapS) : '—');
+    // On the grid nobody is any time behind anybody, so it is only who they are.
+    const gap = (to: typeof ahead): string => !to ? '—'
+      : engine.cars[to.index].driver.code + (engine.started ? ' ' + formatGap(to.gapS) : '');
+    setText(this.gapAhead, gap(ahead));
+    setText(this.gapBehind, gap(behind));
 
     // --- Weather ----------------------------------------------------------
     this.updateWeather(engine);
