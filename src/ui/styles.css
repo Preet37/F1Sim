@@ -5065,6 +5065,12 @@ table.standings tr.me td.who { font-weight: 700; }
   .pause-btn-label { font-size: 13.5px; }
   .pause-btn-meta { font-size: 13px; }
 }
+/* Two to a row where the window is wide but not tall enough for a list of them. */
+@media (max-height: 860px) and (min-width: 640px) {
+  .pause-card { width: min(620px, 100%); }
+  .pause-buttons { display: grid; grid-template-columns: 1fr 1fr; }
+  .pause-buttons .btn:first-child { grid-column: 1 / -1; }
+}
 
 /* ======================================================================
    Pit stop sheet

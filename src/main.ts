@@ -5521,6 +5521,7 @@ class Game {
         onResume: () => this.setPaused(false),
         onRestart: () => this.restartSession(circuitId),
         onSettings: () => this.settingsFromPause(),
+        onPhoto: () => this.openPhotoMode(),
         onHelpDetail: () => { this.settingsTab = 'driving'; this.settingsFromPause(); },
         onHelp: (id) => {
           this.settings.aids = aidPreset(id).id;
