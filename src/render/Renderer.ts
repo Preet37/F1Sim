@@ -172,7 +172,10 @@ const WET_FOG_COLOUR = new THREE.Color(0x8f97a1);
 /** A parked car smaller than this on the screen is not drawn. */
 const PARKED_LENGTH_M = 5.4, PARKED_MIN_PX = 7;
 
-interface FxCar { root: THREE.Object3D; spin: number; hot: boolean; d: number }
+interface FxCar { root: THREE.Object3D; spin: number; hot: boolean; size: THREE.Vector4; d: number }
+/** Half width, half length, height and axle distance: what moves with a car, for the motion blur. */
+const RACER_SIZE = new THREE.Vector4(1.08, 2.95, 1.25, 1.8);
+const SAFETY_CAR_SIZE = new THREE.Vector4(1.08, 2.46, 1.42, 1.32);
 const nearestFirst = (a: FxCar, b: FxCar): number => a.d - b.d;
 
 export interface RendererOptions {
@@ -953,7 +956,7 @@ export class Renderer {
     this.scene.add(this.startGantry.root);
 
     // The safety car, parked in its garage until race control sends it out.
-    this.safetyCar = buildSafetyCar(this.features.detail);
+    this.safetyCar = buildSafetyCar();
     this.safetyCar.root.visible = false;
     this.scene.add(this.safetyCar.root);
 
@@ -1762,6 +1765,7 @@ export class Renderer {
   // Kept between frames: a list built sixty times a second is a pause for the
   // garbage collector every few seconds, and those land as stutter.
   private readonly fxCars: FxCar[] = [];
+  private fxSafety: FxCar | null = null;
   private readonly fxSlots: FxCar[] = [];
   private readonly hidden: THREE.Object3D[] = [];
   private readonly paintList: THREE.MeshStandardMaterial[] = [];
@@ -1838,11 +1842,19 @@ export class Renderer {
     for (let i = 0; i < this.carVisuals.length; i++) {
       const v = this.carVisuals[i], car = engine.cars[i];
       if (!v || !car || !v.root.visible) continue;
-      const slot = this.fxSlots[i] ??= { root: v.root, spin: 0, hot: false, d: 0 };
+      const slot = this.fxSlots[i] ??= { root: v.root, spin: 0, hot: false, size: RACER_SIZE, d: 0 };
       slot.root = v.root;
       slot.spin = (car.physics.speedMs / v.tyreRadiusM) * dt;
       slot.hot = !car.retired && engine.started;
       slot.d = v.root.position.distanceToSquared(cam.position);
+      cars.push(slot);
+    }
+    const sc = this.safetyCar;
+    if (sc?.root.visible) {
+      const slot = this.fxSafety ??= { root: sc.root, spin: 0, hot: false, size: SAFETY_CAR_SIZE, d: 0 };
+      slot.root = sc.root;
+      slot.spin = (engine.raceControl.safetyCar.speedMs / 0.345) * dt;
+      slot.d = sc.root.position.distanceToSquared(cam.position);
       cars.push(slot);
     }
     cars.sort(nearestFirst);
@@ -2131,7 +2143,7 @@ export class Renderer {
 
     // Wheels turn at the speed the car is doing. A course car whose wheels are
     // stationary while it circulates is the single most obvious tell there is.
-    const spin = (sc.speedMs / 0.35) * dt;
+    const spin = (sc.speedMs / 0.345) * dt;
     for (const w of v.wheelSpin) w.rotation.x += spin;
 
     // ...and the fronts point where the road goes. The safety car has no driver
