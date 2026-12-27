@@ -25,6 +25,7 @@ export const SPRINT: CareerEvent[] = [
     choices: [
       { text: 'A race is a race.', hint: 'It gets printed',
         effects: { fans: 4, reputation: 1, bond: 4 }, memory: 'You won a short race, and the kart club held a meeting about whether it counts. You said that a race is a race.',
+        news: { headline: '"A race is a race"', detail: '{first} {last} would like the short ones to count as much as the long ones.' },
         reply: 'That is what I said! I voted. I was not supposed to vote, I was in the chair.' },
       { text: 'Half. I will win the other half later.', hint: 'You want more',
         effects: { skill: 0.004, pressure: 3 }, memory: 'You won a short race, and the kart club held a meeting about whether it counts. You said that it was worth half.',
@@ -41,12 +42,14 @@ export const SPRINT: CareerEvent[] = [
     choices: [
       { text: '"Hungry" is better.', hint: 'Everybody reads it',
         effects: { fans: 7, reputation: 2, pressure: 4 }, memory: 'You won both races of a weekend. Hanne asked for a word, and you gave her "hungry".',
+        news: { headline: 'Hungry', detail: 'Points in the short race and in the long one, and {first} {last} still wants more.' },
         reply: 'It is. It is shorter as well. There will be a drawing of you with a knife and fork, and I am sorry about that in advance.' },
       { text: '"Tidy."', hint: 'Your engineer laughs out loud',
         effects: { consistency: 0.006, reputation: 2 }, memory: 'You won both races of a weekend. Hanne asked for a word, and you gave her "tidy".',
         reply: '"Tidy". In letters this high. That is the most frightening thing that anybody has said to me all season.' },
       { text: 'Print the names of the crew instead.', hint: 'They will frame it',
         effects: { trust: 9, morale: 5 }, memory: 'You won both races of a weekend. You asked Hanne to print the names of the crew instead of a headline.',
+        news: { headline: 'The names of the crew', detail: '{first} {last} did well twice in one weekend, and asked for the crew to be named instead.' },
         reply: 'All of them? It will not fit. Then I will make it fit. How does Nuno spell his?' },
     ],
   },
@@ -83,7 +86,7 @@ export const SPRINT: CareerEvent[] = [
     ],
   },
   {
-    id: 'sprint-bolt', title: 'One left over', speaker: 'mechanic', phase: 'post', place: 'garage', once: 'career',
+    id: 'sprint-bolt', title: 'One left over', speaker: 'mechanic', phase: 'post', place: 'garage', once: 'career', weight: 90,
     when: { mode: 'driver', sprintOut: true, maxFinish: 10 },
     text: 'It stopped in the short race, and it was in pieces on this floor, and you have just brought it home P{pos} in the long one. Everybody is very happy. I have not told them this. There is a bolt left over. It has been in my pocket since the grid. Would you like to know where it is from?',
     choices: [

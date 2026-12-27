@@ -7,6 +7,7 @@ import {
   sortedStandings, type RoundResult, type SeasonSummary, type StandingsEntry,
 } from '../Season';
 import { TIER_CAR, findDriver, findTeam, type WorldDriver } from '../World';
+import { aimMet, aimOn, aimStands, aimWords, type AimFacts, type AimSlot } from './aim';
 import type { Phase } from './types';
 
 /**
@@ -40,6 +41,8 @@ export interface StoryFacts {
   me: StandingsEntry | null;
   /** This season's finishes, 0 for a retirement or an exclusion. */
   form: number[];
+  /** Races in a row, up to the last one, that ended with the car stopped. */
+  outRun: number;
   mate: WorldDriver | null;
   mateAt: number;
   mateScore: [number, number];
@@ -60,6 +63,10 @@ export interface StoryFacts {
   f1team: string;
   /** Stories about somebody who is not the rival, or the teammate, any more. */
   parted: { rival: Parted | null; mate: Parted | null };
+  /** What the player said they would do this season, if it has been asked, and whether it is so today. */
+  aim: { by: string; met: boolean } | null;
+  /** What `aim.ts` needs, for when an answer sets one. */
+  aimFacts: AimFacts;
   words: Record<string, string>;
 }
 
@@ -196,6 +203,21 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
   const boss = principalFor(s.teamId);
   const parted = { rival: partedFrom(s, 'rival', rival?.d.id), mate: partedFrom(s, 'mate', mate?.id) };
 
+  let outRun = 0;
+  while (outRun < ts.results.length && ts.results[ts.results.length - 1 - outRun].retired.includes(me)) outRun++;
+
+  const expects = expectedFinish(s);
+  const aimFacts: AimFacts = {
+    s, n, me: mine, form, table: position, gap, left, last, mate, rival, expects,
+    pointsOf: (id) => table.find((e) => e.driverId === id)?.points ?? 0,
+    placeOf: (id) => table.findIndex((e) => e.driverId === id) + 1,
+  };
+  const aim = n.aim && n.aim.year === s.season.year ? n.aim : null;
+  const onOffer = (slot: AimSlot): string => {
+    const goal = aimOn(slot, aimFacts);
+    return goal ? aimWords(goal, aimFacts) : '';
+  };
+
   // An empty word means "there is nothing true to say here", and a scene that
   // needs one of those is not drawn.
   const words: Record<string, string> = {
@@ -236,18 +258,23 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
     starts: record ? String(record.starts) : '', careerwins: record ? count(record.wins, 'win') : '',
     titles: record && record.titles > 0 ? count(record.titles, 'title') : '',
     myteam: s.team ? s.team.name : '',
+    expected: 'P' + (result ? career.lastRace?.expected ?? expects : expects),
+    aim: aim?.text ?? '', aimnow: aim ? aimStands(aim, aimFacts) : '',
+    aimhigh: onOffer('high'), aimsteady: onOffer('steady'), aimbeat: onOffer('beat'),
+    aimnext: aim ? onOffer('next') : '',
   };
 
   return {
     career, s, n, phase, result, seasonNo, round, left, at,
     clock: clockOf(career),
     out: result !== null && at === 0,
-    expected: career.lastRace?.expected ?? (at || expectedFinish(s)),
-    table: position, gap, me: mine, form,
+    expected: career.lastRace?.expected ?? (at || expects),
+    table: position, gap, me: mine, form, outRun,
     mate, mateAt: result ? placeIn(result, mate?.id) : 0, mateScore,
     sprintAt, rival, rivalAt: result && rival ? placeIn(result, rival.d.id) : 0, rivalScore, rivalGap,
     rivalAhead: (theirs?.points ?? 0) > (mine?.points ?? 0),
     last, cons, lastCons: s.team?.lastPosition ?? 0,
-    circuitId, bigteam, f1team, parted, words,
+    circuitId, bigteam, f1team, parted, words, aimFacts,
+    aim: aim ? { by: aim.by, met: aimMet(aim, aimFacts) } : null,
   };
 }

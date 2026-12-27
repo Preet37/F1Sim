@@ -170,6 +170,26 @@ export interface NarrativeState {
   lastArcAt?: number;
   /** Who it was, so the same person does not do all the talking. */
   lastVoice?: string;
+  /** What the player said they would do this season, and who they said it to. */
+  aim?: SeasonAim;
+}
+
+/** One thing said out loud early in a season, and looked at again after the last race. */
+export interface SeasonAim {
+  year: number;
+  kind: 'title' | 'win' | 'podium' | 'points' | 'count' | 'better' | 'mate' | 'rival';
+  /** Wins, or races in the points. For `better`, the place that has to be beaten. */
+  target: number;
+  /** For `mate` and `rival`: who has to be behind at the end. */
+  driverId?: string;
+  name?: string;
+  /** As it was said: "win a race". */
+  text: string;
+  /** Which of the made-up people was told, and before which race. */
+  by: string;
+  round: number;
+  /** What it was before it was changed half way. */
+  was?: string;
 }
 
 /** Where a story is. It is always at exactly one scene. */

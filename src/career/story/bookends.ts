@@ -35,6 +35,7 @@ const OPENING: CareerEvent[] = [
         reply: 'Then stop reading about last year. I have hidden the scrapbook.' },
       { text: 'Lunch, mostly.', hint: 'Relaxed',
         effects: { pressure: -10, fans: 3, bond: 5 }, memory: 'You started a season as champion and talked about lunch.',
+        news: { headline: 'Lunch, mostly', detail: 'That is what {first} {last} thinks about, now that the championship is won.' },
         reply: 'That is the most frightening thing you could have said to them. Tell the papers that.' },
       { text: 'Everything I got wrong last season.', hint: 'A better driver than the champion',
         effects: { consistency: 0.009, bond: 3 }, memory: 'You started a season as champion with a list of your own mistakes.',
@@ -139,7 +140,7 @@ const OPENING: CareerEvent[] = [
   },
   {
     id: 'open-poor', title: 'We do not have to talk about it', speaker: 'mentor', phase: 'opening',
-    when: { lastMin: 12, newTier: false },
+    when: { mode: 'driver', lastMin: 12, newTier: false },
     text: 'P{lastpos} last year. We do not have to talk about it. I will tell you about my tomatoes. They were terrible. I did everything the same as always and they were terrible. So I dug the whole bed over and started again, and you should see them now. That is all. That is the whole story.',
     choices: [
       { text: 'Am I the tomatoes?', hint: 'You laugh for the first time in a while',
@@ -157,6 +158,7 @@ const OPENING: CareerEvent[] = [
     choices: [
       { text: '"Will be higher this time."', hint: 'It is in print now',
         effects: { reputation: 2, pressure: 6, fans: 2 }, memory: 'She asked for one line about you, and you said you would be higher.',
+        news: { headline: '{last} says it will be higher', detail: 'Last season ended in P{lastpos}. This one, we are told, will not.' },
         reply: 'Printed. I keep these, you know. I read them back in the last week of the season.' },
       { text: '"Finishes what is started."', hint: 'Steadier',
         effects: { consistency: 0.008, bond: 3 }, memory: 'She asked for one line about you, and you said you finished what you started.',
@@ -312,6 +314,7 @@ const OPENING: CareerEvent[] = [
     choices: [
       { text: 'I am recklessly gloomy.', hint: 'It is the headline',
         effects: { fans: 6, pressure: -4, bond: 6 }, memory: 'You got the first page of her new notebook by being recklessly gloomy.',
+        news: { headline: '"I am recklessly gloomy"', detail: 'Fourteen people told our reporter that they were cautiously optimistic about the new season. This was the fifteenth.' },
         reply: 'Page one. Thank you. You have no idea how long this morning has been.' },
       { text: 'We found something in the winter. I am not saying what.', hint: 'The others look worried',
         effects: { reputation: 3, pressure: 4 }, memory: 'You told her you had found something over the winter, and would not say what.',
@@ -408,6 +411,11 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-going-up', title: 'The top two', speaker: 'engineer', phase: 'closing',
     when: { mode: 'driver', tiers: ['F3', 'F2'], maxPosition: 2, minPosition: 2 },
+    recall: [
+      { when: { maxSeason: 3, chose: { 'f3-arrival': [0] } }, text: 'On your first day you told me that you would do this quietly. You did. I have hardly had to raise my voice.' },
+      { when: { maxSeason: 3, chose: { 'f3-arrival': [1] } }, text: 'On your first day you told me that you would do this loudly. You did. I have been through two pairs of ear protectors.' },
+      { when: { maxSeason: 3, chose: { 'f3-arrival': [2] } }, text: 'On your first day you asked me for all of the data. There were nine folders. There are thirty-one now.' },
+    ],
     text: 'Second. That is one of the two that go up. {gap} short of {leader}, and it does not matter at all, because the door is the same size for both of you. I have started a new folder. I have left the name of the team blank. Did you think it would be this year?',
     choices: [
       { text: 'Every day.', hint: 'You believed it',
@@ -463,6 +471,7 @@ const CLOSING: CareerEvent[] = [
         reply: 'I will go back through the laps. If you are right, you get two lines.' },
       { text: 'How hard the crew worked.', hint: 'The garage reads the paper',
         effects: { trust: 7, morale: 6 }, memory: 'She asked what she had missed, and you gave her the crew.',
+        news: { headline: 'The names behind the points', detail: '{first} {last} was asked about the season, and answered with a list of the people who build the car.' },
         reply: 'Give me their names. All of them. I am going to print them.' },
       { text: 'Nothing. That was it. I want a better line next year.', hint: 'You are not satisfied',
         effects: { skill: 0.006, pressure: 4 }, memory: 'She asked what she had missed, and you asked for a better line next year.',

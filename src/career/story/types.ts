@@ -80,6 +80,8 @@ export interface EventChoice {
   others?: Partial<Record<SpeakerId | SilentId, number>>;
   flag?: string;
   clear?: string;
+  /** What the player says they will do this season. See `aim.ts`. */
+  aim?: 'high' | 'steady' | 'beat' | 'next';
   /** A headline it makes. */
   news?: { headline: string; detail?: string };
 }
@@ -133,6 +135,22 @@ export interface When {
   minWins?: number; maxWins?: number;
   minPodiums?: number; maxPodiums?: number;
   minDnfs?: number;
+  /** Exactly this many races in a row, up to the last one, that ended with the car stopped. */
+  outRun?: number;
+  /** In the points today, after at least this many races with nothing. */
+  endedDry?: number;
+  /** Finished today exactly where the car was expected to, or one place off it. */
+  onTarget?: boolean; nearTarget?: boolean;
+  /** Races in the points since a scene was answered: at least this many, or fewer than this many. */
+  scoredSince?: Record<string, number>; notScoredSince?: Record<string, number>;
+  /** Who was told what the player would do this season. */
+  aimBy?: SpeakerId;
+  /** Whether it is true today. */
+  aimMet?: boolean;
+  /** Whether anybody has asked yet this season. */
+  aimAsked?: boolean;
+  /** Half of the races have been run, and it is before the next one. */
+  halfway?: boolean;
   /** Races ahead of the teammate this season, minus races behind. */
   minMateLead?: number; maxMateLead?: number;
   /** Races both finished or one did, against the rival, this season. */
@@ -155,6 +173,8 @@ export interface When {
   minTitles?: number; maxTitles?: number;
   /** Last season's championship place. */
   lastMax?: number; lastMin?: number;
+  /** Higher in the championship than at the end of last season, in the same one. */
+  improved?: boolean;
   /** Last season's team is not this season's. */
   newTeam?: boolean;
   /** First season in this championship, or not. */
@@ -186,6 +206,10 @@ export interface When {
   laterSeason?: boolean;
   /** An answer given at any time. */
   chose?: Record<string, readonly number[]>;
+  /** An answer given last season, to a scene that comes back every year. */
+  lastYear?: Record<string, readonly number[]>;
+  /** Scenes that have not been played, in this season or this championship if that is how often they come. */
+  unheard?: string[];
   /** With the person speaking, 0..100. */
   minBond?: number; maxBond?: number;
   /** The person speaking has never talked to the player before. */
@@ -215,6 +239,8 @@ export interface CareerEvent {
   weight?: number;
   /** A moment in the story: it always happens, the first time it can. */
   chapter?: boolean;
+  /** Seasons before a chapter that belongs to a season comes round again. */
+  every?: number;
   /** Which arc it is a scene of. See `ARCS`. */
   arc?: ArcId;
   /** The arc is over after this scene: always, or only on these answers. */
@@ -254,6 +280,11 @@ export const ARCS = {
   hire: 'The drawing',
   backer: 'More than a sticker',
   buyout: 'The envelope',
+  sunday: 'Sunday at six',
+  number: 'Friday\'s number',
+  noise: 'The noise',
+  desk: 'A desk of her own',
+  room: 'Outside the door',
 } as const;
 
 export type ArcId = keyof typeof ARCS;

@@ -15,6 +15,7 @@ export const KID: CareerEvent[] = [
         reply: 'Twelve races, twelve last places and a wasp. I will put the wasp in.' },
       { text: 'Invite her to a race.', hint: 'The story gets around',
         effects: { fans: 6, bond: 4 }, memory: 'A girl called Pia wrote to ask when it starts working. You invited her to a race.',
+        news: { headline: 'A letter that got an answer', detail: 'A young fan wrote to {first} {last}, and has been invited to a race.' },
         reply: 'I rang her dad. I could not understand a word he said, he was that pleased.' },
       { text: 'I do not know when it starts working. Tell her that.', hint: 'The honest answer',
         effects: { consistency: 0.006, bond: 5 }, memory: 'A girl called Pia wrote to ask when it starts working. You told her that you did not know.',

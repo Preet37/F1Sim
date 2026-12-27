@@ -5,6 +5,8 @@ import {
 } from './Season';
 import type { CareerState } from './CareerState';
 import { AMBITION, DEPARTMENT_NAME, type DepartmentId } from './MyTeam';
+import { aimToday } from './story/aim';
+import { isStoryPerson, STORY_CAST } from './story/people';
 
 /**
  * THE NEWSROOM.
@@ -88,7 +90,7 @@ export interface Story {
  * then it is not. Latest first, and never more than two at once.
  */
 export function storyNews(state: CareerState, round: number): Story[] {
-  return (state.narrative.news ?? [])
+  const said: Story[] = (state.narrative.news ?? [])
     .filter((h) => h.year === state.season.year && h.round === round && h.tier === state.tier)
     .slice(-2).reverse()
     .map((h) => ({
@@ -96,6 +98,27 @@ export function storyNews(state: CareerState, round: number): Story[] {
       headline: h.headline, ...(h.detail ? { detail: h.detail } : {}),
       about: { driverIds: [state.playerDriverId], teamIds: [state.teamId] },
     }));
+  const aim = aimNews(state);
+  return aim ? [...said, aim] : said;
+}
+
+/** What the player said this season was for, and how it stands. It stays up until the last race. */
+function aimNews(state: CareerState): Story | null {
+  const today = aimToday(state);
+  const by = today?.aim.by ?? '';
+  if (!today || !isStoryPerson(by)) return null;
+  const { aim, met, safe, now, left } = today;
+  const who = STORY_CAST[by].name.split(' ')[0];
+  const togo = left === 0 ? '' : left === 1 ? ', with one race left' : `, with ${left} races left`;
+  const stop = (line: string): string => (line + '.').replace(/\.\.$/, '.');
+  return {
+    kind: 'championship', weight: 'story', mine: true,
+    headline: safe ? `Done: you told ${who} that you would ${aim.text}`
+      : met ? `On course: you told ${who} that you would ${aim.text}`
+      : `You told ${who} that you would ${aim.text}`,
+    detail: stop(now.charAt(0).toUpperCase() + now.slice(1) + togo),
+    about: { driverIds: [state.playerDriverId, ...(aim.driverId ? [aim.driverId] : [])] },
+  };
 }
 
 // ===========================================================================

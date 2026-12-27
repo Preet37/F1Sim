@@ -16,7 +16,7 @@ export const LADDER: CareerEvent[] = [
       { when: { origin: ['simracer'] }, text: 'They tell me you learned this in a bedroom. The good news is that the pedals are in the same place.' },
       { when: { origin: ['late'] }, text: 'They tell me you started late. Everybody here will mention it once. After that it is boring.' },
     ],
-    text: 'I am Inés, I run your side of the garage. This is the slowest team in Formula 3 and everybody here knows it. The top two go up at the end of the year. Tell me how you want to do this.',
+    text: 'I am Inés, I run your side of the garage. Every car in Formula 3 is built the same, and ours is still the one at the back, so you know what sort of team this is. The top two drivers go up at the end of the year. Tell me how you want to do this.',
     choices: [
       { text: 'Quietly. Bring it home, learn the car, and build.', hint: 'Steadier driver',
         effects: { consistency: 0.01, pressure: -6, bond: 4 }, memory: 'On your first day you told her you would do it quietly.',
@@ -42,6 +42,7 @@ export const LADDER: CareerEvent[] = [
         reply: 'I will do it in the oil drum behind the shed. I might read them one more time first.' },
       { text: 'Write back to all nineteen. Send them my results.', hint: 'The story gets around',
         effects: { fans: 4, reputation: 1, bond: 6 }, flag: 'letters-answered', memory: 'Walt found the nineteen letters. You had him write back to every one of them.',
+        news: { headline: '{last} answers all nineteen', detail: 'A young driver once asked nineteen teams for a drive. All nineteen of them are now being sent the race results in the post.' },
         reply: 'Every race? That is a lot of stamps. All right. I like it. I will use the good pen.' },
     ],
   },
@@ -242,6 +243,7 @@ export const LADDER: CareerEvent[] = [
     choices: [
       { text: 'My feet. I wanted to see where they were standing.', hint: 'The line everybody quotes',
         effects: { fans: 7, bond: 6 }, memory: 'You told her you had looked down to see where your feet were standing.',
+        news: { headline: '{last} looked at the feet', detail: 'Asked about a first Grand Prix podium, {first} {last} said that the thing to look at was where the others were standing.' },
         reply: 'Oh, that is very good. I am annoyed that I did not make it up.' },
       { text: 'The champagne. It was all over the floor. I was being careful.', hint: 'Calm',
         effects: { pressure: -8, fans: 3 }, memory: 'You told her you were trying not to slip on the champagne.',
@@ -261,6 +263,7 @@ export const LADDER: CareerEvent[] = [
         reply: 'Then get off the phone and get some sleep.' },
       { text: 'I ring everyone who said no.', hint: 'The fans love it',
         effects: { fans: 7, reputation: -1, bond: 3 }, memory: 'You won your first race and wanted to ring everyone who had said no.',
+        news: { headline: 'Nineteen telephone calls', detail: '{first} {last} spent the evening of a first win ringing everybody who had once said no.' },
         reply: 'There were nineteen of them. Start at the top.' },
       { text: 'I say thank you. To you, first.', hint: 'Calm, and grounded',
         effects: { consistency: 0.01, pressure: -10, bond: 12 }, memory: 'You won your first race and thanked Walt before anybody else.',
@@ -297,7 +300,8 @@ export const LADDER: CareerEvent[] = [
         effects: { pressure: -12, consistency: 0.008, bond: 10 }, memory: 'You won a Grand Prix, and Walt told you it was a good race.',
         reply: 'It was a good race. You were a bit wide at the second corner. It was a good race.' },
       { text: 'Say you are coming to the next one.', hint: 'The whole world meets Walt',
-        effects: { fans: 9, bond: 9 }, memory: 'You won a Grand Prix and made Walt promise to come to the next one.',
+        effects: { fans: 9, bond: 9 }, flag: 'walt-came', memory: 'You won a Grand Prix and made Walt promise to come to the next one.',
+        news: { headline: 'Who is Walt?', detail: '{first} {last} won a Grand Prix and used the interview to invite the man from the kart club to the next one.' },
         reply: 'I have not got a passport. I have not got a suitcase. I will be there.' },
       { text: 'Say it can be done again.', hint: 'Everybody has to take you seriously',
         effects: { reputation: 5, skill: 0.005, pressure: 6 }, memory: 'You won a Grand Prix and wanted to hear that it could be done again.',
@@ -382,6 +386,7 @@ export const LADDER: CareerEvent[] = [
     choices: [
       { text: 'Windy.', hint: 'You make light of it',
         effects: { pressure: -8, fans: 4, bond: 4 }, memory: 'Leading a championship for the first time, you told her it was windy.',
+        news: { headline: '"Windy"', detail: 'That was the whole of what {first} {last} had to say about leading the championship.' },
         reply: 'One word, and I will have to print it. I hope you are pleased with yourself.' },
       { text: 'Tell the four they are welcome to come and watch.', hint: 'The paddock hears it',
         effects: { reputation: 3, fans: 3, pressure: 7 }, memory: 'Leading a championship for the first time, you sent a message to the doubters.',
@@ -437,7 +442,7 @@ export const LADDER: CareerEvent[] = [
     ],
   },
   {
-    id: 'contract-summer', title: 'The same week in summer', speaker: 'manager', phase: 'pre',
+    id: 'contract-summer', title: 'The same week in summer', speaker: 'manager', phase: 'pre', chapter: true, every: 3,
     when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'], after: { 'contract-folder': true }, laterSeason: true },
     text: 'It is that week. Your deal is up, my telephone is warm, and a man I do not know has just bought me a coffee and asked how you are sleeping. I know how this goes by now, and so do you. Is there anything you want me to do differently?',
     choices: [

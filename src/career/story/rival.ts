@@ -207,6 +207,7 @@ export const RIVAL: CareerEvent[] = [
         reply: 'Two coats of white. You can still see it when the sun is low. I went back to check.' },
       { text: 'Cut it out. It is coming home with me.', hint: 'The fans love it',
         effects: { fans: 5, bond: 3 }, memory: 'The old score between you and {exrival} turned up again. You took that piece of the wall home.',
+        news: { headline: 'A piece of wall goes home', detail: '{first} {last} has taken a piece of somebody else\'s garage away in a car.' },
         reply: 'You do know that it is a wall? All right. It is in the back of my car. My car does not go up hills any more.' },
     ],
   },

@@ -6,6 +6,7 @@ import { expectedFinish } from './Goals';
 import type { RoundResult } from './Season';
 import { emptyUpgrades, findDriver, findTeam, UPGRADE_LIMIT, type TeamUpgrades } from './World';
 import { SCENES } from './story';
+import { aimOn, aimWords } from './story/aim';
 import { betterTeam, storyFacts, WINTER, type Parted, type StoryFacts } from './story/facts';
 import { AWAY, isStoryPerson, STORY_CAST, type StoryPerson } from './story/people';
 import {
@@ -73,7 +74,9 @@ const ARC_DELAY = 2;
 /** Stories going at once. More than this and none of them is followed. */
 const OPEN_ARCS = 2;
 /** How likely a one-off is, by races since anybody last spoke. */
-const CHATTER = { pre: [0, 0.12, 0.5, 0.85], post: [0, 0, 0.2, 0.3] } as const;
+const CHATTER = { pre: [0, 0, 0.32, 0.8], post: [0, 0, 0.06, 0.15] } as const;
+/** The chance of a word about the circuit, for as long as it has not been said. */
+const HERE = 0.15;
 /** Seasons before a story about a teammate or a rival can start with somebody new. */
 const PERSON_REST = 3;
 /** Seasons before a one-off conversation can come round again. */
@@ -146,6 +149,16 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
   minPodiums: (v, f) => (f.me?.podiums ?? 0) >= v,
   maxPodiums: (v, f) => (f.me?.podiums ?? 0) <= v,
   minDnfs: (v, f) => f.form.filter((p) => p === 0).length >= v,
+  outRun: (v, f) => f.outRun === v,
+  endedDry: (v, f) => f.at > 0 && f.at <= 10 && run(f.form.slice(0, -1), v, (p) => p === 0 || p > 10),
+  onTarget: (v, f) => (f.at > 0 && f.at === f.expected) === v,
+  nearTarget: (v, f) => (f.at > 0 && Math.abs(f.at - f.expected) === 1) === v,
+  scoredSince: (v, f) => Object.entries(v).every(([id, n]) => (scoredSince(f, id) ?? -1) >= n),
+  notScoredSince: (v, f) => Object.entries(v).every(([id, n]) => (scoredSince(f, id) ?? n) < n),
+  aimBy: (v, f) => f.aim?.by === v,
+  aimMet: (v, f) => f.aim !== null && f.aim.met === v,
+  aimAsked: (v, f) => (f.aim !== null) === v,
+  halfway: (v, f) => (f.form.length > 0 && f.form.length >= f.left) === v,
   minMateLead: (v, f) => f.mateScore[0] - f.mateScore[1] >= v,
   maxMateLead: (v, f) => f.mateScore[0] - f.mateScore[1] <= v,
   minMeetings: (v, f) => f.rivalScore[0] + f.rivalScore[1] >= v,
@@ -191,6 +204,12 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
     const a = answerTo(f, id);
     return a !== undefined && picks.includes(a[0]);
   }),
+  lastYear: (v, f) => Object.entries(v).every(([id, picks]) => {
+    const a = f.n.answers?.[id + '@' + (f.s.season.year - 1)];
+    return a !== undefined && picks.includes(a[0]);
+  }),
+  improved: (v, f) => f.last !== null && f.last.playerTier === f.s.tier && f.table > 0 && (f.table < f.last.playerPosition) === v,
+  unheard: (v, f) => v.every((id) => answerTo(f, id) === undefined),
   minBond: (v, f, ev) => bondOf(f.n, characterIdOf(ev.speaker, f)) >= v,
   maxBond: (v, f, ev) => bondOf(f.n, characterIdOf(ev.speaker, f)) <= v,
   stranger: (v, f, ev) => !Object.keys(f.n.answers ?? {})
@@ -244,6 +263,13 @@ function answerTo(f: StoryFacts, id: string): [number, number] | undefined {
   const ev = BY_ID.get(id);
   if (!ev) throw new Error('No scene called ' + id);
   return f.n.answers?.[keyOf(ev, f)];
+}
+
+/** Races in the points since a scene of this season was answered, or null when it was not this season. */
+function scoredSince(f: StoryFacts, id: string): number | null {
+  const a = answerTo(f, id);
+  if (!a || Math.floor(a[1] / WINTER) !== Math.floor(f.clock / WINTER)) return null;
+  return f.form.slice(a[1] % WINTER).filter((p) => p > 0 && p <= 10).length;
 }
 
 /** When the scene this one follows was played, or null when it does not follow yet. */
@@ -333,10 +359,16 @@ export class CareerEventManager {
     const chapter = pool.find((ev) => ev.chapter);
     if (chapter) return this.stage(f, chapter);
 
+    const quiet = Math.min(3, f.clock - (n.lastTalkAt ?? -WINTER));
+
+    // There is only one first time at Monaco, so a word about the place does not wait its turn.
+    const here = pool.filter((ev) => ev.when.circuit && !ev.arc);
+    if (here.length > 0 && quiet > 0 && rng.chance(HERE)) return this.stage(f, here[0]);
+
     // An answer that has to be followed at once does not wait for the others.
     const sinceArc = f.clock - (n.lastArcAt ?? -WINTER);
     const ready = pool.filter((ev) => ev.arc && (sinceArc >= ARC_DELAY || (sinceArc >= 1 && ev.when.delay === 1)));
-    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 0.85 : sinceArc >= 3 ? 0.75 : 0.5)) {
+    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.9 : 0.6)) {
       const begun = ready.filter((ev) => ev.when.after);
       return this.stage(f, this.pick(begun.length > 0 ? begun : ready, f, rng, (ev) => {
         const st = f.n.arcs?.[arcKey(ev, f)];
@@ -346,10 +378,9 @@ export class CareerEventManager {
     }
 
     // The way to a race is the better time to talk: after one, only now and then.
-    const quiet = Math.min(3, f.clock - (n.lastTalkAt ?? -WINTER));
     const others = pool.filter((ev) => !ev.arc);
     if (others.length === 0 || !rng.chance(CHATTER[phase][quiet])) return null;
-    return this.stage(f, this.pick(others, f, rng, (ev) => (aboutTheRace(ev) ? 3 : 1)));
+    return this.stage(f, this.pick(others, f, rng, (ev) => (aboutToday(ev) ? 3 : 1)));
   }
 
   /** The first or the last scene of a season. There is always one. */
@@ -401,6 +432,10 @@ export class CareerEventManager {
     if (!ev.chapter && howOften(ev) === 'season' && (ev.phase === 'pre' || ev.phase === 'post')) {
       const heard = this.lastHeard(ev, f);
       if (heard !== null && f.seasonNo - heard < REPEAT_REST) return false;
+    }
+    if (ev.every) {
+      const heard = this.lastHeard(ev, f);
+      if (heard !== null && f.seasonNo - heard < ev.every) return false;
     }
     if (!this.speakerFor(ev, f)) return false;
     if (ev.arc && !this.arcReady(ev, f)) return false;
@@ -463,7 +498,7 @@ export class CareerEventManager {
       speaker: this.person(who, f),
       choices: ev.choices.map((c) => ({ text: fill(c.text, f), hint: c.hint })),
       arc: ev.arc ? { id: ev.arc, name: ARCS[ev.arc], scene: (st?.scenes ?? 0) + 1 } : undefined,
-      recap: st?.note,
+      recap: st?.note ?? (f.phase === 'closing' ? aimAnswered(f) : undefined),
     };
   }
 
@@ -514,6 +549,7 @@ export class CareerEventManager {
     if (choice.clear) delete n.flags[choice.clear];
 
     const notes: EffectNote[] = [];
+    if (choice.aim) notes.push(...this.takeAim(choice.aim, f, moment.speaker.id));
     for (const [k, v] of Object.entries(choice.effects) as [keyof Effects, number][]) {
       const effect = EFFECTS[k];
       if (!effect) throw new Error('Unknown effect in ' + ev.id + ': ' + k);
@@ -536,6 +572,7 @@ export class CareerEventManager {
       if (isStoryPerson(who)) notes.push(warmth(firstName(who), by));
     }
 
+    if (moment.phase === 'closing') notes.push(...this.settleAim(f));
     if (memory && moment.speaker.characterId) {
       const moments = n.moments ?? (n.moments = []);
       const about = aboutWhom(choice.memory!, f);
@@ -558,6 +595,41 @@ export class CareerEventManager {
     // the grid keeps racing the version from before the conversation.
     career.syncPlayerIntoWorld();
     return { reply, notes };
+  }
+
+  /** The player says what this season is for. */
+  private takeAim(slot: NonNullable<CareerEvent['choices'][number]['aim']>, f: StoryFacts, by: SpeakerId): EffectNote[] {
+    const goal = aimOn(slot, f.aimFacts);
+    if (!goal) return [];
+    const was = f.aim ? f.n.aim : undefined;
+    const text = aimWords(goal, f.aimFacts);
+    f.n.aim = {
+      ...goal, text, year: f.s.season.year,
+      by: was?.by ?? by, round: was?.round ?? f.round,
+      ...(was ? { was: was.was ?? was.text } : {}),
+    };
+    return [{ label: 'Your aim: ' + text, good: true }];
+  }
+
+  /**
+   * After the last race, what was said early on is held next to what happened.
+   *
+   * Whoever was told remembers it either way, and it is on their page.
+   */
+  private settleAim(f: StoryFacts): EffectNote[] {
+    const aim = f.aim ? f.n.aim : undefined;
+    if (!aim || !f.aim) return [];
+    const who = isStoryPerson(aim.by) ? firstName(aim.by) : '';
+    const { met } = f.aim;
+    f.n.reputation = clamp(f.n.reputation + (met ? 3 : 0), 0, 100);
+    f.n.fanRating = clamp(f.n.fanRating + (met ? 3 : 0), 0, 100);
+    moveBond(f.n, aim.by, met ? 6 : -2);
+    (f.n.moments ??= []).push({
+      who: aim.by, year: f.s.season.year, round: f.round,
+      text: `You told ${who} that you would ${aim.text} in ${aim.year}, and ${f.words.aimnow}.`,
+      ...(aim.driverId ? { about: aim.driverId } : {}),
+    });
+    return [{ label: met ? `You did what you told ${who}` : `Not what you told ${who}`, good: met }];
   }
 
   private advance(f: StoryFacts, ev: CareerEvent, choice: number, note: string | undefined): void {
@@ -617,11 +689,25 @@ export interface SeasonEnd {
 /** Enough for a career's worth of memories without filling the save. */
 const MOMENTS_KEPT = 90;
 
-function aboutTheRace(ev: CareerEvent): boolean {
+/** "In round 2 you told Walt that you would win a race. You won two." */
+function aimAnswered(f: StoryFacts): string | undefined {
+  const aim = f.aim ? f.n.aim : undefined;
+  if (!aim || !isStoryPerson(aim.by)) return undefined;
+  const then = aim.was && aim.was !== aim.text ? ` Half way you changed it to: ${aim.text}.` : '';
+  const now = f.words.aimnow;
+  // A name that ends in "Jr." already has its full stop.
+  return `In round ${aim.round} you told ${firstName(aim.by)} that you would ${aim.was ?? aim.text}.${then} ${now[0].toUpperCase()}${now.slice(1)}.`
+    .replace(/\.\.(?!\.)/g, '.');
+}
+
+/** What has just happened, or is about to, comes before a chat that could be had in any week. */
+function aboutToday(ev: CareerEvent): boolean {
   const w = ev.when;
   return w.maxFinish !== undefined || w.retired === true || w.maxSprint !== undefined || w.sprintOut === true || w.wet === true || w.first !== undefined
     || w.teammateAhead !== undefined || w.beatRival !== undefined
-    || w.overExpected !== undefined || w.underExpected !== undefined;
+    || w.overExpected !== undefined || w.underExpected !== undefined
+    || w.circuit !== undefined || w.home === true || w.retiredLast === true || w.contractUp === true || w.maxTrust !== undefined || w.maxExpected !== undefined
+    || w.dryRun !== undefined || w.pointsRun !== undefined || w.winRun !== undefined;
 }
 
 function fill(text: string, f: StoryFacts): string {
