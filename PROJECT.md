@@ -33,7 +33,7 @@ A browser-based Formula 1 simulator and career game. TypeScript, Three.js, Vite.
 desktop browsers and iOS Safari. No server — everything is client-side, persisted to
 browser storage.
 
-**Repo:** `/Users/preet/Desktop/f1` — GitHub `Preet37/F1Sim`, branch `main`.
+**Repo:** `~/Desktop/f1` — GitHub `Preet37/F1Sim`, branch `main`.
 **Dev server:** `npm run dev` → http://localhost:5173/
 
 ### The goal, in the user's words
@@ -54,7 +54,7 @@ It must be **publishable**. That is their stated end goal and it constrains asse
 
 ## 2. The user
 
-- Name: Preet Karia. Uses "Preet Karia" as their career driver name in-game.
+- Races under their own name in-game.
 - Tests by playing and sending screenshots and screen recordings. **This has been by far
   the most valuable input in the project** — nearly every serious bug was found this way.
 - Direct, impatient with repetition, and correct far more often than not. When they say
@@ -541,7 +541,7 @@ Preserved verbatim because the phrasing carries information a summary loses.
 > Full world requested: *"All the other teams / Their stories / News media headlines / Your analyst / Your publicist / Your marketer / Your PA / Your manager / Your contracts / Your sponsorships / Your agencies."*
 
 ### First-run / identity
-> *"imagine if I logged into the website for the first time, what would i see? rn it seems that i am logging in with Preet Karia somehow, but in the future how would we do that... do I need to logout someway or some form?"*
+> *"imagine if I logged into the website for the first time, what would i see? rn it seems that i am logging in with [the owner's name] somehow, but in the future how would we do that... do I need to logout someway or some form?"*
 > *"I have yet to see the in game renders at all about the podiums, the career starts."*
 
 ### Process criticism — worth keeping
@@ -6892,7 +6892,7 @@ reference. So #30's excursion count needs twenty cars and #1's pace gap does not
 - **Verifying on one circuit.** Repeatedly wrong.
 - Truncating a search meant to prove absence (`grep | head -12`, importer on line 13).
 - Deleting a branch one commit before its tip.
-- **An agent switched the shared `/Users/preet/Desktop/f1` checkout off `main`, and the
+- **An agent switched the shared `~/Desktop/f1` checkout off `main`, and the
   next two merges went to the wrong branch.** On 2026-08-03 the AI-pace agent's worktree
   was somehow bound to the main checkout; it pushed one commit straight to `main` (docs
   only, and it disclosed this unprompted, which is the only reason it was caught quickly)

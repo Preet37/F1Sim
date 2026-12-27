@@ -29,38 +29,6 @@
 }
 
 /* ==========================================================================
-   The driver card: a person, from screen to screen
-   ========================================================================== */
-
-.dcard {
-  display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  gap: 20px;
-  align-items: center;
-  overflow: hidden;
-  padding: 0 22px 0 14px;
-  border-radius: 16px;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--team, var(--carbon-3)) 46%, var(--carbon-1)), var(--carbon-1) 58%);
-}
-.dcard-art { align-self: end; padding-top: 12px; }
-.dcard-art .portrait { display: block; width: 100%; height: auto; }
-.dcard-text { min-width: 0; padding: 16px 0; }
-.dcard-code { font-size: 14px; font-weight: 600; color: var(--ink-2); }
-.dcard-name { font-family: var(--font-ui); line-height: 1.12; overflow-wrap: anywhere; }
-.dcard-name i { display: block; font-style: normal; font-size: 17px; color: var(--ink-2); }
-.dcard-name b { display: block; font-weight: 700; font-size: 27px; }
-.dcard-foot { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-.dcard-foot .natplate { width: 42px; flex: none; }
-.dcard-team { font-size: 15px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dcard-num { margin-left: auto; font-weight: 800; font-size: 26px; line-height: 1; }
-.dcard-note { font-size: 14px; color: var(--ink-3); margin-top: 6px; }
-
-@media (max-width: 560px) {
-  .dcard { grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding-right: 16px; }
-  .dcard-name b { font-size: 22px; }
-}
-
-/* ==========================================================================
    Making a driver
    ==========================================================================
 

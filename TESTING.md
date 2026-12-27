@@ -1,6 +1,6 @@
 # How to test F1SIM
 
-Written for Preet. Everything below is a thing you can do by hand, in order, with what
+Written for whoever owns the game. Everything below is a thing you can do by hand, in order, with what
 to look for and what a *known* fault looks like so you don't spend time reporting
 something already on the list.
 
@@ -506,6 +506,6 @@ Screenshots and recordings are by far the most valuable thing you send — PROJE
 records that nearly every serious bug in this project was found that way, and today alone
 your screenshots produced #45, #46, #47, #48, #54, #58, #73, #74, #75 and #76.
 
-For recordings: **save to `/Users/preet/Desktop/f1/`** rather than the Desktop. macOS
+For recordings: **save to `~/Desktop/f1/`** rather than the Desktop. macOS
 blocks shell access to `~/Desktop`, so a recording left there cannot be read — that has
 already cost one video.
