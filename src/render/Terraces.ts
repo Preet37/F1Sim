@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
-import type { SceneryItem } from '../track/WorldObstacles';
+import { footprintOf, type SceneryItem } from '../track/WorldObstacles';
 import { Distance, type PlacedTree } from './Backdrop';
 import { byNeighbourhood } from './Neighbourhoods';
 import { hash } from './Relief';
@@ -22,12 +22,60 @@ const SHELF_M = 4.2;
 const ROAD_CLEAR_M = 17;
 /** Trees keep further off, as they do everywhere else. */
 const TREE_CLEAR_M = 27;
+/** How far a stand's roof reaches in front of its first row, metres. */
+const OVERHANG_M = 2.8;
 
-export interface Terraces {
+interface Block { m: THREE.Matrix4; c: THREE.Color }
+
+export interface Stonework {
   meshes: THREE.InstancedMesh[];
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
-  planting: PlacedTree[];
+}
+export interface Terraces extends Stonework { planting: PlacedTree[] }
+
+/**
+ * Where a grandstand's floor goes, and the lowest ground under it.
+ *
+ * The layout knows the height of the nearest road, and where a circuit climbs
+ * over or past itself that is not the height of the ground a stand is on: at
+ * Suzuka stands hung eleven metres up, and others were buried in a hill.
+ */
+export function standFloor(
+  item: SceneryItem, groundAt: (x: number, z: number) => number,
+): { floor: number; low: number } {
+  const f = footprintOf(item);
+  let low = Infinity, high = -Infinity, front = -Infinity;
+  for (const u of [-1, 0, 1]) for (const v of [-1, -0.5, 0, 0.5, 1]) {
+    const lx = u * f.halfX, lz = v * f.halfZ;
+    const y = groundAt(f.x + f.cos * lx + f.sin * lz, f.z - f.sin * lx + f.cos * lz);
+    low = Math.min(low, y); high = Math.max(high, y);
+    if (u < 0) front = Math.max(front, y);
+  }
+  return { floor: Math.max(front, Math.min(item.y, high)), low };
+}
+
+/** Concrete under every stand whose floor is above some of its ground. */
+export function buildPlinths(
+  stands: readonly SceneryItem[], groundAt: (x: number, z: number) => number,
+  shade: (x: number, z: number) => number,
+): Stonework | null {
+  const blocks: Block[] = [];
+  const quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  for (const it of stands) {
+    const { floor, low } = standFloor(it, groundAt);
+    if (floor - low < 0.25) continue;
+    // The roof overhangs the front row, and the ground under it is left open.
+    const f = footprintOf(it), back = f.halfX - OVERHANG_M / 2;
+    const x = f.x + f.cos * (OVERHANG_M / 2), z = f.z - f.sin * (OVERHANG_M / 2);
+    quat.setFromAxisAngle(up, it.yaw);
+    blocks.push({
+      m: new THREE.Matrix4().compose(new THREE.Vector3(x, (floor + low - 0.4) / 2, z), quat,
+        new THREE.Vector3(back * 2, floor - low + 0.4, f.halfZ * 2)),
+      c: new THREE.Color(0.42, 0.43, 0.44).multiplyScalar(shade(it.x, it.z)),
+    });
+  }
+  return stonework(blocks);
 }
 
 export function buildTerraces(
@@ -36,7 +84,7 @@ export function buildTerraces(
   shade: (x: number, z: number) => number,
 ): Terraces | null {
   const far = new Distance(track);
-  const made: { m: THREE.Matrix4; c: THREE.Color }[] = [];
+  const made: Block[] = [];
   const planting: PlacedTree[] = [];
   const quat = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (const it of houses) {
@@ -74,8 +122,12 @@ export function buildTerraces(
       }
     }
   }
-  if (made.length === 0) return null;
+  const stone = stonework(made);
+  return stone ? { ...stone, planting } : null;
+}
 
+function stonework(made: readonly Block[]): Stonework | null {
+  if (made.length === 0) return null;
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0 });
   material.onBeforeCompile = (shader) => {
@@ -113,7 +165,7 @@ export function buildTerraces(
   made.forEach((t, i) => { all.setMatrixAt(i, t.m); all.setColorAt(i, t.c); });
   all.castShadow = true;
   all.receiveShadow = true;
-  return { meshes: byNeighbourhood(all, 320), geometry, material, planting };
+  return { meshes: byNeighbourhood(all, 320), geometry, material };
 }
 
 const CORNERS: readonly (readonly [number, number])[] = [[-1, -1], [-1, 1], [1, -1], [1, 1]];

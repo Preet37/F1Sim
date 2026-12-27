@@ -10,6 +10,7 @@ import {
 import { crewMaterial, standingCrew, type Standing } from './CrewBody';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { lookOf } from '../data/tracks/looks';
+import { buildPlinths, standFloor } from './Terraces';
 import { TEAMS } from '../data/teams';
 import { getCompound } from '../data/tires';
 import {
@@ -480,6 +481,7 @@ function tyreStack(bin: PartsBin, x: number, y: number, z: number, n: number, ba
  */
 export function buildPaddock(
   track: TrackSpline, quality: 'low' | 'high', world: WorldModel,
+  groundAt?: (x: number, z: number) => number,
 ): PaddockScene {
   const root = new THREE.Group();
   root.name = 'paddock';
@@ -1306,7 +1308,7 @@ export function buildPaddock(
       const sn = Math.sin(item.yaw);
       m.set(
         c, 0, sn, item.x,
-        0, 1, 0, item.y,
+        0, 1, 0, groundAt ? standFloor(item, groundAt).floor : item.y,
         -sn, 0, c, item.z,
         0, 0, 0, 1,
       );
@@ -1318,6 +1320,12 @@ export function buildPaddock(
     root.add(mesh);
     geometries.push(geo);
     materials.push(mat);
+    const plinths = groundAt ? buildPlinths(items, groundAt, () => (track.def.ambience === 'night' ? 0.4 : 1)) : null;
+    if (plinths) {
+      root.add(...plinths.meshes);
+      geometries.push(plinths.geometry);
+      materials.push(plinths.material);
+    }
   }
 
   return {

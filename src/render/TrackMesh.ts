@@ -33,7 +33,7 @@ import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from '.
 import { hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
-import { buildTerraces } from './Terraces';
+import { buildPlinths, buildTerraces, standFloor } from './Terraces';
 import { lookOf } from '../data/tracks/looks';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
@@ -1169,7 +1169,8 @@ export function buildTrackMeshes(
    * the far side of the fence.
    */
   const barrierAt = (node: number, side: -1 | 1): number =>
-    (side > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[node];
+    (side > 0 ? world.drawnOffsets.left : world.drawnOffsets.right)[node];
+  const crossed = underFlyovers(track, world);
 
   /**
    * Pushes a piece of trackside furniture out until it is off the circuit.
@@ -1954,8 +1955,8 @@ export function buildTrackMeshes(
         // It now drops to `terrain.heightAt` at its own foot, and the ground
         // mesh is built by sampling the same function at its own vertices, so
         // the two meet. What is left is a lip of about a metre.
-        const e0 = framePt(s0, side * (s0.hw + w0), Y_RUNOFF);
-        const e1 = framePt(s1, side * (s1.hw + w1), Y_RUNOFF);
+        const e0: P3 = [...framePt(s0, side * (s0.hw + w0), Y_RUNOFF)];
+        const e1: P3 = [...framePt(s1, side * (s1.hw + w1), Y_RUNOFF)];
         //
         // Meets it as DRAWN, that is. Where one road passes above another the
         // drawn ground is held under the lower one, and a foot that asked the
@@ -1966,6 +1967,7 @@ export function buildTrackMeshes(
           // Taller than a bank would stand, it is a retaining wall.
           // Cast a length at a time, and no two lengths came out the same grey.
           const wall = Math.max(e0[1] - g0, e1[1] - g1) > RETAINED_M;
+          if (wall && crossed.trim(e0, e1)) continue;
           if (matted && !wall) {
             // Shows through where the ground above it folds.
             verge.quadUp(
@@ -2053,6 +2055,43 @@ export function buildTrackMeshes(
         band(1.06, WALL_H, COLOUR.wallBase);
       }
     }
+  }
+
+  // --- Flyovers ------------------------------------------------------------
+  //
+  // The deck a road crosses another on. The road's own surface is one sheet seen
+  // from above, so from the road below there was nothing overhead but sky.
+  for (const f of world.flyovers) {
+    const DEEP = DECK_DEEP_M, OUT = DECK_OUT_M, LEAD = 6;
+    const at = (k: number, side: -1 | 1, down: number): [number, number, number] => {
+      const n = (k + count) % count;
+      const off = side * (track.width[n] * 0.5 + Math.max(barrierAt(n, side), 2.2) + OUT);
+      return [px(n, off), py(n, off) - down, pz(n, off)];
+    };
+    for (let k = f.from - LEAD; k < f.to + LEAD; k++) {
+      const n = (k + count) % count, m = (k + 1 + count) % count;
+      // Underside: seen from below, so it runs the other way round.
+      walls.quad(...at(k, -1, DEEP), ...at(k, 1, DEEP), ...at(k + 1, 1, DEEP), ...at(k + 1, -1, DEEP), COLOUR.wallBase);
+      for (const side of [-1, 1] as const) {
+        // The edge beam, facing out over the road below.
+        const lo0 = at(k, side, DEEP), lo1 = at(k + 1, side, DEEP), hi0 = at(k, side, -0.05), hi1 = at(k + 1, side, -0.05);
+        if (side > 0) walls.quad(...lo1, ...lo0, ...hi0, ...hi1, COLOUR.wall);
+        else walls.quad(...lo0, ...lo1, ...hi1, ...hi0, COLOUR.wall);
+        // And the strip of deck between the road and the parapet.
+        const e0 = side * track.width[n] * 0.5, e1 = side * track.width[m] * 0.5;
+        const top0 = at(k, side, 0.03), top1 = at(k + 1, side, 0.03);
+        walls.quadFlat(
+          px(n, e0), py(n, e0) - 0.03, pz(n, e0), ...top0, ...top1,
+          px(m, e1), py(m, e1) - 0.03, pz(m, e1), COLOUR.wallBase);
+      }
+    }
+  }
+
+  // The abutments it rests on, close behind the boards of the road below.
+  for (const [a, b, top] of crossed.abutments) {
+    const p = panel.copy(RETAINING).multiplyScalar(0.98);
+    walls.quad(b[0], b[1] - 0.4, b[2], a[0], a[1] - 0.4, a[2], a[0], top, a[2], b[0], top, b[2], p);
+    walls.quad(a[0], a[1] - 0.4, a[2], b[0], b[1] - 0.4, b[2], b[0], top, b[2], a[0], top, a[2], p);
   }
 
   // --- Pit lane ------------------------------------------------------------
@@ -2880,6 +2919,88 @@ function addMesh(
 /** Stands are drawn, and choose whether to have a roof, by the square. */
 const STAND_SQUARE_M = 160;
 
+/** The deck's half width beyond the parapet line, metres, and how deep it is. */
+const DECK_OUT_M = 0.55, DECK_DEEP_M = 1.25;
+
+type P3 = [number, number, number];
+
+/**
+ * What a flyover does to the road that runs under it: the walls that hold up
+ * the road above have to stop at that road's own barrier, and the deck has to
+ * land on something there.
+ */
+function underFlyovers(track: TrackSpline, world: WorldModel): {
+  /** Cuts a wall back to the lower road's barrier. True if none of it is left. */
+  trim(a: P3, b: P3): boolean;
+  /** Foot, foot and top height of each length of abutment. */
+  abutments: [P3, P3, number][];
+} {
+  const count = track.count;
+  const line = (n: number, side: -1 | 1): number =>
+    track.width[n] * 0.5 + Math.max(2.2, (side > 0 ? world.drawnOffsets.left : world.drawnOffsets.right)[n]);
+  const abutments: [P3, P3, number][] = [];
+  const lower: number[] = [];
+  for (const f of world.flyovers) {
+    const mid = track.elevation[(f.from + f.to) >> 1];
+    /** Height of the deck's underside over a point, or null if it is not under it. */
+    const deckOver = (x: number, z: number): number | null => {
+      let best = Infinity, n = 0;
+      for (let k = f.from - 6; k <= f.to + 6; k++) {
+        const u = (k + count) % count;
+        const d = Math.hypot(track.px[u] - x, track.pz[u] - z);
+        if (d < best) { best = d; n = u; }
+      }
+      const lat = (x - track.px[n]) * track.nx[n] + (z - track.pz[n]) * track.nz[n];
+      return Math.abs(lat) < line(n, lat > 0 ? 1 : -1) + DECK_OUT_M ? track.elevation[n] - DECK_DEEP_M + 0.15 : null;
+    };
+    for (let i = 0; i < count; i++) {
+      if (mid - track.elevation[i] < 4) continue;
+      let near = Infinity;
+      for (let k = f.from; k <= f.to; k++) {
+        near = Math.min(near, Math.hypot(track.px[i] - track.px[k], track.pz[i] - track.pz[k]));
+      }
+      if (near > 45) continue;
+      lower.push(i);
+      const j = (i + 1) % count;
+      for (const side of [-1, 1] as const) {
+        const at = (t: number): P3 => {
+          const off = side * (line(i, side) * (1 - t) + line(j, side) * t + 0.45);
+          const x = (track.px[i] + track.nx[i] * off) * (1 - t) + (track.px[j] + track.nx[j] * off) * t;
+          const z = (track.pz[i] + track.nz[i] * off) * (1 - t) + (track.pz[j] + track.nz[j] * off) * t;
+          return [x, track.elevation[i] * (1 - t) + track.elevation[j] * t, z];
+        };
+        for (let q = 0; q < 6; q++) {
+          const a = at(q / 6), b = at((q + 1) / 6);
+          const top = deckOver((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
+          if (top !== null) abutments.push([a, b, top]);
+        }
+      }
+    }
+  }
+  const inside = (p: P3): boolean => lower.some((n) => {
+    const dx = p[0] - track.px[n], dz = p[2] - track.pz[n];
+    if (track.elevation[n] > p[1] - 3 || Math.abs(dx * track.tx[n] + dz * track.tz[n]) > 2.5) return false;
+    const lat = dx * track.nx[n] + dz * track.nz[n];
+    return Math.abs(lat) < line(n, lat > 0 ? 1 : -1) + 0.45;
+  });
+  return {
+    abutments,
+    trim(a, b): boolean {
+      if (lower.length === 0) return false;
+      const ia = inside(a), ib = inside(b);
+      if (!ia && !ib) return false;
+      if (ia && ib) return true;
+      const out: P3 = [...(ia ? b : a)], cut = ia ? a : b;
+      let lo = 0, hi = 1;
+      const on = (t: number): P3 => [out[0] + (cut[0] - out[0]) * t, out[1] + (cut[1] - out[1]) * t, out[2] + (cut[2] - out[2]) * t];
+      for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (inside(on(m))) hi = m; else lo = m; }
+      const end = on(lo);
+      cut[0] = end[0]; cut[1] = end[1]; cut[2] = end[2];
+      return false;
+    },
+  };
+}
+
 /**
  * Set dressing: trees, grandstands and city blocks as instanced meshes.
  *
@@ -3201,7 +3322,7 @@ function buildSceneryInstances(
     }
 
     if (item.kind === 'grandstand') {
-      pos.set(item.x, item.y, item.z);
+      pos.set(item.x, standFloor(item, groundAt).floor, item.z);
       scale.set(1, 1, 1);
       matrix.compose(pos, quat, scale);
       const sort = roofed(item) ? 0 : 1;
@@ -3259,6 +3380,12 @@ function buildSceneryInstances(
   const extraMat: THREE.Material[] = [];
   const shelves = scenery === 'street'
     ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade) : null;
+  const plinths = buildPlinths(items.filter((i) => i.kind === 'grandstand'), groundAt, lampShade);
+  if (plinths) {
+    meshes.push(...plinths.meshes);
+    extraGeo.push(plinths.geometry);
+    extraMat.push(plinths.material);
+  }
   if (shelves) {
     meshes.push(...shelves.meshes);
     extraGeo.push(shelves.geometry);
