@@ -801,6 +801,12 @@ export class CarEntry {
     return crossedLine;
   }
 
+  /** A car waiting for the lights has not started a lap or a sector. */
+  holdClock(sessionTime: number): void {
+    this.lapStartTime = sessionTime;
+    this.sectorStartTime = sessionTime;
+  }
+
   /** Records a completed lap. */
   completeLap(sessionTime: number, sectorCount = 3): void {
     const lapTime = sessionTime - this.lapStartTime;

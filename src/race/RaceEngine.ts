@@ -1721,7 +1721,7 @@ export class RaceEngine {
     car.physics.localVelY = 0;
     car.appliedControls.throttle = 0;
     car.appliedControls.brake = 1;
-    car.lapStartTime = this.time;
+    car.holdClock(this.time);
   }
 
   // =========================================================================
