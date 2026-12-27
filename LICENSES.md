@@ -148,6 +148,8 @@ Poly Haven under CC0, the same terms as the skies above.
 | Simon's Town Harbour | sky and surroundings | Greg Zaal, Rico Cilliers | <https://polyhaven.com/a/simons_town_harbour> |
 | Straw Rolls Field 01 | sky and surroundings | Sergej Majboroda | <https://polyhaven.com/a/straw_rolls_field_01> |
 | Venice Sunset | sky and surroundings | Greg Zaal | <https://polyhaven.com/a/venice_sunset> |
+| Kloofendal 48d Partly Cloudy (Pure Sky) | sky and surroundings | Greg Zaal, Jarod Guest | <https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky> |
+| Overcast Soil (Pure Sky) | sky and surroundings | Jarod Guest, Sergej Majboroda | <https://polyhaven.com/a/overcast_soil_puresky> |
 | Asphalt 02 | surface | Rob Tuytel | <https://polyhaven.com/a/asphalt_02> |
 | Asphalt Pit Lane | surface | Dimitrios Savva | <https://polyhaven.com/a/asphalt_pit_lane> |
 | Clean Asphalt | surface | Dimitrios Savva | <https://polyhaven.com/a/clean_asphalt> |
