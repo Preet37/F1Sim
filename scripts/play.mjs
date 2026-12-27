@@ -12,7 +12,7 @@
  * frames nobody photographs are simulated but not drawn.
  *
  *   node scripts/play.mjs --url http://localhost:5173 --circuit monza --laps 3
- *     --driver novice|steady|sharp|idle   --input keyboard|gamepad|touch
+ *     --driver clumsy|novice|steady|sharp|idle   --input keyboard|gamepad|touch
  *     --wet 0.8  --seed 7  --fps 60  --shots 20  --out look-out/run  --assists default|off|on
  *     --max 900 (sim seconds)  --session race|practice|qualifying  --query "quality=high"
  */
@@ -102,6 +102,9 @@ await page.evaluate(({ driver, input, fps, trace }) => {
     // how early they brake (m margin), steering deadband (m at the aim point)
     novice: { react: 0.28, pace: 0.80, margin: 25, dead: 0.95, noise: 0.5 },
     steady: { react: 0.22, pace: 0.90, margin: 12, dead: 0.65, noise: 0.25 },
+    // Never driven it before: late on everything, steers at where the line is
+    // rather than where the car is going, and brakes only when it goes red.
+    clumsy: { react: 0.32, pace: 1.0, margin: -4, dead: 1.1, noise: 0.8, ahead: 0.35 },
     sharp: { react: 0.17, pace: 0.97, margin: 4, dead: 0.45, noise: 0.1 },
   }[driver];
   const down = new Set();
@@ -145,7 +148,7 @@ await page.evaluate(({ driver, input, fps, trace }) => {
     const across = -(dx * fz - dz * fx);
     const along = dx * fx + dz * fz;
     const predicted = 0.5 * yaw * (along / Math.max(v, 4)) ** 2 * v;
-    const err = across - predicted + noise * Math.min(1, v / 40);
+    const err = across - predicted * (SKILL.ahead ?? 1) + noise * Math.min(1, v / 40);
     // Fastest speed from which every corner in view is still makeable.
     // Read off the car itself, as a player reads the colour of the line.
     const cap = { mu: 0.87 * p.spec.baseMu * Math.min(p.frontTires.grip, p.rearTires.grip) * (p.surfaceGripNow ?? 1),

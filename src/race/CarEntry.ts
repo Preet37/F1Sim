@@ -366,6 +366,16 @@ export class CarEntry {
    */
   stuckTimer = 0;
   /**
+   * Still in its grid slot, and allowed to be: a player reading the controls is
+   * not a stranded car. A minute and a half is about when the leaders come
+   * round again, and from then on it is a car stopped on the road.
+   */
+  get waitingOnGrid(): boolean {
+    return this.isPlayer && this.stuckTimer < 90 && Math.abs(this.totalDistance - this.gridDistance) < 6;
+  }
+  /** `totalDistance` as the car was placed on the grid. */
+  gridDistance = Number.NaN;
+  /**
    * Where the car was when `stuckTimer` last started running, world x/z.
    *
    * A car that is MOVING has not stopped, whatever the speedometer says, and

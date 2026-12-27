@@ -1,4 +1,4 @@
-import { applyDriverAids, createAidState, NO_AIDS, type AidState, type DriverAids } from '../physics/DriverAids';
+import { applyDriverAids, createAidState, NO_AIDS, type AidState, type DriverAids, type RoadHold } from '../physics/DriverAids';
 import { Vec2, clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
 import { PHYSICS_DT } from '../core/SimClock';
 import { TrackSpline } from '../track/TrackSpline';
@@ -677,6 +677,7 @@ export class RaceEngine {
    */
   playerAids: DriverAids = NO_AIDS;
   readonly playerAidState: AidState = createAidState();
+  private readonly playerRoadHold: RoadHold = { track: null as unknown as TrackSpline, lateral: 0, lane: null, free: false };
 
   readonly playerControls: VehicleControls = {
     throttle: 0, brake: 0, steer: 0,
@@ -1054,6 +1055,7 @@ export class RaceEngine {
         // Grid slots run backwards from the line.
         const s = wrapDistance(startS - 12 - row * GRID_ROW_SPACING_M, this.track.length);
         car.placeOnTrack(this.track, s, side * GRID_SIDE_OFFSET_M, 0);
+        car.gridDistance = car.totalDistance;
         car.lap = 0;
       }
       // Five pairs, one a second, then a hold nobody can count: the starter
@@ -1546,6 +1548,7 @@ export class RaceEngine {
         applyDriverAids(
           this.playerAids, car.physics, car.appliedControls,
           car.inPitLane ? null : this.track, car.s, this.playerAidState, dt,
+          this.roadHoldFor(car),
         );
       } else {
         this.applyCedeInstruction(car, car.appliedControls);
@@ -3207,6 +3210,15 @@ export class RaceEngine {
     }
   }
 
+  private roadHoldFor(car: CarEntry): RoadHold {
+    const h = this.playerRoadHold;
+    h.track = this.track;
+    h.lateral = car.lateral;
+    h.lane = car.inPitLane ? this.track.def.pitLane.lateralOffsetM : null;
+    h.free = car.perception.pitThisLap;
+    return h;
+  }
+
   /**
    * The player's pit limiter, and the braking that makes it possible.
    *
@@ -4479,6 +4491,7 @@ export class RaceEngine {
     car.stuckTimer += dt;
     car.strandedTotalS += dt;
 
+    if (car.waitingOnGrid) return;
     const offRoad = offRoadNow;
 
     // A CAR THAT IS GOING SOMEWHERE HAS NOT STOPPED — issue #26, the third link.
