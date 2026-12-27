@@ -592,7 +592,8 @@ export class Career {
     this.lastRace = { goals, move, expected };
     // Captured BEFORE the round is folded in, because "up to P4" is a
     // comparison and there is nothing to compare against afterwards.
-    const positionBefore = this.championshipPosition;
+    // Before the first race nobody has a place to go up or down from.
+    const positionBefore = this.round > 0 ? this.championshipPosition : 0;
 
     const ran = this.season.tiers[this.state.tier].sprint;
     // A sprint already paid for is part of what this weekend scored.
@@ -646,9 +647,10 @@ export class Career {
   /**
    * The news, however the player arrived at this screen.
    *
-   * After a round it is the debrief. On a fresh load — where there is no
-   * "just happened" to report — it falls back to what is true of the season
-   * right now, so the hub is never blank and never stale.
+   * After a round it is the debrief. On a fresh load it is written again from
+   * the last race in the save: the hub forgot the player's own win when the page
+   * was reloaded, and led with somebody else's. Before the first race it is what
+   * is true of the season right now, so the hub is never blank.
    */
   private recentStories: Story[] = [];
 
@@ -668,17 +670,18 @@ export class Career {
   stories(): Story[] {
     // What the player said that ended up in the paper, until the next race.
     const said = storyNews(this.state, this.round);
-    return [...said, ...(this.recentStories.length > 0 ? this.recentStories : this.standingNews())];
+    return [...said, ...(this.recentStories.length > 0 ? this.recentStories
+      : this.standingNews(this.state.season.tiers[this.state.tier].results.at(-1)))];
   }
 
-  /** What is true of the season right now, with no race to report. */
-  private standingNews(): Story[] {
+  /** What is true of the season right now, and the race given if there is one. */
+  private standingNews(last?: RoundResult): Story[] {
     return roundDebrief({
       state: this.state,
-      // A synthetic round with nobody in it: `roundDebrief` reports only what it
-      // can find, so an empty order produces the standings and paddock lines and
-      // no race result. That is exactly right for "you have just opened this".
-      result: {
+      // Without a race, a synthetic round with nobody in it: `roundDebrief`
+      // reports only what it can find, so an empty order produces the standings
+      // and paddock lines and no race result.
+      result: last ?? {
         round: this.round, circuitId: this.currentCircuitId, order: [], retired: [],
         poleDriverId: '', fastestLapDriverId: '', wetRace: false, driven: false,
       },

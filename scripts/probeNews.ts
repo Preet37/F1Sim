@@ -33,7 +33,7 @@
 
 import { Rng } from '../src/core/MathUtils';
 import { Career } from '../src/career/Career';
-import { findDriver, findTeam } from '../src/career/World';
+import { findDriver, findTeam, installWorld } from '../src/career/World';
 import { seasonComplete, simulateRound, sortedStandings } from '../src/career/Season';
 import { DEPARTMENT_IDS, type DepartmentId } from '../src/career/MyTeam';
 import { DECISION_SCREENS } from '../src/career/Newsroom';
@@ -139,7 +139,9 @@ for (let c = 0; c < 10; c++) {
       }
 
       const where = `career ${c} season ${season} round ${career.round}`;
-      const positionBefore = career.championshipPosition;
+      // Nobody has a place before the first race, so nobody goes up or down in it.
+      const first = career.round === 0;
+      const positionBefore = first ? 0 : career.championshipPosition;
       const table = sortedStandings(career.season.tiers[career.tier]);
       const result = simulateRound(career.world, career.season, career.tier, rng);
       career.recordPlayerRound(result);
@@ -174,7 +176,10 @@ for (let c = 0; c < 10; c++) {
       const after = sortedStandings(career.season.tiers[career.tier]);
       const nowPos = after.findIndex((e) => e.driverId === career.state.playerDriverId) + 1;
       const move = list.find((s) => s.kind === 'championship' && s.mine);
-      if (move) {
+      if (first) {
+        checkOnce(move === undefined || !/^(Up|Down) to/.test(move.headline), 'first-race-move',
+          `${where}: "${move?.headline}" after the first race of the season`);
+      } else if (move) {
         checkOnce(move.headline.includes('P' + nowPos), 'standings-position',
           `${where}: the table says P${nowPos}, the story says "${move.headline}"`);
         checkOnce(nowPos !== positionBefore, 'standings-nonmove',
@@ -190,6 +195,15 @@ for (let c = 0; c < 10; c++) {
         const actual = after[0];
         checkOnce(leaderStory.about.driverIds?.[0] === actual.driverId, 'leader-wrong',
           `${where}: "${leaderStory.headline}" but the table is led by ${actual.driverId}`);
+      }
+
+      // --- A reload does not lose the race that was just run --------------
+      if (guard % 4 === 1) {
+        const again = new Career(JSON.parse(JSON.stringify(career.state))).stories();
+        const kept = again.find((s) => s.kind === 'result' && s.weight === 'lead');
+        checkOnce(kept?.headline === lead?.headline, 'news-after-reload',
+          `${where}: the news said "${lead?.headline}", and after a reload "${kept?.headline}"`);
+        installWorld(career.world);
       }
 
       // --- 6. The decisions are honest -----------------------------------
