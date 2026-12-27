@@ -90,7 +90,7 @@ export const KID: CareerEvent[] = [
         reply: 'I did. She said "it counts more". Then she asked for the girl\'s address, and she would not tell me why.' },
       { text: 'Tell her there is a job here when she is old enough.', hint: 'You mean it',
         effects: { reputation: 2, fans: 4, bond: 6 }, memory: 'Pia rebuilt her kart on the carpet and it won. You offered her a job for when she is older.',
-        reply: 'She wants it in writing. She is ten. She has asked what the holidays are like.' },
+        reply: 'She wants it in writing. She has asked what the holidays are like, and if there is a dog.' },
     ],
   },
 

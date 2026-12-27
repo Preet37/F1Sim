@@ -76,13 +76,13 @@ export const SPRINT: CareerEvent[] = [
     choices: [
       { text: 'The short one. I run out of tyres in the long one.', hint: 'It is true, and they know it',
         effects: { tyreManagement: 0.008, trust: 4 }, memory: 'You were quick in a short race and nowhere in the long one. You told Nuno that you ran out of tyres.',
-        reply: 'That is what the tyres said as well. I will ask Inés to show you how the others get to the end. Bring a biscuit, she likes those.' },
+        reply: 'That is what the tyres said as well. I will ask Inés to show you how the others get to the end. Bring your own pencil. She never gives them back.' },
       { text: 'The first one. Put your money on it.', hint: 'You want more',
         effects: { skill: 0.004, pressure: 4 }, memory: 'You were quick in a short race and nowhere in the long one. You told Nuno to bet on the quick one.',
-        reply: 'I have moved my money. It was only a biscuit. But I have moved it.' },
+        reply: 'I have moved my money. It was only one euro. But I have moved it.' },
       { text: 'What are the odds?', hint: 'You both laugh',
         effects: { pressure: -8, bond: 6 }, memory: 'You were quick in a short race and nowhere in the long one. You asked Nuno what the odds were.',
-        reply: 'Two biscuits to one. You are the favourite. You are also the outsider. It is a strange bet.' },
+        reply: 'Two to one. You are the favourite. You are also the outsider. It is a strange bet.' },
     ],
   },
   {

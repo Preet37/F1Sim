@@ -112,7 +112,7 @@ export const MATE: CareerEvent[] = [
         reply: 'I took it over there. They have turned one of their screens round, so that we can see it from here. I have turned one of ours. Nobody has said a word. It is the nicest conversation that this garage has ever had.' },
       { text: 'Nearly a minute?', hint: 'It becomes a joke between the two of you',
         effects: { pressure: -9, consistency: 0.007 }, others: { teammate: 9 }, memory: '{teammate} stood next to your car with a secret for nearly a minute, and then stuck it on your steering wheel.',
-        reply: 'Fifty seconds. They are mechanics, they time everything. There was a queue for the coffee. Since this morning there is a clock on that side with one minute painted on it in red.' },
+        reply: 'Fifty seconds. They are mechanics, they time everything. Nobody breathed. Since this morning there is a clock on that side with one minute painted on it in red.' },
     ],
   },
   {

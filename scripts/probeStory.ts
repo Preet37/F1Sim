@@ -202,6 +202,10 @@ for (const [who, d] of Object.entries(DEPTH)) {
   check(d.wants[0].when === undefined && d.wants[0].at === undefined && (d.wants[0].state ?? 'open') === 'open', 'a page that starts empty', who + ' wants nothing');
   for (const t of d.ties) check(t.to in DEPTH && t.to !== who, 'a tie to nobody', who + ' to ' + t.to);
 }
+// Walt's club is shut on one side of his story and open on the other. No scene may stand on both.
+for (const ev of SCENES.filter((x) => /\b(rang the club|gate at the club|opened? that gate|shed, and he came down)\b/.test(x.text) && !x.when.after && x.id !== 'walt-letter' && x.phase !== 'post')) {
+  check([ev.when.notFlag].flat().includes('club-lost') && !!ev.when.notDuring?.includes('walt'), 'a club that is shut and open', ev.id);
+}
 for (const [id, picks] of MENTIONED) {
   const from = BY_ID.get(id);
   check(from !== undefined, 'a page that leans on a scene that does not exist', id);
@@ -519,6 +523,8 @@ const aims = { asked: 0, kept: 0, changed: 0, by: new Map<string, number>(), kin
 
 const REAL_IDS = new Set(TIER_ORDER.flatMap((t) => REAL_ROSTER.tiers[t].drivers.map((d) => d.id)));
 const INVENTED = new Set([...PEOPLE.MADE_UP_DRIVERS, ...words(PEOPLE.PROFILES), ...words(PEOPLE.PRINCIPALS)]);
+/** Every line that somebody's page can show as the story moves. */
+const PAGE_LINES = words(DEPTH).filter((w) => w.length > 25);
 const pages = { read: 0, most: 0, paragraphs: [] as number[][], changed: [] as number[][], wants: new Set<string>(), lines: new Set<string>() };
 
 /** Every page a player could open right now. */
@@ -648,14 +654,14 @@ const NATIONS = ['Italy', 'Belgium', 'United Kingdom', 'Monaco', 'Japan', 'Brazi
 const ORIGINS = ['karting', 'late', 'mechanic', 'simracer', undefined] as const;
 const TEMPERS = ['calm', 'fiery', 'quiet', 'crowd', undefined] as const;
 
-/** Always this many, and then more until every scene has been seen, or not. */
+/** Always this many, and then more until every scene has been seen and every page has been read, or not. */
 const CAREERS = 84;
 const AT_MOST = 210;
 const SEASONS = 9;
 let careers = 0;
 
 for (let c = 0; c < AT_MOST; c++) {
-  if (c >= CAREERS && (sayCareer >= 0 || played.size === SCENES.length)) break;
+  if (c >= CAREERS && (sayCareer >= 0 || (played.size === SCENES.length && PAGE_LINES.every((w) => pages.lines.has(w))))) break;
   if (sayCareer >= 0 && c !== sayCareer) continue;
   careers++;
   const seed = 4100 + c * 7919;
@@ -722,6 +728,11 @@ for (let c = 0; c < AT_MOST; c++) {
     played.set(ev.id, (played.get(ev.id) ?? 0) + 1);
     picked.add(ev.id + '[' + i + ']');
     if (ev.choices[i].news) headlines++;
+    // Nobody promises to do a thing that they have already done. A lead is different: it can be lost.
+    const aim = ev.choices[i].aim ? career.state.narrative.aim : undefined;
+    if (aim && ['win', 'podium', 'points', 'count'].includes(aim.kind)) {
+      check(!aimKept(career, truthOf(career, null)), 'a promise that was true already', where + ' ' + ev.id + ': ' + aim.text);
+    }
     if (ev.choices[i].effects.seat) promised++;
     for (const [k, a] of Object.entries(career.state.narrative.arcs ?? {})) {
       const arc = k.split('@')[0];
@@ -909,11 +920,10 @@ if (sayCareer < 0) {
   console.log('People                ' + pages.read + ' pages read, up to ' + pages.most + ' people in one career');
   console.log('What the circle tells ' + open(0) + ' paragraphs each after one season, ' + open(2) + ' after three, ' + open(6) + ' after seven');
   const moved = (season: number): string => mean2(pages.changed[season] ?? []).toFixed(1);
-  const written = words(DEPTH).filter((w) => w.length > 25);
   console.log('Changed by the player ' + moved(0) + ' things each after one season, ' + moved(2) + ' after three, ' + moved(6) + ' after seven');
-  console.log('Lines on their pages  ' + pages.lines.size + ' different ones read, ' + written.filter((w) => pages.lines.has(w)).length + ' of ' + written.length + ' written ones');
+  console.log('Lines on their pages  ' + pages.lines.size + ' different ones read, ' + PAGE_LINES.filter((w) => pages.lines.has(w)).length + ' of ' + PAGE_LINES.length + ' written ones');
   check(mean2(pages.changed[6]) > mean2(pages.changed[0]) + 0.5, 'people the player never changes', moved(0) + ' to ' + moved(6));
-  for (const w of written) check(pages.lines.has(w), 'a line nobody ever read', w);
+  for (const w of PAGE_LINES) check(pages.lines.has(w), 'a line nobody ever read', w);
   check(mean2(pages.paragraphs[0]) >= 2 && mean2(pages.paragraphs[6]) > mean2(pages.paragraphs[0]) + 1, 'people who never open up', open(0) + ' to ' + open(6));
   if (process.argv.includes('--counts')) {
     for (const ev of SCENES) console.log(String(played.get(ev.id) ?? 0).padStart(5) + '  ' + ev.phase.padEnd(8) + (ev.arc ?? (ev.chapter ? 'chapter' : '-')).padEnd(9) + ev.id);

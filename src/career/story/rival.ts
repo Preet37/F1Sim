@@ -57,7 +57,7 @@ export const RIVAL: CareerEvent[] = [
   },
   {
     id: 'rival-hello-press', arc: 'rival', title: 'Two walls', speaker: 'journalist', phase: 'pre',
-    when: { after: { 'rival-notice': true }, delay: 3, minMeetings: 1 },
+    when: { after: { 'rival-notice': true }, delay: 2, minMeetings: 1 },
     text: 'Did you know that {rival} has a wall too? With your name on it, and a score. I have seen both of them. They do not agree. Yours has {rivalscore}. Theirs has one race with no number at all, only a small drawing of a puddle. I would like to do a piece on the walls. Are you in?',
     choices: [
       { text: 'I am in. Photograph them side by side.', hint: 'The fans choose sides',
@@ -82,7 +82,7 @@ export const RIVAL: CareerEvent[] = [
         reply: 'Take the picture with you. It is quite a good picture.' },
       { text: 'I will leave the same gap next time. None.', hint: 'It gets serious',
         effects: { rivalry: 12, aggression: 0.008, fans: 3 }, others: { rival: -8 }, memory: 'You and {rival} touched in testing. You said you would leave the same gap next time.',
-        reply: 'I am going to order some more front wings.' },
+        reply: 'Both of you have said that now. I have ordered some more front wings.' },
       { text: 'Say nothing to anybody.', hint: 'People fill in the silence',
         effects: { pressure: 4, rivalry: 5, consistency: 0.004 }, memory: 'You and {rival} touched in testing, and you said nothing about it.',
         reply: 'All right. But they are going to write it for you. They have already started.' },
@@ -95,7 +95,7 @@ export const RIVAL: CareerEvent[] = [
     choices: [
       { text: 'Bring a pen. Whoever is ahead at the board gets the corner.', hint: 'A rule between the two of you',
         effects: { rivalry: -8, racecraft: 0.009 }, others: { rival: 10 }, memory: 'You had a coffee with {rival} and drew a rule on the picture: whoever is ahead at the board gets the corner.',
-        reply: 'It is on the picture now, with a tick from each of you. There is one copy for our wall and one for theirs. If you are both ahead, the mechanics decide. We have bought a flag.' },
+        reply: 'It is on the picture now, with a tick from each of you. There is one copy for our wall and one for theirs. If nobody can see who is ahead, the mechanics decide. We have bought a flag.' },
       { text: 'Loser buys dinner at the end of the season.', hint: 'Now there is something to race for',
         effects: { rivalry: 5, fans: 4 }, others: { rival: 12 }, memory: 'You had a coffee with {rival} and bet a dinner on the season.',
         reply: 'I saw the handshake. A menu came round ten minutes later. I do not know how they had one ready. The cheap page has been torn out.' },
@@ -115,7 +115,7 @@ export const RIVAL: CareerEvent[] = [
         reply: 'There was a nod from the other chair before you had got to the end of it. The race director looked at the clock. It had taken forty seconds.' },
       { text: 'I will say that I race hard and I race fair.', hint: 'True, and it changes nothing',
         effects: { rivalry: 6, fans: 4, racecraft: 0.006 }, memory: 'The race director sat you down with {rival}. You said that you raced hard and you raced fair.',
-        reply: '{rival} nodded, and you nodded, and the race director nodded, and that was the end of the meeting. The biscuits were very good, I am told.' },
+        reply: '{rival} nodded, and you nodded, and the race director nodded, and that was the end of the meeting. It took four minutes. The chairs were still cold.' },
       { text: 'I will let {rival} go first.', hint: 'You listen',
         effects: { rivalry: -4, pressure: -5 }, others: { rival: 4 }, memory: 'The race director sat you down with {rival}. You waited for somebody else to start.',
         reply: 'Everybody in there was waiting for somebody else to do it. You all sat there for a full minute. Then the whole room laughed.' },
@@ -161,7 +161,7 @@ export const RIVAL: CareerEvent[] = [
     recall: [
       { when: { chose: { 'rival-coffee': [1] } }, text: 'There is a menu under your helmet. It is from a place where they bring you things on a cushion. I think that you are paying.' },
     ],
-    text: '{rival} finished in front. I went round there with a box of biscuits, because that is what you do. I thought that they would be dancing. They were all standing at the wall, looking at the races that you won. One of the mechanics told me that it was the best season they have ever had. Nobody over there goes home early, he says, when your car is in the mirror. I thought that somebody ought to tell you.',
+    text: '{rival} finished in front. I went round there with a box of doughnuts, because that is what you do. I thought that they would be dancing. They were all standing at the wall, looking at the races that you won. One of the mechanics told me that it was the best season they have ever had. Nobody over there goes home early, he says, when your car is in the mirror. I thought that somebody ought to tell you.',
     choices: [
       { text: 'Next year I will be in front of the mirror.', hint: 'You have a reason to work all winter',
         effects: { skill: 0.008, rivalry: 5 }, others: { rival: 8 }, memory: 'You finished the season behind {rival}. Their mechanics had never had a better one, and it was because of you.',

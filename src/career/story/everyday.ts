@@ -60,7 +60,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'favourite', title: 'They have made you favourite', speaker: 'journalist', phase: 'pre', weight: 40,
     when: { maxExpected: 2, minRound: 2 },
-    text: 'You are the favourite this weekend. Every paper, every channel. I asked the man in the coffee van, and he said it too, and he does not even like racing. How does it sit?',
+    text: 'You are the favourite this weekend. Every paper, every channel. I asked the man who sells the ice creams, and he said it too, and he does not even like racing. How does it sit?',
     choices: [
       { text: 'Comfortably.', hint: 'Confidence, and a target on your back',
         effects: { reputation: 2, pressure: 7 }, memory: 'Everybody made you the favourite. You said that it sat comfortably.',
@@ -112,7 +112,7 @@ const BEFORE: CareerEvent[] = [
     choices: [
       { text: 'I have started leaving a bit on the table.', hint: 'Steadier',
         effects: { consistency: 0.009 }, memory: 'She had counted your run of points finishes, and nobody else had.',
-        reply: 'I am going to write that down, and then I am going to stick it on my fridge. It is about racing, is it not?' },
+        reply: 'It is on my fridge already. You were talking about racing, were you not?' },
       { text: 'Please do not tell me. You will break it.', hint: 'You laugh, and so does she',
         effects: { pressure: -6, fans: 3, bond: 5 }, memory: 'She had counted your run of points finishes. You begged her not to say it out loud.',
         reply: 'I never said a word. What run? There is no run. Good luck with nothing in particular.' },
@@ -162,7 +162,7 @@ const BEFORE: CareerEvent[] = [
         reply: 'Very grown up. My editor will be heartbroken.' },
       { text: '{rival} is the hardest one for me, too.', hint: 'The paddock smiles',
         effects: { rivalry: 4, fans: 3, reputation: 1 }, others: { rival: 6 }, memory: 'She asked you about {rival}. You said that nobody was harder to get past.',
-        reply: 'I am going to print that under the photograph. It is going to look like a love letter.' },
+        reply: 'That goes under the photograph. It will look like a love letter. I did not plan that, and I am not sorry.' },
     ],
   },
   {
@@ -332,7 +332,7 @@ const BEFORE: CareerEvent[] = [
         reply: 'Then between us we may be right about some of it.' },
       { text: 'If you do not know, be wrong early.', hint: 'You like to gamble',
         effects: { racecraft: 0.008, pressure: 3 }, memory: 'At Spa, you told your engineer that if they were going to be wrong, they should be wrong early.',
-        reply: 'Wrong early. I like it. I am going to have it put on a mug.' },
+        reply: 'Wrong early. I can do that. I have had practice.' },
     ],
   },
   {
@@ -390,7 +390,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'at-zandvoort', title: 'Sand in everything', speaker: 'mechanic', phase: 'pre', once: 'career',
     when: { circuit: 'zandvoort', tiers: ['F1', 'F2'], after: { 'crew-coffee': true } },
-    text: 'There is sand in my tea. There is sand in the wheel guns. The beach is over there, and the wind is from over there, and I am in the middle. When you go off the line today you will feel it. It is like a biscuit under the tyre. So please, do not go off the line. I have only got one brush.',
+    text: 'There is sand in my tea. There is sand in the wheel guns. The beach is over there, and the wind is from over there, and I am in the middle. When you go off the line today you will feel it. It is like cornflakes under the tyre. So please, do not go off the line. I have only got one brush.',
     choices: [
       { text: 'I will stay on the clean bit.', hint: 'Steadier, and less sweeping',
         effects: { consistency: 0.008, bond: 4 }, memory: 'At Zandvoort there was sand in everything, and Nuno only had one brush.',
@@ -430,7 +430,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'at-spielberg', title: 'A short lap and a long walk', speaker: 'mentor', phase: 'pre', once: 'career',
     when: { circuit: 'redbullring' },
-    text: 'That is the one with the hills, is it not? I looked it up. It is hardly any distance at all. A minute and a bit, and you are back where you started. So everybody is going to be within a whisker of everybody else. On a track like that it is not about being brave. It is about being tidy. When did you last tidy anything?',
+    text: 'That is the one with the hills, is it not? I looked it up. It is hardly any distance at all. A minute and a bit, and you are back where you started. So everybody is going to be within a whisker of everybody else. On a track like that they give the prize to whoever is tidiest. When did you last tidy anything?',
     choices: [
       { text: 'I will be so tidy you will not know me.', hint: 'Steadier',
         effects: { consistency: 0.01 }, memory: 'Before a very short lap, Walt told you to be tidy.',
@@ -475,7 +475,7 @@ const BEFORE: CareerEvent[] = [
     choices: [
       { text: 'What a normal Tuesday feels like.', hint: 'You do not take it for granted',
         effects: { pressure: -9, fans: 5, bond: 6 }, memory: 'You started late. She asked what you knew that the others did not, and you said: a normal Tuesday.',
-        reply: 'Most of them have never had one. I am going to be thinking about that for a week.' },
+        reply: 'Most of them have never had one. I had to stop and think when mine was.' },
       { text: 'That nobody was going to wait for me.', hint: 'You learn fast because you had to',
         effects: { racecraft: 0.01, pressure: 2, bond: 3 }, memory: 'You started late, and you told her that nobody was ever going to wait for you.',
         reply: 'No. But they have started looking behind them. I have noticed that.' },
@@ -501,7 +501,7 @@ const BEFORE: CareerEvent[] = [
     choices: [
       { text: 'You are.', hint: 'Thirteen words now',
         effects: { bond: 11, pressure: -6 }, memory: 'She counted eleven words in one of your interviews. You added two more.',
-        reply: 'Two words. I am going to have to update the total.' },
+        reply: 'Two words. That makes thirteen.' },
       { text: 'I say it with the car.', hint: 'It is the quote of the week',
         effects: { fans: 6, reputation: 2, bond: 4 }, memory: 'She counted eleven words in one of your interviews. You told her that you said it with the car.',
         news: { headline: '"I say it with the car"', detail: 'That is six words, which is a long speech for {first} {last}.' },
@@ -531,7 +531,7 @@ const BEFORE: CareerEvent[] = [
         reply: 'I have written "tea" next to your name. The doctor has gone to have a lie down.' },
       { text: 'The first corner. Very slowly.', hint: 'You see it all coming',
         effects: { racecraft: 0.009, consistency: 0.004 }, memory: 'They measured your heart on the grid. It was seventy-one, and you were thinking about the first corner very slowly.',
-        reply: 'You are playing it through, before it happens. That is not calm. That is cheating. I love it.' },
+        reply: 'So you play it all through before it happens. That is cheating. I love it.' },
     ],
   },
   {
@@ -649,7 +649,7 @@ const BEFORE: CareerEvent[] = [
         reply: 'Good. That is a rule. People are much happier when there is a rule.' },
       { text: 'Build me two good engines.', hint: 'It breaks less often',
         effects: { reliability: 0.004, morale: -2, pressure: 2 }, memory: 'If there was only one good engine left, you said, somebody should have built two.',
-        reply: 'That is not an answer. It is a much better instruction, though.' },
+        reply: 'Two good engines. I have written it down. It is the shortest plan that we have ever had.' },
     ],
   },
 ];
@@ -803,7 +803,7 @@ const AFTER: CareerEvent[] = [
     choices: [
       { text: 'In the canteen. Next to the soup.', hint: 'Everybody stands a little taller',
         effects: { morale: 10, fans: 2 }, memory: 'The computer had given you two chances in a thousand. You pinned it up in the canteen.',
-        reply: 'It has already got a biscuit stuck to it. That is how you know that people are reading it.' },
+        reply: 'It has already got soup on it. That is how you know that people are reading it.' },
       { text: 'On the desk of whoever wrote the program.', hint: 'It gets better at guessing',
         effects: { car: 0.003, morale: 3 }, memory: 'The computer had given you two chances in a thousand. Somebody rewrote the program.',
         reply: 'He has gone very red. He has found the mistake. He had given you the wrong driver.' },

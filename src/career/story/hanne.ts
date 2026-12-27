@@ -73,7 +73,7 @@ export const HANNE: CareerEvent[] = [
   {
     id: 'hanne-trace', arc: 'hanne', title: 'The man who carries the bags', speaker: 'journalist', phase: 'pre',
     when: { after: { 'hanne-leak': [0, 1] } },
-    text: 'I found him. His name is Perrin. He is twenty, and he carries Dominic\'s bags. He took a picture of page six while I was getting a coffee, and he sold it for two hundred. Dominic did not know. Dominic has gone the same colour as his shirt. What do you want to happen?',
+    text: 'I found him. His name is Perrin. He is twenty, and he carries Dominic\'s bags. He took a picture of page six while I was looking for my umbrella, and he sold it for two hundred. Dominic did not know. Dominic has gone the same colour as his shirt. What do you want to happen?',
     choices: [
       { text: 'I want to talk to Perrin. Just me and him.', hint: 'You hear why he did it',
         effects: { reputation: 4, bond: 9, pressure: -4 }, others: { manager: 6 }, flag: 'perrin-kept', memory: 'Perrin sold the picture of the notebook to pay his rent. You talked to him, and he kept his job.',

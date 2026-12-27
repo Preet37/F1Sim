@@ -42,7 +42,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       { text: 'On the radio she uses short sentences and she never raises her voice. People who know her listen for the gap before she speaks. A long gap is bad news. A very long gap means that she is trying not to laugh.' },
       { at: 60, text: 'She started out timing races for other people. She was paid to write down lap times, and next to them she began to put small notes about why. One team read the notes before they read the times, and they gave her a headset.' },
       { at: 72, text: 'She cannot leave a mistake alone. If she makes a late call on a Sunday she will still be turning it over on Wednesday, and she will not tell you. She will only be a little shorter than usual. The way to fix it is to ask her.' },
-      { at: 84, text: 'What she wants is one perfect weekend. It does not have to be a win. It has to be a weekend when every single number she writes down on Friday turns out to be true on Sunday. She came close once, and then a seagull landed on the brake duct. She would like the perfect weekend to be with you.' },
+      { at: 84, text: 'There is one race that she does not talk about. It was before you. She told a driver that there was time for one more lap, and there was not. Nobody was hurt. She has kept the sheet of paper from that day. It is in the drawer with the spare pens, so that she sees it every time she needs one.' },
       { when: heard('ines-back'), text: 'She left once, for a bigger team and a desk with a window. She came back after a winter. If anybody asks her why, she says that it was the coffee.' },
       { when: heard('ines-together'), text: 'She left once, for a bigger team, and then you signed for the same one. She had already moved the chairs.' },
       { when: (n) => !!n.arcs?.ines?.done && !heard('ines-goes')(n), text: 'A bigger team once offered her more money and a desk with a window. She turned it down to stay on your radio. She has mentioned it exactly twice.' },
@@ -66,11 +66,11 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       { text: 'Walt mended lorries for a living. The kart club was what he did at weekends: a gate, a shed, and a track that he laid out himself with a ball of string. In more than forty years he has never charged a child who could not pay. He thinks that nobody knows.' },
       { text: 'He rings instead of writing. He starts in the middle, and he tells you about something else first, usually the dog. Then, just before he hangs up, he says the thing that he rang to say. It is nearly always right.' },
       { at: 60, text: 'He was quick once. He built his own car when he was twenty-four, and somebody offered him a season in it, a long way from home. He had just bought the string. He says that he never thinks about it, and he told you that without being asked.' },
-      { at: 72, text: 'He is bad at bad news. If something is wrong he will talk about his tomatoes until you have worked it out for yourself. He cannot stand to be the one who says it. More than once, that has made things worse.' },
+      { at: 72, text: 'Somebody called Jean did the teas at the club for nineteen years, and she could back a trailer up better than he could. Then she moved, to be near her sister. They send each other a card every Christmas. His always says that the urn is fine. He has had it mended four times, so that it stays true.' },
       { at: 84, text: 'There is a shoebox on top of his wardrobe with every race report in it that has your name in it, and that includes all the ones where you came last. He has underlined your surname in every one. He says that he is only checking the spelling.' },
       { when: heard('walt-keys'), text: 'The club was very nearly turned into warehouses. You helped him to save it. It is safe for ten years, and he has started talking about what he will do after that.' },
       { when: heard('walt-gnomes'), text: 'The old club is warehouses now. The new one is behind a garden centre, and it has fewer trophies and more gnomes. He says that the children cannot tell the difference, because there is not one.' },
-      { when: (n) => heard('walt-stopped')(n) && !heard('walt-gnomes')(n), text: 'The club is warehouses now. He still has the key in his pocket. Every week or so somebody stops him in a shop, to say that he taught them to brake.' },
+      { when: (n) => heard('walt-stopped')(n) && !heard('walt-gnomes')(n), text: 'The club is warehouses now. The members meet in the scout hut on Thursdays, with the tea urn and the blackboard, and nowhere to drive. He still has the key in his pocket. Every week or so somebody stops him in a shop, to say that he taught them to brake.' },
     ],
     moods: [
       [85, 'He tells people in the paper shop that you are family. Nobody has ever corrected him.'],
@@ -89,7 +89,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     bio: [
       { text: 'Dominic has never driven a racing car. He sold advertising on the backs of buses, until the day he filled in the wrong form and sold the side of a Formula 3 car by accident. The driver got a whole season out of it. Dominic got a new job.' },
       { text: 'He says there are two sorts of meeting: the ones with breakfast, and the ones that go badly. He talks fast and he dresses well. He is far better at solving your problems than he is at admitting to his own.' },
-      { at: 60, text: 'What he really wants is to be in the room. He has kept the pass from every race that he has ever been to, all of them on one nail behind his office door. The nail has come out of the wall twice.' },
+      { at: 60, text: 'He has kept the pass from every race that he has ever been to, all of them on one nail behind his office door. The nail has come out of the wall twice. He can take any pass off it and tell you who he had breakfast with that day, what they said, and what they meant.' },
       { at: 72, text: 'He cannot say that he is short of money, or tired, or wrong. He buys you lunch instead. The better the lunch, the worse the news. If Dominic ever orders the lobster, ask him what has happened.' },
       { at: 84, text: 'Somebody much more famous once asked him to drop you and look after them. He said no in under a minute. He has never told you about it. You heard it from the somebody.' },
       { when: heard('cufflinks'), text: 'His father drove a taxi, and he wore cufflinks to do it, because you never know who is going to get in. Dominic did his homework on the back seat between fares. It is where he learned to talk to strangers.' },
@@ -114,7 +114,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       { text: 'Hanne wrote about court cases until the motor racing reporter on her paper broke a leg. They sent her to one race. She did not understand any of it, so she talked to the mechanics instead of the drivers, and it was the best thing the paper printed all year.' },
       { text: 'She writes everything down by hand and she records it as well, because she does not completely trust either of them. She asks one question and then she waits. Most people cannot stand the quiet. They fill it with things that they had not meant to say.' },
       { at: 60, text: 'She is away from home for two hundred nights a year. In her flat there is one good chair, and a plastic plant that she is very fond of. She says that it is the only thing she knows that has never asked her when she is coming back.' },
-      { at: 72, text: 'She does not know how to stop working. She once took notes at her own birthday party. People go quiet when she sits down, and she notices it every time, and she has never told anybody that she minds.' },
+      { at: 72, text: 'The court case that she remembers best was about a stolen bicycle. Nobody else on the paper wanted it. She sat through all four days, because the boy looked as if somebody ought to, and in the end she was the one who found out that he had not done it. He sends her a photograph of every bicycle that he buys.' },
       { at: 84, text: 'The last page of every notebook has the same heading: "Not for printing." Under it is a list of kind things that she has seen people do when they thought that nobody was looking. You are on it. She will not say what for.' },
       { when: heard('hanne-printed'), text: 'She wrote nine thousand words about you, and they put it on the front. She has never written anything as long about anybody else. She still thinks that the van was the best part.' },
     ],
@@ -135,8 +135,8 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     bio: [
       { text: 'Joss used to be the person who changed the batteries in the radios. He listened to every race through them, to make sure that they worked. That is how Inés found out that he knew all of her calls, and also the ones that she should have made.' },
       { text: 'He says sorry before he says anything else. On the radio he is somebody different. The moment the lights go out his voice drops, and he sounds as if he has done this for twenty years. He has no idea that it happens.' },
-      { at: 60, text: 'He wants to be the engineer that a driver asks for by name. He has written that down and put it in a folder. It is a yellow one. Yellow is for things that are probably not going to happen.' },
-      { at: 75, text: 'You asked for him by name once, in front of people. He has moved it to the green folder.' },
+      { at: 60, text: 'He rings his mother from the car park before every race. She drove a bus for thirty years, and she gives him advice about other people on the road. He writes it down. Some of it has ended up in your race plan. Nobody has noticed yet.' },
+      { at: 75, text: 'A quicker team rang him once. They wanted "the young one who works for Calder". He said no. He told you about it months later, and he was still a bit pink. He had said to them that he has got a name.' },
     ],
     moods: [
       [75, 'He would drive the truck to the next race himself if you asked him, and he has not got a licence for it.'],
@@ -153,7 +153,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     bio: [
       { text: 'Nuno came to racing at sixteen, to sweep the floor of a garage. He put the tools back in the wrong places until somebody showed him where they went. Now he is the one who does the showing, and there is an outline painted on the wall for every spanner.' },
       { text: 'He does not say much, and he says it from the doorway. If he comes all the way in, it matters. If he shuts the door behind him, it is serious. Nobody has ever seen him sit down.' },
-      { at: 60, text: 'He has a daughter who wants to be a vet. She thinks that racing is a silly way to wear out tyres, and at home he agrees with her. He would like her to come to one race and hear the noise, only once, and then she can go on thinking it.' },
+      { at: 60, text: 'After every race he writes one line in a small blue book. It is never about the result. It says who was tired, whose hands were cold, and who needs to be told that they did it well. Then he goes and tells them. It takes him about three words.' },
       { at: 75, text: 'The last time he came in, he sat down. The rest of the garage is still talking about it.' },
     ],
     moods: [
@@ -171,7 +171,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     bio: [
       { text: 'Teo studied birds before she studied cars. She keeps a box of feathers in her desk, and when a wing will not work she takes one out and looks at it for a while. Nobody in the factory has had the heart to ask if it helps.' },
       { text: 'When she has a good idea she talks very fast. When she has a very good idea she stops talking altogether. If you find her sitting on the floor, walk round her, and do not ask when it will be finished.' },
-      { at: 60, text: 'At her last team she drew the wing on a car that won a race, and she found out from the television. She did not want a medal. She wanted somebody to come down the stairs and tell her.' },
+      { at: 60, text: 'At her last team she drew the wing on a car that won a race, and she found out from the television. She was in a shop at the time, and the television was for sale. She stood in front of it for a while, and then she went back to work.' },
       { at: 75, text: 'She cannot finish anything. There is always one more number to check. Somebody has to take the drawing out of her hands, and it has to be somebody that she trusts to look after it. These days that is you.' },
     ],
     moods: [

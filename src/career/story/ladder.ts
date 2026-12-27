@@ -444,7 +444,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'contract-summer', title: 'The same week in summer', speaker: 'manager', phase: 'pre', chapter: true, every: 3,
     when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'], after: { 'contract-folder': true }, laterSeason: true },
-    text: 'It is that week. Your deal is up, my telephone is warm, and a man I do not know has just bought me a coffee and asked how you are sleeping. I know how this goes by now, and so do you. Is there anything you want me to do differently?',
+    text: 'It is that week. Your deal is up, my telephone is warm, and a man I do not know has just bought me a bun and asked how you are sleeping. I know how this goes by now, and so do you. Is there anything you want me to do differently?',
     choices: [
       { text: 'Get it done early. I want to race.', hint: 'Calmer, and the team likes it',
         effects: { trust: 7, pressure: -9 }, memory: 'With another contract running out, you asked for it to be done early.',

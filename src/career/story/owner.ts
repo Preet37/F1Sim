@@ -211,7 +211,7 @@ export const OWNER: CareerEvent[] = [
         reply: 'There. I know. You have gone the colour that I went. There are some stairs, just outside.' },
       { text: 'Put it in the safe. Shut.', hint: 'You will think about it every day',
         effects: { morale: 4, pressure: 4 }, memory: 'Lucan Frayne wanted to buy your team. You put the envelope in the safe without opening it.',
-        reply: 'It is in the safe. I can feel it through the door. I am going to move my desk.' },
+        reply: 'It is in the safe. I can feel it through the door. I have had to move my desk.' },
       { text: 'Give it back to him.', hint: 'He is not used to that',
         effects: { morale: 6, reputation: 2, bond: 4 }, memory: 'Lucan Frayne wanted to buy your team. You sent the envelope back.',
         reply: 'I gave it back to him. He smiled, and he gave me another envelope. I do not think that he has ever been told no by somebody without a yacht.' },
@@ -248,7 +248,7 @@ export const OWNER: CareerEvent[] = [
         reply: 'To the. To the CANTEEN? You want to sell it to the. That is. Wait. That is the best idea that anybody has ever had. I want one. Can I have one?' },
       { text: 'No. Not a fifth, and not a wheel nut.', hint: 'It stays yours',
         effects: { morale: 9, reputation: 2, pressure: -4 }, flag: 'kept-whole', memory: 'Lucan Frayne wanted a fifth of your team. You told him that he could not have a wheel nut.',
-        reply: 'I told him, word for word. He wrote it down. I believe that he is going to have it framed.' },
+        reply: 'I told him, word for word. He wrote it down, and he put two lines under "wheel nut".' },
     ],
   },
   {
@@ -271,7 +271,7 @@ export const OWNER: CareerEvent[] = [
     choices: [
       { text: 'Nothing. It was always yours.', hint: 'The factory has never worked like this',
         effects: { morale: 12, reliability: 0.006, bond: 11 }, memory: 'A fifth of your team belonged to the people who worked there, and they started turning the lights off.',
-        reply: 'I am going to go and put a sign on my bit of floor.' },
+        reply: 'Good. There is a sign on my bit of floor now. It is a small sign.' },
       { text: 'Which bit is yours, Nuno?', hint: 'He knows exactly',
         effects: { morale: 9, pit: 0.05, bond: 15 }, memory: 'A fifth of your team belonged to the people who worked there. Nuno had chosen his bit: the left rear wheel.',
         reply: 'The left rear wheel. On both cars. I have written my name on the inside, where nobody can see it. It goes on faster now.' },
@@ -284,7 +284,7 @@ export const OWNER: CareerEvent[] = [
     choices: [
       { text: 'Send him a pass. He can stand in the garage.', hint: 'It turns out he is good company',
         effects: { reputation: 4, fans: 3, money: 1_000_000, bond: 4 }, memory: 'You turned Lucan Frayne down three times. He bought a ticket and came to shout for you.',
-        reply: 'He stood next to Nuno, and passed him things. They were the wrong things. He had the best day of his life, and he has left some money in the biscuit tin.' },
+        reply: 'He stood next to Nuno, and passed him things. They were the wrong things. He had the best day of his life, and he has put a fifty in the tea money.' },
       { text: 'Put the wheel nut on the car.', hint: 'Everybody in the factory touches it for luck',
         effects: { morale: 9, reliability: 0.004, pressure: -6 }, memory: 'You turned Lucan Frayne down three times. He sent you a wheel nut, and you put it on the car.',
         reply: 'It fits. Of course it fits. He will have had somebody measure it.' },

@@ -4,7 +4,7 @@ import type { CareerEvent } from './types';
 export const WALT: CareerEvent[] = [
   {
     id: 'walt-letter', arc: 'walt', title: 'He brought biscuits', speaker: 'mentor', phase: 'pre',
-    when: { minRound: 2 },
+    when: { minRound: 2, notDuring: ['sunday'] },
     text: 'The man who owns the land under the club has sold it. It is going to be warehouses. He came round himself and he brought biscuits, so I could not even shout at him. We have got until the end of the year. Forty-one years I have been opening that gate. I am only telling you because you would have read it somewhere.',
     choices: [
       { text: 'What would it cost to keep it?', hint: 'You start looking for a way',
@@ -45,7 +45,7 @@ export const WALT: CareerEvent[] = [
         reply: 'There is a councillor who is seventy-one. I have a feeling about her. I will find the small helmet.' },
       { text: 'Keep the pressure on. Do not give them anything.', hint: 'Riskier',
         effects: { fans: 5, reputation: -1, pressure: 4 }, memory: 'The council rang about the kart club. You told Walt to keep the pressure on.',
-        reply: 'I am not very good at that. I gave the last one a biscuit. But all right. I will be firm.' },
+        reply: 'I am not very good at that. I lent the last one my umbrella. But all right. I will be firm.' },
     ],
   },
   {
@@ -94,7 +94,7 @@ export const WALT: CareerEvent[] = [
   {
     id: 'walt-shut', arc: 'walt', title: 'I went back for my hat', speaker: 'mentor', phase: 'pre',
     when: { after: { 'walt-sorry': [1], 'walt-council': [1] } },
-    text: 'It is shut. I locked the gate for the last time, and then I had to unlock it again, because I had left my hat in there. So I got to do it twice. I have got every trophy the club ever won in the back of the van, and I do not know where I am driving.',
+    text: 'It is shut. I locked the gate for the last time, and then I had to unlock it again, because I had left my hat in there. So I got to do it twice. I have got every trophy the club ever won in the back of the van, and I do not know where I am driving. We are still going to meet. We have got the scout hut on Thursdays, and the tea urn, and the blackboard. We have just not got anywhere to go round.',
     choices: [
       { text: 'Bring them here. We will find a wall.', hint: 'They belong with you',
         effects: { bond: 13, consistency: 0.006 }, flag: 'club-lost', memory: 'The kart club closed. The trophies went up on your wall.',

@@ -93,7 +93,7 @@ export const SEASON: CareerEvent[] = [
         reply: 'They will sign that before the toast comes. It is my favourite sort of signature.' },
       { text: 'That I will {aimbeat}.', hint: 'Personal, and worth a little. It is settled after the last race', aim: 'beat',
         effects: { racecraft: 0.006, pressure: 3, bond: 4 }, memory: 'Dominic had one line to fill in. You told him to write that you would {aimbeat}.',
-        reply: 'That is not a target, my friend, that is a grudge. They love a grudge. It is much cheaper than a wind tunnel.' },
+        reply: 'A GRUDGE! They love a grudge. It is much cheaper than a wind tunnel.' },
     ],
   },
 
@@ -129,7 +129,7 @@ export const SEASON: CareerEvent[] = [
     choices: [
       { text: 'Leave it up. I said it.', hint: 'You are held to it after the last race',
         effects: { skill: 0.003, pressure: 4, bond: 5 }, memory: 'Half way through the year you told Walt to leave the board as it was.',
-        reply: 'I thought so. I have hidden the cloth. I am going to say that the dog had it.' },
+        reply: 'I thought so. I have hidden the cloth. If anybody asks, the dog had it.' },
       { text: 'Rub it out. Put that I am going to {aimnext}.', hint: 'You are held to this one instead', aim: 'next',
         effects: { pressure: -4, consistency: 0.004, bond: 2 }, memory: 'Half way through the year Walt changed the board for you. It said that you would {aimnext}.',
         reply: 'There is nothing wrong with that. I had a plan for that shed once, and what I got was a different shed, and it has been a very good shed.' },
@@ -159,7 +159,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'half-ines', title: 'The last line of the plan', speaker: 'engineer', phase: 'pre', chapter: true,
     when: { aimBy: 'engineer', aimMet: false, halfway: true, minLeft: 2 },
-    text: 'The last line of the plan says that you {aim}. {aimnow}. I have been back through every lap to see where the plan and the season stopped agreeing. It was not one mistake. It was about nine small ones, and four of them are mine. I work the same hours whichever line is at the bottom. Which line is at the bottom?',
+    text: 'The last line of the plan says that you {aim}. {aimnow}. I have been back through every lap to see where the plan and the season stopped agreeing. I found nine small mistakes, and four of them are mine. I work the same hours whichever line is at the bottom. Which line is at the bottom?',
     choices: [
       { text: 'The same one.', hint: 'You are held to it after the last race',
         effects: { skill: 0.004, pressure: 4, bond: 5 }, memory: 'Half way through the year you told Inés not to change the plan.',
@@ -186,7 +186,7 @@ export const SEASON: CareerEvent[] = [
         reply: 'Then neither of us will ever speak of Thursday.' },
       { text: 'Change it. Say that I will {aimnext}.', hint: 'You are held to this one instead', aim: 'next',
         effects: { pressure: -4, consistency: 0.004, bond: 2 }, memory: 'Half way through the year Dominic changed what you had written down. It said that you would {aimnext}.',
-        reply: 'Done. I am going to tell them that it was their idea. By Friday they will be telling me.' },
+        reply: 'Done. I have told them that it was their idea. By Friday they will be telling me.' },
       { text: 'Why the salmon, Dominic?', hint: 'He is better at good news',
         effects: { pressure: -4, bond: 7 }, memory: 'Dominic ordered you the salmon, and you asked him what was wrong.',
         reply: 'Because I worry, all right? I worry in fish. You are the only person who has ever noticed.' },
@@ -204,7 +204,7 @@ export const SEASON: CareerEvent[] = [
         reply: 'I am going to ring my mum. Sorry. Is that all right? I am going to ring my mum.' },
       { text: 'Put a harder one in for next year.', hint: 'You want more',
         effects: { skill: 0.006, pressure: 4, bond: 4 }, memory: 'What you said would happen, happened, and you asked Joss for a harder one.',
-        reply: 'I am going to need a third folder. I have seen one. It is red.' },
+        reply: 'Then I need a third folder. I have seen one. It is red.' },
     ],
   },
   {
@@ -363,7 +363,7 @@ export const SEASON: CareerEvent[] = [
         reply: 'All of it? Could we not have one lamp? The corridor is very dark. No. The car. Yes.' },
       { text: 'The people who work here.', hint: 'The factory cheers',
         effects: { morale: 9, bond: 5 }, memory: 'What you told the bank came true, and you shared the money out at the factory.',
-        reply: 'I am going to read it out myself. I have been practising on the stairs.' },
+        reply: 'I will read it out to them myself. I have been practising on the stairs.' },
       { text: 'Leave it where it is.', hint: 'Two million dollars, for a bad day',
         effects: { money: 2_000_000, pressure: -3, bond: 2 }, memory: 'What you told the bank came true, and you left the money where it was.',
         reply: 'Mr Aldous will be so proud. I may not tell him. I do not want him to do it again.' },

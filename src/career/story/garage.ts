@@ -76,12 +76,12 @@ export const GARAGE: CareerEvent[] = [
   {
     id: 'crew-coffee', arc: 'crew', title: 'The coffee machine', speaker: 'mechanic', phase: 'pre',
     when: { tiers: ['F1', 'F2'], minRound: 2 },
-    asOwner: { text: 'I am here because I drew the short straw. The crew sent me. The coffee machine in our room has been broken for months. We have asked three times. It is not important. It is only that we get here at five, and you are the owner, and it was a very short straw.' },
+    asOwner: { text: 'I am here because I drew the short straw. The crew sent me. The coffee machine in our room has been broken for months. We have asked three times. We get here at five in the morning. You are the owner. It was a very short straw.' },
     recall: [
       { when: { mode: 'driver', stranger: true }, text: 'My name is Nuno. I do your left rear wheel. We have not really spoken.' },
       { when: { mode: 'driver' }, text: 'It is Nuno, from the left rear. This one is not about the car.' },
     ],
-    text: 'I am here because I drew the short straw. The coffee machine in the crew\'s room has been broken for months. We have asked three times. It is not important. It is only that we get here at five.',
+    text: 'I am here because I drew the short straw. The coffee machine in the crew\'s room has been broken for months. We have asked three times. We get here at five in the morning. That is all.',
     choices: [
       { text: 'There will be a new one tomorrow. A good one.', hint: 'You buy it yourself',
         effects: { trust: 5, morale: 6, bond: 12 }, memory: 'Nuno asked about the crew\'s broken coffee machine. There was a new one the next morning.',

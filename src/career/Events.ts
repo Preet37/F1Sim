@@ -209,6 +209,7 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
     return a !== undefined && picks.includes(a[0]);
   }),
   improved: (v, f) => f.last !== null && f.last.playerTier === f.s.tier && f.table > 0 && (f.table < f.last.playerPosition) === v,
+  notDuring: (v, f) => v.every((arc) => f.n.arcs?.[arc] === undefined || !!f.n.arcs[arc]!.done),
   unheard: (v, f) => v.every((id) => answerTo(f, id) === undefined),
   minBond: (v, f, ev) => bondOf(f.n, characterIdOf(ev.speaker, f)) >= v,
   maxBond: (v, f, ev) => bondOf(f.n, characterIdOf(ev.speaker, f)) <= v,
@@ -399,8 +400,11 @@ export class CareerEventManager {
   private pick(
     pool: readonly CareerEvent[], f: StoryFacts, rng: Rng, worth: (ev: CareerEvent) => number,
   ): CareerEvent {
+    // Whoever has done most of the talking waits for the others.
+    const lately = Object.entries(f.n.answers ?? {}).sort((a, b) => b[1][1] - a[1][1]).slice(0, 3)
+      .map(([key]) => BY_ID.get(key.split('@')[0])?.speaker);
     const score = (ev: CareerEvent): number =>
-      (ev.weight ?? 10) * worth(ev) * (ev.speaker === f.n.lastVoice ? 0.4 : 1);
+      (ev.weight ?? 10) * worth(ev) * 0.4 ** lately.filter((who) => who === ev.speaker).length;
     let roll = rng.next() * pool.reduce((a, ev) => a + score(ev), 0);
     for (const ev of pool) {
       roll -= score(ev);
@@ -454,7 +458,10 @@ export class CareerEventManager {
     for (const [key, st] of Object.entries(arcs)) {
       const [arc, person] = key.split('@') as [ArcId, string | undefined];
       if (arc === ev.arc && f.s.season.year - st.began < PERSON_REST) return false;
-      if (!st.done && (!person || key === arcKey({ arc }, f))) open++;
+      if (st.done || (person && key !== arcKey({ arc }, f))) continue;
+      open++;
+      // One person does not tell two long stories at once.
+      if (BY_ID.get(st.last)?.speaker === ev.speaker) return false;
     }
     return open < OPEN_ARCS;
   }

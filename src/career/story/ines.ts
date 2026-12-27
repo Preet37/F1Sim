@@ -49,7 +49,7 @@ export const INES: CareerEvent[] = [
     choices: [
       { text: 'Done. You call it and I come in.', hint: 'Kinder on tyres, and she stays',
         effects: { bond: 12, tyreManagement: 0.016 }, memory: 'Inés stayed, because you promised to believe her about the tyres.',
-        reply: 'I have written down the time and the date. I am going to have it laminated.' },
+        reply: 'I have written down the time and the date. If you ever argue, I will read it to you on the radio.' },
       { text: 'Unless I can feel something you cannot see.', hint: 'She stays, and you keep some say',
         effects: { bond: 3, racecraft: 0.008 }, memory: 'Inés stayed, and you agreed to believe her about the tyres most of the time.',
         reply: 'That is what you say now, every time. All right. But then you tell me what you can feel. In words.' },

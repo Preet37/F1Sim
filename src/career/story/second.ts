@@ -14,7 +14,7 @@ import type { CareerEvent } from './types';
 const SUNDAY: CareerEvent[] = [
   {
     id: 'sunday-quiet', arc: 'sunday', title: 'Thursday', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 30,
-    when: { minSeason: 2, minRound: 3, minLeft: 3 },
+    when: { minSeason: 2, minRound: 3, minLeft: 3, notFlag: 'club-lost', notDuring: ['walt'] },
     text: 'It is Thursday, and Walt has not rung you. He always rings on Sunday at six. So I rang the club. A boy called Kit answered. He said that Walt was having a sit down. I asked him where. He said, in a hospital. Walt went up a ladder to mend the roof of the shed, and he came down without the ladder. He has told Kit not to tell you until after the race.',
     choices: [
       { text: 'I am driving there now. I will be back for practice.', hint: 'You lose time with the car',
@@ -47,7 +47,7 @@ const SUNDAY: CareerEvent[] = [
   {
     id: 'sunday-phone', arc: 'sunday', title: 'Eleven minutes of tomatoes', speaker: 'mentor', phase: 'pre',
     when: { after: { 'sunday-quiet': [1] }, delay: 1 },
-    text: 'About when you rang. I gave you eleven minutes on tomatoes, the nurse timed it, and then I said cheerio. I never said about the hip. They have put a new one in. It is not a person that is broken, I told them, it is a part. But he says that I am not to go up a ladder or push a kart, and I said, who is going to open the gate on Saturdays, and he said that is not a medical question.',
+    text: 'About when you rang. I gave you eleven minutes on tomatoes, the nurse timed it, and then I said cheerio. I never said about the hip. They have put a new one in. That is only a part, I told them, the rest of me runs. But he says that I am not to go up a ladder or push a kart, and I said, who is going to open the gate on Saturdays, and he said that is not a medical question.',
     choices: [
       { text: 'I knew about the hip. I was waiting for you to say it.', hint: 'You make it easier for him',
         effects: { bond: 9, pressure: -3 }, memory: 'Walt could not bring himself to tell you about his new hip. You had known the whole time.',
@@ -84,7 +84,7 @@ const SUNDAY: CareerEvent[] = [
     text: 'I sat in the taxi and watched for a bit. They did not see me. I have opened that gate since before you were born, and I have always thought that if I did not do it, it would not get done. It opens without me. I do not know if I am pleased or not. The driver had to turn the meter off.',
     choices: [
       { text: 'You are allowed to be both.', hint: 'He will think about that',
-        effects: { bond: 7, pressure: -4 }, memory: 'Walt found out that the gate at the club opens without him. You told him that he was allowed to be pleased and sad.',
+        effects: { bond: 7, pressure: -4 }, memory: 'Walt found out that the gate at the club opens without him. You told him that he was allowed to be pleased and cross.',
         reply: 'Pleased on Saturdays and cross on Sundays. Yes. I can do that. I have got the time.' },
       { text: 'It opens because you opened it every week, for all those years.', hint: 'Somebody had to say it',
         effects: { bond: 9 }, memory: 'Walt found out that the gate at the club opens without him. You told him why it does.',
@@ -306,7 +306,7 @@ const DESK: CareerEvent[] = [
   },
   {
     id: 'desk-answer', arc: 'desk', title: 'Ten past four', speaker: 'journalist', phase: 'post', ends: true,
-    when: { after: { 'desk-week': true }, delay: 1 },
+    when: { after: { 'desk-week': true }, delay: 2 },
     recall: [
       { when: { chose: { 'desk-week': [1] } }, text: 'They said that is not how an office works. I said that then they had the wrong office. They have sent me a lamp for the folding table.' },
       { when: { chose: { 'desk-offer': [1] } }, text: 'I did what you said. I took it. I gave it back on the Tuesday, and I slept for eleven hours.' },
@@ -374,7 +374,7 @@ const ROOM: CareerEvent[] = [
     choices: [
       { text: 'I was. Where were you when I needed you?', hint: 'He will tell this story for years',
         effects: { bond: 10, pressure: -6 }, memory: 'Dominic spent four hours in the room he had always wanted to be in, and thought about your practice.',
-        reply: 'By a PLANT! I was by a plant! Never again. I am going to stand in the garage and be in the way.' },
+        reply: 'By a PLANT! I was by a plant! Never again. Next year you will find me in the garage, being in the way.' },
       { text: 'Hang the pass on the nail.', hint: 'That is what it is for',
         effects: { bond: 11 }, memory: 'Dominic hung the pass from the big meeting on the nail in his office. The nail held.',
         reply: 'I have bought a bigger nail. I bought it years ago, if I am honest. I was keeping it.' },

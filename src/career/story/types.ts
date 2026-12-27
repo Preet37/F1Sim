@@ -193,6 +193,8 @@ export interface When {
   // The story so far.
   flag?: string | string[];
   notFlag?: string | string[];
+  /** Longer stories that must not be half told when this comes up, because they could disagree. */
+  notDuring?: ArcId[];
   /**
    * The scene before this one, and which answers lead here (`true` is any).
    *

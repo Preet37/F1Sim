@@ -62,7 +62,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     ],
     fears: [
       { at: 58, text: 'That you will be hurt by something that she did not check. When everybody else has gone to dinner she goes round the car once more, and she thinks that nobody has noticed.' },
-      { at: 58, when: said('ines-goes'), text: 'That she left too soon, and that you will never say so. The desk did have a window. It looked at a car park.' },
+      { at: 58, when: said('ines-goes'), text: 'That she left too soon, and that you will never say so. The desk did have a window, and all of it was car park.' },
     ],
     ties: [
       { to: 'mentor', text: 'Walt rings her when he cannot get hold of you. She has learned a great deal about tomatoes.' },
@@ -210,6 +210,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     changed: [
       { when: said('ines-back', 1), text: 'Inés came back, and you kept him as well. There are two chairs now.' },
       { when: said('half-joss', 2), text: 'He has a piece of paper that says "Do not say sorry on the radio". You are the only person who has ever asked about it.' },
+      { when: said('aim-joss'), text: 'There is a page in the green folder with your own words on it, and the date. He laminated it.' },
       { when: said('end-joss-yes'), text: 'He has one piece of paper that came true. It is on the wall at his mother\'s house.' },
       { when: said('number-after', 0), text: 'He has run a whole practice from the pit wall, with nobody telling him what to say.' },
     ],
@@ -218,7 +219,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
   mechanic: {
     wants: [
       { text: 'A pit stop that is so quick that nobody remembers it.' },
-      { at: 56, text: 'For his daughter to come and hear the noise. Only once, and then she can go on thinking that it is silly.' },
+      { at: 56, text: 'For his daughter to come and hear the noise. She wants to be a vet, and she thinks that racing is a silly way to wear out tyres. Only once, and then she can go on thinking it.' },
       { when: said('noise-heard'), state: 'done', text: 'For his daughter to hear the noise. She came. She took her hands off her ears, and she did not put them back.' },
       { when: said('noise-stopped'), state: 'done', text: 'For his daughter to hear the noise. She came on the day that the car stopped, and he says that it was the right day.' },
       { when: said('noise-ear'), text: 'To hear one more thing at five in the morning that no computer has noticed. He has the stethoscope in his top pocket.' },
@@ -298,7 +299,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     fears: [],
     ties: [
       { to: 'mentor', text: 'She writes to you care of Walt. He gets a letter of his own now, on a separate page.' },
-      { to: 'engineer', when: said('kid-visit'), text: 'She asked Inés why the floor of the car was not lower at the back. Nobody had ever asked.' },
+      { to: 'engineer', when: said('kid-visit'), text: 'Inés sends her one question a month about cars. Pia sends back one answer, and three questions.' },
     ],
     changed: [
       { when: said('kid-reply', 1), text: 'She has a drawing of two corners on her wall, with your line on it.' },

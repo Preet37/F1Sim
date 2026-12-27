@@ -264,7 +264,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-owner-long', title: 'A photograph', speaker: 'mechanic', phase: 'opening',
     when: { mode: 'myteam', minSeason: 3 },
-    text: 'I found a photograph. It is the first day. There are forty of us in it, and one car, and you are in the front holding a spanner the wrong way round. We need a new one for this year. Same place, same wall. We will not all fit any more.',
+    text: 'I found a photograph. It is the first day. There are two hundred of us in it, and one car, and you are in the front holding a spanner the wrong way round. We need a new one for this year. Same place, same wall. We will not all fit any more.',
     choices: [
       { text: 'Then we stand further back.', hint: 'Everybody is in it',
         effects: { morale: 9, bond: 6 }, memory: 'You took the team photograph again, and stood further back so that everybody fitted.',
@@ -318,7 +318,7 @@ const OPENING: CareerEvent[] = [
         reply: 'Page one. Thank you. You have no idea how long this morning has been.' },
       { text: 'We found something in the winter. I am not saying what.', hint: 'The others look worried',
         effects: { reputation: 3, pressure: 4 }, memory: 'You told her you had found something over the winter, and would not say what.',
-        reply: 'I am going to watch your car very closely now. So is everybody who reads this. Well done.' },
+        reply: 'Now everybody who reads this will be watching your car. So will I. Well done.' },
       { text: 'I have learned to juggle.', hint: 'Nobody can prove otherwise',
         effects: { fans: 4, pressure: -7 }, memory: 'You told her you had learned to juggle over the winter.',
         reply: 'I have oranges in my bag. Go on. No? I will write "allegedly".' },
@@ -363,6 +363,7 @@ const CLOSING: CareerEvent[] = [
     id: 'close-champion-f1', title: 'Champion of the world', speaker: 'mentor', phase: 'closing', once: 'career', chapter: true,
     when: { tiers: ['F1'], maxPosition: 1 },
     recall: [
+      { when: { flag: ['letters-kept', 'club-lost'] }, text: 'I have taken the folder out of the van. I do not need it any more. It is going under one leg of the table in the scout hut. That table has wobbled since we moved in.' },
       { when: { flag: 'letters-kept' }, text: 'I have taken the folder out of the van. I do not need it any more. I am going to put it in the ground under the start line at the club, and nobody will ever know why there is a bump.' },
       { when: { flag: 'letters-answered' }, text: 'Nineteen letters came this week. All nineteen of them. Some of those people must be retired. One of them has asked if you would sign a photograph.' },
       { when: { flag: 'letters-burned' }, text: 'I was going to say something about those letters. Then I thought, what letters?' },
@@ -452,7 +453,7 @@ const CLOSING: CareerEvent[] = [
     choices: [
       { text: 'Tell me.', hint: 'You learn from it',
         effects: { consistency: 0.009, bond: 3 }, memory: 'At the end of the season you counted the green stickers together.',
-        reply: 'Not as many as you hope, and more than you think. I am going to put them on the fridge.' },
+        reply: 'Not as many as you hope, and more than you think. I had to buy a second packet of stickers, if that helps.' },
       { text: 'Tell me about the ones without a sticker.', hint: 'The harder half',
         effects: { racecraft: 0.009, pressure: 3, bond: 4 }, memory: 'At the end of the season you asked about the races without a green sticker.',
         reply: 'I hoped you would say that. I have a different colour for whose fault it was. Mine is purple.' },
@@ -472,7 +473,7 @@ const CLOSING: CareerEvent[] = [
       { text: 'How hard the crew worked.', hint: 'The garage reads the paper',
         effects: { trust: 7, morale: 6 }, memory: 'She asked what she had missed, and you gave her the crew.',
         news: { headline: 'The names behind the points', detail: '{first} {last} was asked about the season, and answered with a list of the people who build the car.' },
-        reply: 'Give me their names. All of them. I am going to print them.' },
+        reply: 'I asked one of them the same thing, and I was told that it was you. One of you is hiding something from me.' },
       { text: 'Nothing. That was it. I want a better line next year.', hint: 'You are not satisfied',
         effects: { skill: 0.006, pressure: 4 }, memory: 'She asked what she had missed, and you asked for a better line next year.',
         reply: 'I will leave some room.' },
@@ -523,7 +524,7 @@ const CLOSING: CareerEvent[] = [
         reply: 'I thought so. I have already ordered a longer whiteboard.' },
       { text: 'Talk about next year.', hint: 'You know what you are worth',
         effects: { reputation: 4, trust: -2, pay: 0.1 }, memory: 'You beat your teammate over the season, and talked about next year.',
-        reply: 'I had a feeling that you would bring that up. There is a number under the coffee cup.' },
+        reply: 'I had a feeling that you would bring that up. There is a number under your plate.' },
     ],
   },
   {
@@ -533,7 +534,7 @@ const CLOSING: CareerEvent[] = [
     choices: [
       { text: 'Where I lose it. Exactly where.', hint: 'You come back better',
         effects: { racecraft: 0.01, trust: 5 }, memory: 'Your teammate beat you over the season, and you knew exactly where.',
-        reply: 'Then this was not a wasted year. It was an expensive one. Those are different.' },
+        reply: 'Then it was an expensive year, and I can explain an expensive year to anybody.' },
       { text: 'That I can be beaten and still turn up on Monday.', hint: 'Calmer, and tougher',
         effects: { consistency: 0.009, pressure: -8, trust: 4 }, memory: 'Your teammate beat you over the season, and you turned up on Monday.',
         reply: 'I have worked with champions who never found that out.' },
@@ -549,7 +550,7 @@ const CLOSING: CareerEvent[] = [
     choices: [
       { text: '"See you next year."', hint: 'It is not over',
         effects: { rivalry: 8, fans: 5 }, memory: 'She kept the score between you and {rival}. You sent a message: see you next year.',
-        reply: 'I had a feeling. I am going to put it under the score, in green, and leave a line empty below it. There is room for next year.' },
+        reply: 'I had a feeling. It goes under the score, in green, with an empty line below it. That is for next year.' },
       { text: '"Nobody made me work harder."', hint: 'Respect, in print',
         effects: { rivalry: -10, reputation: 3 }, others: { rival: 8 }, memory: 'She kept the score between you and {rival}. You said nobody had made you work harder.',
         reply: 'That is generous. It is also going to be on the wall of {rival}\'s garage by the weekend.' },
@@ -595,7 +596,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-owner-hard', title: 'The long table', speaker: 'manager', phase: 'closing', place: 'office',
     when: { mode: 'myteam', minSeason: 2, minCons: 7 },
-    text: '{cons} in the constructors\' championship. I have put out the long table in the canteen, and everybody is sitting at it. They are not sad. They are waiting to see if you are. It is always like that. You could say anything you like to them, and they would remember it.',
+    text: '{cons} in the constructors\' championship. I have put out the long table in the canteen, and everybody is sitting at it. Nobody has decided yet if they are sad. They are waiting to see if you are. It is always like that. You could say anything you like to them, and they would remember it.',
     choices: [
       { text: '"This is the last time we sit at this end of the table."', hint: 'They stand up',
         effects: { morale: 9, pressure: 6, reputation: 2 }, memory: 'After a hard year you told the factory it was the last time at this end of the table.',
@@ -633,7 +634,7 @@ const CLOSING: CareerEvent[] = [
       { text: 'Sleep until Thursday.', hint: 'You rest',
         effects: { pressure: -13, bond: 3 }, memory: 'At the end of the season you had soup in the van, and slept until Thursday.',
         reply: 'I will put a note on the door. "Do not wake." I will draw a skull.' },
-      { text: 'Come to the club. Drive something slow.', hint: 'You remember why',
+      { text: 'Come home with you, and drive something slow.', hint: 'You remember why',
         effects: { racecraft: 0.007, pressure: -6, bond: 7 }, memory: 'At the end of the season you went back to Walt\'s and drove something slow.',
         reply: 'They will all want a race. You will have to give them a start.' },
       { text: 'Think about next year.', hint: 'You cannot help it',
