@@ -243,6 +243,25 @@ function inZone(z: TouchZone, nx: number, ny: number): boolean {
   return nx >= z.x0 && nx <= z.x1 && ny >= z.y0 && ny <= z.y1;
 }
 
+/** How far a thumb slides down from where it landed to let the pedal right off, and before it starts to, CSS px. */
+const TOUCH_PEDAL_TRAVEL_PX = 90;
+const TOUCH_PEDAL_SLACK_PX = 14;
+
+/**
+ * How far the phone is turned like a steering wheel, degrees, clockwise positive.
+ *
+ * Worked out from which way is up as seen on the screen, so it is the same for a
+ * phone held upright, on its left side or on its right, and flat or standing.
+ */
+export function phoneTurnDeg(betaDeg: number, gammaDeg: number, screenAngleDeg: number): number {
+  const b = betaDeg * Math.PI / 180, g = gammaDeg * Math.PI / 180, a = screenAngleDeg * Math.PI / 180;
+  // "Up" along the phone's own right edge, top edge and face.
+  const x = -Math.cos(b) * Math.sin(g), y = Math.sin(b), z = Math.cos(b) * Math.cos(g);
+  const right = x * Math.cos(a) - y * Math.sin(a);
+  const top = x * Math.sin(a) + y * Math.cos(a);
+  return Math.atan2(-right, Math.hypot(top, z)) * 180 / Math.PI;
+}
+
 /** Tracks one active touch. */
 interface ActiveTouch {
   id: number;
@@ -251,6 +270,10 @@ interface ActiveTouch {
   startY: number;
   x: number;
   y: number;
+}
+
+function touchPedal(t: ActiveTouch): number {
+  return 1 - clamp01((t.y - t.startY - TOUCH_PEDAL_SLACK_PX) / TOUCH_PEDAL_TRAVEL_PX);
 }
 
 export class InputController {
@@ -446,7 +469,7 @@ export class InputController {
   timeSourceMs: () => number = () => performance.now();
   private readonly touches = new Map<number, ActiveTouch>();
   private element: HTMLElement | null = null;
-  private tiltGamma = 0;
+  private tiltDeg = 0;
   private tiltCalibrated = false;
   /** Previous frame's held state per action, for edge detection. */
   private readonly padHeld = new Map<ButtonAction, boolean>();
@@ -538,7 +561,7 @@ export class InputController {
 
   /** Captures the current tilt as neutral. */
   calibrateTilt(): void {
-    this.config.tiltNeutralDeg = this.tiltGamma;
+    this.config.tiltNeutralDeg = this.tiltDeg;
     this.tiltCalibrated = true;
   }
 
@@ -693,12 +716,12 @@ export class InputController {
   }
 
   private onOrientation(e: DeviceOrientationEvent): void {
-    // gamma is the left-right tilt in degrees when the phone is held in
-    // landscape. It is the only axis that maps naturally to steering.
-    if (e.gamma === null) return;
-    this.tiltGamma = e.gamma;
+    if (e.gamma === null || e.beta === null) return;
+    const turned = window.screen?.orientation?.angle
+      ?? (window as unknown as { orientation?: number }).orientation ?? 0;
+    this.tiltDeg = phoneTurnDeg(e.beta, e.gamma, turned);
     if (!this.tiltCalibrated) {
-      this.config.tiltNeutralDeg = e.gamma;
+      this.config.tiltNeutralDeg = this.tiltDeg;
       this.tiltCalibrated = true;
     }
     this.lastSource = 'tilt';
@@ -927,20 +950,20 @@ export class InputController {
         // Progressive steering from thumb displacement, not a binary press.
         touchSteer = clamp((t.x - this.joystickCentreX) / this.joystickRadiusPx, -1, 1);
       } else if (t.role === 'throttle') {
-        // Sliding a thumb up the throttle zone gives partial throttle, which
-        // makes a slow corner exit controllable on a touchscreen.
+        // Sliding the thumb down lets the pedal off by degrees, which makes a
+        // slow corner exit controllable on a touchscreen.
         this.throttleHeld = true;
-        touchThrottle = 1;
+        touchThrottle = touchPedal(t);
       } else if (t.role === 'brake') {
         this.brakeHeld = true;
-        touchBrake = 1;
+        touchBrake = touchPedal(t);
       }
     }
 
     // --- Tilt ---------------------------------------------------------------
     let tiltSteer = 0;
     if (this.tiltEnabled) {
-      const delta = this.tiltGamma - this.config.tiltNeutralDeg;
+      const delta = this.tiltDeg - this.config.tiltNeutralDeg;
       const raw = delta / Math.max(this.config.tiltFullLockDeg, 1);
       // Squared response keeps small corrections gentle while leaving full lock
       // reachable; linear tilt steering is unusably twitchy.

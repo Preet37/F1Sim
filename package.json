@@ -80,6 +80,7 @@
     "probe:fairplay": "tsx scripts/probeFairPlay.ts",
     "probe:pitrules": "tsx scripts/probePitRules.ts",
     "probe:pitaid": "tsx scripts/probePitAid.ts",
+    "probe:phone": "tsx scripts/probePhone.ts",
     "probe:traffic": "tsx scripts/probeTraffic.ts",
     "probe:blockage": "tsx scripts/probeBlockage.ts",
     "probe:smoke": "tsx scripts/probeSmoke.ts",
