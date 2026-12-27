@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import {
-  CREW_INSTANCES_PER_FIGURE, CREW_PARTS, CREW_PART_COUNT, CREW_SLOT_PARTS,
-  CREW_DETAIL_HIGH, CREW_DETAIL_LOW,
-  POSTURES, blendPosture, crewBuild, crewPartColours, crewPartGeometries,
-  crewToolGeometries, makeCrewJoints, makeCrewPartColours,
+  CREW_DETAIL_HIGH, CREW_DETAIL_LOW, CREW_INSTANCES_PER_FIGURE,
+  POSTURES, blendPosture, crewBuild, crewToolGeometries, makeCrewJoints,
   makePosture, poseCrew, writeCrewMatrices,
-  type CrewBuild, type CrewJoints, type CrewPartId, type Posture,
+  type CrewBuild, type CrewJoints, type Posture,
 } from './CrewFigure';
+import { buildCrewRig } from './CrewBody';
 import {
   PIT_CREW, WHEEL_CORNERS,
   type CornerResult, type CrewStation, type PitStopProgress,
@@ -230,37 +229,22 @@ interface Member {
   build: CrewBuild;
 }
 
-/** How many of each part one figure has, and where it starts in its ten. */
-const PER_FIGURE = CREW_PART_COUNT;
-const SLOT_BASE: Record<CrewPartId, number> = (() => {
-  const out = {} as Record<CrewPartId, number>;
-  for (const id of CREW_PARTS) out[id] = CREW_SLOT_PARTS.indexOf(id);
-  return out;
-})();
-
 export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
   const root = new THREE.Group();
   root.name = 'pit-crew';
   root.visible = false;
 
   const detail = quality === 'low' ? CREW_DETAIL_LOW : CREW_DETAIL_HIGH;
-  const parts = crewPartGeometries(detail);
   const tools = crewToolGeometries(detail);
 
-  const disposables: { dispose(): void }[] = [
-    ...CREW_PARTS.map((id) => parts[id]), tools.gun, tools.tyre, tools.jack,
-  ];
-
-  const kit = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.62, metalness: 0.04,
-  });
+  const disposables: { dispose(): void }[] = [tools.gun, tools.tyre, tools.jack];
   const metal = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.34, metalness: 0.55,
   });
   const rubber = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.88, metalness: 0.0,
   });
-  disposables.push(kit, metal, rubber);
+  disposables.push(metal, rubber);
 
   const members: Member[] = PIT_CREW.map((station, i) => ({
     station,
@@ -271,23 +255,11 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
     build: crewBuild(i + 1),
   }));
   const n = members.length;
-  const partColours = makeCrewPartColours();
 
   // --- The people ---------------------------------------------------------
-  //
-  // One instanced mesh per part type, holding that part for every figure. Slot
-  // 2i and 2i+1 of the `thigh` mesh are figure i's left and right thighs.
-  const limbs = {} as Record<CrewPartId, THREE.InstancedMesh>;
-  for (const id of CREW_PARTS) {
-    const mesh = new THREE.InstancedMesh(parts[id], kit, n * PER_FIGURE[id]);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    // Culled by the group, not per mesh. The rig is a few metres across and it
-    // moves every frame; recomputing a bounding sphere over 189 instances would
-    // cost more than the culling saves, and a stale one hides the crew.
-    mesh.frustumCulled = false;
-    limbs[id] = mesh;
-    root.add(mesh);
-  }
+  const crew = buildCrewRig(n, detail);
+  root.add(crew.mesh);
+  disposables.push(crew);
 
   // --- What they are holding ----------------------------------------------
   const guns = new THREE.InstancedMesh(tools.gun, metal, 4);
@@ -565,12 +537,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
         _fig.premultiply(_box);
 
         for (let q = 0; q < CREW_INSTANCES_PER_FIGURE; q++) m.mats[q].premultiply(_fig);
-        for (const id of CREW_PARTS) {
-          const base = SLOT_BASE[id];
-          for (let q = 0; q < PER_FIGURE[id]; q++) {
-            limbs[id].setMatrixAt(i * PER_FIGURE[id] + q, m.mats[base + q]);
-          }
-        }
+        crew.pose(i, m.mats);
 
         // --- Equipment ----------------------------------------------------
         if (standOff && ci >= 0) {
@@ -634,36 +601,15 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
         }
       }
 
-      for (const id of CREW_PARTS) limbs[id].instanceMatrix.needsUpdate = true;
+      crew.done();
       guns.instanceMatrix.needsUpdate = true;
       wheels.instanceMatrix.needsUpdate = true;
       jacks.instanceMatrix.needsUpdate = true;
 
-      // Team colour, once per team rather than once per frame — and one colour
-      // PER PART PER PERSON rather than one for the lot.
-      //
-      // It used to write `car.team.colour` into all 189 instance slots, which is
-      // why twenty-one people came out as twenty-one silhouettes of one flat
-      // colour: the baked vertex weight can only darken or lighten a hue, never
-      // change it, so the boots, the gloves and the visor were all the team's
-      // colour too. This writes what each person is actually wearing. Same call
-      // count, same upload, same frequency — it is the same loop with a
-      // different value in it.
+      // Dressed once per team, not once per frame.
       if (colouredFor !== frame.teamId) {
         colouredFor = frame.teamId;
-        for (let i = 0; i < n; i++) {
-          crewPartColours(frame.teamColour, members[i].build, partColours);
-          for (const id of CREW_PARTS) {
-            const base = SLOT_BASE[id];
-            for (let q = 0; q < PER_FIGURE[id]; q++) {
-              limbs[id].setColorAt(i * PER_FIGURE[id] + q, partColours[base + q]);
-            }
-          }
-        }
-        for (const id of CREW_PARTS) {
-          const c = limbs[id].instanceColor;
-          if (c) c.needsUpdate = true;
-        }
+        members.forEach((m, i) => crew.dress(i, frame.teamColour, m.build));
       }
 
       // --- The light ------------------------------------------------------

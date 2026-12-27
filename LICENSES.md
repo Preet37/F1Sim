@@ -39,6 +39,16 @@ except for the file names. Downloaded by `scripts/fetchAssets.ts`.
 | `public/assets/materials/grass/` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
 | `public/assets/materials/gravel/` | Gravel Floor | Matterfield, Jenelle van Heerden | <https://polyhaven.com/a/gravel_floor> |
 
+## People
+
+The bodies under the pit crew's and the engineers' suits (`src/render/crew/`) are built by
+`tools/people/` from the MakeHuman character set: its base mesh, body shapes, skeleton, skin,
+eyes and shoes. The suit, cap, headset, helmet and gloves are our own, made in that code.
+
+- **Authors:** Data Collection AB, Joel Palmius, Jonas Hauquier
+- **Source:** <http://www.makehumancommunity.org>, as packed in the npm package `ara3d-data` 1.4.0
+- **Licence:** CC0 1.0 (public domain) — <https://creativecommons.org/publicdomain/zero/1.0/>
+
 ## Everything else
 
 No other image files are used by the game. Every other graphic in the game is generated at runtime:

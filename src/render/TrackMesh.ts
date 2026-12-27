@@ -7,7 +7,6 @@ import {
   makeGantryTexture, makeHoardingTexture, makeMarkerTexture,
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
-import { isPaddockGround } from './Paddock';
 import { byNeighbourhood } from './Neighbourhoods';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
@@ -526,9 +525,8 @@ const COLOUR = {
   armcoGap: new THREE.Color(0x2a2e35),
   pit: new THREE.Color(0x33363c),
   startLine: new THREE.Color(0xe8e8ea),
-  /** Pit wall: painted white concrete under a sponsor band. */
+  /** Pit wall: pale concrete behind its boards. */
   pitWallFace: new THREE.Color(0xd7dade),
-  pitWallBand: new THREE.Color(0xa2242c),
   pitWallTop: new THREE.Color(0xb6bbc1),
   /** Pit-lane edge kerbing. Blue down the wall, green round the entry road. */
   pitKerbBlue: new THREE.Color(0x1d4fa0),
@@ -536,7 +534,7 @@ const COLOUR = {
   /** The stop bar inside a pit box: yellow, so it reads against the asphalt. */
   pitBoxMark: new THREE.Color(0xd8c23a),
   /** Box outline on the pale garage apron, where white would vanish. */
-  pitBoxEdge: new THREE.Color(0x24272c),
+  pitBoxEdge: new THREE.Color(0xd9dcdf),
 };
 
 /** Scenery ground colour by circuit type. */
@@ -1164,6 +1162,8 @@ export function buildTrackMeshes(
   /** Grass verge out to the barrier, and the skirt down to the ground plane. */
   const verge = new StripBuilder();
   const walls = new StripBuilder();
+  /** Sponsor boards down both faces of the pit wall, hung with the rest of the hoardings. */
+  const pitBoards: { a: number[]; b: number[]; sA: number; sB: number; side: number }[] = [];
   const pit = new StripBuilder();
 
   const LINE_W = EDGE_LINE_WIDTH_M;
@@ -1859,7 +1859,18 @@ export function buildTrackMeshes(
         if (gravel) strip(runoff, 0, 0, in0, in1, runoffColour);
         else strip(verge, 0, 0, in0, in1, vergeColour);
         if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, vergeColour);
+        // Nothing grows on the pit lane, its apron or the paddock behind it.
+        const lapS = track.dist[a];
+        const inPits = side === pitGeom.sign && pitGeom.covers(lapS);
+        const pitRoom = (hw: number): number => pitGeom.edgesAt(pitGeom.u(lapS), hw).inner - hw - CREEP_M;
         const scatter = (to: VergePatches, fromA: number, fromB: number, toA: number, toB: number): void => {
+          if (inPits) {
+            // Between the track and the pit wall it is all paved.
+            if (pitGeom.u(lapS) > pitGeom.entryOpenU && pitGeom.u(lapS) < pitGeom.exitU) return;
+            toA = Math.min(toA, pitRoom(s0.hw));
+            toB = Math.min(toB, pitRoom(s1.hw));
+            if (toA <= fromA || toB <= fromB) return;
+          }
           (side > 0 ? to.left : to.right).push(
             ...framePt(s0, side * (s0.hw + fromA), Y_RUNOFF), ...framePt(s1, side * (s1.hw + fromB), Y_RUNOFF),
             ...framePt(s1, side * (s1.hw + toB), Y_RUNOFF), ...framePt(s0, side * (s0.hw + toA), Y_RUNOFF));
@@ -2205,9 +2216,6 @@ export function buildTrackMeshes(
       const apronY = PIT_APRON_HEIGHT_M + 0.015;
       const sideLine = (u: number): void => {
         bar(lines, u, 0.18, g.divider + 0.25, apronEdge - 0.05, Y_LINE, COLOUR.whiteLine);
-        // Dark on the apron rather than white. The apron is pale concrete
-        // under a bright sky and blows out to near-white in the tone map, and
-        // white paint on white concrete is not a marking.
         bar(lines, u, 0.22, apronEdge + 0.05, g.garageFace - 0.45, apronY, COLOUR.pitBoxEdge);
       };
       sideLine(uu - boxHalf);
@@ -2218,24 +2226,18 @@ export function buildTrackMeshes(
     }
 
     // --- The pit wall ------------------------------------------------------
-    // The paddock builds the wall, the team stands and the garages along the
-    // row of bays. Outside the row the lane still needs separating from the
-    // circuit, so the wall is carried on to the pit entry at one end and to the
-    // pit exit at the other, and the outer edge of the entry and exit roads
-    // gets a wall of its own.
+    // From the pit entry to the pit exit, straight past the garages: the teams'
+    // timing stands are built against it. The outer edge of the entry and exit
+    // roads gets a wall of its own.
     const walledFrom = g.entryOpenU;
     const walledTo = g.exitU;
     const wallA = g.wallMag - g.wallThick * 0.5;
     const wallB = g.wallMag + g.wallThick * 0.5;
     run(walledFrom, walledTo, 6, (a, b2) => {
-      const s = g.splitS + (a + b2) * 0.5;
-      // Skip the stretch the paddock has already walled, so the two do not
-      // fight over the same cubic metre.
-      if (isPaddockGround(track, track.indexAt(s), sgn as -1 | 1)) return;
-      slab(a, b2, wallA, wallA, wallB, wallB, 0, PIT_WALL_HEIGHT_M * 0.62,
-        COLOUR.pitWallFace, COLOUR.pitWallFace);
-      slab(a, b2, wallA, wallA, wallB, wallB, PIT_WALL_HEIGHT_M * 0.62, PIT_WALL_HEIGHT_M,
-        COLOUR.pitWallBand, COLOUR.pitWallTop);
+      slab(a, b2, wallA, wallA, wallB, wallB, 0, PIT_WALL_HEIGHT_M, COLOUR.pitWallFace, COLOUR.pitWallTop);
+      for (const [m, side] of [[wallA - 0.012, sgn], [wallB + 0.012, -sgn]] as const) {
+        pitBoards.push({ a: W(a, m, 0.1), b: W(b2, m, 0.1), sA: g.splitS + a, sB: g.splitS + b2, side });
+      }
     });
 
     const outerWall = (u0: number, u1: number): void => run(u0, u1, 6, (a, b2) => {
@@ -2491,6 +2493,20 @@ export function buildTrackMeshes(
           normals.push(nx, 0, nz);
           uvs.push(p[3], p[4]);
         }
+      }
+    }
+
+    for (const { a: [x0, yA, z0], b: [x1, yB, z1], sA, sB, side } of pitBoards) {
+      const h = 0.86;
+      const every = BOARD_EVERY_M * (h / BOARD_H);
+      const [fA, fB] = [(side * sA) / every, (side * sB) / every];
+      const lo0 = [x0, yA, z0, fA, 0], lo1 = [x1, yB, z1, fB, 0];
+      const hi0 = [x0, yA + h, z0, fA, 1], hi1 = [x1, yB + h, z1, fB, 1];
+      const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+      for (const p of side > 0 ? [lo0, lo1, hi1, lo0, hi1, hi0] : [hi0, hi1, lo1, hi0, lo1, lo0]) {
+        positions.push(p[0], p[1], p[2]);
+        normals.push((-side * (z1 - z0)) / len, 0, (side * (x1 - x0)) / len);
+        uvs.push(p[3], p[4]);
       }
     }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PartsBin, ball, chamferBox, chamferCylinder, limbGeometry, scaleWithNormals } from './ChamferKit';
+import { PartsBin, chamferBox, chamferCylinder } from './ChamferKit';
 
 /**
  * One person in team kit, built once and used two different ways.
@@ -561,245 +561,34 @@ export const CREW_DETAIL_HIGH: CrewDetail = { limb: 9, head: 14, round: 16 };
 export const CREW_DETAIL_LOW: CrewDetail = { limb: 4, head: 6, round: 8 };
 
 /**
- * The rigid parts a figure is made of, and how many of each it has.
- *
- * Five, not fifteen, and the merges are chosen by what actually articulates:
- *
- *   - the FOOT is merged into the shin, because an ankle barely flexes and
- *     nobody has ever noticed one on a pit crew;
- *   - the GLOVE is merged into the forearm for the same reason;
- *   - the HEAD, NECK, HELMET and VISOR are ONE part of their own. They used to
- *     be merged into the torso, and that was what made per-person girth
- *     impossible: the torso's instance scale is how a heavier person is drawn,
- *     and with the helmet inside it a heavier person also got a bigger head.
- *     A head is the single most size-sensitive thing on a figure, and twelve per
- *     cent of one is visible from across a pit lane. Split out, it costs one
- *     more draw call for the whole crew and it buys both the girth and a helmet
- *     that is not obliged to be the same colour as the overalls.
- *
- * Ten instances per figure across six draw calls is what makes twenty-one
- * animated, individually built people affordable.
+ * The ten parts a figure is bent at, in the order `writeCrewMatrices` fills
+ * them: thighs, shins (boots included), trunk, head, upper arms, forearms
+ * (gloves included), right before left. `CrewBody` hangs one real body on them.
  */
-export type CrewPartId = 'thigh' | 'shin' | 'torso' | 'head' | 'upperArm' | 'forearm';
-
-export const CREW_PARTS: readonly CrewPartId[] =
-  ['thigh', 'shin', 'torso', 'head', 'upperArm', 'forearm'];
-
-/** How many of each part one figure has. */
-export const CREW_PART_COUNT: Record<CrewPartId, number> = {
-  thigh: 2, shin: 2, torso: 1, head: 1, upperArm: 2, forearm: 2,
-};
-
-/** Total instances one figure occupies. */
 export const CREW_INSTANCES_PER_FIGURE = 10;
 
-/**
- * The order `writeCrewMatrices` fills, and the order the instanced rig indexes.
- *
- * Exported because two other files and a probe all have to agree about it, and
- * three copies of a nine-element list is three chances to be one out.
- */
-export const CREW_SLOT_PARTS: readonly CrewPartId[] = [
-  'thigh', 'thigh', 'shin', 'shin', 'torso', 'head',
-  'upperArm', 'upperArm', 'forearm', 'forearm',
-];
-
-/**
- * Vertex-colour weights.
- *
- * Every part is drawn in the TEAM's colour, multiplied by the weight baked into
- * its vertices — `instanceColor` and `vertexColors` multiply in the shader, so
- * one instanced colour per figure plus a per-vertex weight gives boots, gloves,
- * a visor and a bib panel without a second material or a second draw call.
- *
- * It is also how real team kit looks: the boots are not black, they are a very
- * dark version of the team's own colour, and so are the gloves.
- */
-const W_KIT = 1.0;
-const W_PANEL = 0.62;
-const W_DARK = 0.16;
-const W_VISOR = 0.05;
-const W_HELMET = 0.88;
-
-/**
- * The colours a figure's ten instance slots are drawn in.
- *
- * ONE INSTANCE COLOUR PER PART, not one per figure, and that is the whole of the
- * "flat team colour" half of the complaint. `vertexColors` multiplies the baked
- * weight by the instance colour, so the weight can only ever produce a DARKER OR
- * LIGHTER VERSION OF THE SAME HUE — twenty-one people in five shades of one
- * colour, which is a uniform and not a kit. Real race kit, and
- * `reference/target/89.png` is two examples of it side by side, is a team colour
- * with a CONTRASTING yoke and sleeves and a helmet that need not match either.
- *
- * The instance colour is already allocated and already written once per team, so
- * this costs nothing: it writes ten different colours where it used to write the
- * same one ten times.
- *
- * Team identity survives because the TORSO and the THIGHS are always the team's
- * colour and they are most of the figure's area. Only the sleeves, the shins and
- * the helmet vary, which is exactly what varies on a real crew.
- */
-const _t = new THREE.Color();
-const _acc = new THREE.Color();
-/**
- * The light neutral.
- *
- * NOT white. Photographed in the pit lane at 0.82 it read as bare bone rather
- * than as a light panel on a suit — an arm brighter than the garage floor stops
- * being fabric. 0.60 sits it below the concrete and above the charcoal, which
- * is where a light grey suit panel actually sits.
- */
+const _acc = new THREE.Color(0.055, 0.058, 0.066);
+/** Below the concrete and above the charcoal, where a light suit panel sits. */
 const _pale = new THREE.Color(0.60, 0.60, 0.58);
 
-export function crewPartColours(
-  teamColour: THREE.ColorRepresentation, build: CrewBuild, out: THREE.Color[],
-): THREE.Color[] {
-  _t.set(teamColour);
-  // The two neutrals a race suit is actually trimmed in: a charcoal (kept
-  // slightly warm rather than pure grey, so it does not read as a hole in the
-  // figure under a night sky) and an off-white. Which one is this person's is
-  // their own; where it goes is their own too.
-  _acc.setRGB(0.13, 0.125, 0.135);
-  const accent = build.accent === 0 ? _acc : _pale;
+/** What one person is wearing: the suit, its panels and yoke, and the helmet. */
+export function crewColours(
+  teamColour: THREE.ColorRepresentation, build: CrewBuild,
+): { team: THREE.Color; accent: THREE.Color; helmet: THREE.Color } {
+  const team = new THREE.Color(teamColour);
+  // A panel in the team's own colour, darker, for the few with contrast sleeves.
+  const accent = build.accentSleeves ? team.clone().multiplyScalar(0.35) : _acc.clone();
   const other = build.accent === 0 ? _pale : _acc;
-  // A limb accent is ALWAYS the charcoal, never the off-white. Charcoal on a
-  // sleeve reads as a panel in shadow; off-white reads as a different body
-  // part, which is the failure this is fixing. The pale colour is still used —
-  // on helmets, where a pale lid is correct and common.
-  const sleeve = build.accentSleeves ? _acc : _t;
-  const shin = build.accentLegs ? _acc : _t;
-  const helmet = build.helmet === 0 ? _t : build.helmet === 1 ? accent : other;
-  // thigh L, thigh R, shin L, shin R, torso, head, upper L, upper R, fore L, fore R
-  out[0].copy(_t); out[1].copy(_t);
-  out[2].copy(shin); out[3].copy(shin);
-  out[4].copy(_t);
-  out[5].copy(helmet);
-  out[6].copy(sleeve); out[7].copy(sleeve);
-  out[8].copy(sleeve); out[9].copy(sleeve);
-  return out;
-}
-
-/** Ten scratch colours, for callers that do not want to allocate. */
-export function makeCrewPartColours(): THREE.Color[] {
-  return Array.from({ length: CREW_INSTANCES_PER_FIGURE }, () => new THREE.Color());
+  const helmet = build.helmet === 0 ? team : build.helmet === 1 ? _acc : other;
+  return { team, accent, helmet: helmet.clone() };
 }
 
 /**
- * A weight as a colour `PartsBin` will accept.
- *
- * `PartsBin.add` takes a `ColorRepresentation`, and a bare number there is read
- * as a HEX — `0.95` becomes `Math.floor(0.95)` becomes black. Every part of
- * every figure came out black the first time round for exactly that reason.
- * A `Color` is passed by value into the vertex attribute immediately, so one
- * scratch instance is enough.
+ * A weight as a colour `PartsBin` will accept: a bare number there is read as a
+ * hex, so `0.95` comes out black.
  */
 const _w = new THREE.Color();
 const wt = (weight: number): THREE.Color => _w.setScalar(weight);
-
-/**
- * A capsule of the given length lying along +Y, centred on the origin.
- *
- * Slightly longer than the bone so consecutive segments overlap at the joint
- * and a bent knee has no gap in it.
- */
-function bone(len: number, radius: number, deep: number, detail: CrewDetail): THREE.BufferGeometry {
-  const g = limbGeometry(radius, Math.max(0.01, len * 1.06 - radius * 2), detail.limb, 2);
-  if (Math.abs(deep - radius) > 1e-6) scaleWithNormals(g, 1, 1, deep / radius);
-  return g;
-}
-
-/** The five part geometries, vertex-coloured, built once. */
-export function crewPartGeometries(detail: CrewDetail): Record<CrewPartId, THREE.BufferGeometry> {
-  const mk = (build: (bin: PartsBin) => void): THREE.BufferGeometry => {
-    const bin = new PartsBin();
-    build(bin);
-    return bin.merge() ?? chamferBox(0.1, 0.1, 0.1, 0);
-  };
-
-  return {
-    thigh: mk((bin) => {
-      const g = bone(BONE.thigh, 0.071, 0.086, detail);
-      bin.addRaw(g, wt(W_KIT));
-    }),
-    shin: mk((bin) => {
-      const g = bone(BONE.shin, 0.059, 0.071, detail);
-      bin.addRaw(g, wt(W_KIT));
-      // The boot, at the bottom of the shin and pointing the way the figure
-      // faces. The shin's own frame has +Y along the bone, so this is placed in
-      // that frame and rides with it.
-      const shoe = chamferBox(0.115, 0.085, 0.28, 0.02);
-      bin.add(shoe, wt(W_DARK), 0, -BONE.shin * 0.5 - 0.01, 0.07);
-      shoe.dispose();
-    }),
-    torso: mk((bin) => {
-      // Built in the SPINE's frame: +Y from hip to chest, origin at the middle
-      // of the spine. Everything above the chest is rigid with it.
-      // NO BOXES. A torso is the largest single piece of a figure and it is
-      // what the eye reads first, so a chamfered slab there is the whole of
-      // "obv forget about the lego people" no matter how good the limbs are:
-      // capsule arms hanging off a rectangle still make a rectangle with arms.
-      //
-      // So the trunk is three OVAL sections — pelvis, waist, chest — each a
-      // capsule squashed across and stretched wide, which is what a human trunk
-      // actually is in section: wider than it is deep, rounded everywhere, and
-      // tapered at the waist. The taper IS the silhouette. Costs about ninety
-      // triangles more than the boxes did, on nine figures' worth of instances.
-      const half = BONE.spine * 0.5;
-      const oval = (
-        len: number, wide: number, deep: number, y: number, z = 0,
-      ): void => {
-        const g = limbGeometry(wide * 0.5, Math.max(0.01, len - wide), detail.limb, 3);
-        scaleWithNormals(g, 1, 1, deep / wide);
-        g.translate(0, y, z);
-        bin.addRaw(g, wt(W_KIT));
-      };
-      // Hips: short and wide. Chest: taller, wider still, and deeper.
-      oval(0.24, 0.33, 0.235, -half + 0.07);
-      oval(BONE.spine * 0.70, 0.245, 0.185, 0);
-      oval(0.30, 0.40, 0.255, half - 0.05);
-      // The bib panel across the chest of every set of racing overalls, curved
-      // onto it rather than laid flat, so it reads as fabric and not a badge.
-      const bib = limbGeometry(0.145, 0.02, detail.limb, 2);
-      scaleWithNormals(bib, 1, 1, 0.16);
-      bib.rotateX(Math.PI / 2);
-      bib.translate(0, half - 0.05, 0.10);
-      bin.addRaw(bib, wt(W_PANEL));
-      // Shoulder caps: balls, so the arm comes out of a joint rather than out
-      // of the corner of a block.
-      const cap = ball(0.088, detail.head);
-      for (const s of [-1, 1]) bin.add(cap, wt(W_KIT), s * SHOULDER_HALF, half - 0.02, 0);
-      cap.dispose();
-      // The neck stub stays with the torso so the collar is never a floating
-      // ring when a heavier person's trunk is scaled wider than their head.
-      const neck = limbGeometry(0.058, 0.06, detail.limb, 2);
-      neck.translate(0, half + 0.045, 0.005);
-      bin.addRaw(neck, wt(W_DARK));
-    }),
-    // The helmet, as its own part, centred on its own origin. There is no head
-    // inside it: everyone over the wall is wearing a full-face helmet and
-    // nobody takes theirs off, which is also what keeps skin out of the figure
-    // entirely and lets the whole thing be instance-coloured.
-    head: mk((bin) => {
-      const shell = scaleWithNormals(ball(0.133, detail.head), 1.0, 1.07, 1.03);
-      bin.addRaw(shell, wt(W_HELMET));
-      // The visor: a band wrapped round the front of the shell rather than a
-      // slab stuck on it. Same reason as the bib.
-      const visor = scaleWithNormals(ball(0.136, detail.head), 1.0, 0.30, 1.03);
-      visor.translate(0, 0.005, 0.002);
-      bin.addRaw(visor, wt(W_VISOR));
-    }),
-    upperArm: mk((bin) => {
-      bin.addRaw(bone(BONE.upperArm, 0.054, 0.060, detail), wt(W_KIT));
-    }),
-    forearm: mk((bin) => {
-      bin.addRaw(bone(BONE.forearm, 0.045, 0.050, detail), wt(W_KIT));
-      const glove = chamferBox(0.10, 0.125, 0.115, 0.025);
-      bin.add(glove, wt(W_DARK), 0, -BONE.forearm * 0.5 - 0.03, 0.01);
-      glove.dispose();
-    }),
-  };
-}
 
 // ===========================================================================
 // Placing the parts
@@ -809,6 +598,7 @@ const _a = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
+const _upright = new THREE.Quaternion();
 const _scale = new THREE.Vector3(1, 1, 1);
 
 /**
@@ -855,10 +645,9 @@ function boneMatrix(
 /**
  * Writes one figure's part transforms.
  *
- * `out` is filled in the order `CREW_SLOT_PARTS` states — thigh L, thigh R,
+ * `out` is filled thigh L, thigh R,
  * shin L, shin R, torso, head, upper arm L, upper arm R, forearm L, forearm R —
- * which is the order `CREW_PART_COUNT` describes and the order the instanced rig
- * indexes by. Ten matrices, written into caller-owned objects: this runs for
+ * which is the order `CrewBody` counts them in. Ten matrices, written into caller-owned objects: this runs for
  * twenty-one figures every frame and must not allocate.
  *
  * `build` is where a person's girth arrives: it is a scale in each PART's own
@@ -880,64 +669,19 @@ export function writeCrewMatrices(
   boneMatrix(j.ankle[0], j.knee[0], BONE.shin, out[2], limb);
   boneMatrix(j.ankle[1], j.knee[1], BONE.shin, out[3], limb);
   boneMatrix(j.hip, j.chest, BONE.spine, out[4], g);
-  // The helmet: on top of the spine, carried by the spine's own direction, and
-  // scaled by STATURE ONLY. A wider person does not have a wider head, and the
-  // whole reason this is a separate part is that while it lived inside the
-  // torso it had no choice.
-  _d.subVectors(j.chest, j.hip);
-  const spineLen = _d.length() || 1;
-  _d.divideScalar(spineLen);
+  // The head sits on the neck and scales with STATURE only: a wider person does
+  // not have a wider head. It also lifts: somebody bent over a wheel is looking
+  // at the wheel, not at the ground between their boots.
+  _d.subVectors(j.chest, j.hip).normalize();
   _q.setFromUnitVectors(_up, _d);
-  _a.copy(j.chest).addScaledVector(_d, 0.20 * build.height);
+  _a.copy(j.chest).addScaledVector(_d, 0.17 * build.height);
+  _q.slerp(_upright, 0.55);
   _scale.setScalar(build.height);
   out[5].compose(_a, _q, _scale);
   boneMatrix(j.elbow[0], j.shoulder[0], BONE.upperArm, out[6], limb);
   boneMatrix(j.elbow[1], j.shoulder[1], BONE.upperArm, out[7], limb);
   boneMatrix(j.hand[0], j.elbow[0], BONE.forearm, out[8], limb);
   boneMatrix(j.hand[1], j.elbow[1], BONE.forearm, out[9], limb);
-}
-
-/**
- * The same figure, flattened into one geometry in the team's colour.
- *
- * For the crowd of people who never move. The vertex-colour weights above are
- * resolved against the team colour here, so a merged figure comes out with the
- * same boots, gloves and visor as an instanced one.
- */
-export function mergeCrewFigure(
-  posture: Posture, overalls: number, detail: CrewDetail,
-  build: CrewBuild = CREW_BUILD_STOCK,
-): THREE.BufferGeometry {
-  const parts = crewPartGeometries(detail);
-  const joints = poseCrew(posture, makeCrewJoints(), build);
-  const mats: THREE.Matrix4[] = [];
-  for (let i = 0; i < CREW_INSTANCES_PER_FIGURE; i++) mats.push(new THREE.Matrix4());
-  writeCrewMatrices(joints, mats, build);
-
-  const colours = crewPartColours(overalls, build, makeCrewPartColours());
-  const bin = new PartsBin();
-  const tmp = new THREE.Color();
-  for (let i = 0; i < CREW_SLOT_PARTS.length; i++) {
-    const src = parts[CREW_SLOT_PARTS[i]];
-    const g = src.clone();
-    g.applyMatrix4(mats[i]);
-    // Resolve the weight against this SLOT's colour. The instanced path leaves
-    // this to the shader; here there is no instance colour to multiply by, and
-    // it has to be the slot's rather than the figure's or a merged mechanic
-    // loses the contrasting sleeves an instanced one has.
-    const attr = g.getAttribute('color');
-    if (attr) {
-      for (let v = 0; v < attr.count; v++) {
-        const w = attr.getX(v);
-        tmp.copy(colours[i]).multiplyScalar(w);
-        attr.setXYZ(v, tmp.r, tmp.g, tmp.b);
-      }
-      attr.needsUpdate = true;
-    }
-    bin.addPrepared(g);
-  }
-  for (const id of CREW_PARTS) parts[id].dispose();
-  return bin.merge() ?? chamferBox(0.4, 1.7, 0.3, 0.05);
 }
 
 // ===========================================================================

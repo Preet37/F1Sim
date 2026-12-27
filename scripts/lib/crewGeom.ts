@@ -26,12 +26,8 @@
  */
 
 import * as THREE from 'three';
-import {
-  CREW_INSTANCES_PER_FIGURE, CREW_SLOT_PARTS,
-  crewPartColours, crewPartGeometries, makeCrewJoints, makeCrewPartColours,
-  poseCrew, writeCrewMatrices,
-  type CrewBuild, type CrewDetail, type Posture,
-} from '../../src/render/CrewFigure';
+import type { CrewBuild, CrewDetail, Posture } from '../../src/render/CrewFigure';
+import { bendCrew, crewIndex, crewShade, crewVertexColours, standingCrew } from '../../src/render/CrewBody';
 
 /** One figure, as drawn: world-space positions and resolved vertex colours. */
 export interface DrawnFigure {
@@ -55,57 +51,40 @@ export function drawCrewFigure(
   posture: Posture, build: CrewBuild, detail: CrewDetail,
   teamColour: THREE.ColorRepresentation,
 ): DrawnFigure {
-  const parts = crewPartGeometries(detail);
-  const joints = poseCrew(posture, makeCrewJoints(), build);
-  const mats: THREE.Matrix4[] = [];
-  for (let i = 0; i < CREW_INSTANCES_PER_FIGURE; i++) mats.push(new THREE.Matrix4());
-  writeCrewMatrices(joints, mats, build);
-  const colours = crewPartColours(teamColour, build, makeCrewPartColours());
-
-  let total = 0;
-  for (const id of CREW_SLOT_PARTS) total += parts[id].getAttribute('position').count;
-  const pos = new Float32Array(total * 3);
-  const col = new Float32Array(total * 3);
-
-  const v = new THREE.Vector3();
-  let w = 0;
-  for (let s = 0; s < CREW_SLOT_PARTS.length; s++) {
-    const src = parts[CREW_SLOT_PARTS[s]];
-    const p = src.getAttribute('position');
-    const c = src.getAttribute('color') as THREE.BufferAttribute | undefined;
-    const slot = colours[s];
-    for (let i = 0; i < p.count; i++) {
-      v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(mats[s]);
-      pos[w * 3] = v.x; pos[w * 3 + 1] = v.y; pos[w * 3 + 2] = v.z;
-      const weight = c ? c.getX(i) : 1;
-      col[w * 3] = slot.r * weight;
-      col[w * 3 + 1] = slot.g * weight;
-      col[w * 3 + 2] = slot.b * weight;
-      w++;
+  const { position } = bendCrew(posture, build, detail);
+  const colours = crewVertexColours(teamColour, build, detail);
+  const index = crewIndex(detail);
+  const pos = new Float32Array(index.length * 3);
+  const col = new Float32Array(index.length * 3);
+  index.forEach((v, i) => {
+    for (let k = 0; k < 3; k++) {
+      pos[i * 3 + k] = position[v * 3 + k];
+      col[i * 3 + k] = colours[v * 3 + k];
     }
-  }
-  for (const id of new Set(CREW_SLOT_PARTS)) parts[id].dispose();
-  return { pos, col, n: total };
+  });
+  return { pos, col, n: index.length };
 }
 
 /**
- * The same measurement, taken off an already-merged geometry.
- *
- * For `mergeCrewFigure`, the paddock's static path. Its vertex colours are
- * already resolved against the slot colour, so there is nothing to multiply.
+ * The same person off the paddock's path: merged into the standing crowd and
+ * read back out of the geometry the paddock draws, with the suit's panels
+ * resolved against the colours it carries.
  */
-export function fromGeometry(g: THREE.BufferGeometry): DrawnFigure {
-  const p = g.getAttribute('position');
-  const c = g.getAttribute('color') as THREE.BufferAttribute | undefined;
-  const pos = new Float32Array(p.count * 3);
-  const col = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    pos[i * 3] = p.getX(i); pos[i * 3 + 1] = p.getY(i); pos[i * 3 + 2] = p.getZ(i);
-    col[i * 3] = c ? c.getX(i) : 1;
-    col[i * 3 + 1] = c ? c.getY(i) : 1;
-    col[i * 3 + 2] = c ? c.getZ(i) : 1;
+export function drawnStanding(posture: Posture, team: number, detail: CrewDetail, build: CrewBuild): DrawnFigure {
+  const g = standingCrew([{ posture, build, team, at: new THREE.Matrix4(), detail }]);
+  const index = g.getIndex()!;
+  const [p, main, accent] = ['position', 'aMain', 'aAccent'].map((n) => g.getAttribute(n));
+  const pos = new Float32Array(index.count * 3);
+  const col = new Float32Array(index.count * 3);
+  for (let i = 0; i < index.count; i++) {
+    const v = index.getX(i);
+    for (let k = 0; k < 3; k++) {
+      pos[i * 3 + k] = p.getComponent(v, k);
+      col[i * 3 + k] = crewShade(detail, v, main.getComponent(v, k), accent.getComponent(v, k));
+    }
   }
-  return { pos, col, n: p.count };
+  g.dispose();
+  return { pos, col, n: index.count };
 }
 
 /** Everything this probe knows how to say about one drawn figure. */

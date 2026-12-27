@@ -4,9 +4,10 @@ import {
 } from './ChamferKit';
 import {
   BONE,
-  CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, crewBuild, mergeCrewFigure,
+  CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, crewBuild,
   type CrewDetail, type PostureName,
 } from './CrewFigure';
+import { crewMaterial, standingCrew, type Standing } from './CrewBody';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { TEAMS } from '../data/teams';
 import { getCompound } from '../data/tires';
@@ -94,7 +95,8 @@ const CONCRETE = 0xb0b4b9;
 const CONCRETE_DARK = 0x6e737a;
 const STEEL = 0x9aa2ac;
 const STEEL_DARK = 0x3c424a;
-const FLOOR = 0xc9ced4;
+const APRON = 0x5f656b;
+const FLOOR = 0x565c64;
 const TARMAC = 0x33363c;
 const RUBBER = 0x141518;
 /**
@@ -121,7 +123,6 @@ const GLAZING_TINT = 0x11222b;
  * A dark screen is a dark screen either way.
  */
 const MONITOR_TINT = 0x030a12;
-const STAND_SCREEN_TINT = 0x041118;
 
 /**
  * Re-exported for the circuit builder, which suppresses trackside furniture
@@ -408,35 +409,52 @@ const DETAIL_HIGH: PaddockDetail = { round: 20, trim: 0.012, crew: CREW_DETAIL_H
 const DETAIL_LOW: PaddockDetail = { round: 8, trim: 0, crew: CREW_DETAIL_LOW };
 let D: PaddockDetail = DETAIL_HIGH;
 
-/**
- * The figure the paddock's standing population is built from.
- *
- * Delegated to `CrewFigure`, which the WORKING crew also uses. There used to be
- * a second, separate figure in this file — its own skeleton, its own
- * proportions, its own limb primitive — and two people modelled twice is two
- * people who diverge: a fix to one silently left the other as it was. The one
- * that mattered was that these were the figures a player actually looks at, and
- * the ones being maintained were the others.
- *
- * Everything here is merged into the paddock's single static buffer, so a bay
- * with three people in it costs three people's triangles and no draw calls at
- * all. That is the entire reason there are two ways to build the same figure.
- */
-function crewGeometry(overalls: number, pose: PostureName, seed = 0): THREE.BufferGeometry {
-  // A little scatter in the posture, so ten bays are not ten identical people.
-  // The seed is deterministic — the paddock must look the same on every load.
-  const p = { ...POSTURES[pose] };
-  const r = rand(overalls * 0.017 + seed * 3.1 + 7);
-  p.spineLean += (r - 0.5) * 0.16;
-  p.armPitch += (rand(seed * 1.7 + 3) - 0.5) * 0.3;
-  p.armSpread += (rand(seed * 2.3 + 11) - 0.5) * 0.12;
-  p.stance += (rand(seed * 0.9 + 5) - 0.5) * 0.2;
-  // ...and a scatter in the PERSON, which is a different thing and is the half
-  // that was missing (#24). Scattering the pose alone gives ten identical
-  // bodies standing slightly differently — the same build, the same height and
-  // the same flat colour, which is what "lego people" actually describes. The
-  // build carries stature, girth, the kneeling side and the kit.
-  return mergeCrewFigure(p, overalls, D.crew, crewBuild(seed + 1));
+/** A four-cornered block standing on `foot`, whose corners carry the ground's own height. */
+function prism(foot: readonly THREE.Vector3[], y0: number, y1: number): THREE.BufferGeometry {
+  const lo = foot.map((p) => p.clone().setY(p.y + y0));
+  const hi = foot.map((p) => p.clone().setY(p.y + y1));
+  const out: number[] = [];
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => {
+    for (const p of [a, b, c, a, c, d]) out.push(p.x, p.y, p.z);
+  };
+  for (let i = 0; i < 4; i++) quad(lo[(i + 1) % 4], lo[i], hi[i], hi[(i + 1) % 4]);
+  quad(hi[0], hi[3], hi[2], hi[1]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A roll cabinet: drawers with handles, a steel worktop, four castors. */
+function toolCabinet(bin: PartsBin, colour: THREE.Color, x: number, y: number, z: number): void {
+  const put = (w: number, h: number, d: number, c: THREE.ColorRepresentation, dx: number, dy: number, dz: number): void => {
+    const g = chamferBox(w, h, d, D.trim);
+    bin.add(g, c, x + dx, y + dy, z + dz);
+    g.dispose();
+  };
+  put(1.5, 0.78, 0.56, 0x23272d, 0, 0.52, 0);
+  put(1.56, 0.05, 0.62, 0xaab0b7, 0, 0.94, 0);
+  const rows = [0.12, 0.12, 0.17, 0.24];
+  let top = 0.89;
+  for (const h of rows) {
+    for (const dx of [-0.37, 0.37]) {
+      put(0.7, h - 0.015, 0.03, colour, dx, top - h / 2, -0.29);
+      put(0.56, 0.018, 0.03, 0xc4c9cf, dx, top - 0.03, -0.312);
+    }
+    top -= h;
+  }
+  for (const dx of [-0.62, 0.62]) for (const dz of [-0.2, 0.2]) put(0.05, 0.13, 0.13, RUBBER, dx, 0.065, dz);
+}
+
+/** Somebody who stands or sits here all weekend, none of them quite like the next. */
+function person(team: number, pose: PostureName, seed: number, at: THREE.Matrix4, detail: CrewDetail): Standing {
+  const posture = { ...POSTURES[pose] };
+  const r = rand(team * 0.017 + seed * 3.1 + 7);
+  posture.spineLean += (r - 0.5) * 0.16;
+  posture.armPitch += (rand(seed * 1.7 + 3) - 0.5) * 0.3;
+  posture.armSpread += (rand(seed * 2.3 + 11) - 0.5) * 0.12;
+  posture.stance += (rand(seed * 0.9 + 5) - 0.5) * 0.2;
+  return { posture, build: crewBuild(seed + 1), team, at, detail };
 }
 
 /** A stack of tyres, as they sit at the back of every garage. */
@@ -524,6 +542,7 @@ export function buildPaddock(
   const bayCount = teams.length;
   const boardTex = makeTeamBoardAtlas();
   const screens = new PartsBin();
+  const people: Standing[] = [];
   const telemetryTex = makeTelemetryAtlas();
   const frontLat = dir * pit.garageFace;
   /**
@@ -553,7 +572,7 @@ export function buildPaddock(
     // proud of the working lane, which is what the step at a garage mouth
     // actually is.
     const apron = chamferBox(BAY_PITCH, 0.14, 3.4, 0.04);
-    bay.add(apron, 0x8f959c, 0, 0.05, -1.6);
+    bay.add(apron, APRON, 0, 0.05, -1.6);
     apron.dispose();
     // A painted stripe in the team's colour along the apron's front edge, and
     // the pier faces picked out in the accent.
@@ -668,11 +687,8 @@ export function buildPaddock(
       stand.dispose();
     }
 
-    // Tool chest and the wheel-gun trolley.
-    const chest = chamferBox(1.9, 1.0, 0.75, 0.05);
-    bay.add(chest, accent.getHex(), -half + 3.4, 0.6, z1 - 1.0);
-    bay.add(chest, 0x8d939b, half - 3.4, 0.6, z1 - 1.0);
-    chest.dispose();
+    toolCabinet(bay, accent, -half + 6.9, 0.12, z1 - 0.6);
+    toolCabinet(bay, colour, half - 3.4, 0.12, z1 - 0.6);
 
     // Tyre stacks at the back of the box, the compound bands showing.
     //
@@ -701,17 +717,7 @@ export function buildPaddock(
     // ten garages — twenty jacks lying in the road with nobody near them, all
     // race. The jacks and the guns belong to the crew, and the crew are in
     // `PitCrew.ts` now, so they arrive when the car does and leave with it.
-    const trolley = chamferBox(1.6, 0.85, 0.7, 0.05);
-    bay.add(trolley, colour.getHex(), -10.2, 0.5, -1.2);
-    bay.add(trolley, colour.getHex(), 10.2, 0.5, -1.2);
-    trolley.dispose();
-    // The gantry the release light hangs off, one per box. The lamp itself
-    // belongs to the working crew — it is the one thing in a pit box that
-    // changes — but the post is furniture and stands there all weekend.
-    const lightPost = chamferBox(0.14, 2.4, 0.14, D.trim);
-    bay.add(lightPost, STEEL_DARK, -5.5 - 2.0, 1.2, -2.6);
-    bay.add(lightPost, STEEL_DARK, 5.5 - 2.0, 1.2, -2.6);
-    lightPost.dispose();
+    for (const [cx, cz] of [[-9.6, z0 + 0.5], [9.6, z0 + 0.5]]) toolCabinet(bay, colour, cx, 0.12, cz);
 
     // --- Who is actually standing here -------------------------------------
     //
@@ -737,16 +743,13 @@ export function buildPaddock(
     for (let c = 0; c < crewN; c++) {
       const [sx, sz, pose, heading] = inside[c];
       const r1 = rand(k * 31.7 + c * 5.3);
-      const fig = crewGeometry(team.colour, pose, k * 7 + c);
       const fm = new THREE.Matrix4()
         // The figure faces its own +Z and the pit lane is at -Z — the garage
         // runs back into the building — so the half turn is what has a mechanic
         // looking out of the box rather than at the back wall.
         .makeRotationY(Math.PI + heading + (r1 - 0.5) * 0.4)
         .setPosition(sx + (r1 - 0.5) * 0.6, 0.12, sz);
-      const placed = fig.clone().applyMatrix4(fm);
-      fig.dispose();
-      bay.addPrepared(placed);
+      people.push(person(team.colour, pose, k * 7 + c, fm.premultiply(m), CREW_DETAIL_LOW));
     }
 
     // --- The team's timing stand on the pit wall -----------------------------
@@ -755,87 +758,79 @@ export function buildPaddock(
     // top of it is the team's, and it is one of the most recognisable objects
     // at a Grand Prix: a two-tier gantry in the team's colours with the
     // engineers on the top deck facing the track.
-    /**
-     * THE STAND WAS A STOREY TOO TALL.
-     *
-     * Its deck sat at `PIT_WALL_HEIGHT_M + 1.5` — two and a half metres above
-     * the pit lane — and its roof at 4.35m, which is the height of a small
-     * building. A real pit wall gantry is not a grandstand and does not tower
-     * over the lane: it stands ON the wall, its floor is at roughly wall
-     * height, and the people on it are close enough to the cars to be shouted
-     * at. Head height for a seated engineer is about two metres and the canopy
-     * clears it by a metre.
-     *
-     * Every figure below is then hung off `DECK_TOP` rather than off its own
-     * constant, so the deck and the people on it cannot drift apart the way
-     * they had.
-     */
-    const DECK_TOP = PIT_WALL_HEIGHT_M + 0.425;
-    const ROOF_Y = PIT_WALL_HEIGHT_M + 2.05;
-    const POST_H = ROOF_Y - PIT_WALL_HEIGHT_M + 0.9;
-
-    // The box the deck sits on, tucked against the wall rather than stacked
-    // above it.
-    const standBase = chamferBox(6.4, 0.5, 2.2, 0.06);
-    bay.add(standBase, STEEL_DARK, -1.5, PIT_WALL_HEIGHT_M - 0.2, wallZ + 1.4);
-    standBase.dispose();
-    const standDeck = chamferBox(6.6, 0.25, 2.3, 0.05);
-    bay.add(standDeck, colour.getHex(), -1.5, DECK_TOP - 0.125, wallZ + 1.4);
-    standDeck.dispose();
-    const standRoof = chamferBox(7.0, 0.28, 2.6, 0.07);
-    bay.add(standRoof, colour.clone().multiplyScalar(0.55).getHex(), -1.5, ROOF_Y, wallZ + 1.4);
-    standRoof.dispose();
-    const standPost = chamferBox(0.16, POST_H, 0.16, D.trim);
-    for (const sx of [-4.4, 1.4]) {
-      bay.add(standPost, STEEL, sx, PIT_WALL_HEIGHT_M - 0.45 + POST_H * 0.5, wallZ + 0.4);
-      bay.add(standPost, STEEL, sx, PIT_WALL_HEIGHT_M - 0.45 + POST_H * 0.5, wallZ + 2.4);
-    }
-    standPost.dispose();
-    // The bank of screens, at the height somebody sitting at it would read it.
-    const standScreen = chamferBox(5.6, 0.7, 0.12, D.trim);
-    bayGlass.add(standScreen, STAND_SCREEN_TINT, -1.5, DECK_TOP + 0.62, wallZ + 0.45);
-    standScreen.dispose();
-
-    // Engineers sitting along the stand facing the track, and one crew member
-    // out at the wall. Seated is not a detail: a row of standing figures on a
-    // gantry reads as spectators, and the whole point of a pit wall stand is
-    // that the people on it are sitting at a bank of screens.
-    if (!low) {
-      for (let e = 0; e < 3; e++) {
-        const fig = crewGeometry(team.colour, 'sit', k * 3 + e);
-        const fm = new THREE.Matrix4()
-          .makeRotationY(Math.PI)
-          /**
-           * FEET, NOT HIPS — which is what was wrong.
-           *
-           * The comment here used to say "the deck's top face, so the seated
-           * figure's hips land on it", and that is the right intent placed on
-           * the wrong point. `CrewFigure`'s frame has its ORIGIN BETWEEN THE
-           * FEET ON THE GROUND (see its skeleton note), so putting the origin
-           * on the deck put the figure's FEET on the deck and left its hips
-           * forty-five centimetres in the air. Three engineers hovering above
-           * their own bench, which is the "they are floating" report.
-           *
-           * A person sitting on a bench has their hips on it and their feet
-           * hanging below, so the origin belongs one shin below the deck.
-           * `BONE.shin` plus an ankle, taken from the rig rather than guessed,
-           * so it stays correct if the figure is ever reproportioned.
-           */
-          .setPosition(-3.6 + e * 1.8, DECK_TOP - (BONE.shin + 0.05), wallZ + 2.0);
-        const placed = fig.clone().applyMatrix4(fm);
-        fig.dispose();
-        bay.addPrepared(placed);
+    //
+    // It is a raised step against the wall, with a desk along the wall's top,
+    // two rows of screens over that, high stools behind, and a thin canopy.
+    {
+      const cx = -1.5;
+      const deckY = 0.5;
+      const seatY = 1.3;
+      const near = wallZ + 0.24;
+      const add = (w: number, h: number, d: number, c: THREE.ColorRepresentation, x: number, y: number, z: number, b = D.trim): void => {
+        const g = chamferBox(w, h, d, b);
+        bay.add(g, c, cx + x, y, z);
+        g.dispose();
+      };
+      // The step, its tread, and the team's name along the front of it.
+      add(6.6, deckY - 0.04, 1.4, STEEL_DARK, 0, (deckY - 0.04) / 2, near + 0.72, 0.04);
+      add(6.7, 0.05, 1.5, 0x4a5058, 0, deckY, near + 0.74, 0.02);
+      add(6.5, 0.4, 0.04, colour.getHex(), 0, 0.25, near + 1.44);
+      const name = boardQuad(k, 6.2, 0.3);
+      name.rotateY(Math.PI);
+      bayBoards.addAt(name, 0xffffff, new THREE.Matrix4().makeTranslation(cx, 0.25, near + 1.47));
+      // The desk, over the top of the wall, and the bank it carries.
+      add(6.5, 0.06, 0.95, 0x22262c, 0, PIT_WALL_HEIGHT_M + 0.12, wallZ + 0.12, 0.02);
+      add(6.5, 0.5, 0.05, colour.getHex(), 0, PIT_WALL_HEIGHT_M - 0.12, near + 0.34);
+      add(6.4, 0.98, 0.06, STEEL_DARK, 0, PIT_WALL_HEIGHT_M + 0.72, wallZ - 0.13);
+      const back = boardQuad(k, 6.2, 0.62);
+      bayBoards.addAt(back, 0xffffff, new THREE.Matrix4().makeTranslation(cx, PIT_WALL_HEIGHT_M + 0.72, wallZ - 0.18));
+      for (let row = 0; row < (low ? 1 : 2); row++) {
+        for (let i = 0; i < 7; i++) {
+          const x = cx + (i - 3) * 0.9;
+          const y = PIT_WALL_HEIGHT_M + 0.42 + row * 0.5;
+          const shell = chamferBox(0.84, 0.46, 0.05, D.trim);
+          bay.add(shell, 0x14171b, x, y, wallZ - 0.07);
+          shell.dispose();
+          bayScreens.addAt(telemetryQuad((k + i + row * 2) % 3, 0.78, 0.4), 0xffffff,
+            new THREE.Matrix4().makeTranslation(x, y, wallZ - 0.035));
+        }
       }
-      const fig = crewGeometry(team.colour, 'stand', k * 5 + 2);
-      // ZERO, not 0.1. This one stands in the pit LANE, not up on the garage
-      // apron, and a tenth of a metre is a visible gap under a pair of boots.
-      // The figures inside the bay above are at 0.12 because that is
-      // `PIT_APRON_HEIGHT_M` exactly — they really are on a raised apron. This
-      // one is not, and had simply inherited the number.
-      const fm = new THREE.Matrix4().makeRotationY(0.4).setPosition(4.0, 0, wallZ + 1.4);
-      const placed = fig.clone().applyMatrix4(fm);
-      fig.dispose();
-      bay.addPrepared(placed);
+      // Four slim uprights and the canopy, higher at the front, lit underneath.
+      for (const x of [-3.25, 3.25]) {
+        add(0.07, 2.6, 0.07, STEEL, x, 1.3, near + 0.05);
+        add(0.07, 2.3, 0.07, STEEL, x, deckY + 1.15, near + 1.38);
+        add(0.05, 0.05, 1.3, STEEL, x, deckY + 0.95, near + 0.72);
+      }
+      const canopy = chamferBox(7.0, 0.09, 1.95, 0.03);
+      const tilt = new THREE.Matrix4().makeRotationX(-0.07);
+      bay.addAt(canopy, 0xe6e9ed, tilt.clone().setPosition(cx, 2.74, near + 0.62));
+      canopy.dispose();
+      const lip = chamferBox(7.04, 0.24, 0.06, D.trim);
+      bay.add(lip, colour.getHex(), cx, 2.78, near + 1.6);
+      bay.add(lip, accent.getHex(), cx, 2.66, near - 0.36);
+      lip.dispose();
+      const glow = chamferBox(5.8, 0.03, 0.07, D.trim);
+      bayLights.add(glow, 0xfff3d8, cx, 2.66, near + 0.7);
+      glow.dispose();
+      add(0.03, 1.3, 0.03, STEEL_DARK, -2.9, 3.4, near);
+      add(0.03, 0.9, 0.03, STEEL_DARK, -2.6, 3.2, near);
+
+      const post = chamferCylinder(0.03, seatY - deckY - 0.05, D.round, 0.005);
+      const pad = chamferCylinder(0.19, 0.07, D.round, 0.02);
+      for (let e = 0; e < 4; e++) {
+        const x = cx - 2.4 + e * 1.6;
+        bay.add(post, STEEL, x, (seatY + deckY) / 2 - 0.03, near + 0.92);
+        bay.add(pad, 0x1c1f24, x, seatY - 0.08, near + 0.92);
+        // The figure stands with its origin at its feet, so a seated one goes a
+        // shin below the seat it is on.
+        if (!low && e !== (k * 3) % 4) {
+          const fm = new THREE.Matrix4().makeRotationY(Math.PI + (rand(k * 9 + e) - 0.5) * 0.5)
+            .setPosition(x, seatY - (BONE.shin + 0.05), near + 1.0);
+          people.push(person(team.colour, 'sit', k * 3 + e, fm.premultiply(m), D.crew));
+        }
+      }
+      post.dispose();
+      pad.dispose();
     }
 
     // Transform the finished bay into world space.
@@ -851,6 +846,25 @@ export function buildPaddock(
     mergeInto(bayBoards, boards);
     mergeInto(bayScreens, screens);
     mergeInto(bayLights, lights);
+  }
+
+  // Where the straight bends, two square bays leave a wedge open between them,
+  // with grass and trees showing through the pit building. Close it.
+  for (let k = 0; k + 1 < bayCount; k++) {
+    const [ma, mb] = [frameAt(bayS(k), frontLat), frameAt(bayS(k + 1), frontLat)];
+    const h = BAY_PITCH / 2;
+    const at = (m: THREE.Matrix4, x: number, z: number) => new THREE.Vector3(x, 0, z).applyMatrix4(m);
+    // Bay k + 1 is up the lane from bay k; which end of it that is depends on the side.
+    const e = at(ma, h, 0).distanceTo(at(mb, -h, 0)) < at(ma, -h, 0).distanceTo(at(mb, h, 0)) ? 1 : -1;
+    const wedge = (z0: number, z1: number, y0: number, y1: number, c: THREE.ColorRepresentation): void => {
+      const foot = [at(ma, e * h, z0), at(mb, -e * h, z0), at(mb, -e * h, z1), at(ma, e * h, z1)];
+      if (Math.max(foot[0].distanceTo(foot[1]), foot[2].distanceTo(foot[3])) < 0.04) return;
+      if (e < 0) foot.reverse();
+      solid.addRaw(prism(foot, y0, y1), c);
+    };
+    wedge(-3.3, -0.3, 0, 0.12, APRON);
+    wedge(-0.3, BAY_DEPTH + 0.3, 0, FLOOR_H, CONCRETE_DARK);
+    wedge(-1.05, BAY_DEPTH + 0.3, FLOOR_H, FLOOR_H + 4.4, CONCRETE);
   }
 
   // ---------------------------------------------------------------------------
@@ -1202,6 +1216,18 @@ export function buildPaddock(
   };
 
   publish(solid, structureMaterial({ roughness: 0.78, metalness: 0.1 }));
+  for (const who of ['staff', 'crew'] as const) {
+    const these = people.filter((p) => (p.posture.kneel > 0 ? 'crew' : 'staff') === who);
+    if (these.length === 0) continue;
+    const suits = crewMaterial(null, who);
+    const geo = standingCrew(these, who);
+    const mesh = new THREE.Mesh(geo, suits);
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    geometries.push(geo);
+    materials.push(suits);
+    for (const t of [suits.map, suits.normalMap]) if (t) textures.push(t);
+  }
   /**
    * GLASS IS A DIELECTRIC. Metalness 0.70 until 2026-08-03, and it was the
    * worst half-metal left in the scene (PROJECT.md section 7).
