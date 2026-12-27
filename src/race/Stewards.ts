@@ -235,6 +235,10 @@ const SQUEEZE_MOVE_M = 0.35;
 const SQUEEZE_WINDOW_S = 0.9;
 /** How long a squeeze stays live waiting for its consequence, seconds. */
 const SQUEEZE_CONSEQUENCE_S = 1.6;
+/** Air on a car's other side, metres, below which it has nowhere to move over to. */
+const BOXED_IN_GAP_M = 1.2;
+/** Overlap along the road that counts as beside it: a car's length. */
+const ALONGSIDE_M = 5.6;
 
 /** An excursion longer than this was an accident, not a shortcut. */
 const EXCURSION_MAX_S = 6;
@@ -945,6 +949,8 @@ export class Stewards {
     for (let i = 0; i < cars.length; i++) {
       const victim = cars[i];
       if (victim.retired || victim.inPitLane) continue;
+      // Already off by its own doing. Whoever drives past now has not put it there.
+      if (victim.offTrackNow) continue;
       for (let j = 0; j < cars.length; j++) {
         if (j === i) continue;
         const other = cars[j];
@@ -969,10 +975,34 @@ export class Stewards {
         if (!this.recorder.read(j, now - SQUEEZE_WINDOW_S, this.scratchA)) continue;
         const moved = (other.lateral - this.scratchA.lateral) * towardSide;
         if (moved < SQUEEZE_MOVE_M) continue;
+        // ...with the victim beside it the whole time. A car that ran wide up the
+        // road and was caught was never crowded.
+        const wasAt = this.scratchA.s;
+        if (!this.recorder.read(i, now - SQUEEZE_WINDOW_S, this.scratchA) || this.scratchA.offTrack) continue;
+        if (Math.abs(loopDelta(wasAt, this.scratchA.s, len)) > ALONGSIDE_M) continue;
+        if (this.boxedIn(cars, i, j, towardSide)) continue;
 
         this.squeeze[i] = { by: j, at: now, roomM: room };
       }
     }
+  }
+
+  /**
+   * Was there a third car on the squeezer's other side, leaving it nowhere else
+   * to go? Three abreast into a corner, which is most of an opening lap, is
+   * nobody's fault in particular.
+   */
+  private boxedIn(cars: readonly CarEntry[], victim: number, squeezer: number, toward: 1 | -1): boolean {
+    const by = cars[squeezer];
+    for (let k = 0; k < cars.length; k++) {
+      if (k === victim || k === squeezer) continue;
+      const third = cars[k];
+      if (third.retired || third.inPitLane) continue;
+      const away = (by.lateral - third.lateral) * toward;
+      if (away < SAME_LINE_M || away > CAR_WIDTH_M + BOXED_IN_GAP_M) continue;
+      if (Math.abs(loopDelta(by.s, third.s, this.track.length)) < ALONGSIDE_M) return true;
+    }
+    return false;
   }
 
   /**
@@ -1417,6 +1447,9 @@ export class Stewards {
     // car of overlap.
     const along = loopDelta(ev.contactA.s, ev.contactB.s, this.track.length);
     if (along + ev.contactB.cogToFrontM < 0) return nfa('not sufficiently alongside');
+    // Forced off means having gone off, or having had to give something up. The
+    // same test a collision has to pass, for the same reason.
+    if (!this.costSomething(inc, inc.bIndex)) return nfa(this.noConsequence(inc, inc.bIndex));
 
     return {
       kind: 'penalty',
