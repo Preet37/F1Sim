@@ -57,22 +57,22 @@ def mix_in(col, a, rgb):
     a = np.asarray(a, float)[:, None]; return col * (1 - a) + np.array(rgb) * a
 
 
-def race(v, w, M, spec, main, accent, piping, word, mark, number, chest=True, waist=False):
+def race(v, w, M, spec, main=.9, accent=.72, piping=CHALK * .9, waist=False):
     """A race suit. With `waist`, only what is left of it when the top half has been taken off."""
     name = 'outfit_male_casualsuit02'; q = garment(name, v, w, M); lab = islands(q); low = np.array([q.p[lab == i, 1].min() for i in range(lab.max() + 1)]); legs_ = low[lab] < -.3; legs, top = choose(q, legs_), choose(q, ~legs_); belt = legs.p[:, 1].max() - .022
     folds = soft_bumps(name + '_normal.jpg', 2.5, 1.5); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; p, tri = posed_body(v, w, M); neck = tree_of((p, tri))
     legs.p = over(neck, legs.p, .006); legs.n = welded_normals(legs)
     def cloth(c):
         turn, along = limb(c.p, c.x, J['upperarm01'], J['lowerarm01'], J['wrist']); arm = c.w[:, [BONE[n + s] for n in ('arm', 'fore', 'twist', 'hand') for s in 'LR']].sum(1); leg = (c.y < belt - .02) & (arm < .3); lturn, lalong = limb(c.p, c.x, J['upperleg01'], J['lowerleg01'], J['foot'])
-        col = np.tile(main, (len(c.p), 1)) * (1 + .05 * c.cloud(26, 2))[:, None]; cz = .02; round_ = np.arctan2(c.z - cz, np.abs(c.x)); side = np.abs(round_ + .08)
+        col = np.tile(COLOUR * main, (len(c.p), 1)) * (1 + .05 * c.cloud(26, 2))[:, None]; cz = .02; round_ = np.arctan2(c.z - cz, np.abs(c.x)); side = np.abs(round_ + .08)
         width = np.where(leg, .40 - .10 * lalong, .62 - .30 * smooth(belt, sh[1] - .06, c.y)); d = np.where(leg, width - np.abs(lturn + .05), width - side); body_ = (arm < .35) | leg; k = smooth(-.02, .02, d) * body_ * ((c.y < sh[1] - .08) | leg); line = np.exp(-((d - .02) / .055) ** 2) * body_ * ((c.y < sh[1] - .07) | leg)
-        col = mix_in(col, k, accent); col = mix_in(col, smooth(.4, .7, line), piping)
-        d = .42 - np.abs(turn - .05); k = smooth(-.02, .02, d) * (arm > .5) * ~leg; col = mix_in(col, k, accent); col = mix_in(col, smooth(.4, .7, np.exp(-((d - .02) / .05) ** 2)) * (arm > .5) * ~leg, piping)
-        yoke = (c.y - (sh[1] + .022 - .30 * (np.abs(c.x) - .08).clip(0) - .02 * (c.n[:, 2] < 0))) * ((arm < .6) & ~leg); col = mix_in(col, smooth(0, .002, yoke), np.array(main) * .55); col = mix_in(col, np.exp(-((yoke - .001) / .0022) ** 2) * (arm < .6) * ~leg * (yoke != 0), piping)
+        col = mix_in(col, k, ACCENT * accent); col = mix_in(col, smooth(.4, .7, line), piping)
+        d = .42 - np.abs(turn - .05); k = smooth(-.02, .02, d) * (arm > .5) * ~leg; col = mix_in(col, k, ACCENT * accent); col = mix_in(col, smooth(.4, .7, np.exp(-((d - .02) / .05) ** 2)) * (arm > .5) * ~leg, piping)
+        yoke = (c.y - (sh[1] + .022 - .30 * (np.abs(c.x) - .08).clip(0) - .02 * (c.n[:, 2] < 0))) * ((arm < .6) & ~leg); col = mix_in(col, smooth(0, .002, yoke), COLOUR * main * .55); col = mix_in(col, np.exp(-((yoke - .001) / .0022) ** 2) * (arm < .6) * ~leg * (yoke != 0), piping)
         slope = c.of(folds) * (1. if leg.any() else .5); high = creases(c, J, belt if not leg.any() else None)
         if not leg.any():
             high += .0010 * smooth(-.0012, .0012, yoke) * (arm < .6); ahead = (c.n[:, 2] > .1) & (arm < .3); x = np.abs(c.x); high += ahead * .0016 * smooth(.0135, .0115, x) - ahead * .0012 * smooth(.0030, .0018, x); col = mix_in(col, ahead * smooth(.0030, .0022, x), [.010] * 3); col = col * (1 - .35 * ahead * np.exp(-((x - .0130) / .0012) ** 2))[:, None]
-            cy = sh[1] - .068; col = stamp(c, col, word, (.074, cy - .022), .082, CHALK); col = stamp(c, col, mark, (.074, cy + .010), .030); col = stamp(c, col, number, (-.074, cy - .004), .062, CHALK); col = stamp(c, col, word, (0, sh[1] - .070), .27, CHALK, front=False); col = stamp(c, col, number, (0, sh[1] - .175), .15, CHALK, front=False)
+            cy = sh[1] - .068; c.imprint('name', (.074, cy - .022), .082); c.imprint('badge', (.074, cy + .010), .030); c.imprint('number', (-.074, cy - .004), .062); c.imprint('name', (0, sh[1] - .070), .27, False); c.imprint('number', (0, sh[1] - .175), .15, False)
         return col, slope, .74 + .04 * c.cloud(60, 5), high
     out = [Piece(legs, cloth, 1700, size=.62)]
     if waist:
@@ -80,9 +80,9 @@ def race(v, w, M, spec, main, accent, piping, word, mark, number, chest=True, wa
     k = arm_share(top); keep = (top.p[:, 1] > belt - .014) | (k > .3); top = choose(top, keep); k = arm_share(top); y = top.p[:, 1] - belt; full = .016 * np.exp(-((y - .045) / .035) ** 2) * (k < .3); top.p = over(neck, top.p, .0095); top.p[:, [0, 2]] *= (1 + full / np.hypot(top.p[:, 0], top.p[:, 2]).clip(.08))[:, None]; top.n = welded_normals(top)
     band = girdle(top.join_plain(legs), belt, .019); stand = band_collar(top, neck)
     def strap(c):
-        ahead = (np.abs(c.x) < .035) & (c.z > .05); col = np.tile([.016, .017, .020], (len(c.p), 1)); return mix_in(col, ahead * smooth(.034, .032, np.abs(c.x)), np.array(main) * .8), np.stack([0 * c.x, .12 * np.sin(c.ouv[:, 1] * 2400)], -1), .55
+        ahead = (np.abs(c.x) < .035) & (c.z > .05); col = np.tile([.016, .017, .020], (len(c.p), 1)); return mix_in(col, ahead * smooth(.034, .032, np.abs(c.x)), COLOUR * main * .8), np.stack([0 * c.x, .12 * np.sin(c.ouv[:, 1] * 2400)], -1), .55
     def neckband(c):
-        edge = c.ouv[:, 1] / c.ouv[:, 1].max(); return mix_in(np.tile(np.array(main) * .55, (len(c.p), 1)), np.exp(-((edge - .60) / .035) ** 2), piping), np.stack([0 * edge, .10 * np.sin(c.ouv[:, 1] * 2600)], -1), .80
+        edge = c.ouv[:, 1] / c.ouv[:, 1].max(); return mix_in(np.tile(COLOUR * main * .55, (len(c.p), 1)), np.exp(-((edge - .60) / .035) ** 2), piping), np.stack([0 * edge, .10 * np.sin(c.ouv[:, 1] * 2600)], -1), .80
     (front, l1), (rest, l2) = carve(top, lambda a, n: (np.abs(a[:, 0]) < .125) & (np.abs(a[:, 1] - sh[1] + .076) < .036) & (n[:, 2] > .15) & (np.abs(a[:, 0]) < .125))
     return out + [Piece(rest, cloth, 3200, size=.95, lock=l2 | edges(rest), grain=.006), Piece(front, cloth, 260, size=2.3, lock=l1), Piece(band, strap, 0, size=.8), Piece(stand, neckband, 0, size=1.)], top, belt, cloth
 
@@ -91,13 +91,13 @@ def welded_normals(q):
     n = vertex_normals(q.p, q.tri); key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); s = np.zeros((key.max() + 1, 3)); np.add.at(s, key, n); return unit_rows(s)[key]
 
 
-def gloves(v, w, M, spec, main, accent):
+def gloves(v, w, M, spec, main=.72, accent=.72):
     """Hands again, in driver's gloves: thicker, with a cuff over the sleeve."""
     piece = hands(v, w, M, {**spec, 'skin': 'young_caucasian_male', 'hand_tris': 1700}, 1.62); q = piece.part; J = [at_joint(v, M, n + '.L____head') for n in ('lowerarm01', 'wrist')]; along = limb(q.p, q.p[:, 0], *J)[1]; q.p = q.p + q.n * (.0014 + .0085 * smooth(.985, .93, along))[:, None]; q.n = welded_normals(q)
     fingers = [i for i, b in enumerate(RIG) if b[0][:-1] in ('thumb', 'index', 'middle', 'ring', 'thumbTip', 'indexTip', 'middleTip', 'ringTip')]
     def paint(c):
-        along = limb(c.p, c.x, *J)[1]; f = c.w[:, fingers].sum(1); back = smooth(-.1, .4, c.n[:, 0] * np.sign(c.x)); col = np.tile(main, (len(c.p), 1)) * (.9 + .1 * c.cloud(300, 2))[:, None]; col = mix_in(col, smooth(.12, .25, f) * smooth(.55, .40, f) * back, accent); col = mix_in(col, (1 - back) * (along > .985), [.018] * 3)
-        cuff = smooth(.975, .965, along); col = mix_in(col, cuff, np.array(main) * .6); col = mix_in(col, np.exp(-((along - .968) / .006) ** 2), accent); return col, np.stack([c.cloud(420, 6), c.cloud(420, 7)], -1) * .10, .72
+        along = limb(c.p, c.x, *J)[1]; f = c.w[:, fingers].sum(1); back = smooth(-.1, .4, c.n[:, 0] * np.sign(c.x)); col = np.tile(COLOUR * main, (len(c.p), 1)) * (.9 + .1 * c.cloud(300, 2))[:, None]; col = mix_in(col, smooth(.12, .25, f) * smooth(.55, .40, f) * back, ACCENT * accent); col = mix_in(col, (1 - back) * (along > .985), [.018] * 3)
+        cuff = smooth(.975, .965, along); col = mix_in(col, cuff, COLOUR * main * .6); col = mix_in(col, np.exp(-((along - .968) / .006) ** 2), ACCENT * accent); return col, np.stack([c.cloud(420, 6), c.cloud(420, 7)], -1) * .10, .72
     return Piece(q, paint, 1700, size=.9, weave=.6)
 
 
@@ -112,10 +112,10 @@ def helmet(v, w, M):
     """The lid. Its place on the picture is where on the shell it is: bearing across, height up, and below that the lining."""
     a, u = 64, 34; h = v[(share(w, 'head') > .8) & (np.arange(len(v)) < CHEST)] * .1; skull = h[h[:, 1] > h[:, 1].max() - .16]; mid = np.array([0, h[:, 1].max() - .100, (skull[:, 2].min() + skull[:, 2].max()) / 2 + .006])
     level_ = np.unique(np.r_[np.linspace(0, 1, u), [.379, .392, .405, .655, .668, .681]]); u = len(level_); az = np.tile(np.arange(a + 1) / a, u); el = np.repeat(level_, a + 1); turn = 2 * math.pi * az - math.pi
-    y = -.152 + .290 * np.sin(math.pi / 2 * el); up = np.maximum(y, 0) / .138; down = np.maximum(-y, 0) / .15; front = np.maximum(0, np.cos(turn)); size = (1 - up.clip(0, 1) ** 2.35) ** (1 / 2.15) * (1 - .19 * down ** 1.9); cs, sn = np.cos(turn), np.sin(turn); k = 2 / 2.25; sq = lambda x: np.sign(x) * np.abs(x) ** k
+    y = -.140 + .268 * np.sin(math.pi / 2 * el); up = np.maximum(y, 0) / .128; down = np.maximum(-y, 0) / .14; front = np.maximum(0, np.cos(turn)); size = (1 - up.clip(0, 1) ** 2.35) ** (1 / 2.15) * (1 - .20 * down ** 1.7); cs, sn = np.cos(turn), np.sin(turn); k = 2 / 2.25; sq = lambda x: np.sign(x) * np.abs(x) ** k
     q = np.stack([.127 * sq(sn) * size, y, np.where(cs > 0, .150, .152) * sq(cs) * size], 1); q[:, 2] += .026 * front ** 2 * smooth(.0, .75, down) - .010 * front * up ** 2; q[:, 2] -= .022 * np.maximum(0, -cs) ** 2 * smooth(.35, 1, down)
-    wide = np.abs(turn); top, low = visor_edges(wide); glass = (wide < 1.30) & (y < top) & (y > low); n = np.stack([sn, 0 * sn, cs], 1); q += n * np.where(glass, -.0012, 0)[:, None]; q += n * (np.exp(-((y - top - .012) / .005) ** 2) * smooth(1.25, .9, wide) * .0026)[:, None]; q += n * (np.exp(-((y + .098) / .010) ** 2) * smooth(1.1, .5, wide) * -.004)[:, None]
-    tail = smooth(2.2, 2.9, wide); q += np.stack([sn * 0, 0 * sn, cs], 1) * (np.exp(-((y - .075) / .012) ** 2) * tail * .010)[:, None]               # the little wing at the back
+    wide = np.abs(turn); top, low = visor_edges(wide); glass = (wide < 1.30) & (y < top) & (y > low); n = np.stack([sn, 0 * sn, cs], 1); q += n * np.where(glass, -.0012, 0)[:, None]; q += n * (np.exp(-((y - top - .012) / .005) ** 2) * smooth(1.25, .9, wide) * .0026)[:, None]; q += n * (np.exp(-((y + .092) / .010) ** 2) * smooth(1.1, .5, wide) * -.004)[:, None]
+    tail = smooth(2.2, 2.9, wide); q += np.stack([sn * 0, 0 * sn, cs], 1) * (np.exp(-((y - .070) / .012) ** 2) * tail * .010)[:, None]               # the little wing at the back
     rows = q.reshape(u, a + 1, 3); inner = [rows[0] * [.965, 1, .965] + [0, .002, 0], rows[0] * [.86, 1, .88] + [0, .014, 0], rows[0] * [.70, 1, .74] + [0, .050, 0]]; P = np.concatenate([np.stack(inner[::-1]), rows]).reshape(-1, 3) + mid; m = u + 3; g = a + 1; T = np.array([z for j in range(m - 1) for i in range(a) for z in ((j * g + i, j * g + i + 1, (j + 1) * g + i + 1), (j * g + i, (j + 1) * g + i + 1, (j + 1) * g + i))])
     V = np.r_[np.repeat([.0, .02, .045], g), .06 + .94 * el]; uv = np.stack([np.tile(np.arange(g) / a, m), V], 1); P = skin_one(P * 10, M) * .1; nn = vertex_normals(P, T).reshape(m, g, 3); e = nn[:, 0] + nn[:, -1]; nn[:, 0] = nn[:, -1] = e; nn = unit_rows(nn.reshape(-1, 3)); nn[-g:] = unit_rows(nn[-g:].mean(0, keepdims=True))
     if (nn[g * 10:g * 30] * (P - mid)[g * 10:g * 30]).sum() < 0:
@@ -145,18 +145,135 @@ def creases(c, J, belt=None, loose=1.):
     return h * loose * 1.5
 
 
+def ready(name, v, w, M):
+    """A ready-made piece whose own faces are fine enough, and which of its patches each vertex is in."""
+    q = proxy(name, v, w, M); q.ouv = q.uv.copy(); return q, islands(q)
+
+
+def patches(q, lab, keep):
+    """The patches whose size and place `keep` likes: faces, lowest corner, highest corner, middle on the picture."""
+    at = lab[q.tri[:, 0]]; good = [i for i in range(lab.max() + 1) if (at == i).sum() and keep((at == i).sum(), q.p[lab == i].min(0), q.p[lab == i].max(0), q.ouv[lab == i].mean(0))]; return choose(q, np.isin(lab, good))
+
+
+def trunk(v, w, M):
+    """The body without its arms, for keeping cloth off it."""
+    p, t = posed_body(v, w, M); a = to_rig(w)[:, [BONE[n + s] for n in ('arm', 'fore', 'twist', 'hand') for s in 'LR']].sum(1); return tree_of((p, t[a[t].max(1) < .3]))
+
+
+def lengthened(q, waist, more, flare, body_, gap=.010):
+    """A jacket let down into a coat. Below the waist it hangs from both legs, so it closes over the middle."""
+    arm = arm_share(q); t = (waist - q.p[:, 1]).clip(0) * (arm < .3); low = t.max(); q.p[:, 1] -= t * more; mid = np.array([0, 0, q.p[arm < .3, 2].mean()]); q.p[:, [0, 2]] += (q.p - mid)[:, [0, 2]] * (flare * (t / low) ** 1.3)[:, None]; m = (arm < .3) & (q.p[:, 1] < waist + .1); q.p[m] = over(body_, q.p[m], gap)
+    k = smooth(waist - .05, waist - .30, q.p[:, 1]) * (arm < .3); s = smooth(-.10, .10, q.p[:, 0]); legs = np.zeros((len(q.p), len(RIG))); legs[:, BONE['thighL']], legs[:, BONE['thighR']] = s, 1 - s; q.w = q.w * (1 - k)[:, None] + legs * k[:, None]; q.n = welded_normals(q); return q
+
+
+def glasses(tree, at, low, colour, cord, wide=.0235, tall=.0180):
+    """Folded, and hanging against the chest from a cord round the neck."""
+    def front(x, y, gap):
+        hit = tree.ray_cast(Vector((x, y, .6)), Vector((0, 0, -1)))[0]; return np.array([x, y, (hit[2] if hit else at[2]) + gap])
+    up_ = bone('upper'); parts, kinds = [], []; a = np.linspace(0, 2 * math.pi, 19); sit = max(front(x, low + dy, 0)[2] for x in (-.05, -.02, 0, .02, .05) for dy in (-.015, .012)) + .006
+    for s in (-1, 1):
+        parts.append(tube(np.stack([s * (.0315 + 0 * a) + np.cos(a) * wide, low + np.sin(a) * tall * (1 + .10 * np.sin(a)), sit + .0012 * np.cos(a) * s], 1), .0016, up_, 6, caps=False)); kinds.append(0)
+        parts.append(tube([[s * .0545, low + .008, sit], [s * .0590, low + .007, sit - .003], [s * .052, low + .004, sit - .0055], [-s * .030, low - .001, sit - .0060 - .002 * (s > 0)], [-s * .044, low - .010, sit - .0065 - .002 * (s > 0)]], [.0022, .0022, .0018, .0016, .0020], up_, 6)); kinds.append(0)
+    parts.append(tube(smoothly([[-.0095, low + .004, sit + .001], [0, low + .0085, sit + .002], [.0095, low + .004, sit + .001]], 7), .0017, up_, 6)); kinds.append(0); high = at[1]; half = []
+    for s in (-1, 1):
+        half.append(smoothly([[s * .0585, low + .008, sit - .002], front(s * .066, low + (high - low) * .30, .004), front(s * .072, low + (high - low) * .62, .004), [s * .074, high + .002, at[2] + .010], [s * .070, high + .006, at[2] - .030]], 16))
+        parts.append(tube(over(tree, half[-1], .0026), .0013, up_, 5)); kinds.append(1)
+    order = np.array(kinds); ouv = np.concatenate([q.ouv + [0, i * .1] for i, q in enumerate(parts)]); q = parts[0].join(*parts[1:]); q.ouv = ouv
+    def paint(c):
+        k = order[np.floor(c.ouv[:, 1] / .1 + 1e-6).astype(int).clip(0, len(order) - 1)]; mottled = smooth(-.3, .5, c.cloud(260, 3)); return np.where((k == 0)[:, None], np.array(colour) * (.45 + 1.1 * mottled)[:, None], cord), np.zeros((len(k), 2)), np.where(k == 0, .22, .7)
+    return Piece(q, paint, 0, size=.8, weave=0.)
+
+
+def principal(v, w, M, spec):
+    """A long navy coat over the team's shirt, and reading glasses on a cord."""
+    q, lab = ready('outfit_toigo_female_suit', v, w, M); b = trunk(v, w, M); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; whole, _ = posed_body(v, w, M), 0
+    coat = patches(q, lab, lambda n, lo, hi, uv: n > 600 and lo[1] > -.2 and not (uv[0] > .63 and uv[1] < .33) and np.ptp([lo[0], hi[0]]) > .05); shirt = patches(q, lab, lambda n, lo, hi, uv: n > 300 and uv[0] > .63 and uv[1] < .33 and hi[0] - lo[0] > .1)
+    coat = lengthened(coat, .100, 1.20, .16, b); body_ = tree_of(whole); shirt.p = over(body_, shirt.p, .0025); shirt.n = welded_normals(shirt); legs = garment('outfit_male_casualsuit02', v, w, M); ll = islands(legs); legs = choose(legs, np.isin(ll, [i for i in range(ll.max() + 1) if legs.p[ll == i, 1].min() < -.3])); legs = choose(legs, legs.p[:, 1] < .02); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); folds = soft_bumps('outfit_male_casualsuit02_normal.jpg', 2.5, 1.3)
+    def wool(c):
+        arm = arm_share(c); h = creases(c, J, None, .55); col = np.tile(np.array([.0125, .0190, .0350]), (len(c.p), 1)) * (1 + .10 * c.cloud(500, 2) + .05 * c.cloud(40, 3))[:, None]; ahead = (c.n[:, 2] > .1) & (arm < .3)
+        for y in (.170, .070, -.030):                             # buttons, sewn on
+            d = np.hypot(c.x - .010, c.y - y); k = ahead * smooth(.0125, .0115, d); col = mix_in(col, k, [.008, .009, .012]); h = h + ahead * .0022 * (smooth(.0125, .0110, d) - .5 * smooth(.0085, .0075, d)) - ahead * .0006 * np.exp(-((d - .016) / .003) ** 2)
+        for s in (-1, 1):                                         # and two pockets let in
+            u, t = (np.abs(c.x) - .118), c.y + .055 - .25 * (np.abs(c.x) - .118); flap = ahead * (c.x * s > 0) * smooth(.072, .070, np.abs(u)) * smooth(.024, .022, np.abs(t)); h = h + .0016 * flap
+        c.imprint('badge', (.098, sh[1] - .098), .024); return col, np.zeros((len(c.p), 2)), .90, h
+    def cotton(c):
+        x = np.abs(c.x); up = c.ouv[:, 1] < .085; col = np.tile(ACCENT * .62 + .16, (len(c.p), 1)); h = 0 * x + .0008 * smooth(.0135, .0125, x) * ~up; col = mix_in(col, up, COLOUR * 1.1)
+        for y in np.arange(sh[1] - .22, sh[1] + .01, .042):
+            d = np.hypot(c.x, c.y - y); col = mix_in(col, smooth(.0052, .0046, d), [.62, .66, .68]); h = h + .0012 * smooth(.0052, .0042, d)
+        return col, np.zeros((len(c.p), 2)), .78, h
+    def flannel(c):
+        press = np.exp(-(limb(c.p, c.x, J['upperleg01'], J['lowerleg01'], J['foot'])[0] - 1.45) ** 2 / .003); return np.tile([.020, .021, .025], (len(c.p), 1)) * (1 + .1 * c.cloud(400, 2))[:, None], c.of(folds) * .6, .84, creases(c, J, None, .6) + .0012 * press
+    lines = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri), whole); neck = at_joint(v, M, 'neck01____head')
+    return [Piece(coat, wool, 4300, size=.8, lock=edges(coat), grain=.005), Piece(shirt, cotton, 620, size=1.1), Piece(legs, flannel, 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True), glasses(lines, np.array([0, sh[1] + .045, neck[2] + .035]), sh[1] - .125, (.105, .045, .020), (.16, .014, .016))]
+
+
+def limp(path, wide, thick, w, sides=10):
+    """An empty sleeve: a flattened tube whose broad side lies against whatever it hangs on."""
+    path = np.array(path, float); n = len(path); d = unit_rows(np.gradient(path, axis=0)); across = unit_rows(np.array([1., 0, 0]) - d * d[:, :1]); out = np.cross(across, d); a = np.linspace(0, 2 * math.pi, sides, endpoint=False); wide, thick = np.broadcast_to(wide, n), np.broadcast_to(thick, n)
+    rows = [path[i] + np.cos(a)[:, None] * across[i] * wide[i] + np.sin(a)[:, None] * out[i] * thick[i] for i in range(n)]; q = strip([path[0] + 0 * rows[0], *rows, path[-1] - d[-1] * -.004 + 0 * rows[0]], w, closed=True); mid = np.repeat(np.r_[path[:1], path, path[-1:]], sides + 1, 0)
+    if ((q.p - mid) * q.n).sum() < 0:
+        q.tri, q.n = q.tri[:, ::-1], -q.n
+    return q
+
+
+def tied(v, w, M, spec, y=.165):
+    """The top half of a race suit, rolled down: a thick roll round the waist, the back of it hanging, and the sleeves knotted in front."""
+    b = trunk(v, w, M); r = np.random.RandomState(4); n = 60; a = np.linspace(0, 2 * math.pi, n, endpoint=False); mid = np.array([0, 0, .010]); up = np.array([0, 1., 0]); parts, kinds = [], []
+    def skin_at(z, h, gap):
+        d = np.array([math.sin(z), 0, math.cos(z)]); hit = b.ray_cast(Vector(mid + up * h + d * .5), Vector(-d))[0]; return (np.array(hit) if hit else mid + up * h + d * .13) + d * gap
+    def weigh(p):
+        k = smooth(.10, -.16, p[:, 1])[:, None]; s = smooth(-.08, .08, p[:, 0])[:, None]; return (1 - k) * bone('hips') + k * (s * bone('thighL') + (1 - s) * bone('thighR'))
+    for j, (h, gap, fat) in enumerate(((y + .012, .012, .019), (y - .016, .017, .023))):      # two turns of the roll
+        lump = lambda s: sum(np.sin(a * f + r.uniform(0, 6)) * k for f, k in ((3, .3), (5, .35), (8, .25), (13, .18))) * s
+        ring = np.array([skin_at(z, h + e - .012 * math.cos(z), gap + .004) for z, e in zip(a, lump(.006))]); fat_ = fat * (1 + lump(.20)); d = unit_rows(np.roll(ring, -1, 0) - np.roll(ring, 1, 0)); out = unit_rows(np.cross(d, up)); out *= np.sign((out * (ring - mid)).sum(1).mean()); c = np.linspace(0, 2 * math.pi, 9, endpoint=False)
+        rows = [ring + (np.cos(z) * out + np.sin(z) * up * 1.15) * fat_[:, None] for z in np.r_[c, 0]]; q = strip(rows, np.concatenate([weigh(np.r_[z, z[:1]]) for z in rows]), closed=True)
+        if ((q.p - np.tile(np.r_[ring, ring[:1]], (len(rows), 1))) * q.n).sum() < 0:
+            q.tri, q.n = q.tri[:, ::-1], -q.n
+        parts.append(q); kinds.append(0)
+    back = np.linspace(1.75, 2 * math.pi - 1.75, 34); rows = []                                 # the rest of it, over the seat
+    for t in np.linspace(0, 1, 9):
+        h = y - .02 - t * (.17 + .02 * np.cos((back - math.pi) * 2.2)); rows.append(np.array([skin_at(z, k, .012 + .012 * math.sin(math.pi * min(1, t * 1.2)) + .005 * math.sin(z * 9 + 1) * t) for z, k in zip(back, h)]))
+    rows.append(rows[-1] + (mid + up * 0 - rows[-1]) * [.05, 0, .05]); q = strip(rows, np.concatenate([weigh(z) for z in rows]))
+    if (q.n[:, 2]).sum() > 0:
+        q.tri, q.n = q.tri[:, ::-1], -q.n
+    parts.append(q); kinds.append(1); face_ = lambda x, h, gap: np.array([x, h, max((b.ray_cast(Vector((x + dx, h, .6)), Vector((0, 0, -1)))[0] or Vector((0, 0, .1)))[2] for dx in (-.02, 0, .02)) + gap])
+    knot = face_(.004, y - .012, .046)
+    for s, long_ in ((1, .235), (-1, .200)):                     # sleeves: in from the side, through the knot, and down
+        path = smoothly([face_(-s * .095, y + .006, .030), face_(-s * .045, y - .004, .044), knot + [0, .004 * s, .012], knot + [s * .022, -.032, .006], face_(s * .046, y - .10, .020), face_(s * .056 + .004, y - .16, .018), face_(s * .058, y - .02 - long_, .017)], 20); t = np.linspace(0, 1, 20)
+        parts.append(limp(path, np.interp(t, [0, .18, .32, .42, .6, 1], [.026, .022, .017, .024, .037, .032]), np.interp(t, [0, .18, .32, .42, .6, 1], [.018, .017, .016, .015, .011, .010]), weigh(np.repeat(np.r_[path[:1], path, path[-1:]], 11, 0)), 10)); kinds.append(2)
+    kind = np.array(kinds); ouv = np.concatenate([q.ouv + [0, i * 1.] for i, q in enumerate(parts)]); q = parts[0].join(*parts[1:]); q.ouv = ouv
+    def cloth(c):
+        i = np.floor(c.ouv[:, 1] + 1e-6).astype(int).clip(0, len(kind) - 1); k = kind[i]; u, t = c.ouv[:, 0], c.ouv[:, 1] - i; col = np.tile(COLOUR * .9, (len(u), 1)) * (1 + .05 * c.cloud(30, 2))[:, None]; ridge = lambda f, s, x, y_: (1 - np.abs(c.grain(np.stack([x, y_, i * 3.], 1), f, s)).clip(0, 1)) ** 2 - .45
+        slant = (k == 0) * ridge(30, 5, u * .9 + t * .6, t * .35) + (k == 1) * ridge(20, 6, u * .8, t * .25) + (k == 2) * ridge(30, 7, t * 1. + u * .2, u * .35); wide = np.where(k == 2, u / u[k == 2].max() if (k == 2).any() else 0, 0); stripe = (k == 2) * smooth(.30, .26, np.abs(wide - .27) / .5); col = mix_in(col, smooth(.4, .6, stripe), ACCENT * .72)
+        lining = (k == 1) * (c.n[:, 2] > .3); return mix_in(col, lining, COLOUR * .5), np.zeros((len(u), 2)), .78, slant * .0050
+    return Piece(q, cloth, 0, size=.62)
+
+
+def undershirt(v, w, M, spec, tint=(.50, .50, .48), low=.10):
+    """What is under a race suit: long sleeves, flat seams, close to the skin."""
+    q = garment('outfit_male_casualsuit02', v, w, M); lab = islands(q); q = choose(q, np.isin(lab, [i for i in range(lab.max() + 1) if q.p[lab == i, 1].min() > -.3])); q = choose(q, (q.p[:, 1] > low) | (arm_share(q) > .3)); neck = tree_of(posed_body(v, w, M)); q.p = over(neck, q.p, .0035); q.n = welded_normals(q); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist')}; sh = J['upperarm01']
+    def paint(c):
+        arm = arm_share(c); seam = np.abs(np.abs(c.x) - .070 - .60 * (sh[1] + .075 - c.y)) / 1.17; k = np.exp(-(seam / .0016) ** 2) * (c.y > sh[1] - .12); side = np.exp(-(np.arctan2(c.z - .02, np.abs(c.x)) / .02) ** 2) * (arm < .3); col = np.tile(tint, (len(c.p), 1)) * (1 + .03 * c.cloud(60, 2) - .16 * k - .12 * side)[:, None]
+        c.imprint('name', (0, sh[1] - .105), .105); return col, np.zeros((len(c.p), 2)), .88, creases(c, J, .19, .62) - .0008 * k
+    return [Piece(q, paint, 3000, size=1., lock=edges(q), grain=.006)], q, neck
+
+
+def teammate(v, w, M, spec):
+    """Race suit tied at the waist, and what is worn under it."""
+    under, shirt, neck = undershirt(v, w, M, spec); (legs,), *_ = race(v, w, M, spec, waist=True); stand = band_collar(shirt, neck, high=.020)
+    def rib(c):
+        return np.tile([.46, .46, .44], (len(c.p), 1)), np.stack([.16 * np.sin(c.ouv[:, 0] * 2600), 0 * c.x], -1), .9
+    return [*under, Piece(stand, rib, 0, size=.8), legs, tied(v, w, M, spec), hands(v, w, M, spec, 1.80), shoes('shoes02', v, w, M, ((.030, .042, .055), 0.), .5, even=True)]
+
+
 # --- who wears what ----------------------------------------------------------
-
-KESTREL = lambda: (lettering('KESTREL'), badge(NAVY * [1.5, 1.7, 1.8], ICE, 'ring'))
-DEEP, PALE_ICE = NAVY * .9, ICE * .72
-
 
 def team(v, w, M, spec):
     top, shirt, fold = polo(v, w, M, spec); return [*top, hands(v, w, M, spec, .36), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), headset(shirt, fold)]
 
 
 def driver(v, w, M, spec):
-    pieces, *_ = race(v, w, M, spec, DEEP, PALE_ICE, CHALK * .9, *KESTREL(), lettering('19', width=100)); return [*pieces, gloves(v, w, M, spec, DEEP * .8, PALE_ICE), balaclava(v, w, M), shoes('shoes02', v, w, M, ((.030, .042, .055), 0.), .5, even=True)]
+    pieces, *_ = race(v, w, M, spec); return [*pieces, gloves(v, w, M, spec), balaclava(v, w, M), shoes('shoes02', v, w, M, ((.030, .042, .055), 0.), .5, even=True)]
 
 
-OUTFIT = {'team': team, 'driver': driver}
+OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate}

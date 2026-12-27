@@ -60,12 +60,12 @@ class Scalp:
     def lay(self, r, pos, comb, length, lift, layer, style, steps):
         """Walks every ribbon from its root to its tip."""
         n = len(pos); nrm = self.foot(pos)[1]; seg = length / steps; tan = flat(comb, nrm); d = unit_rows(tan * np.cos(lift)[:, None] + nrm * np.sin(lift)[:, None]); at = pos + nrm * layer.get('off', .001); line, norms, dirs = [at], [nrm], [d]
-        wave, phase, full, clump = layer['rand']; fall = style.get('fall', .25) * layer.get('fall', 1.)
+        wave, phase, full, clump = layer['rand']; fall = style.get('fall', .25) * layer.get('fall', 1.); low = self.eye[1] + self.shift[1] - .045
         for k in range(steps):
             t = (k + 1) / steps; far = (length * t)[:, None]
-            d = unit_rows(d + tan * layer.get('hold', .30) + np.array([0, -1., 0]) * fall * t * (length / .06)[:, None].clip(.2, 3) + clump * .5 + np.cross(d, nrm) * (wave * np.sin(phase + far[:, 0] * style.get('waves', 100.)))[:, None])
+            d = unit_rows(d + tan * layer.get('hold', .30) + np.array([0, -1., 0]) * fall * (t if length.max() < .15 else .25 + .75 * t) * (length / .06)[:, None].clip(.2, 3) + clump * .5 + np.cross(d, nrm) * (wave * np.sin(phase + far[:, 0] * style.get('waves', 100.)))[:, None])
             at = at + d * seg[:, None]; near, nrm2 = self.foot(at); gap = ((at - near) * nrm2).sum(1); want = layer.get('off', .001) + .0012 * t + style.get('puff', 0.) * np.sin(np.minimum(1, far[:, 0] / .07) * math.pi * .62) * full
-            at = at + nrm2 * np.maximum(want - gap, 0)[:, None]; d = unit_rows(at - line[-1]); nrm = unit_rows(nrm * .4 + nrm2 * .6); tan = flat(tan, nrm); line.append(at); norms.append(nrm); dirs.append(d)
+            at = at + nrm2 * (np.maximum(want - gap, 0) - np.maximum(gap - want - .002, 0) * style.get('cling', 0.) * (at[:, 1] > low + .012))[:, None]; at = at - unit_rows((at - self.mid) * [1, 0, 1]) * (style.get('turn', 0.) * smooth(low + .03, low - .02, at[:, 1]) * seg)[:, None]; d = unit_rows(at - line[-1]); nrm = unit_rows(nrm * .4 + nrm2 * .6); tan = flat(tan, nrm); line.append(at); norms.append(nrm); dirs.append(d)
         return np.array(line), np.array(norms), np.array(dirs)
 
     def sheet(self, name, L, Nn, D, wide, taper, tilt, uv, extra):
@@ -144,7 +144,7 @@ def slicked(top=.105, side=.045, lift=.12):
 def bob(part=.022, fringe=None):
     """Falls from a parting to where it is cut. `fringe` is how far back the hair over the forehead starts."""
     def comb(q, r, layer):
-        x, y, z = q.T; n = len(q); s = np.where(x > part, 1., -1.); high = smooth(.05, .10, y); d = np.stack([s * (.35 + .65 * high), -.9 + .75 * high, -.42 * smooth(-.02, -.12, z) * (1 - high) + (.10 - .32 * high) * smooth(-.06, .02, z)], 1); lift = .30 * high + .10; length = np.full(n, .30)
+        x, y, z = q.T; n = len(q); ahead = smooth(-.125, -.085, z); s = np.where(x > part, 1., -1.) * ahead + (x / .055).clip(-1, 1) * (1 - ahead); high = smooth(.05, .10, y); d = np.stack([s * (.35 + .65 * high), -.9 + .75 * high, -.42 * smooth(-.02, -.12, z) * (1 - high) - .9 * high * (1 - ahead) + (.02 - .62 * high) * smooth(-.07, .0, z)], 1); lift = .16 * high + .05; length = np.full(n, .30)
         if fringe is not None:
             f = smooth(fringe - .012, fringe + .004, z) * smooth(.062, .046, np.abs(x)) * smooth(.045, .06, y); d = d * (1 - f)[:, None] + np.stack([x * 3.5 + .12, -.10 * np.ones(n), np.ones(n)], 1) * f[:, None]; lift = lift * (1 - f) + .42 * f
         return unit_rows(d + r.normal(size=(n, 3)) * layer.get('mess', .06)), length, lift * r.uniform(.8, 1.2, n)

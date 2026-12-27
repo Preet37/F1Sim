@@ -8,6 +8,7 @@ import type { Figure } from './figure';
 import { DO, HABITS, HOLDS, STANDS, TALK, type Gesture, type Stand } from './hands';
 import { clamp, Drift, ease, Follow, lerp, seeded, toward, wrap, type Random } from './motion';
 import type { Shape } from './moods';
+import type { TeamLook } from './team';
 import type { PropModel } from './props';
 import { beside, chain, feetAfter, footAt, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
 
@@ -16,6 +17,8 @@ export interface PersonOptions {
   seat?: number;
   /** One arm in a sling, from now on. */
   sling?: boolean;
+  /** Whose colours team clothes are in, and what they say. Kestrel, or Albion for the one who drives for them. */
+  team?: TeamLook;
   /** For the driver: the helmet they designed. */
   helmet?: HelmetDesign;
 }

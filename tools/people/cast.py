@@ -46,6 +46,22 @@ CAST = {
         hairline=-.009, hair_rgb=(.034, .026, .021), beard=.62, beard_rgb=(.06, .052, .047), scalp=.92, tired=.7, lines=.85, flush=.8,
         shape=face(head_rectangular=.35, head_oval=.35, nose_hump_incr=.45, nose_scale_vert_incr=.35, nose_point_down=.2, both_cheek_volume_decr=.5, both_cheek_bones_incr=.35, chin_height_incr=.15, both_eye_bag_incr=.35, mouth_scale_horiz_incr=.15,
                    l_eye_trans_in=.05, both_eye_height2_incr=.45, both_eye_corner2_down=.25, eyebrows_angle_up=.55, mouth_angles_up=.45, forehead_scale_vert_decr=.45, mouth_laugh_lines_in=.35, l_ear_flap_incr=.2, r_ear_flap_incr=.3, both_upperarm_muscle_incr=.45, both_upperarm_fat_incr=.25)),
+    'ruth': dict(
+        sex='female', race=CA, old=.74, ideal=.25, muscle=.40, weight=.42, skin='old_caucasian_female', seed=5, wear='principal', complexion=(.50, .315, .235),
+        eyes='blue', eye_tone=.80, eye_sat=.8, brow='006', brow_rgb=(.16, .145, .13), brow_a=.75, lash=.55,
+        hair=dict(comb=bob(-.020), cut=level(-.088, rise=.012), rgb=(.20, .195, .19), light=(.50, .49, .48), tone=two_tone(.45, .25), fall=.62, cling=.55, turn=.30, puff=.012, drape=.4, layers=layers(
+            (450, .0118, 5, .0010, .58, .05, 1.), (480, .0102, 5, .0030, .84, .07, 1.), (240, .0080, 6, .0048, 1., .10, 1.)), edging=dict(count=420, long=.022)), gloss=1.3,
+        hairline=-.017, hair_rgb=(.34, .32, .30), scalp=.80, tired=.45, lines=1.1, flush=.8,
+        shape=face(head_oval=.4, head_diamond=.3, both_cheek_bones_incr=.55, nose_hump_incr=.15, nose_point_up=.1, nose_width2_decr=.3, chin_prominent_incr=.25, chin_width_decr=.2, both_eye_height2_incr=.3, eyebrows_trans_up=.25, eyebrows_angle_up=.2,
+                   mouth_angles_up=.35, mouth_upperlip_volume_incr=.2, neck_double_decr=.4)),
+    'ivan': dict(
+        sex='male', race=CA, old=.24, ideal=.3, muscle=.78, weight=.60, skin='young_caucasian_male', seed=7, wear='teammate', complexion=(.42, .245, .165),
+        eyes='brown', brow='007', brow_rgb=(.022, .016, .013), brow_a=1.,
+        hair=dict(comb=cropped(top=.0075, side=.0055, back=.006, lift=.9, across=.2, forward=1.), rgb=(.018, .013, .011), light=(.05, .04, .034), tone=two_tone(.05), fall=0., layers=layers(
+            (900, .0070, 1, .0002, .62, .22, 1.), (900, .0062, 1, .0004, .85, .28, 1.), (500, .0052, 1, .0006, 1., .34, 1.15)), edging=dict(count=420, long=.007, a=.7)),
+        hairline=-.002, hair_rgb=(.022, .017, .015), beard=.52, beard_rgb=(.040, .033, .029), scalp=.95, scalp_even=.55, tired=.35, lines=.5, flush=.8,
+        shape=face(head_square=.65, head_scale_horiz_incr=.2, chin_width_incr=.55, chin_bones_incr=.6, nose_hump_incr=.35, nose_width2_incr=.4, nose_curve_convex=.2, nose_scale_horiz_incr=.2, eyebrows_trans_down=.35, both_eye_height2_incr=.15,
+                   neck_scale_horiz_incr=.5, mouth_scale_horiz_incr=.3, mouth_angles_up=.35, mouth_lowerlip_volume_incr=.25, l_ear_flap_incr=.3)),
 }
 
 
@@ -125,9 +141,11 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
     if bare is not None and bare is not False:
         p = skin(v, w, M) * .1; parts.append(Part('wear', p[:CHEST], vertex_normals(p, bare)[:CHEST], np.zeros((CHEST, 2)), np.array([t for t in bare if p[t].mean(0)[1] < full.p[:, 1].min() + .02]), to_rig(w)[:CHEST]))
     else:
-        pieces = OUTFIT[spec['wear']](v, w, M, spec); tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_ = dress(pieces, tree, tmp, thin); parts.append(worn)
-        keep(colour, f'{out}/{who}-wear.webp', 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86)
-    spec['meta'] = dict(eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
+        pieces = OUTFIT[spec['wear']](v, w, M, spec); tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_, team, prints = dress(pieces, tree, tmp, thin); parts.append(worn)
+        keep(colour, f'{out}/{who}-wear.webp', 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86); tinted = {}
+        if team is not None:
+            keep(team, f'{out}/{who}-wear-m.webp', 90); tinted = dict(team=dict(top=TOP, prints=prints))
+    spec['meta'] = dict(**(tinted if bare in (None, False) else {}), eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
     for q in parts:
         q.p = q.p - [0, low, 0]
     at[:, 1] -= low
