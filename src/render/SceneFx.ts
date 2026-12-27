@@ -255,6 +255,18 @@ const REFLECT_FRAG = /* glsl */`
 const BEAMS = 6;
 
 /**
+ * Stands in for the sun's shadow maps when there are none, which is every night
+ * race with the shadows off. With nothing bound the card refuses the whole draw,
+ * and the floodlight beams it also carries never appeared.
+ */
+function noShadowMap(): THREE.DepthTexture {
+  const t = new THREE.DepthTexture(1, 1);
+  t.compareFunction = THREE.LessEqualCompare;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
  * Light seen in the air. Three parts: the sun's own light walked through its
  * shadow maps, so a tree or a stand leaves a dark lane in the haze; floodlight
  * beams at night; and the glow streaming past whatever is in front of the sun.
@@ -397,7 +409,7 @@ export class SceneFxPass extends Pass {
     uNear: this.smokeUniforms.uNear, uFar: this.smokeUniforms.uFar, uTan: this.smokeUniforms.uTan,
     uWorld: this.mirrorMat.uniforms.uWorld, uSunColor: this.smokeUniforms.uSunColor,
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: 0 }, uSunAir: { value: 0 },
-    uMap1: { value: null }, uMap2: { value: null },
+    uMap1: { value: noShadowMap() }, uMap2: { value: noShadowMap() },
     uMat1: { value: new THREE.Matrix4() }, uMat2: { value: new THREE.Matrix4() },
     uBeam: { value: Array.from({ length: BEAMS }, () => new THREE.Vector4()) },
     uAim: { value: Array.from({ length: BEAMS }, () => new THREE.Vector3()) },
