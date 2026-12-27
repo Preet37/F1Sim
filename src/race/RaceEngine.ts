@@ -2669,7 +2669,11 @@ export class RaceEngine {
     if (at !== bt) return at < bt;
 
     if (isRace) {
-      if (a.finished !== b.finished) return a.finished;
+      // One has taken the flag and the other is still coming. A car on the same
+      // lap count as a lapped one that has finished has covered more road, and
+      // will be a lap up on it at the line. Putting every finisher in front told
+      // a driver who was twenty-second that they had come tenth.
+      if (a.finished !== b.finished) return a.finished ? a.lap > b.lap : a.lap >= b.lap;
       if (a.finished && b.finished) {
         // DISTANCE FIRST, then time. A race is classified by who covered the
         // distance; time only separates cars that covered the same amount of

@@ -80,7 +80,7 @@ export const OWNER: CareerEvent[] = [
   {
     id: 'hire-stays', arc: 'hire', title: 'She asked the fish', speaker: 'designer', phase: 'pre', ends: true,
     when: { after: { 'hire-offer': [2] }, delay: 1, minBond: 72 },
-    text: 'I said no to them. I wrote a list. On their side it had money, and a car park with my name on it. On your side it had chips at four in the morning, and somebody who turned a drawing round until it made sense. It was not even close. Do not ever tell me to take it if I want it again. It was a horrible week.',
+    text: 'I said no to them. I wrote a list. On their side it had money, and a car park with my name on it. On your side it had this place, and somebody who looked at my drawings. It was not even close. Do not ever tell me to take it if I want it again. It was a horrible week.',
     choices: [
       { text: 'I am sorry. I am really glad you stayed.', hint: 'You mean every word',
         effects: { bond: 16, morale: 7, car: 0.004 }, memory: 'Teo turned down twice the money. She made a list, and it was not close.',
@@ -280,13 +280,13 @@ export const OWNER: CareerEvent[] = [
   {
     id: 'buy-refused', arc: 'buyout', title: 'The last envelope', speaker: 'manager', phase: 'pre', place: 'office', ends: true,
     when: { after: { 'buy-frayne': [2] }, delay: 4 },
-    text: 'There is another envelope from Frayne. This one is thin. It is not a number. It says, "I have bought thirty-one companies, and nobody has ever turned me down three times. I bought a ticket for Sunday instead. Row F. I shall be shouting for you." And there is a wheel nut in it. I think that it is a joke. I think he made a JOKE.',
+    text: 'There is another envelope from Frayne. This one is thin. It is not a number. It says, "I have bought thirty-one companies, and nobody has ever told me that I could not have a wheel nut. I bought a ticket for Sunday instead. Row F. I shall be shouting for you." And there is a wheel nut in it. I think that it is a joke. I think he made a JOKE.',
     choices: [
       { text: 'Send him a pass. He can stand in the garage.', hint: 'It turns out he is good company',
-        effects: { reputation: 4, fans: 3, money: 1_000_000, bond: 4 }, memory: 'You turned Lucan Frayne down three times. He bought a ticket and came to shout for you.',
+        effects: { reputation: 4, fans: 3, money: 1_000_000, bond: 4 }, memory: 'You turned Lucan Frayne down. He bought a ticket and came to shout for you.',
         reply: 'He stood next to Nuno, and passed him things. They were the wrong things. He had the best day of his life, and he has put a fifty in the tea money.' },
       { text: 'Put the wheel nut on the car.', hint: 'Everybody in the factory touches it for luck',
-        effects: { morale: 9, reliability: 0.004, pressure: -6 }, memory: 'You turned Lucan Frayne down three times. He sent you a wheel nut, and you put it on the car.',
+        effects: { morale: 9, reliability: 0.004, pressure: -6 }, memory: 'You turned Lucan Frayne down. He sent you a wheel nut, and you put it on the car.',
         reply: 'It fits. Of course it fits. He will have had somebody measure it.' },
     ],
   },

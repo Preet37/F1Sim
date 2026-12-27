@@ -2,8 +2,8 @@ import { clamp, clamp01, Rng } from '../core/MathUtils';
 import { fullName, personFor, principalFor } from '../ui/people/Cast';
 import type { Career } from './Career';
 import type { ArcState, NarrativeState } from './CareerState';
-import { expectedFinish } from './Goals';
-import type { RoundResult } from './Season';
+import { JUNIOR_SEASONS, expectedFinish } from './Goals';
+import { sprintPoints, type RoundResult } from './Season';
 import { emptyUpgrades, findDriver, findTeam, UPGRADE_LIMIT, type TeamUpgrades } from './World';
 import { SCENES } from './story';
 import { aimOn, aimWords } from './story/aim';
@@ -90,6 +90,8 @@ const list = (v: string | string[]): string[] => (Array.isArray(v) ? v : [v]);
 const run = (form: readonly number[], n: number, ok: (p: number) => boolean): boolean =>
   form.length >= n && form.slice(-n).every(ok);
 
+const dry = (scored: readonly boolean[], n: number): boolean => scored.length >= n && !scored.slice(-n).includes(true);
+
 type Test<K extends keyof When> = (v: NonNullable<When[K]>, f: StoryFacts, ev: CareerEvent) => boolean;
 
 /** One line for every condition a scene can have. */
@@ -108,7 +110,7 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
   minTrust: (v, f) => (f.n.trust ?? 50) >= v,
   maxTrust: (v, f) => (f.n.trust ?? 50) <= v,
   minFans: (v, f) => f.n.fanRating >= v,
-  contractUp: (v, f) => (f.s.contractYears <= 1) === v,
+  contractUp: (v, f) => (f.s.contractYears <= 1 && !f.n.preContract) === v,
   broke: (v, f) => (f.s.team !== null && f.s.team.cashUsd < 0) === v,
   minCash: (v, f) => (f.s.team?.cashUsd ?? 0) >= v,
   maxExpected: (v, f) => expectedFinish(f.s) <= v,
@@ -133,7 +135,8 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
     const n = f.n.flags;
     if (v === 'win') return f.at === 1 && !before.includes(1) && !n['won-' + f.s.tier];
     if (v === 'podium') return f.at > 1 && f.at <= 3 && !before.some((p) => p > 0 && p <= 3) && !n['podium-' + f.s.tier];
-    return f.at > 3 && f.at <= 10 && !before.some((p) => p > 0 && p <= 10)
+    return f.at > 3 && f.at <= 10 && !f.scored.slice(0, -1).includes(true)
+      && !(f.result?.sprint && sprintPoints(f.s.tier, f.result.sprint, f.s.playerDriverId) > 0)
       && !f.s.history.some((h) => h.playerTier === f.s.tier && h.playerPoints > 0);
   },
 
@@ -141,16 +144,18 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
     const before = f.result ? f.form[f.form.length - 2] : f.form[f.form.length - 1];
     return (before === 0) === v;
   },
-  winRun: (v, f) => run(f.form, v, (p) => p === 1),
+  // Exactly that many: the scenes say how many it was.
+  winRun: (v, f) => run(f.form, v, (p) => p === 1) && f.form[f.form.length - 1 - v] !== 1,
   pointsRun: (v, f) => run(f.form, v, (p) => p > 0 && p <= 10),
-  dryRun: (v, f) => run(f.form, v, (p) => p === 0 || p > 10),
+  // A sprint counts: somebody with a point on Saturday has not had a dry weekend.
+  dryRun: (v, f) => dry(f.scored, v),
   minWins: (v, f) => (f.me?.wins ?? 0) >= v,
   maxWins: (v, f) => (f.me?.wins ?? 0) <= v,
   minPodiums: (v, f) => (f.me?.podiums ?? 0) >= v,
   maxPodiums: (v, f) => (f.me?.podiums ?? 0) <= v,
   minDnfs: (v, f) => f.form.filter((p) => p === 0).length >= v,
   outRun: (v, f) => f.outRun === v,
-  endedDry: (v, f) => f.at > 0 && f.at <= 10 && run(f.form.slice(0, -1), v, (p) => p === 0 || p > 10),
+  endedDry: (v, f) => f.at > 0 && f.at <= 10 && dry(f.scored.slice(0, -1), v),
   onTarget: (v, f) => (f.at > 0 && f.at === f.expected) === v,
   nearTarget: (v, f) => (f.at > 0 && Math.abs(f.at - f.expected) === 1) === v,
   scoredSince: (v, f) => Object.entries(v).every(([id, n]) => (scoredSince(f, id) ?? -1) >= n),
@@ -444,6 +449,8 @@ export class CareerEventManager {
     if (!this.speakerFor(ev, f)) return false;
     if (ev.arc && !this.arcReady(ev, f)) return false;
     if (!holds(ev.when, f, ev)) return false;
+    // After the last year in a junior championship there is no seat in it to promise.
+    if (!f.s.team && f.s.tier !== 'F1' && f.s.seasonsInTier >= JUNIOR_SEASONS - 1 && ev.choices.some((c) => c.effects.seat)) return false;
     // A scene that would have to say a name nobody has is not true today.
     return this.missing(ev, f).length === 0;
   }
@@ -680,6 +687,8 @@ export class CareerEventManager {
     // The old boss keeps the opinion they had on the last day.
     if (moved && !s.team) (n.bonds ??= {})['principal:' + before.teamId] = Math.round(before.trust);
     n.seatPromise = undefined;
+    // The team that wanted Inés is in the championship the player has just left.
+    if (before.tier !== s.tier && n.arcs?.ines && !n.arcs.ines.done && !n.flags['ines-away']) n.flags['ines-upstairs'] = true;
   }
 }
 
@@ -751,7 +760,8 @@ const part = (key: keyof TeamUpgrades, label: string): Effect => (v, f) => {
   const team = findTeam(f.s.world, f.s.teamId);
   if (!team) return null;
   const up = team.upgrades ?? (team.upgrades = emptyUpgrades());
-  up[key] = Math.min(UPGRADE_LIMIT[key], up[key] + v);
+  // A car from an older save can already be past today's limit. It keeps that.
+  up[key] = Math.max(up[key], Math.min(UPGRADE_LIMIT[key], up[key] + v));
   f.career.reinstall();
   return { label, good: true };
 };
@@ -792,6 +802,7 @@ export const EFFECTS: { [K in keyof Required<Effects>]: Effect } = {
   pay: (v, f) => {
     if (f.s.team) return null;
     f.s.salaryUsd = Math.max(100_000, Math.round((f.s.salaryUsd ?? 250_000) * (1 + v) / 10_000) * 10_000);
+    if (v > 0) f.n.payRise = true;
     return { label: 'Pay ' + (v > 0 ? 'up ' : 'down ') + Math.round(Math.abs(v) * 100) + '%', good: v > 0 };
   },
   years: (v, f) => {

@@ -987,7 +987,7 @@ class Game {
     const all = (): HTMLElement[] => [this.screenRoot, ...this.screenRoot.querySelectorAll<HTMLElement>('*')];
     const tag = (e: Element): string => e.tagName + '.' + (e.getAttribute('class') ?? '').split(' ')[0];
     const scrolled = all().filter((e) => e.scrollTop > 0).map((e) => [tag(e), e.scrollTop] as const);
-    const controls = (): HTMLElement[] => [...this.screenRoot.querySelectorAll<HTMLElement>('button, input, select')];
+    const controls = (): HTMLElement[] => [...this.screenRoot.querySelectorAll<HTMLElement>('button, input, select, [tabindex="0"]')];
     const focused = controls().indexOf(document.activeElement as HTMLElement);
     queueMicrotask(() => {
       const now = all();
@@ -1120,7 +1120,7 @@ class Game {
       '<div class="cc-cell-value">' + (def.lengthM / 1000).toFixed(3) + ' km</div></div>' +
       '<div class="cc-cell"><div class="cc-cell-label">Laps</div>' +
       '<div class="cc-cell-value">' + def.raceLaps + '</div></div>' +
-      '<div class="cc-cell"><div class="cc-cell-label">Pole</div>' +
+      '<div class="cc-cell"><div class="cc-cell-label">Real-life pole</div>' +
       '<div class="cc-cell-value record">' + formatLapTime(def.referencePoleTimeS) + '</div></div>' +
       '</div></div>';
 
@@ -2325,7 +2325,7 @@ class Game {
       fact('Lap', (circuit.lengthM / 1000).toFixed(3) + ' km');
       fact('Corners', String(circuit.turns));
       // It is a Formula 1 time, and nobody in Formula 3 will ever see it.
-      if (career.tier === 'F1') fact('Pole', formatLapTime(circuit.referencePoleTimeS));
+      if (career.tier === 'F1') fact('Real-life pole', formatLapTime(circuit.referencePoleTimeS));
       fact('Chance of rain', Math.round(circuit.rainChance * 100) + '%');
       if (career.gridDrop) fact('New engine', 'Start ' + career.gridDrop + ' places lower');
       if (career.sprintToCome) fact('Races', 'Sprint and ' + (career.tier === 'F1' ? 'Grand Prix' : 'feature race'));
@@ -2577,7 +2577,7 @@ class Game {
       back: () => (this.career ? this.showCareerHub() : this.showMenu()),
       meta: [
         ['Lap', (circuit.lengthM / 1000).toFixed(3) + ' km'],
-        ['Pole', formatLapTime(circuit.referencePoleTimeS)],
+        ['Real-life pole', formatLapTime(circuit.referencePoleTimeS)],
       ],
       // This circuit's own sector splits — so Monaco's rule and Spa's rule
       // are visibly different shapes.
@@ -4363,11 +4363,9 @@ class Game {
 
     if (barred && enteredInSegment) {
       this.el('div', 'notice', body,
-        'Your car is still in the garage. The marshals recovered it earlier in ' +
-        'qualifying, so under the regulations you take no further part in the ' +
-        'session — but you are still entered in ' + config.name + ' and still ' +
-        'classified in it. You keep every place your lap times have earned; ' +
-        'what you cannot do is improve on them.');
+        'Your car is still in the garage. The marshals had to fetch it earlier in ' +
+        'qualifying, so you may not drive again until the race. You keep the place ' +
+        'your lap earned until somebody beats it.');
     } else if (!enteredInSegment) {
       this.el('div', 'notice', body,
         'Your qualifying is over. You were knocked out in Q' + (phase - 1) + ', so ' +
@@ -6036,15 +6034,13 @@ class Game {
       // disqualification. An accident is none of them.
       lede.innerHTML =
         'Your ' + escapeHtml(engine.config.name) + ' is over — <strong>' + reason +
-        '</strong>. The lap is not: a ' +
-        (isQualifying ? 'qualifying' : 'practice') + ' session is classified on ' +
-        'the time you set, so your <strong>' + formatLapTime(player.bestLapTime) +
+        '</strong>. Your lap still counts: <strong>' + formatLapTime(player.bestLapTime) +
         '</strong> stays on the board' +
-        (mineIsFastest ? ' — and it is still the quickest of the session.' : '.');
+        (mineIsFastest ? ', and it is still the quickest of the session.' : '.');
     } else {
       lede.innerHTML =
         'Your ' + escapeHtml(engine.config.name) + ' is over — <strong>' + reason +
-        '</strong>. You had not set a representative lap, so there is no time to keep.';
+        '</strong>, before you had finished a timed lap.';
     }
 
     const worst = player.damage.worst();
@@ -6056,12 +6052,12 @@ class Game {
         // physical assistance takes no further part in THE SESSION — and Q1,
         // Q2 and Q3 are three periods of one session (Art. B2.4.2), so the
         // rest of qualifying is gone however quickly the crew work.
-        ? 'The marshals have to recover the car, so under the regulations you take ' +
-          'no further part in qualifying — but you keep every place your lap earned. ' +
-          'The crew have until the race to rebuild it.'
-        : 'The crew take the car back to the garage and start rebuilding it. ' +
-          'Nothing downstream depends on a practice result; what this costs you is ' +
-          'the running, not a grid slot.');
+        ? 'A car the marshals have to fetch takes no further part in qualifying. ' +
+          (hasLap ? 'You keep every place your lap earned, until somebody beats it. '
+            : 'You keep every place your lap earned, and with no lap that is the back of the grid. ') +
+          'The crew will have the car ready for the race.'
+        : 'The crew take the car back to the garage and mend it. ' +
+          'You lose the rest of practice, and nothing else.');
 
     // --- The facts ---------------------------------------------------------
     const facts = this.el('div', 'retire-facts', body);
@@ -6584,7 +6580,7 @@ class Game {
       tile(headline,
         dnf ? 'DNF' : 'P' + player.position,
         dnf ? player.retirementReason
-          : player.retired ? player.retirementReason + ' — the lap still counts'
+          : player.retired ? player.retirementReason + (player.bestLapTime > 0 ? '. Your lap still counts' : '')
           : player.position === 1 ? topNote : 'of ' + engine.standings.length + ' cars',
         outcome);
 
@@ -6652,7 +6648,7 @@ class Game {
     const classHead = this.el('div', 'section-title', body,
       engine.config.sprint ? 'Sprint classification' : isRace ? 'Race classification' : isQualifying ? 'Qualifying' : 'Timesheet');
     this.el('span', 'section-count', classHead,
-      isQualifying ? runners.length + ' running' : engine.standings.length + ' cars');
+      isQualifying ? runners.length + ' cars' : engine.standings.length + ' cars');
 
     // The classification, as the timing board it is. The fastest lap of the
     // session is purple, everything else is white — the sport's own rule, so

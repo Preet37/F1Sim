@@ -41,7 +41,7 @@ import {
   availableNumbers, defaultHelmet, uniqueDriverCode, type HelmetDesign,
 } from './Identity';
 import {
-  bestOffer, expectedFinish, mainRival, raceGoals, seatOffers, settleGoals, standingMove, teamsByPace,
+  JUNIOR_SEASONS, bestOffer, expectedFinish, mainRival, raceGoals, seatOffers, settleGoals, standingMove, teamsByPace,
   type GoalResult, type RaceGoal, type SeatOffer, type StandingMove,
 } from './Goals';
 import {
@@ -946,7 +946,7 @@ export class Career {
      * that gap even playing well. It still has to bite, or the ladder has no
      * stakes. Four seasons is roughly one wasted year of grace.
      */
-    if (!s.team && s.tier !== 'F1' && !promoted && s.seasonsInTier >= 4) {
+    if (!s.team && s.tier !== 'F1' && !promoted && s.seasonsInTier >= JUNIOR_SEASONS) {
       s.endedReason = `Dropped after ${s.seasonsInTier} seasons in ${TIER_CAR[s.tier].shortName} ` +
         'without a promotion.';
     }
@@ -998,6 +998,7 @@ export class Career {
     s.season = startSeason(s.world);
     s.prepSlotsLeft = 3;
     s.narrative.preContract = undefined;
+    s.narrative.payRise = undefined;
     s.narrative.pressure = clamp(s.narrative.pressure * 0.5 + 12, 0, 100);
     this.refreshRivalries();
     // The team's own new year: ledger reset and next season's fixed bill charged.
@@ -1030,7 +1031,17 @@ export class Career {
       preContract: this.state.narrative.preContract ?? null,
     });
     const promised = this.promisedSeat(offers);
-    return promised ? [...offers, promised] : offers;
+    const all = promised ? [...offers, promised] : offers;
+    // They promised more money for next year, so that is what the paper says.
+    const { tier, seasonsInTier, salaryUsd, narrative } = this.state;
+    if (narrative.payRise) for (const o of all) if (o.renewal) o.salaryUsd = Math.max(o.salaryUsd, salaryUsd ?? 0);
+    if (tier === 'F1') return all;
+    // Nobody is offered a fifth year in a junior championship, and the fourth says it is the last.
+    if (seasonsInTier >= JUNIOR_SEASONS - 1) return all.filter((o) => o.tier !== tier);
+    if (seasonsInTier === JUNIOR_SEASONS - 2) {
+      for (const o of all) if (o.tier === tier) o.note += ' It would be your fourth year here, and nobody gets a fifth.';
+    }
+    return all;
   }
 
   /** A seat somebody in the story found for the player, unless it was coming anyway. */

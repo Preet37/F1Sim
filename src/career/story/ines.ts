@@ -28,7 +28,7 @@ export const INES: CareerEvent[] = [
   // --- She stays -------------------------------------------------------------------
   {
     id: 'ines-stayed', arc: 'ines', title: 'Twice round the paddock', speaker: 'engineer', phase: 'pre',
-    when: { after: { 'ines-offer': [1] }, delay: 1 },
+    when: { notFlag: 'ines-upstairs', after: { 'ines-offer': [1] }, delay: 1 },
     text: 'I rang them. I said no. They asked me why, and I could not think of a good reason, so I said the coffee. Our coffee is terrible. I think they know that. So. I am here.',
     choices: [
       { text: 'Thank you. I mean it.', hint: 'It matters to her',
@@ -44,7 +44,7 @@ export const INES: CareerEvent[] = [
   },
   {
     id: 'ines-terms', arc: 'ines', title: 'It has one thing on it', speaker: 'engineer', phase: 'pre',
-    when: { after: { 'ines-offer': [2] }, delay: 1 },
+    when: { notFlag: 'ines-upstairs', after: { 'ines-offer': [2] }, delay: 1 },
     text: 'I wrote the list. It has one thing on it. When I tell you the tyres are finished, you believe me. You do not argue for three laps and then come in and tell me the tyres are finished. That is all I want. {bigteam} can keep the window.',
     choices: [
       { text: 'Done. You call it and I come in.', hint: 'Kinder on tyres, and she stays',
@@ -60,7 +60,7 @@ export const INES: CareerEvent[] = [
   },
   {
     id: 'ines-even', arc: 'ines', title: 'We are even', speaker: 'engineer', phase: 'post', ends: true,
-    when: { after: { 'ines-stayed': [0, 1], 'ines-terms': [0, 1] }, delay: 2, overExpected: 1 },
+    when: { notFlag: 'ines-upstairs', after: { 'ines-stayed': [0, 1], 'ines-terms': [0, 1] }, delay: 2, overExpected: 1 },
     text: 'P{pos}. We had no business being that high up, and we were. There is a woman at {bigteam} who sent me a message at the flag. It says "I see why". I am not going to answer it. I am going to print it out. We are even, you and I.',
     choices: [
       { text: 'I do not want to be even. I want to keep going.', hint: 'There is nobody better to do it with',
@@ -76,7 +76,7 @@ export const INES: CareerEvent[] = [
   },
   {
     id: 'ines-window', arc: 'ines', title: 'They filled the desk', speaker: 'engineer', phase: 'pre', ends: true,
-    when: { after: { 'ines-stayed': [0, 1], 'ines-terms': [0, 1] }, delay: 4 },
+    when: { notFlag: 'ines-upstairs', after: { 'ines-stayed': [0, 1], 'ines-terms': [0, 1] }, delay: 4 },
     text: '{bigteam} have given the job to somebody else. I saw it this morning. I looked at it for a while, and I waited to be sorry. I was sorry for about as long as it takes to eat a biscuit. Then I went back to your brake temperatures.',
     choices: [
       { text: 'How long is that? In seconds?', hint: 'She actually timed it',
@@ -92,7 +92,7 @@ export const INES: CareerEvent[] = [
   },
   {
     id: 'ines-quiet', arc: 'ines', title: 'Short answers', speaker: 'engineer', phase: 'pre', ends: [0],
-    when: { after: { 'ines-stayed': [2], 'ines-terms': [2] }, delay: 2 },
+    when: { notFlag: 'ines-upstairs', after: { 'ines-stayed': [2], 'ines-terms': [2] }, delay: 2 },
     text: 'I have been short with you on the radio since we talked about {bigteam}. Yes. No. Box. You have noticed, or you have not noticed, and I cannot decide which one is worse. I do not want to do this job like that.',
     choices: [
       { text: 'I noticed. I was wrong, and I am sorry.', hint: 'You put it right',
@@ -107,10 +107,28 @@ export const INES: CareerEvent[] = [
     ],
   },
 
+  // --- The player goes up a championship, and the letter came from the one below -------
+  {
+    id: 'ines-letter', arc: 'ines', title: 'The same letter', speaker: 'engineer', phase: 'pre', ends: true,
+    when: { after: { 'ines-offer': true, 'ines-stayed': true, 'ines-terms': true, 'ines-quiet': true }, flag: 'ines-upstairs' },
+    text: '{bigteam} have written to me again. It is the same letter, with the same window in it. They are in {lasttier}, and we are in {tier}, and I do not think that they have noticed. I have folded it up and put it under the short leg of my desk. What do you think?',
+    choices: [
+      { text: 'Does the desk still wobble?', hint: 'She has measured it',
+        effects: { bond: 8, consistency: 0.006 }, clear: 'ines-upstairs', memory: 'You went up to {tier}, and Inés put the letter from {bigteam} under the short leg of her desk.',
+        reply: 'By two millimetres less. I have written back to thank them.' },
+      { text: 'Are you sorry that you did not go?', hint: 'An honest question',
+        effects: { bond: 11, trust: 3 }, clear: 'ines-upstairs', memory: 'You went up to {tier}, and asked Inés if she was sorry that she had not gone to {bigteam}. She was not.',
+        reply: 'I was, for one afternoon in the winter. Then I read the first page of the new rules, and I forgot about it.' },
+      { text: 'They can ask again when we have won up here.', hint: 'You look ahead',
+        effects: { skill: 0.006, pressure: 3, bond: 5 }, clear: 'ines-upstairs', memory: 'You went up to {tier}, and told Inés that {bigteam} could ask again when you had won there.',
+        reply: 'I will tell them. I will not tell them how long that will take. I have worked it out, and you would not like it.' },
+    ],
+  },
+
   // --- She goes ----------------------------------------------------------------------
   {
     id: 'ines-goes', arc: 'ines', title: 'Ten folders', speaker: 'engineer', phase: 'pre',
-    when: { after: { 'ines-offer': [0], 'ines-quiet': [1, 2] }, delay: 1 },
+    when: { notFlag: 'ines-upstairs', after: { 'ines-offer': [0], 'ines-quiet': [1, 2] }, delay: 1 },
     recall: [
       { when: { chose: { 'f3-arrival': [2] } }, text: 'The first thing you ever asked me for was the data. All of it.' },
     ],

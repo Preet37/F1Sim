@@ -140,7 +140,7 @@ export const PRESS_QUESTIONS: readonly Asked[] = [
     answers: [['warm', 'The crew had built me a good car, and that is why it hurts.', M(5), P(2)],
       ['cool', 'I will look at the data before I say something I cannot support.', P(-1)],
       ['hot', 'I was a passenger from the moment it let go.', T(-5), F(3)]] },
-  { id: 'out-again', about: 'race', when: (f) => f.out && f.form.filter((p) => p === 0).length >= 3, text: 'That is three races this season you have not finished. How much patience is left?',
+  { id: 'out-again', about: 'race', when: (f) => f.out && f.form.filter((p) => p === 0).length >= 3, text: 'You have not finished a lot of races this season. How much patience is left?',
     answers: [['warm', 'More than you would think. Nobody is working harder than those people.', T(4), M(5)],
       ['cool', 'Patience is not the word. We need to finish.', P(2)],
       ['hot', 'None. Next question.', T(-5), F(2), P(4)]] },
@@ -150,7 +150,7 @@ export const PRESS_QUESTIONS: readonly Asked[] = [
       ['hot', 'They found something to do on a Sunday evening.', F(4), N(-3)]] },
 
   // --- Teammate ---------------------------------------------------------------------
-  { id: 'mate-behind', about: 'race', when: (f) => f.mateAhead === false && f.pos > 0, text: 'You finished ahead of {teammate} again in the same car. Is there a number one in this team?',
+  { id: 'mate-behind', about: 'race', when: (f) => f.mateAhead === false && f.pos > 0, text: 'You finished ahead of {teammate} in the same car. Is there a number one in this team?',
     answers: [['warm', 'There are two of us, and we both need the other one to be quick.', T(4)],
       ['cool', 'The timing screen puts them in order. I do not have to.', P(-1)],
       ['hot', 'You have just answered your own question.', T(-3), F(2)]] },
@@ -339,7 +339,7 @@ function facts(career: Career, result: RoundResult): Facts {
     rivalAhead: rival && rival.driverId !== mate && !out.has(rival.driverId) ? ahead(rival.driverId) : null,
     heat: rival?.heat ?? 0, owner: s.mode === 'myteam', tier: s.tier,
     pressure: s.narrative.pressure, fans: s.narrative.fanRating,
-    contractUp: s.contractYears <= 1, trust: s.narrative.trust ?? 50,
+    contractUp: s.contractYears <= 1 && !s.narrative.preContract, trust: s.narrative.trust ?? 50,
     story: (id) => s.narrative.flags[id] === true || s.narrative.answers?.[id] !== undefined,
   };
 }
@@ -385,7 +385,8 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
     winner: last(result.order[0]), rival: last(mainRival(s)?.driverId), teammate: career.teammate()?.lastName ?? '',
     team: findTeam(s.world, s.teamId)?.shortName ?? '',
   };
-  const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '');
+  // A name that ends in "Jr." already has its full stop.
+  const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '').replace(/\.\.(?!\.)/g, '.');
   return taken.map((q) => ({
     id: q.id, text: fill(q.text),
     answers: q.answers.map(([tone, text, ...effects], i) => ({ id: q.id + '-' + i, tone, text: fill(text), effects })),

@@ -101,7 +101,8 @@ export function aimMet(a: SeasonAim, k: Results): boolean {
     case 'better': return k.table > 0 && k.table < a.target;
     default: {
       const theirs = k.pointsOf(a.driverId!);
-      return mine > theirs || (mine === theirs && k.table > 0 && k.table < k.placeOf(a.driverId!));
+      // Nobody has beaten anybody while neither has a point. After the last race the table decides.
+      return mine > theirs || (mine === theirs && (mine > 0 || k.left === 0) && k.table > 0 && k.table < k.placeOf(a.driverId!));
     }
   }
 }
@@ -133,7 +134,7 @@ export function aimStands(a: SeasonAim, k: Results): string {
     default: {
       const gap = mine - k.pointsOf(a.driverId!);
       const be = over ? 'finished' : 'are';
-      return gap === 0 ? `you ${be} level on points` : `you ${be} ${points(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`;
+      return gap === 0 ? (mine === 0 ? 'neither of you has a point' : `you ${be} level on points, but ${k.table < k.placeOf(a.driverId!) ? 'higher' : 'lower'} in the table`) : `you ${be} ${points(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`;
     }
   }
 }

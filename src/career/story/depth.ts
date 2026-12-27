@@ -118,7 +118,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('low-tap'), text: 'The run without points is over, and he has washed up all the mugs. Even the one with the clown.' },
       { when: said('walt-shut', 0), text: 'The trophies from the old club are on your wall. He says that they are on loan.' },
       { when: said('walt-keys', 0), text: 'The club is still there, and there is a corner on it with your name. It is the one where you always ran wide.' },
-      { when: said('walt-keys', 1), text: 'The club is still there, and there is a corner on it called Walt. He goes the long way round so that he can walk past the sign.' },
+      { when: said('walt-keys', 1), text: 'The club is still there, and there is a corner on it called Hargreaves. He goes the long way round so that he can walk past the sign.' },
       { when: said('walt-keys', 2), text: 'The club is still there, and it has a kart with your name on the side. There is a queue for it.' },
       { when: said('walt-gnomes'), text: 'There is a kart club behind a garden centre. It has sixteen gnomes, and it did have seventeen.' },
       { when: said('walt-stopped', 2), text: 'He has a paddock pass and a chair. He wears the pass to the paper shop.' },

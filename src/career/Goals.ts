@@ -16,6 +16,9 @@ import {
  * and which teams want you at the end of the year.
  */
 
+/** Seasons in Formula 3 or Formula 2 before the seat is gone. The player is told at the start. */
+export const JUNIOR_SEASONS = 4;
+
 /** How good a car is, on one scale. The paper simulation uses the same terms. */
 export function carPace(team: WorldTeam, circuitId?: string): number {
   return paceOf(performanceOf(team), circuitId);
@@ -286,6 +289,9 @@ export function seatOffers(opts: {
       add(above, teams[last].id, last, teams.length, 'The top two go up, and I have a seat free.');
     }
     offers.sort((a, b) => teams.findIndex((t) => t.id === a.teamId) - teams.findIndex((t) => t.id === b.teamId));
+    // The best four, and always the one who already said yes.
+    const signed = offers.findIndex((o) => o.teamId === opts.preContract);
+    if (signed > 3) offers.splice(3, signed - 3);
     offers.splice(4);
   }
 

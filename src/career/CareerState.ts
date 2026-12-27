@@ -162,6 +162,8 @@ export interface NarrativeState {
   news?: StoryHeadline[];
   /** A seat promised in the championship the player is in. */
   seatPromise?: string;
+  /** The team promised more money for next season, and has to offer it. */
+  payRise?: boolean;
   /** The seasons whose first and last scenes have been seen. */
   openedYear?: number;
   closedYear?: number;

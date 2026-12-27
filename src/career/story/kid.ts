@@ -98,9 +98,9 @@ export const KID: CareerEvent[] = [
   {
     id: 'kid-grown', title: 'You will not remember me', speaker: 'mentor', phase: 'pre', once: 'career', chapter: true,
     when: { after: { 'kid-ninth': true }, delay: 118 },
-    text: 'Do you remember Pia? Ninth out of ten, and the wheel came off the other one? She won the national karting final on Sunday. She is taller than me. They asked her on the microphone who taught her, and she said, "Somebody who told me the truth." Then she waved at a pair of gloves that somebody was holding up.',
+    text: 'Do you remember Pia? Ninth out of ten, and the wheel came off the other one? She won the national karting final on Sunday. She is taller than me. They asked her on the microphone who taught her, and she said, "Somebody who told me the truth." Then she waved at the camera.',
     choices: [
-      { text: 'Send her the next pair. The right size this time.', hint: 'The whole sport reads about it',
+      { text: 'Send her a pair of my gloves.', hint: 'The whole sport reads about it',
         effects: { fans: 7, reputation: 3, bond: 8 }, memory: 'Years after her letter, Pia won the national karting final.',
         news: { headline: 'The girl who was always last is a champion', detail: 'Pia, who once wrote to {first} {last} to ask when it starts working, has won the national karting final.' },
         reply: 'She has got bigger hands than you now. I will ask.' },
@@ -112,7 +112,7 @@ export const KID: CareerEvent[] = [
   {
     id: 'kid-overalls', title: 'The girl with the carpet', speaker: 'mentor', phase: 'pre', once: 'career', chapter: true,
     when: { after: { 'kid-spanner': true }, delay: 118 },
-    text: 'Do you remember Pia? She took the kart apart on the carpet. She has got a place at a summer school for engineers, and she is the youngest one they have ever had. They asked her for a letter from somebody she had worked with. She sent them the one that you and I wrote. It has got my spelling in it. They let her in anyway.',
+    text: 'Do you remember Pia? She took the kart apart on the carpet. She has got a place at a summer school for engineers, and she is the youngest one they have ever had. They asked her for a letter from somebody in racing, so I wrote one. It has got my spelling in it. They let her in anyway.',
     choices: [
       { text: 'She can come and work for us in the holidays.', hint: 'You mean it',
         effects: { reputation: 3, trust: 5, morale: 5, bond: 8 }, memory: 'Years after her letter, Pia got into a school for engineers, and you gave her a holiday job.',

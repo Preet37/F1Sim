@@ -44,7 +44,7 @@ export const HANNE: CareerEvent[] = [
     choices: [
       { text: 'Fast.', hint: 'It was not fast',
         effects: { pressure: -3, bond: 5, fans: 2 }, memory: 'Hanne asked twelve people for one word about you. It was not "fast". It was "stubborn".',
-        reply: 'It was "stubborn". "Fast" came fourth, after "hungry" and "always late".' },
+        reply: 'It was "stubborn". Nobody said "fast".' },
       { text: 'Stubborn.', hint: 'You know yourself',
         effects: { consistency: 0.008, bond: 8 }, memory: 'Hanne asked twelve people for one word about you, and you guessed it: stubborn.',
         reply: 'Yes! How did you know? No, do not tell me. You are not going to tell me. That is my point.' },

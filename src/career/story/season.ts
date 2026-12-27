@@ -197,7 +197,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-joss-yes', title: 'Green', speaker: 'standin', phase: 'closing', weight: 30,
     when: { aimBy: 'standin', aimMet: true },
-    text: 'It happened. You said it at the start, and I put it in the green folder, and it happened. I have never had one come out of the green folder before. I did not know what you are meant to do with it afterwards. I have been carrying it about.',
+    text: 'It happened. You said it, and I put it in the green folder, and it happened. I have never had one come out of the green folder before. I did not know what you are meant to do with it afterwards. I have been carrying it about.',
     choices: [
       { text: 'You keep it, Joss. It is yours as well.', hint: 'He will remember that',
         effects: { trust: 4, bond: 12 }, memory: 'What you said would happen, happened, and you told Joss to keep the piece of paper.',
@@ -292,7 +292,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-ines-yes', title: 'The plan was right', speaker: 'engineer', phase: 'closing', weight: 30,
     when: { aimBy: 'engineer', aimMet: true },
-    text: 'The last line said that you {aim}. {aimnow}. It is true, on the day that it had to be true. I have written a plan for every season that I have worked in. This is the first one that I have not had to throw away. I do not have anywhere to put it.',
+    text: 'The last line said that you {aim}. {aimnow}. It is true, on the day that it had to be true. I have written a plan for every season that I have worked in. Most of them ended in the bin. This one did not. I do not have anywhere to put it.',
     choices: [
       { text: 'Frame it.', hint: 'She does not do that sort of thing',
         effects: { trust: 4, bond: 9 }, memory: 'The plan that Inés had written for the year came true, right down to the last line.',

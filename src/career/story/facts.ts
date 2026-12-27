@@ -4,7 +4,7 @@ import type { Career } from '../Career';
 import type { CareerState, NarrativeState, RivalryState } from '../CareerState';
 import { expectedFinish, mainRival, teamsByPace } from '../Goals';
 import {
-  sortedStandings, type RoundResult, type SeasonSummary, type StandingsEntry,
+  roundPoints, sortedConstructors, sortedStandings, type RoundResult, type SeasonSummary, type StandingsEntry,
 } from '../Season';
 import { TIER_CAR, findDriver, findTeam, type WorldDriver } from '../World';
 import { aimMet, aimOn, aimStands, aimWords, type AimFacts, type AimSlot } from './aim';
@@ -41,6 +41,8 @@ export interface StoryFacts {
   me: StandingsEntry | null;
   /** This season's finishes, 0 for a retirement or an exclusion. */
   form: number[];
+  /** Whether each round gave a point, sprint included. */
+  scored: boolean[];
   /** Races in a row, up to the last one, that ended with the car stopped. */
   outRun: number;
   mate: WorldDriver | null;
@@ -116,8 +118,7 @@ export function headToHead(results: readonly RoundResult[], me: string, them: st
 
 function constructorPlace(s: CareerState): number {
   if (!s.team) return 0;
-  const table = Object.entries(s.season.tiers.F1.constructorPoints).sort((a, b) => b[1] - a[1]);
-  return table.findIndex(([id]) => id === s.team!.teamId) + 1;
+  return sortedConstructors(s.season.tiers.F1).findIndex((e) => e.teamId === s.team!.teamId) + 1;
 }
 
 /** The Formula 1 team that would take a chance: from the back half, and the same one all season. */
@@ -171,6 +172,7 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
   const position = table.findIndex((e) => e.driverId === me) + 1;
   const mine = position > 0 ? table[position - 1] : null;
   const form = ts.results.map((r) => placeIn(r, me));
+  const scored = ts.results.map((r) => roundPoints(s.tier, r, me) > 0);
 
   const mate = career.teammate();
   const found = mainRival(s);
@@ -179,6 +181,7 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
   const theirs = rival ? table.find((e) => e.driverId === rival.d.id) : undefined;
 
   const last = s.history[s.history.length - 1] ?? null;
+  const below = s.history.map((h) => h.playerTier).filter((t) => t !== s.tier).pop();
   const seasonNo = s.history.length + 1;
   const round = phase === 'pre' || phase === 'opening' ? career.round + 1 : career.round;
   const left = Math.max(0, career.calendar.length - career.round);
@@ -240,15 +243,15 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
     rivalscore: rivalScore[0] + ' to ' + rivalScore[1],
     rivalscoreback: rivalScore[1] + ' to ' + rivalScore[0],
     meetings: count(rivalScore[0] + rivalScore[1], 'time'),
-    rivalgap: figure(rivalGap, 'point'),
-    leader: last1(leader?.driverId), gap: figure(gap, 'point'),
+    rivalgap: rivalGap > 0 ? figure(rivalGap, 'point') : '',
+    leader: last1(leader?.driverId), gap: gap > 0 ? figure(gap, 'point') : '',
     winner: result && result.order[0] !== me ? last1(result.order[0]) : '',
     nextbest: last1(others),
     circuit: circuit.name, country: circuit.country,
     year: String(s.season.year), nextyear: String(s.season.year + 1),
     season: ordinal(seasonNo), seasons: count(seasonNo, 'season'),
     pastseasons: count(seasonNo - 1, 'season'),
-    tier: TIER_CAR[s.tier].shortName,
+    tier: TIER_CAR[s.tier].shortName, lasttier: below ? TIER_CAR[below].shortName : '',
     lastpos: last && last.playerPosition > 0 ? String(last.playerPosition) : '',
     lastposth: last && last.playerPosition > 0 ? ordinal(last.playerPosition) : '',
     lastpoints: last ? figure(last.playerPoints, 'point') : '',
@@ -269,7 +272,7 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
     clock: clockOf(career),
     out: result !== null && at === 0,
     expected: career.lastRace?.expected ?? (at || expects),
-    table: position, gap, me: mine, form, outRun,
+    table: position, gap, me: mine, form, scored, outRun,
     mate, mateAt: result ? placeIn(result, mate?.id) : 0, mateScore,
     sprintAt, rival, rivalAt: result && rival ? placeIn(result, rival.d.id) : 0, rivalScore, rivalGap,
     rivalAhead: (theirs?.points ?? 0) > (mine?.points ?? 0),

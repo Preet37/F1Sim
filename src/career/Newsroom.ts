@@ -102,6 +102,8 @@ export function storyNews(state: CareerState, round: number): Story[] {
   return aim ? [...said, aim] : said;
 }
 
+const pointsWord = (n: number): string => n + (n === 1 ? ' point' : ' points');
+
 /** What the player said this season was for, and how it stands. It stays up until the last race. */
 function aimNews(state: CareerState): Story | null {
   const today = aimToday(state);
@@ -275,7 +277,7 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
       headline: up
         ? `Up to P${now} in the championship`
         : `Down to P${now} in the championship`,
-      detail: `${table[now - 1]?.points ?? 0} points`
+      detail: pointsWord(table[now - 1]?.points ?? 0)
         + (tier !== 'F1'
           ? now <= 2
             ? '. The top two go up at the end of the season.'
@@ -363,7 +365,7 @@ function rivalStories(
       out.push({
         kind: 'rival', weight: 'brief', mine: false,
         headline: ahead[1] === cons[myIndex][1] ? `Level with ${aheadTeam.name}` : `${aheadTeam.name} are the team directly ahead of you`,
-        detail: ahead[1] === cons[myIndex][1] ? `Both teams have ${ahead[1]} points.` : `${ahead[1]} constructors' points against your ${cons[myIndex][1]}.`,
+        detail: ahead[1] === cons[myIndex][1] ? `Both teams have ${pointsWord(ahead[1])}.` : `${ahead[1]} constructors' points against your ${cons[myIndex][1]}.`,
         about: { teamIds: [aheadTeam.id] },
       });
     }

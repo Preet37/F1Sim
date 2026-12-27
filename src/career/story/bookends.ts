@@ -330,7 +330,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-champion-f3', title: 'Champion', speaker: 'engineer', anyEngineer: true, phase: 'closing', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F3'], maxPosition: 1 },
-    text: 'Formula 3 champion. {points}, {wins}, in the slowest garage in the pit lane. I have told the others that you are going up, and one of the mechanics asked if you could take him in your suitcase. What do you want to say to them?',
+    text: 'Formula 3 champion. {points}, {wins}. I have told the others that you are going up, and one of the mechanics asked if you could take him in your suitcase. What do you want to say to them?',
     choices: [
       { text: 'That half of it is theirs.', hint: 'They will tell their children',
         effects: { trust: 8, fans: 4, bond: 7 }, memory: 'You won the Formula 3 title and gave half of it to the garage.',
@@ -356,7 +356,7 @@ const CLOSING: CareerEvent[] = [
         reply: 'I take my cut of everything. It is a way of life.' },
       { text: 'Get me the best car you can.', hint: 'You look straight ahead',
         effects: { reputation: 5, pressure: 4 }, memory: 'You won the Formula 2 title and sent Dominic back to the phone.',
-        reply: 'I will get you a seat. The car is up to them, and some of them are better at cars than others.' },
+        reply: 'I will do what I can. The car is up to them, and some of them are better at cars than others.' },
     ],
   },
   {
@@ -417,7 +417,7 @@ const CLOSING: CareerEvent[] = [
       { when: { maxSeason: 3, chose: { 'f3-arrival': [1] } }, text: 'On your first day you told me that you would do this loudly. You did. I have been through two pairs of ear protectors.' },
       { when: { maxSeason: 3, chose: { 'f3-arrival': [2] } }, text: 'On your first day you asked me for all of the data. There were nine folders. There are thirty-one now.' },
     ],
-    text: 'Second. That is one of the two that go up. {gap} short of {leader}, and it does not matter at all, because the door is the same size for both of you. I have started a new folder. I have left the name of the team blank. Did you think it would be this year?',
+    text: 'Second. That is one of the two that go up. {gap} short of {leader}, and it does not matter at all, because the door is the same size for both of you. I have started a new folder. I have not written the label yet. Did you think it would be this year?',
     choices: [
       { text: 'Every day.', hint: 'You believed it',
         effects: { reputation: 2, skill: 0.004, bond: 3 }, memory: 'You finished in the top two, and told her you had always believed it.',
@@ -439,8 +439,8 @@ const CLOSING: CareerEvent[] = [
         effects: { pressure: -10, consistency: 0.006, bond: 6 }, memory: 'You talked with Walt about the quiet after the win at {bestat}.',
         reply: 'I thought so. You had your hand on the side of the car. You were patting it.' },
       { text: 'That it was not enough of them.', hint: 'You want more',
-        effects: { skill: 0.006, pressure: 5 }, memory: 'You won at {bestat}, and told Walt one was not enough.',
-        reply: 'One is a great deal more than none. But all right. Next year, two.' },
+        effects: { skill: 0.006, pressure: 5 }, memory: 'You won at {bestat}, and told Walt it was not enough.',
+        reply: 'It is a great deal more than none. But all right. Next year, more.' },
       { text: 'Your voice on the phone.', hint: 'He has to go and check on something',
         effects: { fans: 2, bond: 11, pressure: -5 }, memory: 'You won at {bestat}, and what you remembered was Walt on the phone.',
         reply: 'I have to go. There is something wrong with the kettle. I will ring you tomorrow.' },

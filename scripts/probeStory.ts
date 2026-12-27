@@ -31,7 +31,7 @@ import { SCENES } from '../src/career/story';
 import { DEPTH, MENTIONED } from '../src/career/story/depth';
 import * as PEOPLE from '../src/career/story/profiles';
 import { ARCS, PERSON_ARCS, PLACES, type ArcId } from '../src/career/story/types';
-import { simulateRound, sortedStandings, type RoundResult } from '../src/career/Season';
+import { roundPoints, simulateRound, sortedStandings, sprintPoints, type RoundResult } from '../src/career/Season';
 import { decode, encode } from '../src/career/SaveCodec';
 import { findDriver, findTeam } from '../src/career/World';
 import { REAL_ROSTER, TIER_ORDER } from '../src/data/roster';
@@ -67,7 +67,7 @@ const WORDS = new Set(['first', 'last', 'sprint', 'age', 'team', 'f1team', 'bigt
   'oldmate', 'rival', 'exrival', 'exmate', 'pos', 'posth', 'table', 'tableth', 'points', 'left', 'leftraces', 'wins', 'podiums',
   'dnfs', 'best', 'bestat', 'matescore', 'matescoreback', 'rivalscore', 'rivalscoreback', 'meetings',
   'rivalgap', 'leader', 'gap', 'winner', 'nextbest', 'circuit', 'country', 'year', 'nextyear', 'season',
-  'seasons', 'pastseasons', 'tier', 'lastpos', 'lastposth', 'lastpoints', 'champ', 'lastteam', 'cons',
+  'seasons', 'pastseasons', 'tier', 'lasttier', 'lastpos', 'lastposth', 'lastpoints', 'champ', 'lastteam', 'cons',
   'lastcons', 'starts', 'careerwins', 'titles', 'myteam',
   'expected', 'aim', 'aimnow', 'aimhigh', 'aimsteady', 'aimbeat', 'aimnext']);
 /** "The next one" in these is not the next race of the season. */
@@ -180,6 +180,8 @@ for (const ev of SCENES) {
 
 // A door that nothing opens. Flags are plain strings, so a typing mistake is silent.
 const SET = new Set(SCENES.flatMap((ev) => ev.choices.flatMap((c) => (c.flag ? [c.flag] : []))));
+// The one a winter sets: the player went up a championship while Inés had an offer.
+SET.add('ines-upstairs');
 for (const ev of SCENES) {
   for (const w of [ev.when, ...(ev.recall ?? []).map((r) => r.when)] as When[]) {
     for (const flag of [w.flag, w.notFlag].flat()) check(!flag || SET.has(flag), 'a flag nothing sets', ev.id + ' ' + flag);
@@ -312,6 +314,8 @@ const sprintOf = (t: Truth): number => {
 };
 const tail = (f: number[], n: number, ok: (p: number) => boolean): boolean => f.length >= n && f.slice(-n).every(ok);
 const inPoints = (p: number): boolean => p > 0 && p <= 10;
+/** Whether each weekend gave a point. A sprint counts. */
+const scored = (t: Truth, c: Career): boolean[] => t.results.map((r) => roundPoints(c.tier, r, t.me) > 0);
 
 /** What a condition promises, said again in different sums. Missing ones are not about results. */
 const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean } = {
@@ -332,13 +336,14 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   },
   first: (v: string, t, c) => {
     const good = (p: number): boolean => p > 0 && (v === 'win' ? p === 1 : v === 'podium' ? p <= 3 : p <= 10);
+    if (v === 'points' && (scored(t, c).slice(0, -1).includes(true) || (t.today?.sprint && sprintPoints(c.tier, t.today.sprint, t.me) > 0))) return false;
     return good(t.at) && !t.finishes.slice(0, -1).some(good)
       && !firsts.get(c)!.has(c.tier + v);
   },
   retiredLast: (v: boolean, t) => (t.finishes[t.finishes.length - (t.today ? 2 : 1)] === 0) === v,
-  winRun: (v: number, t) => tail(t.finishes, v, (p) => p === 1),
+  winRun: (v: number, t) => tail(t.finishes, v, (p) => p === 1) && t.finishes.at(-1 - v) !== 1,
   pointsRun: (v: number, t) => tail(t.finishes, v, inPoints),
-  dryRun: (v: number, t) => tail(t.finishes, v, (p) => !inPoints(p)),
+  dryRun: (v: number, t, c) => t.results.length >= v && !scored(t, c).slice(-v).includes(true),
   minWins: (v: number, t) => t.finishes.filter((p) => p === 1).length >= v,
   maxWins: (v: number, t) => t.finishes.filter((p) => p === 1).length <= v,
   minPodiums: (v: number, t) => t.finishes.filter((p) => p > 0 && p <= 3).length >= v,
@@ -346,7 +351,7 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   minDnfs: (v: number, t) => t.finishes.filter((p) => p === 0).length >= v,
   outRun: (v: number, t) => tail(t.finishes, v, (p) => p === 0) && t.finishes.at(-1 - v) !== 0
     && t.results.slice(-v).every((r) => r.retired.includes(t.me)),
-  endedDry: (v: number, t) => inPoints(t.at) && t.finishes.length > v && t.finishes.slice(-1 - v, -1).every((p) => !inPoints(p)),
+  endedDry: (v: number, t, c) => inPoints(t.at) && t.results.length > v && !scored(t, c).slice(-1 - v, -1).includes(true),
   onTarget: (v: boolean, t, c) => (t.at === c.lastRace?.expected) === v,
   nearTarget: (v: boolean, t, c) => (Math.abs(t.at - (c.lastRace?.expected ?? 99)) === 1) === v,
   scoredSince: (v: Record<string, number>, t, c) => Object.entries(v).every(([id, n]) => pointsSince(c, t, id) >= n),
@@ -373,7 +378,7 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
     .some(([k, a]) => k.startsWith(id + '@') && Math.floor(a[1] / 40) === c.state.history.length - 1 && picks.includes(a[0]))),
   newTeam: (v: boolean, _t, c) => (c.state.history.length > 0 && c.state.history.at(-1)!.playerTeamId !== c.state.teamId) === v,
   newTier: (v: boolean, _t, c) => (c.state.history.at(-1)?.playerTier !== c.tier) === v,
-  contractUp: (v: boolean, _t, c) => (c.state.contractYears <= 1) === v,
+  contractUp: (v: boolean, _t, c) => (c.state.contractYears <= 1 && !c.state.narrative.preContract) === v,
   minMateBond: (v: number, t, c) => (c.state.narrative.bonds?.[t.mate ?? ''] ?? 50) >= v,
   maxMateBond: (v: number, t, c) => (c.state.narrative.bonds?.[t.mate ?? ''] ?? 50) <= v,
   broke: (v: boolean, _t, c) => ((c.state.team?.cashUsd ?? 0) < 0) === v,
@@ -400,6 +405,8 @@ function aimKept(c: Career, t: Truth): boolean {
   if (aim.kind === 'better') return t.myPlace < aim.target;
   const theirs = t.table.find((e) => e.id === aim.driverId)?.points ?? 0;
   if (mine !== theirs) return mine > theirs;
+  // Nobody has beaten anybody with no points and races to go.
+  if (mine === 0 && t.left > 0) return false;
   // Level on points: whoever is higher in the table the player can see.
   const order = sortedStandings(c.season.tiers[c.tier]).map((e) => e.driverId);
   return order.indexOf(t.me) < order.indexOf(aim.driverId!);

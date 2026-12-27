@@ -4061,7 +4061,7 @@ export function flagBandState(
     return { label: 'SAFETY CAR', cause: 'FIELD NEUTRALISED', tone: 'yellow' };
   }
   if (rc.neutralisation === 'vsc') {
-    return { label: 'VIRTUAL SAFETY CAR', cause: 'DELTA TIME ENFORCED', tone: 'yellow' };
+    return { label: 'VIRTUAL SAFETY CAR', cause: 'SLOW DOWN, NO OVERTAKING', tone: 'yellow' };
   }
   if (player.blueFlag) {
     return { label: 'BLUE FLAG', cause: 'LET THE LEADERS BY', tone: 'blue' };
