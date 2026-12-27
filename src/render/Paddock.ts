@@ -526,17 +526,22 @@ export function buildPaddock(
    * circuit the pit lane is on; without it the basis is a reflection on
    * right-hand pit lanes, every triangle winds backwards, and the entire
    * paddock renders inside-out.
+   *
+   * The floor follows the hill for `reach` metres either way. Laid flat, one end
+   * of a garage at Zandvoort was half a metre under the grass. Walls stay upright.
    */
-  const frameAt = (s: number, lateral: number): THREE.Matrix4 => {
+  const frameAt = (s: number, lateral: number, reach = BAY_PITCH / 2): THREE.Matrix4 => {
     const i = track.indexAt(s);
     const tx = track.tx[i], tz = track.tz[i];
     const nx = track.nx[i], nz = track.nz[i];
     const ox = track.px[i] + nx * lateral;
     const oz = track.pz[i] + nz * lateral;
+    const heightAt = (at: number): number => track.elevation[track.indexAt((at + track.length) % track.length)];
+    const climb = reach > 0 ? -dir * (heightAt(s + reach) - heightAt(s - reach)) / (2 * reach) : 0;
     const m = new THREE.Matrix4();
     m.set(
       -dir * tx, 0, dir * nx, ox,
-      0, 1, 0, track.elevation[i],
+      climb, 1, 0, track.elevation[i],
       -dir * tz, 0, dir * nz, oz,
       0, 0, 0, 1,
     );
@@ -1054,7 +1059,7 @@ export function buildPaddock(
     const backGlass = new PartsBin();
     const rowLen = BAY_PITCH * bayCount;
     const centreS = pit.rowAnchorS - ((bayCount - 1) * BAY_PITCH) / 2;
-    const m = frameAt(centreS, frontLat);
+    const m = frameAt(centreS, frontLat, 0);
 
     // -----------------------------------------------------------------------
     // Everything from here back has to be checked against the circuit.
