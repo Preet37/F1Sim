@@ -74,6 +74,7 @@ export function count(n: number, one: string, many = one + 's'): string {
 
 /** The same with figures, for points. */
 function figure(n: number, one: string): string {
+  if (n === 0) return `no ${one}s`;
   return n + ' ' + (n === 1 ? one : one + 's');
 }
 

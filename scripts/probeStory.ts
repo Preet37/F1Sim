@@ -346,7 +346,7 @@ const firsts = new Map<Career, Set<string>>();
 
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const many = (n: number, one: string): string => (NUMBER[n] ?? n) + ' ' + one + (n === 1 ? '' : 's');
-const pts = (n: number): string => n + (n === 1 ? ' point' : ' points');
+const pts = (n: number): string => (n === 0 ? 'no' : n) + (n === 1 ? ' point' : ' points');
 
 /** What the words on the screen have to say, for every word that is a fact. */
 function facts(career: Career, t: Truth): Record<string, string | undefined> {

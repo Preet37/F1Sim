@@ -182,7 +182,7 @@ export const PRESS_QUESTIONS: readonly Asked[] = [
     answers: [['warm', 'The canteen gives me more potatoes. It is mostly that.', F(4)],
       ['cool', 'It is a table. It changes every week.', P(-3)],
       ['hot', 'They have started saying "good morning" first.', F(2), P(2), R(3)]] },
-  { id: 'chase', about: 'season', when: (f) => f.table > 1 && f.table <= 4 && f.round >= 3 && f.left > 0, text: 'You are {gap} points off the lead with {left} to go. Is it on?',
+  { id: 'chase', about: 'season', when: (f) => f.table > 1 && f.table <= 4 && f.round >= 3 && f.left > 0, text: 'You are {gap} off the lead with {left} to go. Is it on?',
     answers: [['cool', 'We are racing one weekend at a time. I know how that sounds.', P(-3)],
       ['warm', 'It is on if the car keeps getting better, and they keep making it better.', T(3), M(3)],
       ['hot', 'It has been on since round one.', F(4), P(4)]] },
@@ -363,7 +363,7 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
 
   const last = (id: string | undefined): string => (id ? findDriver(s.world, id)?.lastName : '') ?? '';
   const words: Record<string, string> = {
-    pos: String(f.pos), table: String(f.table), gap: String(f.gap), left: String(f.left),
+    pos: String(f.pos), table: String(f.table), gap: f.gap === 0 ? 'no points at all' : f.gap === 1 ? 'one point' : f.gap + ' points', left: String(f.left),
     winner: last(result.order[0]), rival: last(mainRival(s)?.driverId), teammate: career.teammate()?.lastName ?? '',
     team: findTeam(s.world, s.teamId)?.shortName ?? '',
   };

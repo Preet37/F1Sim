@@ -930,7 +930,7 @@ const AFTER: CareerEvent[] = [
         reply: 'Look past it. Look for the lights, and the kerb, and the daft man with the umbrella. The car in front does not know where it is going either.' },
       { text: 'I was looking for a boat.', hint: 'You feel a bit better',
         effects: { pressure: -10, bond: 6 }, memory: 'You had a bad day in the rain, and told Walt that you had been looking for a boat.',
-        reply: 'There he is, the driver of the year. Go and get dry. We will do some puddles in the week.' },
+        reply: 'There you are, the driver of the year. Go and get dry. We will do some puddles in the week.' },
     ],
   },
   {
