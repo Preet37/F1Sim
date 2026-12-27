@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Actor, Mouth } from '../contracts';
+import type { HelmetDesign } from '../../career/Identity';
 import type { Act, CastId, Mood, Prop } from '../types';
 import { Body, mixArm, type Arm, type Pose } from './body';
 import { Face } from './face';
@@ -15,6 +16,8 @@ export interface PersonOptions {
   seat?: number;
   /** One arm in a sling, from now on. */
   sling?: boolean;
+  /** For the driver: the helmet they designed. */
+  helmet?: HelmetDesign;
 }
 
 /** What the outside of a person needs moved every frame. */

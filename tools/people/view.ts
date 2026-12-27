@@ -2,19 +2,20 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Actor } from '../../src/story/contracts';
 import type { Act, CastId, Mood, Prop } from '../../src/story/types';
-import { loadActor } from '../../src/story/people';
+import { loadActor, type Person } from '../../src/story/people';
+import type { Shape } from '../../src/story/people/moods';
 
 /**
  * For looking at the people of the story. Not part of the game.
  *
  *   ?who=owen,ruth  shot=close|medium|wide|full  mood=dry  talk=1  t=1.2  yaw=20
- *   act=give&prop=letter  hold=mug  walk=1  sling=1  look=away  env=dark
+ *   act=give&prop=letter  hold=mug  walk=1  sling=1  look=away  env=dark  say=open:.6,wide:.4  set=blinkL:1,blinkR:1
  *
  * Without `t` it runs. With it, it stops there, and `view.to(seconds)` goes on.
  */
 const q = new URLSearchParams(location.search), num = (k: string, d: number): number => q.has(k) ? Number(q.get(k)) : d;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-r.setPixelRatio(q.has('t') ? 1 : Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = num('exposure', 1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+r.setPixelRatio(q.has('t') ? 1 : Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = num('exposure', 1.15); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 document.body.append(r.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x32373f); scene.fog = new THREE.Fog(0x32373f, 6, 16);
 scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = q.get('env') === 'flat' ? 0.42 : q.get('env') === 'dark' ? 0.12 : 0.22;
@@ -27,6 +28,7 @@ const lines = new THREE.GridHelper(30, 60, 0x5d626a, 0x555a62); lines.position.y
 const cam = new THREE.PerspectiveCamera(num('fov', 26), innerWidth / innerHeight, 0.05, 40), at = new THREE.Vector3(), eye = new THREE.Vector3();
 const who = (q.get('who') ?? 'owen').split(',') as CastId[], people: Actor[] = [];
 let time = 0, walkStart = 0;
+const pairs = (k: string): [string, number][] => (q.get(k) ?? '').split(',').filter(Boolean).map((x) => { const [n, v] = x.split(':'); return [n, Number(v)]; });
 
 function frame(): void {
   const p = people[Math.min(people.length - 1, num('at', 0))], yaw = num('yaw', 18) * Math.PI / 180, shot = q.get('shot') ?? 'close';
@@ -39,7 +41,7 @@ function frame(): void {
 function step(dt: number): void {
   time += dt;
   if (q.has('walk') && time > 0.4 && walkStart === 0) walkStart = time + people[0].walkTo(new THREE.Vector3(num('wx', 1.6), 0, num('wz', 0)), num('face', 0));
-  for (const p of people) p.update(dt);
+  for (const p of people) { if (q.has('say')) p.mouth(Object.fromEntries(pairs('say'))); p.update(dt); }
   const other = q.get('look');
   people.forEach((p, i) => { const next = people[(i + 1) % people.length]; if (other === 'none') p.look(null); else if (other === 'away') p.look(eye.set(3, 1.4, 1)); else if (people.length > 1 && q.has('each')) p.look(next.eyes(eye)); else p.look(eye.copy(cam.position)); });
 }
@@ -48,7 +50,7 @@ function step(dt: number): void {
     const p = await loadActor(id, { sling: q.has('sling'), seat: num('seat', 0.46) }); people.push(p); scene.add(p.object);
     if (who.length > 1) p.object.position.x = (i - (who.length - 1) / 2) * num('gap', 0.75); if (q.has('walk')) p.object.position.set(num('sx', -1.6), 0, num('sz', 0));
     if (q.has('turned')) p.object.rotation.y = num('turned', 0) * Math.PI / 180;
-    if (q.has('mood')) p.feel(q.get('mood') as Mood); if (q.has('hold')) p.hold(q.get('hold') as Prop); p.update(0);
+    if (q.has('mood')) p.feel(q.get('mood') as Mood); if (q.has('set')) { const f = (p as Person).face, was = f.update.bind(f); f.update = (dt, on, down) => { was(dt, on, down); for (const [n, v] of pairs('set')) f.now[n as Shape] = v; }; } if (q.has('hold')) p.hold(q.get('hold') as Prop); p.update(0);
   }
   frame(); for (let i = 0; i < 90; i++) step(1 / 60); time = 0;
   if (q.has('talk')) for (const p of people.slice(0, num('talk', 1))) p.talking(true);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Actor } from '../contracts';
 import type { CastId } from '../types';
 import { Body } from './body';
+import { lidMaterial, PLAIN_LID } from './lid';
 import { loadFigure, loadPicture, type Figure } from './figure';
 import { SHAPES, type Shape } from './moods';
 import { Person, type PersonOptions, type Skin } from './person';
@@ -24,27 +25,30 @@ export function figureOf(id: string): Promise<Figure> {
 }
 
 /** Fetches somebody ahead of the scene they are in. */
-export async function preloadActor(id: CastId): Promise<void> { await Promise.all([figureOf(id), pictures(id)]); }
+export async function preloadActor(id: CastId): Promise<void> { await figureOf(id).then((f) => pictures(id, f)); }
 
-const pictures = (id: CastId): Promise<THREE.Texture[]> => Promise.all([
-  loadPicture(id + '-head.webp', true), loadPicture(id + '-head-n.webp', false), loadPicture(id + '-eye.webp', true), loadPicture(id + '-wear.webp', true), loadPicture(id + '-wear-n.webp', false),
-  loadPicture('pores.webp', false, true), loadPicture('weave.webp', false, true), loadPicture('fur.webp', false), loadPicture('hair.webp', false),
-]);
+/** Every picture one of them needs. Somebody in a helmet has no face to fetch. */
+async function pictures(id: CastId, figure: Figure): Promise<Record<string, THREE.Texture>> {
+  const file = (name: string): [string, boolean, boolean] => [name + '.webp', !/-n$|^(pores|weave|fur|hair)$/.test(name), name === 'pores' || name === 'weave'];
+  const wanted = { wear: id + '-wear', wearN: id + '-wear-n', weave: 'weave', ...(figure.parts.has('head') ? { head: id + '-head', headN: id + '-head-n', eye: id + '-eye', pores: 'pores', fur: 'fur', hair: 'hair' } : {}) };
+  return Object.fromEntries(await Promise.all(Object.entries(wanted).map(async ([k, name]) => [k, await loadPicture(...file(name))] as const)));
+}
 
 export async function loadActor(id: CastId, options: PersonOptions = {}): Promise<Actor> {
-  const [figure, [head, headN, eye, wear, wearN, pores, weave, fur, hair]] = await Promise.all([figureOf(id), pictures(id)]);
+  const figure = await figureOf(id), { head, headN, eye, wear, wearN, pores, weave, fur, hair } = await pictures(id, figure);
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0001); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone());
   const make: Record<string, () => THREE.Material> = {
     head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true }); m.userData.uniforms = { eyeballs: balls }; return m; },
     eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
+    lid: () => lidMaterial(options.helmet ?? PLAIN_LID),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false }),
   };
   const morphs: Skin['morphs'] = [], materials: THREE.Material[] = [];
   for (const [name, part] of figure.parts) {
     const m = make[name](), s = new THREE.SkinnedMesh(part.geometry, m); materials.push(m); s.name = name;
-    s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear'; s.receiveShadow = name !== 'fur' && name !== 'mouth'; if (name === 'fur') s.renderOrder = 1;
+    s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear' || name === 'lid'; s.receiveShadow = name !== 'fur' && name !== 'mouth'; if (name === 'fur') s.renderOrder = 1;
     if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
     object.add(s);
   }
