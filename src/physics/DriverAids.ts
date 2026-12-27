@@ -43,6 +43,12 @@ export interface DriverAids {
    * longer be made otherwise. 2: the car brakes for corners by itself.
    */
   braking: AidLevel;
+  /**
+   * The car makes the pit stop: over to the pit side for the entry, down the
+   * lane, stopped on its marks and away again. The driver still makes the call
+   * and picks the tyres.
+   */
+  pit: boolean;
   /** Share of an impact the player's car takes. 1 is what everybody else's takes. */
   damage: number;
 }
@@ -56,22 +62,22 @@ export const AID_PRESETS: Record<AidPresetId, AidPreset> = {
     id: 'rookie',
     label: 'Rookie',
     note: 'Traction control, anti-lock brakes and stability on. The steering follows '
-      + 'the road and the keys place you on it, the car brakes for you if you leave it too late, and a knock '
-      + 'costs you less than half what it would.',
-    aids: { steering: 2, traction: 2, abs: true, stability: true, braking: 1, damage: 0.45 },
+      + 'the road and the keys place you on it, the car brakes for you if you leave it too late, it '
+      + 'makes the pit stop for you once you call it, and a knock costs you less than half what it would.',
+    aids: { steering: 2, traction: 2, abs: true, stability: true, braking: 1, pit: true, damage: 0.45 },
   },
   racer: {
     id: 'racer',
     label: 'Racer',
     note: 'Light traction control and anti-lock brakes. You pick every braking point, '
-      + 'and the car will slide if you ask too much of it.',
-    aids: { steering: 1, traction: 1, abs: true, stability: false, braking: 0, damage: 0.8 },
+      + 'the car will slide if you ask too much of it, and pit stops are still made for you.',
+    aids: { steering: 1, traction: 1, abs: true, stability: false, braking: 0, pit: true, damage: 0.8 },
   },
   pro: {
     id: 'pro',
     label: 'Pro',
     note: 'Nothing at all, as in the real sport. Best with a wheel or an analogue pad.',
-    aids: { steering: 0, traction: 0, abs: false, stability: false, braking: 0, damage: 1 },
+    aids: { steering: 0, traction: 0, abs: false, stability: false, braking: 0, pit: false, damage: 1 },
   },
 };
 

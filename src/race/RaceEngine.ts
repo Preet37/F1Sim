@@ -160,6 +160,12 @@ const PIT_EXIT_BLEND_M = 260;
  * is a real instruction and stopping in somebody else's does nothing.
  */
 const PIT_BOX_WINDOW_M = 3.2;
+
+/** How far before the entry line the pit aid starts moving the car across. */
+const PIT_SIDE_FROM_M = 260;
+/** How hard the pit aid brakes for the box, m/s². Half of what the car has at 80 km/h. */
+const PIT_AID_DECEL_MS2 = 7;
+
 /**
  * How far outside that window the crew will still take the car, metres.
  *
@@ -3215,6 +3221,14 @@ export class RaceEngine {
     h.track = this.track;
     h.lateral = car.lateral;
     h.lane = car.inPitLane ? this.track.def.pitLane.lateralOffsetM : null;
+    if (h.lane === null && this.playerAids.pit && car.perception.pitThisLap) {
+      // Over to the pit side in good time: the entry only takes a car that is there.
+      const pit = this.track.def.pitLane;
+      const toEntry = loopDelta(car.s, pit.entryS, this.track.length);
+      if (toEntry >= 0 && toEntry < PIT_SIDE_FROM_M) {
+        h.lane = Math.sign(pit.lateralOffsetM) * this.track.halfWidthAt(car.s) * 0.55;
+      }
+    }
     h.free = car.perception.pitThisLap;
     return h;
   }
@@ -3253,6 +3267,7 @@ export class RaceEngine {
     // the lane is the limiter's job, and stopping on the box is the driver's.
     if (car.inPitLane) {
       c.pitLimiter = true;
+      if (this.playerAids.pit) this.drivePitLane(car, c);
       return;
     }
 
@@ -3298,6 +3313,47 @@ export class RaceEngine {
     }
 
     c.pitLimiter = toEntry < PIT_LIMITER_ARM_M;
+  }
+
+  /**
+   * The pit aid at the wheel, from the entry line to the exit line: down the
+   * lane at the limit, stopped on the marks, and away on the green light.
+   *
+   * It drives with the pedals and the wheel like anybody else. The stop itself —
+   * what counts as on the marks, how long it takes — is `updatePitLane`'s and is
+   * the same for a car driven by hand.
+   */
+  private drivePitLane(car: CarEntry, c: VehicleControls): void {
+    // Sent out of the garage at the start of a session: the driver pulls away.
+    if (!car.leftThePits && !car.pulledAwayFromBox) return;
+    const pit = this.track.def.pitLane;
+    const len = this.track.length;
+    const v = car.physics.speedMs;
+    let want = (pit.speedLimitKph / 3.6) * 0.985;
+
+    // Metres to a stop, planned at a rate that is brisk without locking anything.
+    const stopIn = (m: number): number => Math.sqrt(2 * PIT_AID_DECEL_MS2 * Math.max(m, 0));
+    const toBox = loopDelta(car.s, car.pitBoxS, len);
+    const stopping = !car.servicedThisVisit && !car.pitTransitOnly &&
+      !this.pitBox[car.index].missedBox && toBox < len * 0.5;
+    if (stopping) want = Math.min(want, stopIn(toBox - 0.4));
+    if (car.inPitBox || (stopping && toBox < 0.6)) want = 0;
+
+    // Not into the back of the car in front.
+    for (const other of this.cars) {
+      if (other === car || !other.inPitLane || other.inPitBox || other.retired) continue;
+      const gap = loopDelta(car.s, other.s, len);
+      if (gap > 0 && gap < 60) want = Math.min(want, other.physics.speedMs + stopIn(gap - 9) * 0.7);
+    }
+
+    const err = want - v;
+    c.throttle = err > 0 ? clamp(err * 0.45 + 0.12, 0, 0.8) : 0;
+    c.brake = want === 0 ? 0.6 : err < -0.15 ? clamp(-err * 0.35, 0.05, 0.9) : 0;
+    let off = car.physics.heading - this.track.headingAt(car.s + Math.max(v, 4) * 0.3);
+    off = Math.atan2(Math.sin(off), Math.cos(off));
+    c.steer = clamp(off * 3, -0.6, 0.6);
+    car.physics.slipSteerBlend = 0;
+    c.gearRequest = 0;
   }
 
   /**

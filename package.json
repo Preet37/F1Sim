@@ -71,6 +71,7 @@
     "probe:strategy": "tsx scripts/probeStrategy.ts",
     "probe:weather": "tsx scripts/probeWeather.ts",
     "probe:pitstop": "tsx scripts/probePitStop.ts",
+    "probe:pitaid": "tsx scripts/probePitAid.ts",
     "probe:traffic": "tsx scripts/probeTraffic.ts",
     "probe:blockage": "tsx scripts/probeBlockage.ts",
     "probe:smoke": "tsx scripts/probeSmoke.ts",
