@@ -19,7 +19,7 @@ export interface TeamLook {
 export const KESTREL: TeamLook = { colour: 0x0e3b5c, accent: 0x8fd6ff, name: 'KESTREL', number: 19 };
 export const ALBION: TeamLook = { colour: 0xec5406, accent: 0x3c96ff, name: 'ALBION', number: 7, mark: 'chevron' };
 
-interface Print { what: 'name' | 'badge' | 'number'; wide: number; high: number; m: [xu: number, xv: number, yu: number, yv: number, u: number, v: number] }
+interface Print { what: 'name' | 'badge' | 'number'; wide: number; high: number; m: [xu: number, xv: number, yu: number, yv: number, u: number, v: number]; /** In the first colour, on cloth that is not. */ ink?: 'colour' }
 export interface TeamCloth { top: number; prints: Print[] }
 
 const LINEAR = new Float32Array(256).map((_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -60,7 +60,7 @@ export async function teamCloth(key: string, map: THREE.Texture, mask: THREE.Tex
   g.putImageData(page, 0, 0); const ink = lum(dyed(look.colour)) > 0.42 ? '#15181d' : '#dcdcd9';
   for (const p of cloth.prints) {
     const [xu, xv, yu, yv, u, v] = p.m.map((x) => x * size), text = p.what === 'number' ? String(look.number ?? '') : look.name; if (p.what !== 'badge' && !text) continue;
-    g.save(); g.setTransform(xu * 1e-4, xv * 1e-4, -yu * 1e-4, -yv * 1e-4, u, v); if (p.what === 'badge') badge(g, look, p.wide); else { g.globalAlpha = 0.94; write(g, text, p.wide * (p.what === 'name' ? 1.04 : 1), p.high, ink); } g.restore();
+    g.save(); g.setTransform(xu * 1e-4, xv * 1e-4, -yu * 1e-4, -yv * 1e-4, u, v); if (p.what === 'badge') badge(g, look, p.wide); else { g.globalAlpha = 0.94; write(g, text, p.wide * (p.what === 'name' ? 1.04 : 1), p.high, p.ink ? css(dyed(look.colour)) : ink); } g.restore();
   }
   const t = new THREE.CanvasTexture(canvas); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; kept.set(id, t); return t;
 }
