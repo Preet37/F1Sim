@@ -358,6 +358,18 @@ export function paceDeltaS(
 export function crossoverWetness(
   a: CompoundId, b: CompoundId, trackTempC: number,
 ): number | null {
+  // Every car asks this every step and the track is one temperature at a time.
+  const pair = a + b;
+  const last = lastCrossover.get(pair);
+  if (last && last.at === trackTempC) return last.answer;
+  const answer = solveCrossover(a, b, trackTempC);
+  lastCrossover.set(pair, { at: trackTempC, answer });
+  return answer;
+}
+
+const lastCrossover = new Map<string, { at: number; answer: number | null }>();
+
+function solveCrossover(a: CompoundId, b: CompoundId, trackTempC: number): number | null {
   const f = (w: number): number =>
     relativePace(a, w, trackTempC) - relativePace(b, w, trackTempC);
   let lo = 0, hi = 1;
