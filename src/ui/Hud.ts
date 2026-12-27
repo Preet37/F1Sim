@@ -2848,15 +2848,27 @@ export class Hud {
     if (ev.type === 'word' && this.radioReveal === 'typed') {
       const to = Math.min(line.length, ev.charIndex + ev.charLength);
       el.textContent = '“' + line.slice(0, to) + (to < line.length ? '' : '”');
+      this.keepRowInSight(row);
       return;
     }
     if (ev.type === 'end') {
       // Whole line, whatever the words did or did not say.
       el.textContent = '“' + line + '”';
+      this.keepRowInSight(row);
       this.radioPending.delete(ev.transmission.id);
       this.radioRowOf.delete(ev.transmission.id);
       // The last man has stopped talking. Now the card may start counting down.
       if (this.radioPending.size === 0) this.armDwell();
+    }
+  }
+
+  /** The card does not grow, so what was said first makes room for what is said now. */
+  private keepRowInSight(row: number): void {
+    const el = this.radioTurnRows[row];
+    const box = this.radioTurnsEl;
+    for (let i = 0; i < row; i++) {
+      if (el.offsetTop + el.offsetHeight <= box.clientHeight) return;
+      setStyle(this.radioTurnRows[i], 'display', 'none');
     }
   }
 
