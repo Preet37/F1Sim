@@ -578,6 +578,8 @@ const WHEEL_REACH_M = 2.2;
 const PLAYER_RESCUE_S = 1.8;
 /** Less ground than this in that time, with the throttle down, is stuck. */
 const PLAYER_STUCK_M = 4;
+/** Faster than a car can grind along a wall. */
+const PLAYER_AWAY_MS = 3.5;
 /** A car this close ahead and hardly moving is why the player is not moving. */
 const QUEUE_AHEAD_M = 14;
 /** How long the marshals take over a stuck car, and the longest they wait for a gap. */
@@ -4822,7 +4824,8 @@ export class RaceEngine {
       return;
     }
     this.playerStuckS += dt;
-    if (this.playerStuckS > PLAYER_RESCUE_S) this.rescuePlayer();
+    // One that is already pulling away needs nobody.
+    if (this.playerStuckS > PLAYER_RESCUE_S && car.physics.speedMs < PLAYER_AWAY_MS) this.rescuePlayer();
   }
 
   /** The marshals at work: they need a few seconds, and then a gap. */
