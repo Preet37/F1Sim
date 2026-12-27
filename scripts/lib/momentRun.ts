@@ -148,7 +148,13 @@ export async function runMoment(
       const toEntry = loopDelta(car.s, pit.entryS, engine.track.length);
       if (car.pitRequested && !car.inPitLane && toEntry >= 0 && toEntry < 300) {
         steerTo((Math.sign(pit.lateralOffsetM) || -1) * engine.track.halfWidthAt(car.s) * 0.5, c);
-      } else if (lane !== null) steerTo(lane, c);
+      } else if (lane !== null) {
+        steerTo(lane, c);
+        // Not past yet, and still behind the gearbox: nobody drives into it.
+        const { ahead } = car.perception;
+        const closing = ahead ? car.physics.speedMs - ahead.speedMs : 0;
+        if (ahead && Math.abs(ahead.lateral - car.lateral) < 2.1 && ahead.gapM - 5.5 < closing * 0.7) { c.throttle = 0; c.brake = Math.max(c.brake, 0.35); }
+      }
     }
     engine.step();
     director.update(PHYSICS_DT);

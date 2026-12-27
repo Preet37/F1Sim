@@ -75,6 +75,16 @@ const TOUCH = 0.12;
 const KNOCK = 0.25;
 
 /**
+ * Above medium the others go up in smaller steps than in a whole race. This is
+ * the ninth car of ten with four laps to do something in, and at the full step
+ * the cars it has to beat are out of reach, whoever drives it.
+ */
+const levelOf = (d: AIDifficultyId): number => {
+  const l = aiLevelOf(d);
+  return l > 50 ? 50 + (l - 50) * 0.65 : l;
+};
+
+/**
  * The harder the season left it, the less the cars in front fight the last
  * race: levels off the difficulty for each place that can be asked for. Fourth
  * and eighth should both be a race, not one a walk and the other a wall.
@@ -189,6 +199,7 @@ export class MomentDirector {
   private wasInBox = false;
   private wasInLane = false;
   private offS = 0;
+  private laneAt = -99;
   private lockS = 0;
   private wasScoring: boolean;
   private rained = false;
@@ -337,9 +348,7 @@ export class MomentDirector {
   private placeForLap(): void {
     const { engine, car } = this;
     const { track } = engine;
-    // On the hard settings the top ten is a second out of this car's reach, whoever drives it. So they go up in smaller steps.
-    const chosen = aiLevelOf(this.opts.difficulty);
-    const level = Math.max(0, (chosen > 50 ? 50 + (chosen - 50) * 0.6 : chosen) + (this.moment.rivals ?? 0));
+    const level = Math.max(0, levelOf(this.opts.difficulty) + (this.moment.rivals ?? 0));
     for (const c of engine.cars) {
       if (c === car) continue;
       c.releaseTimer = Infinity;
@@ -358,6 +367,16 @@ export class MomentDirector {
     car.servicedThisVisit = false;
     car.onOutLap = true;
     car.pulledAway = true;
+    this.readyForLap();
+  }
+
+  /**
+   * Everything a flying lap needs. Also given again after a lap that was
+   * deleted: a second try on worn tyres and an empty battery is two and a half
+   * seconds slower, which is no second try.
+   */
+  private readyForLap(): void {
+    const { car } = this;
     const tyre = this.moment.tyre ?? { compound: 'soft', ageLaps: 0 };
     const spec = getCompound(tyre.compound);
     for (const t of [car.physics.frontTires, car.physics.rearTires]) {
@@ -367,6 +386,7 @@ export class MomentDirector {
     car.compound = tyre.compound;
     car.physics.fuelL = 6;
     car.setup.fuelLoadL = 6;
+    car.physics.batteryJ = car.physics.spec.batteryCapacityJ;
   }
 
   /** The difficulty the player chose, moved as far as this moment needs. */
@@ -376,7 +396,7 @@ export class MomentDirector {
     const ask = moment.goal.kind === 'need' ? NEED_LEVEL[this.need] : 0;
     for (const c of engine.cars) {
       const own = moment.near?.find((n) => n.car === c.driver.code)?.level ?? moment.rivals ?? 0;
-      c.ai?.setDifficulty(Math.min(100, Math.max(0, aiLevelOf(difficulty) + own + ask)));
+      c.ai?.setDifficulty(Math.min(100, Math.max(0, levelOf(difficulty) + own + ask)));
     }
   }
 
@@ -473,6 +493,8 @@ export class MomentDirector {
     }
     if (!car.finished) return c.lap > car.lap;
     if (c.finished && c.lap !== car.lap) return c.lap > car.lap;
+    // Still going, and further than a player who had the flag a lap down.
+    if (!c.finished && this.lead(c) < 0) return true;
     const theirs = c.finished ? c.finishTime : car.finishTime + Math.max(0.05, this.lead(c) / this.pace);
     return theirs + c.penaltySeconds < car.finishTime + car.penaltySeconds;
   }
@@ -496,7 +518,9 @@ export class MomentDirector {
   private watch(dt: number): void {
     const { car, engine } = this;
     if (this.ended || this.handover > 0) return;
-    const off = !car.inPitLane && Math.abs(car.lateral) > engine.track.halfWidthAt(car.s) + 1.2;
+    // The way out of the pits runs beside the road for a while.
+    if (car.inPitLane) this.laneAt = this.t;
+    const off = this.t - this.laneAt > 8 && Math.abs(car.lateral) > engine.track.halfWidthAt(car.s) + 1.2;
     this.offS = off ? this.offS + dt : 0;
     this.lockS = car.physics.wheelsLocked && car.physics.speedMs > 20 ? this.lockS + dt : 0;
     if (this.lockS > 0.35) this.fire('lockup');
@@ -594,7 +618,9 @@ export class MomentDirector {
       if (!car.currentLapInvalidated) this.fire('halfway');
     }
     if (car.currentLapInvalidated) this.fire('offTrack');
-    this.tries = Math.max(0, car.lap - 1 - (car.bestLapTime > 0 ? 1 : 0));
+    const tries = Math.max(0, car.lap - 1 - (car.bestLapTime > 0 ? 1 : 0));
+    if (tries > this.tries && tries < LAP_TRIES) this.readyForLap();
+    this.tries = tries;
   }
 
   /** The accident that has to happen. */

@@ -116,7 +116,7 @@ interface Ending {
   name: string;
   /** Where the player finishes, or right in front of or behind a car. */
   place?: number; before?: string; behind?: string;
-  hit?: true; wall?: true; out?: true; boxed?: 'first' | 'late';
+  hit?: true; wall?: true; out?: true; lapped?: true; boxed?: 'first' | 'late';
 }
 
 const HOME = 1000;
@@ -132,7 +132,7 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
   tick();
   const rest = engine.cars.filter((c) => c !== me).sort((a, b) => b.totalDistance - a.totalDistance);
   const code = e.before ?? e.behind;
-  let at = (e.place ?? 1) - 1;
+  let at = Math.min(rest.length, (e.place ?? 1) - 1);
   if (code) at = rest.findIndex((c) => c.driver.code === code) + (e.behind ? 1 : 0);
   const order = [...rest.slice(0, at), me, ...rest.slice(at)];
 
@@ -158,6 +158,13 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
   d.talking = false;
   order.forEach((c, i) => {
     if (e.out && c === me) return;
+    if (e.lapped && i > 0) {
+      // The winner is home, everybody else is on the last lap, and the player has the flag a lap early.
+      c.lap = m.of;
+      c.totalDistance = c === me ? (m.of - 1) * engine.track.length + 3 : m.of * engine.track.length - 300 - i * 30;
+      if (c === me) { c.finished = true; c.finishTime = HOME + 9; }
+      return;
+    }
     c.totalDistance = m.of * engine.track.length + 400 - i * 12;
     c.lap = m.of + 1;
     c.finished = true;
@@ -186,6 +193,7 @@ function expected(g: Goal, m: Moment, e: Ending, place: number, order: CarEntry[
 export function checkGoals(m: Moment, report: Report): void {
   const goals = [m.goal, ...m.extra];
   const endings: Ending[] = [{ name: 'wins', place: 1 }, { name: 'comes last', place: 19 }, { name: 'crashes', out: true }];
+  if (m.start !== 'lap') endings.push({ name: 'is lapped', place: 99, lapped: true });
   for (const g of goals) {
     if (g.kind === 'place' || g.kind === 'gridPlace') endings.push({ name: 'P' + g.place, place: g.place }, { name: 'P' + (g.place + 1), place: g.place + 1 });
     if (g.kind === 'ahead' || g.kind === 'behind') endings.push({ name: 'just ahead of ' + g.car, before: g.car }, { name: 'just behind ' + g.car, behind: g.car });
