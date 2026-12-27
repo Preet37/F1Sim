@@ -11,6 +11,9 @@ import {
   type GamepadProfile, type GamepadSettings, type PadBaseline,
 } from '../input/GamepadProfile';
 
+/** What the car is driven with. A clutch can be stored in a profile, and nothing uses one. */
+const DRIVEN_AXES = AXIS_ROLES.filter((r) => r !== 'clutch');
+
 /**
  * The controller setup and calibration page.
  *
@@ -363,7 +366,7 @@ export function buildControllerScreen(
 
     // A wheel's starting profile is a guess, and saying so is the difference
     // between a player calibrating it and a player concluding the game is broken.
-    const uncalibrated = AXIS_ROLES.filter(
+    const uncalibrated = DRIVEN_AXES.filter(
       (r) => profile.axes[r].kind !== 'none' && !profile.axes[r].calibrated,
     );
     if (uncalibrated.length > 0) {
@@ -380,7 +383,7 @@ export function buildControllerScreen(
     // --- Axes --------------------------------------------------------------
     el('div', 'section-title', root, 'Axes');
     const axisList = el('div', 'ctrl-list', root);
-    for (const role of AXIS_ROLES) buildAxisRow(axisList, profile, role);
+    for (const role of DRIVEN_AXES) buildAxisRow(axisList, profile, role);
 
     // --- Buttons -----------------------------------------------------------
     el('div', 'section-title', root, 'Buttons');
@@ -429,12 +432,12 @@ export function buildControllerScreen(
 
     buildPlot(tune, profile);
 
-    // --- Force feedback ----------------------------------------------------
-    el('div', 'section-title', root, 'Force feedback');
+    // --- Rumble ------------------------------------------------------------
+    el('div', 'section-title', root, 'Rumble');
     const ffb = el('div', 'ctrl-list', root);
     const ffbRow = el('div', 'ctrl-row', ffb);
     const ffbHead = el('div', 'ctrl-row-head', ffbRow);
-    el('div', 'ctrl-name', ffbHead, 'Rumble');
+    el('div', 'ctrl-name', ffbHead, 'Vibration');
     const supported = pads.hasRumble;
     el('div', 'ctrl-binding' + (supported ? '' : ' none'), ffbHead,
       supported ? 'available' : 'not supported');
@@ -450,11 +453,12 @@ export function buildControllerScreen(
     test.disabled = !supported;
 
     el('div', 'ctrl-banner', ffbRow, supported
-      ? 'Driven from the physics, not from canned effects: the heavy motor follows the tyre model’s own ' +
-        'vibration output, so it fires on kerbs, grass and gravel, and the light motor picks up a locked ' +
-        'front under braking and wheelspin on corner exit.'
-      : 'This device reports no vibration actuator, so there is nothing to drive. Everything else on this ' +
-        'page works normally — force feedback is the one feature that degrades to silence.');
+      ? 'You feel kerbs, grass and gravel, a wheel that locks under braking and one that spins on the way out of a corner.'
+      : 'The browser says this device cannot vibrate. Everything else on this page works.');
+    if (profile.deviceClass === 'wheel') {
+      el('div', 'ctrl-banner', ffbRow, 'A browser cannot push a steering wheel back against your hands, so there is no force feedback here. '
+        + 'Set how far the wheel turns in its own software: 360 degrees suits these cars. Then calibrate it above.');
+    }
 
     const strengthWrap = el('div', 'ctrl-sliders', ffbRow);
     strengthWrap.style.marginTop = '10px';
