@@ -308,6 +308,19 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
+/* Settings, Comfort: blue for go and orange for stop. The best of all is pink,
+   because purple and blue are one colour to the same eyes. */
+:root.safe-colours {
+  --sig-green: #4aa8ff;
+  --sig-red: #ff6a1a;
+  --sig-purple: #f3a6dc;
+  --fill-green: rgba(74, 168, 255, 0.16);
+  --fill-red: rgba(255, 106, 26, 0.16);
+  --fill-purple: rgba(243, 166, 220, 0.16);
+  --flag-green: #4aa8ff;
+  --flag-red: #ff5a12;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -1454,8 +1467,8 @@ canvas#view {
   color: var(--ink-2);
 }
 .hud-alert.tone-urgent .alert-chip {
-  background: rgba(255, 45, 60, 0.2);
-  border-color: rgba(255, 45, 60, 0.55);
+  background: color-mix(in srgb, var(--sig-red) 20%, transparent);
+  border-color: color-mix(in srgb, var(--sig-red) 55%, transparent);
   color: #ffc9ce;
 }
 
@@ -2065,7 +2078,7 @@ canvas#view {
 .hud-neutral-cue.cue-go { border-left-color: #7fd0ff; color: #d8f1ff; }
 .hud-pit-cue.cue-box {
   border-left-color: var(--good);
-  background: linear-gradient(90deg, rgba(0, 217, 95, 0.3), rgba(7, 10, 15, 0.88) 64%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sig-green) 30%, transparent), rgba(7, 10, 15, 0.88) 64%);
   color: #eaffe8;
   font-size: 14px;
 }
@@ -2356,7 +2369,7 @@ canvas#view {
 .hud-ersbadge.ers-push     { --battery: #ff9a2e; }
 .hud-ersbadge.ers-overtake { --battery: #ff5148; }
 .hud-ersmodetext { font-size: 13px; font-weight: 700; color: var(--battery); white-space: nowrap; }
-.hud-erspercent { font-size: 13px; font-weight: 700; color: #fff; }
+.hud-erspercent { font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; }
 .hud-erslabel { font-size: 12px; font-weight: 500; color: #aeb8c5; }
 
 /* ==========================================================================
@@ -2407,6 +2420,11 @@ canvas#view {
 .dmg-part.dmg-worn     { fill: #b9a52c; }
 .dmg-part.dmg-damaged  { fill: #d17a24; }
 .dmg-part.dmg-critical { fill: #d23b3b; }
+.safe-colours .dmg-part { fill: #2f7fd0; }
+.safe-colours .dmg-part.dmg-ok { fill: #3a8ee6; }
+.safe-colours .dmg-part.dmg-worn { fill: #f2e04a; }
+.safe-colours .dmg-part.dmg-damaged { fill: #ff9d2e; }
+.safe-colours .dmg-part.dmg-critical { fill: #e2460a; }
 .hud-damagesummary { font-size: 11.5px; font-weight: 700; line-height: 1.1; text-align: center; color: var(--good); max-width: 100%; overflow-wrap: anywhere;
 }
 .hud-damagesummary.dmg-text-worn { color: #e2cb3a; }
@@ -2446,11 +2464,11 @@ canvas#view {
     padding: 5px 6px 6px;
   }
   .timing-lap { font-size: 19px; }
-  .timing-sectortime { font-size: 10.5px; }
-  .timing-sectorname { font-size: 10.5px; letter-spacing: 0.08em; }
+  .timing-sectortime { font-size: 11px; }
+  .timing-sectorname { font-size: 11px; letter-spacing: 0.08em; }
   .timing-small { gap: 8px; }
-  .timing-value { font-size: 10.5px; }
-  .timing-label { font-size: 10.5px; }
+  .timing-value { font-size: 11px; }
+  .timing-label { font-size: 11px; }
   .timing-delta { font-size: 13px; }
 
   /* The rail spans the width the two top panels leave, above the car state
@@ -2481,7 +2499,7 @@ canvas#view {
   .hud-control { padding: 0; }
   .control-body { padding: 6px 9px 7px; }
   .control-headline { font-size: 11.5px; }
-  .control-detail { font-size: 10.5px; }
+  .control-detail { font-size: 11px; }
   .control-seq { font-size: 13px; }
   .alert-portrait { width: 32px; height: 32px; }
   .alert-line { font-size: 11.5px; }
@@ -2498,7 +2516,7 @@ canvas#view {
   .radio-driver, .radio-title { font-size: 13px; }
   .radio-turn { font-size: 11px; }
   .radio-btn { font-size: 11.5px; padding: 6px 4px; }
-  .hud-pit-cue, .hud-neutral-cue { font-size: 10.5px; padding: 6px 10px; gap: 7px; }
+  .hud-pit-cue, .hud-neutral-cue { font-size: 11px; padding: 6px 10px; gap: 7px; }
   .hud-pit-cue.cue-box { font-size: 12.5px; }
 
   /* Where the conditions strip used to be dropped to, and for the same
@@ -2517,8 +2535,8 @@ canvas#view {
     gap: 9px;
   }
   .weather-glyph { width: 24px; height: 24px; }
-  .weather-pill { font-size: 10.5px; padding: 2px 9px; }
-  .weather-temps { font-size: 10.5px; }
+  .weather-pill { font-size: 11px; padding: 2px 9px; }
+  .weather-temps { font-size: 11px; }
 
   /* Third in the right-hand column, under the wheel panel. */
   .hud-gaps {
@@ -2526,7 +2544,7 @@ canvas#view {
     right: calc(10px + var(--safe-r));
     width: calc(50% - 14px);
     max-width: 176px;
-    font-size: 10.5px;
+    font-size: 11px;
     padding: 3px 8px;
   }
 
@@ -2539,9 +2557,9 @@ canvas#view {
     min-width: 0;
     padding: 6px 8px;
   }
-  .hud-tyrelabel { width: 26px; font-size: 10.5px; }
-  .hud-tyretemp { width: 30px; font-size: 10.5px; }
-  .hud-fuelrow { font-size: 10.5px; }
+  .hud-tyrelabel { width: 26px; font-size: 11px; }
+  .hud-tyretemp { width: 30px; font-size: 11px; }
+  .hud-fuelrow { font-size: 11px; }
 
   .hud-damage {
     top: auto;
@@ -2551,8 +2569,8 @@ canvas#view {
     width: 60px;
     padding: 5px 5px 6px;
   }
-  .hud-damagetitle { font-size: 10.5px; }
-  .hud-damagesummary { font-size: 10.5px; }
+  .hud-damagetitle { font-size: 11px; }
+  .hud-damagesummary { font-size: 11px; }
 
   .hud-map {
     bottom: calc(10px + var(--safe-b));
@@ -2577,11 +2595,11 @@ canvas#view {
   .hud-gearcol { flex-basis: 42px; gap: 1px; }
   .hud-geardisc { width: 42px; height: 42px; flex-basis: 42px; border-width: 2px; }
   .hud-gear { font-size: 25px; }
-  .hud-gearmode { font-size: 10.5px; letter-spacing: 0.06em; }
+  .hud-gearmode { font-size: 11px; letter-spacing: 0.06em; }
   .hud-ersbadge { padding: 2px 6px; }
-  .hud-ersmodetext { font-size: 10.5px; }
-  .hud-erspercent { font-size: 10.5px; }
-  .hud-drs { font-size: 10.5px; padding: 2px 4px; letter-spacing: 0.04em; }
+  .hud-ersmodetext { font-size: 11px; }
+  .hud-erspercent { font-size: 11px; }
+  .hud-drs { font-size: 11px; padding: 2px 4px; letter-spacing: 0.04em; }
   .hud-leds { gap: 1px; }
   .hud-led { width: 7px; height: 4px; }
 
@@ -2593,7 +2611,7 @@ canvas#view {
     right: calc(10px + var(--safe-r));
     flex-direction: column;
   }
-  .hud-btn { width: 44px; height: 34px; font-size: 10.5px; }
+  .hud-btn { width: 44px; height: 34px; font-size: 11px; }
 
   .hud-camera, .hud-diag { display: none; }
 
@@ -2628,9 +2646,9 @@ canvas#view {
 
   .hud-timing { width: 180px; padding: 5px 6px 6px; }
   .timing-lap { font-size: 20px; margin-top: 4px; }
-  .timing-sectortime { font-size: 10.5px; }
-  .timing-sectorname { font-size: 10.5px; }
-  .timing-value { font-size: 10.5px; }
+  .timing-sectortime { font-size: 11px; }
+  .timing-sectorname { font-size: 11px; }
+  .timing-value { font-size: 11px; }
   .timing-delta { font-size: 12px; min-height: 14px; }
 
   /* The rail keeps the left edge, narrower and tighter, in the band between
@@ -2687,7 +2705,7 @@ canvas#view {
        11-against-12.5. It was 8.5, and 8.5/11 = 0.77 — the instructions had
        become a footnote on the one frame shape with the least room to read
        them on. */
-    font-size: 10.5px;
+    font-size: 11px;
     margin-top: 2px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2695,10 +2713,10 @@ canvas#view {
     overflow: hidden;
   }
   .control-seq { font-size: 12px; }
-  .alert-name { font-size: 10.5px; }
+  .alert-name { font-size: 11px; }
   .alert-who { margin-bottom: 2px; }
   .alert-line {
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 1.22;
     /* Two lines, then it stops. A third line is 13 pixels the band does not
        have, and the first two carry the instruction in every one of them. */
@@ -2734,20 +2752,20 @@ canvas#view {
   .radio-mark { width: 18px; height: 18px; }
   .radio-driver, .radio-title { font-size: 12px; }
   .radio-rule { margin: 5px 0; }
-  .radio-turn { font-size: 10.5px; }
+  .radio-turn { font-size: 11px; }
   .radio-turn:nth-child(n+3) { display: none !important; }
   /* The answer survives the compression, because a question the driver
      cannot answer on a phone is worse than no question. The prompt line goes
      — the buttons say what they do. */
   .radio-ask { display: none; }
   .radio-choice { margin-top: 5px; }
-  .radio-btn { padding: 5px 4px; font-size: 10.5px; }
+  .radio-btn { padding: 5px 4px; font-size: 11px; }
   .radio-clock { margin-top: 4px; }
   /* One line each, as tight as they read. Every pixel taken here is a pixel
      the pop-up above them does not get — see `Hud.maxAlerts`, which divides
      what is left rather than guessing from the viewport. */
-  .hud-pit-cue, .hud-neutral-cue { font-size: 10.5px; padding: 3px 9px; gap: 7px; }
-  .cue-tag { font-size: 10.5px; }
+  .hud-pit-cue, .hud-neutral-cue { font-size: 11px; padding: 3px 9px; gap: 7px; }
+  .cue-tag { font-size: 11px; }
   .hud-pit-cue.cue-box { font-size: 12px; }
 
   /* Out from under the notice rail.
@@ -2767,8 +2785,8 @@ canvas#view {
     gap: 8px;
   }
   .weather-glyph { width: 22px; height: 22px; }
-  .weather-pill { font-size: 10.5px; padding: 2px 8px; }
-  .weather-temps { font-size: 10.5px; }
+  .weather-pill { font-size: 11px; padding: 2px 8px; }
+  .weather-temps { font-size: 11px; }
 
   /* Second in the right-hand column. 390px of height is the tightest case
      there is, so the column runs timing / wheel / gaps / buttons and stops
@@ -2785,11 +2803,11 @@ canvas#view {
   .hud-gearcol { flex-basis: 42px; gap: 1px; }
   .hud-geardisc { width: 42px; height: 42px; flex-basis: 42px; border-width: 2px; }
   .hud-gear { font-size: 25px; }
-  .hud-gearmode { font-size: 10.5px; letter-spacing: 0.06em; }
+  .hud-gearmode { font-size: 11px; letter-spacing: 0.06em; }
   .hud-ersbadge { padding: 2px 6px; }
-  .hud-ersmodetext { font-size: 10.5px; }
-  .hud-erspercent { font-size: 10.5px; }
-  .hud-drs { font-size: 10.5px; padding: 2px 4px; letter-spacing: 0.04em; }
+  .hud-ersmodetext { font-size: 11px; }
+  .hud-erspercent { font-size: 11px; }
+  .hud-drs { font-size: 11px; padding: 2px 4px; letter-spacing: 0.04em; }
   .hud-leds { margin-bottom: 0; gap: 1px; }
   .hud-led { width: 7px; height: 4px; }
 
@@ -2802,9 +2820,9 @@ canvas#view {
     width: 138px;
     padding: 5px 7px;
   }
-  .hud-tyrelabel { width: 26px; font-size: 10.5px; }
-  .hud-tyretemp { width: 30px; font-size: 10.5px; }
-  .hud-fuelrow { font-size: 10.5px; }
+  .hud-tyrelabel { width: 26px; font-size: 11px; }
+  .hud-tyretemp { width: 30px; font-size: 11px; }
+  .hud-fuelrow { font-size: 11px; }
 
   /* Clear of the weather bug and of the notice rail above it, both of which
      reach x=270 on this screen. It used to sit at x=152 and overlap both — a
@@ -2817,14 +2835,14 @@ canvas#view {
     left: calc(440px + var(--safe-l)); bottom: calc(6px + var(--safe-b));
     width: 58px; padding: 4px 5px 5px;
   }
-  .hud-damagetitle { font-size: 10.5px; }
-  .hud-damagesummary { font-size: 10.5px; }
+  .hud-damagetitle { font-size: 11px; }
+  .hud-damagesummary { font-size: 11px; }
 
   .hud-map { width: 108px; bottom: calc(6px + var(--safe-b)); padding: 4px 5px 5px; }
   /* Too narrow for three of them on one line: the sector over its flag. */
   .hud-map .map-flags { gap: 3px; }
   .hud-map .map-flagpill { min-width: 0; font-size: 11px; line-height: 1.1; white-space: normal; padding: 2px 0; }
-  .map-title { font-size: 10.5px; margin-bottom: 2px; }
+  .map-title { display: none; }
 
   /* The right-hand column stops after the wheel panel here. 390px of height
      carries the timing panel, the wheel panel and the map in that corner and
@@ -2837,7 +2855,7 @@ canvas#view {
     left: calc(216px + var(--safe-l));
     right: auto;
     width: auto;
-    font-size: 10.5px;
+    font-size: 11px;
     padding: 2px 8px;
   }
 
@@ -2848,7 +2866,7 @@ canvas#view {
     right: auto;
     flex-direction: row;
   }
-  .hud-btn { width: 42px; height: 30px; font-size: 10.5px; }
+  .hud-btn { width: 42px; height: 30px; font-size: 11px; }
   .hud-camera, .hud-diag { display: none; }
 
   /* The strip between the two top panels is all the width there is: 844px
@@ -2940,7 +2958,7 @@ canvas#view {
      copied. */
   .tower-row {
     padding: 0 1.8% 0 0;
-    font-size: calc(var(--tower-row) * 0.6);
+    font-size: max(11px, calc(var(--tower-row) * 0.6));
   }
   /* The session word goes on a phone: `F1SIM` and the lap are the two facts
      with a claim on 232 pixels, and the session is on the timing panel and in
@@ -2968,22 +2986,23 @@ canvas#view {
   .tower-series { font-size: 11px; }
   .tower-lapblock { padding: 0; }
   .tower-lapnow { font-size: 13px; }
-  .tower-lapword { font-size: 10.5px; letter-spacing: 0.04em; margin-right: 2px; }
-  .tower-laptotal, .tower-lapbar { font-size: 10.5px; }
+  .tower-lapword { font-size: 11px; letter-spacing: 0.04em; margin-right: 2px; }
+  .tower-laptotal, .tower-lapbar { font-size: 11px; }
   .tower-lapblock.is-clock .tower-lapnow { font-size: 12px; }
   .tower-flagband { margin-bottom: 5px; padding: 3px 6px 4px; }
-  .flagband-label { font-size: 10.5px; letter-spacing: 0.07em; }
-  .flagband-cause { font-size: 10.5px; letter-spacing: 0.1em; }
+  .flagband-label { font-size: 11px; letter-spacing: 0.07em; }
+  .flagband-cause { font-size: 11px; letter-spacing: 0.1em; }
   .fb-chequered { padding-top: 6px; }
   .fb-chequered::before { height: 4px; background-size: 8px 8px; }
   .tower-bar { width: 2px; }
   .tower-code { letter-spacing: 0.01em; }
+  .tower-pos, .tower-tyre { font-size: 11px; }
   .tbadge { width: 0.78em; height: 0.78em; }
   .tower-fastest { padding: 4px 6px 0; gap: 5px; margin-top: 4px; }
-  .fastest-label { font-size: 10.5px; }
+  .fastest-label { font-size: 11px; }
   .fastest-first { display: none; }
-  .fastest-who { font-size: 10.5px; flex: 0 1 auto; min-width: 0; }
-  .fastest-time { font-size: 10.5px; padding-left: 4px; }
+  .fastest-who { font-size: 11px; flex: 0 1 auto; min-width: 0; }
+  .fastest-time { font-size: 11px; padding-left: 4px; }
 }
 
 /* --- Wide desktops -----------------------------------------------------
@@ -3818,7 +3837,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   height: 17px;
   border-radius: 50%;
   border: 1.5px solid currentColor;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0;
 }
@@ -3836,10 +3855,10 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   padding: 0 13px;
   height: 26px;
   background: var(--carbon-0);
-  border-top: 1px solid rgba(0, 217, 95, 0.35);
+  border-top: 1px solid color-mix(in srgb, var(--sig-green) 35%, transparent);
   border-bottom: 1px solid var(--line);
 }
-.tcut-rule { flex: 1; height: 1px; background: rgba(0, 217, 95, 0.28); }
+.tcut-rule { flex: 1; height: 1px; background: color-mix(in srgb, var(--sig-green) 28%, transparent); }
 .tcut-label {
   font-family: var(--font-data);
   font-size: 13px;
@@ -3926,8 +3945,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   background: var(--carbon-3);
   border: 1px solid transparent;
 }
-.tag.out    { color: var(--sig-red);    border-color: rgba(255, 45, 60, 0.45);  background: var(--fill-red); }
-.tag.go     { color: var(--sig-green);  border-color: rgba(0, 217, 95, 0.45);   background: var(--fill-green); }
+.tag.out    { color: var(--sig-red);    border-color: color-mix(in srgb, var(--sig-red) 45%, transparent);  background: var(--fill-red); }
+.tag.go     { color: var(--sig-green);  border-color: color-mix(in srgb, var(--sig-green) 45%, transparent);   background: var(--fill-green); }
 .tag.warn   { color: var(--sig-yellow); border-color: rgba(255, 210, 31, 0.45); background: var(--fill-yellow); }
 .tag.best   { color: var(--sig-purple); border-color: rgba(192, 77, 255, 0.45); background: var(--fill-purple); }
 .tag.live   { color: var(--ink);        border-color: var(--sig-white);         background: var(--fill-white); }
@@ -3937,8 +3956,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .pill { display: inline-block; padding: 2px 6px 3px; font-family: var(--font-data); font-size: 13px;
   font-weight: 700;
   color: var(--ink-2); border: 1px solid var(--line-2); }
-.pill.bad { color: var(--sig-red); border-color: rgba(255, 45, 60, 0.45); background: var(--fill-red); }
-.pill.good { color: var(--sig-green); border-color: rgba(0, 217, 95, 0.45); background: var(--fill-green); }
+.pill.bad { color: var(--sig-red); border-color: color-mix(in srgb, var(--sig-red) 45%, transparent); background: var(--fill-red); }
+.pill.good { color: var(--sig-green); border-color: color-mix(in srgb, var(--sig-green) 45%, transparent); background: var(--fill-green); }
 
 /* ======================================================================
    Menu — the front page
@@ -5283,7 +5302,7 @@ table.standings tr.me td.who { font-weight: 700; }
   margin-top: 7px;
   padding: 5px 7px;
   border-radius: 6px;
-  background: rgba(255, 45, 60, 0.14);
+  background: color-mix(in srgb, var(--sig-red) 14%, transparent);
   border-left: 2px solid var(--sig-red);
   font-size: 13px;
   font-weight: 650;

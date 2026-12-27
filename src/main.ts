@@ -28,7 +28,7 @@ import { FinishSequence } from './render/FinishSequence';
 import { PhotoMode } from './render/PhotoMode';
 import { Replay } from './race/Replay';
 import { ReplayScreen } from './ui/ReplayScreen';
-import { FOV_RANGE, loadComfort, saveComfort, type ComfortLevels } from './render/Comfort';
+import { applySafeColours, FOV_RANGE, loadComfort, saveComfort, type ComfortLevels } from './render/Comfort';
 import { photoProgress, photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
 import { InputController, pitBindingHints } from './input/InputController';
 import {
@@ -464,6 +464,7 @@ class Game {
     this.hud.onReverseHeld = (held) => this.input.touchReverse(held);
     this.hud.onBatteryPressed = () => this.input.cycleErsMode();
     this.renderer.setComfort(this.comfort);
+    applySafeColours(this.comfort.safeColours);
     // A graphics card that resets takes the picture and not the race.
     this.renderer.onContextLost = () => { if (this.screen === 'racing' && !this.clock.paused) this.setPaused(true); };
     this.renderer.onImpact = (x, z, severity, own) => {
@@ -3331,6 +3332,7 @@ class Game {
           const set = (change: Partial<ComfortLevels>, keep: boolean): void => {
             Object.assign(this.comfort, change);
             this.renderer.setComfort(this.comfort);
+            applySafeColours(this.comfort.safeColours);
             if (keep) saveComfort(this.comfort);
           };
           k.slider(panel, {
@@ -3357,6 +3359,13 @@ class Game {
             note: 'Holds the full-screen flashes at the start and in crashes down to a glow.',
             value: this.comfort.softFlashes,
             onChange: (v) => { set({ softFlashes: v }, true); repaint(); },
+          });
+          k.toggle(panel, {
+            name: 'Colour-blind colours',
+            note: 'Blue for good and orange for bad instead of green and red: the driving line, the timing screens and the car. '
+              + 'Flags also differ by shape.',
+            value: this.comfort.safeColours,
+            onChange: (v) => { set({ safeColours: v }, true); repaint(); },
           });
         },
       },

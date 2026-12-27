@@ -84,6 +84,8 @@ export function buildSettingsScreen(root: HTMLElement, spec: SettingsScreenSpec)
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', on ? 'true' : 'false');
     el('span', '', b, t.label);
+    // On a phone the tabs are a strip, and the open one may be off the end of it.
+    if (on) requestAnimationFrame(() => { rail.scrollLeft = b.offsetLeft - rail.offsetLeft - (rail.clientWidth - b.offsetWidth) / 2; });
   }
 
   const panel = el('div', 'set-panel', root);

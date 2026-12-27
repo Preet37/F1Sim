@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SAFE_COLOURS } from './Comfort';
 import { crewMaterial, standingCrew } from './CrewBody';
 import { CREW_BUILD_STOCK, CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, makeCrewJoints, poseCrew } from './CrewFigure';
 import { Model } from './Model';
@@ -56,6 +57,9 @@ const SIGNAL_COLOUR: Record<FlagSignal, number> = {
   'double-yellow': 0xffd21f,
   red: 0xd8102a,
 };
+
+/** Green, for somebody who cannot tell it from red. */
+const GREEN_AS_BLUE = 0x2a74ff;
 
 /** Colour a panel that is NOT lit — dark, but still visibly a panel. */
 const UNLIT = 0x181c22;
@@ -208,6 +212,7 @@ export class MarshalPosts {
   /** Signal each post is currently showing, so colours are written on change. */
   private readonly shown: FlagSignal[] = [];
   private readonly colour = new THREE.Color();
+  private safe = SAFE_COLOURS.value;
 
   readonly count: number;
 
@@ -373,7 +378,7 @@ export class MarshalPosts {
       const lit = p === 0 || both;
       this.panelCells.setXY(post * 2 + p, CELLS.indexOf(lit ? SIGNAL_CELL[sig] : 'off'), lit && blinks ? 1 + p : 0);
       // A lamp, not paint: bright enough to glow. Green is on all lap, so not that.
-      this.colour.setHex(lit ? SIGNAL_COLOUR[sig] : UNLIT);
+      this.colour.setHex(!lit ? UNLIT : sig === 'green' && SAFE_COLOURS.value ? GREEN_AS_BLUE : SIGNAL_COLOUR[sig]);
       if (lit && sig !== 'green') this.colour.multiplyScalar(2.4);
       this.panels.setColorAt(post * 2 + p, this.colour);
     }
@@ -390,9 +395,11 @@ export class MarshalPosts {
   update(rc: RaceControlManager, dt = 1 / 60, finishing = false): void {
     this.clock.value = (this.clock.value + dt) % 600;
     let dirty = false;
+    const recolour = this.safe !== SAFE_COLOURS.value;
+    this.safe = SAFE_COLOURS.value;
     for (let i = 0; i < this.count; i++) {
       const sig = finishing && i === 0 ? 'chequered' : rc.signalForSector(i);
-      if (sig === this.shown[i]) continue;
+      if (sig === this.shown[i] && !recolour) continue;
       this.shown[i] = sig;
       this.setPanels(i, sig);
       dirty = true;

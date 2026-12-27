@@ -1,3 +1,4 @@
+import { SAFE_COLOURS } from './Comfort';
 import * as THREE from 'three';
 import { clamp01 } from '../core/MathUtils';
 import type { CarCapability, TrackSpline } from '../track/TrackSpline';
@@ -214,11 +215,12 @@ export class RacingLine {
     // Arrowheads lying on the road, soft at the edges. Quiet while the car is
     // inside its budget; they close up into a solid, bright band where it is not.
     this.material.onBeforeCompile = (sh) => {
+      sh.uniforms.uSafe = SAFE_COLOURS;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 aLine;\nvarying vec3 vLine;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLine = aLine;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLine;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLine;\nuniform float uSafe;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           float x = abs(vLine.x);
           float urgent = 0.4 * smoothstep(0.2, 0.95, vColor.r) + 0.6 * (1.0 - smoothstep(0.08, 0.72, vColor.g));
@@ -232,6 +234,10 @@ export class RacingLine {
           float body = mix(gap, 1.0, urgent * 0.75);
           float near = smoothstep(2.0, 12.0, vLine.z);
           float far = 1.0 - smoothstep(260.0, 820.0, vLine.z) * (1.0 - 0.6 * urgent);
+          // Blue, yellow, orange for anybody to whom green and red are one colour.
+          vec3 other = mix(vec3(0.95, 0.26, 0.0),
+            mix(vec3(0.06, 0.36, 1.0), vec3(1.0, 0.86, 0.10), smoothstep(0.15, 1.0, vColor.r)), smoothstep(0.05, 0.75, vColor.g));
+          diffuseColor.rgb = mix(diffuseColor.rgb, other, uSafe);
           diffuseColor.a *= edge * body * near * far * mix(0.34, 0.80, urgent);`);
     };
 

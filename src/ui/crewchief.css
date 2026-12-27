@@ -98,7 +98,7 @@
 .cc-lamp.on {
   background: var(--sig-green);
   opacity: 1;
-  box-shadow: 0 0 8px rgba(0, 217, 95, 0.7);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sig-green) 70%, transparent);
 }
 
 .cc-phase {

@@ -380,7 +380,7 @@
    so the keyboard, the screen reader and the touch target all come for free. */
 .opt-slider { --pct: 0.5; position: relative; flex: 1 1 auto; width: 260px; height: 36px; display: flex; align-items: center;
 }
-.opt-slider input { appearance: none; -webkit-appearance: none; width: 100%; height: 36px; margin: 0; background: none; cursor: pointer;
+.opt-slider input { position: relative; appearance: none; -webkit-appearance: none; width: 100%; height: 36px; margin: 0; background: none; cursor: pointer;
 }
 .opt-slider::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: linear-gradient(90deg, #f2f6fb 0, #f2f6fb calc(var(--pct) * 100%), #4c5766 calc(var(--pct) * 100%)); pointer-events: none;
 }
@@ -425,7 +425,9 @@
    of that and leaves two rows of settings visible under it, so the rail lies
    down whenever the screen is SHORT as well as when it is narrow. */
 @media (max-width: 760px), (max-height: 520px) {
-  .set { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  /* The strip's own height said out loud: a row holding something that scrolls
+     may be squeezed to nothing, and the page was drawn over it. */
+  .set { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content auto; gap: 10px; }
   /* The rail becomes a strip that scrolls sideways, which is the only honest
      way to fit eight tabs across a phone. */
   .set-rail {

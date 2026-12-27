@@ -2155,8 +2155,9 @@ export class RaceControlManager {
           notice: {
             parties: [a.driver.code, b.driver.code],
             where: 'SECTOR ' + (this.sectorIndexAt(a.s) + 1),
-            offence: this.neutralisation === 'vsc'
-              ? 'OVERTAKING UNDER VSC' : 'OVERTAKING UNDER SAFETY CAR',
+            offence: this.neutralisation === 'vsc' ? 'OVERTAKING UNDER VSC'
+              : this.neutralisation !== 'none' || a.holdUntilLine ? 'OVERTAKING UNDER SAFETY CAR'
+                : 'OVERTAKING UNDER YELLOW FLAG',
             status: 'POSITION TO BE GIVEN BACK',
           },
         },
