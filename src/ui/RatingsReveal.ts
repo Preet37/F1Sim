@@ -1,136 +1,61 @@
 import './driver.css';
-import './people/people.css';
-import { figureSvg } from './people/Figure';
-import { lookFor } from './people/Look';
-import {
-  RATING_CODE, RATING_KEYS, RATING_NAME, levelToPoints,
-  type DriverRatings, type RatingKey,
-} from '../career/DriverRatings';
+import { RATING_NAME, type DriverRatings, type RatingKey } from '../career/DriverRatings';
+import { card, el, framed } from './profileKit';
 
 /**
- * THE RATINGS REVEAL — `reference/target/86.png`.
+ * What the last race did to the player's ratings.
  *
- * The screen the whole of #77 is about, and the one that would have been
- * easiest to build as a lie. It is five numbers and a delta; every one of them
- * comes from `Career.ratingsReveal()`, which is `src/career/DriverRatings.ts`
- * projecting the same `WorldDriver` record the race engine is about to put on
- * a grid. Nothing here computes a rating, and `probe:ratings` §6 proves it by
- * refusing any file in `src/ui/` that reads a raw driver attribute.
- *
- * WHAT IS COPIED FROM THE FRAME, ITEM BY ITEM:
- *
- *   · The row of chevrons over an outlined `RATINGS` title, top centre, with
- *     the reached ones solid and the rest hollow — it is a progress marker
- *     through a sequence of end-of-weekend screens.
- *   · `99` in a size nothing else comes near, then `RTG` and `Overall Rating`
- *     stacked beside it, over a green rule.
- *   · Five rows: the three-letter code big, the word underneath it, the delta
- *     in green on the right of the middle column, `4856 / 4856` under that,
- *     and the value at the right in the second-largest size on the screen.
- *   · A thin progress line under each row's figures.
- *   · The driver, full height, hard left, at the height of the panel.
- *
- * WHAT IS NOT: the face. `86.png` is a likeness of a real driver and
- * PROJECT.md §3 permits real names as data and no reproduced likeness, so the
- * figure is `figureSvg` — the same body #22 built and the same one that stands
- * on the podium. The name beside it is real; the face approximates nobody.
+ * Every number is `Career.ratingsReveal()`; nothing is worked out here.
  */
-
 export interface RevealSpec {
   now: DriverRatings;
   previous: DriverRatings | null;
   caps: Record<RatingKey, number>;
-  /** Change in development points since the last reveal. */
   deltaPoints: Record<RatingKey, number>;
-  firstName: string;
-  lastName: string;
-  driverId: string;
-  teamName: string;
-  /** Team colours for the suit. */
+  /** The driver, drawn by whoever knows what they wear. */
+  picture: HTMLElement;
+  /** Team colour, behind the picture. */
   colour: string;
-  accent: string;
-  /** Round and calendar length, for the chevron strip. */
-  round: number;
-  rounds: number;
+  /** What moved, and why, in sentences. */
+  notes: readonly string[];
 }
+
+const ORDER: readonly RatingKey[] = ['pac', 'rac', 'foc', 'awa', 'exp'];
 
 export function buildRatingsReveal(parent: HTMLElement, spec: RevealSpec): HTMLElement {
-  const wrap = el('div', 'rv', parent);
-
-  // --- The figure, hard left ------------------------------------------------
+  const wrap = el('div', 'pf rv', parent);
   const art = el('div', 'rv-art', wrap);
-  const fig = figureSvg(lookFor(spec.driverId, 'driver'), {
-    uid: 'rv-' + spec.driverId,
-    suit: spec.colour,
-    accent: spec.accent,
-    team: spec.colour,
-    pose: 'standing',
-    sponsors: true,
-  });
-  fig.setAttribute('class', 'person-figure');
-  art.appendChild(fig);
+  art.style.setProperty('--team', spec.colour);
+  art.appendChild(framed(spec.picture));
 
-  const panel = el('div', '', wrap);
+  const box = card(wrap, '', '', 'rv-panel');
+  const top = el('div', 'rv-top', box);
+  el('div', 'rv-overall', top, String(spec.now.rtg));
+  const text = el('div', 'rv-top-text', top);
+  el('div', 'rv-top-name', text, 'Overall rating');
+  const moved = spec.previous ? spec.now.rtg - spec.previous.rtg : 0;
+  el('div', 'rv-top-note', text, !spec.previous ? (spec.notes.length > 0 ? 'Where you stand today.' : 'This is where you start.')
+    : moved > 0 ? `Up ${moved} since you last looked.`
+      : moved < 0 ? `Down ${-moved} since you last looked.` : 'No change since you last looked.');
 
-  // --- The chevron strip and the outlined title -----------------------------
-  const chevrons = el('div', 'rv-chevrons', panel);
-  const marks = Math.max(1, Math.min(9, spec.rounds));
-  const lit = Math.max(1, Math.round((spec.round / Math.max(1, spec.rounds)) * marks));
-  for (let i = 0; i < marks; i++) el('i', i < lit ? 'on' : '', chevrons);
-  el('div', 'rv-title', panel, 'Ratings');
-
-  // --- The overall ----------------------------------------------------------
-  const overall = el('div', 'rv-overall', panel);
-  el('div', 'rv-overall-fig', overall, String(spec.now.rtg));
-  const oText = el('div', '', overall);
-  el('div', 'rv-overall-code', oText, 'RTG');
-  el('div', 'rv-overall-name', oText, 'Overall Rating');
-
-  // --- The five -------------------------------------------------------------
-  const rows = el('div', 'rv-rows', panel);
-  for (const k of RATING_KEYS) {
+  const rows = el('div', 'rv-rows', box);
+  ORDER.forEach((k, i) => {
+    const now = spec.now[k];
+    const by = spec.previous ? now - spec.previous[k] : 0;
     const row = el('div', 'rv-row', rows);
-
-    const left = el('div', '', row);
-    el('div', 'rv-code', left, RATING_CODE[k]);
-    el('div', 'rv-name', left, RATING_NAME[k]);
-
-    const mid = el('div', 'rv-mid', row);
-    const d = spec.deltaPoints[k];
-    // The reference prints `+8,171` with a thousands separator and `+0` when
-    // nothing moved, in grey rather than green — a delta of zero is not a gain
-    // and colouring it as one is how a screen starts congratulating people for
-    // standing still.
-    const delta = el('div', 'rv-delta' + (d > 0 ? '' : d < 0 ? ' down' : ' none'), mid);
-    delta.textContent = (d > 0 ? '+' : d < 0 ? '−' : '+') + group(Math.abs(d));
-
-    const cap = Math.max(1, levelToPoints(spec.caps[k]));
-    const at = Math.min(cap, levelToPoints(spec.now[k]));
-    const points = el('div', 'rv-points', mid);
-    points.innerHTML = '<b>' + group(at) + '</b> / ' + group(cap);
-
-    const was = spec.previous ? spec.previous[k] : spec.now[k];
-    const value = el('div', 'rv-value' + (spec.now[k] > was ? ' up' : ''), row);
-    value.textContent = String(spec.now[k]);
-
-    // THE TRACK IS THE ROW'S, not the middle column's. `86.png` runs it the
-    // whole width under the code, the figures and the value alike.
-    const track = el('div', 'rv-track', row);
-    (el('i', '', track) as HTMLElement).style.width = ((at / cap) * 100).toFixed(1) + '%';
-  }
-
+    row.style.setProperty('--i', String(i));
+    el('span', 'rv-name', row, RATING_NAME[k]);
+    if (by !== 0) el('span', 'rv-by ' + (by > 0 ? 'up' : 'down'), row, (by > 0 ? '+' : '−') + Math.abs(by));
+    el('b', 'rv-value', row, String(now));
+    const track = el('span', 'rv-track', row);
+    el('i', '', track).style.width = now + '%';
+    if (k !== 'exp' && spec.caps[k] > now) {
+      const cap = el('u', '', track);
+      cap.style.left = spec.caps[k] + '%';
+      cap.title = 'The best you could become: ' + spec.caps[k];
+    }
+  });
+  el('p', 'pf-small rv-key', box, 'The mark on each bar is the best you could become. Experience only takes races.');
+  for (const n of spec.notes) el('p', 'pf-text rv-note', box, n);
   return wrap;
-}
-
-/** `8171` -> `8,171`. The reference's own separator. */
-function group(n: number): string {
-  return Math.round(n).toLocaleString('en-GB');
-}
-
-function el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  parent.appendChild(e);
-  return e;
 }

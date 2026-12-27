@@ -1,58 +1,27 @@
 import './career.css';
-import { driverPortraitSvg, nationPlateSvg } from './DriverPortrait';
-import { escapeHtml } from './TimingRow';
+import {
+  DRIVING_STYLES, ORIGINS, TEMPERAMENTS, backgroundNotes,
+  type Background, type BackgroundChoice,
+} from '../career/Background';
 import {
   HELMET_FAMILIES, HELMET_PIGMENTS, NATIONS, VISORS,
   availableNumbers, defaultHelmet, driverCode, hex, nationOf,
   type HelmetDesign, type HelmetFamilyId, type VisorTint,
 } from '../career/Identity';
+import { driverPortraitSvg, nationPlateSvg } from './DriverPortrait';
+import { driverPicture } from './people/Portrait';
+import { framed } from './profileKit';
+import { escapeHtml } from './TimingRow';
 
 /**
- * The front door: making the driver whose career this is.
+ * Making the driver whose career this is.
  *
- * ---------------------------------------------------------------------------
- * WHAT WAS WRONG WITH THE SCREEN THIS REPLACES
- * ---------------------------------------------------------------------------
+ * The driver stands on the left and changes as the choices on the right are
+ * made: the name, the helmet, and the first lines of their story. Everything
+ * has an answer already, so somebody in a hurry presses one button.
  *
- * It was three text fields, three fact boxes, a car render and a button, and
- * the verdict on it was "super ugly, super vague, pretty garbage". The specific
- * failure underneath that is worth naming, because it is not a styling problem:
- * THE SCREEN STATED THE RULES OF THE MODE INSTEAD OF PUTTING YOU IN IT. Three
- * boxes reading "Starting tier / Promotion / Calendar" are a manual page. You
- * typed a name into a box, and then never saw it again — which was true in a
- * deeper sense than anybody realised, because the name was not reaching the
- * simulation at all (see `src/career/Seat.ts`).
- *
- * ---------------------------------------------------------------------------
- * WHAT THIS IS INSTEAD
- * ---------------------------------------------------------------------------
- *
- * A driver, standing on the left, who changes as you make them. Type a surname
- * and the three letters on the timing tower change with it. Pick a country and
- * the plate under the portrait changes. Choose a pattern and the helmet is
- * repainted. The whole screen is one live object plus the controls that shape
- * it, which is the difference between filling in a form and making somebody.
- *
- * THE HELMET IS THE SIGNATURE. It is the only thing in this game whose colour
- * the player chooses, and it is the reason the career has a face at all — see
- * `src/career/Identity.ts` for why a helmet and not a face. Everything else on
- * this screen is deliberately quiet so that the one loud thing is the one the
- * player made.
- *
- * The rules of the mode have not been deleted; they have been moved to where
- * they are a consequence rather than a syllabus. "The seat" says which team is
- * offering, what the car is, and that the top two go up — as facts about the
- * thing being signed for, at the moment of signing it.
- *
- * ---------------------------------------------------------------------------
- * WHY A MODULE
- * ---------------------------------------------------------------------------
- *
- * `main.ts` is being worked in by several people at once and this is four
- * hundred lines of screen. It takes a container and returns a reader for what
- * the player chose; `main.ts` keeps the page chassis, the car stage and the
- * button, which is about twenty lines. It also means `audit/career.html` can
- * photograph the real screen without booting a renderer and an audio engine.
+ * The same screen edits a driver outside a career. There it asks only who they
+ * are and what they wear, because where they came from belongs to a career.
  */
 
 export interface CreatedIdentity {
@@ -61,6 +30,8 @@ export interface CreatedIdentity {
   nationality: string;
   raceNumber: number;
   helmet: HelmetDesign;
+  /** Who they were before this. Only asked when a career is being started. */
+  background?: BackgroundChoice;
 }
 
 export interface CareerCreateOptions {
@@ -75,31 +46,12 @@ export interface CareerCreateOptions {
     rounds: number;
     colour: number;
     accent: number;
+    /** The player is founding this team, not signing for it. */
+    own?: boolean;
   };
-  /**
-   * Whether to show the seat panel at all.
-   *
-   * False when this screen is being used to MAKE A DRIVER rather than to sign
-   * a contract — the first-run welcome, and the editor reached from the
-   * drivers rack. Neither of those is an offer of a seat, and a panel headed
-   * "What is actually on offer" on a screen where nothing is on offer is the
-   * kind of leftover that makes an interface feel assembled rather than
-   * designed. The colours are still used, because the driver on the left is
-   * wearing the race suit either way.
-   */
+  /** False when the screen is making a driver and not starting a career. */
   showSeat?: boolean;
-  /**
-   * The driver this screen opens on.
-   *
-   * ADDED SO THAT MAKING A DRIVER AND SIGNING A CONTRACT ARE NOT TWO PEOPLE.
-   * The front end now has a profile — a name, a nationality, a number and a
-   * helmet that belong to the person playing — and signing for a team is the
-   * same screen editing the same driver rather than a second form asking the
-   * same questions and quietly overwriting the answers.
-   *
-   * Omitted on a first run, where there is genuinely nobody yet and the
-   * defaults below are what somebody starts from.
-   */
+  /** The driver this screen opens on. Nobody, on a first run. */
   initial?: Partial<CreatedIdentity>;
   /** Called whenever anything changes, so the caller can repaint a car stage. */
   onChange?: (id: CreatedIdentity) => void;
@@ -141,6 +93,9 @@ export function buildCareerCreate(
     numbers.sort((a, b) => a - b);
   }
 
+  const starting = opts.showSeat !== false;
+  if (starting) state.background = { origin: 'karting', drivingStyle: 'allround', temperament: 'calm' };
+
   root.classList.add('signing');
 
   // =========================================================================
@@ -157,6 +112,7 @@ export function buildCareerCreate(
   const belowName = el('div', 'sg-below', idcard);
   const natHost = el('div', 'sg-nat', belowName);
   const numEl = el('div', 'sg-num', belowName);
+  const storyEl = starting ? el('div', 'sg-story', idcard) : null;
 
   // =========================================================================
   // Right: the controls
@@ -165,8 +121,8 @@ export function buildCareerCreate(
   const panel = el('div', 'sg-panel', root);
 
   // --- You ---------------------------------------------------------------
-  section(panel, 'You', 'The name that goes on the timing tower.');
-  const names = el('div', 'sg-fields', panel);
+  const you = sheet(panel, 'You', 'The first three letters of your surname go on the timing tower.');
+  const names = el('div', 'sg-fields', you);
   const first = textField(names, 'Given name', state.firstName, (v) => {
     state.firstName = v; repaint();
   });
@@ -174,21 +130,54 @@ export function buildCareerCreate(
     state.lastName = v; repaint();
   });
 
-  const picks = el('div', 'sg-fields', panel);
-  // A LIST, NOT A TEXT BOX. A typed nationality is a string nothing downstream
-  // can use; a chosen one carries the three-letter code the boards print.
+  // A list, because everything downstream needs a country it knows.
+  const picks = el('div', 'sg-fields', you);
   selectField(picks, 'Nationality', NATIONS.map((n) => [n.name, n.name]),
     state.nationality, (v) => { state.nationality = v; repaint(); });
   selectField(picks, 'Race number',
     numbers.map((n) => [String(n), String(n)]),
     String(state.raceNumber), (v) => { state.raceNumber = Number(v); repaint(); });
 
-  // --- The helmet --------------------------------------------------------
-  section(panel, 'Your helmet',
-    'The one thing on this grid that is yours. Drivers design their own.');
+  // --- Their story ---------------------------------------------------------
+  const answers: { key: keyof BackgroundChoice; buttons: Map<string, HTMLButtonElement> }[] = [];
+  const ask = <T extends string>(
+    key: keyof BackgroundChoice, title: string, note: string, options: readonly Background<T>[],
+  ): void => {
+    const box = sheet(panel, title, note);
+    const list = el('div', 'sg-answers' + (options.length === 5 ? ' five' : ''), box);
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', title);
+    const buttons = new Map<string, HTMLButtonElement>();
+    for (const o of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sg-answer';
+      el('span', 'sg-answer-name', b, o.name);
+      el('span', 'sg-answer-text', b, o.text);
+      const does = el('span', 'sg-answer-does', b);
+      for (const n of backgroundNotes(o)) {
+        el('span', n.good ? 'good' : 'bad', does, n.label + (n.up ? ' up' : ' down'));
+      }
+      if (does.childElementCount === 0) el('span', '', does, 'Changes nothing');
+      b.addEventListener('click', () => {
+        state.background = { ...state.background, [key]: o.id };
+        repaint();
+      });
+      list.appendChild(b);
+      buttons.set(o.id, b);
+    }
+    answers.push({ key, buttons });
+  };
+  if (starting) {
+    ask('origin', 'Where you come from', 'People will bring it up for years.', ORIGINS);
+    ask('drivingStyle', 'How you drive', 'Where you start from. It changes with every race.', DRIVING_STYLES);
+    ask('temperament', 'What you are like', 'It is the first thing the paddock will notice.', TEMPERAMENTS);
+  }
 
-  const familyRow = el('div', 'sg-families', panel);
-  const familyButtons = new Map<HelmetFamilyId, HTMLElement>();
+  // --- The helmet --------------------------------------------------------
+  const helmetBox = sheet(panel, 'Your helmet', 'The one thing on this grid that is yours.');
+  const familyRow = el('div', 'sg-families', helmetBox);
+  const familyButtons = new Map<HelmetFamilyId, HTMLButtonElement>();
   for (const f of HELMET_FAMILIES) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -200,17 +189,16 @@ export function buildCareerCreate(
     b.addEventListener('click', () => { state.helmet.family = f.id; repaint(); });
     familyRow.appendChild(b);
     familyButtons.set(f.id, b);
-    // The swatch is the real drawing at chip size, so what is on the button is
-    // exactly what lands on the helmet.
+    // The real drawing, so what is on the button is what lands on the helmet.
     art.appendChild(driverPortraitSvg(
       { ...state.helmet, family: f.id }, { bust: false, uid: 'fam-' + f.id }));
   }
-  const familyNote = el('div', 'sg-note', panel);
+  const familyNote = el('div', 'sg-note', helmetBox);
 
-  const paints = el('div', 'sg-paints', panel);
+  const paints = el('div', 'sg-paints', helmetBox);
   const pigmentRows: { key: 'base' | 'stripe' | 'trim'; swatches: HTMLElement[] }[] = [];
   for (const [key, label] of [
-    ['base', 'Shell'], ['stripe', 'Pattern'], ['trim', 'Trim'],
+    ['base', 'Main'], ['stripe', 'Pattern'], ['trim', 'Trim'],
   ] as const) {
     const row = el('div', 'sg-paintrow', paints);
     el('div', 'sg-paintlabel', row, label);
@@ -233,7 +221,7 @@ export function buildCareerCreate(
   const visorRow = el('div', 'sg-paintrow', paints);
   el('div', 'sg-paintlabel', visorRow, 'Visor');
   const visorStrip = el('div', 'sg-visors', visorRow);
-  const visorButtons = new Map<VisorTint, HTMLElement>();
+  const visorButtons = new Map<VisorTint, HTMLButtonElement>();
   for (const v of VISORS) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -256,20 +244,18 @@ export function buildCareerCreate(
   paints.appendChild(dice);
 
   // --- The seat ----------------------------------------------------------
-  if (opts.showSeat !== false) {
-    section(panel, 'The seat', 'What is actually on offer, and what it is worth.');
-    const seat = el('div', 'sg-seat', panel);
-    seat.style.setProperty('--team', hex(opts.seat.colour));
-    const seatHead = el('div', 'sg-seat-head', seat);
-    el('div', 'sg-seat-team', seatHead, opts.seat.teamName);
-    el('div', 'sg-seat-tier', seatHead, opts.seat.tierName);
-    const seatFacts = el('div', 'sg-seat-facts', seat);
-    fact(seatFacts, 'Calendar', opts.seat.rounds + ' rounds');
-    fact(seatFacts, 'To go up', 'Finish in the top two');
-    fact(seatFacts, 'If you do not', 'Four seasons here and the seat is gone');
-    el('div', 'sg-seat-line', seat,
-      'It is the slowest car in the championship. Every driver who has ever '
-      + 'reached Formula 1 started somewhere like it.');
+  if (starting) {
+    const own = opts.seat.own === true;
+    const box = sheet(panel, own ? 'Your seat' : 'The seat on offer', '');
+    box.classList.add('sg-seat');
+    box.style.setProperty('--team', hex(opts.seat.colour));
+    const head = el('div', 'sg-seat-head', box);
+    el('div', 'sg-seat-team', head, opts.seat.teamName);
+    el('div', 'sg-seat-tier', head, `${opts.seat.tierName}, ${opts.seat.rounds} races`);
+    el('p', 'sg-seat-line', box, own
+      ? 'You own it and you drive for it. You start with a new car, an empty factory and other people’s money.'
+      : 'It is the slowest car in the championship. Finish the season in the top two and you go up. '
+        + 'Four seasons without that and the seat is gone.');
   }
 
   // =========================================================================
@@ -281,31 +267,36 @@ export function buildCareerCreate(
     const nation = nationOf(state.nationality);
 
     portraitHost.innerHTML = '';
-    portraitHost.appendChild(driverPortraitSvg(state.helmet, {
-      suit: opts.seat.colour,
-      accent: opts.seat.accent,
-      number: state.raceNumber,
-      uid: 'signing',
+    const picture = framed(driverPicture(state.helmet, {
+      suit: opts.seat.colour, accent: opts.seat.accent, number: state.raceNumber, pose: 'arms',
     }));
+    picture.classList.add('portrait');
+    portraitHost.appendChild(picture);
 
     codeEl.textContent = code;
-    // Given name light, surname heavy — the broadcast register the whole game
-    // sets names in. See `timingRow`.
     nameEl.innerHTML =
       '<i>' + escapeHtml(state.firstName || DEFAULT_FIRST) + '</i>'
-      + '<b>' + escapeHtml((state.lastName || DEFAULT_LAST).toUpperCase()) + '</b>';
+      + '<b>' + escapeHtml(state.lastName || DEFAULT_LAST) + '</b>';
     natHost.innerHTML = '';
     natHost.appendChild(nationPlateSvg(state.nationality));
     el('span', 'sg-natname', natHost, nation.name);
     numEl.textContent = String(state.raceNumber);
 
-    // The player's own colour, published to the screen. The one colour in this
-    // game that means "you" rather than meaning a fact about a lap.
+    if (storyEl) {
+      storyEl.innerHTML = '';
+      el('p', '', storyEl, ORIGINS.find((o) => o.id === state.background?.origin)?.story ?? '');
+      el('p', '', storyEl, TEMPERAMENTS.find((o) => o.id === state.background?.temperament)?.story ?? '');
+    }
+    for (const { key, buttons } of answers) {
+      for (const [id, b] of buttons) press(b, id === state.background?.[key]);
+    }
+
+    // The player's own colour, for anything on the screen that means "you".
     root.style.setProperty('--me', hex(state.helmet.base));
     root.style.setProperty('--me-2', hex(state.helmet.stripe));
 
     for (const [id, b] of familyButtons) {
-      b.classList.toggle('on', id === state.helmet.family);
+      press(b, id === state.helmet.family);
       const art = b.querySelector('.sg-family-art');
       if (art) {
         art.innerHTML = '';
@@ -318,18 +309,17 @@ export function buildCareerCreate(
 
     for (const row of pigmentRows) {
       for (const [i, b] of row.swatches.entries()) {
-        b.classList.toggle('on', HELMET_PIGMENTS[i].hex === state.helmet[row.key]);
+        press(b, HELMET_PIGMENTS[i].hex === state.helmet[row.key]);
       }
     }
-    for (const [id, b] of visorButtons) b.classList.toggle('on', id === state.helmet.visor);
+    for (const [id, b] of visorButtons) press(b, id === state.helmet.visor);
 
     opts.onChange?.({ ...state, helmet: { ...state.helmet } });
   }
 
   repaint();
 
-  // Enter, from either name field, signs. A screen whose whole job is one
-  // decision should not need the mouse to make it.
+  // Enter in either name field signs, so nobody needs the mouse to start.
   for (const f of [first, last]) {
     f.addEventListener('keydown', (e) => {
       if ((e as KeyboardEvent).key === 'Enter') submit();
@@ -343,6 +333,7 @@ export function buildCareerCreate(
       nationality: state.nationality,
       raceNumber: state.raceNumber,
       helmet: { ...state.helmet },
+      ...(state.background ? { background: { ...state.background } } : {}),
     });
   }
 
@@ -364,16 +355,18 @@ function el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLEleme
   return e;
 }
 
-function section(parent: HTMLElement, title: string, note: string): void {
-  const h = el('div', 'sg-section', parent);
-  el('div', 'sg-section-title', h, title);
-  el('div', 'sg-section-note', h, note);
+/** A card with a question at the top of it. */
+function sheet(parent: HTMLElement, title: string, note: string): HTMLElement {
+  const box = el('section', 'sg-sheet', parent);
+  el('h2', 'sg-sheet-title', box, title);
+  if (note) el('p', 'sg-sheet-note', box, note);
+  return box;
 }
 
-function fact(parent: HTMLElement, label: string, value: string): void {
-  const f = el('div', 'sg-fact', parent);
-  el('div', 'sg-fact-label', f, label);
-  el('div', 'sg-fact-value', f, value);
+/** Marks a choice, for the eye and for a screen reader. */
+function press(b: HTMLElement, on: boolean): void {
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
 }
 
 function textField(

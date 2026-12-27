@@ -261,7 +261,7 @@ let text = '';
  * asks is who is playing. Before this existed the game opened straight onto a
  * menu that greeted whoever happened to be in the most recent career save —
  * which is what the person playing it noticed: "it seems that i am logging in
- * with Preet Karia somehow".
+ * with my own name somehow".
  *
  * Asserted as a FIRST RUN, not merely as a screen that exists: nothing may be
  * offered to continue, because nothing has been played.

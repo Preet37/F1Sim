@@ -10,7 +10,7 @@ import { defaultHelmet, driverCode } from '../src/career/Identity';
  *
  *   "imagine this is a game. rn its on a local host, but imagine if I logged
  *    into the website for the first time, what would i see? rn it seems that i
- *    am logging in with Preet Karia somehow, but in the future how would we do
+ *    am logging in with my own name somehow, but in the future how would we do
  *    that... do I need to logout someway or some form?"
  *
  * They were right and the answer was worse than they thought: there was no

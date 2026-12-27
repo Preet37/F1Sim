@@ -1,0 +1,75 @@
+/* The gallery of people. The pages it opens are in profile.css. */
+
+.pp-title { font-size: 21px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.pp-section { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.pp-groups { display: flex; flex-wrap: wrap; gap: 26px 20px; }
+.pp-groups .pp-section { flex: var(--n) 1 calc(var(--n) * 232px); min-width: 0; max-width: 100%; margin: 0; }
+.pp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+
+.people-page button { font: inherit; color: var(--ink); text-align: left; border: 0; cursor: pointer; }
+
+/* --- You --- */
+.pp-you { display: flex; align-items: center; gap: 24px; width: 100%; padding: 0 28px 0 0; border-radius: 18px; overflow: hidden; min-height: 150px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--team) 52%, var(--card)), var(--card) 60%); }
+.pp-you:hover { background: linear-gradient(100deg, color-mix(in srgb, var(--team) 60%, var(--card-2)), var(--card-2) 60%); }
+.pp-you-pic { flex: none; align-self: stretch; width: 200px; height: 160px; padding-top: 10px; overflow: hidden; }
+.pp-you-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 16px 0; }
+.pp-you-name { font-size: 28px; font-weight: 700; line-height: 1.15; }
+.pp-more { flex: none; font-size: 16px; font-weight: 700; padding: 13px 20px; border-radius: 10px; background: rgba(242, 246, 251, .13); }
+
+/* --- A person --- */
+.pp-groups .pp-section { display: flex; flex-direction: column; }
+.pp-groups .pp-grid { flex: 1; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); gap: 16px; }
+.pp-card { display: flex; flex-direction: column; padding: 0; border-radius: 16px; overflow: hidden; background: var(--card); transition: transform .16s ease, background .16s ease; }
+.pp-card:hover { background: var(--card-2); transform: translateY(-3px); }
+.pp-pic { display: block; height: 210px; overflow: hidden; padding-top: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--team) 58%, var(--card-2)), color-mix(in srgb, var(--team) 16%, var(--card))); }
+.pp-text { display: flex; flex-direction: column; gap: 4px; padding: 15px 17px 18px; flex: 1; }
+.pp-name { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.pp-role { font-size: 15px; color: var(--ink-2); }
+.pp-line { font-size: 15px; line-height: 1.45; color: var(--ink-2); margin-top: 4px; }
+.pp-bond { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.pp-bond-bar { flex: 1; height: 7px; border-radius: 99px; background: var(--carbon-3); overflow: hidden; }
+.pp-bond-bar i { display: block; height: 100%; border-radius: 99px; background: var(--ink-2); }
+.pp-bond.good i { background: #3fbf7a; }
+.pp-bond.mid i { background: #e0b04a; }
+.pp-bond.bad i { background: #e8604f; }
+.pp-bond-word { font-size: 14px; font-weight: 600; color: var(--ink); }
+
+
+/* --- A driver in a list --- */
+.pp-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.pp-mini { display: flex; flex-direction: column; gap: 10px; }
+.pp-driver { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 0 16px 0 0; border: 0; border-radius: 12px; overflow: hidden; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--team) 42%, var(--card)), var(--card) 46%); }
+.pp-driver:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--team) 55%, var(--card-2)), var(--card-2) 46%); }
+.pf-card .pp-driver { background: linear-gradient(90deg, color-mix(in srgb, var(--team) 42%, var(--card-2)), var(--card-2) 46%); }
+.pp-driver-pic { flex: none; width: 74px; height: 68px; padding: 6px 4px 0 8px; }
+.pp-driver-text { flex: 1; min-width: 0; padding: 10px 0; }
+.pp-driver-text > * { display: block; }
+.pp-driver-name { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.pp-driver-team { font-size: 14px; color: var(--ink-2); line-height: 1.35; }
+.pp-driver-at { flex: none; font-size: 16px; font-weight: 700; color: var(--ink-2); }
+.pp-driver.me .pp-driver-at { color: var(--ink); }
+
+.pp-declare { margin: 16px 0 8px; }
+.pf-card .pf-meter { margin-top: 18px; }
+.pf-card .pf-meters .pf-meter { margin-top: 0; }
+.pf-card .pf-time { margin-top: 18px; }
+.pf-card-head + .pf-time { margin-top: 0; }
+
+@media (max-width: 720px) {
+  .pp-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pp-card { flex-direction: row; align-items: stretch; }
+  .pp-pic { flex: none; width: 118px; height: auto; min-height: 142px; }
+  .pp-you { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 0 14px; padding-right: 16px; }
+  .pp-you-pic { grid-row: span 2; width: 124px; height: 100%; min-height: 156px; }
+  .pp-you-text { padding: 18px 0 12px; align-self: end; }
+  .pp-you-name { font-size: 22px; }
+  .pp-more { justify-self: start; align-self: start; margin: 0 0 16px; }
+  .pp-drivers { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .pp-pic { height: 150px; }
+}

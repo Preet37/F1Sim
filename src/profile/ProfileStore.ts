@@ -10,15 +10,11 @@ import { sortedStandings } from '../career/Season';
  * THE PROBLEM THIS EXISTS FOR
  * ---------------------------------------------------------------------------
  *
- * The game greeted its player by name and had no idea who they were. "Preet
- * Karia" was a string typed into a career-creation form eighteen months of
- * play ago, written into a career save, and read back out onto the front page —
- * so the front page looked like a signed-in account and was nothing of the
- * kind. There was no way to be somebody else, no way to have two runs at the
- * ladder, and nothing to sign out of. The player's question was exactly right:
- *
- *   "rn it seems that i am logging in with Preet Karia somehow, but in the
- *    future how would we do that... do I need to logout someway or some form?"
+ * The game greeted its player by name and had no idea who they were. The name
+ * was typed into a career-creation form, written into a career save, and read
+ * back out onto the front page, so the front page looked like a signed-in
+ * account and was nothing of the kind. There was no way to be somebody else and
+ * no way to have two runs at the ladder.
  *
  * ---------------------------------------------------------------------------
  * THE MODEL
@@ -396,6 +392,25 @@ export class ProfileStore {
   /** The career bytes, with the reason attached when they will not load. */
   loadCareer(careerId: string): ReturnType<SaveManager['loadResult']> {
     return this.saves.loadResult(careerId);
+  }
+
+  /** The newest earlier copy of a career, for one that opens and then breaks. */
+  loadBackup(careerId: string): CareerState | null {
+    return this.saves.loadBackup(careerId);
+  }
+
+  /** A career as the text of a file, or null when it will not open. */
+  exportCareer(careerId: string): string | null {
+    const r = this.saves.loadResult(careerId);
+    return r.ok ? this.saves.exportSave(r.state) : null;
+  }
+
+  /**
+   * Reads a career out of a file. It is not stored here: the caller opens it
+   * first, so a file that only looks like a career never becomes a save.
+   */
+  readCareerFile(text: string): ReturnType<SaveManager['importSave']> {
+    return this.saves.importSave(text);
   }
 
   /** Everything the active driver has done, summed over their careers. */
