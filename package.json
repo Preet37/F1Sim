@@ -26,6 +26,8 @@
     "diag:chicane": "tsx scripts/diagChicane.ts",
     "probe:gearbox": "tsx scripts/probeGearbox.ts",
     "probe:ghost": "tsx scripts/probeGhost.ts",
+    "probe:tyrelife": "tsx scripts/probeTyreLife.ts",
+    "probe:strategycalls": "tsx scripts/probeStrategyCalls.ts",
     "probe:framerate": "tsx scripts/probeFrameRate.ts",
     "validate:world": "tsx scripts/probeWorld.ts",
     "probe:racingline": "tsx scripts/probeRacingLine.ts",

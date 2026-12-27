@@ -2,6 +2,9 @@ import type { RaceEngine } from '../race/RaceEngine';
 import type { CarEntry } from '../race/CarEntry';
 import { lapWorth } from './CarPace';
 import type { Ready } from './PracticeJobs';
+import { driverWear } from '../race/Strategy';
+
+export { driverWear };
 
 /**
  * What a driver's ratings and a day in the simulator do to a real car.
@@ -23,12 +26,6 @@ export const gripGainS = (circuitId: string, grip: number): number =>
 
 /** Seconds a lap a simulator day is worth at a circuit. */
 export const simulatorGainS = (circuitId: string): number => gripGainS(circuitId, SIMULATOR_GRIP);
-
-/**
- * How fast this driver uses tyres, 1 being the usual driver. The strategist's
- * stint lengths use the same expression, so a predicted stint is a real one.
- */
-export const driverWear = (tyreManagement: number): number => 1.075 / (0.85 + 0.3 * tyreManagement);
 
 /** Grip on a road this wet, against a driver with an average feel for it. */
 export const wetGrip = (wetSkill: number, wetness: number): number =>

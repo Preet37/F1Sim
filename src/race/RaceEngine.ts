@@ -4,13 +4,15 @@ import { PHYSICS_DT } from '../core/SimClock';
 import { TrackSpline } from '../track/TrackSpline';
 import { CarEntry } from './CarEntry';
 import {
-  compoundsAvailableTo, crossoverCandidates, crossoverCase, isWetCompound, stintLife,
+  compoundsAvailableTo, crossoverCandidates, crossoverCase, driverWear, fieldPlan, isWetCompound, stintLife, tyreFor, tyreWearRate,
   carriesSecondCompoundRule,
 } from './Strategy';
 import {
   PitWall, Weather, wetCompoundFor, type PitWallContext, type RadioAnswer,
 } from './Weather';
 import { RaceControlManager } from './RaceControlManager';
+import { BLANKET_LOSS, CLIFF_START } from '../physics/TireModel';
+import { StrategyWatch } from './StrategyWatch';
 import { RaceEngineer } from './RaceEngineer';
 import {
   bandOf, COMPONENT_NAMES, BODY_PART_IDS, PART_DETACH_HEALTH, PART_REPAIR_HEALTH,
@@ -741,6 +743,7 @@ export class RaceEngine {
    * accident.
    */
   private readonly engineer = new RaceEngineer();
+  private strategist = new StrategyWatch();
 
   private readonly rng: Rng;
   /** Reused neighbour records, five per car, so perception never allocates. */
@@ -841,6 +844,11 @@ export class RaceEngine {
           heldForTrafficS: 0, queueS: 0, penaltyS: 0, offMarksM: 0, lastStationaryS: 0,
         },
       });
+      // The strategist's number of laps, kept by the tyres: see `tyreWearRate`.
+      for (const t of [car.physics.frontTires, car.physics.rearTires]) {
+        t.wearScale = car.team.performance.tireWearMult * driverWear(car.driver.tyreManagement);
+        t.wearRate = tyreWearRate(def, config.kind === 'race' && config.laps > 0 ? config.laps : def.raceLaps);
+      }
       this.cars.push(car);
       this.standings.push(car);
       car.position = this.standings.length;
@@ -941,71 +949,31 @@ export class RaceEngine {
     if (this.config.kind !== 'race') return;
     const laps = this.config.laps || this.track.def.raceLaps;
 
-    // A sprint: one set, no obligation to stop. A car whose tyres genuinely die
-    // still comes in, through the wear trigger in `shouldPit`.
-    if (!this.secondCompoundApplies) {
-      for (const car of this.cars) {
-        const life = stintLife(car.team, car.driver, this.track.def);
-        const soft = life.soft * 0.8 >= laps && this.rng.chance(0.6);
-        car.plan = [{ compound: soft ? 'soft' : 'medium', pitOnLap: -1 }];
-        car.targetPitLap = -1;
-      }
-      return;
-    }
-
+    // Everybody works it out from the same tyres (`Strategy.fieldPlan`), and the
+    // answers are close enough together that they do not all agree: some start on
+    // softs and stop early, some go long. Shared out by car rather than drawn from
+    // the race's own dice, so the plans can change without the race becoming
+    // another race.
+    //
+    // A sprint has no obligation to stop, and there a single set is one of the
+    // answers.
+    //
+    // The stops are also spread across the field. Twenty cars whose tyre model
+    // happens to agree will otherwise all queue for the same lap, which in a short
+    // race means the entire grid arrives at one pit box at once.
+    const roll = (car: CarEntry, n: number): number => {
+      const x = Math.sin((this.config.seed % 9973) * 12.9898 + car.index * 78.233 + n * 37.719) * 43758.5453;
+      return x - Math.floor(x);
+    };
     for (const car of this.cars) {
-      // The tyre-life model lives in `Strategy.ts` so that the plan a car
-      // actually runs and the plan the strategy screen recommends are the same
-      // arithmetic. They used to be the same only by coincidence, because this
-      // expression was private to this method and the screen did not exist; a
-      // strategist whose recommendation the race then contradicts is worse
-      // than no strategist.
-      const { soft: softLife, medium: mediumLife, hard: hardLife } =
-        stintLife(car.team, car.driver, this.track.def);
-
-      const twoStopTotal = softLife + mediumLife + mediumLife;
-      const oneStopTotal = mediumLife + hardLife;
-
-      // Every stop must land on a lap that actually exists.
-      //
-      // The bounds used to be written as fixed lap counts — `clamp(x, 8, laps-6)`
-      // — which for any race shorter than fourteen laps inverts: the low bound
-      // is above the high one, `clamp` returns the high one, and the stop is
-      // scheduled for lap -1, meaning never. Every car then ran the whole
-      // distance on one compound and was disqualified at the flag under the
-      // two-compound rule, which is why the short validation races reported
-      // twenty starters, zero finishers and no pit stops at all.
-      //
-      // Expressing the window as a FRACTION of the distance makes it correct at
-      // every length: a five-lap sprint stops on lap two, a Grand Prix on lap
-      // twenty-four, and the tyre model still decides which of the two.
-      //
-      // The stops are also spread across the field. Twenty cars whose tyre
-      // model happens to agree will otherwise all queue for the same lap, which
-      // in a short race means the entire grid arrives at one pit box at once.
-      // Real teams stagger for exactly this reason.
-      const window = Math.max(1, laps - 1);
-      const spread = Math.min(3, laps * 0.12) * (((car.index * 7) % 5) - 2) * 0.5;
-      const stopLap = (lap: number): number =>
-        clamp(Math.round(lap + spread), 1, window);
-
-      const plan: { compound: CompoundId; pitOnLap: number }[] = [];
-      if (oneStopTotal >= laps && !this.rng.chance(0.3)) {
-        // One stop: medium then hard, at whichever comes first — the tyre's
-        // useful life or the middle of the race.
-        plan.push({ compound: 'medium', pitOnLap: stopLap(Math.min(mediumLife * 0.92, laps * 0.62)) });
-        plan.push({ compound: 'hard', pitOnLap: -1 });
-      } else if (twoStopTotal >= laps || this.rng.chance(0.5)) {
-        const first = stopLap(laps * 0.32);
-        const second = stopLap(Math.max(laps * 0.66, first + 1));
-        plan.push({ compound: 'medium', pitOnLap: first });
-        plan.push({ compound: 'hard', pitOnLap: second });
-        plan.push({ compound: 'medium', pitOnLap: -1 });
-      } else {
-        plan.push({ compound: 'medium', pitOnLap: stopLap(laps * 0.45) });
-        plan.push({ compound: 'hard', pitOnLap: -1 });
+      const plan = fieldPlan(car.team, car.driver, this.track.def, laps, this.secondCompoundApplies, (n) => roll(car, n));
+      const spread = Math.min(3, laps * 0.08) * (((car.index * 7) % 5) - 2) * 0.5;
+      let last = 0;
+      for (const stint of plan) {
+        if (stint.pitOnLap < 0) continue;
+        stint.pitOnLap = clamp(Math.round(stint.pitOnLap + spread), last + 1, Math.max(last + 1, laps - 1));
+        last = stint.pitOnLap;
       }
-
       car.plan = plan;
       car.targetPitLap = plan[0].pitOnLap;
     }
@@ -1323,7 +1291,7 @@ export class RaceEngine {
       // and the AI simply does not need to be asked out loud.
       if (!car.isPlayer) continue;
 
-      if (car.retired) { wall.reset(); this.engineer.reset(); continue; }
+      if (car.retired) { wall.reset(); this.engineer.reset(); this.strategist = new StrategyWatch(); continue; }
 
       const i = this.track.indexAt(car.s);
       const ctx: PitWallContext = {
@@ -1422,6 +1390,18 @@ export class RaceEngine {
         ? car.physics.fuelRemaining / perLap - lapsRemaining : 99,
       racing: ctx.racing,
     });
+    if (this.config.kind === 'race' && !this.config.school) {
+      const nextTyre = this.compoundForStint(car, true);
+      const watched = this.strategist.update({
+        timeS: this.time, car, mate, standings: this.standings, trackLength: this.track.length, totalLaps,
+        stopCostS: ctx.pitCostS + car.penaltyHoldS() - this.cheapStopSavesS(),
+        twoKinds: this.secondCompoundApplies && !this.weather.hasRained,
+        neutral: this.raceControl.neutralisation !== 'none', racing: ctx.racing && this.raceControl.sessionFlag !== 'red',
+        nextTyre, fullPoints: !this.config.sprint,
+      });
+      notes.push(...watched.notes);
+      if (watched.offer) wall.propose(watched.offer, nextTyre);
+    }
 
     for (const team of notes) {
       this.raceControl.log(
@@ -2762,7 +2742,7 @@ export class RaceEngine {
         car.failingS = 0;
         car.failingSide = this.vergeSideFor(car);
       }
-      if (car.isPlayer) this.replanMissedStop(car, laps);
+      if (car.isPlayer) { this.replanMissedStop(car, laps); this.revisePlan(car, laps); }
       // The leader finishing waves the chequered flag.
       //
       // "The leader" is the FIRST car to complete the distance, which is what
@@ -2964,6 +2944,36 @@ export class RaceEngine {
     const box = this.pitBox[car.index];
     if (box) box.wallCalledIn = false;
     this.pitWalls[car.index]?.withdraw();
+  }
+
+  /** The stint this car's plan was last changed in, so that it is changed once and not every lap. */
+  private revisedStint = -1;
+
+  /**
+   * Is the plan still right? It was made for tyres that last as long as the team
+   * thought. After a few laps the team can see how long they really last in this
+   * driver's hands, and the stop moves with it: forward if the set is going away
+   * early, back if there is more in it. It is the player's plan and so the
+   * player hears about it; stopping is still up to them.
+   */
+  private revisePlan(car: CarEntry, laps: number): void {
+    const at = car.targetPitLap, from = Math.max(car.lastPitLap, 0), age = car.physics.rearTires.lapsOnSet;
+    if (at <= 0 || this.revisedStint === car.pitStops || car.pitRequested || car.inPitLane || isWetCompound(car.compound) || this.weather.hasRained) return;
+    if (age < Math.max(3, (at - from) * 0.4) || at - car.lap < 2) return;
+    const worst = Math.min(car.physics.rearTires.wear, car.physics.frontTires.wear);
+    const life = stintLife(car.team, car.driver, this.track.def, laps)[car.compound as 'soft' | 'medium' | 'hard'];
+    // What the set has used, against what it was going to have used by now.
+    const rate = (1 - worst) / ((1 - CLIFF_START) * (age - 0.5) / life);
+    if (rate > 0.88 && rate < 1.12) return;
+    const lap = clamp(Math.round(from + (at - from) / Math.sqrt(rate)), car.lap + 1, laps - 2);
+    const next = car.plan[car.pitStops + 1];
+    if (Math.abs(lap - at) < 2 || (next && next.pitOnLap > 0 && lap >= next.pitOnLap)) return;
+    this.revisedStint = car.pitStops;
+    car.targetPitLap = lap;
+    const stint = car.plan[Math.min(car.pitStops, car.plan.length - 1)];
+    if (stint) stint.pitOnLap = lap;
+    this.raceControl.log(car.driver.code + ' — new plan, stop on lap ' + lap, 'info', this.time, car.index,
+      { feed: 'team', team: { kind: 'replan', lap, was: at, compound: getCompound(this.compoundForStint(car)).name } });
   }
 
   /**
@@ -4218,6 +4228,7 @@ export class RaceEngine {
         const compound = this.compoundForStint(car);
         box.fitting = null;
         car.serviceInBox(compound, 0, this.weather.trackTempC + 40);
+        car.physics.frontTires.coldLoss = car.physics.rearTires.coldLoss = BLANKET_LOSS;
 
         // The crew replaces the nose and the bodywork they can reach. Floor,
         // suspension and power unit damage stays with the car for the rest of
@@ -4365,6 +4376,11 @@ export class RaceEngine {
 
     const planned = car.plan[Math.min(car.pitStops + 1, car.plan.length - 1)];
     let choice: CompoundId = planned ? planned.compound : 'hard';
+    // Past the end of the plan nobody has thought about this one yet.
+    if (car.pitStops + 1 >= car.plan.length) {
+      const left = (this.config.laps || this.track.def.raceLaps) - car.lap;
+      choice = tyreFor(left, stintLife(car.team, car.driver, this.track.def, this.config.laps || this.track.def.raceLaps));
+    }
 
     // If this is the last stop and we have only used one dry compound, we must
     // fit a different one or be disqualified at the flag.

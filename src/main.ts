@@ -4696,7 +4696,7 @@ class Game {
 
   /** Whether softs see out the whole race, by the sum the computer cars use. */
   private softsLast(config: SessionConfig, circuit: TrackDefinition): boolean {
-    return stintLife(this.playerTeam(), this.playerDriverRecord(), circuit).soft * 0.8 >= (config.laps || circuit.raceLaps);
+    return stintLife(this.playerTeam(), this.playerDriverRecord(), circuit, config.laps || circuit.raceLaps).soft * 0.95 >= (config.laps || circuit.raceLaps);
   }
 
   /** The weekend has run out of sessions. */

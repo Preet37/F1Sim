@@ -1,3 +1,4 @@
+import { ordinal } from '../career/story/facts';
 import { KEYBOARD, type ControlList } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
 import { getCompound } from '../data/tires';
@@ -161,6 +162,10 @@ export class Hud {
   private teamStripe!: HTMLElement;
 
   private tyreCompound!: HTMLElement;
+  /** The stop to come, beside the tyres it is about, and the letter of the next set. */
+  private tyrePlan!: HTMLElement;
+  private tyreNext!: HTMLElement;
+  private tyrePlanSeen = '';
   private tyreWearFront!: HTMLElement;
   private tyreWearRear!: HTMLElement;
   private tyreTempFront!: HTMLElement;
@@ -639,6 +644,9 @@ export class Hud {
     const carPanel = this.el('hud-panel hud-carstate', this.root);
     const tyreHeader = this.el('hud-tyreheader', carPanel);
     this.tyreCompound = this.el('hud-compound', tyreHeader, '');
+    this.tyrePlan = this.el('hud-tyreplan', tyreHeader, '');
+    this.tyreNext = document.createElement('b');
+    this.tyrePlan.append(document.createTextNode(''), this.tyreNext);
 
     const tyreGrid = this.el('hud-tyregrid', carPanel);
     const fWrap = this.el('hud-tyrewrap', tyreGrid);
@@ -1274,7 +1282,16 @@ export class Hud {
 
     // --- Tyres ------------------------------------------------------------
     const compound = getCompound(player.compound);
-    setText(this.tyreCompound, compound.name + ' tyres');
+    const race = engine.config.kind === 'race' && !player.retired && !player.finished;
+    setText(this.tyreCompound, compound.name + (race ? '' : ' tyres'));
+    const next = race && player.targetPitLap > 0 ? player.plan[player.pitStops + 1]?.compound ?? null : null;
+    const plan = !race ? '' : player.targetPitLap > 0 ? 'Stop lap ' + player.targetPitLap + ' ' : 'To the end';
+    if (this.tyrePlanSeen !== plan + next) {
+      this.tyrePlanSeen = plan + next;
+      this.tyrePlan.firstChild!.textContent = plan;
+      this.tyreNext.textContent = next ? getCompound(next).code : '';
+      if (next) this.tyreNext.style.color = '#' + getCompound(next).colour.toString(16).padStart(6, '0');
+    }
     setStyle(this.tyreCompound, 'color', '#' + compound.colour.toString(16).padStart(6, '0'));
 
     setStyle(this.tyreWearFront, 'width', (clamp01(p.frontTires.wear) * 100).toFixed(0) + '%');
@@ -1341,10 +1358,10 @@ export class Hud {
     // On the grid nobody is any time behind anybody, so it is only who they are.
     // In a race it is measured the way the running order measures it, or the two
     // panels give two answers to the same question whenever you are slow.
-    const race = engine.config.kind === 'race';
+    const timed = engine.config.kind !== 'race';
     const gap = (to: typeof ahead): string => !to ? '—'
       : engine.cars[to.index].driver.code + (engine.started
-        ? ' ' + formatGap(race ? to.gapM / engine.referencePaceMs() : to.gapS) : '');
+        ? ' ' + formatGap(timed ? to.gapS : to.gapM / engine.referencePaceMs()) : '');
     setText(this.gapAhead, gap(ahead));
     setText(this.gapBehind, gap(behind));
 
@@ -4063,7 +4080,9 @@ export function standingsCells(
   // be printed as `Interval`, a column heading standing in a row of figures,
   // and issue #76's reference board says `Leader` in the leader's own row.
   // Standing on the grid nobody leads and nobody is behind by any time yet.
+  // In the pits, and its interval means nothing until it is out again.
   const gap = engine.config.kind === 'race' && !engine.started ? '—'
+    : engine.config.kind === 'race' && car.inPitLane && !car.retired && !car.disqualified && !car.finished ? 'IN PIT'
     : ruled === 'DNF' || ruled === 'OUT' ? 'Out' : ruled;
 
   return {
@@ -4471,6 +4490,14 @@ const NOTE_VALID: Readonly<Record<TeamNote['kind'], (s: DriverState) => boolean>
   weather: (s) => !s.retired && !s.sessionOver,
   position: (s) => !s.retired,
   fuel: (s) => s.running,
+  'rival-in': (s) => s.running,
+  'rival-out': (s) => s.running,
+  'stop-in': (s) => s.running,
+  net: (s) => s.running,
+  pace: (s) => s.running,
+  mate: (s) => s.running,
+  'team-points': (s) => s.running,
+  replan: (s) => s.running,
   call: (s) => s.running,
   reply: (s) => !s.retired,
   // A penalty outlives the car it was given to — it is charged at the flag
@@ -4930,6 +4957,82 @@ export function teamLine(
         tone: 'info',
       };
 
+    case 'replan':
+      return {
+        line: note.lap < note.was
+          ? 'These tyres are going faster than we planned. We bring the stop forward, to lap ' + note.lap + '.'
+          : 'The tyres are lasting better than we planned. We stay out longer, to lap ' + note.lap + '.',
+        tone: 'info',
+      };
+
+    case 'rival-in':
+      if (note.teammate) {
+        return { line: note.who + ' is in the pits, on the other side of the garage. The crew will be ready for you after that.', tone: 'info' };
+      }
+      if (note.plan) {
+        return { line: note.who + ' has stopped from behind you, and that is very early. We stay with our plan, lap ' + note.plan + '.', tone: 'info' };
+      }
+      return note.ahead
+        ? {
+          line: note.owed
+            ? note.who + ' is in the pits. Clear road in front of you now. Push, and we can come out ahead.'
+            : note.who + ' is in the pits. That is a place for you, and we do not have to stop again.',
+          tone: 'go',
+        }
+        : {
+          line: note.owed
+            ? note.who + ' has stopped from behind you and will be quick on new tyres. Keep the pace up, our stop is coming.'
+            : note.who + ' has stopped from behind you. We are going to the end on these.',
+          tone: 'info',
+        };
+
+    case 'rival-out': {
+      const s = Math.abs(note.deltaS).toFixed(1), on = ' is out on ' + note.compound.toLowerCase() + 's. ';
+      if (note.owed) {
+        return note.deltaS > 0
+          ? { line: note.who + on + 'If you stop now you come out ' + s + ' seconds behind. We need lap time.', tone: 'warn' }
+          : { line: note.who + on + 'If you stop now you come out ' + s + ' seconds in front. That works for us.', tone: 'go' };
+      }
+      return note.deltaS > 0
+        ? { line: note.who + on + 'Still ' + s + ' seconds in front of you, on newer tyres.', tone: 'info' }
+        : { line: note.who + on + s + ' seconds behind you, on newer tyres. Look after yours.', tone: 'info' };
+    }
+
+    case 'stop-in':
+      return {
+        line: (note.laps > 1 ? 'Two laps to your stop. ' : 'Your stop is next lap. ') + note.compound + 's are ready. You come out ' + ordinal(note.position)
+          + (!note.behind || note.gapS > 3 ? ', with clear road.' : ', right behind ' + note.behind + '.'),
+        tone: 'info',
+      };
+
+    case 'net':
+      return {
+        line: 'You are ' + ordinal(note.position) + ' on the road, and ' + ordinal(note.net) + ' once everybody has stopped.'
+          + (note.toStop > 0 ? ' ' + (note.toStop === 1 ? 'One car' : note.toStop + ' cars') + ' ahead of you still ' + (note.toStop === 1 ? 'has' : 'have') + ' to come in.' : ''),
+        tone: note.net < note.position ? 'go' : 'info',
+      };
+
+    case 'pace': {
+      const s = Math.abs(note.deltaS).toFixed(1), where = note.gapS.toFixed(1) + ' seconds ' + (note.ahead ? 'ahead' : 'behind');
+      return note.deltaS < 0
+        ? { line: 'That lap was ' + s + ' quicker than ' + note.who + ', who is ' + where + '. Good pace.', tone: 'go' }
+        : { line: 'That lap was ' + s + ' slower than ' + note.who + ', who is ' + where + '. We need a bit more.', tone: note.ahead ? 'info' : 'warn' };
+    }
+
+    case 'mate':
+      return {
+        line: note.who + ' is ' + ordinal(note.position) + ' in the other car, ' + (note.gapS < 60 ? note.gapS.toFixed(0) + ' seconds ' : 'a long way ')
+          + (note.ahead ? 'up the road' : 'behind you') + ', ' + (note.stops === 0 ? 'and has not stopped yet.' : note.stops === 1 ? 'with one stop done.' : 'with ' + note.stops + ' stops done.'),
+        tone: 'info',
+      };
+
+    case 'team-points':
+      return {
+        line: 'As it stands that is ' + (note.points === 1 ? 'one point' : note.points + ' points') + ' for the team today, '
+          + (note.rank === 1 ? 'more than anybody.' : ordinal(note.rank) + ' best of ' + note.of + '.'),
+        tone: note.rank <= 3 ? 'go' : 'info',
+      };
+
     case 'flat-spot':
       return ctx.mate
         ? { line: who + ' has flat-spotted a tyre. Expect them to stop early.', tone: 'info' }
@@ -4997,7 +5100,7 @@ export function teamLine(
       }
       return {
         line: 'You are ' + note.gapS.toFixed(1) + ' off ' + note.who + ' and closing ' +
-          rate + ' a lap. That is him in ' + laps + ' laps if you hold this.',
+          rate + ' a lap. That is him in ' + (laps === 1 ? 'one lap' : laps + ' laps') + ' if you hold this.',
         tone: 'go',
       };
     }

@@ -93,7 +93,7 @@ export const TIRE_COMPOUNDS: Record<CompoundId, TireCompound> = {
   },
   hard: {
     id: 'hard', code: 'H', name: 'Hard', colour: 0xe8e8e8,
-    peakGrip: 0.94,
+    peakGrip: 0.955,
     wearRate: 0.66,
     optimalTempMinC: 90, optimalTempMaxC: 105,
     thermalSensitivity: 0.78,
