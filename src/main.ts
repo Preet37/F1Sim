@@ -5398,6 +5398,13 @@ class Game {
 
   private openSchool(): DrivingSchool {
     const aids = resolveAids(this.settings.aids, this.settings.aidOverrides);
+    // The circuit goes too. It stayed loaded behind the menu.
+    const leave = (go: () => void): void => {
+      this.renderer.unloadSession();
+      this.engine = null;
+      this.forgetWeekend();
+      go();
+    };
     return new DrivingSchool({
       parent: document.getElementById('app') as HTMLElement,
       autoBrake: aids.braking === 2,
@@ -5418,8 +5425,8 @@ class Game {
         }
         return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter' };
       },
-      onRace: () => { this.forgetWeekend(); this.showSessionSelect(true); },
-      onLeave: () => { this.forgetWeekend(); this.showMenu(); },
+      onRace: () => leave(() => this.showSessionSelect(true)),
+      onLeave: () => leave(() => this.showMenu()),
     });
   }
 

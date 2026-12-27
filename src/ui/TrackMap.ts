@@ -236,7 +236,7 @@ export class TrackMap {
       // release, the long one says the car has actually been taken away. Taking
       // the dot off the map at the first meant the map stopped showing the car
       // while its sector was still yellow because of it.
-      const hidden = car.retired && car.cleared;
+      const hidden = car.retired && car.cleared || car.eliminated || car.withdrawn;
       if (hidden !== this.lastHidden[i]) {
         dot.style.display = hidden ? 'none' : '';
         this.lastHidden[i] = hidden;

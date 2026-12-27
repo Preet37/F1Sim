@@ -3126,7 +3126,7 @@ canvas#view {
   .tower-pos, .tower-tyre { font-size: 11px; }
   .hud-weather { left: calc(232px + var(--safe-l)); right: auto; top: calc(10px + var(--safe-t)); }
   /* Practice and qualifying have a lap time column, and a board 60 pixels wider. */
-  .hud:has(.hud-tower.is-timed) .hud-weather { left: calc(290px + var(--safe-l)); padding-right: 8px; }
+  .hud:has(.hud-tower.is-timed) .hud-weather { left: calc(290px + var(--safe-l)); flex-direction: column; gap: 3px; padding: 5px 9px 8px; }
   .hud:has(.hud-tower.is-timed) .weather-temps { display: none; }
   .hud-buttons { top: calc(334px + var(--safe-t)); }
   .hud-btn { height: 34px; }
