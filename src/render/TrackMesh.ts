@@ -8,7 +8,7 @@ import {
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
 import { byNeighbourhood } from './Neighbourhoods';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
@@ -26,11 +26,18 @@ import {
   TerrainField, buildTerrainMesh, groundTint, GROUND_SAMPLE_STRIDE, GROUND_MESH_NAME,
   type GroundSamples,
 } from './Terrain';
-import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
+import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
-import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from './Backdrop';
-import { hash, smooth } from './Relief';
+import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
+import { Planting } from './Planting';
+import { Trees } from './Trees';
+import { crowdSheet, facadeSheet, landSheet, treeSheet } from './WorldAssets';
+import { alongTheFence, crowdGeometry, crowdMaterial, fill, onBalconies, scattered, seated } from './Crowd';
+import { paddockYard } from './Paddock';
+import { landMaterial, layLand } from './Country';
+import { campus, gulf, riviera, Town } from './Town';
+import { Distance, hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
 import { buildPlinths, buildTerraces, standFloor } from './Terraces';
@@ -54,6 +61,8 @@ patchLightingChunks();
  */
 
 export interface TrackMeshes {
+  /** Scanned trees, or null where the game draws its own. Moved to the eye each frame. */
+  trees: Trees | null;
   /** Everything static: asphalt, kerbs, run-off, grass, walls, scenery. */
   root: THREE.Group;
   /** Where grass grows and stones lie, for `VergeField`. Null where there is none. */
@@ -516,7 +525,7 @@ const BASE_COLOUR = {
   /** Scratch for the along-track shade drift; never read directly. */
   asphaltMix: new THREE.Color(),
   /** Pale, dusty gravel: what a run-off trap is actually filled with. */
-  gravel: new THREE.Color(0x8d8574),
+  gravel: new THREE.Color(0x81786a),
   whiteLine: new THREE.Color(0xd8dade),
   kerbA: new THREE.Color(0xc8353c),
   kerbB: new THREE.Color(0xe8e8ea),
@@ -1246,6 +1255,7 @@ export function buildTrackMeshes(
   /** The ground as it is drawn, which is held lower than the field where two levels of road pass. */
   const groundAt = (x: number, z: number): number => ground.sampleAt(x, z);
   let surroundings: { dispose(): void } | null = null;
+  let trees: Trees | null = null;
 
   /** World position at (node, lateral, height). */
   const px = (i: number, lat: number) => track.px[i] + track.nx[i] * lat;
@@ -2443,8 +2453,10 @@ export function buildTrackMeshes(
   // Double-sided: the skirt is a vertical face and is seen from both sides —
   // from outside the circuit at ground level, and from above where the ground
   // falls away underneath a banked or elevated section.
+  const land = landSheet();
   addMesh(root, verge, true, geometries, materials, detail,
-    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass);
+    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass, 0, '',
+    land && !isStreet ? (geo) => { layLand(geo, track, look, true); return landMaterial(land, track.def.id); } : undefined);
   addMesh(root, pit, false, geometries, materials, detail, SURFACES.asphalt);
   addMesh(root, walls, true, geometries, materials, detail, SURFACES.wall);
 
@@ -2809,10 +2821,11 @@ export function buildTrackMeshes(
   // its own edge as a hard horizon line, so it reaches beyond the fog's far
   // distance rather than beyond the track.
   {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const mat = land ? landMaterial(land, track.def.id) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
     // The ground is the single largest surface in the scene, so it is also the
     // one where a flat colour is most obvious.
-    detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
+    if (land) layLand(ground.geometry, track, look);
+    else detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
     for (const tile of ground.tiles()) {
       const mesh = new THREE.Mesh(tile, mat);
       mesh.receiveShadow = quality === 'high';
@@ -2830,13 +2843,15 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const around = buildSurroundings(track, world, quality, groundAt, treeCutout);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, paddockYard(track));
+    const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
+    const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
     const town = townBehind(track, world);
     // Nothing the circuit placed is drawn standing in the sea, or where a stand is.
     const items = [...world.scenery, ...town].filter((i) => i.kind === 'tree'
       || (toWater(look, i.x, i.z) < -12 && !around.taken(i.x, i.z, Math.max(i.spanX, i.spanZ) / 2)));
-    const dressing = buildSceneryInstances(track, quality, items, groundAt);
+    const dressing = buildSceneryInstances(track, quality, items, groundAt, planting, world, houses);
     if (dressing) {
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
@@ -2844,7 +2859,7 @@ export function buildTrackMeshes(
       textures.push(...dressing.textures);
     }
     const backdrop = buildBackdrop(
-      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? []);
+      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? [], planting);
     if (backdrop) {
       for (const m of backdrop.meshes) root.add(m);
       geometries.push(...backdrop.geometries);
@@ -2852,12 +2867,42 @@ export function buildTrackMeshes(
       textures.push(...backdrop.textures);
     }
     surroundings = around;
+    if (houses && houses.count > 0) {
+      const built = houses.build(fronts!, track.def.ambience === 'night');
+      for (const m of built.meshes) root.add(m);
+      geometries.push(...built.meshes.map((m) => m.geometry));
+      materials.push(...built.materials);
+      textures.push(...built.textures);
+    }
+    const watching = crowdSheet();
+    if (watching) {
+      const near = new Distance(track), yard = paddockYard(track), fans = look.stands.fans;
+      const people = onBalconies(houses?.ledges ?? [], (x, z) => near.to(x, z, 120), quality, fans);
+      if (quality !== 'low' && track.def.scenery !== 'street') {
+        const built = items.filter((i) => i.kind !== 'tree').map(footprintOf);
+        const free = (x: number, z: number): boolean => !yard(x, z) && toWater(look, x, z) < -4 && !around.taken(x, z, 1)
+          && world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
+          && !built.some((f) => Math.abs((x - f.x) * f.cos - (z - f.z) * f.sin) < f.halfX + 1.5 && Math.abs((x - f.x) * f.sin + (z - f.z) * f.cos) < f.halfZ + 1.5);
+        people.push(...alongTheFence(track, world.barrierOffsets, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
+      }
+      if (people.length > 0) {
+        const mat = crowdMaterial(watching, quality, track.def.ambience === 'night'), all = scattered(people, mat);
+        for (const m of all) root.add(m);
+        geometries.push(...all.map((m) => m.geometry));
+        materials.push(mat);
+      }
+    }
+    if (planting.plants.length > 0) {
+      trees = new Trees(planting.plants, treeSheet, quality);
+      root.add(trees.root);
+    }
   }
 
   return {
     root,
     grass,
     stones,
+    trees,
     groundAt,
     dispose(): void {
       for (const g of geometries) g.dispose();
@@ -2865,6 +2910,7 @@ export function buildTrackMeshes(
       for (const t of textures) t.dispose();
       detail.dispose();
       surroundings?.dispose();
+      trees?.dispose();
       root.clear();
     },
   };
@@ -2904,12 +2950,15 @@ function addMesh(
    * inverts. Same reason `Terrain` exports `GROUND_MESH_NAME`.
    */
   name = '',
+  /** Another material than the usual, for this shape. */
+  made?: (geo: THREE.BufferGeometry) => THREE.MeshStandardMaterial,
 ): void {
   const geo = builder.build();
   if (!geo) return;
   // Standard rather than Lambert: the road picks up the environment probe, which
   // is what stops asphalt reading as flat paint next to a reflective car.
-  const mat = new THREE.MeshStandardMaterial({
+  const own = made?.(geo);
+  const mat = own ?? new THREE.MeshStandardMaterial({
     vertexColors: true,
     side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
     polygonOffset: depthBias !== 0,
@@ -2919,7 +2968,8 @@ function addMesh(
   // Projected grain, roughness break-up and a bump. Without this every surface
   // is a single flat colour over hundreds of square metres, which no amount of
   // lighting or post-processing disguises.
-  detail.apply(mat, profile);
+  if (own) own.side = doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+  else detail.apply(mat, profile);
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
   mesh.receiveShadow = true;
@@ -3041,6 +3091,9 @@ function buildSceneryInstances(
   quality: 'low' | 'high',
   items: readonly SceneryItem[],
   groundAt: (x: number, z: number) => number,
+  planting: Planting,
+  world: WorldModel,
+  houses: Town | null,
 ): {
   /** Trees that are conifers here, left for `buildBackdrop` to draw. */
   firs: PlacedTree[];
@@ -3105,10 +3158,8 @@ function buildSceneryInstances(
   // and each still has seats, steelwork and several hundred people in it.
   // Two sorts, with a roof and without, a neighbourhood of each at a time.
   const standSpec = grandstandPreset('trackside', quality, 11, look.stands);
-  const standGeos = [
-    buildGrandstandGeometry(standSpec),
-    buildGrandstandGeometry({ ...standSpec, roof: false, seed: 23 }),
-  ];
+  const watching = crowdSheet(), standSpecs = [standSpec, { ...standSpec, roof: false, seed: 23 }];
+  const standGeos = standSpecs.map((o) => buildGrandstandGeometry(o, !watching));
   const roofed = (item: SceneryItem): boolean =>
     hash(Math.floor(item.x / STAND_SQUARE_M), Math.floor(item.z / STAND_SQUARE_M), 9) < look.stands.roofed;
 
@@ -3261,6 +3312,24 @@ function buildSceneryInstances(
     buildingMat.customProgramCacheKey = () => 'facade';
   }
 
+  /** The same block as a house, on the level its terrace is laid at. */
+  const reach = new Distance(track);
+  const raise = (item: SceneryItem, foot: number, top: number): void => {
+    const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
+    let high = -Infinity;
+    for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const lx = (u * item.spanX) / 2, lz = (v * item.spanZ) / 2;
+      high = Math.max(high, groundAt(item.x + c * lx + sn * lz, item.z - sn * lx + c * lz));
+    }
+    const level = high + (high - foot - 0.3 < 1.1 ? 0.06 : 0.36), h = Math.max(6.5, top - level);
+    const d = reach.to(item.x, item.z, 150) - Math.max(item.spanX, item.spanZ) / 2;
+    houses!.raise({
+      x: item.x, z: item.z, yaw: item.yaw, w: item.spanX, d: item.spanZ, foot, level, h, a: item.h, b: item.h2, near: d < 62, shade: lampShade(item.x, item.z),
+      pave: world.keepOut.clearOfBox(item.x, item.z, c, sn, item.spanX / 2 + 1.7, item.spanZ / 2 + 1.7, 0.5),
+      design: scenery !== 'street' ? campus(item.h, item.h2) : night ? gulf(item.h, item.h2, h) : riviera(item.h, item.h2, h),
+    });
+  };
+
   const firs: PlacedTree[] = [];
   const isFir = (item: SceneryItem): boolean => !isDesert && hash(item.x, item.z, 8) < look.trees.conifer;
   let treeSlots = 0;
@@ -3317,6 +3386,10 @@ function buildSceneryInstances(
       // The box geometry is a unit cube centred on its origin, so it is lifted
       // by half its height to stand on the ground.
       const foot = footing(item), tall = item.height + Math.max(0, groundAt(item.x, item.z) - foot);
+      if (houses) {
+        raise(item, foot, foot + tall);
+        continue;
+      }
       pos.set(item.x, foot + tall * 0.5, item.z);
       scale.set(item.spanX, tall, item.spanZ);
       matrix.compose(pos, quat, scale);
@@ -3359,6 +3432,9 @@ function buildSceneryInstances(
       continue;
     }
     const size = isDesert ? 8.0 + item.h * 7.0 : (0.8 + item.h * 0.85) * (look.trees.tall[0] / 10);
+    // The drawn crown was 8.5m of tree at a size of one.
+    if (planting.put(isDesert ? 'palm' : 'broad', item.x, groundAt(item.x, item.z) - 0.12, item.z,
+      isDesert ? size : size * 7.8 * (0.85 + item.h2 * 0.5), item.h, item.h2)) continue;
     pos.set(item.x, isDesert ? groundAt(item.x, item.z) - 0.1 : groundAt(item.x, item.z) - 0.15, item.z);
     // A palm's crown does not widen with its trunk.
     const wide = isDesert ? 9.5 + item.h2 * 3 : size;
@@ -3382,7 +3458,19 @@ function buildSceneryInstances(
   }
 
   const meshes: THREE.InstancedMesh[] = [];
+  const extraGeo: THREE.BufferGeometry[] = [];
+  const extraMat: THREE.Material[] = [];
   if (treeN > 0) meshes.push(...byNeighbourhood(trees, 500));
+  if (watching && standN.some((n) => n > 0)) {
+    const mat = crowdMaterial(watching, quality, track.def.ambience === 'night');
+    extraMat.push(mat);
+    stands.forEach((m, k) => {
+      if (standN[k] === 0) return;
+      const people = crowdGeometry(seated(standSpecs[k], FRONT_ROW_M, quality));
+      extraGeo.push(people);
+      meshes.push(...fill(m, people, mat, STAND_SQUARE_M));
+    });
+  }
   stands.forEach((m, k) => { if (standN[k] > 0) meshes.push(...byNeighbourhood(m, STAND_SQUARE_M)); });
   // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
   // grey field. A desert circuit has the paddock tower, the pit complex and the
@@ -3390,10 +3478,8 @@ function buildSceneryInstances(
   // frame is defined by them. Any scenery that placed a building gets to draw
   // it; the layout decides whether to place any.
   if (buildingN > 0) meshes.push(...byNeighbourhood(buildings, 320));
-  const extraGeo: THREE.BufferGeometry[] = [];
-  const extraMat: THREE.Material[] = [];
   const shelves = scenery === 'street'
-    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade) : null;
+    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade, houses) : null;
   const plinths = buildPlinths(items.filter((i) => i.kind === 'grandstand'), groundAt, lampShade);
   if (plinths) {
     meshes.push(...plinths.meshes);
@@ -3401,9 +3487,11 @@ function buildSceneryInstances(
     extraMat.push(plinths.material);
   }
   if (shelves) {
-    meshes.push(...shelves.meshes);
-    extraGeo.push(shelves.geometry);
-    extraMat.push(shelves.material);
+    if (shelves.stone) {
+      meshes.push(...shelves.stone.meshes);
+      extraGeo.push(shelves.stone.geometry);
+      extraMat.push(shelves.stone.material);
+    }
     firs.push(...shelves.planting);
   }
   if (roofs.length > 0) {

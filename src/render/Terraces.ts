@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
 import { footprintOf, type SceneryItem } from '../track/WorldObstacles';
-import { Distance, type PlacedTree } from './Backdrop';
+import type { PlacedTree } from './Backdrop';
 import { byNeighbourhood } from './Neighbourhoods';
-import { hash } from './Relief';
+import { Distance, hash } from './Relief';
+import type { Town } from './Town';
 
 /**
  * Stone terraces under the houses of a hillside town.
@@ -32,7 +33,7 @@ export interface Stonework {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
 }
-export interface Terraces extends Stonework { planting: PlacedTree[] }
+export interface Terraces { stone: Stonework | null; planting: PlacedTree[] }
 
 /**
  * Where a grandstand's floor goes, and the lowest ground under it.
@@ -81,7 +82,7 @@ export function buildPlinths(
 export function buildTerraces(
   track: TrackSpline, houses: readonly SceneryItem[],
   groundAt: (x: number, z: number) => number,
-  shade: (x: number, z: number) => number,
+  shade: (x: number, z: number) => number, town: Town | null = null,
 ): Terraces | null {
   const far = new Distance(track);
   const made: Block[] = [];
@@ -107,7 +108,8 @@ export function buildTerraces(
     const foot = reach(hx, hz)[0] - 0.4, top = high + 0.35;
     quat.setFromAxisAngle(up, it.yaw);
     const tint = 0.8 + it.h2 * 0.3;
-    made.push({
+    if (town) town.shelf(it.x, it.z, it.yaw, hx, hz, foot, top, it.h2, shade(it.x, it.z), d < 90);
+    else made.push({
       m: new THREE.Matrix4().compose(
         new THREE.Vector3(it.x, (foot + top) / 2, it.z), quat, new THREE.Vector3(hx * 2, top - foot, hz * 2)),
       c: new THREE.Color(0.62 * tint, 0.58 * tint, 0.5 * tint).multiplyScalar(shade(it.x, it.z)),
@@ -123,7 +125,7 @@ export function buildTerraces(
     }
   }
   const stone = stonework(made);
-  return stone ? { ...stone, planting } : null;
+  return stone || planting.length > 0 ? { stone, planting } : null;
 }
 
 function stonework(made: readonly Block[]): Stonework | null {

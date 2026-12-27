@@ -2,15 +2,20 @@ import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { crowdGeometry, crowdMaterial, fill, seated } from './Crowd';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { byNeighbourhood } from './Neighbourhoods';
-import { buildHorizon } from './Horizon';
+import { buildHorizon, FOLLOW } from './Horizon';
+import { buildRanges } from './Ranges';
+import { crowdSheet, hillSheet } from './WorldAssets';
 import { buildWater } from './Water';
 import { LANDMARKS, PALM_AVENUES, PALM_ROWS, type Site } from './Landmarks';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { Model } from './Model';
 import { hash } from './Relief';
 import { toWater } from './Backdrop';
+import type { Planting } from './Planting';
+import type { Town } from './Town';
 
 /**
  * Everything round a circuit that makes it that circuit: its skyline, its
@@ -31,7 +36,7 @@ interface Spot { x: number; z: number; r: number }
 
 export function buildSurroundings(
   track: TrackSpline, world: WorldModel, quality: 'low' | 'high', groundAt: (x: number, z: number) => number,
-  cutout: (canvas: HTMLCanvasElement) => THREE.Texture,
+  cutout: (canvas: HTMLCanvasElement) => THREE.Texture, planting: Planting | null = null, town: Town | null = null,
 ): Surroundings {
   const look = lookOf(track.def.id);
   const night = track.def.ambience === 'night';
@@ -41,7 +46,9 @@ export function buildSurroundings(
   const b = track.bounds();
   const centre = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
 
-  const horizon = buildHorizon(look, quality, centre, night);
+  const hills = hillSheet(), ranges = hills ? buildRanges(look, hills, quality, centre, night, FOLLOW) : null;
+  if (ranges) root.add(ranges);
+  const horizon = buildHorizon(look, quality, centre, night, !ranges);
   if (horizon) root.add(horizon);
   for (const sheet of buildWater(look.water ?? [], night)) root.add(sheet);
 
@@ -57,7 +64,7 @@ export function buildSurroundings(
     }
   };
   const site: Site = {
-    track, look, night, low: quality === 'low', groundAt, place,
+    track, look, night, town, low: quality === 'low', groundAt, place,
     reserve: (x, z, r) => { spots.push({ x, z, r }); },
     turning: (name, x, y, z, yaw, seconds, make) => {
       const model = new Model(quality === 'low' ? 8 : 14);
@@ -93,10 +100,10 @@ export function buildSurroundings(
     }
   }
   const fronds = rows.length > 0 ? cutout(drawFrond()) : null;
-  if (fronds) root.add(...palms(rows, world, quality, groundAt, fronds));
+  if (fronds) for (const m of palms(rows, world, quality, groundAt, fronds, planting)) root.add(m);
   if (track.def.scenery === 'street') {
     streetStands(track, world, quality, look, root, spots);
-    if (!night) balconies(track, world, quality, look, root, spots, groundAt);
+    if (!night && !town) balconies(track, world, quality, look, root, spots, groundAt);
   }
 
   return {
@@ -124,7 +131,7 @@ export function buildSurroundings(
 /** Planted rows of date palms. */
 function palms(
   rows: readonly (readonly [number, number, number, number, number])[], world: WorldModel, quality: 'low' | 'high',
-  groundAt: (x: number, z: number) => number, map: THREE.Texture,
+  groundAt: (x: number, z: number) => number, map: THREE.Texture, planting: Planting | null,
 ): THREE.InstancedMesh[] {
   const at: THREE.Matrix4[] = [];
   const up = new THREE.Vector3(0, 1, 0);
@@ -134,6 +141,7 @@ function palms(
       const t = (k + 0.5) / n, x = ax + (bx - ax) * t + (hash(k, ax, 1) - 0.5) * 2, z = az + (bz - az) * t + (hash(k, az, 2) - 0.5) * 2;
       if (!world.keepOut.clearOfBox(x, z, 1, 0, 1.5, 1.5, 3)) continue;
       const tall = 8.5 + hash(k, ax, 3) * 4.5, wide = 9.5 + hash(k, az, 4) * 2.5;
+      if (planting?.put('palm', x, groundAt(x, z) - 0.1, z, tall, hash(k, ax, 3), hash(k, az, 4))) continue;
       at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.1, z),
         new THREE.Quaternion().setFromAxisAngle(up, k * 2.4), new THREE.Vector3(wide, tall, wide)));
     }
@@ -213,7 +221,8 @@ function streetStands(
   }
   if (at.length === 0) return;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 });
-  const stand = new THREE.InstancedMesh(buildGrandstandGeometry(spec), mat, at.length);
+  const watching = crowdSheet();
+  const stand = new THREE.InstancedMesh(buildGrandstandGeometry(spec, !watching), mat, at.length);
   // What it stands on, down past the lowest ground behind the wall.
   const base = new THREE.BoxGeometry(depth + 0.2, 7, WIDTH);
   base.translate(depth / 2, -3.45, 0);
@@ -223,6 +232,7 @@ function streetStands(
   stand.castShadow = plinth.castShadow = true;
   stand.receiveShadow = plinth.receiveShadow = true;
   stand.name = plinth.name = 'street-stand';
+  if (watching) root.add(...fill(stand, crowdGeometry(seated(spec, FRONT_ROW_M, quality)), crowdMaterial(watching, quality, track.def.ambience === 'night'), 200));
   root.add(...byNeighbourhood(stand, 200), ...byNeighbourhood(plinth, 200));
 }
 

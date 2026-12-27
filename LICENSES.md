@@ -56,6 +56,62 @@ not kept; `npx tsx scripts/fetchAssets.ts` downloads them again.
 | `public/assets/materials/packed/**/grass-*.webp` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
 | `public/assets/materials/packed/**/gravel-*.webp` | Gravel Floor | Matterfield, Jenelle van Heerden | <https://polyhaven.com/a/gravel_floor> |
 
+## The country round the circuits
+
+All from Poly Haven, all CC0 1.0 (<https://polyhaven.com/license>). None of the originals
+are here: `tools/world/fetch.py` downloads them and the other scripts in `tools/world/` make
+the files the game reads from them.
+
+Trees (`public/assets/world/trees/`): each scan is photographed by `tools/world/trees.mjs`
+from eight sides and two heights, and its crown cut into about a hundred cards for close by;
+light, colour and contrast are evened out by `tools/world/pack.py`.
+
+| Files | Asset | Authors | Source |
+|---|---|---|---|
+| `ash*` | Jacaranda Tree, narrowed | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/jacaranda_tree> |
+| `oak*` | Island Tree 01 | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/island_tree_01> |
+| `olive*` | Island Tree 02 | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/island_tree_02> |
+| `spruce*`, `pine*`, `cypress*` | Fir Tree 01; the crown of two of them reshaped | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/fir_tree_01> |
+| `umbrella*` | Tree Small 02 | Rico Cilliers | <https://polyhaven.com/a/tree_small_02> |
+| `bush*` | Searsia Lucida | James Ray Cock, Jenelle van Heerden | <https://polyhaven.com/a/searsia_lucida> |
+| `palm*` | our own, made in `tools/world/palm.js` | | |
+
+House fronts (`public/assets/world/town/`): windows, shutters, balconies and shop fronts are our own,
+modelled block by block in `tools/world/facades.page.js`, given these surfaces, and lit by a
+sky of ninety directions. Each surface is evened out in colour so that the game can paint it.
+
+| Used for | Asset | Authors | Source |
+|---|---|---|---|
+| Plaster | Plastered Wall 04 | Rob Tuytel | <https://polyhaven.com/a/plastered_wall_04> |
+| Plaster | Painted Plaster Wall | Amal Kumar | <https://polyhaven.com/a/painted_plaster_wall> |
+| Render | Beige Wall 001 | Dimitrios Savva, Rico Cilliers | <https://polyhaven.com/a/beige_wall_001> |
+| Sills and surrounds | White Stucco | Amal Kumar | <https://polyhaven.com/a/white_stucco> |
+| Cut stone, metal | Concrete Wall 004 | Dario Barresi, Charlotte Baglioni | <https://polyhaven.com/a/concrete_wall_004> |
+| Concrete | Concrete Wall 007 | Dario Barresi, Rico Cilliers, Charlotte Baglioni | <https://polyhaven.com/a/concrete_wall_007> |
+| Shutters, doors, shop fronts | Wood Shutter | Dimitrios Savva | <https://polyhaven.com/a/wood_shutter> |
+| Shop front plinths | Marble 01 | Rob Tuytel | <https://polyhaven.com/a/marble_01> |
+| Roof tiles | Clay Roof Tiles 02 | Amal Kumar | <https://polyhaven.com/a/clay_roof_tiles_02> |
+| Flat roofs, terraces | Gravel Concrete | Dario Barresi, Charlotte Baglioni | <https://polyhaven.com/a/gravel_concrete> |
+| Terrace walls | Large Sandstone Blocks 01 | Rob Tuytel | <https://polyhaven.com/a/large_sandstone_blocks_01> |
+
+Ground (`public/assets/world/land/`): only the grain and a little of the hue of each photograph
+is kept, without its broad light and dark patches; the colour is the game's (`tools/world/land.py`).
+
+| Files | Asset | Authors | Source |
+|---|---|---|---|
+| `lawn` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
+| `straw` | Withered Grass | Charlotte Baglioni | <https://polyhaven.com/a/withered_grass> |
+| `litter` | Forest Floor | eye-candy.xyz | <https://polyhaven.com/a/forest_floor> |
+| `turf` | Rocky Terrain 02 | Amal Kumar | <https://polyhaven.com/a/rocky_terrain_02> |
+| `rock` | Aerial Rocks 02 | Rob Tuytel | <https://polyhaven.com/a/aerial_rocks_02> |
+| `cliff` | Marble Cliff 01 | Amal Kumar | <https://polyhaven.com/a/marble_cliff_01> |
+| `sand` | Coast Sand 01 | Rob Tuytel | <https://polyhaven.com/a/coast_sand_01> |
+| `dune` | Aerial Sand | Rob Tuytel | <https://polyhaven.com/a/aerial_sand> |
+| `stones` | Dry Ground Rocks | Rob Tuytel | <https://polyhaven.com/a/dry_ground_rocks> |
+| `flags` | Concrete Pavement | Charlotte Baglioni | <https://polyhaven.com/a/concrete_pavement> |
+
+The hills on the horizon (`public/assets/world/hills/`) are our own, made by `tools/world/hills.py`.
+
 ## People
 
 Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the
@@ -67,6 +123,7 @@ are our own, made in that code. Every face is invented; none is meant to be a re
 |---|---|
 | Pit crew and engineers on the track | `src/render/crew/` |
 | Portraits in the menus | `public/assets/people/` |
+| Everybody in the stands, on the balconies and along the fences (`tools/world/people.py`) | `public/assets/world/people/` |
 
 The places behind them (`public/assets/places/`) are our own, built and lit by
 `tools/people/places.py` from plain shapes.

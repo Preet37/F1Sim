@@ -121,11 +121,12 @@ export function photoProgress(): Readonly<PhotoProgress> {
 }
 
 /** Bytes as they come, so that a slow line shows as slow and not as stuck. */
-async function download(url: string): Promise<Blob | null> {
+export async function download(url: string, type = 'image/'): Promise<Blob | null> {
   try {
     const res = await fetch(url);
     // A development server answers a missing file with a page of HTML.
-    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null;
+    const sent = res.headers.get('content-type') ?? '';
+    if (!res.ok || (type === 'image/' ? !sent.startsWith(type) : sent.startsWith('text/html'))) return null;
     const size = Number(res.headers.get('content-length')) || 0;
     progress.total += size;
     if (!res.body) { progress.loaded += size; return await res.blob(); }
@@ -151,7 +152,7 @@ async function download(url: string): Promise<Blob | null> {
  * because every one of these is projected from world XZ over hundreds of metres
  * and clamping would smear one edge texel across the entire circuit.
  */
-async function loadTexture(url: string, srgb: boolean, anisotropy: number): Promise<THREE.Texture | null> {
+export async function loadTexture(url: string, srgb: boolean, anisotropy: number): Promise<THREE.Texture | null> {
   const blob = await download(url);
   if (!blob) return null;
   let tex: THREE.Texture;

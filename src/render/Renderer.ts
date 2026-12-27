@@ -42,6 +42,7 @@ import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
 import { VergeField } from './VergeField';
+import { prepareWorld } from './WorldAssets';
 import { PlanarReflection } from './PlanarReflection';
 import { CarShadows } from './CarShadows';
 import { recallFrame, rememberFrame } from './FrameMemory';
@@ -230,7 +231,10 @@ export class Renderer {
    * A first shower must not be the moment a picture is downloaded and filtered.
    */
   prepareSky(def: { id: string; ambience: string }): Promise<void> {
-    return this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night');
+    return Promise.all([
+      this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night'),
+      prepareWorld(def.id, this.features.detail === 'low', this.renderer.capabilities.getMaxAnisotropy()),
+    ]).then(() => undefined);
   }
 
   /** The chequered flag is out for the player. */
@@ -1839,6 +1843,8 @@ export class Renderer {
       v.root.visible = this.quality !== 'low';
       v.update(dt, cam.position);
     }
+
+    this.trackMeshes?.trees?.update(dt, cam.position, high ? 72 : 44);
 
     // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
     if (high && this.sun.shadow.map) {
