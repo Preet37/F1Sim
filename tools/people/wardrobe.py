@@ -98,6 +98,10 @@ class Pixels:
         self.p, self.n, self.ouv, self.lab = mix(q.p), unit_rows(mix(q.n)), mix(q.ouv), islands(q)[k[:, 0]]; self.w = mix(q.w)
         self.ao = mix(rays(q.p, q.n, tree, 32, .22)).clip(0, 1); self.x, self.y, self.z = self.p.T
 
+    def grain(self, q, f, seed=0):
+        """Noise over places of the painter's own, for cloth that creases one way."""
+        return noise(np.asarray(q), f, seed)
+
     def of(self, img):
         return sample(img, self.ouv)
 
@@ -110,7 +114,10 @@ def dress(pieces, tree, tmp, thin, size=1024):
     lay_out(pieces, size); colour, bump, on = np.zeros((size, size, 3)), np.zeros((size, size, 3)), np.zeros((size, size), bool); bump[...] = (.5, .5, .8); parts = []
     for piece in pieces:
         q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock) if piece.tris and piece.tris < len(q.tri) else q
-        c = Pixels(piece, size, tree); col, slope, rough = piece.paint(c); nm, _ = relief(q, low, size); s = nm[c.on][:, :2] + slope; s /= np.maximum(1, np.linalg.norm(s, axis=1) / .95)[:, None]
+        c = Pixels(piece, size, tree); col, slope, rough, *raised = piece.paint(c); lift = None
+        if raised:                                              # metres off the cloth: folds, seams, stitches
+            h = np.zeros((size, size, 1)); h[c.on] = np.asarray(raised[0])[:, None]; a, b = bend(spread(h, c.on, 3)[..., 0]); lift = (a * size, b * size)
+        nm, _ = relief(q, low, size, lift); s = nm[c.on][:, :2] + slope; s /= np.maximum(1, np.linalg.norm(s, axis=1) / .95)[:, None]
         dark = np.stack([c.ao ** .8, c.ao ** .95, c.ao], -1) if piece.skin else (c.ao ** .9)[:, None]
         colour[c.on] = stored(col * dark); bump[c.on] = np.c_[s * .5 + .5, np.broadcast_to(rough, len(col))]; on |= c.on
         low.extra = np.tile([piece.skin, piece.weave, 1., 1.], (len(low.p), 1)); low.shapes = {}; low.name = 'wear'; parts.append(low)
@@ -253,10 +260,10 @@ def hands(v, w, M, spec, sleeves):
     return Piece(q, paint, spec.get('hand_tris', 1900), size=1.35, skin=1., grain=.003, weave=.35)
 
 
-def shoes(kind, v, w, M, tint, shine=.42, bump=None):
+def shoes(kind, v, w, M, tint, shine=.42, bump=None, even=False):
     q = garment('shoes_' + kind, v, w, M); im = linear(picture(DATA + 'textures/outfit_' + kind + '.jpg')); g = bumps(bump) if bump else None
     def paint(c):
-        col = c.of(im); lum = col.mean(-1, keepdims=True); mixed = (col * tint[1] + lum * np.array(tint[0]) * (1 - tint[1])) if len(tint) == 2 else col
+        col = c.of(im); lum = col.mean(-1, keepdims=True); lum = (lum / np.median(lum)).clip(.2, 2.5) ** .7 if even else lum; mixed = (col * tint[1] + lum * np.array(tint[0]) * (1 - tint[1])) if len(tint) == 2 else col
         return mixed, c.of(g) * .8 if bump else np.zeros((len(col), 2)), shine
     return Piece(q, paint, 1000, size=.5, weave=.15)
 

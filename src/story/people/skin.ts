@@ -213,7 +213,7 @@ export function mouthMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntooth = extra.rgb;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 tooth;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb *= tooth;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat wet = smoothstep( 0.0, 0.35, tooth.r ); wet *= mix( 0.35, 1.0, smoothstep( 0.5, 0.8, tooth.g / max( tooth.r, 0.01 ) ) ); reflectedLight.directSpecular *= wet; reflectedLight.indirectSpecular *= wet * 0.6;');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat wet = smoothstep( 0.0, 0.35, tooth.r ); wet *= mix( 0.35, 1.0, smoothstep( 0.5, 0.8, tooth.g / max( tooth.r, 0.01 ) ) ); reflectedLight.directSpecular *= wet * 0.4; reflectedLight.indirectSpecular *= wet * 0.4; reflectedLight.directDiffuse *= 0.42; reflectedLight.indirectDiffuse *= 0.8;');
   };
   return m;
 }

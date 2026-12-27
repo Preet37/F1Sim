@@ -24,7 +24,7 @@ export interface Temper {
 const T = (t: Partial<Temper>): Temper => ({ face: {}, lids: 0, back: 0, head: 0, tilt: 0, shoulders: 0, hands: 0.6, pace: 1, away: 0.14, down: 0.4, nod: 0.6, mouth: 0.60, ...t });
 
 export const TEMPERS: Record<Mood, Temper> = {
-  plain: T({ face: { smileL: 0.14, smileR: 0.13, browUpL: 0.08, browUpR: 0.08 } }),
+  plain: T({ face: { smileL: 0.15, smileR: 0.13, browUpL: 0.10, browUpR: 0.10, browSad: 0.16 } }),
   dry: T({ face: { browUpR: 0.34, smileL: 0.20, press: 0.16, squint: 0.08 }, lids: 0.06, tilt: 0.05, hands: 0.3, pace: 0.85, nod: 0.4 }),
   warm: T({ face: { smileL: 0.40, smileR: 0.36, squint: 0.24, browUpL: 0.12, browUpR: 0.12, browSad: 0.12 }, back: 0.03, tilt: 0.07, hands: 0.55, away: 0.08 }),
   amused: T({ face: { smileL: 0.62, smileR: 0.50, squint: 0.24, browUpL: 0.18, browUpR: 0.24 }, back: -0.02, tilt: -0.06, hands: 0.6, pace: 1.05 }),

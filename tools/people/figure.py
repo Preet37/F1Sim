@@ -111,11 +111,11 @@ def sided(p, side, soft=.12):
 
 # Each shape is a mix of the data's muscle movements. Lists are (name, amount[, side]).
 SHAPES = {
-    'open': [('mouth-open', .60), ('mouth-elevation', .06)],
-    'wide': [('mouth-retraction', .56), ('mouth-part-later', .26), ('mouth-open', .08), ('mouth-corner-puller', .10)],
+    'open': [('mouth-open', .60), ('mouth-depression', .06)],
+    'wide': [('mouth-retraction', .42), ('mouth-open', .10)],
     'round': [('mouth-pursing', .62), ('mouth-eversion', .55), ('mouth-open', .16), ('mouth-part-later', .12)],
     'closed': [('mouth-compression', .55), ('mouth-parling', -.5)],
-    'teeth': [('mouth-upward-retraction', .08), ('mouth-elevation', .13), ('mouth-part-later', .16), ('mouth-retraction', .13)],
+    'teeth': [('mouth-part-later', .16), ('mouth-open', .08), ('mouth-depression', .14)],
     'smileL': [('mouth-corner-puller', .92, 'L'), ('mouth-retraction', .30, 'L'), ('eye-left-slit', .30), ('nose-left-dilatation', .5)],
     'smileR': [('mouth-corner-puller', .92, 'R'), ('mouth-retraction', .30, 'R'), ('eye-right-slit', .30), ('nose-right-dilatation', .5)],
     'frown': [('mouth-depression', .85), ('mouth-elevation', .18)],
@@ -141,8 +141,18 @@ def shape_deltas(v, race):
             if side:
                 m = m * sided(v[i], side[0])[:, None]
             np.add.at(d, i, m)
-        out[name] = d
+        out[name] = sealed(v, d, SEAL[name]) if name in SEAL else d
     return out
+
+
+CORNER = 7189                       # of the mouth, in the data's body
+SEAL = {'open': .030, 'wide': 0., 'teeth': 0.}
+
+
+def sealed(v, d, narrow):
+    """The data opens a mouth like a letter box. Here the two lips stay together at the corners, which come in a little, and the opening is an almond."""
+    c = v[CORNER]; x, y = np.abs(v[:, 0]), v[:, 1] - c[1]; near = np.exp(-(((x - c[0]) / .125) ** 2 + (y / .105) ** 2)) * smooth(-.45, -.15, v[:, 2] - c[2]); m = near > .8; side = np.sign(v[:, :1]) * [1., 0, 0] + [0, 1., 1.]
+    both = (d * side)[m].mean(0) * [1, .75, 1] - [narrow, 0, 0]; return d + (both * side - d) * near[:, None]
 
 
 # --- atlas and pictures ------------------------------------------------------
@@ -184,6 +194,11 @@ class Part:
             shapes[n] = np.concatenate([q.shapes.get(n, np.zeros_like(q.p)) for q in ps])
         ex = None if self.extra is None else cat('extra')
         return Part(self.name, cat('p'), cat('n'), cat('uv'), np.concatenate([q.tri + a for q, a in zip(ps, at)]), cat('w'), shapes, ex)
+
+
+    def join_plain(self, other):
+        """Only the shape of both, to measure round."""
+        return Part(self.name, np.r_[self.p, other.p], np.r_[self.n, other.n], np.zeros((len(self.p) + len(other.p), 2)), np.r_[self.tri, other.tri + len(self.p)], np.r_[self.w, other.w])
 
 
 def fan(faces):
@@ -462,8 +477,11 @@ def paint_head(spec, part, low, tree, size=1024):
     if spec.get('scalp', 0):
         scalp = (scalp + 1.5 * scalp * (1 - scalp) * (.30 * cloud(420, 14) + .15 * cloud(120, 15))).clip(0, 1)
         dots = blur((specks(q, .0007, 5) > .6).astype('f4')[..., None], .5)[..., 0] * 2.
-        a = (scalp * spec['scalp'] * (.35 + .65 * smooth(.1, .95, scalp)) * (spec.get('scalp_even', .84) + (1 - spec.get('scalp_even', .84)) * dots.clip(0, 1)) * (1 + .35 * smooth(.9, 1, scalp))).clip(0, .985); col = col * (1 - a[..., None]) + (hair * .75 + .008) * a[..., None]
-    ao = mix(rays(part.p, part.n, tree)); ao = ao.clip(0, 1); part.ao = ao
+        a = (scalp * spec['scalp'] * (.12 + .88 * smooth(.30, 1., scalp)) * (spec.get('scalp_even', .84) + (1 - spec.get('scalp_even', .84)) * dots.clip(0, 1)) * (1 + .35 * smooth(.9, 1, scalp))).clip(0, .985); col = col * (1 - a[..., None]) + (hair * .75 + .008) * a[..., None]
+    # What the lids fold away is painted as it is when they are shut, or a blink shows the shade of its own crease.
+    shut = part.shapes['blinkL'] + part.shapes['blinkR']; far = np.linalg.norm(shut, axis=1); up = shut[:, 1] < 0; sky = rays(part.p, part.n, tree); idx = np.nonzero((far > .0006) & up)[0]; closed = part.p + shut
+    sky[idx] += (rays(closed[idx], vertex_normals(closed, part.tri)[idx], tree_of((closed, part.tri))) - sky[idx]) * smooth(.0006, .0025, far[idx]) * .85; ao = mix(sky).clip(0, 1); part.ao = ao
+    lids_ = mix(np.where(up, smooth(.0008, .0030, far), 0.)); tone = aim * [1.0, .88, .84] * (1 + .10 * mottle[..., None]); col = col + (tone - col) * (lids_ * .88)[..., None]
     col = col * np.stack([ao ** .55, ao ** .85, ao ** .9], -1)
     col[inside] = col[inside] * np.array([.42, .20, .20])
     # Relief: what the photograph shows dark is a pore or a crease, then finer pores of our own.
@@ -472,7 +490,7 @@ def paint_head(spec, part, low, tree, size=1024):
     pores = blur(r.normal(size=(size, size))[..., None], .8)[..., 0]
     height = fine * .0034 * rough_skin * hold + pores * .000085 * (.6 + m['nose'] + .8 * m['cheek'] + .4 * m['chin'] + .3 * m['brow'])
     height += wrinkles(spec, m, cloud) * smooth(0, .3, m['front'])
-    hu, hv = bend(height); nm, _ = relief(part, low, size, (hu * size, hv * size))
+    height *= 1 - .8 * lids_; hu, hv = bend(height); nm, _ = relief(part, low, size, (hu * size, hv * size)); nm = nm * np.stack([1 - .75 * lids_, 1 - .75 * lids_, 1 + 0 * lids_], -1)
     lips = np.exp(-((m['x'] / .026) ** 2 + ((m['y'] + .072) / .0085) ** 4)) * m['front']
     rough = .58 + .07 * m['cheek'] - .19 * m['nose'] - .10 * m['tip'] - .17 * bone_ - .06 * m['chin'] - .24 * lips + .10 * beard + .32 * scalp + .06 * mottle; rough = (rough * spec.get('dry', 1.)).clip(.28, .9); rough[inside] = .35
     out = np.stack([nm[..., 0] * .5 + .5, nm[..., 1] * .5 + .5, rough], -1)
@@ -610,7 +628,7 @@ def teeth(v, w, M):
             t = np.array([z for j in range(nv - 1) for m in range(nu - 1) for z in ((j * nu + m, (j + 1) * nu + m, (j + 1) * nu + m + 1), (j * nu + m, (j + 1) * nu + m + 1, j * nu + m + 1))]); nr = vertex_normals(p, t)
             if (nr @ out[i]).sum() < 0:
                 t, nr = t[:, ::-1], -nr
-            a, b = a.ravel(), b.ravel(); c = np.array([.66, .595, .485]) * r.uniform(.95, 1.03) * (.93 if fang else 1.); shade = (1 - .42 * np.abs(a) ** 9) * (.55 + .45 * smooth(.0, .45, b)) * (1 - .74 * smooth(1.6, 6.2, far)); c = c * shade[:, None] * np.where((b > .86)[:, None], [.93, .97, 1.02], 1.)
+            a, b = a.ravel(), b.ravel(); c = np.array([.56, .50, .405]) * r.uniform(.95, 1.03) * (.93 if fang else 1.); shade = (1 - .42 * np.abs(a) ** 9) * (.26 + .74 * smooth(.10, .85, b)) * (1 - .74 * smooth(1.6, 6.2, far)); c = c * shade[:, None] * np.where((b > .86)[:, None], [.93, .97, 1.02], 1.)
             parts.append((upper, p, nr, t, c))
         s = np.linspace(0, n - 1, 3 * n - 2); at = lambda z: np.stack([np.interp(s, np.arange(n), z[:, j]) for j in range(3)], 1); m, o = at(mid), unit_rows(at(out)); neck = np.interp(s, np.arange(n), [(b[1] if upper else a[1]) for a, b in row]); scallop = np.where(np.abs(s - np.round(s)) < .1, 1., -.6)
         rows = [(-.0016 + .0012 * scallop, .0030), (.0004 + .0008 * scallop, .0048), (.0042, .0050), (.0090, .0020)]; p = np.concatenate([np.stack([m[:, 0], neck + up * dy, m[:, 2]], 1) + o * dz for dy, dz in rows]); g = len(s)

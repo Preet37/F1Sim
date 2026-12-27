@@ -9,7 +9,7 @@ import subprocess, sys, tempfile, time
 from figure import *
 from hair import *
 from tiles import BROWS
-from wardrobe import *
+from outfits import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CA = {'caucasian': 1.}
@@ -37,6 +37,7 @@ def layers(*rows):
 
 
 CAST = {
+    'you': dict(sex='male', race=CA, old=.10, ideal=.3, muscle=.52, weight=.42, skin='young_caucasian_male', seed=2, wear='driver', helmet=True, shape={}),
     'owen': dict(
         sex='male', race=CA, old=.36, ideal=0., muscle=.40, weight=.40, skin='middleage_caucasian_male', seed=3, wear='team', complexion=(.44, .262, .186),
         eyes='grey', eye_tone=.66, eye_sat=.55, brow='004', brow_rgb=(.045, .034, .027), brow_a=.85,
@@ -46,13 +47,6 @@ CAST = {
         shape=face(head_rectangular=.35, head_oval=.35, nose_hump_incr=.45, nose_scale_vert_incr=.35, nose_point_down=.2, both_cheek_volume_decr=.5, both_cheek_bones_incr=.35, chin_height_incr=.15, both_eye_bag_incr=.35, mouth_scale_horiz_incr=.15,
                    l_eye_trans_in=.05, both_eye_height2_incr=.45, both_eye_corner2_down=.25, eyebrows_angle_up=.55, mouth_angles_up=.45, forehead_scale_vert_decr=.45, mouth_laugh_lines_in=.35, l_ear_flap_incr=.2, r_ear_flap_incr=.3, both_upperarm_muscle_incr=.45, both_upperarm_fat_incr=.25)),
 }
-
-
-def team(v, w, M, spec):
-    top, shirt, fold = polo(v, w, M, spec); return [*top, hands(v, w, M, spec, .36), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), headset(shirt, fold)]
-
-
-OUTFIT = {'team': team}
 
 
 class Blob:
@@ -110,6 +104,8 @@ def build(who, out, quick):
     for s in 'LR':
         at[BONE['eye' + s]] = (M[NAMES.index('head')] @ np.r_[eye_at(v, J, s), 1])[:3] * .1
     p = skin(v, w, M) * .1; low = p[:CHEST, 1].min()
+    if spec.get('helmet'):
+        return finish(who, out, spec, v, w, M, at, low, [helmet(v, w, M)], None, tmp, t0)
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
     full = skinp; skinp = thin(full, 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
@@ -121,10 +117,15 @@ def build(who, out, quick):
     parts = [skinp, eyes(v, w, M, spec), mouth, fur(brows, lash, spec)]
     if 'hair' in spec:
         hair = spec['hair']; parts[3] = parts[3].join(edging(spec, full, hair, lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1), spec.get('seed', 1))); parts.append(ribbons(spec, full, hair, spec.get('seed', 1)))
-    if quick:
-        rest = Part('wear', p[:CHEST], vertex_normals(p, whole)[:CHEST], np.zeros((CHEST, 2)), np.array([t for t in whole if p[t].mean(0)[1] < full.p[:, 1].min() + .02]), to_rig(w)[:CHEST]); parts.append(rest)
+    return finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, quick and whole)
+
+
+def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
+    J = joints(v)
+    if bare is not None and bare is not False:
+        p = skin(v, w, M) * .1; parts.append(Part('wear', p[:CHEST], vertex_normals(p, bare)[:CHEST], np.zeros((CHEST, 2)), np.array([t for t in bare if p[t].mean(0)[1] < full.p[:, 1].min() + .02]), to_rig(w)[:CHEST]))
     else:
-        pieces = OUTFIT[spec['wear']](v, w, M, spec); tree = tree_of((full.p, full.tri), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_ = dress(pieces, tree, tmp, thin); parts.append(worn)
+        pieces = OUTFIT[spec['wear']](v, w, M, spec); tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_ = dress(pieces, tree, tmp, thin); parts.append(worn)
         keep(colour, f'{out}/{who}-wear.webp', 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86)
     spec['meta'] = dict(eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
     for q in parts:
