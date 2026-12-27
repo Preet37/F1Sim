@@ -12,6 +12,8 @@ import PIL.ImageFont as F
 NAVY, ICE = linear(np.array([0x0e, 0x3b, 0x5c]) / 255.) * [.75, .62, .55], linear(np.array([0x8f, 0xd6, 0xff]) / 255.)
 ORANGE, BLUE = linear(np.array([0xec, 0x54, 0x06]) / 255.), linear(np.array([0x3c, 0x96, 0xff]) / 255.)
 CHALK = np.array([.72, .72, .70])
+COLOUR, ACCENT = np.array(NAVY), np.array(ICE)      # the team's two, as painters see them: `dress` sets them to find out what is painted with which
+TOP = .8                                            # how bright full team colour is kept, so that there is room above it
 TYPE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/ui/fonts/archivo-latin.woff2')
 
 
@@ -96,7 +98,14 @@ class Pixels:
         q = piece.part; who, bary = raster(q.uv, q.tri, size); self.on = who >= 0; k = q.tri[who[self.on]]; b = bary[self.on]
         mix = lambda a: (a[k] * b[..., None]).sum(1) if a.ndim > 1 else (a[k] * b).sum(1)
         self.p, self.n, self.ouv, self.lab = mix(q.p), unit_rows(mix(q.n)), mix(q.ouv), islands(q)[k[:, 0]]; self.w = mix(q.w)
+        self.at, self.prints = np.stack(np.nonzero(self.on)[::-1], 1) / size, []
         self.ao = mix(rays(q.p, q.n, tree, 32, .22)).clip(0, 1); self.x, self.y, self.z = self.p.T
+
+    def imprint(self, what, at, wide, front=True):
+        """Leaves room for a `name`, a `badge` or a `number`. The game writes it, in the type and colours of whoever they work for: `m` takes metres from the middle of it to the picture."""
+        s = 1 if front else -1; x, y = (self.x - at[0]) * s, self.y - at[1]; high = wide * SHAPE[what]; m = (np.abs(x) < wide * .5) & (np.abs(y) < high * .5 + .004) & (self.n[:, 2] * s > .1)
+        if m.sum() > 200:
+            k, left, *_ = np.linalg.lstsq(np.c_[x[m], y[m], np.ones(m.sum())], self.at[m], rcond=None); self.prints.append(dict(what=what, wide=round(wide, 4), high=round(high, 4), m=[round(float(z), 5) for z in k.ravel()]))
 
     def grain(self, q, f, seed=0):
         """Noise over places of the painter's own, for cloth that creases one way."""
@@ -111,17 +120,19 @@ class Pixels:
 
 def dress(pieces, tree, tmp, thin, size=1024):
     """One part and its two pictures."""
-    lay_out(pieces, size); colour, bump, on = np.zeros((size, size, 3)), np.zeros((size, size, 3)), np.zeros((size, size), bool); bump[...] = (.5, .5, .8); parts = []
+    lay_out(pieces, size); prints, team = [], np.zeros((size, size, 2)); colour, bump, on = np.zeros((size, size, 3)), np.zeros((size, size, 3)), np.zeros((size, size), bool); bump[...] = (.5, .5, .8); parts = []
     for piece in pieces:
         q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock) if piece.tris and piece.tris < len(q.tri) else q
-        c = Pixels(piece, size, tree); col, slope, rough, *raised = piece.paint(c); lift = None
+        c = Pixels(piece, size, tree); COLOUR[:], ACCENT[:] = 0, 0; col, slope, rough, *raised = piece.paint(c); lift = None; prints += c.prints; COLOUR[:], ACCENT[:] = 1, 1; both = piece.paint(c)[0]
+        if np.abs(both - col).max() > 1e-6:                     # shading in the picture, and beside it how much of it is whose
+            ACCENT[:] = 0; main = (piece.paint(c)[0] - col).mean(-1) * TOP; second = (both - col).mean(-1) * TOP - main; own = col.mean(-1); full = (own + main + second).clip(1e-4); team[c.on] = np.stack([main / full, second / full], -1); col = col + (main + second)[:, None]
         if raised:                                              # metres off the cloth: folds, seams, stitches
             h = np.zeros((size, size, 1)); h[c.on] = np.asarray(raised[0])[:, None]; a, b = bend(spread(h, c.on, 3)[..., 0]); lift = (a * size, b * size)
         nm, _ = relief(q, low, size, lift); s = nm[c.on][:, :2] + slope; s /= np.maximum(1, np.linalg.norm(s, axis=1) / .95)[:, None]
         dark = np.stack([c.ao ** .8, c.ao ** .95, c.ao], -1) if piece.skin else (c.ao ** .9)[:, None]
         colour[c.on] = stored(col * dark); bump[c.on] = np.c_[s * .5 + .5, np.broadcast_to(rough, len(col))]; on |= c.on
         low.extra = np.tile([piece.skin, piece.weave, 1., 1.], (len(low.p), 1)); low.shapes = {}; low.name = 'wear'; parts.append(low)
-    return parts[0].join(*parts[1:]), spread(colour, on), spread(bump, on)
+    COLOUR[:], ACCENT[:] = NAVY, ICE; team = spread(team, on); return parts[0].join(*parts[1:]), spread(colour, on), spread(bump, on), np.concatenate([team[..., 0], team[..., 1]]) if team.max() > 0 else None, prints
 
 
 # --- painters ---------------------------------------------------------------
@@ -151,6 +162,9 @@ def badge(ground, accent, device, size=384):
     else:                                                       # a chevron: two strokes with round ends
         line = lambda p, q: (lambda t: np.hypot(x - p[0] - t * (q[0] - p[0]), y - p[1] - t * (q[1] - p[1])))((((x - p[0]) * (q[0] - p[0]) + (y - p[1]) * (q[1] - p[1])) / ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2)).clip(0, 1)); a = soft(1.6 - np.minimum(line((9, 6.5), (15.5, 12)), line((9, 17.5), (15.5, 12))))
     c = np.array(ground) * (1 - a[..., None]) + np.array(accent) * a[..., None]; ring = (soft(.7 - np.abs(r - 11.2)) * .26)[..., None]; return np.concatenate([c * (1 - ring) + ring, soft(12 - r)[..., None]], -1)
+
+
+SHAPE = {'name': (lambda a: a.shape[0] / a.shape[1])(lettering('KESTREL')), 'badge': 1., 'number': .72}      # how high each is for its width
 
 
 def stamp(c, col, img, at, wide, rgb=None, front=True, k=.94, tilt=0.):
@@ -319,17 +333,17 @@ def polo(v, w, M, spec):
     q = garment('outfit_male_casualsuit06', v, w, M); lab = islands(q); y = np.array([q.p[lab == i, 1].mean() for i in range(lab.max() + 1)]); legs = np.isin(lab, [i for i in range(len(y)) if y[i] < .12 and np.ptp(q.p[lab == i, 1]) > .4])
     body_ = np.array(fan([a for a in faces_of(BASE)[0] if max(a) < CHEST])); neck = tree_of((skin(v, w, M) * .1, body_)); shirt, jeans = snug(choose(q, ~legs), v, M, neck), choose(q, legs); g = bumps('outfit_male_casualsuit06_normal.jpg'); sh, el = (at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01'))
     fold, top, tree = collar(shirt, neck); strip_, dots, dots_uv = placket(shirt, tree, top); dots.ouv = dots_uv
-    word, mark = lettering('KESTREL'), badge(NAVY * [1.5, 1.7, 1.8], ICE, 'ring'); cy = sh[1] - .062; cx = .080; reach = lambda p: (np.c_[np.abs(p[:, 0]), p[:, 1:]] - sh) @ (el - sh) / ((el - sh) @ (el - sh)); hem = np.quantile(reach(shirt.p), .998)
+    cy = sh[1] - .062; cx = .080; reach = lambda p: (np.c_[np.abs(p[:, 0]), p[:, 1:]] - sh) @ (el - sh) / ((el - sh) @ (el - sh)); hem = np.quantile(reach(shirt.p), .998)
     def cloth(c):
-        col = np.tile(NAVY, (len(c.p), 1)) * (1 + .05 * c.cloud(30, 2))[:, None]; seam = np.abs(c.x) - .070 - .56 * (top + .02 - c.y); seam = seam / math.hypot(1, .56); under = smooth(-.0006, .0006, seam) * smooth(.40, .44, c.y); col = col * (1 - .32 * under[:, None])
-        pipe = smooth(.0027, .0019, np.abs(seam)) * smooth(sh[1] - .098, sh[1] - .090, c.y); col = col * (1 - pipe[:, None]) + ICE * .8 * pipe[:, None]; t = reach(c.p); cuff = smooth(hem - .075, hem - .071, t) * under; col = col * (1 - (.22 * cuff * (.5 + .5 * np.sin(np.arctan2(c.z - sh[2], c.x) * 260)))[:, None]) * (1 - .4 * np.exp(-((t - hem + .073) / .004) ** 2) * under)[:, None]
-        col = stamp(c, col, word, (cx, cy - .024), .070, CHALK); col = stamp(c, col, mark, (cx, cy), .026); col = stamp(c, col, word, (0, sh[1] - .075), .25, CHALK, front=False); return col, c.of(g) * .85, .80 + .04 * under
+        col = np.tile(COLOUR, (len(c.p), 1)) * (1 + .05 * c.cloud(30, 2))[:, None]; seam = np.abs(c.x) - .070 - .56 * (top + .02 - c.y); seam = seam / math.hypot(1, .56); under = smooth(-.0006, .0006, seam) * smooth(.40, .44, c.y); col = col * (1 - .32 * under[:, None])
+        pipe = smooth(.0027, .0019, np.abs(seam)) * smooth(sh[1] - .098, sh[1] - .090, c.y); col = col * (1 - pipe[:, None]) + ACCENT * .8 * pipe[:, None]; t = reach(c.p); cuff = smooth(hem - .075, hem - .071, t) * under; col = col * (1 - (.22 * cuff * (.5 + .5 * np.sin(np.arctan2(c.z - sh[2], c.x) * 260)))[:, None]) * (1 - .4 * np.exp(-((t - hem + .073) / .004) ** 2) * under)[:, None]
+        c.imprint('name', (cx, cy - .024), .070); c.imprint('badge', (cx, cy), .026); c.imprint('name', (0, sh[1] - .075), .25, False); return col, c.of(g) * .85, .80 + .04 * under
     def ribbed(c):
-        rim_ = c.ouv[:, 1].max(); stitch = np.exp(-((c.ouv[:, 1] - rim_ + .0075) / .0006) ** 2); return NAVY * 1.12 * (1 - .4 * stitch)[:, None], np.stack([0 * stitch, .08 * np.sin(c.ouv[:, 1] * 3000)], -1), .84
+        rim_ = c.ouv[:, 1].max(); stitch = np.exp(-((c.ouv[:, 1] - rim_ + .0075) / .0006) ** 2); return COLOUR * 1.12 * (1 - .4 * stitch)[:, None], np.stack([0 * stitch, .08 * np.sin(c.ouv[:, 1] * 3000)], -1), .84
     def bar(c):
-        x = np.abs(c.x); stitch = np.exp(-((x - .0125) / .0005) ** 2) * (.6 + .4 * np.sin(c.y * 2600)); mid = np.exp(-((c.y - top + .034) / .0005) ** 2) * 0; return NAVY * 1.05 * (1 - .45 * (stitch + mid))[:, None], np.zeros((len(x), 2)), .80
+        x = np.abs(c.x); stitch = np.exp(-((x - .0125) / .0005) ** 2) * (.6 + .4 * np.sin(c.y * 2600)); mid = np.exp(-((c.y - top + .034) / .0005) ** 2) * 0; return COLOUR * 1.05 * (1 - .45 * (stitch + mid))[:, None], np.zeros((len(x), 2)), .80
     def shell(c):
-        return ICE * [.62, .66, .70] * (.75 + .25 * smooth(.001, .004, c.ouv[:, 1]))[:, None], np.zeros((len(c.p), 2)), .30
+        return ACCENT * .66 * (.75 + .25 * smooth(.001, .004, c.ouv[:, 1]))[:, None], np.zeros((len(c.p), 2)), .30
     (chest, l1), (rest, l2) = carve(shirt, lambda p, n: (p[:, 0] > cx - .046) & (p[:, 0] < cx + .046) & (np.abs(p[:, 1] - cy + .010) < .032) & (n[:, 2] > .2))
     return [Piece(rest, cloth, 2900, size=1., lock=l2 | edges(rest), grain=.006), Piece(chest, cloth, 150, size=3.4, lock=l1), Piece(fold, ribbed, 0, size=1.1), Piece(strip_, bar, 0, size=1.4), Piece(dots, shell, 0, size=1.2, weave=0.), trousers(jeans, 'outfit_male_casualsuit06', (.030, .031, .035))], shirt, fold
 
@@ -357,6 +371,6 @@ def headset(shirt, fold):
     kind = np.concatenate([np.full(len(q.p), k) for q, k in zip(parts, kinds)]); ouv = np.concatenate([q.ouv + [0, i * .5] for i, q in enumerate(parts)]); q = parts[0].join(*parts[1:]); q.ouv = ouv; order = np.array(kinds)
     def paint(c):
         i = np.floor(c.ouv[:, 1] / .5 + 1e-6).astype(int).clip(0, len(order) - 1); h = c.ouv[:, 1] - i * .5; k = order[i]; ring = (k == 1) & (h > .0265) & (h < .0315); grain = c.cloud(900, 4)
-        col = np.select([ring[:, None], (k == 2)[:, None], (k == 3)[:, None], (k == 6)[:, None]], [ICE * .8, np.array([.016, .016, .018]) * (1 + .3 * grain)[:, None], np.tile([.020, .021, .024], (len(k), 1)), np.array([.010, .010, .011]) * (1 + .5 * grain)[:, None]], np.array([.030, .032, .037]))
+        col = np.select([ring[:, None], (k == 2)[:, None], (k == 3)[:, None], (k == 6)[:, None]], [ACCENT * .8, np.array([.016, .016, .018]) * (1 + .3 * grain)[:, None], np.tile([.020, .021, .024], (len(k), 1)), np.array([.010, .010, .011]) * (1 + .5 * grain)[:, None]], np.array([.030, .032, .037]))
         return col, np.stack([grain, c.cloud(900, 5)], -1) * np.where(k == 6, .5, np.where(k == 2, .10, 0.))[:, None], np.select([ring, k == 1, k == 2, k == 4, k == 6], [.45, .34, .58, .32, .95], .55)
     return Piece(q, paint, 0, size=.62, weave=0.)

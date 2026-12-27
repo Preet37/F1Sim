@@ -7,9 +7,11 @@ import { loadFigure, loadPicture, type Figure } from './figure';
 import { SHAPES, type Shape } from './moods';
 import { Person, type PersonOptions, type Skin } from './person';
 import { makeProp } from './props';
+import { ALBION, KESTREL, teamCloth } from './team';
 import { eyeMaterial, furMaterial, hairMaterial, mouthMaterial, personMaterial } from './skin';
 
 export type { PersonOptions } from './person';
+export type { TeamLook } from './team';
 export { Person } from './person';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
@@ -29,20 +31,21 @@ export async function preloadActor(id: CastId): Promise<void> { await figureOf(i
 
 /** Every picture one of them needs. Somebody in a helmet has no face to fetch. */
 async function pictures(id: CastId, figure: Figure): Promise<Record<string, THREE.Texture>> {
-  const file = (name: string): [string, boolean, boolean] => [name + '.webp', !/-n$|^(pores|weave|fur|hair)$/.test(name), name === 'pores' || name === 'weave'];
-  const wanted = { wear: id + '-wear', wearN: id + '-wear-n', weave: 'weave', ...(figure.parts.has('head') ? { head: id + '-head', headN: id + '-head-n', eye: id + '-eye', pores: 'pores', fur: 'fur', hair: 'hair' } : {}) };
+  const file = (name: string): [string, boolean, boolean] => [name + '.webp', !/-[nm]$|^(pores|weave|fur|hair)$/.test(name), name === 'pores' || name === 'weave'];
+  const wanted = { wear: id + '-wear', wearN: id + '-wear-n', weave: 'weave', ...(figure.header.team ? { wearM: id + '-wear-m' } : {}), ...(figure.parts.has('head') ? { head: id + '-head', headN: id + '-head-n', eye: id + '-eye', pores: 'pores', fur: 'fur', hair: 'hair' } : {}) };
   return Object.fromEntries(await Promise.all(Object.entries(wanted).map(async ([k, name]) => [k, await loadPicture(...file(name))] as const)));
 }
 
 export async function loadActor(id: CastId, options: PersonOptions = {}): Promise<Actor> {
-  const figure = await figureOf(id), { head, headN, eye, wear, wearN, pores, weave, fur, hair } = await pictures(id, figure);
+  const figure = await figureOf(id), { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair } = await pictures(id, figure), look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
+  const wear = figure.header.team ? await teamCloth(id, plain, wearM, figure.header.team, look) : plain;
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0001); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone());
   const make: Record<string, () => THREE.Material> = {
     head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true }); m.userData.uniforms = { eyeballs: balls }; return m; },
     eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
-    lid: () => lidMaterial(options.helmet ?? PLAIN_LID),
+    lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false }),
   };
   const morphs: Skin['morphs'] = [], materials: THREE.Material[] = [];
