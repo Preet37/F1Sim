@@ -1913,6 +1913,7 @@ export class Renderer {
   jump(): void {
     this.director.jump();
     this.effects.jump();
+    for (const c of this.pitCrews) c.jump();
     this.post.noteCut();
   }
 

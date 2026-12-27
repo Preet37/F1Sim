@@ -40,7 +40,8 @@ const AT = { x: 0, z: 1 } as const;
 
 type Bag = Record<string, unknown>;
 type Stop = ReturnType<RaceEngine['pitStopOf']>;
-const copyStop = (v: Stop): Stop => ({ ...v, progress: { ...v.progress } });
+/** All the way down: the race writes over the same one, corner by corner, all through the stop. */
+const copyStop = (v: Stop): Stop => ({ ...v, progress: structuredClone(v.progress) });
 
 /** What race control and the start lights were showing, and who was being serviced. */
 interface Moment {

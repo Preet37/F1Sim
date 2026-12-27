@@ -149,6 +149,8 @@ export interface PitCrewScene {
    * pit stop being performed and this is the way in to it.
    */
   poseFrom(frame: CrewFrame): void;
+  /** Whoever they were watching leave was in another moment. */
+  jump(): void;
   dispose(): void;
 }
 
@@ -347,6 +349,8 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
 
   return {
     root,
+
+    jump(): void { worked = null; workedAt = -Infinity; },
 
     update(engine: RaceEngine, eye?: THREE.Vector3, taken?: Set<number>): void {
       let car = focusCar(engine, eye, taken);
