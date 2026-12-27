@@ -26,6 +26,8 @@ interface Header {
   eyes: { r: number; lids: [upper: number, lower: number][] };
   /** Its two colours, and how much it shines. */
   hair?: HairLook;
+  /** For the player's driver: what the skin of the hands is multiplied by, and how much of a beard is shaved off. */
+  driver?: { skin: [number, number, number]; stubble: number };
   /** Clothes that change with the team. */
   team?: TeamCloth;
 }

@@ -93,7 +93,7 @@ def ribbons(spec, part, style, seed=2):
         strip = r.randint(*((0, STRIPS // 2) if layer.get('thick', True) else (STRIPS // 2, STRIPS)), size=n); flip = np.where(r.rand(n) < .5, -1, 1); tone_, depth, root = style['tone'](S.local(pos), r, n), layer.get('depth', 1.), layer.get('root', .80)
         parts.append(S.sheet('hair', L, Nn, D, wide, layer.get('taper', .35), r.normal(size=n) * layer.get('tilt', .25),
                              lambda e, t: np.stack([(strip + (e * flip * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .992 * t)], 1), lambda t: np.c_[tone_, np.zeros(n), np.full(n, depth * (root + (1 - root) * t))]))
-    parts += [tail(spec, part, style)] if 'tail' in style else []; q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; q.sheets = [z.grid for z in parts]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
+    parts += [tail(spec, part, style)] if 'tail' in style else []; parts += [coils(spec, part, style)] if 'coils' in style else []; q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; q.sheets = [z.grid for z in parts]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
 
 
 def edging(spec, part, style, tile, seed=4):
@@ -184,6 +184,17 @@ def tail(spec, part, style, seed=6):
             line.append(p); norms.append(unit_rows(ring + nrm * .45 - [0, 0, .15])); t = j / steps; d = unit_rows(d + np.array([0, -1., 0]) * (.75 + .6 * t) + np.array([0, 0, .10]) * t); p = p + d * (long_ / steps)[:, None] + ring * (thick * (.62 - 1.30 * t) / steps * 2.2); near, out = S.foot(p); gap = ((p - near) * out).sum(1); p = p + out * np.maximum(.012 - gap, 0)[:, None]
     L, Nn = np.array(line), np.array(norms); D = unit_rows(np.gradient(L, axis=0).reshape(-1, 3)).reshape(L.shape); strip = r.randint(0, STRIPS // 2, n); tone_ = style['tone'](S.local(at + ring * .05), r, n); depth = .55 + .45 * k
     return S.sheet('hair', L, Nn, D, e.get('wide', .012) * r.uniform(.7, 1.25, n), .45 if 'knot' not in e else 0., r.normal(size=n) * .3, lambda s, t: np.stack([(strip + (s * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .992 * (t if 'knot' not in e else .1 + .5 * t))], 1), lambda t: np.c_[tone_, np.zeros(n), depth * (.45 + .55 * min(1, t * 5) if 'knot' not in e else 1.)])
+
+
+def coils(spec, part, style, seed=8):
+    """Curls: each lock a spring, leaving the head where it grows and dropping a little."""
+    r = np.random.RandomState(seed); S = Scalp(spec, part); e = style['coils']; k = smooth(.55, .95, S.mask); pos, m = S.roots(r, e['count'], k); far = lone(pos); ok = (m > .72) & (far < 1.9 * np.median(far)); pos = pos[ok]; n = len(pos); q = S.local(pos); nrm = S.foot(pos)[1]
+    up = smooth(.020, .070, q[:, 1]); rear = smooth(-.10, -.15, q[:, 2]); long_ = ((e['side'] * (1 - rear) + e['back'] * rear) * (1 - up) + e['top'] * up) * r.uniform(.65, 1.15, n); axis = unit_rows(nrm + r.normal(size=(n, 3)) * .30 + np.array([0, -.35, .12]) * (1 - .4 * up)[:, None]); u = unit_rows(np.cross(axis, [.3, .2, 1.])); v = np.cross(axis, u)
+    steps = e.get('steps', 9); big = e.get('round', .0062) * r.uniform(.75, 1.25, n); turns = (long_ / e.get('pitch', .017)).clip(.8, 1.9) * np.where(r.rand(n) < .5, -1, 1); start = r.uniform(0, 2 * math.pi, n); line, norms = [], []
+    for j in range(steps + 1):
+        t = j / steps; a = start + turns * 2 * math.pi * t; out = np.cos(a)[:, None] * u + np.sin(a)[:, None] * v; p = pos + nrm * .001 + axis * (long_ * t)[:, None] + out * (big * smooth(0., .22, np.float64(t)) * (1 - .25 * t))[:, None] + np.array([0, -1., 0]) * (long_ * .30 * t * t)[:, None]; near, o2 = S.foot(p); gap = ((p - near) * o2).sum(1); line.append(p + o2 * np.maximum(.002 - gap, 0)[:, None]); norms.append(unit_rows(out + nrm * .5))
+    L, Nn = np.array(line), np.array(norms); D = unit_rows(np.gradient(L, axis=0).reshape(-1, 3)).reshape(L.shape); strip = r.randint(0, STRIPS // 2, n); tone_ = style['tone'](q, r, n)
+    return S.sheet('hair', L, Nn, D, e.get('wide', .0068) * r.uniform(.75, 1.25, n), .35, r.normal(size=n) * .2, lambda s, t: np.stack([(strip + (s * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .90 * t)], 1), lambda t: np.c_[tone_, np.zeros(n), np.full(n, .50 + .50 * min(1., t * 1.8))])
 
 
 def level(low, fringe=.018, rise=0.):
