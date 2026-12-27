@@ -266,7 +266,7 @@ def hands(v, w, M, spec, sleeves, throat=None):
         d1, d2 = (v - a) @ (b - a) / ((b - a) @ (b - a)), (v - b) @ (c - b) / ((c - b) @ (c - b)); arm = share(w, 'upperarm', 'lowerarm', 'wrist', 'metacarpal', 'finger') > .6; k = np.where(sg & arm, np.where(d1 < 1, d1, 1 + np.maximum(d2, 0)), k)
     ok = [i for i, a in enumerate(f) if max(a) < CHEST and min(k[j] for j in a) > sleeves]
     if throat:
-        m = np.array([p[list(a)].mean(0) for a in f]); more = [i for i in np.flatnonzero((m[:, 1] > throat[0]) & (m[:, 1] < throat[1]) & (np.abs(m[:, 0]) < .085) & (m[:, 2] > .0)) if max(f[i]) < CHEST]; ok += more; at = np.unique([j for i in more for j in f[i]]); p[at] -= .004 * vertex_normals(p, np.array(fan(f)))[at]      # behind the neck's own skin
+        m = np.array([p[list(a)].mean(0) for a in f]); more = [i for i in np.flatnonzero((m[:, 1] > throat[0]) & (m[:, 1] < throat[1]) & (np.abs(m[:, 0]) < .085) & (m[:, 2] > .0)) if max(f[i]) < CHEST]; ok += more; at = np.unique([j for i in more for j in f[i]]); p[at] -= .0025 * vertex_normals(p, np.array(fan(f)))[at]      # behind the neck's own skin
     fine = Finer([f[i] for i in ok], len(p)); cuv = fine.corners([np.stack([uv[t[i]][:, 0], 1 - uv[t[i]][:, 1]], 1) for i in ok]); p, ww = fine(p), to_rig(fine(w).clip(0)); n = vertex_normals(p, np.array(fan(fine.faces))); src, cuv, tri = split(fine.faces, cuv)
     q = Part('wear', p[src], n[src], cuv.copy(), tri, ww[src]); q.ouv = cuv; img = picture(DATA + 'textures/skin_' + spec['skin'] + '.jpg'); lin = linear(img)
     def paint(c):
@@ -370,6 +370,11 @@ def headset(shirt, fold):
         parts.append(tube(smoothly([o + n * .010 + [0, .043, -.004], o + n * .017 + [0, .034, 0], o + n * .0205 + [0, .018, 0], o + n * .0205], 6), [.0042, .0044, .0050, .0056, .0062, .0040], up_, 6, flat=.8)); kinds.append(4)
     hub = b + nb * .0215; arm = smoothly([hub, hub + [-.012, -.030, .010], hub + [-.034, -.054, .016], hub + [-.056, -.062, .016]], 9); arm = over(both, arm, .010); parts += [lathe(b + nb * .019, nb, [(0, .0105), (.0045, .0100), (.0055, .0080), (.0055, .0004)], up_, 12), tube(arm, .0019, up_, 6)]; kinds += [4, 5]
     d = unit(arm[-1] - arm[-2]); parts.append(lathe(arm[-1] + d * .006, d, [(-.0095, .0010), (-.0080, .0048), (-.0030, .0075), (.0030, .0075), (.0080, .0048), (.0095, .0008)], up_, 10, up=(0, 0, 1))); kinds.append(6)
+    return radio(parts, kinds)
+
+
+def radio(parts, kinds):
+    """The black plastic of a headset, a ring in the team's second colour."""
     kind = np.concatenate([np.full(len(q.p), k) for q, k in zip(parts, kinds)]); ouv = np.concatenate([q.ouv + [0, i * .5] for i, q in enumerate(parts)]); q = parts[0].join(*parts[1:]); q.ouv = ouv; order = np.array(kinds)
     def paint(c):
         i = np.floor(c.ouv[:, 1] / .5 + 1e-6).astype(int).clip(0, len(order) - 1); h = c.ouv[:, 1] - i * .5; k = order[i]; ring = (k == 1) & (h > .0265) & (h < .0315); grain = c.cloud(900, 4)

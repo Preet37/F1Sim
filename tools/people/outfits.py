@@ -392,4 +392,44 @@ def driver(v, w, M, spec):
     pieces, *_ = race(v, w, M, spec); return [*pieces, gloves(v, w, M, spec), balaclava(v, w, M), shoes('shoes02', v, w, M, ((.030, .042, .055), 0.), .5, even=True)]
 
 
-OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran}
+def face_at(v, w, M):
+    """Where things sit on a face, in metres: between the eyes, half the way from eye to eye, and the head to rest them on."""
+    l, r_ = ((M[NAMES.index('head')] @ np.r_[eye_at(v, joints(v), s), 1])[:3] * .1 for s in 'LR'); return (l + r_) / 2, abs(l[0] - r_[0]) / 2, tree_of(posed_body(v, w, M))
+
+
+def side_of(tree, y, z, s, gap):
+    hit = tree.ray_cast(Vector((s * .3, y, z)), Vector((-s, 0, 0)))[0]; return np.array([(abs(hit[0]) if hit else .07) * s + s * gap, y, z])
+
+
+def spectacles(v, w, M, spec):
+    """Worn. `spec['glasses']`: how wide and tall a lens is, how square, how thick the frame, and its colour."""
+    e, apart, tree = face_at(v, w, M); g = {**dict(wide=.0245, tall=.0205, square=2., thick=.0014, rgb=(.012, .012, .014), shine=.3), **spec['glasses']}; hd = bone('head'); a = np.linspace(0, 2 * math.pi, 25); parts = []; power = 2 / g['square']; y0 = e[1] - .0035; x0 = max(apart, g['wide'] + .0085); z0 = e[2] + .0245
+    for s in (-1, 1):
+        cx, cy = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** power, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** power; x = s * x0 + cx * g['wide']; ring = np.stack([x, y0 + cy * g['tall'], z0 - .10 * np.abs(x) * (np.abs(x) > .02) - .06 * cy * g['tall']], 1); parts.append(tube(ring, g['thick'], hd, 6, caps=False)); edge = x0 + g['wide']; hinge = np.array([s * (edge + .001), y0 + g['tall'] * .42, z0 - .10 * edge])
+        back = side_of(tree, y0 + .008, e[2] - .062, s, .0045); ear = side_of(tree, y0 + .007, e[2] - .084, s, .004); parts.append(tube(smoothly([hinge, [max(abs(back[0]), edge + .002) * s, hinge[1] + .0005, hinge[2] - .010], back, ear, ear + [-s * .003, -.016, -.014]], 9), [.0017, .0019, .0017, .0016, .0016, .0016, .0016, .0017, .0014], hd, 6, flat=1.4))
+    inner = x0 - g['wide']; parts.append(tube(smoothly([[-inner, y0 + .004, z0 - .001], [0, y0 + .0075, z0 + .002], [inner, y0 + .004, z0 - .001]], 7), g['thick'] * 1.1, hd, 6)); q = parts[0].join(*parts[1:]); q.ouv = np.concatenate([p.ouv for p in parts])
+    def paint(c):
+        return np.tile(g['rgb'], (len(c.p), 1)) * (1 + .1 * c.cloud(300, 2))[:, None], np.zeros((len(c.p), 2)), g['shine']
+    return Piece(q, paint, 0, size=1., weave=0.)
+
+
+def on_air(v, w, M, spec):
+    """A headset where it belongs: a cup on each ear, the band over the hair, the microphone by the mouth."""
+    e, _, tree = face_at(v, w, M); hd = bone('head'); parts, kinds, spots = [], [], []; y, z = e[1] - .006, e[2] - .098; thick = spec.get('hair_deep', .010)
+    shell = [(.0010, .0340), (.0090, .0335), (.0170, .0290), (.0205, .0210), (.0190, .0190), (.0190, .0155), (.0208, .0142), (.0214, .0005)]; pad = [(-.0150, .0215), (-.0185, .0280), (-.0165, .0360), (-.0080, .0395), (.0010, .0340)]
+    for s in (-1, 1):
+        o = side_of(tree, y, z, s, 0); o = np.array([s * (abs(o[0]) + .022), y, z]); n = unit(np.array([s, -.06, .04])); spots.append((o, n)); parts += [lathe(o, n, shell, hd, 18, 1.18), lathe(o, n, pad, hd, 18, 1.18)]; kinds += [1, 2]
+    top = tree.ray_cast(Vector((0, e[1] + .4, z + .010)), Vector((0, -1, 0)))[0][1] + thick; (a, na), (b, nb) = spots; side = abs(a[0]) + .010; t = np.linspace(-1, 1, 27); ang = t * math.pi / 2; path = np.stack([np.sin(ang) * side * (1 + .02 * np.cos(ang)), y + .036 + (top - y - .036) * np.abs(np.cos(ang)) ** .80, z + .010 * np.cos(ang)], 1); near = np.array([tree.find_nearest(Vector(p))[0] for p in path]); d = path - near; k = np.linalg.norm(d, axis=1); path = path + d / k[:, None] * np.maximum(thick * .8 - k, 0)[:, None]
+    parts.append(tube(path, np.interp(np.abs(t), [0, .6, .85, 1], [.0088, .0088, .0066, .0060]), hd, 7, flat=.60)); kinds.append(3)
+    for (o, n), end in zip(spots, (path[0], path[-1])):
+        parts.append(tube(smoothly([end, o + n * .018 + [0, .034, 0], o + n * .0225 + [0, .018, 0], o + n * .0225], 6), [.0044, .0046, .0052, .0058, .0064, .0040], hd, 6, flat=.8)); kinds.append(4)
+    hub = b + nb * .0225; mouth = np.array([.034, e[1] - .064, e[2] + .012]); arm = smoothly([hub, hub + [-.001, -.024, .026], [mouth[0] + .036, mouth[1] + .010, mouth[2] - .036], mouth], 11); arm = np.array([p if (q := tree.find_nearest(Vector(p)))[3] > .009 else np.array(q[0]) + np.array(q[1]) * .009 for p in arm]); parts += [lathe(b + nb * .021, nb, [(0, .0110), (.0045, .0105), (.0055, .0085), (.0055, .0004)], hd, 12), tube(arm, .0019, hd, 6)]; kinds += [4, 5]
+    d = unit(arm[-1] - arm[-2]); parts.append(lathe(arm[-1] + d * .005, d, [(-.0095, .0010), (-.0080, .0048), (-.0030, .0075), (.0030, .0075), (.0080, .0048), (.0095, .0008)], hd, 10, up=(0, 0, 1))); kinds.append(6); return radio(parts, kinds)
+
+
+def engineer(v, w, M, spec):
+    """The team's shirt, and the radio on."""
+    top, *_ = polo(v, w, M, spec); return [*top, hands(v, w, M, spec, .36), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), on_air(v, w, M, spec)]
+
+
+OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran, 'engineer': engineer}
