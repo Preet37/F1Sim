@@ -74,7 +74,7 @@
 .dd-versus-head { display: flex; align-items: flex-end; gap: 16px; min-width: 0; height: 220px; padding: 0 24px 0 0; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; overflow: hidden;
   background: linear-gradient(180deg, color-mix(in srgb, var(--team) 58%, var(--card-2)), var(--card)); }
 .dd-versus-head:last-child { flex-direction: row-reverse; text-align: right; padding: 0 0 0 24px; }
-.dd-versus-head:last-child .dd-versus-pic { transform: scaleX(-1); }
+.dd-versus-pic.mirrored { transform: scaleX(-1); }
 .dd-versus-pic { flex: 0 1 190px; min-width: 0; height: 206px; }
 .dd-versus-text { flex: 1; min-width: 0; padding-bottom: 20px; display: flex; flex-direction: column; font-size: 15px; color: var(--ink-2); }
 .dd-versus-text b { font-size: 20px; line-height: 1.2; color: var(--ink); }

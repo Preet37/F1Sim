@@ -550,11 +550,11 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
 
   if (state.prepSlotsLeft > 0) {
     out.push({
-      label: `Spend ${state.prepSlotsLeft} preparation `
-        + (state.prepSlotsLeft === 1 ? 'slot' : 'slots'),
+      label: state.prepSlotsLeft === 1 ? 'You have a free day before the race'
+        : `You have ${state.prepSlotsLeft} free days before the race`,
       why: state.team
         ? 'Train, or visit the factory: happy people build cheaper parts and get fewer of them wrong.'
-        : 'Training makes you faster, steadier or better in the rain. It is yours to keep.',
+        : 'Train, and keep what you learn. Or spend a day in the simulator, with your team or at home.',
       urgency: 'now',
       screen: 'prep',
     });

@@ -91,6 +91,7 @@ const MONZA: CircuitSpec = {
     baseAirTempC: 26, baseTrackTempC: 40,
     rainChance: 0.14, surfaceAbrasion: 0.86,
     dirtyAirSensitivity: 0.55, downforceDemand: 0.12,
+    turns: 11,
     referencePoleTimeS: 79.0,
     ambience: 'day', scenery: 'parkland',
     elevationPoints: [
@@ -150,6 +151,7 @@ const SPA: CircuitSpec = {
     baseAirTempC: 18, baseTrackTempC: 28,
     rainChance: 0.42, surfaceAbrasion: 0.95,
     dirtyAirSensitivity: 0.5, downforceDemand: 0.3,
+    turns: 19,
     referencePoleTimeS: 103.6,
     ambience: 'day', scenery: 'forest',
     // The real elevation change at Spa is about 100m; Eau Rouge alone climbs ~40m.
@@ -220,6 +222,7 @@ const SILVERSTONE: CircuitSpec = {
     baseAirTempC: 19, baseTrackTempC: 29,
     rainChance: 0.38, surfaceAbrasion: 1.06,
     dirtyAirSensitivity: 0.62, downforceDemand: 0.55,
+    turns: 18,
     referencePoleTimeS: 85.8,
     ambience: 'day', scenery: 'parkland',
     elevationPoints: [
@@ -286,6 +289,7 @@ const MONACO: CircuitSpec = {
     rainChance: 0.2, surfaceAbrasion: 0.72,
     // Monaco's real signature: overtaking is essentially impossible.
     dirtyAirSensitivity: 0.95, downforceDemand: 1.0,
+    turns: 19,
     referencePoleTimeS: 70.3,
     ambience: 'day', scenery: 'street',
     elevationPoints: [
@@ -358,6 +362,7 @@ const SUZUKA: CircuitSpec = {
     baseAirTempC: 21, baseTrackTempC: 32,
     rainChance: 0.35, surfaceAbrasion: 1.02,
     dirtyAirSensitivity: 0.7, downforceDemand: 0.7,
+    turns: 18,
     referencePoleTimeS: 88.2,
     ambience: 'day', scenery: 'parkland',
     // Suzuka is a figure-of-eight: the Degners section crosses under the
@@ -445,6 +450,7 @@ const INTERLAGOS: CircuitSpec = {
     baseAirTempC: 24, baseTrackTempC: 38,
     rainChance: 0.45, surfaceAbrasion: 1.12,
     dirtyAirSensitivity: 0.52, downforceDemand: 0.6,
+    turns: 15,
     referencePoleTimeS: 68.8,
     ambience: 'day', scenery: 'stadium',
     elevationPoints: [
@@ -507,6 +513,7 @@ const BAHRAIN: CircuitSpec = {
     baseAirTempC: 27, baseTrackTempC: 33,
     rainChance: 0.02, surfaceAbrasion: 1.28,
     dirtyAirSensitivity: 0.45, downforceDemand: 0.5,
+    turns: 15,
     referencePoleTimeS: 89.2,
     ambience: 'night', scenery: 'desert',
     elevationPoints: [
@@ -571,6 +578,7 @@ const ZANDVOORT: CircuitSpec = {
     baseAirTempC: 18, baseTrackTempC: 27,
     rainChance: 0.34, surfaceAbrasion: 1.15,
     dirtyAirSensitivity: 0.88, downforceDemand: 0.85,
+    turns: 14,
     referencePoleTimeS: 69.9,
     ambience: 'day', scenery: 'coastal',
     elevationPoints: [
@@ -640,6 +648,7 @@ const COTA: CircuitSpec = {
     baseAirTempC: 25, baseTrackTempC: 36,
     rainChance: 0.22, surfaceAbrasion: 1.08,
     dirtyAirSensitivity: 0.58, downforceDemand: 0.65,
+    turns: 20,
     referencePoleTimeS: 92.5,
     ambience: 'day', scenery: 'parkland',
     // Turn 1 at COTA climbs about 40m from the grid — the steepest on the calendar.
@@ -710,6 +719,7 @@ const JEDDAH: CircuitSpec = {
     baseAirTempC: 29, baseTrackTempC: 34,
     rainChance: 0.01, surfaceAbrasion: 0.82,
     dirtyAirSensitivity: 0.4, downforceDemand: 0.28,
+    turns: 27,
     referencePoleTimeS: 87.5,
     ambience: 'night', scenery: 'street',
     elevationPoints: [{ s: 0, y: 0 }, { s: 3000, y: 3 }],
@@ -779,6 +789,7 @@ const RED_BULL_RING: CircuitSpec = {
     baseAirTempC: 21, baseTrackTempC: 33,
     rainChance: 0.3, surfaceAbrasion: 0.98,
     dirtyAirSensitivity: 0.48, downforceDemand: 0.4,
+    turns: 10,
     referencePoleTimeS: 63.7,
     ambience: 'day', scenery: 'parkland',
     elevationPoints: [

@@ -11,9 +11,10 @@ import { nationOf } from '../career/Identity';
 import { TIER_CAR, findDriver, raceSeats, type WorldDriver } from '../career/World';
 import { buildGoals, money } from './CareerStory';
 import { nationPlateSvg } from './DriverPortrait';
+import { driverPicture } from './people/Portrait';
 import { driverArt, driverLine, driverLook } from './PeopleScreen';
 import {
-  button, card, chips, circuitName, el, facts, formChart, headToHeadBar, hero, meter, milestoneItems,
+  button, card, chips, circuitName, el, facts, formChart, framed, headToHeadBar, hero, meter, milestoneItems,
   ordinal, plural, ratingBars, ratingChart, seasonTable, tabs, tiles, timeline, type Tone,
 } from './profileKit';
 
@@ -442,8 +443,8 @@ function recognitionTab(page: HTMLElement, opts: DetailOptions): void {
   });
   go.textContent = 'Spend a morning at the factory';
   go.disabled = left <= 0;
-  el('p', 'pf-small', why, left <= 0 ? 'You have no preparation slots left before the next race.'
-    : `Uses one of your ${plural(left, 'preparation slot')}. It also lifts the mood in every department.`);
+  el('p', 'pf-small', why, left <= 0 ? 'You have no free days left before the next race.'
+    : `Uses one of your ${plural(left, 'free day')}. It also lifts the mood in every department.`);
 }
 
 function splitSide(parent: HTMLElement, career: Career, d: WorldDriver, share: number, name: string, go: () => void): void {
@@ -483,7 +484,7 @@ function comparisonTab(page: HTMLElement, opts: DetailOptions): void {
   const box = card(page, '', '', 'dd-versus');
   const heads = el('div', 'dd-versus-heads', box);
   versusHead(heads, career, me(career), mine.rtg, () => opts.onTab('profile'));
-  versusHead(heads, career, them, theirs.rtg, () => opts.onPerson(them.id));
+  versusHead(heads, career, them, theirs.rtg, () => opts.onPerson(them.id), true);
   const rows = el('div', 'dd-versus-rows', box);
   for (const k of ['pac', 'rac', 'foc', 'awa', 'exp'] as const satisfies readonly RatingKey[]) {
     const row = el('div', 'dd-versus-row', rows);
@@ -505,15 +506,18 @@ function comparisonTab(page: HTMLElement, opts: DetailOptions): void {
     ['Your market value', money(marketValueUsd(d, mine))],
     [`${them.lastName}’s market value`, money(marketValueUsd(them, theirs))],
     ['Your pay for a year', money(d.salaryUsd)],
-    [`${them.lastName}’s pay for a year`, money(them.salaryUsd)],
+    // For a junior this is the price of hiring them, not what they are paid.
+    ...(them.tier === 'F1' ? [[`${them.lastName}’s pay for a year`, money(them.salaryUsd)] as [string, string]] : []),
   ]);
 }
 
-function versusHead(parent: HTMLElement, career: Career, d: WorldDriver, rtg: number, go: () => void): void {
+function versusHead(parent: HTMLElement, career: Career, d: WorldDriver, rtg: number, go: () => void, mirrored = false): void {
   const look = driverLook(career, d);
   const b = button('dd-versus-head', parent, go);
   b.style.setProperty('--team', look.colour);
-  el('span', 'dd-versus-pic', b).appendChild(driverArt(career, d, { pose: 'arms' }));
+  el('span', 'dd-versus-pic' + (mirrored ? ' mirrored' : ''), b).appendChild(framed(driverPicture(look.helmet, {
+    suit: look.suit, accent: look.accent, number: d.raceNumber, pose: 'arms', mirrored,
+  })));
   const t = el('span', 'dd-versus-text', b);
   el('b', '', t, career.displayName(d.id));
   el('span', '', t, look.team || 'Without a seat');

@@ -122,6 +122,8 @@ export interface TrackDefinition {
   dirtyAirSensitivity: number;
   /** Downforce level teams run here, 0 (Monza) .. 1 (Monaco). Flavour + setup. */
   downforceDemand: number;
+  /** Numbered corners, as the circuit counts them. `corners` lists only the ones with a name or a job here. */
+  turns: number;
   /** Real pole time in seconds, for validating the solver. Not used in sim. */
   referencePoleTimeS: number;
   /** Sky/scenery tint hint for the renderer. */

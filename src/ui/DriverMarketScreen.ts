@@ -131,7 +131,9 @@ function driverCard(parent: HTMLElement, row: MarketEntry, opts: MarketOptions):
     ['Rating', String(row.ratings.rtg)],
     ...(at > 0 && career.round > 0 ? [['Championship', ordinal(at) + ' in ' + TIER_CAR[d.tier].shortName] as [string, string]] : []),
     ...(seated && !row.isPlayer ? [['Contract to the end of', String(s.season.year + Math.max(1, d.contractYears) - 1)] as [string, string]] : []),
-    ['Pay for a year', money(d.salaryUsd)],
+    // Below Formula 1 the figure is what it would cost to hire them away, and
+    // nobody in Formula 3 is paid it.
+    ...(d.tier === 'F1' ? [['Pay for a year', money(d.salaryUsd)] as [string, string]] : []),
     ['Worth', money(row.marketValueUsd)],
   ]);
 

@@ -244,6 +244,8 @@ export interface DriverPictureOptions {
   suit: number;
   accent: number;
   number?: number;
+  /** The page turns this picture round, so the number is drawn back to front to come out right. */
+  mirrored?: boolean;
   pose?: 'arms' | 'raised' | 'desk';
   crop?: 'figure' | 'face';
   alt?: string;
@@ -257,16 +259,17 @@ export function driverPicture(helmet: HelmetDesign, opts: DriverPictureOptions):
   const crop = opts.crop ?? 'figure';
   const n = opts.number;
   return show(once(key, () => paint(file, opts.suit, opts.accent, helmet)), raised ? HEAD.raised : HEAD.arms, crop, opts.alt,
-    n && !raised && crop === 'figure' ? (g) => stitch(g, n, opts.suit) : undefined);
+    n && !raised && crop === 'figure' ? (g) => stitch(g, n, opts.suit, opts.mirrored === true) : undefined);
 }
 
 /** Their number, on the chest where a race suit carries it. */
-function stitch(g: CanvasRenderingContext2D, n: number, on: number): void {
+function stitch(g: CanvasRenderingContext2D, n: number, on: number, mirrored: boolean): void {
   const [r, gr, b] = rgb(on);
   const { width: w, height: h } = g.canvas;
   g.save();
   g.translate(w * 0.355, h * 0.79);
   g.transform(1, -0.06, 0.02, 1, 0, 0);
+  if (mirrored) g.scale(-1, 1);
   g.font = `800 ${Math.round(w * 0.075)}px Archivo, Arial, sans-serif`;
   g.textAlign = 'center';
   g.fillStyle = 0.2126 * r + 0.7152 * gr + 0.0722 * b > 0.28 ? 'rgba(16,19,25,0.86)' : 'rgba(255,255,255,0.9)';

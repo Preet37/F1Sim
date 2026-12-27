@@ -1021,8 +1021,8 @@ class Game {
     if (career) {
       this.el('div', 'statusrail-state', rail,
         TIER_CAR[career.tier].shortName +
-        ' · R' + Math.min(career.round + 1, career.calendar.length) +
-        '/' + career.calendar.length + ' · P' + career.championshipPosition);
+        ' · Race ' + Math.min(career.round + 1, career.calendar.length) +
+        ' of ' + career.calendar.length + (career.round > 0 ? ' · P' + career.championshipPosition : ''));
     }
   }
 
@@ -1304,7 +1304,7 @@ class Game {
     buildMainMenu(body, {
       profile,
       standing: current
-        ? tierLabel(current.tier) + ' · R' + (current.round + 1)
+        ? tierLabel(current.tier) + ' · Race ' + (current.round + 1)
         : 'No career yet',
       onIdentity: () => this.showDrivers(),
       onSettings: () => this.showSettings(),
@@ -2101,9 +2101,15 @@ class Game {
    * ONE MARKET. `TeamHQ.driverMarket` used to be a second one, printing
    * `skill × 100` under a column headed "Pace"; see the note where it was.
    */
+  private marketBack: () => void = () => this.showCareerHub();
+
   private showDriverMarket(): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
+    // Back goes to whichever page opened it.
+    if (this.screen === 'career-hub') this.marketBack = () => this.showCareerHub();
+    else if (this.screen === 'driver-details') this.marketBack = () => this.showDriverDetails();
+    else if (this.screen === 'team-hq') this.marketBack = () => this.showTeamHQ();
     this.setScreen('driver-market');
     const { body, actions } = this.page({
       tab: career.myTeam?.name ?? TIER_CAR[career.tier].shortName,
@@ -2112,7 +2118,7 @@ class Game {
       sub: career.myTeam
         ? 'Every driver in your championship, and whoever could drive your second car.'
         : 'Every driver in your championship, and what the paddock thinks they are worth.',
-      back: () => (career.myTeam ? this.showTeamHQ() : this.showDriverDetails()),
+      back: () => this.marketBack(),
     });
     buildDriverMarket(body, {
       career,
@@ -2154,7 +2160,8 @@ class Game {
       tab: TIER_CAR[career.tier].shortName + ' · ' + career.season.year,
       where: 'Ratings',
       title: career.state.player.firstName + ' ' + career.state.player.lastName,
-      sub: 'What the last weekend did to you.',
+      sub: career.round > 0 || (career.lastRatingMove?.notes ?? []).length > 0
+        ? 'What the last weekend did to you.' : 'How good you are before your first race.',
       back: then ?? (() => this.showDriverDetails()),
     });
 
@@ -2311,8 +2318,9 @@ class Game {
         this.el('div', 'cc-cell-value', f, value);
       };
       fact('Lap', (circuit.lengthM / 1000).toFixed(3) + ' km');
-      fact('Corners', String(circuit.corners?.length ?? 0));
-      fact('Pole', formatLapTime(circuit.referencePoleTimeS));
+      fact('Corners', String(circuit.turns));
+      // It is a Formula 1 time, and nobody in Formula 3 will ever see it.
+      if (career.tier === 'F1') fact('Pole', formatLapTime(circuit.referencePoleTimeS));
       fact('Chance of rain', Math.round(circuit.rainChance * 100) + '%');
       if (career.gridDrop) fact('New engine', 'Start ' + career.gridDrop + ' places lower');
       if (career.sprintToCome) fact('Races', 'Sprint and ' + (career.tier === 'F1' ? 'Grand Prix' : 'feature race'));
@@ -2365,8 +2373,9 @@ class Game {
 
     const leading = champPos === 1 && (mine?.points ?? 0) > 0;
     const points = mine?.points ?? 0, wins = mine?.wins ?? 0;
-    stat('Championship', 'P' + champPos,
-      points + (points === 1 ? ' point, ' : ' points, ') + (wins === 0 ? 'no wins' : wins === 1 ? 'one win' : wins + ' wins'),
+    const raced = career.round > 0 || points > 0;
+    stat('Championship', raced ? 'P' + champPos : '—', !raced ? 'Nobody has raced yet'
+      : points + (points === 1 ? ' point, ' : ' points, ') + (wins === 0 ? 'no wins' : wins === 1 ? 'one win' : wins + ' wins'),
       leading ? { hero: true } : { hero: true, band: champPos <= 3 ? 'good' : 'plain' });
     const n = s.narrative;
     // Moving up is the only figure that matters in a junior season, so it is
@@ -2376,10 +2385,10 @@ class Game {
       const second = standings[1]?.points ?? 0;
       const left = career.calendar.length - career.round;
       const short = Math.max(1, second - points);
-      stat('Moving up', up ? 'On course' : short + (short === 1 ? ' point away' : ' points away'),
-        up ? 'The top two go up at the end of the season'
+      stat('Moving up', !raced ? 'Top two' : up ? 'On course' : short + (short === 1 ? ' point away' : ' points away'),
+        !raced ? 'go up at the end of the season' : up ? 'The top two go up at the end of the season'
           : 'From second place, with ' + left + (left === 1 ? ' race' : ' races') + ' to go. The top two go up',
-        { band: up ? 'good' : 'plain' });
+        { band: raced && up ? 'good' : 'plain' });
     }
     stat('Reputation', String(Math.round(n.reputation)), 'Better teams call above 60', { meter: n.reputation });
     stat('Fans', String(Math.round(n.fanRating)), 'They change what the press asks', { meter: n.fanRating });
@@ -2600,7 +2609,7 @@ class Game {
       this.el('div', 'cc-cell-value', f, value);
     };
     fact('Grand Prix', circuit.raceLaps + ' laps');
-    fact('Corners', String(circuit.corners?.length ?? 0));
+    fact('Corners', String(circuit.turns));
     fact('Direction', circuit.clockwise ? 'Clockwise' : 'Anti-clockwise');
     fact('DRS zones', String(circuit.drsZones.length));
     fact('Downforce', circuit.downforceDemand >= 0.66 ? 'High'

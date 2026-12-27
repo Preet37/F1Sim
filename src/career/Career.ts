@@ -1543,7 +1543,7 @@ export class Career {
    */
   takeMeeting(): { ok: boolean; reason: string } {
     if (this.state.prepSlotsLeft <= 0) {
-      return { ok: false, reason: 'No preparation slots left before the next round.' };
+      return { ok: false, reason: 'No free days left before the next race.' };
     }
     this.spendPrepSlot('factory');
     this.ratingsState.recognition.meetings++;

@@ -853,7 +853,7 @@ export const RECOGNITION_PERKS: readonly { id: PerkId; at: number; name: string;
   { id: 'patience', at: 52, name: 'A longer rope',
     effect: 'Missing a target costs you a third less trust.' },
   { id: 'slot', at: 56, name: 'First call on the simulator',
-    effect: 'One more preparation slot after every second race.' },
+    effect: 'One more free day after every second race.' },
 ];
 
 export interface RecognitionSplit {
