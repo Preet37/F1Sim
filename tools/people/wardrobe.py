@@ -104,7 +104,9 @@ class Pixels:
     def imprint(self, what, at, wide, front=True, ink=None):
         """Leaves room for a `name`, a `badge` or a `number`. The game writes it, in the type and colours of whoever they work for: `m` takes metres from the middle of it to the picture."""
         s = 1 if front else -1; x, y = (self.x - at[0]) * s, self.y - at[1]; high = wide * SHAPE[what]; m = (np.abs(x) < wide * .5) & (np.abs(y) < high * .5 + .004) & (self.n[:, 2] * s > .1)
-        if m.sum() > 200:
+        if m.sum() > 60:                                          # on the outermost layer, where a lapel lies on a chest
+            lab = self.lab[m]; outer = max(np.unique(lab), key=lambda i: (lab == i).sum() * (1 + 40 * s * self.p[m][lab == i][:, 2].mean())); m = m & (self.lab == outer)
+        if m.sum() > 60:
             k, left, *_ = np.linalg.lstsq(np.c_[x[m], y[m], np.ones(m.sum())], self.at[m], rcond=None); self.prints.append(dict(what=what, wide=round(wide, 4), high=round(high, 4), m=[round(float(z), 5) for z in k.ravel()], **({'ink': ink} if ink else {})))
 
     def grain(self, q, f, seed=0):
