@@ -446,6 +446,12 @@ export class CameraDirector {
     return this.mode;
   }
 
+  /** The next picture has nothing to do with the last one. */
+  jump(): void {
+    this.initialised = false;
+    this.solidPull = 0;
+  }
+
   setMode(mode: CameraMode): void {
     if (this.mode === mode) return;
     this.mode = mode;

@@ -35,6 +35,8 @@ export interface PauseMenuActions {
   /** Ends the player's race for good. Absent outside a race. */
   onRetire?: () => void;
   onPhoto: () => void;
+  /** Absent until there is something to watch. */
+  onReplay?: () => void;
   onHelp: (id: string) => void;
   /** Opens Settings on the driving-help page. */
   onHelpDetail: () => void;
@@ -132,6 +134,7 @@ export class PauseMenu {
     restart.disabled = again === 0;
     add('Settings', 'Driving help, difficulty, camera and sound',
       actions.onSettings, 'btn secondary');
+    if (actions.onReplay) add('Replay', 'Watch the last half minute from any camera, in slow motion if you like', actions.onReplay, 'btn secondary');
     add('Photo mode', 'Move the camera anywhere and save the picture', actions.onPhoto, 'btn secondary');
     if (actions.onRetire) {
       add('Retire the car', 'Your race is over and scores nothing. The result counts',

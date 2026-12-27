@@ -254,6 +254,12 @@ export class EffectsDirector {
     this.particles.clear();
   }
 
+  /** What was in the air belonged to another moment. */
+  jump(): void {
+    this.particles.clear();
+    this.skids?.lift();
+  }
+
   setVolumes(pass: SceneFxPass | null): void { this.particles.setVolumes(pass); }
 
   setProjection(fovDeg: number, viewportHeight: number): void {

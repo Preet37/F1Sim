@@ -193,6 +193,11 @@ export class SkidMarks {
     if (i > this.dirtyMax) this.dirtyMax = i;
   }
 
+  /** Every pen off the road. What is drawn stays. */
+  lift(): void {
+    for (const t of this.trails) t.active = false;
+  }
+
   /** Uploads the quads written this frame. */
   flush(): void {
     this.geometry.setDrawRange(0, this.live * VERTS_PER_QUAD);

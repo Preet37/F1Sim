@@ -909,7 +909,7 @@ export class Renderer {
     // The flag panels, one per marshalling sector. Built from race control's own
     // sector count rather than a constant of the renderer's, so the panel a
     // driver sees and the sector the simulation is flagging are the same object.
-    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount);
+    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount, this.quality === 'low');
     this.scene.add(this.marshalPosts.root);
 
     // The light masts, at a circuit that races under lights. Issue #78: the
@@ -1632,7 +1632,7 @@ export class Renderer {
     // can do. See `capabilityOf`.
     if (this.racingLine) {
       // A driving aid, and nobody is driving in a picture.
-      this.racingLine.setVisible(this.racingLineVisible && !this.director.shot);
+      this.racingLine.setVisible(this.racingLineVisible && !this.director.shot && !this.watching);
       const cap = capabilityOf(focusCar.physics, engine.track.solverParams.maxSpeedMs);
       this.racingLine.update(focusCar.renderS, focusCar.physics.speedMs, cap);
     }
@@ -1905,6 +1905,16 @@ export class Renderer {
 
   private readonly tmpVec = new THREE.Vector3();
   private readonly focusUv = new THREE.Vector2(0.5, 0.5);
+
+  /** Somebody is watching rather than driving. */
+  watching = false;
+
+  /** The next picture is of another moment, or from somewhere else altogether. */
+  jump(): void {
+    this.director.jump();
+    this.effects.jump();
+    this.post.noteCut();
+  }
 
   /** A full-screen flash — start lights going out, a heavy impact. */
   flash(strength: number, decayPerSecond: number, colour: THREE.ColorRepresentation): void {

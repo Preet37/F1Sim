@@ -26,6 +26,8 @@ import { setRubberLine } from './render/SurfaceDetail';
 import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
 import { FinishSequence } from './render/FinishSequence';
 import { PhotoMode } from './render/PhotoMode';
+import { Replay } from './race/Replay';
+import { ReplayScreen } from './ui/ReplayScreen';
 import { FOV_RANGE, loadComfort, saveComfort, type ComfortLevels } from './render/Comfort';
 import { photoProgress, photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
 import { InputController, pitBindingHints } from './input/InputController';
@@ -484,12 +486,12 @@ class Game {
 
     this.nav = new MenuNav({
       // Out of the race, the only things to press are the ones that ask what next.
-      screen: () => this.retireStatus ?? this.retireOverlay ?? this.screenRoot,
+      screen: () => this.replayScreen?.root ?? this.retireStatus ?? this.retireOverlay ?? this.screenRoot,
       // The controller page is where buttons are being bound, and the titles
       // take any button at all.
       active: () => (this.screen !== 'racing' && this.screen !== 'controller' && this.screen !== 'intro')
         || document.querySelector('.dialog-veil') !== null || this.pauseMenu.visible
-        || this.retireOverlay !== null,
+        || this.retireOverlay !== null || this.replayScreen !== null,
     });
 
     // Audio cannot be created before a user gesture — every browser blocks it,
@@ -5232,6 +5234,10 @@ class Game {
       this.finish = null;
       this.photo?.dispose();
       this.photo = null;
+      this.replayScreen?.dispose();
+      this.replayScreen = null;
+      this.renderer.watching = false;
+      this.replay = new Replay(this.engine);
       this.spectating = false;
       this.retiredAt = 0;
       // The rubbered-in racing line, rasterised from this circuit's spline into
@@ -5522,6 +5528,7 @@ class Game {
         onRestart: () => this.restartSession(circuitId),
         onSettings: () => this.settingsFromPause(),
         onPhoto: () => this.openPhotoMode(),
+        onReplay: this.canReplay ? () => this.openReplay() : undefined,
         onHelpDetail: () => { this.settingsTab = 'driving'; this.settingsFromPause(); },
         onHelp: (id) => {
           this.settings.aids = aidPreset(id).id;
@@ -5860,6 +5867,7 @@ class Game {
         this.dismissRetirement();
         this.runOutToTheFlag(() => this.finishSession());
       });
+      if (this.canReplay) act('Replay', 'ghost', () => this.openReplay());
       act('Watch the race', 'ghost', () => {
         this.watchTheOthers();
         this.dismissRetirement();
@@ -6250,7 +6258,59 @@ class Game {
     director.shot = this.photo.shot;
   }
 
+  /** The last half minute of whatever is being driven. */
+  private replay: Replay | null = null;
+  private replayScreen: ReplayScreen | null = null;
+
+  private get canReplay(): boolean {
+    return !!this.replay && this.replay.to - this.replay.from > 2;
+  }
+
+  /** Shows it again. For the pause menu and the end of a race to call. */
+  private openReplay(): void {
+    const { engine, replay } = this;
+    if (this.screen !== 'racing' || !engine || !replay || !this.canReplay || this.photo || this.replayScreen) return;
+    const wasPaused = this.clock.paused;
+    if (!wasPaused) this.setPaused(true);
+    this.pauseMenu.hide();
+    this.hud.setVisible(false);
+    if (this.retireOverlay) this.retireOverlay.style.visibility = 'hidden';
+    if (this.retireStatus) this.retireStatus.style.visibility = 'hidden';
+    const { director } = this.renderer;
+    const { mode, shot } = director;
+    director.shot = null;
+    this.renderer.watching = true;
+    const player = engine.playerCar;
+    const watch = player && !(player.retired && this.spectating) ? player : engine.standings.find((c) => !c.retired) ?? engine.standings[0];
+    this.replayScreen = new ReplayScreen({
+      host: this.canvas.parentElement ?? document.body,
+      replay,
+      watch: watch.index,
+      camera: (next) => { if (next) director.cycleMode(); return director.modeLabel; },
+      sound: (on) => this.audio.setPaused(!on),
+      show: (view, car, dt, jumped) => {
+        if (jumped) this.renderer.jump();
+        this.renderer.render(dt, 1, view, car);
+        this.audio.update(dt, view, car, this.listener());
+      },
+      onClose: () => {
+        this.replayScreen = null;
+        this.renderer.watching = false;
+        director.shot = shot;
+        director.setMode(mode);
+        this.renderer.jump();
+        if (this.retireOverlay) this.retireOverlay.style.visibility = '';
+        if (this.retireStatus) this.retireStatus.style.visibility = '';
+        this.hud.setVisible(!shot);
+        this.setPaused(wasPaused);
+      },
+    });
+  }
+
   private abandonSession(): void {
+    this.replayScreen?.dispose();
+    this.replayScreen = null;
+    this.replay = null;
     this.dismissRetirement();
     // A run-out in flight is stepping the engine this is about to release.
     if (this.runningOut) this.runningOut.cancelled = true;
@@ -7047,7 +7107,9 @@ class Game {
     if (this.screen === 'controller') this.controllerScreen?.tick();
     this.nav.poll(now);
 
-    if (engine && this.screen === 'racing') {
+    if (this.replayScreen && this.screen === 'racing') {
+      this.replayScreen.frame(this.clock.frameDt);
+    } else if (engine && this.screen === 'racing') {
       const player = engine.playerCar;
 
       if (player) {
@@ -7157,6 +7219,7 @@ class Game {
         engine.step();
         if (engine.over) break;
       }
+      if (steps) this.replay?.record();
       // The gearbox can move on its own even in manual, off the limiter, so the
       // selector is brought to the gear the car is in.
       if (player) this.input.followGearbox(player.physics.gear, player.physics.gearServed);
