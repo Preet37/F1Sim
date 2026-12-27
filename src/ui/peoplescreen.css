@@ -20,7 +20,7 @@
 /* --- A person --- */
 .pp-groups .pp-section { display: flex; flex-direction: column; }
 .pp-groups .pp-grid { flex: 1; }
-.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); gap: 16px; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min, 216px)), 1fr)); gap: 16px; }
 .pp-card { display: flex; flex-direction: column; padding: 0; border-radius: 16px; overflow: hidden; background: var(--card); transition: transform .16s ease, background .16s ease; }
 .pp-card:hover { background: var(--card-2); transform: translateY(-3px); }
 .pp-pic { display: block; height: 210px; overflow: hidden; padding-top: 12px;
@@ -28,7 +28,7 @@
 .pp-text { display: flex; flex-direction: column; gap: 4px; padding: 15px 17px 18px; flex: 1; }
 .pp-name { font-size: 18px; font-weight: 700; line-height: 1.25; }
 .pp-role { font-size: 15px; color: var(--ink-2); }
-.pp-line { font-size: 15px; line-height: 1.45; color: var(--ink-2); margin-top: 4px; }
+.pp-line { text-wrap: pretty; font-size: 15px; line-height: 1.45; color: var(--ink-2); margin-top: 4px; }
 .pp-bond { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .pp-bond-bar { flex: 1; height: 7px; border-radius: 99px; background: var(--carbon-3); overflow: hidden; }
 .pp-bond-bar i { display: block; height: 100%; border-radius: 99px; background: var(--ink-2); }

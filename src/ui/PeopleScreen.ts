@@ -167,6 +167,8 @@ export function buildPeople(body: HTMLElement, opts: PeopleOptions): void {
     sec.style.setProperty('--n', String(here.length));
     el('h2', 'pp-title', sec, title);
     const grid = el('div', 'pp-grid', sec);
+    // One over a full row would sit on a row of its own.
+    if (here.length === 7) grid.style.setProperty('--card-min', '180px');
     for (const c of here) personCard(grid, career, c, () => opts.onPerson(c.id));
   }
 

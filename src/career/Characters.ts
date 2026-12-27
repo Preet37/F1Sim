@@ -320,6 +320,12 @@ function moodOf(
     : you === them ? `Level this season, after ${count(races, 'race')}.`
       : you > them ? `You are ahead this season, ${you} to ${them}.` : `${d.lastName} is ahead this season, ${them} to ${you}.`;
   if (mate) return score;
-  if (!rival) return races > 0 ? score : d.tier === career.state.tier ? 'You have not raced each other this season.' : 'Not in your championship.';
+  if (!rival) {
+    if (races > 0) return score;
+    if (d.tier === career.state.tier) return 'You have not raced each other this season.';
+    const at = sortedStandings(career.state.season.tiers[d.tier]).findIndex((e) => e.driverId === d.id && e.points > 0) + 1;
+    const series = TIER_CAR[d.tier].shortName;
+    return at === 1 ? `Leads ${series}.` : at > 1 ? `${figureOf(at)} in ${series}.` : `Races in ${series}.`;
+  }
   return score + (close !== null && close >= 65 ? ' The two garages get on.' : '');
 }
