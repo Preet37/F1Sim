@@ -271,6 +271,10 @@ class ScenePlay {
   // The camera
   // -------------------------------------------------------------------------
 
+  private readonly takes = new Map<CastId, number>();
+  /** Those who talk most are looked at in more ways. */
+  private take(who: CastId): number { const n = this.takes.get(who) ?? 0; this.takes.set(who, n + 1); return who === 'you' ? n : [0, 0, 1, 0, 2][n % 5]; }
+
   private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId): void {
     const stage = this.stage!;
     const listener = this.listener && this.people.get(this.listener)?.here ? this.listener : this.scene.there[0];
@@ -289,15 +293,19 @@ class ScenePlay {
     if (shot === 'wide') { f = this.shots.wide(); broad = true; follow = null; facing = this.eyes('you'); }
     else if (shot === 'two') { f = this.shots.two(this.eyes(who), this.eyes(partner), this.others(who, partner)); broad = true; follow = null; facing = this.eyes(partner); }
     else if (shot === 'insert') {
-      const h = this.people.get(holder ?? who)!, thing = h.actor.thing(new THREE.Vector3()) ?? this.eyes(h.id).add(new THREE.Vector3(0, -0.45, 0));
+      const h = this.people.get(holder ?? who)!, yaw = h.actor.object.rotation.y;
+      // Where it will be. It is on its way there, or is still in a drawer, when the shot begins.
+      const there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * 0.42, -0.42, Math.cos(yaw) * 0.42));
+      const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
+      const thing = find(new THREE.Vector3());
       f = this.shots.insert(thing, this.eyes(h.id), h.id === 'you' ? this.eyes(listener) : this.eyes('you'));
-      follow = (out) => h.actor.thing(out) ?? out.copy(thing);
+      follow = find;
       facing = null;
     } else {
       const from: CastId = subject === 'you' ? listener : shot === 'react' && who !== subject ? (who === 'you' ? 'you' : 'you') : partner === subject ? 'you' : partner;
       const at = this.eyes(subject), to = this.eyes(from);
       f = shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
-        : this.shots.close(at, to, this.others(subject, from), from === 'you');
+        : this.shots.close(at, to, this.others(subject, from), from === 'you', this.take(subject));
       facing = to;
     }
     stage.cut(f, follow, facing, broad);
