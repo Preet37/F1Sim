@@ -65,14 +65,14 @@ CAST = {
     'hanne': dict(
         sex='female', race=CA, old=.32, ideal=.3, muscle=.42, weight=.44, skin='middleage_caucasian_female', seed=17, wear='writer', complexion=(.52, .325, .24),
         eyes='deepblue', eye_tone=1.1, eye_sat=.7, brow='002', brow_rgb=(.17, .115, .066), brow_a=.75, lash=.8,
-        hair=dict(comb=bob(.004, fringe=-.030), cut=level(-.128, .026, rise=.016), rgb=(.34, .225, .100), light=(.62, .47, .27), tone=two_tone(.34), fall=.62, cling=.55, turn=.35, puff=.011, drape=.7, layers=layers(
-            (470, .0118, 5, .0010, .55, .04, 1.), (500, .0100, 5, .0028, .82, .05, 1.), (240, .0080, 6, .0044, 1., .08, 1.)), edging=dict(count=360, long=.020)), gloss=1.5,
+        hair=dict(comb=bob(.004, fringe=-.030), cut=level(-.128, .026, rise=.016), rgb=(.34, .225, .100), light=(.62, .47, .27), tone=two_tone(.34), fall=.62, cling=.55, turn=.35, puff=.011, drape=.7, root=1.6, layers=layers(
+            (410, .0128, 6, .0010, .55, .04, 1.), (430, .0108, 6, .0028, .82, .05, 1.), (200, .0084, 6, .0044, 1., .08, 1.)), edging=dict(count=360, long=.020)), gloss=1.5,
         hairline=-.010, hair_rgb=(.24, .160, .080), scalp=.75, tired=.3, lines=.45, flush=.9,
         shape=face(head_rectangular=.25, head_oval=.2, both_cheek_bones_incr=.35, chin_prominent_incr=.25, nose_scale_vert_incr=.2, nose_point_up=.2, nose_scale_horiz_decr=.2, both_eye_scale_incr=.12, both_eye_height2_incr=.3, mouth_angles_up=.35, mouth_scale_horiz_incr=.2, eyebrows_trans_up=.15, eyebrows_angle_up=.35)),
     'rory': dict(
         sex='male', race=CA, old=.06, ideal=.5, muscle=.55, weight=.42, skin='young_caucasian_male2', seed=11, wear='rival', complexion=(.52, .32, .235),
         eyes='lightblue', brow='002', brow_rgb=(.15, .092, .048), brow_a=.85,
-        hair=dict(comb=cropped(top=.066, side=.036, back=.040, part_side=-1, forward=.55, across=.95, lift=.75), rgb=(.21, .125, .058), light=(.50, .34, .175), tone=two_tone(.30), fall=.18, wave=.55, waves=120., puff=.010, layers=layers(
+        hair=dict(comb=cropped(top=.066, side=.036, back=.040, part_side=-1, forward=.55, across=.95, lift=.62), rgb=(.21, .125, .058), light=(.50, .34, .175), tone=two_tone(.30), fall=.18, wave=.55, waves=120., puff=.010, layers=layers(
             (560, .0095, 4, .0008, .52, .12, 1.), (560, .0085, 4, .0024, .80, .18, 1.), (280, .0070, 5, .0042, 1., .26, 1.1)), edging=dict(count=360)), gloss=1.2,
         hairline=-.004, hair_rgb=(.17, .105, .052), beard=.10, beard_rgb=(.20, .13, .08), scalp=.8, tired=.12, lines=.12, flush=1.2,
         shape=face(head_oval=.55, head_invertedtriangular=.35, both_cheek_bones_incr=.4, chin_cleft_incr=.35, chin_width_decr=.15, nose_point_up=.3, nose_hump_decr=.3, nose_width2_decr=.2, both_eye_height2_incr=.35, both_eye_scale_incr=.15,
