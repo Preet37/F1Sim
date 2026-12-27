@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fine, matte } from './Finish';
 import { hash } from './Relief';
 
 /**
@@ -426,15 +427,16 @@ function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean): THREE
     s.uniforms.uWall = { value: sheet.colour };
     if (sheet.bump) s.uniforms.uBump = { value: sheet.bump };
     s.uniforms.uKit = { value: layers };
+    s.uniforms.uFine = fine;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 aBay; attribute vec4 aFace; attribute vec3 aTint;
         varying vec2 vBay; varying vec4 vFace; varying vec3 vTint, vPlace, vOut;`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBay = aBay; vFace = aFace; vTint = aTint; vPlace = position; vOut = normal;');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = matte(s.fragmentShader, 'gPane > 0.02')
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform sampler2DArray uWall;
+        uniform sampler2DArray uWall; uniform float uFine;
         #ifdef BUMP
           uniform sampler2DArray uBump;
         #endif
@@ -471,7 +473,7 @@ function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean): THREE
         vec3 wall = texel.rgb;
         gKind = texel.a;
         #ifdef BUMP
-          gBump.xy = textureGrad(uBump, vec3(in2, layer), gx, gy).xy * 2.0 - 1.0;
+          if (uFine > 0.5) gBump.xy = textureGrad(uBump, vec3(in2, layer), gx, gy).xy * 2.0 - 1.0;
         #endif
         gPane = 1.0 - smoothstep(0.1, 0.42, gKind);
         // Paint is the building's own colour; shutters and shop fronts are a colour somebody chose for it.
@@ -484,7 +486,18 @@ function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean): THREE
         float worn = dice(floor(vPlace.xz * 0.37), 5.0) * 0.06 + 0.5 * (sin(vPlace.x * 0.7 + vPlace.z * 0.9) * sin(vPlace.y * 0.31 + seed)) * 0.09;
         wall *= 1.0 - worn - 0.16 * exp(-max(vFace.w, 0.0) * 1.3);
         #ifdef ROOMS
-        if (gPane > 0.02 && abs(vOut.y) < 0.5) {
+        if (uFine < 0.5) {
+          // No looking in: a blind here and there, a lamp here and there.
+          if (gPane > 0.02) {
+            float drawn = step(dice(cell, seed + 7.0), 0.3), lit = step(0.58, dice(cell, seed + 5.0));
+            #ifdef NIGHT
+              gGlow = mix(vec3(1.0, 0.68, 0.38), vec3(0.95, 0.92, 0.84), step(0.6, dice(cell, seed + 6.0))) * lit * (0.34 + 0.4 * drawn) * (0.6 + 0.6 * in2.y) * gPane;
+              wall = mix(wall, vec3(0.02), gPane);
+            #else
+              wall = mix(wall, mix(vec3(0.07, 0.08, 0.09), vec3(0.4, 0.38, 0.33), drawn * 0.8), gPane);
+            #endif
+          }
+        } else if (gPane > 0.02 && abs(vOut.y) < 0.5) {
           vec3 away = normalize(vPlace - cameraPosition), side = vec3(vOut.z, 0.0, -vOut.x);
           vec3 d = vec3(dot(away, side), away.y, dot(away, vOut));
           vec2 at = in2 * vec2(${BAY_M.toFixed(1)}, ${STOREY_M.toFixed(1)});

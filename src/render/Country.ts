@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { CircuitLook } from '../data/tracks/looks';
 import { Distance, lumps, smooth } from './Relief';
+import { fine, matte } from './Finish';
 import { surfaceWet } from './SurfaceDetail';
 
 /**
@@ -105,22 +106,25 @@ export function landMaterial(sheet: LandSheet, id: string): THREE.MeshStandardMa
     s.uniforms.uCrops = { value: (land.fields ?? [0, 0, 0, 0]).map(v3) };
     s.uniforms.uPaved = { value: land.paved ?? 0 };
     s.uniforms.uWet = surfaceWet;
+    s.uniforms.uFine = fine;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aLand; attribute float aRoad; varying vec4 vLand; varying vec3 vPlace; varying float vRoad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand; vRoad = aRoad; vPlace = position;');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = matte(s.fragmentShader, 'gSoak > 0.05')
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform sampler2DArray uLand; uniform vec4 uMetres, uWet; uniform vec3 uLitter, uCrops[4]; uniform float uPaved;
+        uniform sampler2DArray uLand; uniform vec4 uMetres, uWet; uniform vec3 uLitter, uCrops[4]; uniform float uPaved, uFine;
         varying vec4 vLand; varying vec3 vPlace; varying float vRoad;
         float gSoak = 0.0;
         vec3 ground(int k, vec2 p, vec2 gx, vec2 gy, float away) {
-          float m = uMetres[k];
-          vec3 a = textureGrad(uLand, vec3(p / m, float(k)), gx / m, gy / m).rgb;
+          // Close by the small pattern, far off the large one, and only on the way both.
+          float m = uMetres[k]; vec3 a = vec3(0.5);
+          if (away < 0.98) a = textureGrad(uLand, vec3(p / m, float(k)), gx / m, gy / m).rgb;
+          if (uFine < 0.5 && away < 0.02) return a * a * 4.0;
           m *= 7.3; vec2 q = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8), qx = vec2(gx.x * 0.8 - gx.y * 0.6, gx.x * 0.6 + gx.y * 0.8), qy = vec2(gy.x * 0.8 - gy.y * 0.6, gy.x * 0.6 + gy.y * 0.8);
           vec3 b = textureGrad(uLand, vec3(q / m, float(k)), qx / m, qy / m).rgb;
           a *= a * 4.0; b *= b * 4.0;
-          return mix(a * mix(vec3(1.0), b, 0.45), b, away);
+          return mix(a * mix(vec3(1.0), b, 0.45 * uFine), b, away);
         }
         float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -143,7 +147,7 @@ export function landMaterial(sheet: LandSheet, id: string): THREE.MeshStandardMa
         for (int k = 0; k < 4; k++) { if (w[k] > wi) { wj = wi; j = i; wi = w[k]; i = k; } else if (w[k] > wj) { wj = w[k]; j = k; } }
         vec3 grain = ground(i, at, gx, gy, away);
         float share = wj / (wi + wj);
-        if (share > 0.04) {
+        if (share > mix(0.2, 0.04, uFine)) {
           vec3 other = ground(j, at, gx, gy, away);
           share = smoothstep(0.0, 1.0, clamp((share - 0.5) * 2.6 + 0.5 + (other.g - grain.g) * 0.35 * (1.0 - away), 0.0, 1.0));
           grain = mix(grain, other, share);

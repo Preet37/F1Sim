@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matte } from './Finish';
 
 /**
  * Trees made from scans.
@@ -118,7 +119,7 @@ function farMaterials(sheet: TreeSheet, shared: Uniforms, smooth: boolean): [THR
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', FAR_HEAD).replace('#include <begin_vertex>', FAR_VERTEX);
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = matte(s.fragmentShader)
       .replace('#include <common>', `#include <common>
         uniform sampler2D uSheet, uBumps; varying vec4 vSheet; varying float vMix, vShown; varying vec3 vFacing, vRight, vTint;${DITHER}`)
       .replace('#include <color_fragment>', `if (vShown < 0.999 && grain() >= vShown) discard;
@@ -171,7 +172,7 @@ function nearMaterial(sheet: TreeSheet, shared: Uniforms, smooth: boolean): THRE
         float sway = sin(uTime * 1.3 + aAt.x * 0.21 + aAt.z * 0.17) + 0.45 * sin(uTime * 3.7 + position.x * 1.3 + position.y * 0.9 + aHow.x * 9.0);
         transformed.xz += vec2(0.8, 0.5) * sway * 0.0045 * uTall * up * up;
         transformed = aAt.xyz + transformed * aAt.w * step(0.001, vShown);`);
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = matte(s.fragmentShader)
       .replace('#include <common>', `#include <common>\nvarying float vShown; varying vec3 vTint;${DITHER}`)
       .replace('#include <color_fragment>', `if (vShown < 0.999 && grain() < 1.0 - vShown) discard;
         #include <color_fragment>

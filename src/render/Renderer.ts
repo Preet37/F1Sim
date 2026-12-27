@@ -45,6 +45,7 @@ import { VergeField } from './VergeField';
 import { prepareWorld } from './WorldAssets';
 import type { GhostPose } from '../race/GhostLap';
 import { GhostCar } from './GhostCar';
+import { setFine } from './Finish';
 import { PlanarReflection } from './PlanarReflection';
 import { CarShadows } from './CarShadows';
 import { recallFrame, rememberFrame } from './FrameMemory';
@@ -235,7 +236,7 @@ export class Renderer {
   prepareSky(def: { id: string; ambience: string }): Promise<void> {
     return Promise.all([
       this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night'),
-      prepareWorld(def.id, this.features.detail === 'low', this.renderer.capabilities.getMaxAnisotropy()),
+      prepareWorld(def.id, this.features.detail === 'low', this.features.shadows ? this.renderer.capabilities.getMaxAnisotropy() : 2),
     ]).then(() => undefined);
   }
 
@@ -424,6 +425,7 @@ export class Renderer {
     const known = this.tierPref === 'auto' ? recallFrame() : null;
     if (known) this.features = applyOverrides(known.tier, this.features.detectedTier, true, this.prefs);
     this.quality = this.features.tier;
+    setFine(this.features.shadows);
     this.builtDetail = this.features.detail;
     // The tier we start on is the one a demotion is measured against, so the
     // policy has to be told it rather than assuming `high`.
@@ -646,6 +648,7 @@ export class Renderer {
     const prev = this.features;
     this.features = next;
     this.quality = next.tier;
+    setFine(next.shadows);
 
     if (next.shadows !== prev.shadows) {
       this.renderer.shadowMap.enabled = next.shadows;

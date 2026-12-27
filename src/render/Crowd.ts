@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matte } from './Finish';
 import type { GrandstandOptions } from './Grandstands';
 import { byNeighbourhood } from './Neighbourhoods';
 import { hash, lumps } from './Relief';
@@ -156,7 +157,7 @@ export function crowdMaterial(sheet: CrowdSheet, quality: 'low' | 'high', night:
       .replace('#include <worldpos_vertex>', `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
         vec4 worldPosition = vec4(stood, 1.0);
       #endif`);
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = matte(s.fragmentShader)
       .replace('#include <common>', '#include <common>\nuniform sampler2D uFigures, uTops; varying vec2 vSheet; varying vec4 vTop; varying vec3 vCap, vUpright;')
       .replace('#include <color_fragment>', /* glsl */`
         vec4 figure = texture2D(uFigures, vSheet, -0.6);

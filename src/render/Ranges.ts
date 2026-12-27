@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matte } from './Finish';
 import type { CircuitLook, SkylineLayer } from '../data/tracks/looks';
 import { hash, smooth } from './Relief';
 
@@ -93,7 +94,7 @@ export function buildRanges(
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aHaze; attribute vec4 aCap; attribute vec3 aLean; attribute vec2 aSquare; varying vec4 vCap; varying vec3 vLean; varying vec2 vSquare;')
       .replace('#include <fog_vertex>', '#ifdef USE_FOG\nvFogDepth = aHaze;\n#endif\nvCap = aCap; vLean = aLean; vSquare = aSquare;');
-    s.fragmentShader = s.fragmentShader
+    s.fragmentShader = matte(s.fragmentShader)
       .replace('#include <common>', '#include <common>\nuniform sampler2D uSlopes; uniform float uNight; varying vec4 vCap; varying vec3 vLean; varying vec2 vSquare; vec3 gSlope = vec3(0.0, 1.0, 0.0);')
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
@@ -105,9 +106,10 @@ export function buildRanges(
         gSlope = normalize(vec3(-vLean.xy + tip * vLean.z + fine * min(1.0, vLean.z + 0.15), 1.0).xzy);
         float steep = 1.0 - gSlope.y, gully = land.z;
         // Woods, crown by crown, and meadows on the easy ground.
-        vec3 wood = diffuseColor.rgb * (0.5 + leaf) * (0.8 + 0.4 * grain.z);
-        float open = smoothstep(0.5, 0.6, wide.z + (grain.z - 0.5) * 0.3) * smoothstep(0.34, 0.1, steep);
-        wood = mix(wood, diffuseColor.rgb * vec3(1.9, 1.7, 1.2), open * 0.6);
+        // A wood ends at a line, and is darker than grass by half: without that a mountain is a green cloth.
+        vec3 wood = diffuseColor.rgb * vec3(0.5, 0.56, 0.55) * (0.45 + 1.1 * leaf) * (0.75 + 0.5 * grain.z);
+        float open = smoothstep(0.49, 0.53, wide.z * 0.5 + grain.z * 0.32 + (1.0 - gully) * 0.18 + (leaf - 0.5) * 0.16 + 0.02) * smoothstep(0.5, 0.2, steep);
+        wood = mix(wood, diffuseColor.rgb * vec3(1.35, 1.22, 0.92) * (0.85 + 0.3 * leaf), open);
         if (vCap.a > -0.9) {
           float snow = smoothstep(0.55, 0.75, vCap.g / (1.0 - 0.93 * uNight));
           float up = vCap.a + (grain.z - 0.5) * 0.12 + (gully - 0.5) * 0.12 + (wide.z - 0.5) * 0.3;

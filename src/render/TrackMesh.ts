@@ -33,6 +33,7 @@ import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop'
 import { Planting } from './Planting';
 import { Trees } from './Trees';
 import { buildBarriers, WALL_DEEP_M, WALL_TOP_M } from './Barriers';
+import { fine, matte } from './Finish';
 import { wear, wearAlong } from './Wear';
 import { crowdSheet, facadeSheet, landSheet, treeSheet } from './WorldAssets';
 import { alongTheFence, crowdGeometry, crowdMaterial, fill, onBalconies, scattered, seated } from './Crowd';
@@ -2492,8 +2493,13 @@ export function buildTrackMeshes(
       // Far off a net is nothing at all, and not a grey pane against the sky.
       // Its posts and cables are what is left of it. And a camera that stands
       // right behind one looks through a hole in it, as they do.
+      // In a town, where there is one on both sides all the way round, only where
+      // there is room for it: laid over the picture twice it costs what it shows.
       mat.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>',
+        shader.uniforms.uFine = isStreet ? fine : { value: 1 };
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFine;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nif (uFine < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+        shader.fragmentShader = matte(shader.fragmentShader).replace('#include <alphamap_fragment>',
           '#include <alphamap_fragment>\nfloat steel = smoothstep(0.42, 0.85, diffuseColor.a);\n'
           + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition))) * smoothstep(1.2, 6.5, length(vViewPosition));');
       };
