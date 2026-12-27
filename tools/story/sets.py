@@ -1,4 +1,4 @@
-"""The five places the story is told in. See kit.py for what they are made of.
+"""The places the story is told in, and the podium. See kit.py for what they are made of.
 
     SETS_DATA=... python sets.py garage OUT [look|bake] [light] [samples]
 
@@ -294,6 +294,43 @@ def office_light(kind):
 
 # --- the paddock --------------------------------------------------------
 
+def inside(kind, low):
+    """What is behind a window: a lounge from the pavement, or a ceiling and the tops of things from below. Out of focus, with the sky on the glass."""
+    from PIL import ImageFilter
+    def draw(d, w, h, f):
+        r = random.Random(kind * 7 + low); on = r.random() < .8; k = 1. if on else .22
+        ink = lambda *c: tuple(int(min(255, v * k)) for v in c); wall = r.choice(((176, 150, 118), (150, 146, 140), (188, 166, 138), (120, 130, 138)))
+        im = Image.new('RGB', (w, h), ink(*wall)); g = ImageDraw.Draw(im); top, foot = (h * .24, h * .74) if low else (h * .62, h * 1.1); a, b = w * .16, w * .84
+        g.polygon([(0, 0), (w, 0), (b, top), (a, top)], ink(150, 142, 130)); g.polygon([(0, 0), (a, top), (a, foot), (0, h)], ink(*(int(v * .72) for v in wall))); g.polygon([(w, 0), (b, top), (b, foot), (w, h)], ink(*(int(v * .82) for v in wall)))
+        g.polygon([(0, h), (w, h), (b, foot), (a, foot)], ink(74, 58, 46))
+        for i in range(3):
+            y = top * (.12 + i * .32); q = .34 - .08 * i
+            for x in (.5 - q * .62, .5 + q * .62):
+                g.ellipse((w * x - 13 + i * 3, y - 5 + i, w * x + 13 - i * 3, y + 6 - i), ink(255, 236, 196))
+        if r.random() < .6:
+            x = w * r.uniform(.24, .5); g.rectangle((x, top + (foot - top) * .16, x + w * .30, top + (foot - top) * .50), ink(24, 46, 70)); g.rectangle((x + 5, top + (foot - top) * .20, x + w * .30 - 5, top + (foot - top) * .46), ink(84, 150, 196))
+        else:
+            for j in range(3):
+                y = top + (foot - top) * (.16 + .2 * j); g.rectangle((a + 8, y, b - 8, y + 4), ink(70, 52, 38))
+                for i in range(9):
+                    x = a + 12 + (b - a - 30) * i / 9; g.rectangle((x, y - r.uniform(10, 26), x + r.uniform(7, 15), y), ink(*r.choice(((120, 40, 34), (40, 60, 92), (200, 190, 170), (60, 74, 60)))))
+        if low:
+            g.rounded_rectangle((w * .08, h * .66, w * .60, h * .86), 14, ink(66, 70, 78)); g.rounded_rectangle((w * .08, h * .58, w * .60, h * .70), 12, ink(80, 85, 94))
+            for _ in range(r.choice((0, 1, 1, 2))):
+                x, s = w * r.uniform(.3, .8), h * .055; y = h * r.uniform(.40, .46); c = ink(*r.choice(((34, 40, 54), (150, 150, 154), (92, 30, 26)))); g.ellipse((x - s * .72, y - s * 2, x + s * .72, y - s * .1), ink(120, 82, 62)); g.rounded_rectangle((x - s * 1.5, y, x + s * 1.5, y + h * .22), 12, c); g.rectangle((x - s * 1.0, y + h * .21, x + s * 1.0, y + h * .44), ink(26, 28, 36))
+        im = im.filter(ImageFilter.GaussianBlur(3.2)); g = ImageDraw.Draw(im)
+        if not low and r.random() < .55:
+            for y in range(0, int(h * r.uniform(.4, .95)), 9):
+                g.rectangle((0, y, w, y + 5), ink(196, 188, 172))
+        # The sky, on the glass.
+        sky = Image.new('RGB', (w, h), (120, 146, 176)); mask = Image.new('L', (w, h)); q = ImageDraw.Draw(mask); q.rectangle((0, 0, w, h), 26); q.polygon([(w * .30, 0), (w * .72, 0), (w * .22, h), (-w * .2, h)], 62); q.polygon([(w * .82, 0), (w * .94, 0), (w * .44, h), (w * .32, h)], 52)
+        d._image.paste(Image.composite(sky, im, mask.filter(ImageFilter.GaussianBlur(5))))
+    return draw
+
+
+PANES = {}
+
+
 def motorhome(side, y, w, tone, r, h=6.0, name=None):
     """A team's house on wheels: glass below, windows above, an awning, a light over the door."""
     x = side * 7.6; f = x - side * 2.6; white = paint(tone, .32); k = paint((.05, .055, .065), .3, .4)
@@ -303,9 +340,10 @@ def motorhome(side, y, w, tone, r, h=6.0, name=None):
     for i in range(n):
         u = y - (w - 1.2) / 2 + q * (i + .5)
         for z, t in ((.12, 2.62), (3.45, 1.9)):
-            box(f - side * .012, u, z, .05, q - .10, t, k); box(f - side * .042, u, z + .05, .012, q - .2, t - .1, glow(WARM if r.random() < .75 else COOL, r.choice((.35, .8, 1.3)), r.choice((.30, .55, .85))) if r.random() < .72 else paint((.025, .035, .05), .06), edge=0)
-            if z < 1 and r.random() < .6:
-                box(f - side * .055, u + r.uniform(-.2, .2), .17, .01, .34, 1.25, paint((.03, .03, .035), .8), edge=0)
+            low = z < 1; which = (r.randrange(7), low)
+            if which not in PANES:
+                PANES[which] = sign(200, 400 if low else 300, inside(*which), lit=.55, rough=.08)
+            box(f - side * .012, u, z, .05, q - .10, t, k); sheet(f - side * .042, u, z + .05, q - .2, t - .1, PANES[which], turn)
     box(f - side * 1.15, y, 2.86, 2.4, w * .62, .07, white)
     for s in (-1, 1):
         box(f - side * 2.25, y + s * w * .29, 0, .07, .07, 2.86, k)
@@ -528,7 +566,89 @@ def shed_light(kind):
 
 # --- where people stand, and where to look from -------------------------
 
+# --- the podium ---------------------------------------------------------
+
+BRANDS = (('CARBIDE', (12, 58, 92), (255, 255, 255)), ('ORBITAL', (150, 22, 28), (255, 255, 255)), ('AERONOVA', (222, 82, 26), (22, 22, 26)), ('KRONOS', (236, 238, 242), (24, 26, 32)), ('NORDVEK', (24, 44, 120), (255, 255, 255)), ('SPECTRA', (74, 32, 122), (255, 255, 255)), ('HYPERDRIVE', (14, 124, 122), (255, 255, 255)))
+
+
+def podium():
+    """A balcony over the pit lane, six metres up. The crowd is out at -y, and the game puts it there."""
+    dark = paint((.030, .034, .042), .5); trim = paint(STEEL, .25, 1); carpet = paint((.16, .165, .175), .95); white = paint(WHITE, .45)
+    box(0, .1, -.35, 12, 5.8, .35, carpet, big=True); box(0, -2.84, -.62, 12.3, .16, .70, white, big=True)
+    # The steps: the winner in the middle, second on their right.
+    def step(x, w, h, n):
+        box(x, .55, 0, w, 1.5, h, white, big=True); box(x, .55, h, w + .02, 1.52, .025, dark); box(x, -.215, .02, w - .06, .02, h - .05, dark)
+        k = min(.40, h - .10); sheet(x, -.232, (h - k) / 2 + .01, k * 1.2, k, sign(192, 160, lambda d, a, b, f: (d.rectangle((0, 0, a, b), (32, 35, 41)), d.text((a / 2, b * .52), n, (240, 242, 245), f(int(b * .98)), anchor='mm')), lit=.25))
+    step(0, 1.60, .74, '1'); step(-1.62, 1.60, .52, '2'); step(1.62, 1.60, .36, '3')
+    # Behind them: the name of the place, and who paid for it.
+    def wall(x, y, turn, w, cols, seed):
+        a = math.radians(turn); at = lambda u, v: (x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a))
+        box(*at(0, .06), 0, w, .12, 3.7, dark, turn, big=True); r = random.Random(seed); cw = w / cols
+        for j in range(6):
+            for i in range(cols):
+                n, back, ink = BRANDS[(i * 2 + j * 3 + seed) % 7]
+                draw = lambda d, a_, b_, f, n=n, ink=ink: (d.rectangle((0, 0, a_, b_), (26, 29, 35)), d.text((a_ / 2, b_ * .5), n, (226, 230, 236), f(int(b_ * (.46 if len(n) < 9 else .40))), anchor='mm'))
+                sheet(*at((i - (cols - 1) / 2) * cw, -.006), .16 + j * .435, cw - .10, .36, SIGNS_OF(n, draw), turn)
+    kept = {}
+    def SIGNS_OF(n, draw):
+        if n not in kept:
+            kept[n] = sign(320, 96, draw, lit=.12)
+        return kept[n]
+    wall(0, 2.35, 0, 7.2, 5, 0); wall(-4.55, 1.55, 32, 2.6, 2, 2); wall(4.55, 1.55, -32, 2.6, 2, 4)
+    sheet(0, 2.32, 2.80, 6.9, .78, sign(1700, 192, board('F1 SIM', size=120), lit=.5, team=True))
+    box(0, 2.31, 2.74, 7.1, .03, .03, glow(ICE, 7, 3)); box(0, 2.31, 3.62, 7.1, .03, .03, glow(ICE, 7, 3))
+    # The roof over it, with its lamps.
+    box(0, .75, 3.9, 11.6, 4.3, .22, white, big=True); box(0, -1.42, 3.78, 11.7, .10, .42, dark, big=True); box(0, -1.48, 3.84, 11.6, .03, .05, glow(ICE, 6, 2.6))
+    for sx in (-5.5, 5.5):
+        box(sx, -1.2, 0, .24, .24, 3.9, trim); box(sx, 2.6, 0, .3, .3, 3.9, white, big=True)
+    for i in range(5):
+        box(-4 + i * 2, .2, 3.86, 1.1, .16, .04, glow(COOL, 16, 5))
+    # The rail, and glass under it.
+    box(0, -2.70, 1.06, 11.9, .09, .05, trim)
+    for i in range(9):
+        x = -5.9 + i * 1.475; box(x, -2.70, 0, .05, .06, 1.06, trim)
+    for i in range(3):
+        n = BRANDS[(i * 3 + 1) % 7]; sheet(-3.7 + i * 3.7, -2.775, -.56, 3.4, .56, sign(720, 118, lambda d, a, b, f, n=n: (d.rectangle((0, 0, a, b), n[1]), d.text((a / 2, b * .5), n[0], n[2], f(int(b * .74)), anchor='mm')), lit=.1))
+    # The tables that the cups wait on.
+    for x in (-4.1, 4.1):
+        box(x, 1.0, 0, .9, .5, .92, white); box(x, 1.0, .92, .98, .58, .03, dark)
+    # Down there: the pit lane, its wall, the straight, and the stand on the other side.
+    g = -6.4; box(0, -9, g - .3, 170, 12, .3, tile('asphalt_pit_lane', 4, (.8, .8, .82), .9), big=True); box(0, -28, g - .3, 170, 26, .3, tile('asphalt_02', 5, (.62, .63, .66), .9), big=True)
+    box(0, -4.0, g, 170, 1.2, 5.2, white, big=True); box(0, -15.2, g, 170, .4, 1.1, white, big=True); box(0, -41.5, g, 170, .5, 1.2, white, big=True)
+    # The building it belongs to: two floors of glass on either side, and a roof along the top.
+    pane = paint((.035, .055, .075), .08)
+    for sx in (-1, 1):
+        box(sx * 46, 3.2, -.35, 79.6, 4.6, .35, white, big=True); box(sx * 46, 4.2, 3.9, 80, 8, .4, white, big=True); box(sx * 46, 4.6, 0, 79.6, .3, 3.9, pane, big=True)
+        for i in range(27):
+            box(sx * (7.2 + i * 3), 4.40, 0, .10, .16, 3.9, trim)
+        box(sx * 46, .95, 1.02, 79.6, .06, .06, trim, edge=0); box(sx * 46, .95, 0, 79.6, .02, 1.0, paint((.30, .40, .45), .1), edge=0)
+        box(sx * 5.95, 2.6, 0, .16, 4.2, 3.9, white, big=True)
+    box(0, 5.6, 4.3, 172, 9, .5, dark, big=True); box(0, 1.08, 4.42, 172, .08, .10, glow(ICE, 3, 1.6), edge=0)
+    for i in range(17):
+        box(-80 + i * 10, -3.36, g + .2, 6.4, .06, 3.6, paint((.02, .022, .026), .3)); box(-80 + i * 10, -3.33, g + 4.0, 9.4, .05, .7, paint(BRANDS[i % 7][1] and tuple((v / 255) ** 2.2 for v in BRANDS[i % 7][1]), .5))
+    for row in range(14):
+        box(0, -45 - row * 1.0, g, 150, 1.0, 1.6 + row * .62, paint((.30, .32, .35), .85), big=True)
+    box(0, -54, g + 14.2, 154, 17, .3, white, big=True)
+    for i in range(12):
+        box(-77 + i * 14, -60, g, .5, .5, 14.2, trim)
+    for i in range(9):
+        n, back, ink = BRANDS[(i * 2) % 7]; box(-68 + i * 17, -41.2, g + .12, 16.4, .05, 1.0, paint(tuple((v / 255) ** 2.2 for v in back), .5))
+    box(0, -120, g - .6, 500, 118, .3, tile('leafy_grass', 9, (.5, .55, .42), 1), big=True)
+
+
+def podium_light(kind):
+    if kind == 'day':
+        world('kloofendal_48d_partly_cloudy_puresky', 1.25, 120); sun(-28, 44, 5.4, (1, .95, .87), 1); lamp(0, -2.2, 3.4, 8, 1.2, 120, (.95, .97, 1), at=(0, .8, 1.4), key=True)
+    elif kind == 'grey':
+        world('overcast_soil_puresky', 1.1, 60); lamp(0, -2.2, 3.4, 8, 1.2, 160, (.95, .97, 1), at=(0, .8, 1.4), key=True)
+    else:
+        world(plain=(.005, .008, .018)); lamp(0, -2.2, 3.4, 8, 1.2, 260, (.96, .97, 1), at=(0, .8, 1.4), key=True); lamp(-34, -36, 22, 16, 3, 24000, (.92, .95, 1), at=(-10, -30, -6)); lamp(34, -36, 22, 16, 3, 24000, (.92, .95, 1), at=(10, -30, -6))
+
+
 SETS = dict(
+    podium=dict(build=podium, light=podium_light, lights=('day', 'grey', 'night'),
+                marks=dict(driver=(0, .45, 180), a=(-1.62, .45, 180), b=(1.62, .45, 180), door=(4.4, 1.9, 230)),
+                eyes=[((1.4, -7.5, .4), (0, .5, 1.7), 30), ((-3.2, -2.2, 1.3), (.3, .6, 1.9), 26), ((1.5, 3.2 - 1.2, 3.0), (-.6, -14, -3.5), 20), ((0, -30, 0), (0, .5, 1.6), 40)]),
     garage=dict(build=garage, light=garage_light, lights=('day', 'grey', 'night', 'dusk'),
                 marks=dict(driver=(-1.55, -1.55, 0), a=(-1.75, .45, 180), b=(-.55, .75, 205), door=(-1.2, 8.3, 180)),
                 eyes=[((-1.1, -3.1, 1.62), (-1.75, .45, 1.5), 40), ((-2.7, 1.9, 1.7), (-1.5, -1.6, 1.45), 35), ((-4.0, -4.3, 1.9), (1.2, 2.6, 1.0), 24)]),
