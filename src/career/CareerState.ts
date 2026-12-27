@@ -7,6 +7,7 @@ import type {
 } from './MyTeam';
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
+import type { EngineLog } from './Engines';
 import type { JobId } from './PracticeJobs';
 import type { SeasonTables } from './DriverRecords';
 
@@ -240,6 +241,8 @@ export interface MyTeamState {
 
   powerUnitId: string;
   powerUnitYearsLeft: number;
+  /** Engines used this season. Missing in careers from before they were counted. */
+  engines?: EngineLog;
   /** The second car. A real driver record in this save's world. */
   teammateDriverId: string;
 
@@ -277,6 +280,25 @@ export interface MyTeamState {
  * every migration would then have to know about it. It round-trips through JSON
  * unchanged, which is the only property the save needs from it.
  */
+/**
+ * How a session stood when it was last written down, once a lap.
+ *
+ * Without it, closing the page in the middle of a bad race was a free second go.
+ */
+export interface SessionUnderWay {
+  /** Which session of the queue. */
+  index: number;
+  /** Laps the player had finished, and how many the race has. Both 0 in qualifying. */
+  lap: number;
+  laps: number;
+  /** Drivers still going, first to last. */
+  order: string[];
+  out: string[];
+  wet: boolean;
+  /** The player's engine is what stopped them. */
+  engineBroke?: boolean;
+}
+
 export interface WeekendProgress {
   circuitId: string;
   /** The round it belongs to. A stale weekend from an earlier round is ignored. */
@@ -294,6 +316,8 @@ export interface WeekendProgress {
   setup?: unknown;
   /** Sessions started again this weekend. A career allows two. */
   restarts?: number;
+  /** A session that was started and has not been finished. */
+  running?: SessionUnderWay;
   /** The engineer's jobs finished in practice. Each one helps for this weekend. */
   jobs?: JobId[];
 }

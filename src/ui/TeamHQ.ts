@@ -8,6 +8,7 @@ import { carLadder, engineersPick, outlook } from '../career/Advice';
 import type { Career } from '../career/Career';
 import { TYPICAL_LAP, averageLapWorth, lapGainS, lapWorth } from '../career/CarPace';
 import { AMBITION, COST_CAP_USD, DEPARTMENT_IDS, DEPARTMENT_NAME, engineBreakFeeUsd } from '../career/MyTeam';
+import { ENGINE_RACES } from '../career/Engines';
 import { performanceOf } from '../career/World';
 import { playerHelmet } from '../career/CareerState';
 import { helmetForDriver } from '../career/Identity';
@@ -110,6 +111,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
   const jobsHost = el('div', 'tm-at-jobs', over);
   const ladderHost = el('div', 'tm-at-ladder', over);
   const moneyHost = el('div', 'tm-at-money', over);
+  const engineHost = el('div', 'tm-at-engine', over);
   const driversHost = el('div', 'tm-at-drivers', over);
   const newsHost = el('div', 'tm-at-news', over);
   opts.mountCar(bay);
@@ -138,6 +140,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
         paintJobs(jobsHost, career, toUpgrades);
         paintLadder(ladderHost, career);
         paintPurse(moneyHost, career, () => show('money'));
+        paintEngine(engineHost, career, refresh);
         paintDrivers(driversHost, career, opts.onDriver);
         newsHost.innerHTML = '';
         if (career.stories().length > 0) {
@@ -329,6 +332,43 @@ function paintPurse(host: HTMLElement, career: Career, open: () => void): void {
   el('b', '', top, usd(Math.max(0, COST_CAP_USD - used)) + ' left');
   meter(lim, used / COST_CAP_USD, used > COST_CAP_USD ? 'bad' : '');
   btn(c, 'Open the books', 'btn ghost tm-more', open);
+}
+
+/** The engines used so far, and what the next one costs before it is needed. */
+function paintEngine(host: HTMLElement, career: Career, refresh: () => void): void {
+  host.innerHTML = '';
+  const e = career.engines();
+  if (!e) return;
+  const c = card(host, 'The engine in your car', '', e.used <= e.allowed ? e.used + ' of ' + e.allowed + ' this season'
+    : e.used + ' used, ' + e.allowed + ' allowed');
+  if (career.seasonComplete) {
+    el('p', 'tm-text', c, 'The season is over. You start the next one with a new engine.');
+    return;
+  }
+  const life = el('div', 'tm-line-top', c);
+  el('span', '', life, 'Races done');
+  el('b', '', life, e.races + ' of ' + ENGINE_RACES);
+  pips(c, e.races, ENGINE_RACES);
+  const here = getCircuit(career.currentCircuitId).name;
+  if (e.drop) {
+    el('p', 'tm-warn', c, 'It is one more than allowed, so you start ' + e.drop + ' places lower in ' + here + '.');
+  }
+  const cost = 'costs ' + e.nextCosts + ' places on the grid';
+  el('p', 'tm-text', c, !e.next
+    ? 'It lasts to the end of the season.' + (e.nextCosts ? ' If it breaks, the next one ' + cost + '.' : '')
+    : 'You need a new one for ' + getCircuit(e.next).name + ', or sooner if it breaks. '
+      + (e.nextCosts ? 'It ' + cost + '.' : 'It is free.'));
+  if (e.races === 0 || (!e.next && !e.nextCosts)) return;
+  const said = el('div', 'tm-said', c);
+  btn(c, 'Fit a new engine now', 'btn ghost tm-more', () => {
+    const go = (): void => {
+      const r = career.fitNewEngine();
+      if (r.ok) refresh(); else said.textContent = r.reason;
+    };
+    if (!e.nextCosts) { go(); return; }
+    void ask('Fit a new engine?', 'You start ' + e.nextCosts + ' places lower in ' + here
+      + '. Choose a circuit where passing is easy.', 'Fit it').then((yes) => { if (yes) go(); });
+  });
 }
 
 function paintDrivers(host: HTMLElement, career: Career, onDriver?: (id: string) => void): void {

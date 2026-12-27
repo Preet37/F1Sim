@@ -68,7 +68,8 @@ import { decisionList, newsFeed } from './ui/Briefing';
 import { buildPreparation } from './ui/Preparation';
 import { clearLiveryDesigns, registerLiveryDesign } from './render/Livery';
 import { coerceDesign } from './render/LiveryDesign';
-import { playerHelmet, type WeekendProgress } from './career/CareerState';
+import { isEngineFailure } from './career/Engines';
+import { playerHelmet, type SessionUnderWay, type WeekendProgress } from './career/CareerState';
 import { DrivingSchool } from './ui/DrivingSchool';
 import { MenuNav, pressable } from './ui/MenuNav';
 import { KEYBOARD } from './input/controls';
@@ -82,14 +83,15 @@ import {
   WEEKEND_PRESETS, aboutTime, championshipLaps, presetOf, qualifyingPlan, weekendContents, weekendLine,
   weekendMinutes, weekendPlan,
 } from './career/Weekend';
-import { championshipGrid } from './career/Season';
+import { championshipGrid, roundPoints, sprintGrid, sprintPoints, type SprintResult } from './career/Season';
 import { prepareCars, releaseFirst, updatePlayerGrip } from './career/OnTrack';
 import { jobLaps, JOB_IDS } from './career/PracticeJobs';
 import { PracticeCard, practiceJobs } from './ui/PracticeCard';
 import { AudioEngine } from './audio/AudioEngine';
 import { MIX_ROWS, loadMix, saveMix } from './audio/Mix';
 import { TeamRadio } from './audio/TeamRadio';
-import { buildPaddock, type PaddockHandle } from './ui/Paddock';
+import { buildDriverPage } from './ui/DriverPage';
+import { buildPaddock, PADDOCK_ORDER, type PaddockHandle } from './ui/Paddock';
 import { circuitSvg, circuitLoadingArt } from './ui/CircuitArt';
 import { buildSetupScreen, defaultSetupFor, setupSummary } from './ui/SetupScreen';
 import { buildStrategyScreen } from './ui/StrategyScreen';
@@ -145,6 +147,7 @@ type Screen =
   | 'briefing'
   | 'simulating'
   | 'paddock'
+  | 'grid-driver'
   | 'racing'
   | 'results'
   // The three set-piece scenes. Every one of them was built, was correct, and
@@ -2288,6 +2291,7 @@ class Game {
       if (resumable) {
         const next = (s.weekendInProgress?.sessions[resumable.index] as SessionConfig | undefined)?.name;
         this.el('span', 'section-count', head, (next ?? 'The next session') + ' is next');
+        if (resumable.running) this.el('div', 'notice', left, this.leftWords(resumable));
       }
       const card = this.el('div', 'round-card', left);
       this.el('div', 'round-map', card).innerHTML = circuitSvg(circuit);
@@ -2304,6 +2308,8 @@ class Game {
       fact('Corners', String(circuit.corners?.length ?? 0));
       fact('Pole', formatLapTime(circuit.referencePoleTimeS));
       fact('Chance of rain', Math.round(circuit.rainChance * 100) + '%');
+      if (career.gridDrop) fact('New engine', 'Start ' + career.gridDrop + ' places lower');
+      if (career.sprintToCome) fact('Races', 'Sprint and ' + (career.tier === 'F1' ? 'Grand Prix' : 'feature race'));
 
       const right = this.el('div', 'hub-want', top);
       this.el('div', 'section-title', right, career.myTeam ? 'Your targets' : 'What the team wants');
@@ -2395,13 +2401,12 @@ class Game {
       this.el('span', 'section-count', formHead, ts.results.length + ' rounds');
       const b = this.board(body, ['Rnd', 'Circuit', 'Finish', 'Points', '']);
       b.classList.add('tboard-form');
-      const pointsTable = TIER_CAR[s.tier].points;
       for (const [i, r] of ts.results.entries()) {
         const def = getCircuit(r.circuitId);
         const idx = r.order.indexOf(s.playerDriverId);
         const p = idx + 1;
         const dnf = r.retired.includes(s.playerDriverId);
-        const pts = !dnf && idx >= 0 && idx < pointsTable.length ? pointsTable[idx] : 0;
+        const pts = roundPoints(s.tier, r, s.playerDriverId);
         this.trow(b, {
           pos: String(r.round + 1),
           colour: hexColour(team.colour),
@@ -2478,7 +2483,11 @@ class Game {
         this.showBriefing(circuit.id);
       }, 'btn ghost');
     }
-    this.button('Simulate Race', actions, () => {
+    const leftRace = resumable?.running?.laps ? resumable : null;
+    const stuck = leftRace !== null && this.goesLeft(leftRace) === 0;
+    if (leftRace) {
+      if (!stuck) this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn ghost');
+    } else this.button('Simulate Race', actions, () => {
       // A grid already earned on track is the grid this race starts from.
       const kept = this.resumableWeekend() ? career.state.weekendInProgress?.qualifyingGrid : undefined;
       const result = career.simulatePlayerRound({ grid: (kept && this.decidedGrid(kept)) ?? undefined });
@@ -2494,13 +2503,26 @@ class Game {
     this.spacer(actions);
     // With a weekend half done, going on with it is the button. Starting again
     // is there too, and says what it costs.
-    this.button('Race Weekend', actions, () => {
-      if (!resumable) { this.startWeekend(circuit.id); return; }
-      void ask('Start this weekend again?',
-        'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.',
-        'Start again').then((yes) => { if (yes) this.startWeekend(circuit.id); });
-    }, resumable ? 'btn ghost' : 'btn primary');
-    if (resumable) this.button('Resume Weekend', actions, () => this.resumeWeekend(), 'btn primary');
+    // Once anything that counts has been driven, that is a restart like any other.
+    const counts = resumable !== null && (resumable.running !== undefined
+      || resumable.sessions.slice(0, resumable.index).some((x) => (x as SessionConfig).kind !== 'practice'));
+    if (!resumable || !counts || this.goesLeft(resumable) > 0) {
+      this.button('Race Weekend', actions, () => {
+        if (!resumable) { this.startWeekend(circuit.id); return; }
+        void ask('Start this weekend again?',
+          'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.'
+          + (career.season.tiers[career.tier].sprint ? ' The sprint is over, so its result stands.' : '')
+          + (counts ? ' It uses one restart, and you have ' + this.goesLeft(resumable) + '.' : ''),
+          'Start again').then((yes) => {
+          if (!yes) return;
+          if (counts) resumable.restarts = (resumable.restarts ?? 0) + 1;
+          resumable.running = undefined;
+          this.startWeekend(circuit.id);
+        });
+      }, resumable ? 'btn ghost' : 'btn primary');
+    }
+    if (stuck) this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn primary');
+    else if (resumable) this.button('Resume Weekend', actions, () => this.resumeWeekend(), 'btn primary');
   }
 
   private showStandings(): void {
@@ -2665,12 +2687,12 @@ class Game {
     this.weekendLengthControls(body, circuit.id, () => this.showSessionSelect(quick));
   }
 
-  /** The team whose car the player is driving. */
   /** Whose car a quick race puts the player in. */
   private get quickSeat(): Driver {
     return DRIVERS.find((d) => d.id === this.settings.quickDriver) ?? getDriver('j-lindqvist');
   }
 
+  /** The team whose car the player is driving. */
   private playerTeam(): Team {
     return getTeam(this.career ? this.career.state.teamId : this.quickSeat.teamId);
   }
@@ -2833,7 +2855,7 @@ class Game {
    * team, which turns it into a way of sizing up the machinery you are actually
    * racing against rather than just a roster.
    */
-  private showPaddock(): void {
+  private showPaddock(teamId?: string): void {
     this.setScreen('paddock');
     // No title and no prose: the car IS the title, and a paragraph laid over
     // a photograph of it would be the one thing on the screen asking to be
@@ -2850,13 +2872,9 @@ class Game {
 
     const handle: PaddockHandle = buildPaddock(body, {
       driverId: this.quickSeat.id,
-      onDriver: (id) => {
-        this.settings.quickDriver = id;
-        this.saves.saveSettings(this.settings);
-        // The sheet was worked out for the other car.
-        this.playerSetup = null;
-        this.playerStrategy = {};
-      },
+      teamId,
+      onDriver: (id) => this.takeQuickSeat(id),
+      onRead: (id) => this.showGridDriver(id),
       // The car already standing there is repainted, not rebuilt.
       onShow: (team) => {
         const drivers = DRIVERS.filter((d) => d.teamId === team.id).sort((a, b) => a.raceNumber - b.raceNumber);
@@ -2894,6 +2912,50 @@ class Game {
       () => this.showGarage(handle.current().id), 'btn ghost');
     this.spacer(actions);
     this.button('Quick Race', actions, () => this.showSessionSelect(true), 'btn primary');
+  }
+
+  private takeQuickSeat(id: string): void {
+    this.settings.quickDriver = id;
+    this.saves.saveSettings(this.settings);
+    // The sheet was worked out for the other car.
+    this.playerSetup = null;
+    this.playerStrategy = {};
+  }
+
+  /**
+   * One of the twenty invented drivers. Career people are `showPerson`.
+   *
+   * `results` is the way back to a results board the player opened this from.
+   * The race is still on it, so nothing here may change whose car it was.
+   */
+  private showGridDriver(id: string, results?: () => void): void {
+    const d = DRIVERS.find((x) => x.id === id);
+    if (!d) { this.showPaddock(); return; }
+    const mine = id === this.quickSeat.id;
+    this.setScreen('grid-driver');
+    const { body, actions } = this.page({
+      tab: results ? 'Results' : 'Paddock',
+      where: d.firstName + ' ' + d.lastName,
+      title: d.firstName + ' ' + d.lastName,
+      sub: getTeam(d.teamId).name,
+      back: results ?? (() => this.showPaddock(d.teamId)),
+    });
+    buildDriverPage(body, { id, onDriver: (other) => this.showGridDriver(other, results) });
+    // Down the pit lane, team by team.
+    const all = PADDOCK_ORDER.flatMap((t) => DRIVERS.filter((x) => x.teamId === t.id));
+    const at = all.findIndex((x) => x.id === id);
+    const beside = (by: number): void => this.showGridDriver(all[(at + by + all.length) % all.length].id, results);
+    this.button('Previous driver', actions, () => beside(-1), 'btn ghost');
+    this.button('Next driver', actions, () => beside(1), 'btn ghost');
+    this.spacer(actions);
+    if (results) this.button('Back to the results', actions, results, 'btn primary');
+    else if (mine) this.button('Quick Race', actions, () => this.showSessionSelect(true), 'btn primary');
+    else {
+      this.button('Race as ' + d.firstName, actions, () => {
+        this.takeQuickSeat(id);
+        this.showGridDriver(id);
+      }, 'btn primary');
+    }
   }
 
   /**
@@ -3722,9 +3784,12 @@ class Game {
 
   /** Every session of a weekend, by the rules of the championship being raced. */
   private weekendSessions(circuitId: string): SessionConfig[] {
-    return weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), this.settings.weekend, getCircuit(circuitId))
-      .map((p) => this.sessionConfig(p.kind, p.name, circuitId, p.durationS, p.laps,
-        p.phase ? { qualifyingPhase: p.phase, advancing: p.advancing } : {}));
+    return weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), this.settings.weekend, getCircuit(circuitId),
+      this.career?.sprintToCome)
+      .map((p) => this.sessionConfig(p.kind, p.name, circuitId, p.durationS, p.laps, {
+        ...(p.phase ? { qualifyingPhase: p.phase, advancing: p.advancing } : {}),
+        ...(p.sprint ? { sprint: p.sprint, mandatoryStop: false } : {}),
+      }));
   }
 
   /** How many cars are entered, which decides who is knocked out of qualifying. */
@@ -3736,7 +3801,7 @@ class Game {
   private weekendWords(circuitId: string): string {
     const c = getCircuit(circuitId);
     return weekendLine(
-      weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), this.settings.weekend, c),
+      weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), this.settings.weekend, c, this.career?.sprintToCome),
       c.referencePoleTimeS);
   }
 
@@ -3753,7 +3818,7 @@ class Game {
       this.el('span', 'wk-name', b, p.name);
       // Read off the real plan: a Formula 3 weekend has no Q2 to promise.
       const plan = weekendPlan(this.career?.tier ?? 'F1', this.gridSize(),
-        { ...this.settings.weekend, ...p.set }, c);
+        { ...this.settings.weekend, ...p.set }, c, this.career?.sprintToCome);
       const laps = plan[plan.length - 1].laps;
       this.el('span', 'wk-what', b, weekendContents(plan)
         + (carriesSecondCompoundRule(laps, c.raceLaps) ? ' You stop for tyres.' : ' No stop for tyres.'));
@@ -3982,6 +4047,8 @@ class Game {
   private rememberWeekend(circuitId: string): void {
     const career = this.career;
     if (!career) return;
+    const before = career.state.weekendInProgress?.round === career.round
+      ? career.state.weekendInProgress : undefined;
     career.state.weekendInProgress = {
       circuitId,
       round: career.round,
@@ -3991,8 +4058,10 @@ class Game {
       qualifyingSurvivors: [...this.qualifyingSurvivors],
       qualifyingBarred: [...this.qualifyingBarred],
       setup: this.playerSetupCircuitId === circuitId ? this.playerSetup : undefined,
-      restarts: this.weekendIndex === 0 ? 0 : career.state.weekendInProgress?.restarts ?? 0,
-      jobs: this.weekendIndex > 0 ? career.state.weekendInProgress?.jobs : undefined,
+      // They belong to the round, so starting the weekend again does not hand them back.
+      restarts: before?.restarts ?? 0,
+      running: before?.running?.index === this.weekendIndex ? before.running : undefined,
+      jobs: before?.jobs,
     };
     this.saveCareer();
   }
@@ -4028,6 +4097,11 @@ class Game {
     const career = this.career;
     const w = career?.state.weekendInProgress;
     if (!career || !w) { this.showCareerHub(); return; }
+    this.loadWeekend(w);
+    this.showBriefing(w.circuitId);
+  }
+
+  private loadWeekend(w: WeekendProgress): void {
     this.weekend = w.sessions as SessionConfig[];
     this.weekendIndex = w.index;
     this.qualifyingGrid = [...w.qualifyingGrid];
@@ -4037,7 +4111,6 @@ class Game {
       this.playerSetup = w.setup as CarSetup;
       this.playerSetupCircuitId = w.circuitId;
     }
-    this.showBriefing(w.circuitId);
   }
 
   /**
@@ -4167,7 +4240,7 @@ class Game {
 
     const circuit = getCircuit(circuitId);
     const isRace = config.kind === 'race';
-    const planned = isRace
+    const planned = isRace && !config.sprint
       && carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps);
     this.setScreen('briefing');
 
@@ -4178,14 +4251,14 @@ class Game {
     const { body, actions } = this.page({
       tab: circuit.name,
       title: config.name,
-      sub: isRace
+      sub: config.sprint ? this.sprintWords(config.sprint === 'paper') : isRace
         ? planned ? 'You will stop for fresh tyres in this one.'
           : 'Grid up. One set of tyres to the flag, and no stop to make.'
         : 'In the garage, waiting to be released. Set the car up before you go out.',
       back: () => this.leaveWeekend(),
       meta: [
         ...(isRace && this.qualifyingGrid.includes('PLAYER')
-          ? [['You start', nth(this.qualifyingGrid.indexOf('PLAYER') + 1)] as [string, string]] : []),
+          ? [['You start', nth(this.startingOrder(config).indexOf('PLAYER') + 1)] as [string, string]] : []),
         ['Length', length],
         ...(this.weekend.length > 1
           ? [['Session', (this.weekendIndex + 1) + ' of ' + this.weekend.length] as [string, string]] : []),
@@ -4201,6 +4274,16 @@ class Game {
           : i === this.weekendIndex ? 'weekend-step current' : 'weekend-step';
         this.el('div', cls, strip, entry.name);
       }
+    }
+
+    const mine = this.career ? this.resumableWeekend() : null;
+    const left = mine?.running?.index === this.weekendIndex ? mine : null;
+    if (left) this.el('div', 'notice', body, this.leftWords(left));
+    const e = mine && !config.sprint ? this.career?.engines() : null;
+    if (e?.drop) {
+      this.el('div', 'notice', body, 'This is engine ' + e.used + ' of the season and only ' + e.allowed + ' are allowed. '
+        + (isRace ? 'You start ' + e.drop + ' places lower than you qualified.'
+          : 'You will start the race ' + e.drop + ' places lower than you qualify.'));
     }
 
     // --- Can the player go out at all? -------------------------------------
@@ -4227,7 +4310,7 @@ class Game {
     const phase = config.kind === 'qualifying' ? (config.qualifyingPhase ?? 1) : 0;
     // Q1 has no previous segment to have been knocked out of.
     const enteredInSegment = phase <= 1 || this.qualifyingSurvivors.includes('PLAYER');
-    const gridSlot = this.qualifyingGrid.indexOf('PLAYER') + 1;
+    const gridSlot = (this.career?.raceGrid(this.qualifyingGrid, 'PLAYER') ?? this.qualifyingGrid).indexOf('PLAYER') + 1;
 
     if (barred && enteredInSegment) {
       this.el('div', 'notice', body,
@@ -4282,10 +4365,7 @@ class Game {
       this.el('span', '', row, (now ? now.name + ' weekend. ' : '') + this.weekendWords(circuitId));
       this.button('Change length', row, () => this.showWeekendChoice(() => this.startWeekend(circuitId)), 'btn ghost');
     }
-    const underWay = this.career ? this.resumableWeekend() : null;
-    if (underWay) {
-      practiceJobs(body, { circuitId, done: underWay.jobs ?? [], practice: config.kind === 'practice' });
-    }
+    if (mine) practiceJobs(body, { circuitId, done: mine.jobs ?? [], practice: config.kind === 'practice' });
     this.garageCard(body, circuitId, () => this.showBriefing(circuitId));
 
     // --- The tyre you go out on ------------------------------------------
@@ -4347,8 +4427,19 @@ class Game {
     // Skipping the race is offered too, because "I want the result without
     // driving 57 laps" is the same request as skipping FP2, just more expensive
     // to honour.
-    this.button('Skip ' + config.name, actions, () => this.skipSession(circuitId), 'btn ghost');
-    this.spacer(actions);
+    const over = left !== null && this.goesLeft(left) === 0;
+    if (left && isRace) {
+      if (!over) this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn ghost');
+      this.spacer(actions);
+      if (over) { this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn primary'); return; }
+    } else {
+      if (over) this.spacer(actions);
+      if (config.sprint !== 'paper') {
+        this.button('Skip ' + config.name, actions, () => this.skipSession(circuitId), over ? 'btn primary' : 'btn ghost');
+      }
+      if (over) return;
+      this.spacer(actions);
+    }
     if (barred || !enteredInSegment) {
       // Nothing to drive, so the primary action is the one that gets the
       // player to the other side of a session they are only a spectator in.
@@ -4360,6 +4451,12 @@ class Game {
       // is the whole of "Q3 was then simulated like I didn't even get to race".
       this.button('Watch ' + config.name + ' from the garage', actions,
         () => this.skipSession(circuitId, true), 'btn primary');
+      return;
+    }
+    // A quick weekend has no time for this one, so the result is the button.
+    if (config.sprint === 'paper' && !left) {
+      this.button('Drive the sprint', actions, () => this.launchSession(circuitId), 'btn ghost');
+      this.button('Get the result', actions, () => this.workOutSprint(), 'btn primary');
       return;
     }
     // A race goes via the pit wall. Practice and qualifying do not: there is
@@ -4506,21 +4603,101 @@ class Game {
     // produced. The engine builds the grid from the field's array order, so
     // sorting the field here IS setting the grid.
     if (config.kind === 'race' && this.qualifyingGrid.length > 0) {
+      const grid = this.startingOrder(config);
       const base = field ?? DRIVERS.slice();
       const playerId = this.playerDriverId();
       const rank = (d: Driver) => {
         const key = d.id === playerId ? 'PLAYER' : d.id;
-        const i = this.qualifyingGrid.indexOf(key);
+        const i = grid.indexOf(key);
         // Anyone with no qualifying slot starts behind those who have one.
-        return i < 0 ? this.qualifyingGrid.length + base.indexOf(d) : i;
+        return i < 0 ? grid.length + base.indexOf(d) : i;
       };
       field = base.slice().sort((a, b) => rank(a) - rank(b));
     } else if (config.kind === 'race' && this.career && field) {
       const { world, season } = this.career.state;
-      const order = championshipGrid(world, season, this.career.tier);
+      const base = championshipGrid(world, season, this.career.tier);
+      const order = config.sprint ? sprintGrid(this.career.tier, base) : this.career.raceGrid(base);
       field = field.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     return field;
+  }
+
+  /** Who starts a race where, first to last, with the player as 'PLAYER'. */
+  private startingOrder(config: SessionConfig): string[] {
+    const career = this.career;
+    if (!career) return this.qualifyingGrid;
+    return config.sprint ? sprintGrid(career.tier, this.qualifyingGrid) : career.raceGrid(this.qualifyingGrid, 'PLAYER');
+  }
+
+  /** The order of qualifying by driver id, or of the championship when there was none. */
+  private qualified(): string[] {
+    const career = this.career;
+    return this.decidedGrid()
+      ?? (career ? championshipGrid(career.state.world, career.state.season, career.tier) : []);
+  }
+
+  /** What makes the sprint different from the race it comes before. */
+  private sprintWords(paper: boolean): string {
+    const car = TIER_CAR[this.career?.tier ?? 'F1'];
+    return 'A short race with no stops. The first ' + car.sprintPoints.length + ' score, from '
+      + car.sprintPoints[0] + ' points down. ' + (car.sprintReversed
+        ? 'The quickest ' + car.sprintReversed + ' in qualifying start it in reverse.' : 'It starts in the order you qualified.')
+      + (paper ? ' On a quick weekend it is worked out for you, unless you want to drive it.' : '');
+  }
+
+  /** The sprint on paper: one nobody drove, or the rest of one that was left. */
+  private workOutSprint(from?: SessionUnderWay): void {
+    const career = this.career;
+    const circuitId = this.resumableWeekend()?.circuitId;
+    if (!career || !circuitId) return;
+    const result = career.simulatePlayerSprint(this.qualified(), from);
+    career.recordPlayerSprint(result);
+    this.weekendIndex++;
+    this.rememberWeekend(circuitId);
+    this.showSprintResult(circuitId, result);
+  }
+
+  private showSprintResult(circuitId: string, result: SprintResult): void {
+    const career = this.career;
+    if (!career) return;
+    this.setScreen('results');
+    const me = this.playerDriverId();
+    const at = result.order.indexOf(me);
+    const mine = sprintPoints(career.tier, result, me);
+    const { body, actions } = this.page({
+      tab: getCircuit(circuitId).name,
+      title: 'Sprint result',
+      sub: result.retired.includes(me) ? 'Your car did not finish.'
+        : mine === 0 ? 'No points for you in this one.' : 'You scored ' + mine + (mine === 1 ? ' point.' : ' points.'),
+      meta: at < 0 ? [] : [['You', result.retired.includes(me) ? 'Out' : nth(at + 1) + ' of ' + result.order.length]],
+    });
+    const field = new Map(career.grid().map((d) => [d.id, d]));
+    const table = this.board(body, ['P', 'Driver', 'Started', 'Points']);
+    for (const [i, id] of result.order.entries()) {
+      const d = field.get(id);
+      if (!d) continue;
+      const team = getTeam(d.teamId);
+      const out = result.retired.includes(id);
+      const pts = sprintPoints(career.tier, result, id);
+      this.trow(table, {
+        pos: out ? '\u2014' : String(i + 1),
+        colour: hexColour(team.colour),
+        team,
+        code: d.code,
+        name: d.firstName + ' ' + d.lastName,
+        first: d.firstName,
+        last: d.lastName.toUpperCase(),
+        note: team.name,
+        index: i,
+        figs: [
+          { text: nth(result.grid.indexOf(id) + 1), cls: 'dim' },
+          out ? { text: 'Out', cls: 'out' } : { text: pts ? String(pts) : '', cls: pts ? '' : 'none' },
+        ],
+        state: id === me ? 'me' : undefined,
+      });
+    }
+    this.spacer(actions);
+    this.button('Continue', actions, () => this.showBriefing(circuitId), 'btn primary');
   }
 
   /** The grid qualifying decided, by driver id, or null while it is unfinished. */
@@ -4603,6 +4780,8 @@ class Game {
       this.advanceWeekend(circuitId);
       return;
     }
+
+    if (config.sprint && this.career) { this.workOutSprint(); return; }
 
     const def = getCircuit(circuitId);
     const session = new HeadlessSession(def, config, this.fieldFor(config), this.playerDriverId());
@@ -4714,7 +4893,11 @@ class Game {
       sub: config?.kind === 'qualifying' && config.advancing !== undefined
         ? 'The first ' + this.qualifyingSurvivors.length + ' go through. The other '
           + (result.order.length - this.qualifyingSurvivors.length) + ' are out.'
-        : config?.kind === 'qualifying' ? 'This is the starting order for the race.' : '',
+        : config?.kind === 'qualifying' ? (this.career?.gridDrop
+          ? 'You start the race ' + this.career.gridDrop + ' places lower than this, for the new engine.'
+          : 'This is the starting order for the race.')
+          + (this.weekend[this.weekendIndex + 1]?.sprint && TIER_CAR[this.career?.tier ?? 'F1'].sprintReversed
+            ? ' In the sprint the first ' + TIER_CAR[this.career?.tier ?? 'F1'].sprintReversed + ' start in reverse.' : '') : '',
       meta: result.order.includes('PLAYER')
         ? [['You', nth(result.order.indexOf('PLAYER') + 1) + ' of ' + result.order.length]] : [],
     });
@@ -4918,10 +5101,12 @@ class Game {
       retired: engine.cars.filter((c) => c.retired && !c.disqualified).map((c) => c.driver.id),
       disqualified: engine.cars.filter((c) => c.disqualified).map((c) => c.driver.id),
       poleDriverId: grid[0] ?? '',
-      grid,
+      grid: career.raceGrid(grid),
       fastestLapDriverId: fl ? fl.car.driver.id : (order[0] ?? ''),
       wetRace: engine.weather.hasRained,
       driven: false,
+      engineBroke: engine.cars.some((c) =>
+        c.driver.id === this.playerDriverId() && c.retired && isEngineFailure(c.retirementReason)),
     };
     career.recordPlayerRound(result);
     this.forgetWeekend();
@@ -4977,6 +5162,14 @@ class Game {
     const kept = this.career?.state.weekendInProgress;
     if (kept && this.resumableWeekend() && this.playerSetupCircuitId === circuitId) {
       kept.setup = this.playerSetup ?? undefined;
+      this.saveCareer();
+    }
+
+    // Going out again in a session already started is what a restart is, whether
+    // it was the menu, the page being closed or the battery that ended it.
+    if (kept?.running?.index === this.weekendIndex) {
+      kept.restarts = (kept.restarts ?? 0) + 1;
+      kept.running = undefined;
       this.saveCareer();
     }
 
@@ -5309,6 +5502,7 @@ class Game {
         status,
         restartsLeft: this.restartsLeft(engine),
         keeps: this.resumableWeekend() !== null,
+        kind: engine.config.kind,
         help: {
           value: Object.keys(this.settings.aidOverrides).length ? '' : this.settings.aids,
           options: AID_PRESET_IDS.map((id) => ({ id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note })),
@@ -5330,7 +5524,7 @@ class Game {
           : undefined,
         onEndPractice: engine.config.kind === 'practice' && this.resumableWeekend()
           ? () => { this.setPaused(false); this.finishSession(); } : undefined,
-        onQuit: () => { this.countRestart(engine); this.abandonSession(); },
+        onQuit: () => this.abandonSession(),
         onRetire: engine.config.kind === 'race' && player && !player.retired && !player.finished
           ? () => this.retireByChoice(engine, player) : undefined,
       },
@@ -5348,20 +5542,70 @@ class Game {
   }
 
   /**
-   * Coming back to a session you left runs it again, so leaving costs the same
-   * as restarting. Nobody is ever stopped from leaving, only from it being free.
+   * Writes down how the session stands: when it starts, each time the player
+   * finishes a lap, and the moment they are out of it.
    */
-  private countRestart(engine: RaceEngine): void {
-    const w = this.career?.state.weekendInProgress;
-    if (!w || !this.restartsLeft(engine)) return;
-    w.restarts = (w.restarts ?? 0) + 1;
+  private noteSession(engine: RaceEngine, player: CarEntry): void {
+    const w = this.resumableWeekend();
+    const { kind, laps } = engine.config;
+    if (!w || kind === 'practice' || !(kind === 'race' ? engine.started : player.leftThePits)) return;
+    const was = w.running;
+    const lap = kind === 'race' ? clamp(player.lap - 1, 0, laps) : 0;
+    if (was && was.lap === lap && was.out.includes(player.driver.id) === player.retired) return;
+    w.running = {
+      index: this.weekendIndex,
+      lap,
+      laps: kind === 'race' ? laps : 0,
+      order: engine.standings.filter((c) => !c.retired).map((c) => c.driver.id),
+      out: engine.standings.filter((c) => c.retired).map((c) => c.driver.id),
+      wet: engine.weather.hasRained,
+      engineBroke: player.retired && isEngineFailure(player.retirementReason),
+    };
     this.saveCareer();
   }
+
+  /** Second goes still to be had this weekend. */
+  private goesLeft(w: WeekendProgress): number {
+    return Math.max(0, RESTARTS_PER_WEEKEND - (w.restarts ?? 0));
+  }
+
+  /** What happened to a session that was left part-way, and what can be done about it. */
+  private leftWords(w: WeekendProgress): string {
+    const r = w.running;
+    if (!r) return '';
+    const goes = this.goesLeft(w);
+    const cost = 'uses ' + (goes === 1 ? 'your last restart' : 'one of your ' + goes + ' restarts');
+    if (!r.laps) {
+      return 'You left this session before it finished. ' + (goes ? 'Going out again ' + cost + '.'
+        : 'You have no restarts left, so it has to be run without you.');
+    }
+    const place = r.order.indexOf(this.playerDriverId()) + 1;
+    return 'You left this race ' + (r.lap === 0 ? 'on the first lap' : 'after ' + r.lap + ' of ' + r.laps + ' laps')
+      + (place > 0 ? ', in ' + nth(place) + '. ' : ', when you were already out of it. ')
+      + (goes ? 'Starting it again ' + cost + '. \u201cFinish the race\u201d '
+        + (place > 0 ? 'works out the rest from where you were.' : 'lets the others finish without you.')
+        : 'You have no restarts left, so ' + (place > 0 ? 'the rest is worked out from where you were.'
+          : 'the others finish it without you.'));
+  }
+
+  /** Works out the rest of a race that was left, and goes on as if it had been skipped. */
+  private finishLeftRace(): void {
+    const career = this.career;
+    const w = this.resumableWeekend();
+    if (!career || !w?.running) return;
+    this.loadWeekend(w);
+    if (this.weekend[this.weekendIndex]?.sprint) { this.workOutSprint(w.running); return; }
+    const result = career.simulatePlayerRound({ grid: this.decidedGrid() ?? undefined }, w.running);
+    this.forgetWeekend();
+    career.recordPlayerRound(result);
+    this.saveCareer();
+    this.showPodium(result, () => this.afterRace(result));
+  }
+
 
   private restartSession(circuitId: string): void {
     const engine = this.engine;
     if (engine && this.restartsLeft(engine) === 0) return;
-    if (engine) this.countRestart(engine);
     this.setPaused(false);
     this.renderer.unloadSession();
     this.engine = null;
@@ -6008,6 +6252,23 @@ class Game {
     const config = engine.config;
     const player = engine.playerCar;
 
+    if (config.sprint && this.career && player) {
+      const fl = engine.fastestLap();
+      const circuitId = engine.track.def.id;
+      this.career.recordPlayerSprint({
+        order: engine.standings.map((c) => c.driver.id),
+        retired: engine.cars.filter((c) => c.retired && !c.disqualified).map((c) => c.driver.id),
+        disqualified: engine.cars.filter((c) => c.disqualified).map((c) => c.driver.id),
+        grid: sprintGrid(this.career.tier, this.qualified()),
+        fastestLapDriverId: fl ? fl.car.driver.id : engine.standings[0]?.driver.id ?? '',
+        driven: true,
+      });
+      this.weekendIndex++;
+      this.rememberWeekend(circuitId);
+      this.showResults(() => this.showBriefing(circuitId));
+      return;
+    }
+
     // A race result feeds the career; practice and qualifying do not.
     if (config.kind === 'race' && this.career && player) {
       // The player's own driver id is whatever the career gave them, and the
@@ -6028,10 +6289,11 @@ class Game {
         retired: engine.cars.filter((c) => c.retired && !c.disqualified).map((c) => c.driver.id),
         disqualified: engine.cars.filter((c) => c.disqualified).map((c) => c.driver.id),
         poleDriverId: grid[0] ?? '',
-        grid,
+        grid: this.career.raceGrid(grid),
         fastestLapDriverId: fl ? fl.car.driver.id : (order[0] ?? ''),
         wetRace: engine.weather.hasRained,
         driven: true,
+        engineBroke: player.retired && isEngineFailure(player.retirementReason),
       };
       this.career.recordPlayerRound(result);
       this.forgetWeekend();
@@ -6112,7 +6374,7 @@ class Game {
     // A podium is what happens at the end of a motor race, in a career or not.
     // The career still gets the part that needs one — the tier's name on it —
     // and a quick race simply omits that. See `src/ui/Podium.ts`.
-    if (isRace && engine.standings.length > 0) {
+    if (isRace && !engine.config.sprint && engine.standings.length > 0) {
       const s = this.career?.state ?? null;
       const meId = s?.playerDriverId ?? player?.driver.id ?? '';
       buildPodium(body, {
@@ -6239,7 +6501,7 @@ class Game {
     }
 
     const classHead = this.el('div', 'section-title', body,
-      isRace ? 'Race classification' : isQualifying ? 'Qualifying' : 'Timesheet');
+      engine.config.sprint ? 'Sprint classification' : isRace ? 'Race classification' : isQualifying ? 'Qualifying' : 'Timesheet');
     this.el('span', 'section-count', classHead,
       isQualifying ? runners.length + ' running' : engine.standings.length + ' cars');
 
@@ -6318,7 +6580,9 @@ class Game {
         index: i,
         onClick: world && !car.isPlayer && findDriver(world, car.driver.id)
           ? () => this.showPerson(car.driver.id, () => this.showResults(onContinue, presser), true)
-          : undefined,
+          : !world && !car.isPlayer && DRIVERS.some((d) => d.id === car.driver.id)
+            ? () => this.showGridDriver(car.driver.id, () => this.showResults(onContinue, presser))
+            : undefined,
         figs: [
           hasLap
             ? { text: formatLapTime(car.bestLapTime), cls: isFastest ? 'best' : '' }
@@ -6786,6 +7050,7 @@ class Game {
           }, now);
         }
         if (this.practice && !this.clock.paused) this.practice.update(engine, now);
+        this.noteSession(engine, player);
         if (this.input.helpToggled) {
           this.helpVisible = !this.helpVisible;
           this.helpShownAt = performance.now();

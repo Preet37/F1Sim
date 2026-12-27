@@ -1,8 +1,7 @@
 import { TIER_ORDER, type TierId } from '../data/roster';
 import type { CareerState } from './CareerState';
 import type { CareerRecord } from './DriverRatings';
-import { sortedStandings, type RoundResult, type SeasonState } from './Season';
-import { TIER_CAR } from './World';
+import { mostStillToScore, sortedStandings, type RoundResult, type SeasonState } from './Season';
 
 /**
  * What everybody has done: seasons, form, head-to-heads and the player's firsts.
@@ -219,9 +218,8 @@ function clinched(state: CareerState, r: RoundResult): boolean {
   if (ts.results[ts.results.length - 1] !== r) return false;
   const [first, second] = sortedStandings(ts);
   if (first?.driverId !== state.playerDriverId) return false;
-  const car = TIER_CAR[state.tier];
-  const left = state.world.tiers[state.tier].calendar.length - ts.round;
-  return left <= 0 || first.points - (second?.points ?? 0) > left * (car.points[0] + (car.fastestLapPoint ? 1 : 0));
+  const left = mostStillToScore(state.world, state.season, state.tier);
+  return left === 0 || first.points - (second?.points ?? 0) > left;
 }
 
 export function noteSeason(

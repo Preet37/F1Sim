@@ -1,6 +1,8 @@
 import { TIER_ORDER, type TierId } from '../data/roster';
 import { TIER_CAR, findDriver, findTeam, type CareerWorld } from './World';
-import { sortedStandings, type OffSeasonReport, type RoundResult, type SeasonState } from './Season';
+import {
+  sortedStandings, sprintPoints, type OffSeasonReport, type RoundResult, type SeasonState, type SprintResult,
+} from './Season';
 import type { CareerState } from './CareerState';
 import { AMBITION, DEPARTMENT_NAME, type DepartmentId } from './MyTeam';
 
@@ -190,6 +192,8 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
     }
   }
 
+  if (result.sprint) out.push(...sprintStory(state, result.sprint));
+
   // Your team-mate, which is the comparison every driver is actually judged on.
   if (state.team) {
     const mateId = state.team.teammateDriverId;
@@ -262,6 +266,24 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
   out.push(...rivalStories(world, state.season, tier, state.playerDriverId, state.teamId));
 
   return out;
+}
+
+/** How the player's sprint went: the story of its own day, and one line under the main race. */
+export function sprintStory(state: CareerState, sprint: SprintResult, weight: Story['weight'] = 'brief'): Story[] {
+  const me = state.playerDriverId;
+  const at = sprint.order.indexOf(me);
+  if (at < 0) return [];
+  const gone = sprint.retired.includes(me) || (sprint.disqualified ?? []).includes(me);
+  const pts = sprintPoints(state.tier, sprint, me);
+  const first = findDriver(state.world, sprint.order[0]);
+  const won = at === 0 && !gone;
+  return [{
+    kind: 'result', weight, mine: true,
+    headline: gone ? 'You did not finish the sprint' : won ? 'You won the sprint' : `P${at + 1} in the sprint`,
+    detail: (won || !first ? '' : `${first.firstName} ${first.lastName} won it. `)
+      + (pts ? `${pts} ${pts === 1 ? 'point' : 'points'} for the championship.` : 'No points from that one.'),
+    about: { driverIds: won ? [me] : [me, sprint.order[0]] },
+  }];
 }
 
 /**

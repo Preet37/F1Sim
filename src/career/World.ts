@@ -65,6 +65,10 @@ export interface TierCar {
   points: readonly number[];
   /** Point for the fastest lap, inside the top ten. */
   fastestLapPoint: boolean;
+  /** Points in the shorter race of a sprint weekend. */
+  sprintPoints: readonly number[];
+  /** How many of the first qualifiers start the sprint in reverse. None in Formula 1. */
+  sprintReversed: number;
 }
 
 /**
@@ -108,6 +112,7 @@ export const TIER_CAR: Record<TierId, TierCar> = {
     // 605kg of 798.
     massMult: 0.758,
     points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: true,
+    sprintPoints: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1], sprintReversed: 12,
   },
   F2: {
     name: 'FIA Formula 2 Championship', shortName: 'Formula 2',
@@ -116,12 +121,14 @@ export const TIER_CAR: Record<TierId, TierCar> = {
     // 795kg of 798. A Formula 2 car is not a light car.
     massMult: 0.996,
     points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: true,
+    sprintPoints: [10, 8, 6, 5, 4, 3, 2, 1], sprintReversed: 10,
   },
   F1: {
     name: 'FIA Formula One World Championship', shortName: 'Formula 1',
     powerMult: 1, ersMult: 1, downforceMult: 1, dragMult: 1, mechanicalGripMult: 1,
     massMult: 1,
     points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: false,
+    sprintPoints: [8, 7, 6, 5, 4, 3, 2, 1], sprintReversed: 0,
   },
 };
 

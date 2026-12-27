@@ -54,6 +54,10 @@ export interface PaddockOptions {
   driverId: string;
   /** The player wants to race as somebody else. */
   onDriver: (id: string) => void;
+  /** The player wants to read about somebody. */
+  onRead: (id: string) => void;
+  /** The team to open on, when that is not the player's. */
+  teamId?: string;
   /** Called whenever the shown team changes, once on build included. The stage fits its livery. */
   onShow?: (team: Team) => void;
 }
@@ -68,7 +72,7 @@ export interface PaddockHandle {
 export function buildPaddock(parent: HTMLElement, opts: PaddockOptions): PaddockHandle {
   const order = PADDOCK_ORDER;
   let driverId = opts.driverId;
-  let index = Math.max(0, order.findIndex((t) => driversFor(t.id).some((d) => d.id === driverId)));
+  let index = Math.max(0, order.findIndex((t) => (opts.teamId ? t.id === opts.teamId : driversFor(t.id).some((d) => d.id === driverId))));
 
   const root = el('div', 'showcase', parent);
   // Room for the car on the layouts where it is a band across the top.
@@ -110,20 +114,25 @@ export function buildPaddock(parent: HTMLElement, opts: PaddockOptions): Paddock
     // --- The two drivers ---
     for (const d of driversFor(team.id)) {
       const mine = d.id === driverId;
-      const b = button('pk-driver' + (mine ? ' on' : ''), row, () => {
+      const box = el('section', 'pk-driver' + (mine ? ' on' : ''), row);
+      el('div', 'pk-driver-art', box).appendChild(framed(
+        driverPicture(helmetForDriver(d.id), { suit: team.colour, accent: team.accent, number: d.raceNumber })));
+      const text = el('div', 'pk-words', box);
+      el('div', 'pk-name', text, d.firstName + ' ' + d.lastName);
+      el('div', 'pk-small', text, `${d.nationality}, ${d.age}. Rated ${ratingsFor(d).rtg}`);
+      el('p', 'pk-line', text, DRIVER_STORIES[d.id]);
+      const acts = el('div', 'pk-acts', text);
+      const pick = button('pk-pick' + (mine ? ' on' : ''), acts, () => {
         driverId = d.id;
         opts.onDriver(d.id);
         draw();
-        show.querySelector<HTMLElement>('.pk-driver.on')?.focus();
+        show.querySelector<HTMLElement>('.pk-pick.on')?.focus();
       });
-      b.setAttribute('aria-pressed', String(mine));
-      el('span', 'pk-driver-art', b).appendChild(framed(
-        driverPicture(helmetForDriver(d.id), { suit: team.colour, accent: team.accent, number: d.raceNumber })));
-      const text = el('span', 'pk-words', b);
-      el('span', 'pk-name', text, d.firstName + ' ' + d.lastName);
-      el('span', 'pk-small', text, `${d.nationality}, ${d.age}. Rated ${ratingsFor(d).rtg}`);
-      if (DRIVER_STORIES[d.id]) el('span', 'pk-line', text, DRIVER_STORIES[d.id]);
-      el('span', 'pk-pick', text, mine ? 'You race as this driver' : 'Race as this driver');
+      pick.textContent = mine ? 'Your driver' : 'Race as ' + d.firstName;
+      pick.setAttribute('aria-pressed', String(mine));
+      const read = button('pk-pick', acts, () => opts.onRead(d.id));
+      read.textContent = 'Profile';
+      read.setAttribute('aria-label', 'Profile of ' + d.firstName + ' ' + d.lastName);
     }
 
     // --- The car, against the other nine ---

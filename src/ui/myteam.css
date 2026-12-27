@@ -49,10 +49,10 @@
 /* --- Overview --- */
 .tm-over { display: grid; gap: 14px; align-items: stretch;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(330px, 1.05fr);
-  grid-template-areas: 'next next ladder' 'car jobs ladder' 'money drivers ladder' 'news news news'; }
+  grid-template-areas: 'next next ladder' 'car jobs ladder' 'money drivers ladder' 'engine news news'; }
 .tm-at-next { grid-area: next; } .tm-at-car { grid-area: car; } .tm-at-jobs { grid-area: jobs; }
 .tm-at-ladder { grid-area: ladder; } .tm-at-money { grid-area: money; }
-.tm-at-drivers { grid-area: drivers; } .tm-at-news { grid-area: news; }
+.tm-at-drivers { grid-area: drivers; } .tm-at-engine { grid-area: engine; } .tm-at-news { grid-area: news; }
 .tm-over > div > .tm-card { height: 100%; box-sizing: border-box; }
 .tm-over .tm-at-news:empty { display: none; }
 
@@ -181,7 +181,7 @@
 .tm-dept-place { margin-top: 6px; font-size: 14px; font-weight: 650; color: var(--ink); }
 
 @media (max-width: 1180px) {
-  .tm-over { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'next next' 'car ladder' 'jobs ladder' 'money drivers' 'news news'; }
+  .tm-over { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'next next' 'car ladder' 'jobs ladder' 'money drivers' 'engine news'; }
 }
 /* A laptop: the whole field and your own line must fit without scrolling. */
 @media (max-height: 820px) {
@@ -192,7 +192,7 @@
   .tm-over .tm-at-ladder > .tm-ladder { gap: 6px; padding-top: 14px; height: auto; }
 }
 @media (max-width: 760px) {
-  .tm-over { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'next' 'car' 'ladder' 'jobs' 'money' 'drivers' 'news'; gap: 12px; }
+  .tm-over { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'next' 'car' 'ladder' 'jobs' 'money' 'engine' 'drivers' 'news'; gap: 12px; }
   .tm-bay { min-height: 190px; }
   .tm-next { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
   .tm-next-title { font-size: 21px; }
@@ -425,6 +425,8 @@
 .wk-change { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 14px; font-size: 15px; color: var(--ink-2); }
 .wk-change .btn { flex: none; }
 @media (max-width: 760px) {
+  .wk-job { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 9px 0; }
+  .wk-job-worth { text-align: left; }
   .wk-choices { grid-template-columns: minmax(0, 1fr); }
   .wk-choice, .wk-ask .wk-choice { padding: 16px; min-height: 0; font-size: 15px; }
   .wk-ask .wk-name { font-size: 22px; }

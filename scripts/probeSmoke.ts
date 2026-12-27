@@ -318,6 +318,7 @@ const REQUIRED: Route[] = [
   { name: 'My Team create', path: ['My Team'], screen: 'career-create' },
   { name: 'Team create', path: ['My Team', 'Next: the team'], screen: 'team-create' },
   { name: 'Paddock', path: ['Paddock'], screen: 'paddock' },
+  { name: 'A driver on the grid', path: ['Paddock', 'Profile'], screen: 'grid-driver' },
   { name: 'Quick Race — session select', path: ['Quick Race'], screen: 'session-select' },
   { name: 'Car setup', path: ['Quick Race', 'Car Setup'], screen: 'setup' },
   { name: 'Briefing (Grand Prix)', path: ['Quick Race', 'Grand Prix'], screen: 'briefing' },
@@ -739,7 +740,7 @@ async function main(): Promise<void> {
   const firstRunKey = identify(firstRun);
   let repaints = 0;
   for (const b of firstRun.buttons) {
-    if (b.label === 'Start driving') continue;
+    if (b.label === 'Continue') continue;
     if (!await click(b.label)) continue;
     repaints++;
     check(identify(await snap()) === firstRunKey,
@@ -754,10 +755,10 @@ async function main(): Promise<void> {
     + [...new Set(errors)].slice(0, 3).join(' | '));
   errors = [];
 
-  check(await click('Start driving'), '"Start driving" is not on the first-run screen');
+  check(await click('Continue'), '"Continue" is not on the first-run screen');
   let s = await snap();
   check(s.screen === 'menu',
-    `"Start driving" should land on the main menu, landed on "${s.screen}"`);
+    `"Continue" should land on the main menu, landed on "${s.screen}"`);
 
   // A career, so `Continue` exists — and a My Team career, because `Team HQ`
   // is conditional on one and is otherwise a screen no walk can ever open.

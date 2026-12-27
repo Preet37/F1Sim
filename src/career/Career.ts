@@ -18,16 +18,20 @@ import {
   teamObjectives, upgradeKey, type TeamObjective, type UpgradeProject,
 } from './MyTeam';
 import { averageLapWorth, lapGainS } from './CarPace';
+import {
+  ENGINE_SHARE, GRID_DROP, enginesAllowed, fitEngine, gridDrop, newEngines, nextEngineRound, runEngine, type EngineLog,
+} from './Engines';
+import { getCircuit } from '../data/tracks/circuits';
 import { gripGainS, SIMULATOR_GRIP } from './OnTrack';
 import { readyFrom, type Ready } from './PracticeJobs';
 import {
-  circuitFor, positionOf, recordRound, runOffSeason, seasonComplete,
-  PROMOTIONS_PER_TIER, simulateRound, sortedConstructors, sortedStandings, startSeason,
-  type OffSeasonReport, type RoundResult, type SeasonState, type SeasonSummary,
+  breakdownShare, circuitFor, dropBack, hasSprint, positionOf, recordRound, recordSprint, runOffSeason, seasonComplete,
+  PROMOTIONS_PER_TIER, simulateRound, simulateSprint, sortedConstructors, sortedStandings, sprintPoints, startSeason,
+  type OffSeasonReport, type PaperRace, type RoundResult, type SeasonState, type SeasonSummary, type SprintResult,
 } from './Season';
 import {
   SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, playerStanding,
-  type CareerMode, type CareerState, type MyTeamState, type PlayerProfile,
+  type CareerMode, type CareerState, type MyTeamState, type PlayerProfile, type SessionUnderWay,
 } from './CareerState';
 import {
   CareerEventManager, type EffectNote, type Phase, type SeasonEnd, type StoryMoment,
@@ -41,7 +45,7 @@ import {
   type GoalResult, type RaceGoal, type SeatOffer, type StandingMove,
 } from './Goals';
 import {
-  offSeasonStories, openDecisions, roundDebrief, storyNews,
+  offSeasonStories, openDecisions, roundDebrief, sprintStory, storyNews,
   type Decision, type Story,
 } from './Newsroom';
 import { applyBackground, type BackgroundChoice } from './Background';
@@ -574,6 +578,8 @@ export class Career {
    * retroactively.
    */
   recordPlayerRound(result: RoundResult): ProjectDelivery[] {
+    // A weekend saved before there were sprints has none in it, and the others still scored.
+    if (this.sprintToCome) result.sprint ??= this.simulatePlayerSprint(result.grid ?? result.order);
     // Judged against what was expected on Sunday morning, before this result is
     // part of the season it is being compared with.
     const goals = settleGoals(this.raceGoals(), result, this.state.playerDriverId);
@@ -588,7 +594,10 @@ export class Career {
     // comparison and there is nothing to compare against afterwards.
     const positionBefore = this.championshipPosition;
 
-    const pointsBefore = this.standing().points;
+    const ran = this.season.tiers[this.state.tier].sprint;
+    // A sprint already paid for is part of what this weekend scored.
+    const pointsBefore = this.standing().points
+      - (ran ? sprintPoints(this.state.tier, ran.result, this.state.playerDriverId) : 0);
 
     recordRound(this.state.season, this.state.tier, result);
     this.advanceOtherTiers();
@@ -599,6 +608,7 @@ export class Career {
     this.state.prepSlotsLeft = this.prepSlotsForNextRound();
     // The factory runs on the same clock as the championship.
     const deliveries = this.advanceFactory();
+    const engineNews = this.wearEngine(result);
 
     /**
      * WHAT JUST HAPPENED, WRITTEN DOWN.
@@ -615,7 +625,7 @@ export class Career {
      * queue of unread news would show somebody a race result from three weeks
      * ago the next time they opened the tab.
      */
-    this.recentStories = roundDebrief({
+    const [first, ...others] = roundDebrief({
       state: this.state,
       result,
       positionBefore,
@@ -628,6 +638,7 @@ export class Career {
         costUsd: d.project.costUsd,
       })),
     });
+    this.recentStories = [...(first ? [first] : []), ...engineNews, ...others];
 
     return deliveries;
   }
@@ -657,8 +668,12 @@ export class Career {
   stories(): Story[] {
     // What the player said that ended up in the paper, until the next race.
     const said = storyNews(this.state, this.round);
-    if (this.recentStories.length > 0) return [...said, ...this.recentStories];
-    return [...said, ...roundDebrief({
+    return [...said, ...(this.recentStories.length > 0 ? this.recentStories : this.standingNews())];
+  }
+
+  /** What is true of the season right now, with no race to report. */
+  private standingNews(): Story[] {
+    return roundDebrief({
       state: this.state,
       // A synthetic round with nobody in it: `roundDebrief` reports only what it
       // can find, so an empty order produces the standings and paddock lines and
@@ -669,7 +684,7 @@ export class Career {
       },
       deliveries: [],
       positionBefore: 0,
-    })];
+    });
   }
 
   /** What the player is actually being asked to decide, most urgent first. */
@@ -677,12 +692,111 @@ export class Career {
     return openDecisions(this.state, Math.max(0, this.calendar.length - this.round));
   }
 
-  /** Resolves the player's round on paper, for a race they chose to skip. */
-  simulatePlayerRound(opts: { wet?: boolean; grid?: readonly string[] } = {}): RoundResult {
-    return simulateRound(this.state.world, this.state.season, this.state.tier, this.chance('race'), {
-      ...opts,
+  /** What the paper races are told about the player, and about a race already part run. */
+  private onPaper(from?: SessionUnderWay): PaperRace {
+    return {
+      wet: from?.wet,
+      from: from && { order: from.order, out: from.out, left: 1 - from.lap / Math.max(1, from.laps) },
       readyS: { id: this.state.playerDriverId, s: gripGainS(this.currentCircuitId, this.ready.grip) },
-    });
+      drop: { id: this.state.playerDriverId, places: this.gridDrop },
+    };
+  }
+
+  /**
+   * Resolves the player's round on paper, for a race they chose to skip, or the
+   * rest of one they started and left.
+   */
+  simulatePlayerRound(opts: { wet?: boolean; grid?: readonly string[] } = {}, from?: SessionUnderWay): RoundResult {
+    const result = simulateRound(this.state.world, this.state.season, this.state.tier, this.chance('race'),
+      { ...this.onPaper(from), ...opts });
+    // Already out when they left, so what stopped them is known.
+    if (from?.out.includes(this.state.playerDriverId)) result.engineBroke = from.engineBroke ?? false;
+    return result;
+  }
+
+  /** The engines of this season, for a team owner. */
+  private engineLog(): EngineLog | null {
+    const t = this.state.team;
+    if (!t) return null;
+    if (t.engines?.year !== this.season.year) t.engines = newEngines(this.season.year);
+    return t.engines!;
+  }
+
+  /** Places the player loses on the grid of the next main race. */
+  get gridDrop(): number {
+    const e = this.engineLog();
+    return e ? gridDrop(e, this.round, this.calendar.length) : 0;
+  }
+
+  /** The grid of the main race, from the order of qualifying. `me` is what the list calls the player. */
+  raceGrid(qualified: readonly string[], me = this.state.playerDriverId): string[] {
+    return dropBack(qualified, me, this.gridDrop);
+  }
+
+  /** Where the engines stand, and what the next one will cost. */
+  engines(): { used: number; allowed: number; races: number; next: string | null; nextCosts: number; drop: number } | null {
+    const e = this.engineLog();
+    if (!e) return null;
+    const rounds = this.calendar.length;
+    const allowed = enginesAllowed(rounds);
+    const at = nextEngineRound(e, this.round, rounds);
+    return {
+      used: e.used, allowed, races: e.races, next: at === null ? null : this.calendar[at],
+      nextCosts: e.used >= allowed ? GRID_DROP : 0, drop: this.gridDrop,
+    };
+  }
+
+  /** Puts a new engine in early, which is how an owner picks where to lose the places. */
+  fitNewEngine(): { ok: boolean; reason: string } {
+    const e = this.engineLog();
+    if (!e || this.seasonComplete) return { ok: false, reason: 'There is no race to fit it for.' };
+    if (e.races === 0) return { ok: false, reason: 'The one in the car is new.' };
+    if (this.state.weekendInProgress?.round === this.round) {
+      return { ok: false, reason: 'The race weekend has started. Fit it before the next one.' };
+    }
+    fitEngine(e, this.round);
+    return { ok: true, reason: '' };
+  }
+
+  /** The race the engine has just done, and the news if it has to be replaced. */
+  private wearEngine(result: RoundResult): Story[] {
+    const e = this.engineLog();
+    const me = this.state.playerDriverId;
+    if (!e || !result.order.includes(me)) return [];
+    // A race worked out on paper says only that the car stopped.
+    const broke = result.engineBroke ?? (result.retired.includes(me)
+      && this.chance('engine', result.round).chance(ENGINE_SHARE * breakdownShare(this.state.world, me, result.wetRace)));
+    if (!runEngine(e, broke, this.round, this.calendar.length)) return [];
+    const place = getCircuit(this.currentCircuitId).name;
+    const drop = this.gridDrop;
+    if (!broke && !drop) return [];
+    return [{
+      kind: 'warning', weight: 'story', mine: true,
+      headline: broke ? 'Your engine is finished' : 'Time for a new engine',
+      detail: 'Engine ' + e.used + ' goes in for ' + place + '. ' + (drop
+        ? 'Only ' + enginesAllowed(this.calendar.length) + ' are allowed, so you start ' + drop + ' places lower there.'
+        : 'You are allowed ' + enginesAllowed(this.calendar.length) + ' this season.'),
+      about: { teamIds: [this.state.teamId] },
+    }];
+  }
+
+  /** Whether the next round has a sprint that has not been run yet. */
+  get sprintToCome(): boolean {
+    const { season, tier } = this.state;
+    return hasSprint(tier, this.round) && season.tiers[tier].sprint?.round !== this.round;
+  }
+
+  /** The sprint on paper, from the order of qualifying, or the rest of one that was left. */
+  simulatePlayerSprint(grid: readonly string[], from?: SessionUnderWay): SprintResult {
+    return simulateSprint(this.state.world, this.state.season, this.state.tier, this.chance('sprint'),
+      { ...this.onPaper(from), grid });
+  }
+
+  /** Pays out a sprint. The rest of what a race does to a career waits for the main one. */
+  recordPlayerSprint(result: SprintResult): void {
+    recordSprint(this.state.season, this.state.tier, result);
+    // The rest of the news was written before these points were given out.
+    this.recentStories = [...sprintStory(this.state, result, 'lead'), ...this.standingNews()];
   }
 
   /** What a simulator day and the jobs done in practice give the player this weekend. */

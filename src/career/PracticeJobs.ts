@@ -43,14 +43,19 @@ export const jobLaps = (practices: number): JobLaps =>
   practices > 1 ? { track: 3, tyres: 3, start: 1 } : { track: 2, tyres: 2, start: 1 };
 
 /** The lap out of the pits, and an ordinary lap, as shares of a pole lap. */
-const OUT_LAP = 1.5;
+const OUT_LAP = 1.75;
 const TIMED_LAP = 1.24;
 
-/** How long one practice has to be for all three jobs, each done first time. */
-export function jobsTimeS(poleS: number): number {
-  const l = jobLaps(1);
+/**
+ * How long a practice has to be. The only one of a weekend fits all three jobs,
+ * each done first time; otherwise it fits the longest, which is the tyre run and
+ * the lap that sets its pace.
+ */
+export function jobsTimeS(poleS: number, practices: number): number {
+  const l = jobLaps(practices);
+  const laps = practices > 1 ? 2 + l.tyres : l.track + l.tyres + l.start;
   // A lap started before the clock runs out is finished, so the last one is free.
-  return Math.ceil(poleS * (OUT_LAP + TIMED_LAP * (l.track + l.tyres + l.start - 2)));
+  return Math.ceil(poleS * (OUT_LAP + TIMED_LAP * (laps - 2)));
 }
 
 export interface PracticeLap {
@@ -136,9 +141,9 @@ export class PracticeRun {
     return false;
   }
 
-  private window(): string {
+  private window(): readonly [string, string] {
     const w = this.pace * PACE_WINDOW;
-    return 'between ' + lapWords(this.pace - w) + ' and ' + lapWords(this.pace + w);
+    return [lapWords(this.pace - w), lapWords(this.pace + w)] as const;
   }
 
   /** What the engineer says, in full. */
@@ -152,7 +157,9 @@ export class PracticeRun {
     }
     if (this.job === 'tyres') {
       if (this.pace === 0) return lead + 'Do one steady lap, and then ' + count(this.laps.tyres) + ' at the same pace.';
-      return lead + 'Do ' + count(this.laps.tyres - this.counted) + ' ' + this.window() + '. Smooth beats fast.';
+      const [from, to] = this.window();
+      return lead + 'Do ' + count(this.laps.tyres - this.counted) + ' between ' + from + ' and ' + to
+        + '. Smooth beats fast.';
     }
     return lead + (this.best === 0 ? 'Set a lap time, and then beat it.'
       : 'Beat ' + lapWords(this.best) + ', your best lap today. New soft tyres help.');
@@ -166,7 +173,7 @@ export class PracticeRun {
       const w = this.pace * PACE_WINDOW;
       const now = expected === 0 ? '' : expected < this.pace - w ? ' · too quick'
         : expected > this.pace + w ? ' · too slow' : ' · on pace';
-      return this.counted + ' of ' + this.laps.tyres + ', ' + this.window() + now;
+      return this.counted + ' of ' + this.laps.tyres + ' · ' + this.window().join(' to ') + now;
     }
     if (this.best === 0) return 'Set a lap time first';
     return 'Beat ' + lapWords(this.best)

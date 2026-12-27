@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { FACES, fullName, isWoman, journalistsFor, MEN, personFor, principalFor, principalNameOf, WOMEN, type PersonRole } from '../src/ui/people/Cast';
 import { pattern, portraitFile } from '../src/ui/people/Portrait';
 import { HELMET_FAMILY_IDS } from '../src/career/Identity';
+import { DRIVER_PAGES, DRIVER_STORIES, TEAM_STORIES } from '../src/data/gridStories';
+import { DRIVERS, TEAMS } from '../src/data/teams';
 import { F1_2026 } from '../src/data/roster/f1-2026';
 import { F2_2026, F3_2026 } from '../src/data/roster/junior';
 
@@ -211,6 +213,22 @@ for (const [file, call, what] of [
   ['PeopleScreen.ts', /personPicture\(/, 'everybody you know'],
 ] as [string, RegExp, string][]) {
   ok(call.test(read(file)), `${file} shows ${what}`);
+}
+
+// The ten invented teams and their twenty invented drivers all have a page.
+const real = new Set([F1_2026, F2_2026, F3_2026].flatMap((t) => t.drivers.map((d) => d.lastName)));
+for (const t of TEAMS) ok(!!TEAM_STORIES[t.id]?.about && !!TEAM_STORIES[t.id]?.quote, `${t.name} says who it is`);
+for (const d of DRIVERS) {
+  const words = DRIVER_PAGES[d.id];
+  ok(!!DRIVER_STORIES[d.id] && !!words && words.about.length === 2 && !!words.quote && !!words.mate && !!words.beat, `${d.lastName} has a page`);
+  if (!words) continue;
+  const said = [DRIVER_STORIES[d.id], ...words.about, words.quote, words.mate, words.beat].join(' ');
+  ok(!/[—{}]|undefined| {2}/.test(said), `${d.lastName}'s page reads cleanly`);
+  // Nothing here may be about somebody who exists.
+  for (const name of real) {
+    if (DRIVERS.some((x) => x.lastName === name)) continue;
+    ok(!new RegExp('\\b' + name + '\\b').test(said), `${d.lastName}'s page leaves ${name} out of it`);
+  }
 }
 for (const f of sourcesUnder(SRC)) {
   const s = readFileSync(f, 'utf8');
