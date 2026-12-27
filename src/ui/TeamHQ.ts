@@ -144,7 +144,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
         paintDrivers(driversHost, career, opts.onDriver);
         newsHost.innerHTML = '';
         if (career.stories().length > 0) {
-          newsFeed(card(newsHost, 'News from the paddock'), career, 5);
+          newsFeed(card(newsHost, 'News from the paddock'), career, 5, '');
         }
         break;
       case 'upgrades': paintUpgrades(page, career, place.view, refresh, paint); break;

@@ -82,7 +82,7 @@ function labelFor(d: Decision): string {
  * that matters most is the thing at the top.
  */
 export function newsFeed(
-  parent: HTMLElement, career: Career, limit = 8,
+  parent: HTMLElement, career: Career, limit = 8, title = 'News',
 ): void {
   const stories = career.stories();
   if (stories.length === 0) return;
@@ -92,7 +92,7 @@ export function newsFeed(
   const ordered = stories.slice().sort((a, b) =>
     weight(a) - weight(b) || (a.mine === b.mine ? 0 : a.mine ? -1 : 1));
 
-  el('div', 'section-title', parent, 'News');
+  if (title) el('div', 'section-title', parent, title);
   const feed = el('div', 'news', parent);
   for (const s of ordered.slice(0, limit)) {
     const item = el('div', 'newsitem k-' + s.kind + (s.mine ? ' mine' : ''), feed);
