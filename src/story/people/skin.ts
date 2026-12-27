@@ -17,7 +17,8 @@ const swap = (from: string, a: string, b: string): string => {
 const RELIEF = /* glsl */`
   vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
   mapN.xy *= normalScale;
-  mapN.xy += ( texture2D( fineMap, vNormalMapUv * fineScale ).xy * 2.0 - 1.0 ) * fineAmount * kind.y;
+  vec3 fine = texture2D( fineMap, vNormalMapUv * fineScale ).xyz * 2.0 - 1.0;
+  mapN.xy += fine.xy * fineAmount * kind.y;
   mapN.z = sqrt( saturate( 1.0 - dot( mapN.xy, mapN.xy ) ) );
   softNormal = normalize( mix( normal, normalize( tbn * mapN ), 0.35 ) );
   normal = normalize( tbn * mapN );
@@ -28,13 +29,13 @@ const SKIN_DIRECT = /* glsl */`
   // Red travels furthest under the skin, so it goes furthest round into the shade.
   float hard = dot( geometryNormal, directLight.direction );
   float soft = dot( softNormal, directLight.direction );
-  vec3 wrap = vec3( 0.34, 0.13, 0.07 ) * bare;
-  vec3 facing = mix( vec3( hard ), vec3( soft ), vec3( 0.85, 0.5, 0.35 ) * bare );
-  vec3 lit = saturate( ( facing + wrap ) / ( 1.0 + wrap ) );
-  lit = mix( lit, lit * lit * ( 3.0 - 2.0 * lit ) * 0.35 + lit * 0.65, bare );
+  vec3 wrap = vec3( 0.24, 0.07, 0.035 ) * bare;
+  vec3 facing = mix( vec3( hard ), vec3( soft ), vec3( 0.75, 0.40, 0.25 ) * bare );
+  vec3 lit = pow( saturate( ( facing + wrap ) / ( 1.0 + wrap ) ), 1.0 + wrap * 1.6 );
   float dotNL = saturate( hard );
   vec3 irradiance = dotNL * directLight.color;
   vec3 spec = BRDF_GGX_Multiscatter( directLight.direction, geometryViewDir, geometryNormal, material );
+  spec *= 1.0 + 0.9 * bare * cavity;
   reflectedLight.directSpecular += irradiance * spec;
   // Cloth: a little light caught by the fibres that stand up at the edge.
   float edge = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
@@ -74,9 +75,14 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
         #endif`);
     let f = s.fragmentShader;
     f = f.replace('#include <common>', `#include <common>
-      varying vec4 kind; uniform sampler2D fineMap; uniform float fineScale; uniform float fineAmount; vec3 softNormal;`);
+      varying vec4 kind; uniform sampler2D fineMap; uniform float fineScale; uniform float fineAmount; vec3 softNormal; float cavity;
+      vec3 bleed( float s ) { return mix( vec3( s ), vec3( pow( s, 0.55 ), s, s * ( 0.75 + 0.25 * s ) ), kind.x ); }`);
     f = f.replace('#include <normal_fragment_maps>', RELIEF);
-    f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D( normalMap, vNormalMapUv ).b;');
+    // The bottom of a pore neither shines nor sees much sky.
+    f = f.replace('#include <roughnessmap_fragment>', `cavity = ( texture2D( fineMap, vNormalMapUv * fineScale ).b * 2.0 - 1.0 ) * kind.x;
+      float roughnessFactor = saturate( texture2D( normalMap, vNormalMapUv ).b - 0.10 * cavity ); diffuseColor.rgb *= 1.0 + 0.10 * cavity;`);
+    // And where a shadow ends on skin, it ends in red.
+    f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? bleed( $1 ) : vec3( 1.0 );'));
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;
     const a = chunk.indexOf('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );');
     const b = chunk.indexOf('void RE_IndirectDiffuse_Physical');
@@ -137,7 +143,7 @@ export function eyeMaterial(map: THREE.Texture, u: EyeUniforms): THREE.MeshStand
 
 /** Brows and lashes: soft edged, so drawn after the skin. */
 export function furMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.75, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.75, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   m.onBeforeCompile = (s: Shader) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec4 dye;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ndye = extra;');
@@ -152,32 +158,36 @@ const HAIR_DIRECT = /* glsl */`
   float nl = dot( geometryNormal, directLight.direction );
   float lit = saturate( nl * 0.72 + 0.28 );
   vec3 h = normalize( directLight.direction + geometryViewDir );
-  float th1 = dot( normalize( strand + geometryNormal * ( 0.10 + jitter ) ), h ), th2 = dot( normalize( strand - geometryNormal * ( 0.14 - jitter ) ), h );
-  float s1 = pow( sqrt( max( 0.0, 1.0 - th1 * th1 ) ), 110.0 ), s2 = pow( sqrt( max( 0.0, 1.0 - th2 * th2 ) ), 26.0 );
+  float th1 = dot( normalize( strand + geometryNormal * ( 0.10 + jitter ) ), h ), th2 = dot( normalize( strand - geometryNormal * ( 0.16 - jitter ) ), h );
+  float s1 = pow( sqrt( max( 0.0, 1.0 - th1 * th1 ) ), 70.0 ), s2 = pow( sqrt( max( 0.0, 1.0 - th2 * th2 ) ), 18.0 );
   float gate = smoothstep( -0.25, 0.45, nl ) * depthIn;
   reflectedLight.directDiffuse += directLight.color * lit * BRDF_Lambert( material.diffuseContribution );
-  reflectedLight.directSpecular += directLight.color * gate * ( vec3( 0.030 ) * s1 * gloss + material.diffuseContribution * s2 * 0.34 * gloss );
+  reflectedLight.directSpecular += directLight.color * gate * ( vec3( 0.030 ) * s1 * ( 0.4 + 1.2 * shine ) + material.diffuseContribution * s2 * 0.42 ) * gloss;
 }
 `;
 
-/** Ribbons of strands. `extra` is a colour, and how deep in the hair it lies. */
-export function hairMaterial(map: THREE.Texture, gloss = 1): THREE.MeshStandardMaterial {
+export interface HairLook { tone: number[]; light: number[]; gloss: number }
+
+/** Ribbons of strands. `extra`: how bright, how many of its strands are the light colour, nothing, and how deep in the hair it lies. */
+export function hairMaterial(map: THREE.Texture, look: HairLook): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42 });
   m.alphaToCoverage = true;
   m.onBeforeCompile = (s: Shader) => {
-    s.uniforms.gloss = { value: gloss };
+    s.uniforms.gloss = { value: look.gloss }; s.uniforms.toneOf = { value: new THREE.Color().setRGB(look.tone[0], look.tone[1], look.tone[2], THREE.LinearSRGBColorSpace) }; s.uniforms.lightOf = { value: new THREE.Color().setRGB(look.light[0], look.light[1], look.light[2], THREE.LinearSRGBColorSpace) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec4 dye;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ndye = extra;');
     // Looked up a little way out from the head, or every lock would throw a hard shadow on the next.
     s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replaceAll('shadowWorldNormal *', 'shadowWorldNormal * 0.028 + shadowWorldNormal *'));
     let f = s.fragmentShader;
-    f = f.replace('#include <common>', '#include <common>\nvarying vec4 dye; uniform float gloss; vec3 strand; float jitter; float depthIn;')
+    f = f.replace('#include <common>', '#include <common>\nvarying vec4 dye; uniform float gloss; uniform vec3 toneOf; uniform vec3 lightOf; vec3 strand; float jitter; float shine; float depthIn;')
       .replace('#include <map_fragment>', `vec4 lock_ = texture2D( map, vMapUv );
         // Small on the screen, a lock is thinner than it should be; this keeps it as full as it is close up.
-        float px = max( length( dFdx( vMapUv * vec2( 512.0 ) ) ), length( dFdy( vMapUv * vec2( 512.0 ) ) ) );
+        float px = max( length( dFdx( vMapUv * vec2( 1024.0, 512.0 ) ) ), length( dFdy( vMapUv * vec2( 1024.0, 512.0 ) ) ) );
         diffuseColor.a = saturate( lock_.a * ( 1.0 + 0.30 * clamp( log2( max( px, 1.0 ) ), 0.0, 3.0 ) ) );
-        depthIn = dye.a; jitter = ( lock_.g - 0.6 ) * 0.35;
-        diffuseColor.rgb = dye.rgb * ( 0.35 + 1.05 * lock_.g ) * ( 0.30 + 0.70 * depthIn );`)
+        depthIn = dye.a; jitter = ( lock_.g - 0.6 ) * 0.40; shine = lock_.g;
+        // Grey comes strand by strand; far off, where they run together, as a mean.
+        float pale = mix( smoothstep( lock_.r - 0.10, lock_.r + 0.10, dye.g ), dye.g, saturate( ( px - 1.5 ) * 0.4 ) );
+        diffuseColor.rgb = mix( toneOf, lightOf, pale ) * ( 0.4 + 1.2 * dye.r ) * ( 0.40 + 0.95 * lock_.g ) * ( 0.25 + 0.75 * depthIn );`)
       // The ribbons are flat but the hair is not: they are lit as the round thing they make up.
       .replace('#include <normal_fragment_begin>', `float faceDirection = 1.0;
         vec3 normal = normalize( vNormal );
@@ -197,7 +207,7 @@ export function hairMaterial(map: THREE.Texture, gloss = 1): THREE.MeshStandardM
 }
 
 export function mouthMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.24, metalness: 0 });
   m.onBeforeCompile = (s: Shader) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec3 tooth;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntooth = extra.rgb;');

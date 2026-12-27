@@ -38,7 +38,7 @@ export class Face {
   update(dt: number, talking: boolean, down: number): void {
     this.t += dt;
     const t = this.t, want = TEMPERS[this.mood], k = toward(3.4, dt), T = this.temper;
-    for (const n of ['lids', 'back', 'head', 'tilt', 'shoulders', 'hands', 'pace', 'away', 'down', 'nod'] as const) T[n] = lerp(T[n], want[n], k);
+    for (const n of ['lids', 'back', 'head', 'tilt', 'shoulders', 'hands', 'pace', 'away', 'down', 'nod', 'mouth'] as const) T[n] = lerp(T[n], want[n], k);
     for (const s of SHAPES) T.face[s] = lerp(T.face[s] ?? 0, want.face[s] ?? 0, k);
     const m = this.speak(dt, talking);
     const q = toward(26, dt);
@@ -51,7 +51,7 @@ export class Face {
     this.loud = lerp(this.loud, w.open, toward(w.open > this.loud ? 16 : 4, dt)); this.beat *= Math.exp(-7 * dt); this.flash *= Math.exp(-2.6 * dt);
     const brow = this.lift.step(this.flash, 14, dt), n = this.now, f = T.face, busy = Math.min(1, w.open * 1.5 + w.round + w.wide * 0.6 + w.closed * 0.6 + w.teeth * 0.6), calm = 1 - busy * 0.5, a = this.drift.map((d, i) => d.value(t, [0.35, 0.28, 0.4, 0.22][i]));
     for (const s of SHAPES) n[s] = f[s] ?? 0;
-    n.open = clamp((f.open ?? 0) * calm + w.open * 0.92, 0, 1); n.wide = w.wide * 0.8; n.round = w.round * 0.9; n.closed = w.closed * (1 - n.open * 0.5); n.teeth = clamp(w.teeth * 0.8 + (f.teeth ?? 0) * calm, 0, 1);
+    n.open = clamp((f.open ?? 0) * calm + w.open * T.mouth, 0, 1); n.wide = w.wide * (0.35 + 0.5 * T.mouth); n.round = w.round * (0.5 + 0.4 * T.mouth); n.closed = w.closed * (1 - n.open * 0.5); n.teeth = clamp(w.teeth * 0.8 + (f.teeth ?? 0) * calm, 0, 1);
     n.smileL *= 1 - 0.55 * w.round; n.smileR *= 1 - 0.55 * w.round; n.press *= 1 - busy; n.frown *= calm;
     // Nobody's face is quite still.
     n.smileL += 0.05 * a[0] * calm; n.smileR += 0.05 * a[1] * calm; n.press += 0.07 * Math.max(0, a[2]) * calm; n.browSad += 0.06 * a[3]; n.squint += 0.05 * a[2];
@@ -62,7 +62,10 @@ export class Face {
     this.blinks = this.blinks.filter((b) => t - b < 0.4);
     for (const b of this.blinks) { const u = t - b; if (u > 0) shut = Math.max(shut, ease(0, 0.075, u) * (1 - ease(0.10, 0.29, u))); }
     const lid = T.lids + clamp(down * 0.95, -0.12, 0.62) + 0.03 * a[0];
-    n.blinkL = clamp(Math.max(lid, 0) + (1 - Math.max(lid, 0)) * shut, 0, 1); n.blinkR = clamp(Math.max(lid + 0.015, 0) + (1 - Math.max(lid, 0)) * shut * 0.985, 0, 1); n.stare = clamp(n.stare + Math.max(0, -lid) * 1.2, 0, 1) * (1 - shut); n.squint *= 1 - 0.6 * shut;
+    n.blinkL = clamp(Math.max(lid, 0) + (1 - Math.max(lid, 0)) * shut, 0, 1); n.blinkR = clamp(Math.max(lid + 0.015, 0) + (1 - Math.max(lid, 0)) * shut * 0.985, 0, 1); n.stare = clamp(n.stare + Math.max(0, -lid) * 1.2, 0, 1) * (1 - shut); 
+    // Smile, squint and lid all close the same gap; together they may not close it more than once.
+    const gap = 0.92 - Math.max(n.blinkL, n.blinkR) - 0.30 * Math.max(n.smileL, n.smileR); n.squint = Math.max(0, Math.min(n.squint * (1 - 0.6 * shut), gap));
+    for (const [b, s] of [['blinkL', 'smileL'], ['blinkR', 'smileR']] as const) n[b] = Math.min(n[b], 1.02 - 0.30 * n[s] - 0.8 * n.squint);
     for (const s of SHAPES) n[s] = clamp(n[s], 0, 1);
   }
 

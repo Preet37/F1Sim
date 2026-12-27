@@ -22,7 +22,7 @@ def face(**k):
         n = name.replace('_', '-')
         for side in ('l-', 'r-') if n.startswith('both-') else ('',):
             m = side + n[5:] if side else n; part = m[2:] if m[:2] in ('l-', 'r-') else m
-            folder = 'eyes' if part.startswith('eye-') else 'ears' if part.startswith('ear') else 'cheek' if part.startswith('cheek') and m[:2] in ('l-', 'r-') else part.split('-')[0]
+            folder = 'armslegs' if part.startswith('upperarm') else 'eyes' if part.startswith('eye-') else 'ears' if part.startswith('ear') else 'cheek' if part.startswith('cheek') and m[:2] in ('l-', 'r-') else part.split('-')[0]
             if folder == 'eyebrows':
                 folder = 'eyebrows'
             out[f'{folder}/{m}'] = v
@@ -31,22 +31,25 @@ def face(**k):
     return out
 
 
+def layers(*rows):
+    """(how many, how wide, steps, off the head, depth, mess, share of the length) from the scalp outwards."""
+    return [dict(count=n, wide=w, steps=k, off=o, depth=d, mess=m, long=l, thick=i < len(rows) - 1) for i, (n, w, k, o, d, m, l) in enumerate(rows)]
+
+
 CAST = {
-    'owen': dict(wear='team', hair=dict(comb=cropped(side=.020, back=.023), colour=tone((.036, .026, .020), .16, (.22, .21, .20), .5), fall=.10, layers=[
-        dict(count=620, wide=.0110, steps=1, off=.0008, depth=.62, mess=.10, long=1.), dict(count=560, wide=.0100, steps=2, off=.0016, depth=.82, mess=.16, taper=.3), dict(count=330, wide=.0090, steps=3, off=.0026, depth=1., mess=.26, thick=False, long=1.12, taper=.3)]),
-        sex='male', race=CA, old=.36, ideal=0., muscle=.34, weight=.40, skin='middleage_caucasian_male', eyes='grey', seed=3, brow='004', brow_rgb=(.045, .034, .027), brow_a=.85, eye_tone=.66, eye_sat=.55,
-                 hair_rgb=(.034, .026, .021), beard=.62, beard_rgb=(.06, .052, .047), scalp=.96, tired=.75, lines=.75, tone=.96,
-                 shape=face(head_rectangular=.35, head_oval=.35, nose_hump_incr=.45, nose_scale_vert_incr=.35, nose_point_down=.2, both_cheek_volume_decr=.5, both_cheek_bones_incr=.35,
-                            chin_height_incr=.15, both_eye_bag_incr=.35, mouth_scale_horiz_incr=.15, l_eye_trans_in=.05, both_eye_height2_incr=.45, both_eye_corner2_down=.25, eyebrows_angle_up=.55, mouth_angles_up=.45, forehead_scale_vert_decr=.35, mouth_laugh_lines_in=.35, l_ear_flap_incr=.2, r_ear_flap_incr=.3)),
+    'owen': dict(
+        sex='male', race=CA, old=.36, ideal=0., muscle=.40, weight=.40, skin='middleage_caucasian_male', seed=3, wear='team', complexion=(.44, .262, .186),
+        eyes='grey', eye_tone=.66, eye_sat=.55, brow='004', brow_rgb=(.045, .034, .027), brow_a=.85,
+        hair=dict(comb=cropped(top=.040, side=.021, back=.024, lift=.40, front=.30, across=.95), rgb=(.034, .024, .018), light=(.30, .285, .27), tone=two_tone(.07, .34), fall=.10, layers=layers(
+            (620, .0085, 2, .0006, .50, .10, 1.), (640, .0075, 2, .0016, .78, .14, 1.), (300, .0062, 3, .0028, 1., .20, 1.1)), edging=dict(count=340)),
+        hairline=-.009, hair_rgb=(.034, .026, .021), beard=.62, beard_rgb=(.06, .052, .047), scalp=.92, tired=.7, lines=.85, flush=.8,
+        shape=face(head_rectangular=.35, head_oval=.35, nose_hump_incr=.45, nose_scale_vert_incr=.35, nose_point_down=.2, both_cheek_volume_decr=.5, both_cheek_bones_incr=.35, chin_height_incr=.15, both_eye_bag_incr=.35, mouth_scale_horiz_incr=.15,
+                   l_eye_trans_in=.05, both_eye_height2_incr=.45, both_eye_corner2_down=.25, eyebrows_angle_up=.55, mouth_angles_up=.45, forehead_scale_vert_decr=.45, mouth_laugh_lines_in=.35, l_ear_flap_incr=.2, r_ear_flap_incr=.3, both_upperarm_muscle_incr=.45, both_upperarm_fat_incr=.25)),
 }
 
 
-def at_joint(v, M, name):
-    return (M[NAMES.index(name.split('____')[0])] @ np.r_[joints(v)[name], 1])[:3] * .1
-
-
 def team(v, w, M, spec):
-    top, shirt = polo(v, w, M, spec); return [*top, hands(v, w, M, spec, .45), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), headset(at_joint(v, M, 'neck01____head'), shirt)]
+    top, shirt, fold = polo(v, w, M, spec); return [*top, hands(v, w, M, spec, .36), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), headset(shirt, fold)]
 
 
 OUTFIT = {'team': team}
@@ -94,7 +97,7 @@ def write(who, spec, parts, J, out, tmp):
 
 def fur(brows, lash, spec):
     """Brows and lashes, laid on the shared picture."""
-    i = BROWS.index(spec['brow']); brows.uv = (brows.uv + [i % 4, i // 4]) / [4, 2]; lash.uv = (lash.uv + [3, 1]) / [4, 2]
+    i = BROWS.index(spec['brow']); brows.uv = (brows.uv + [i % 4, i // 4]) / [4, 3]; lash.uv = (lash.uv + [3, 1]) / [4, 3]
     brows.extra = np.tile([*spec.get('brow_rgb', spec['hair_rgb']), spec.get('brow_a', .9)], (len(brows.p), 1)); lash.extra = np.tile([*spec.get('lash_rgb', (.012, .009, .008)), 1.], (len(lash.p), 1))
     lash.extra[:, 3] = np.where(lash.n[:, 1] * 0 + lash.p[:, 1] > lash.p[:, 1].mean() - .001, spec.get('lash', .7), spec.get('lash', .7) * .38 * smooth(.036, .032, np.abs(lash.p[:, 0])))
     q = brows.join(lash); q.name = 'fur'; q.p = q.p + q.n * .0004; return q
@@ -108,22 +111,22 @@ def build(who, out, quick):
         at[BONE['eye' + s]] = (M[NAMES.index('head')] @ np.r_[eye_at(v, J, s), 1])[:3] * .1
     p = skin(v, w, M) * .1; low = p[:CHEST, 1].min()
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
-    full = skinp; skinp = thin(full, 6400, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
+    full = skinp; skinp = thin(full, 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
     keep(colour, f'{out}/{who}-head.webp', 88); keep(bumps, f'{out}/{who}-head-n.webp', 88)
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)
-    jaws, tongue = teeth(v, w, M); mouth = thin(jaws, 2000, tmp, grain=.003).join(tongue, cheeks(v, M, face_tree))
+    jaws, tongue = teeth(v, w, M); mouth = jaws.join(thin(tongue, 220, tmp), cheeks(v, M, face_tree))
     parts = [skinp, eyes(v, w, M, spec), mouth, fur(brows, lash, spec)]
     if 'hair' in spec:
-        parts.append(ribbons(spec, full, None, spec['hair'], spec.get('seed', 1)))
+        hair = spec['hair']; parts[3] = parts[3].join(edging(spec, full, hair, lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1), spec.get('seed', 1))); parts.append(ribbons(spec, full, hair, spec.get('seed', 1)))
     if quick:
         rest = Part('wear', p[:CHEST], vertex_normals(p, whole)[:CHEST], np.zeros((CHEST, 2)), np.array([t for t in whole if p[t].mean(0)[1] < full.p[:, 1].min() + .02]), to_rig(w)[:CHEST]); parts.append(rest)
     else:
-        pieces = OUTFIT[spec['wear']](v, w, M, spec); near = (p, whole); tree = tree_of(near, *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_ = dress(pieces, tree, tmp, thin); parts.append(worn)
+        pieces = OUTFIT[spec['wear']](v, w, M, spec); tree = tree_of((full.p, full.tri), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_ = dress(pieces, tree, tmp, thin); parts.append(worn)
         keep(colour, f'{out}/{who}-wear.webp', 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86)
-    spec['meta'] = dict(eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'gloss': spec['gloss']} if 'gloss' in spec else {}))
+    spec['meta'] = dict(eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
     for q in parts:
         q.p = q.p - [0, low, 0]
     at[:, 1] -= low
