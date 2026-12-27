@@ -11,7 +11,7 @@ import { plainScenes } from './plainScene';
 import {
   answered, finished, keepStory, loadStory, newSave, newStory, raced, rewind, turnPage, unlocked, type StoryFile,
 } from './saveStory';
-import { NEED_PLACES, needOf } from './season';
+import { settleNeed } from './season';
 import { StoryRun } from './StoryRun';
 import type { Chapter } from './types';
 
@@ -182,7 +182,7 @@ export class StoryMode {
     const { now } = this;
     const { save } = now;
     const chapter = CHAPTERS[save.chapter];
-    this.settleNeed(save);
+    if (chapter.moment.goal.kind === 'need') settleNeed(save);
 
     if (save.stage === 'before') {
       const flags = await this.scene(chapter, 'before', save);
@@ -205,13 +205,6 @@ export class StoryMode {
       answered(now, flags);
     }
     await this.finish();
-  }
-
-  /** What the last race asks for is settled when its chapter begins, and the scene before it knows. */
-  private settleNeed(save: StorySave): void {
-    if (CHAPTERS[save.chapter].moment.goal.kind !== 'need') return;
-    save.flags = save.flags.filter((f) => !NEED_PLACES.some((p) => f === 'need-' + p));
-    save.flags.push('need-' + needOf(save));
   }
 
   private async finish(): Promise<void> {

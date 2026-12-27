@@ -159,7 +159,7 @@ export class MomentHud {
 /** Plain words for the end of a race. */
 export function headline(r: MomentResult, lap: boolean, out: string): string {
   if (r.place === null) return out ? 'Out of the race' : 'Not home in time';
-  if (lap) return r.place >= 18 ? 'No time that counts' : 'You start ' + nth(r.place);
+  if (lap) return out || 'You start ' + nth(r.place);
   return r.place === 1 ? 'You won' : 'You finished ' + nth(r.place);
 }
 
