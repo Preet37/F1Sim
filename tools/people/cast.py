@@ -31,9 +31,9 @@ def face(**k):
     return out
 
 
-def layers(*rows):
+def layers(*rows, fine=False):
     """(how many, how wide, steps, off the head, depth, mess, share of the length) from the scalp outwards."""
-    return [dict(count=n, wide=w, steps=k, off=o, depth=d, mess=m, long=l, thick=i < len(rows) - 1) for i, (n, w, k, o, d, m, l) in enumerate(rows)]
+    return [dict(count=n, wide=w, steps=k, off=o, depth=d, mess=m, long=l, thick=i < len(rows) - 1 and not fine) for i, (n, w, k, o, d, m, l) in enumerate(rows)]
 
 
 CAST = {
@@ -56,12 +56,42 @@ CAST = {
                    mouth_angles_up=.35, mouth_upperlip_volume_incr=.2, neck_double_decr=.4)),
     'ivan': dict(
         sex='male', race=CA, old=.24, ideal=.3, muscle=.78, weight=.60, skin='young_caucasian_male', seed=7, wear='teammate', complexion=(.42, .245, .165),
-        eyes='brown', brow='007', brow_rgb=(.022, .016, .013), brow_a=1.,
+        eyes='brownlight', eye_tone=.62, eye_sat=.75, brow='004', brow_rgb=(.020, .015, .012), brow_a=1., brow_heavy=.45,
         hair=dict(comb=cropped(top=.0075, side=.0055, back=.006, lift=.9, across=.2, forward=1.), rgb=(.018, .013, .011), light=(.05, .04, .034), tone=two_tone(.05), fall=0., layers=layers(
-            (900, .0070, 1, .0002, .62, .22, 1.), (900, .0062, 1, .0004, .85, .28, 1.), (500, .0052, 1, .0006, 1., .34, 1.15)), edging=dict(count=420, long=.007, a=.7)),
-        hairline=-.002, hair_rgb=(.022, .017, .015), beard=.52, beard_rgb=(.040, .033, .029), scalp=.95, scalp_even=.55, tired=.35, lines=.5, flush=.8,
-        shape=face(head_square=.65, head_scale_horiz_incr=.2, chin_width_incr=.55, chin_bones_incr=.6, nose_hump_incr=.35, nose_width2_incr=.4, nose_curve_convex=.2, nose_scale_horiz_incr=.2, eyebrows_trans_down=.35, both_eye_height2_incr=.15,
+            (1300, .0060, 1, .0002, .70, .30, 1.), (1300, .0052, 1, .0004, .9, .36, 1.), fine=True), edging=dict(count=520, long=.006, a=.7)), gloss=.5,
+        hairline=-.002, hair_rgb=(.022, .017, .015), beard=.52, beard_rgb=(.040, .033, .029), scalp=.97, scalp_even=.86, tired=.35, lines=.5, flush=.8,
+        shape=face(head_square=.65, head_scale_horiz_incr=.2, chin_width_incr=.55, chin_bones_incr=.6, nose_hump_incr=.35, nose_width2_incr=.4, nose_curve_convex=.2, nose_scale_horiz_incr=.2, eyebrows_trans_down=.35, both_eye_height2_incr=.42,
                    neck_scale_horiz_incr=.5, mouth_scale_horiz_incr=.3, mouth_angles_up=.35, mouth_lowerlip_volume_incr=.25, l_ear_flap_incr=.3)),
+    'hanne': dict(
+        sex='female', race=CA, old=.32, ideal=.3, muscle=.42, weight=.44, skin='middleage_caucasian_female', seed=17, wear='writer', complexion=(.52, .325, .24),
+        eyes='deepblue', eye_tone=1.1, eye_sat=.7, brow='002', brow_rgb=(.17, .115, .066), brow_a=.75, lash=.8,
+        hair=dict(comb=bob(.004, fringe=-.030), cut=level(-.128, .026, rise=.016), rgb=(.34, .225, .100), light=(.62, .47, .27), tone=two_tone(.34), fall=.62, cling=.55, turn=.35, puff=.011, drape=.7, layers=layers(
+            (470, .0118, 5, .0010, .55, .04, 1.), (500, .0100, 5, .0028, .82, .05, 1.), (240, .0080, 6, .0044, 1., .08, 1.)), edging=dict(count=360, long=.020)), gloss=1.5,
+        hairline=-.010, hair_rgb=(.24, .160, .080), scalp=.75, tired=.3, lines=.45, flush=.9,
+        shape=face(head_rectangular=.25, head_oval=.2, both_cheek_bones_incr=.35, chin_prominent_incr=.25, nose_scale_vert_incr=.2, nose_point_up=.2, nose_scale_horiz_decr=.2, both_eye_scale_incr=.12, both_eye_height2_incr=.3, mouth_angles_up=.35, mouth_scale_horiz_incr=.2, eyebrows_trans_up=.15, eyebrows_angle_up=.35)),
+    'rory': dict(
+        sex='male', race=CA, old=.06, ideal=.5, muscle=.55, weight=.42, skin='young_caucasian_male2', seed=11, wear='rival', complexion=(.52, .32, .235),
+        eyes='lightblue', brow='002', brow_rgb=(.15, .092, .048), brow_a=.85,
+        hair=dict(comb=cropped(top=.066, side=.036, back=.040, part_side=-1, forward=.55, across=.95, lift=.75), rgb=(.21, .125, .058), light=(.50, .34, .175), tone=two_tone(.30), fall=.18, wave=.55, waves=120., puff=.010, layers=layers(
+            (560, .0095, 4, .0008, .52, .12, 1.), (560, .0085, 4, .0024, .80, .18, 1.), (280, .0070, 5, .0042, 1., .26, 1.1)), edging=dict(count=360)), gloss=1.2,
+        hairline=-.004, hair_rgb=(.17, .105, .052), beard=.10, beard_rgb=(.20, .13, .08), scalp=.8, tired=.12, lines=.12, flush=1.2,
+        shape=face(head_oval=.55, head_invertedtriangular=.35, both_cheek_bones_incr=.4, chin_cleft_incr=.35, chin_width_decr=.15, nose_point_up=.3, nose_hump_decr=.3, nose_width2_decr=.2, both_eye_height2_incr=.35, both_eye_scale_incr=.15,
+                   mouth_scale_horiz_incr=.35, mouth_angles_up=.75, mouth_lowerlip_volume_incr=.3, eyebrows_trans_up=.2, eyebrows_angle_up=.3)),
+    'dominic': dict(
+        sex='male', race=CA, old=.42, ideal=.35, muscle=.48, weight=.50, skin='middleage_caucasian_male', seed=19, wear='agent', complexion=(.42, .25, .172),
+        eyes='green', eye_tone=.9, eye_sat=.6, brow='004', brow_rgb=(.028, .021, .017), brow_a=.95, brow_heavy=.15,
+        hair=dict(comb=slicked(), rgb=(.024, .017, .013), light=(.24, .23, .22), tone=two_tone(.02, .45), fall=.10, cling=.3, layers=layers(
+            (620, .0095, 4, .0006, .60, .06, 1.), (620, .0085, 4, .0018, .85, .08, 1.), (280, .0070, 5, .0030, 1., .11, 1.)), edging=dict(count=360)), gloss=2.0,
+        hairline=.003, hair_rgb=(.024, .019, .016), beard=.34, beard_rgb=(.050, .043, .038), scalp=.92, tired=.35, lines=.6, flush=.9,
+        shape=face(head_diamond=.4, head_rectangular=.2, chin_cleft_incr=.5, chin_prominent_incr=.3, nose_greek_incr=.25, nose_point_width_decr=.3, both_cheek_bones_incr=.25, both_eye_height2_incr=.35, eyebrows_angle_up=.35, mouth_angles_up=.5, mouth_scale_horiz_incr=.2, mouth_upperlip_volume_decr=.2)),
+    'walt': dict(
+        sex='male', race=CA, old=.92, ideal=0., muscle=.34, weight=.54, skin='old_caucasian_male', seed=13, wear='veteran', complexion=(.46, .265, .185),
+        eyes='lightblue', eye_tone=.85, eye_sat=.7, brow='010', brow_rgb=(.27, .255, .235), brow_a=.9, lash=.5,
+        hair=dict(comb=cropped(top=.036, side=.022, back=.026, forward=.25, across=1.1, lift=.35), rgb=(.20, .195, .185), light=(.46, .45, .44), tone=two_tone(.45, .3), fall=.15, puff=.004, layers=layers(
+            (620, .0090, 2, .0006, .55, .12, 1.), (620, .0080, 3, .0018, .82, .17, 1.), (280, .0066, 3, .0030, 1., .24, 1.1)), edging=dict(count=380)),
+        hairline=.010, hair_rgb=(.26, .25, .24), beard=.42, beard_rgb=(.30, .29, .28), scalp=.55, tired=.6, lines=1.3, flush=1.5,
+        shape=face(head_round=.2, nose_volume_incr=.45, nose_hump_incr=.35, nose_scale_horiz_incr=.2, both_ear_scale_incr=.35, both_ear_lobe_incr=.5, both_eye_bag_incr=.55, both_eye_corner2_down=.3, eyebrows_angle_up=.45, both_eye_height2_incr=.3,
+                   mouth_angles_up=.5, mouth_laugh_lines_in=.55, chin_jaw_drop_incr=.2, neck_double_incr=.3)),
 }
 
 
@@ -105,8 +135,12 @@ def write(who, spec, parts, J, out, tmp):
     node('pack', dict(half=1.1, mid=[0, .95, 0], parts=js, head=dict(bones=bones, jaw=JAW_DEG * .62, **spec.get('meta', {})), out=f'{out}/{who}.bin'), b, tmp)
 
 
-def fur(brows, lash, spec):
+def fur(brows, lash, spec, tree):
     """Brows and lashes, laid on the shared picture."""
+    for s in (1, -1):                                           # heavier than the data has them
+        m = brows.p[:, 0] * s > 0; line = np.polyval(np.polyfit(brows.p[m, 0], brows.p[m, 1], 2), brows.p[m, 0]); brows.p[m, 1] += (brows.p[m, 1] - line) * spec.get('brow_heavy', 0.)
+    if spec.get('brow_heavy'):
+        brows.p = over(tree, brows.p, .0004)
     i = BROWS.index(spec['brow']); brows.uv = (brows.uv + [i % 4, i // 4]) / [4, 3]; lash.uv = (lash.uv + [3, 1]) / [4, 3]
     brows.extra = np.tile([*spec.get('brow_rgb', spec['hair_rgb']), spec.get('brow_a', .9)], (len(brows.p), 1)); lash.extra = np.tile([*spec.get('lash_rgb', (.012, .009, .008)), 1.], (len(lash.p), 1))
     lash.extra[:, 3] = np.where(lash.n[:, 1] * 0 + lash.p[:, 1] > lash.p[:, 1].mean() - .001, spec.get('lash', .7), spec.get('lash', .7) * .38 * smooth(.036, .032, np.abs(lash.p[:, 0])))
@@ -125,12 +159,12 @@ def build(who, out, quick):
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
     full = skinp; skinp = thin(full, 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
-    keep(colour, f'{out}/{who}-head.webp', 88); keep(bumps, f'{out}/{who}-head-n.webp', 88)
+    keep(colour, f'{out}/{who}-head.webp', 88); keep(bumps, f'{out}/{who}-head-n.webp', 74)
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)
     jaws, tongue = teeth(v, w, M); mouth = jaws.join(thin(tongue, 220, tmp), cheeks(v, M, face_tree))
-    parts = [skinp, eyes(v, w, M, spec), mouth, fur(brows, lash, spec)]
+    parts = [skinp, eyes(v, w, M, spec), mouth, fur(brows, lash, spec, face_tree)]
     if 'hair' in spec:
         hair = spec['hair']; parts[3] = parts[3].join(edging(spec, full, hair, lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1), spec.get('seed', 1))); parts.append(ribbons(spec, full, hair, spec.get('seed', 1)))
     return finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, quick and whole)

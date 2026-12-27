@@ -10,6 +10,7 @@ import { clamp, Drift, ease, Follow, lerp, seeded, toward, wrap, type Random } f
 import type { Shape } from './moods';
 import type { TeamLook } from './team';
 import type { PropModel } from './props';
+import { makeSling } from './sling';
 import { beside, chain, feetAfter, footAt, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
 
 export interface PersonOptions {
@@ -38,6 +39,8 @@ const vec = (x = 0, y = 0, z = 0): V => new THREE.Vector3(x, y, z);
 const SPEED: Partial<Record<Mood, number>> = { tired: 0.95, sad: 0.9, quiet: 1.0, urgent: 1.65, shout: 1.65, laugh: 1.25 };
 /** How far the eyes and the head can go. The head is what the neck and the top of the back add up to. */
 export const LIMITS = { eyeYaw: 0.60, eyeUp: 0.38, eyeDown: 0.46, headYaw: 1.10, headUp: 0.50, headDown: 0.62 } as const;
+
+const SLUNG: Arm = [-0.36, -0.44, 0.42, -0.98, 0.12, 0.18, -0.1, 0.05, -1, 0.35, 0.25, 0.3, 0.3];
 
 interface Doing { act: Act['act']; from: number; to: number; prop?: Prop; done?: boolean; away?: number }
 
@@ -79,12 +82,13 @@ export class Person implements Actor {
     this.drift = Array.from({ length: 10 }, () => new Drift(this.r));
     this.feet = [beside(this.place, 0), beside(this.place, 1)];
     this.stand = this.habit.stand[0]; this.standAt = 5 + this.r() * 8;
-    this.armNow = STANDS[this.stand].map((a) => [...a]) as [Arm, Arm]; this.arms = this.armNow.map((a) => a.map((x) => new Follow(x)));
+    this.armNow = STANDS[this.stand].map((a, i) => [...(this.sling && i === 0 ? SLUNG : a)]) as [Arm, Arm]; this.arms = this.armNow.map((a) => a.map((x) => new Follow(x)));
     this.pose = {
       hip: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }, back: { pitch: 0, yaw: 0, roll: 0 }, breath: 0, shrug: [0, 0], head: { pitch: 0, yaw: 0, roll: 0 },
       arms: this.armNow, feet: this.foot, knees: 0.05, jaw: 0, eyes: [{ yaw: 0, pitch: 0 }, { yaw: 0, pitch: 0 }],
     };
     this.update(0);
+    if (this.sling) body.bones[body.at.upper].add(makeSling(body));
   }
   private readonly jaw: number;
   private get habit(): (typeof HABITS)[string] { return HABITS[this.id] ?? HABITS.owen; }
@@ -236,7 +240,7 @@ export class Person implements Actor {
   private moveArms(dt: number, t: number, stride: number, w: number, sat: number): void {
     const H = this.habit, T = this.face.temper, f = this.face;
     if (t > this.standAt && !this.speaking) { this.standAt = t + 9 + this.r() * 14; this.stand = H.stand[Math.floor(this.r() * H.stand.length)]; }
-    const how: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip ? 'hang' : this.stand, base = STANDS[how];
+    const how: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.sling ? 'hang' : this.stand, base = STANDS[how];
     // Gestures come and go with the talk.
     const size = T.hands * (0.6 + 0.4 * H.lively);
     if (this.gesture && t > this.gesture.until) { const more = this.speaking && this.r() < 0.35 + 0.45 * size; if (more) this.pick(t, size); else { this.gesture = null; this.restUntil = t + (0.5 + this.r() * 3.2) / (0.4 + size); } } else if (!this.gesture && this.speaking && t > this.restUntil && f.stressed && !this.doing && w < 0.3) { if (this.r() < 0.25 + 0.7 * size) this.pick(t, size); else this.restUntil = t + 0.8 + this.r(); }
@@ -252,9 +256,9 @@ export class Person implements Actor {
         if (f.stressed) { const j = f.beat * k * (0.7 + 0.6 * this.r()) * 9; this.pushV[i].x += g.beat[0] * j; this.pushV[i].y += g.beat[1] * j; this.pushV[i].z += g.beat[2] * j; }
       }
       [to, rate] = this.asked(i, to, rate, t);
-      if (this.sling && i === 0) { to = [-0.36, -0.44, 0.42, -0.98, 0.12, 0.18, -0.1, 0.05, -1, 0.35, 0.25, 0.3, 0.3]; rate = 12; }
+      if (this.sling && i === 0) { to = [...SLUNG] as Arm; rate = 12; }
       // A beat is a knock that the arm swings back from.
-      const p = this.push[i], v = this.pushV[i]; for (const k of ['x', 'y', 'z'] as const) { v[k] += (-p[k] * 190 - v[k] * 21) * dt; p[k] += v[k] * dt; }
+      const p = this.push[i], v = this.pushV[i]; for (let left = dt; left > 1e-4; left -= 1 / 60) { const h = Math.min(left, 1 / 60); for (const k of ['x', 'y', 'z'] as const) { v[k] += (-p[k] * 190 - v[k] * 21) * h; p[k] += v[k] * h; } }
       const now = this.armNow[i], A = this.arms[i];
       for (let j = 0; j < 13; j++) now[j] = A[j].step(to[j], j < 3 ? rate : j < 9 ? rate * 0.85 : rate * 1.25, dt);
       now[0] += p.x; now[1] += p.y; now[2] += p.z;
