@@ -94,6 +94,24 @@ sky of ninety directions. Each surface is evened out in colour so that the game 
 | Flat roofs, terraces | Gravel Concrete | Dario Barresi, Charlotte Baglioni | <https://polyhaven.com/a/gravel_concrete> |
 | Terrace walls | Large Sandstone Blocks 01 | Rob Tuytel | <https://polyhaven.com/a/large_sandstone_blocks_01> |
 
+Ground (`public/assets/world/land/`): only the grain and a little of the hue of each photograph
+is kept, without its broad light and dark patches; the colour is the game's (`tools/world/land.py`).
+
+| Files | Asset | Authors | Source |
+|---|---|---|---|
+| `lawn` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
+| `straw` | Withered Grass | Charlotte Baglioni | <https://polyhaven.com/a/withered_grass> |
+| `litter` | Forest Floor | eye-candy.xyz | <https://polyhaven.com/a/forest_floor> |
+| `turf` | Rocky Terrain 02 | Amal Kumar | <https://polyhaven.com/a/rocky_terrain_02> |
+| `rock` | Aerial Rocks 02 | Rob Tuytel | <https://polyhaven.com/a/aerial_rocks_02> |
+| `cliff` | Marble Cliff 01 | Amal Kumar | <https://polyhaven.com/a/marble_cliff_01> |
+| `sand` | Coast Sand 01 | Rob Tuytel | <https://polyhaven.com/a/coast_sand_01> |
+| `dune` | Aerial Sand | Rob Tuytel | <https://polyhaven.com/a/aerial_sand> |
+| `stones` | Dry Ground Rocks | Rob Tuytel | <https://polyhaven.com/a/dry_ground_rocks> |
+| `flags` | Concrete Pavement | Charlotte Baglioni | <https://polyhaven.com/a/concrete_pavement> |
+
+The hills on the horizon (`public/assets/world/hills/`) are our own, made by `tools/world/hills.py`.
+
 ## People
 
 Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the

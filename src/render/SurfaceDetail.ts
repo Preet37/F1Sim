@@ -853,6 +853,9 @@ POOL_TEX.minFilter = THREE.LinearFilter;
 POOL_TEX.generateMipmaps = false;
 POOL_TEX.needsUpdate = true;
 
+/** How wet the ground is, as a uniform that everything lying on it can share. */
+export const surfaceWet = { value: WET };
+
 /**
  * Tells the whole circuit how wet it is.
  *

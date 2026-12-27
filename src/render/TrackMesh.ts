@@ -29,12 +29,13 @@ import {
 import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
-import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from './Backdrop';
+import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
 import { Planting } from './Planting';
 import { Trees } from './Trees';
-import { facadeSheet, treeSheet } from './WorldAssets';
+import { facadeSheet, landSheet, treeSheet } from './WorldAssets';
+import { landMaterial, layLand } from './Country';
 import { campus, gulf, riviera, Town } from './Town';
-import { hash, smooth } from './Relief';
+import { Distance, hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
 import { buildPlinths, buildTerraces, standFloor } from './Terraces';
@@ -522,7 +523,7 @@ const BASE_COLOUR = {
   /** Scratch for the along-track shade drift; never read directly. */
   asphaltMix: new THREE.Color(),
   /** Pale, dusty gravel: what a run-off trap is actually filled with. */
-  gravel: new THREE.Color(0x8d8574),
+  gravel: new THREE.Color(0x81786a),
   whiteLine: new THREE.Color(0xd8dade),
   kerbA: new THREE.Color(0xc8353c),
   kerbB: new THREE.Color(0xe8e8ea),
@@ -2450,8 +2451,10 @@ export function buildTrackMeshes(
   // Double-sided: the skirt is a vertical face and is seen from both sides —
   // from outside the circuit at ground level, and from above where the ground
   // falls away underneath a banked or elevated section.
+  const land = landSheet();
   addMesh(root, verge, true, geometries, materials, detail,
-    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass);
+    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass, 0, '',
+    land && !isStreet ? (geo) => { layLand(geo, track, look, true); return landMaterial(land, track.def.id); } : undefined);
   addMesh(root, pit, false, geometries, materials, detail, SURFACES.asphalt);
   addMesh(root, walls, true, geometries, materials, detail, SURFACES.wall);
 
@@ -2816,10 +2819,11 @@ export function buildTrackMeshes(
   // its own edge as a hard horizon line, so it reaches beyond the fog's far
   // distance rather than beyond the track.
   {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const mat = land ? landMaterial(land, track.def.id) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
     // The ground is the single largest surface in the scene, so it is also the
     // one where a flat colour is most obvious.
-    detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
+    if (land) layLand(ground.geometry, track, look);
+    else detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
     for (const tile of ground.tiles()) {
       const mesh = new THREE.Mesh(tile, mat);
       mesh.receiveShadow = quality === 'high';
@@ -2926,12 +2930,15 @@ function addMesh(
    * inverts. Same reason `Terrain` exports `GROUND_MESH_NAME`.
    */
   name = '',
+  /** Another material than the usual, for this shape. */
+  made?: (geo: THREE.BufferGeometry) => THREE.MeshStandardMaterial,
 ): void {
   const geo = builder.build();
   if (!geo) return;
   // Standard rather than Lambert: the road picks up the environment probe, which
   // is what stops asphalt reading as flat paint next to a reflective car.
-  const mat = new THREE.MeshStandardMaterial({
+  const own = made?.(geo);
+  const mat = own ?? new THREE.MeshStandardMaterial({
     vertexColors: true,
     side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
     polygonOffset: depthBias !== 0,
@@ -2941,7 +2948,8 @@ function addMesh(
   // Projected grain, roughness break-up and a bump. Without this every surface
   // is a single flat colour over hundreds of square metres, which no amount of
   // lighting or post-processing disguises.
-  detail.apply(mat, profile);
+  if (own) own.side = doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+  else detail.apply(mat, profile);
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
   mesh.receiveShadow = true;

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { download, loadTexture } from './PhotoMaterials';
 import { TREE_KINDS } from './Planting';
+import { landLayers, type LandSheet } from './Country';
+import type { HillSheet } from './Ranges';
 import type { FacadeSheet } from './Town';
+import { lookOf } from '../data/tracks/looks';
 import type { TreeKind, TreeSheet } from './Trees';
 
 /**
@@ -20,6 +23,10 @@ const ready = new Map<TreeKind, TreeSheet>();
 let builtLow: boolean | null = null;
 let fronts: { name: string; going: Promise<FacadeSheet | null>; sheet: FacadeSheet | null } | null = null;
 
+let land: { name: string; going: Promise<LandSheet | null>; sheet: LandSheet | null } | null = null;
+
+let hills: Promise<HillSheet | null> | null = null, hillsReady: HillSheet | null = null;
+
 /** Which house fronts a circuit is built with. */
 const FRONTS: Record<string, string> = { jeddah: 'gulf', bahrain: 'gulf' };
 
@@ -29,14 +36,26 @@ export function treeSheet(kind: TreeKind): TreeSheet | null { return ready.get(k
 /** The house fronts of this circuit, if they have arrived. */
 export function facadeSheet(): FacadeSheet | null { return fronts?.sheet ?? null; }
 
+/** The photographs of ground this circuit uses, if they have arrived. */
+export function landSheet(): LandSheet | null { return land?.sheet ?? null; }
+
+/** The square of mountains, if this circuit has any on its horizon and it has arrived. */
+export function hillSheet(): HillSheet | null { return hillsReady; }
+
 export async function prepareWorld(circuitId: string, low: boolean, anisotropy: number): Promise<void> {
-  if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); dropFronts(); builtLow = low; }
+  if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); dropFronts(); dropLand(); builtLow = low; }
   const name = FRONTS[circuitId] ?? 'riviera';
   if (fronts?.name !== name) { dropFronts(); fronts = { name, going: fetchFronts(name, low, anisotropy), sheet: null }; }
   const mine = fronts!, building = mine.going.then((s) => { if (fronts === mine) mine.sheet = s; });
   const want = new Set<TreeKind>(TREE_KINDS(circuitId));
   for (const k of [...trees.keys()]) if (!want.has(k)) drop(k);
-  await Promise.all([building, ...[...want].map(async (kind) => {
+  const layers = landLayers(circuitId), soil = layers.join('+');
+  if (land?.name !== soil) { dropLand(); land = { name: soil, going: fetchLand(soil, layers, low, anisotropy), sheet: null }; }
+  const ours = land!, laying = ours.going.then((s) => { if (land === ours) ours.sheet = s; });
+  // Small, and used by nine circuits out of eleven: once here, it stays.
+  if (lookOf(circuitId).skyline.some((l) => l.kind === 'ridge')) hills ??= fetchHills();
+  const rising = hills?.then((s) => { hillsReady = s; });
+  await Promise.all([building, laying, rising, ...[...want].map(async (kind) => {
     let going = trees.get(kind);
     if (!going) { going = fetchTree(kind, low, anisotropy); trees.set(kind, going); }
     const sheet = await going;
@@ -47,6 +66,38 @@ export async function prepareWorld(circuitId: string, low: boolean, anisotropy: 
 function dropFronts(): void {
   fronts?.sheet?.colour.dispose(); fronts?.sheet?.bump?.dispose();
   fronts = null;
+}
+
+async function fetchHills(): Promise<HillSheet | null> {
+  const [height, slopes] = await Promise.all([
+    pixels(`${root()}hills/height.webp`, 512, 1).catch(() => null), loadTexture(`${root()}hills/slopes.webp`, false, 4),
+  ]);
+  if (!height || !slopes) return null;
+  slopes.wrapS = slopes.wrapT = THREE.RepeatWrapping;
+  return { height, size: 512, slopes };
+}
+
+function dropLand(): void { land?.sheet?.layers.dispose(); land = null; }
+
+async function fetchLand(name: string, layers: readonly string[], low: boolean, anisotropy: number): Promise<LandSheet | null> {
+  const w = low ? 512 : 768;
+  const all = await Promise.all(layers.map((l) => pixels(`${root()}land/${l}.webp`, w, 1).catch(() => null)));
+  if (all.some((p) => !p)) return null;
+  const data = new Uint8Array(w * w * 4 * layers.length);
+  all.forEach((p, i) => data.set(p!, i * w * w * 4));
+  const t = arrayTexture(data, w, layers.length, THREE.RGBAFormat, low ? 1 : Math.min(anisotropy, 4));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return { name, layers: t };
+}
+
+function arrayTexture(data: Uint8Array<ArrayBuffer>, w: number, layers: number, format: THREE.PixelFormat, anisotropy: number): THREE.DataArrayTexture {
+  const t = new THREE.DataArrayTexture(data, w, w, layers);
+  t.format = format; t.type = THREE.UnsignedByteType;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true; t.unpackAlignment = 1; t.anisotropy = anisotropy;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** The pixels of a picture, at this width. */
@@ -78,15 +129,7 @@ async function fetchFronts(name: string, low: boolean, anisotropy: number): Prom
       rgba[i * 4 + 3] = p[i * 4 + 2];
       if (bumps) { bumps[i * 2] = p[i * 4]; bumps[i * 2 + 1] = p[i * 4 + 1]; }
     }
-    const make = (data: Uint8Array<ArrayBuffer>, format: THREE.PixelFormat): THREE.DataArrayTexture => {
-      const t = new THREE.DataArrayTexture(data, w, w, bays.length);
-      t.format = format; t.type = THREE.UnsignedByteType;
-      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-      t.generateMipmaps = true; t.unpackAlignment = 1; t.anisotropy = low ? 1 : Math.min(anisotropy, 8);
-      t.needsUpdate = true;
-      return t;
-    };
+    const make = (d: Uint8Array<ArrayBuffer>, f: THREE.PixelFormat): THREE.DataArrayTexture => arrayTexture(d, w, bays.length, f, low ? 1 : Math.min(anisotropy, 8));
     const colour = make(rgba as Uint8Array<ArrayBuffer>, THREE.RGBAFormat);
     colour.colorSpace = THREE.SRGBColorSpace;
     return { bays, colour, bump: bumps ? make(bumps, THREE.RGFormat) : null };

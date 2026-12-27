@@ -4,8 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { TrackSpline } from '../track/TrackSpline';
 import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
-import { hash, insideShore, lumps } from './Relief';
+import { Distance, hash, insideShore, lumps } from './Relief';
 import type { Planting } from './Planting';
+import { FIELDS_FROM_M, hasFields, toFieldEdge } from './Country';
 
 /**
  * The country the circuit stands in: woods, tree lines and, round a street
@@ -20,30 +21,6 @@ const FAR_M = 420;
 const MAX_TREES = { low: 7600, high: 15000 };
 /** Past this a tree is two plain cards. */
 const NEAR_TREE_M = { low: 55, high: 120 };
-
-/** Distance from a point to the circuit's centreline, on a coarse grid. */
-export class Distance {
-  private readonly bins = new Map<number, number[]>();
-  constructor(private readonly track: TrackSpline) {
-    for (let i = 0; i < track.count; i += 3) {
-      const key = this.key(Math.floor(track.px[i] / 60), Math.floor(track.pz[i] / 60));
-      const bin = this.bins.get(key);
-      if (bin) bin.push(i); else this.bins.set(key, [i]);
-    }
-  }
-  private key(x: number, z: number): number { return x * 100003 + z; }
-  to(x: number, z: number, cap: number): number {
-    const r = Math.ceil(cap / 60), gx = Math.floor(x / 60), gz = Math.floor(z / 60);
-    let best = cap * cap;
-    for (let i = gx - r; i <= gx + r; i++) for (let j = gz - r; j <= gz + r; j++) {
-      for (const n of this.bins.get(this.key(i, j)) ?? []) {
-        const d = (this.track.px[n] - x) ** 2 + (this.track.pz[n] - z) ** 2;
-        if (d < best) best = d;
-      }
-    }
-    return Math.sqrt(best);
-  }
-}
 
 /** Metres into the sea, or from it if negative. */
 export function toWater(look: CircuitLook, x: number, z: number): number {
@@ -181,13 +158,6 @@ export function buildBackdrop(
   return out;
 }
 
-/** Whether a field boundary runs here: hedges, and a change of crop on either side of them. */
-export function hedgeAt(x: number, z: number): number {
-  // The line between two lumps of slow noise, wandering a little on the way.
-  const v = lumps(x + lumps(z, x, 90) * 26, z, 240) - 0.5;
-  return Math.abs(v);
-}
-
 /** Bushes at the feet of the trees, in clumps in the open, and along the hedges. */
 function undergrowth(
   track: TrackSpline, world: WorldModel, quality: 'low' | 'high', look: CircuitLook, far: Distance,
@@ -196,18 +166,18 @@ function undergrowth(
   if (track.def.scenery === 'street') return;
   const woods = look.trees, desert = track.def.scenery === 'desert';
   const b = track.bounds(), step = 4.6, reach = quality === 'low' ? 70 : 170;
-  const hedged = HEDGED.has(track.def.id);
+  const hedged = hasFields(track.def.id);
   let left = quality === 'low' ? 1800 : 6500;
   for (let x = b.minX - reach; x < b.maxX + reach; x += step) for (let z = b.minZ - reach; z < b.maxZ + reach; z += step) {
     const h = hash(x, z, 14), h2 = hash(x, z, 15);
     const wood = lumps(x, z, woods.grain) * 0.7 + lumps(x, z, woods.grain * 0.36) * 0.3, edge = 1 - (woods.cover * 0.72 + 0.12);
-    const hedge = hedged && hedgeAt(x, z) < 0.009;
+    const hedge = hedged && toFieldEdge(x, z) < 2.4;
     const clump = lumps(x + 700, z, 34) * 0.75 + lumps(x, z - 300, 11) * 0.25;
     const p = desert ? (clump > 0.6 ? 0.16 : 0.015) : hedge ? 0.95 : woods.cover > 0 && wood > edge - 0.05 ? 0.3 : clump > 0.68 ? 0.4 : 0.012;
     if (h > p) continue;
     const px = x + (h2 - 0.5) * (hedge ? 1.5 : 4), pz = z + (h2 * 13 % 1 - 0.5) * (hedge ? 1.5 : 4);
     const d = far.to(px, pz, reach);
-    if (d < Math.max(20, woods.near - 4) || d >= reach) continue;
+    if (d < (hedge ? FIELDS_FROM_M + 6 : Math.max(20, woods.near - 4)) || d >= reach) continue;
     if (!world.keepOut.clearOfBox(px, pz, 1, 0, 1.5, 1.5, 13) || toWater(look, px, pz) > -5) continue;
     if (blocks.some((f) => Math.abs(f.x - px) < 40 && Math.abs(f.z - pz) < 40 && Math.hypot(f.x - px, f.z - pz) < Math.hypot(f.halfX, f.halfZ) + 1.5)) continue;
     const tall = desert ? 0.5 + h2 * 0.9 : hedge ? 2 + h2 * 1.1 : 0.9 + h2 * h2 * 2.6;
@@ -215,8 +185,6 @@ function undergrowth(
     if (--left <= 0) return;
   }
 }
-/** Countries whose fields have hedges round them. */
-const HEDGED = new Set(['silverstone', 'spa', 'zandvoort']);
 
 /** Upright cards through one trunk, one unit tall. */
 function crossed(wide: number, cards: number, bands: number): THREE.BufferGeometry {

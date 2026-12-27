@@ -4,7 +4,9 @@ import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { byNeighbourhood } from './Neighbourhoods';
-import { buildHorizon } from './Horizon';
+import { buildHorizon, FOLLOW } from './Horizon';
+import { buildRanges } from './Ranges';
+import { hillSheet } from './WorldAssets';
 import { buildWater } from './Water';
 import { LANDMARKS, PALM_AVENUES, PALM_ROWS, type Site } from './Landmarks';
 import { drawFrond, makePalmGeometry } from './Palms';
@@ -43,7 +45,9 @@ export function buildSurroundings(
   const b = track.bounds();
   const centre = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minZ + b.maxZ) / 2);
 
-  const horizon = buildHorizon(look, quality, centre, night);
+  const hills = hillSheet(), ranges = hills ? buildRanges(look, hills, quality, centre, night, FOLLOW) : null;
+  if (ranges) root.add(ranges);
+  const horizon = buildHorizon(look, quality, centre, night, !ranges);
   if (horizon) root.add(horizon);
   for (const sheet of buildWater(look.water ?? [], night)) root.add(sheet);
 

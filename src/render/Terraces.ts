@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
 import { footprintOf, type SceneryItem } from '../track/WorldObstacles';
-import { Distance, type PlacedTree } from './Backdrop';
+import type { PlacedTree } from './Backdrop';
 import { byNeighbourhood } from './Neighbourhoods';
-import { hash } from './Relief';
+import { Distance, hash } from './Relief';
 import type { Town } from './Town';
 
 /**
