@@ -23,6 +23,12 @@
   .school.is-small { max-width: max(250px, calc(100vw - 500px)); padding: 6px 12px; }
   .is-small .school-title, .is-small .school-text { font-size: 14px; }
 }
+/* On a phone held sideways the battery button is where its right end was. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .hud.is-touch ~ .school { left: auto; right: calc(354px + var(--safe-r, 0px)); transform: none; width: max(250px, min(344px, calc(100vw - 570px))); }
+  .hud.is-touch ~ .school.is-small { width: auto; max-width: max(250px, min(344px, calc(100vw - 570px))); }
+  .in-school .hud.is-touch ~ .school { width: min(344px, calc(100vw - 364px)); }
+}
 /* On an upright phone the timing takes the top, and the buttons the right. */
 @media (max-width: 620px) and (orientation: portrait) {
   .school { left: 10px; top: max(var(--under, 0px), calc(338px + var(--safe-t, 0px))); transform: none; width: calc(100vw - 92px); padding: 12px 14px 14px; }

@@ -2270,12 +2270,12 @@ canvas#view {
   right: calc(18px + var(--safe-r));
   width: 22vw; max-width: 150px; height: 34vh; max-height: 210px;
 }
-.touch-throttle.active { background: rgba(61, 220, 132, 0.3); border-color: var(--good); color: #fff; }
+.touch-pad.touch-throttle.active { background: rgba(61, 220, 132, 0.3); border-color: var(--good); color: #fff; }
 .touch-brake {
   right: calc(48px + var(--safe-r) + 22vw);
   width: 16vw; max-width: 110px; height: 26vh; max-height: 160px;
 }
-.touch-brake.active { background: rgba(255, 77, 79, 0.3); border-color: var(--bad); color: #fff; }
+.touch-pad.touch-brake.active { background: rgba(255, 77, 79, 0.3); border-color: var(--bad); color: #fff; }
 .touch-reverse {
   right: calc(18px + var(--safe-r));
   bottom: calc(64px + var(--safe-b) + 34vh);
@@ -6149,7 +6149,7 @@ table.standings tr.me td.who { font-weight: 700; }
   background: rgba(15, 18, 24, .72);
 }
 .touch-drs { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 8px); }
-.touch-battery { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 62px); }
+.touch-battery { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 62px); white-space: pre-line; line-height: 1.2; text-align: center; }
 .touch-drs.active { background: var(--good); border-color: var(--good); color: #08130c; }
 .touch-battery.ers-push, .touch-battery.ers-overtake { color: #ffd23a; border-color: rgba(255, 210, 58, .6); }
 
@@ -6159,7 +6159,7 @@ table.standings tr.me td.who { font-weight: 700; }
   width: 130px; max-width: none; transform: translateX(50%);
   background: rgba(15, 18, 24, .8); color: #fff; letter-spacing: 0; font-size: 14px;
 }
-.touch-throttle, .touch-brake { letter-spacing: 0; font-size: 13px; }
+.touch-throttle, .touch-brake { letter-spacing: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); background: rgba(15, 18, 24, .34); border-color: rgba(255, 255, 255, .4); }
 
 @media (max-height: 470px), (max-width: 620px) {
   /* A dry track says nothing worth the room on a phone. */
@@ -6173,12 +6173,29 @@ table.standings tr.me td.who { font-weight: 700; }
   .hud.is-touch .hud-map { left: calc(10px + var(--safe-l)); right: auto; top: calc(166px + var(--safe-t)); bottom: auto; }
   .hud.is-touch.pit-open .hud-map { display: none; }
   .hud.is-touch .hud-damage { left: calc(156px + var(--safe-l)); }
+  .hud.is-touch.pit-open .hud-damage { display: none; }
+  /* A message needs the same strip of glass. It is read and gone; the map and a
+     diagram that says OK can wait for it. A damaged car keeps its diagram. */
+  .hud.is-touch:has(.hud-alerts > *, .hud-neutral-cue:not([style*='none']), .hud-pit-cue:not([style*='none']), .hud-pitslot .is-folded:not([style*='none'])) :is(.hud-map, .hud-damage:not(:has(.dmg-text-damaged, .dmg-text-critical))) { display: none; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
   .hud-gaps { gap: 6px; }
   .hud-gapvalue { font-size: 11.5px; }
-  .hud.is-touch .hud-map { left: calc(10px + var(--safe-l)); right: auto; top: calc(340px + var(--safe-t)); bottom: auto; width: 92px; }
-  .hud.is-touch.pit-open .hud-map { display: none; }
+  /* The running order, the messages under it and the buttons take the whole
+     height. In the school there is no running order, so there is a map. */
+  .hud.is-touch .hud-map { display: none; }
+  #app.in-school .hud.is-touch:not(.pit-open) .hud-map { display: block; left: calc(10px + var(--safe-l)); right: auto; top: calc(84px + var(--safe-t)); bottom: auto; width: 92px; }
+  .touch-drs, .touch-battery { width: 74px; }
+  /* Messages stop above the buttons for the right thumb. */
+  .hud.is-touch .hud-notices { right: calc(78px + var(--safe-r)); }
+  .hud.is-touch:not(.pit-open) .hud-notices { bottom: calc(300px + var(--safe-b)); }
+  .hud.is-touch.pit-open .touch-drs, .hud.is-touch.pit-open .touch-battery { display: none; }
+  .hud.is-touch .hud-weather { bottom: calc(250px + var(--safe-b)); }
+  .hud.is-touch.pit-open .hud-weather { display: none; }
+  /* Below the running order, not across the names in it. */
+  .hud-startlights { top: calc(352px + var(--safe-t)); }
+  .hud-help { width: max-content; }
+  .touch-reverse { left: calc(80px + var(--safe-l)); right: auto; bottom: calc(126px + var(--safe-b)); width: 96px; transform: none; }
   .hud.is-touch .hud-damage { left: calc(10px + var(--safe-l)); right: auto; bottom: calc(116px + var(--safe-b)); }
 }
 

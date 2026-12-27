@@ -1,4 +1,4 @@
-import { KEYBOARD } from '../input/controls';
+import { KEYBOARD, type ControlList } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
 import { getCompound } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
@@ -733,10 +733,6 @@ export class Hud {
     // Shown for the first few seconds of a session and on H. Needing to ask how
     // to brake is a UI failure, not a player failure.
     this.helpOverlay = this.el('hud-help', this.root);
-    this.helpOverlay.innerHTML =
-      '<div class="help-title">Controls</div><div class="help-grid">' +
-      KEYBOARD.map(([key, does]) => `<span class="k">${key}</span><span>${does}</span>`).join('') +
-      '</div>';
 
     // --- Touch overlay ----------------------------------------------------
     this.touchOverlay = this.el('hud-touch', this.root);
@@ -2881,7 +2877,8 @@ export class Hud {
 
   private updateTouch(input: InputController, player: CarEntry): void {
     this.root.classList.toggle('is-touch', input.showTouchOverlay);
-    if (!input.showTouchOverlay) {
+    // Pedals for a car that is out of the race only hide the race.
+    if (!input.showTouchOverlay || player.retired || player.disqualified) {
       setStyle(this.touchOverlay, 'display', 'none');
       return;
     }
@@ -2902,7 +2899,7 @@ export class Hud {
     setClass(this.throttlePad, 'touch-pad touch-throttle' + (input.throttleHeld ? ' active' : ''));
     setClass(this.brakePad, 'touch-pad touch-brake' + (input.brakeHeld ? ' active' : ''));
     setClass(this.drsPad, 'touch-pad touch-drs' + (player.physics.drsOpen || input.drsHeld ? ' active' : ''));
-    setText(this.batteryPad, BATTERY_MODES[input.ersModeNow]);
+    setText(this.batteryPad, 'Battery\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
     // Offered once the car has stopped, or while it is already going backwards.
     setStyle(this.reversePad, 'display',
@@ -3005,7 +3002,11 @@ export class Hud {
   }
 
   /** Shows or hides the controls overlay. */
-  setHelpVisible(v: boolean): void {
+  setHelpVisible(v: boolean, list: ControlList = KEYBOARD): void {
+    if (v) {
+      this.helpOverlay.innerHTML = '<div class="help-title">Controls</div><div class="help-grid">'
+        + list.map(([key, does]) => `<span class="k">${key}</span><span>${does}</span>`).join('') + '</div>';
+    }
     this.helpOverlay.classList.toggle('visible', v);
   }
 }

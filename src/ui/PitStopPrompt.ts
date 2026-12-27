@@ -226,7 +226,9 @@ export class PitStopPrompt {
       chip.className = 'pitchip';
       chip.style.setProperty('--chip', tile.colour);
       el('pitchip-code', chip, tile.code);
-      el('pitchip-name', chip, tile.name);
+      // Five across a phone: the long names run into their neighbours. The line
+      // under the tiles says the chosen one in full.
+      el('pitchip-name', chip, tile.name === 'Intermediate' ? 'Inter' : tile.name.replace('Full ', ''));
       // A used dry compound is marked because the two-compound rule is about
       // which ones you have ALREADY had, and fitting the same tyre twice
       // without noticing is the commonest way to be disqualified.

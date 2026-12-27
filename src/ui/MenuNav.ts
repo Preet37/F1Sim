@@ -14,6 +14,8 @@ export interface MenuNavOptions {
   screen: () => HTMLElement;
   /** False while the car is being driven. */
   active: () => boolean;
+  /** A pad has just been used, so the game can speak its language. */
+  onPad?: () => void;
   /** True while the stick is being calibrated, and is not for getting about. */
   stickBusy?: () => boolean;
 }
@@ -70,7 +72,7 @@ export class MenuNav {
     if (dir !== this.held) {
       this.held = dir;
       this.nextRepeat = now + FIRST_REPEAT_MS;
-      if (dir) this.press(dir);
+      if (dir) { this.opts.onPad?.(); this.press(dir); }
     } else if (dir && now >= this.nextRepeat) {
       this.nextRepeat = now + REPEAT_MS;
       this.press(dir);
@@ -79,6 +81,7 @@ export class MenuNav {
 
     for (const id of this.down) {
       if (was.has(id)) continue;
+      this.opts.onPad?.();
       const button = Number(id.split(':')[1]);
       if (button === PAD.a) this.activate();
       else if (button === PAD.b) this.back();

@@ -74,7 +74,7 @@ import { isEngineFailure } from './career/Engines';
 import { playerHelmet, type SessionUnderWay, type WeekendProgress } from './career/CareerState';
 import { DrivingSchool } from './ui/DrivingSchool';
 import { MenuNav, pressable } from './ui/MenuNav';
-import { KEYBOARD } from './input/controls';
+import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
@@ -497,6 +497,7 @@ class Game {
         || document.querySelector('.dialog-veil') !== null || this.pauseMenu.visible
         || this.retireOverlay !== null || this.replayScreen !== null,
       stickBusy: () => this.controllerScreen?.calibrating ?? false,
+      onPad: () => { this.input.lastSource = 'gamepad'; },
     });
 
     // Audio cannot be created before a user gesture — every browser blocks it,
@@ -5345,7 +5346,7 @@ class Game {
       // The list of keys, the first time anybody drives. After that it is on H.
       this.helpVisible = !this.settings.helpSeen && !config.school;
       this.helpShownAt = performance.now();
-      this.hud.setHelpVisible(this.helpVisible);
+      this.hud.setHelpVisible(this.helpVisible, this.controlList());
       if (!this.settings.helpSeen) {
         this.settings.helpSeen = true;
         this.saves.saveSettings(this.settings);
@@ -5425,7 +5426,7 @@ class Game {
         }
         if (from === 'touch' || from === 'tilt') {
           return {
-            throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Tilt the phone' : 'Use the pad on the left',
+            throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Tilt the phone' : 'Slide your left thumb, anywhere on the left,',
             battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
           };
         }
@@ -7260,7 +7261,7 @@ class Game {
         if (this.input.helpToggled) {
           this.helpVisible = !this.helpVisible;
           this.helpShownAt = performance.now();
-          this.hud.setHelpVisible(this.helpVisible);
+          this.hud.setHelpVisible(this.helpVisible, this.controlList());
         }
         // Auto-hide on WALL-CLOCK time, not simulation time. On a device slow
         // enough that the sim runs behind realtime, sim time would leave the card
@@ -7461,6 +7462,14 @@ class Game {
     if (this.pitHeard.box && !player.inPitBox && player.servicedThisVisit) this.audio.playStartGo();
     this.pitHeard.limiter = limiter;
     this.pitHeard.box = player.inPitBox;
+  }
+
+  /** What does what, on whatever is in the player's hands. */
+  private controlList(): ControlList {
+    const from = this.input.lastSource;
+    if (from === 'touch' || from === 'tilt') return touchControls(from === 'tilt');
+    const profile = from === 'gamepad' ? this.input.gamepads.profileFor(this.input.gamepadSettings) : null;
+    return profile ? padControls(profile) : KEYBOARD;
   }
 
   /** What goes past a lesson or a practice job. */

@@ -488,11 +488,19 @@ export class InputController {
   private boundTouchMove = (e: TouchEvent) => this.onTouchMove(e);
   private boundTouchEnd = (e: TouchEvent) => this.onTouchEnd(e);
   private boundGamepadConnected = () => { this.lastSource = 'gamepad'; };
+  private boundPointer = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+  };
 
   /** Attaches listeners. `element` receives the touch events. */
   attach(element: HTMLElement): void {
     this.element = element;
     this.touchAvailable = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    // A phone has no keyboard to have been touched last. Until its owner happened
+    // to put a thumb on the road there was no accelerator on the screen, and the
+    // driving school told them to hold the up arrow.
+    if (this.touchAvailable && window.matchMedia?.('(pointer: coarse)').matches) this.lastSource = 'touch';
+    window.addEventListener('pointerdown', this.boundPointer, true);
 
     window.addEventListener('keydown', this.boundKeyDown, { passive: false });
     window.addEventListener('keyup', this.boundKeyUp);
@@ -515,6 +523,7 @@ export class InputController {
     window.removeEventListener('keyup', this.boundKeyUp);
     window.removeEventListener('blur', this.boundBlur);
     window.removeEventListener('gamepadconnected', this.boundGamepadConnected);
+    window.removeEventListener('pointerdown', this.boundPointer, true);
     window.removeEventListener('deviceorientation', this.boundOrientation);
     this.gamepads.detach();
     if (this.element) {

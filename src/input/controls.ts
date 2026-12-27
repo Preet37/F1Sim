@@ -1,8 +1,12 @@
+import { describeAxis, describeButton, type ButtonAction, type GamepadProfile } from './GamepadProfile';
+
+export type ControlList = readonly (readonly [keys: string, does: string])[];
+
 /**
  * Every key the game listens to, in the order somebody learning it needs them.
  * The settings page and the card in the car both print this list.
  */
-export const KEYBOARD: readonly (readonly [keys: string, does: string])[] = [
+export const KEYBOARD: ControlList = [
   ['↑ / W', 'Accelerate'],
   ['↓ / S / B / Space', 'Brake'],
   ['← → / A D', 'Steer'],
@@ -24,3 +28,38 @@ export const KEYBOARD: readonly (readonly [keys: string, does: string])[] = [
   ['M', 'Sound off or on'],
   ['H', 'Show this list'],
 ];
+
+/** The same card for a pad or a wheel, with the buttons it really uses. */
+export function padControls(p: GamepadProfile): ControlList {
+  const b = (...actions: ButtonAction[]): string => actions.map((a) => describeButton(p.buttons[a], p)).join(' · ');
+  return ([
+    [describeAxis(p.axes.throttle, p), 'Accelerate'],
+    [describeAxis(p.axes.brake, p), 'Brake'],
+    [describeAxis(p.axes.steer, p), 'Steer'],
+    [b('reverse'), 'Reverse, when stopped'],
+    [b('drs'), 'DRS, when it is available'],
+    [b('ers'), 'Battery: charge, balanced, attack, full power'],
+    [b('overtake'), 'Full battery power (hold)'],
+    [b('pit'), 'Come into the pits, or wave it off'],
+    [b('pitTyre', 'pitRepair', 'pitConfirm'), 'Pit stop: next tyre, front wing, confirm'],
+    [b('pitConfirm', 'pitRepair'), 'Answer your engineer: yes, no'],
+    [b('camera'), 'Change camera'],
+    [b('lookBack'), 'Look back (hold)'],
+    [b('autoGears'), 'Gears: automatic or manual'],
+    [b('shiftDown', 'shiftUp'), 'Gear down, gear up'],
+    [b('pause'), 'Pause'],
+  ] as const).filter(([keys]) => !keys.includes('Not set'));
+}
+
+/** And for a phone, where most of it is written on the buttons. */
+export function touchControls(tilt: boolean): ControlList {
+  return [
+    ['Throttle', 'Accelerate'],
+    ['Brake', 'Brake'],
+    [tilt ? 'Tilt the phone' : 'Left thumb', tilt ? 'Steer' : 'Slide it, anywhere on the left, to steer'],
+    ['DRS', 'Opens the rear wing when it lights up'],
+    ['Battery', 'How hard the electric motor pushes'],
+    ['Pit', 'Come in for tyres'],
+    ['Menu', 'Pause, driving help and settings'],
+  ];
+}

@@ -73,7 +73,8 @@ import { dirname, resolve } from 'node:path';
 
 import { PHYSICS_DT } from '../src/core/SimClock';
 import { InputController } from '../src/input/InputController';
-import { KEYBOARD } from '../src/input/controls';
+import { KEYBOARD, padControls } from '../src/input/controls';
+import { autoProfileFor } from '../src/input/GamepadProfile';
 import {
   VehiclePhysics,
   type EnvironmentState,
@@ -365,11 +366,28 @@ section('3. THE WAY BACK IS A CONTROL, AND IT IS WRITTEN DOWN');
   const hud = readFileSync(resolve(REPO, 'src/ui/Hud.ts'), 'utf8');
   // The list itself moved to one file that the overlay and the settings page
   // both print, so the overlay has to print it and it has to name them.
-  const printed = /help-title[\s\S]{0,120}KEYBOARD\.map/.test(hud);
+  // It prints the list for whatever is in the player's hands: every place that
+  // opens it has to hand that list over, and the keyboard's is what is left when
+  // there is neither a pad nor a touch screen.
+  const app = readFileSync(resolve(REPO, 'src/main.ts'), 'utf8');
+  const opened = app.match(/hud\.setHelpVisible\((?!false)[^\n]*/g) ?? [];
+  const printed = /setHelpVisible\(v: boolean, list: ControlList = KEYBOARD\)/.test(hud)
+    && /help-title[\s\S]{0,120}list\.map/.test(hud)
+    && opened.length > 0 && opened.every((c) => c.includes('this.controlList()'))
+    && /controlList\(\): ControlList \{[\s\S]{0,400}: KEYBOARD;/.test(app);
   const names = KEYBOARD.map(([k]) => k);
   ok('the controls overlay names the gearbox controls',
     printed && names.includes('G') && names.includes('1 to 8'),
     'the help grid must list both the number keys and the auto/manual toggle');
+  const pad = padControls(autoProfileFor({
+    id: 'Xbox Wireless Controller', index: 0, connected: true, mapping: 'standard',
+    axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  }));
+  const onPad = pad.map(([, does]) => does);
+  ok('and so does the one a gamepad player is shown',
+    onPad.includes('Gears: automatic or manual') && onPad.includes('Gear down, gear up')
+      && pad.every(([button]) => button.length > 0 && !/^\d|raw|Not set/.test(button)),
+    pad.map(([button, does]) => button + ' = ' + does).join(' | '));
   ok('the HUD reports which mode the gearbox is in',
     /gearMode/.test(hud),
     'Hud must read InputController.gearMode so AUTO/MANUAL is on screen');
