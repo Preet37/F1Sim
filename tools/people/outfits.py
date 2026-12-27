@@ -259,7 +259,7 @@ def booklet(at, turn, size, cover, band):
 def badge_on(c, spec, sh):
     """Somebody who runs a team has its mark on the lapel."""
     if 'suit' in spec:
-        c.imprint('badge', (.092, sh[1] - .075), .020)
+        c.imprint('badge', (.096, sh[1] - .088), .025)
 
 
 def writer(v, w, M, spec):
@@ -304,7 +304,7 @@ def agent(v, w, M, spec):
     def poplin(c):
         return np.tile([.56, .60, .66], (len(c.p), 1)) * (1 + .02 * c.cloud(300, 2))[:, None], np.zeros((len(c.p), 2)), .72, .0008 * smooth(.0150, .0140, np.abs(c.x - .004)) * (c.p[:, 1] < sh[1])
     def silk(c):
-        x = np.abs(c.x); drop = sh[1] + .055 - c.y; wide = np.where(drop < .035, .0165 - .10 * drop.clip(0), .0125 + .085 * (drop - .035)); on = smooth(wide + .0010, wide - .0004, x) * (c.y < sh[1] + .062) * (c.n[:, 2] > .1) * (c.ouv[:, 0] > .365); a, b_, r_ = poplin(c)[:3]
+        x = np.abs(c.x); drop = sh[1] + .055 - c.y; wide = np.where(drop < .035, .0165 - .10 * drop.clip(0), .0125 + .085 * (drop - .035)); on = smooth(wide + .0010, wide - .0004, x) * (c.y < sh[1] + .085) * (c.n[:, 2] > .1) * (c.ouv[:, 0] > .365); a, b_, r_ = poplin(c)[:3]
         return mix_in(a, on, COLOUR * .9 + .008), b_ + np.stack([0 * x, .10 * np.sin((c.x + c.y) * 2400) * on], -1), np.where(on > .5, .45, r_), .0012 * on
     return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005), Piece(shirt, silk if tie else poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, spec.get('suit', [.030, .031, .035]), 1.2, .5, .80), 1000, size=.45), hands(v, w, M, spec, 1.80, None if tie else (sh[1] - .06, sh[1] + .060)), *([spectacles(v, w, M, spec)] if 'glasses' in spec else []), shoes('shoes03', v, w, M, ((.115, .042, .016), 0.), .20, even=True)]
 
@@ -463,7 +463,7 @@ def mechanic(v, w, M, spec):
 def fleece(v, w, M, spec):
     """A team jacket with a high collar, zipped up, over dark trousers."""
     q = garment('outfit_male_casualsuit02', v, w, M); lab = islands(q); q = choose(q, np.isin(lab, [i for i in range(lab.max() + 1) if q.p[lab == i, 1].min() > -.3])); q = choose(q, (q.p[:, 1] > .125) | (arm_share(q) > .3)); neck = tree_of(posed_body(v, w, M)); b = trunk(v, w, M); q.p = over(neck, q.p, .0085); q.n = welded_normals(q)
-    J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; cuffed(q, J); stand = band_collar(q, neck, .040, .002); body_ = arm_share(q) < .3; hem = q.p[body_, 1].min(); t = (.30 - q.p[:, 1]).clip(0) * body_; q.p[:, 1] -= t * (hem - .065) / (.30 - hem); q.p[body_] = over(b, q.p[body_], .0095); hem = .045; seat = body_ & (q.p[:, 1] < .16); q.p[seat] = over(b, q.p[seat], .0190); end = edges(q) & body_ & (q.p[:, 1] < .12); q.p[end, 1] = hem; q.n = welded_normals(q); legs = slacks(v, w, M, b, .19)
+    J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; cuffed(q, J); stand = band_collar(q, neck, .040, .002); body_ = arm_share(q) < .3; hem = q.p[body_, 1].min(); t = (.30 - q.p[:, 1]).clip(0) * body_; q.p[:, 1] -= t * (hem - .065) / (.30 - hem); q.p[body_] = over(b, q.p[body_], .0095); hem = .045; legs = slacks(v, w, M, b, .19); seat = body_ & (q.p[:, 1] < .17); q.p[seat] = over(tree_of((legs.p, legs.tri)), q.p[seat], .0085); end = edges(q) & body_ & (q.p[:, 1] < .12); q.p[end, 1] = hem; q.n = welded_normals(q); legs = choose(legs, legs.p[:, 1] < hem + .045)
     def shell(c):
         arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); x = np.abs(c.x); turn, along = limb(c.p, c.x, J['upperarm01'], J['lowerarm01'], J['wrist']); seam = (x - .070 - .60 * (sh[1] + .075 - c.y)) / 1.17; under = smooth(-.0008, .0008, seam) * (c.y > sh[1] - .13); sleeve = np.maximum(under * smooth(.02, .06, x - .10), smooth(.4, .6, arm))
         col = np.tile(COLOUR * .95, (len(c.p), 1)) * (1 + .05 * c.cloud(40, 2) - .05 * c.cloud(900, 3))[:, None]; col = mix_in(col, sleeve, COLOUR * .62); pipe = np.exp(-(seam / .0020) ** 4) * (c.y > sh[1] - .125) * (arm < .6); col = mix_in(col, pipe, ACCENT * .8); rib = np.maximum(smooth(1.90, 1.915, along) * (arm > .5), smooth(hem + .034, hem + .032, c.y) * (arm < .3)); col = col * (1 - .30 * rib)[:, None]

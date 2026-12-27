@@ -149,7 +149,7 @@ def short(tone_, light=.2, **k):
 
 
 def falling(tone_, comb, cut, light=.2, puff=.010, **k):
-    return dict(hair=dict(comb=comb, cut=cut, **tone_, tone=two_tone(light), fall=.62, cling=.55, turn=.38, puff=puff, drape=.7, root=1.4, layers=layers((380, .0145, 5, .0010, .58, .04, 1.), (330, .0120, 5, .0030, 1., .05, 1.)), edging=dict(count=260, long=.020)), gloss=1.6, hair_rgb=tuple(z * .8 for z in tone_['rgb']))
+    return dict(hair=dict(comb=comb, cut=cut, **tone_, tone=two_tone(light), fall=.62, cling=.55, turn=.38, puff=puff, drape=.7, root=1.4, layers=layers((380, .0145, 5, .0010, .58, .04, 1.), (330, .0120, 5, .0030, 1., .05, 1.)), edging=dict(count=620, long=.026, a=.48)), gloss=1.6, hair_rgb=tuple(z * .8 for z in tone_['rgb']))
 
 
 def boss(sex, seed, shape, **k):
@@ -160,7 +160,7 @@ CAST.update({
     'mclaren': boss('male', 51, dict(chin_width_incr=.5, head_square=.55, nose_scale_horiz_incr=.3, mouth_scale_horiz_incr=.3), old=.44, weight=.60, skin='middleage_caucasian_male', wear='fleece', complexion=(.50, .305, .225),
                     eyes='blue', eye_sat=.7, brow='004', brow_rgb=(.080, .058, .042), brow_a=.8, **{**shaved(PEPPER, .0045), 'scalp': .55}, hairline=.008, beard=.35, beard_rgb=(.12, .10, .09), lines=.6, flush=1.2, glasses=dict(wide=.0245, tall=.0165, square=3.6, rgb=(.014, .015, .018))),
     'ferrari': boss('female', 52, dict(nose_hump_incr=.4, head_oval=.5, both_cheek_bones_incr=.45, nose_scale_vert_incr=.25, chin_width_decr=.3, both_eye_scale_incr=.12), old=.26, weight=.44, skin='young_caucasian_female2', wear='staff', complexion=(.50, .315, .235),
-                    eyes='brownlight', eye_tone=.50, eye_sat=.8, brow='002', brow_rgb=(.022, .017, .015), brow_a=.75, lash=.95, **falling(JET, bob(.018), level(-.112, .026, rise=.012), .05), lines=.2, flush=.8),
+                    eyes='brownlight', eye_tone=.50, eye_sat=.8, brow='002', brow_rgb=(.022, .017, .015), brow_a=.75, lash=.95, **falling(JET, bob(.018), level(-.136, .026, rise=.014), .05), lines=.2, flush=.8),
     'red-bull': boss('male', 53, dict(head_rectangular=.6, nose_scale_vert_incr=.4, nose_width1_decr=.3, chin_height_incr=.35, both_cheek_volume_decr=.45), old=.72, weight=.50, skin='old_caucasian_male', wear='agent', tie=True, suit=(.020, .021, .026), complexion=(.47, .285, .205),
                      eyes='grey', eye_tone=.8, brow='001', brow_rgb=(.16, .155, .15), brow_a=.85, hair=dict(comb=slicked(lift=.08, rise=.15), **SILVER, tone=two_tone(.3), fall=.10, cling=.5, puff=.004, layers=layers((520, .0110, 4, .0006, .60, .03, 1.), (420, .0098, 4, .0020, 1., .05, 1.)), edging=dict(count=280)),
                      gloss=1.3, hairline=.006, hair_rgb=(.20, .195, .19), beard=.15, beard_rgb=(.30, .29, .28), lines=1.0, glasses=dict(wide=.0240, tall=.0155, square=3., thick=.0008, rgb=(.16, .16, .17), shine=.2)),
