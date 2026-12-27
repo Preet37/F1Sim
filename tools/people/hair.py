@@ -78,7 +78,7 @@ class Scalp:
                 P.append(L[k] + s[k] * half * e); N.append(unit_rows(nn[k] + s[k] * e * .30)); U.append(uv(e, t)); X.append(extra(t))
         i = np.arange(n); at = lambda k, e: (k * 2 + e) * n + i; T = np.concatenate([np.stack(q, 1) for k in range(m - 1) for q in ((at(k, 0), at(k + 1, 0), at(k, 1)), (at(k, 1), at(k + 1, 0), at(k + 1, 1)))])
         P, N = np.concatenate(P), np.concatenate(N); g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); back = (g * N[T[:, 0]]).sum(1) < 0; T[back] = T[back][:, ::-1]      # two faces but one light: turned to look away from the head
-        ww = np.zeros((len(P), len(RIG))); ww[:, BONE['head']] = 1; return Part(name, P, N, np.concatenate(U), T, ww, extra=np.concatenate(X))
+        ww = np.zeros((len(P), len(RIG))); ww[:, BONE['head']] = 1; q = Part(name, P, N, np.concatenate(U), T, ww, extra=np.concatenate(X)); q.grid = (m, n); return q
 
 
 def ribbons(spec, part, style, seed=2):
@@ -93,7 +93,7 @@ def ribbons(spec, part, style, seed=2):
         strip = r.randint(*((0, STRIPS // 2) if layer.get('thick', True) else (STRIPS // 2, STRIPS)), size=n); flip = np.where(r.rand(n) < .5, -1, 1); tone_, depth, root = style['tone'](S.local(pos), r, n), layer.get('depth', 1.), layer.get('root', .80)
         parts.append(S.sheet('hair', L, Nn, D, wide, layer.get('taper', .35), r.normal(size=n) * layer.get('tilt', .25),
                              lambda e, t: np.stack([(strip + (e * flip * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .992 * t)], 1), lambda t: np.c_[tone_, np.zeros(n), np.full(n, depth * (root + (1 - root) * t))]))
-    parts += [tail(spec, part, style)] if 'tail' in style else []; q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
+    parts += [tail(spec, part, style)] if 'tail' in style else []; q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; q.sheets = [z.grid for z in parts]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
 
 
 def edging(spec, part, style, tile, seed=4):
@@ -102,6 +102,17 @@ def edging(spec, part, style, tile, seed=4):
     comb, length, lift = style['comb'](q, r, layer); length = np.minimum(length, e.get('long', .017)) * r.uniform(.6, 1.1, n) * (.55 + .45 * smooth(.1, .7, m)); L, Nn, D = S.lay(r, pos, comb, length, lift * .45, layer, {**style, 'puff': 0.}, 1); i = r.randint(0, 4, n); flip = np.where(r.rand(n) < .5, -1, 1)
     base, light = np.array(style['rgb']), np.array(style['light']); two = style['tone'](q, r, n); rgb = (base + (light - base) * (r.rand(n) < two[:, 1] * 1.2)[:, None]) * (.4 + 1.2 * two[:, :1]); thick = e.get('a', .85) * (.45 + .55 * smooth(.05, .5, m))
     return S.sheet('fur', L, Nn, D, r.uniform(.006, .010, n), .2, r.normal(size=n) * .1, lambda s, t: tile(i, (s * flip * .5 + .5) * .96 + .02, np.full(n, .01 + .98 * t)), lambda t: np.c_[rgb * .72, thick])
+
+
+def whiskers(spec, part, tile, seed=9):
+    """A beard or a moustache, of the same fine hairs as the hairline. They grow on skin that moves, so they move with it."""
+    from mathutils.kdtree import KDTree
+    e = {**dict(count=700, long=.012, beard=1., tache=1., wide=(.004, .007)), **spec['whiskers']}; r = np.random.RandomState(seed); S = Scalp(spec, part); beard, tache, _ = hair_masks(part.rest, part.J, 0.); S.mask = np.maximum(beard * (e['beard'] > 0), tache * (e['tache'] > 0)); n = e['count']
+    pos, m = S.roots(r, n, smooth(.12, .5, beard) * e['beard'] + smooth(.2, .6, tache) * e['tache'] * 1.6); q = S.local(pos); lip = smooth(-.070, -.062, q[:, 1]) * smooth(.040, .034, np.abs(q[:, 0])); d = np.stack([q[:, 0] * 6 + np.sign(q[:, 0]) * .9 * lip, -np.ones(n), .28 - .2 * lip], 1); low = smooth(-.070, -.105, q[:, 1])
+    length = e['long'] * r.uniform(.55, 1.1, n) * (.45 + .55 * smooth(.2, .8, m)) * (1 - lip + lip * e.get('lip', .9)) * (.55 + .45 * np.maximum(low, lip)); layer = dict(off=.0004, mess=.2, rand=(np.zeros(n), np.zeros(n), np.ones(n), r.normal(size=(n, 3)) * .15))
+    L, Nn, D = S.lay(r, pos, unit_rows(d + r.normal(size=(n, 3)) * .22), length, np.full(n, .42) * r.uniform(.6, 1.3, n), layer, dict(fall=.35), 2); i = r.randint(0, 4, n); flip = np.where(r.rand(n) < .5, -1, 1); base, light = np.array(e['rgb']), np.array(e['light']); rgb = base + (light - base) * (r.rand(n) ** 1.6)[:, None]
+    q = S.sheet('fur', L, Nn, D, r.uniform(*e['wide'], n), .3, r.normal(size=n) * .2, lambda s, t: tile(i, (s * flip * .5 + .5) * .96 + .02, np.full(n, .01 + .98 * t)), lambda t: np.c_[rgb * (.55 + .45 * t), .92 * smooth(.05, .5, m)])
+    k = KDTree(len(part.p)); [k.insert(z, j) for j, z in enumerate(part.p.tolist())]; k.balance(); at = np.array([k.find(z)[1] for z in pos.tolist()]); q.shapes = {name: np.tile(delta[at], (6, 1)) for name, delta in part.shapes.items()}; return q
 
 
 def lone(pos):

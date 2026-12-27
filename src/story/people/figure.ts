@@ -14,10 +14,12 @@ interface PartHeader {
   index: Range; position: Range; normal: Range; uv: Range; joints: Range; weights: Range; extra?: Range;
   shapes?: Record<string, Range>;
 }
+/** Hair: lines with a width, `sheets` of [points in a line, lines]. */
+interface HairHeader { name: string; verts: number; tris: number; sheets: [number, number][]; wide: number; line: Range; side: Range; each: Range }
 interface Header {
   half: number; mid: [number, number, number];
   bones: [name: string, parent: number, x: number, y: number, z: number][];
-  parts: PartHeader[];
+  parts: (PartHeader | HairHeader)[];
   /** Degrees the jaw has turned when the `open` shape is at one. */
   jaw: number;
   /** Size of an eyeball, and how high its two lids are over the middle of it at rest. */
@@ -59,6 +61,30 @@ async function read(file: string): Promise<Uint8Array> {
   }
 }
 
+/** Ribbons along the lines of the hair, lit as if they were round, and each turned to look away from the head. */
+function ribbons(p: HairHeader, header: Header, body: Uint8Array): THREE.BufferGeometry {
+  const read8 = (r: Range, n: number): Uint8Array => { const out = new Uint8Array(n * 8); MeshoptDecoder.decodeVertexBuffer(out, n, 8, body.subarray(r[0], r[0] + r[1])); return out; };
+  const rows = p.verts / 2, line = read8(p.line, rows), side = read8(p.side, rows), each = read8(p.each, p.sheets.reduce((a, [, n]) => a + n, 0));
+  const at16 = new Int16Array(line.buffer), s8 = new Int8Array(side.buffer), u16 = new Uint16Array(each.buffer), k = header.half / 32767, w = p.wide / 127, bone = (name: string): number => header.bones.findIndex((b) => b[0] === name), head = bone('head'), neck = bone('neck');
+  const pos = new Float32Array(p.verts * 3), nor = new Int8Array(p.verts * 4), uv = new Uint16Array(p.verts * 2), extra = new Uint8Array(p.verts * 4), joint = new Uint8Array(p.verts * 4), weight = new Uint8Array(p.verts * 4), index = p.verts < 65536 ? new Uint16Array(p.tris * 3) : new Uint32Array(p.tris * 3);
+  let row = 0, strand = 0, t = 0; const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), face = (a: number, b: number, c: number): void => {
+    e1.set(pos[b * 3] - pos[a * 3], pos[b * 3 + 1] - pos[a * 3 + 1], pos[b * 3 + 2] - pos[a * 3 + 2]); e2.set(pos[c * 3] - pos[a * 3], pos[c * 3 + 1] - pos[a * 3 + 1], pos[c * 3 + 2] - pos[a * 3 + 2]); e1.cross(e2);
+    const out = e1.x * nor[a * 4] + e1.y * nor[a * 4 + 1] + e1.z * nor[a * 4 + 2] >= 0; index[t++] = a; index[t++] = out ? b : c; index[t++] = out ? c : b;
+  };
+  for (const [m, n] of p.sheets) for (let j = 0; j < n; j++, strand++) {
+    for (let i = 0; i < m; i++, row++) for (let e = 0; e < 2; e++) {
+      const v = row * 2 + e, s = e * 2 - 1, hx = s8[row * 8], hy = s8[row * 8 + 1], hz = s8[row * 8 + 2], h = 0.30 * s / Math.max(1, Math.hypot(hx, hy, hz)), low = side[row * 8 + 3];
+      const nx = s8[row * 8 + 4] / 127 + hx * h, ny = s8[row * 8 + 5] / 127 + hy * h, nz = s8[row * 8 + 6] / 127 + hz * h, l = 127 / Math.max(1e-3, Math.hypot(nx, ny, nz));
+      pos.set([at16[row * 4] * k + header.mid[0] + hx * w * s, at16[row * 4 + 1] * k + header.mid[1] + hy * w * s, at16[row * 4 + 2] * k + header.mid[2] + hz * w * s], v * 3); nor.set([nx * l, ny * l, nz * l], v * 4);
+      uv[v * 2] = u16[strand * 4 + e]; uv[v * 2 + 1] = line[row * 8 + 7] * 257; extra.set([each[strand * 8 + 4], each[strand * 8 + 5], 0, line[row * 8 + 6]], v * 4); joint.set([head, neck, 0, 0], v * 4); weight.set([255 - low, low, 0, 0], v * 4);
+    }
+    for (let i = 0; i + 1 < m; i++) { const a = (row - m + i) * 2; face(a, a + 2, a + 1); face(a + 1, a + 2, a + 3); }
+  }
+  const g = new THREE.BufferGeometry(), put = (name: string, a: THREE.TypedArray, size: number, unit = false): void => { g.setAttribute(name, new THREE.BufferAttribute(a, size, unit)); };
+  g.setIndex(new THREE.BufferAttribute(index, 1)); put('position', pos, 3); put('normal', nor, 4, true); put('uv', uv, 2, true); put('skinIndex', joint, 4); put('skinWeight', weight, 4, true); put('extra', extra, 4, true);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); return g;
+}
+
 export async function loadFigure(file: string): Promise<Figure> {
   const [raw] = await Promise.all([read(file + '.bin'), MeshoptDecoder.ready]);
   const jsonBytes = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true);
@@ -66,6 +92,7 @@ export async function loadFigure(file: string): Promise<Figure> {
   const body = raw.subarray(4 + jsonBytes);
   const parts: Figure['parts'] = new Map();
   for (const p of header.parts) {
+    if ('sheets' in p) { parts.set(p.name, { geometry: ribbons(p, header, body), shapes: [], tris: p.tris }); continue; }
     const stream = (r: Range, stride: number): Uint8Array => {
       const out = new Uint8Array(p.verts * stride);
       MeshoptDecoder.decodeVertexBuffer(out, p.verts, stride, body.subarray(r[0], r[0] + r[1]));

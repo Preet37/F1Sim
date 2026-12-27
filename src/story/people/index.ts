@@ -15,7 +15,7 @@ export type { TeamLook } from './team';
 export { Person } from './person';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
-const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt']);
+const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic']);
 export const hasActor = (id: string): boolean => BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();
@@ -27,16 +27,17 @@ export function figureOf(id: string): Promise<Figure> {
 }
 
 /** Fetches somebody ahead of the scene they are in. */
-export async function preloadActor(id: CastId): Promise<void> { await figureOf(id).then((f) => pictures(id, f)); }
+export async function preloadActor(id: string): Promise<void> { await figureOf(id).then((f) => pictures(id, f)); }
 
 /** Every picture one of them needs. Somebody in a helmet has no face to fetch. */
-async function pictures(id: CastId, figure: Figure): Promise<Record<string, THREE.Texture>> {
+async function pictures(id: string, figure: Figure): Promise<Record<string, THREE.Texture>> {
   const file = (name: string): [string, boolean, boolean] => [name + '.webp', !/-[nm]$|^(pores|weave|fur|hair)$/.test(name), name === 'pores' || name === 'weave'];
   const wanted = { wear: id + '-wear', wearN: id + '-wear-n', weave: 'weave', ...(figure.header.team ? { wearM: id + '-wear-m' } : {}), ...(figure.parts.has('head') ? { head: id + '-head', headN: id + '-head-n', eye: id + '-eye', pores: 'pores', fur: 'fur', hair: 'hair' } : {}) };
   return Object.fromEntries(await Promise.all(Object.entries(wanted).map(async ([k, name]) => [k, await loadPicture(...file(name))] as const)));
 }
 
-export async function loadActor(id: CastId, options: PersonOptions = {}): Promise<Actor> {
+/** Anybody in `BUILT`: the cast of the story by their `CastId`, and the career's own people. */
+export async function loadActor(id: string, options: PersonOptions = {}): Promise<Actor> {
   const figure = await figureOf(id), { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair } = await pictures(id, figure), look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
   const wear = figure.header.team ? await teamCloth(id, plain, wearM, figure.header.team, look) : plain;
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
@@ -55,7 +56,7 @@ export async function loadActor(id: CastId, options: PersonOptions = {}): Promis
     if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
     object.add(s);
   }
-  return new Person(id, figure, {
+  return new Person(id as CastId, figure, {
     object, morphs, gaze, lids, lidsAtRest,
     props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); },
