@@ -67,7 +67,7 @@ def body(spec):
 def fit(pack, v):
     """Where a piece of clothing or hair lands on this body."""
     r, w, o = (a.reshape(-1, 3) for a in (pack.refs, pack.weights, pack.offsets))
-    size = [abs(v[a][i] - v[b][i]) / d for i, (a, b, d) in enumerate(pack.meta['scale'])]
+    size = [abs(v[k[0]][i] - v[k[1]][i]) / k[2] if k else 1. for i, k in enumerate(pack.meta['scale'])]
     return (v[r] * w[..., None]).sum(1) + o * size
 
 
@@ -122,7 +122,8 @@ def mesh(name, p, faces, uvs, uv_faces, material, smooth=1):
         layer = me.uv_layers.new(name='uv')
         layer.data.foreach_set('uv', uvs.reshape(-1, 2)[np.concatenate(uv_faces)].astype('f4').ravel())
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
-    me.materials.append(material)
+    if material:
+        me.materials.append(material)
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     if smooth:

@@ -1,9 +1,9 @@
 # Third-party assets
 
-Everything in this repository is either written for it or listed below. There
-are no Formula One trademarks, no real team names, no real driver names and no
-sponsor marks anywhere in the project — every team, engine, driver and livery is
-fictional, and that is a deliberate constraint rather than an oversight.
+Everything in this repository is either written for it or listed below. There are no
+team badges, sponsor marks or Formula One logos in it. The 2026 grid uses real team and
+driver names as facts; the liveries are our own, and no driver is ever shown without a
+helmet. Everybody with a face is invented.
 
 ## Fonts
 
@@ -25,6 +25,16 @@ buttons — at the wide end of its width axis. It is *not* used for figures:
 every lap time, delta, percentage and race number stays in the system monospace
 stack, which is downloaded from nowhere.
 
+### Titillium Web (regular and bold)
+
+- **Files:** `public/assets/fonts/titillium/`, `public/assets/fonts/titillium-bold/`
+- **Designers:** Accademia di Belle Arti di Urbino
+- **Source:** Google Fonts — <https://fonts.google.com/specimen/Titillium+Web>
+- **Licence:** SIL Open Font License 1.1 — <https://openfontlicense.org/>
+- **Modifications:** none, apart from the file names.
+
+Used for the timing board during a race.
+
 ## Skies and scanned surfaces
 
 All from Poly Haven, all CC0 1.0 (<https://polyhaven.com/license>), unmodified
@@ -41,12 +51,23 @@ except for the file names. Downloaded by `scripts/fetchAssets.ts`.
 
 ## People
 
-The bodies under the pit crew's and the engineers' suits (`src/render/crew/`) are built by
-`tools/people/` from the MakeHuman character set: its base mesh, body shapes, skeleton, skin,
-eyes and shoes. The suit, cap, headset, helmet and gloves are our own, made in that code.
+Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the
+MakeHuman character set: its base mesh, face and body shapes, skeleton, skins, eyes, hair,
+clothes and shoes. The race suits, pit crew kit, caps, headsets, helmets, gloves and glasses
+are our own, made in that code. Every face is invented; none is meant to be a real person.
 
-- **Authors:** Data Collection AB, Joel Palmius, Jonas Hauquier
-- **Source:** <http://www.makehumancommunity.org>, as packed in the npm package `ara3d-data` 1.4.0
+| Used for | Where |
+|---|---|
+| Pit crew and engineers on the track | `src/render/crew/` |
+| Portraits in the menus | `public/assets/people/` |
+
+The places behind them (`public/assets/places/`) are our own, built and lit by
+`tools/people/places.py` from plain shapes.
+
+- **Authors:** Data Collection AB, Joel Palmius, Jonas Hauquier. Some of the hair and suits in
+  the portraits are by Margaret Toigo, Elvaerwyn, culturalibre and RehmanPolanski.
+- **Source:** <http://www.makehumancommunity.org> and its asset packs suits01 and hair01, as
+  packed in the npm package `ara3d-data` 1.4.0
 - **Licence:** CC0 1.0 (public domain) — <https://creativecommons.org/publicdomain/zero/1.0/>
 
 ## Everything else

@@ -78,10 +78,10 @@ def smooth(a, b, x):
 TEAM, ACCENT, PALE, DARK = np.eye(4)[:, :3]          # dark is none of the three
 
 
-def suit(p, w, rest, levels=2, folds=1.):
+def suit(p, w, rest, levels=2, folds=1., jacket=False):
     """`p` the body as posed, `rest` the same body standing: paint and cut follow that."""
     J, R = joints(p), joints(rest)
-    hand = share(w, 'wrist', 'finger', 'metacarpal'); foot = share(w, 'foot', 'toe'); head = share(w, 'head', 'jaw', 'neck03')
+    hand = share(w, 'wrist', 'finger', 'metacarpal'); foot = share(w, 'foot', 'toe'); head = share(w, 'head', 'jaw', 'neck03', 'oris', 'levator', 'risorius', 'tongue', 'special', 'temporalis', 'orbicularis', 'oculi', 'eye')
     top = R['neck01____head'][1] + .62
     keep = (hand < .55) & (foot < .5) & (head < .5) & (rest[:, 1] < top) & (np.arange(len(p)) < 13380)
     ob = cut(p, w, keep, levels, 'suit')
@@ -91,6 +91,8 @@ def suit(p, w, rest, levels=2, folds=1.):
     neck = smooth(R['neck01____head'][1] * .1 - .015, R['neck01____head'][1] * .1 + .02, r[:, 1]) * (np.abs(r[:, 0]) < .09)
     # Cloth hangs over the hollows of a body. A collar and cuffs hold their shape.
     q = relax(ob, q, .5 * (1 - neck), 190 if levels > 1 else 48)
+    if jacket:
+        q = hang(q, arm, neck)
     move(ob, q); n = normals(ob)
     loose = .012 + .010 * np.clip(leg, 0, 1) + .006 * np.clip(arm, 0, 1)
     fold = np.zeros(len(q))
@@ -128,6 +130,32 @@ def suit(p, w, rest, levels=2, folds=1.):
     on(group(ob, 'foot') > .35, DARK)
     paint(ob, c)
     return ob
+
+
+def hang(q, arm, neck):
+    """A zipped jacket falls straight from the chest and shoulder blades. It does not follow what is under it."""
+    step, half = .01, .34
+    xs, ys = np.arange(-half, half + step, step), np.arange(q[:, 1].min(), q[:, 1].max() + step, step)
+    torso = (arm < .5) & (np.abs(q[:, 0]) < half); mid = np.median(q[torso, 2]); q = q.copy()
+    for way in (1, -1):
+        side = torso & ((q[:, 2] - mid) * way > 0)
+        a, b = np.round((q[side, 0] + half) / step).astype(int), np.round((q[side, 1] - ys[0]) / step).astype(int)
+        g = np.zeros((len(xs), len(ys))); np.maximum.at(g, (a, b), (q[side, 2] - mid) * way)
+        top = g.copy()
+        for k in range(1, 9):                                    # bridge from one side to the other
+            fall = 1.6 * (k * step) ** 2 / .1
+            top[k:] = np.maximum(top[k:], g[:-k] - fall); top[:-k] = np.maximum(top[:-k], g[k:] - fall)
+        for j in range(len(ys) - 2, -1, -1):                     # and straight down
+            top[:, j] = np.maximum(top[:, j], top[:, j + 1] - .0011)
+        for _ in range(14):
+            pad = np.pad(top, 1, mode='edge'); top = (pad[1:-1, 1:-1] * 2 + pad[2:, 1:-1] + pad[:-2, 1:-1] + pad[1:-1, 2:] + pad[1:-1, :-2]) / 6
+        k = (1 - neck[side]) * smooth(.5, .15, arm[side]) * smooth(half, half - .16, np.abs(q[side, 0]))
+        now = (q[side, 2] - mid) * way
+        fx, fy = ((q[side, 0] + half) / step).clip(0, len(xs) - 1.001), ((q[side, 1] - ys[0]) / step).clip(0, len(ys) - 1.001)
+        a, b = fx.astype(int), fy.astype(int); fx, fy = fx - a, fy - b
+        sheet = (top[a, b] * (1 - fx) + top[a + 1, b] * fx) * (1 - fy) + (top[a, b + 1] * (1 - fx) + top[a + 1, b + 1] * fx) * fy
+        q[side, 2] = mid + way * (now + np.maximum(sheet - now, 0) * k)
+    return q
 
 
 def gloves(p, w, levels=1):
