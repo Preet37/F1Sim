@@ -476,12 +476,18 @@
 }
 .qr-what .circuit-hero-facts { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); flex: 1 1 auto;
 }
-.qr-what .section-title { margin-top: 22px;
+.qr-what .section-title, .qr-who .section-title { margin-top: 22px;
 }
+.qr { grid-template-rows: auto 1fr; }
+.qr-where { grid-row: 1 / 3; }
+.qr-what, .qr-who { grid-column: 2; }
+.qr-who { margin-top: -24px; }
+@media (min-width: 1081px) { .qr-where .grid-circuits { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .card-grid + .card-grid { margin-top: 10px;
 }
 @media (max-width: 1080px) {
-  .qr { grid-template-columns: minmax(0, 1fr); }
+  .qr { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .qr-where, .qr-what, .qr-who { grid-row: auto; grid-column: auto; }
   .qr-what { order: -1; }
   .qr-what .circuit-hero { flex-wrap: wrap; }
 }

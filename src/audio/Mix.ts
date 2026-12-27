@@ -23,8 +23,8 @@ export const MIX_ROWS: readonly { id: MixChannel; name: string; note: string }[]
   { id: 'rivals', name: 'Other cars', note: 'Everyone near enough to hear.' },
   { id: 'track', name: 'Tyres, wind and rain', note: 'Also kerbs, gravel, contact and the pit stop.' },
   { id: 'crowd', name: 'Crowd', note: 'Loudest beside the grandstands.' },
-  { id: 'radio', name: 'Team radio', note: 'The voice and the static around it.' },
-  { id: 'menu', name: 'Menus', note: 'Buttons, and the quiet behind the front end.' },
+  { id: 'radio', name: 'Team radio', note: 'The voice, and the crackle around it.' },
+  { id: 'menu', name: 'Menus', note: 'Clicks and button sounds.' },
 ];
 
 const KEY = 'f1sim.mix';

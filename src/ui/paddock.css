@@ -4,7 +4,7 @@
 /* The nameplate runs off the left edge the way a painted sign runs off a wall. */
 .showcase .nameplate { margin-left: calc(-1 * var(--blade)); padding-left: calc(20px + var(--blade)); }
 .pk { margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
-.pk-about { margin: 12px 0 0; max-width: 62ch; font-size: 18px; line-height: 1.4; text-shadow: 0 1px 8px rgba(0, 0, 0, .7); text-wrap: pretty; }
+.pk-about { margin: 12px 0 0; max-width: 34ch; font-size: 18px; line-height: 1.4; text-shadow: 0 1px 8px rgba(0, 0, 0, .7); text-wrap: pretty; }
 .pk-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .95fr); gap: 12px; }
 .pk-boss, .pk-driver, .pk-car { border-radius: 14px; overflow: hidden; min-height: 200px; }
 .pk-boss, .pk-driver { display: grid; grid-template-columns: 104px minmax(0, 1fr); padding: 0; border: 0; color: var(--ink); font: inherit; text-align: left; background: linear-gradient(90deg, color-mix(in srgb, var(--team) 62%, #1c222b), var(--carbon-1) 62%); }

@@ -71,7 +71,7 @@ export interface RaceDistanceOption {
 }
 
 export const RACE_DISTANCES: readonly RaceDistanceOption[] = [
-  { id: 'quarter', label: '25%', fraction: 0.25, blurb: 'Sprint length. One stint, no strategy.' },
+  { id: 'quarter', label: '25%', fraction: 0.25, blurb: 'A short race with no stop for tyres.' },
   { id: 'half', label: '50%', fraction: 0.5, blurb: 'A real one-stop race in about half the time.' },
   { id: 'full', label: '100%', fraction: 1, blurb: 'The full Grand Prix distance.' },
   { id: 'custom', label: 'Custom', fraction: 0, blurb: 'Pick the lap count yourself.' },
@@ -100,9 +100,9 @@ export interface SessionLengthOption {
 }
 
 export const SESSION_LENGTHS: readonly SessionLengthOption[] = [
-  { id: 'brief', label: 'Brief', scale: 0.5, blurb: 'The shortest that still classifies everyone.' },
+  { id: 'brief', label: 'Brief', scale: 0.5, blurb: 'Time for one good run.' },
   { id: 'short', label: 'Short', scale: 0.75, blurb: 'Time for a couple of runs.' },
-  { id: 'full', label: 'Standard', scale: 1, blurb: 'The full compressed format.' },
+  { id: 'full', label: 'Standard', scale: 1, blurb: 'Time for several runs.' },
 ];
 
 /** Everything the player chose about the shape of this weekend. */

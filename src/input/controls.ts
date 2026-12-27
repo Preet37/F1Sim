@@ -21,5 +21,6 @@ export const KEYBOARD: readonly (readonly [keys: string, does: string])[] = [
   ['U · I', 'Brakes: more rear, more front'],
   ['Backspace', 'Put the car back on the track'],
   ['P / Esc', 'Pause'],
+  ['M', 'Sound off or on'],
   ['H', 'Show this list'],
 ];

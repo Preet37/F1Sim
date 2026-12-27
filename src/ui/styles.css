@@ -5138,7 +5138,7 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (max-height: 860px) and (min-width: 640px) {
   .pause-card { width: min(620px, 100%); }
   .pause-buttons { display: grid; grid-template-columns: 1fr 1fr; }
-  .pause-buttons .btn:first-child { grid-column: 1 / -1; }
+  .pause-buttons .btn:first-child, .pause-buttons .btn:last-child:nth-child(even) { grid-column: 1 / -1; }
 }
 
 /* ======================================================================
@@ -6074,7 +6074,8 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 
 /* The one thing most people came to this screen for. */
-.race-now { display: flex; align-items: center; flex: 0 0 auto; margin-left: auto; }
+.race-now { display: grid; gap: 8px; justify-items: center; flex: 0 0 auto; margin-left: auto; }
+.race-now-what { font-size: 13px; color: var(--ink-2); }
 .race-now .btn { padding: 20px 38px; font-size: 17px; }
 @media (max-width: 760px) { .race-now { width: 100%; } .race-now .btn { width: 100%; } }
 /* A session row is a button, so it carries a button's arrow. */

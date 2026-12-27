@@ -121,6 +121,8 @@ import { applyIdentityColours, rigColours } from './ui/frontendKit';
 
 /** Short, wide and forgiving, with one long straight to learn the brakes on. */
 const SCHOOL_CIRCUIT = 'redbullring';
+/** The seat a quick race gives the player when they race as themselves: the teal car from the film. */
+const QUICK_SEAT = 'j-lindqvist';
 
 /**
  * Application shell: screens, the game loop, and the wiring between the
@@ -617,7 +619,7 @@ class Game {
     const seedParam = Number(q.get('seed'));
     const config: SessionConfig = {
       kind, name, durationS, laps,
-      playerIndex: playerIndexIn(DRIVERS, this.quickSeat.id),
+      playerIndex: playerIndexIn(this.quickField(), this.quickSeat.id),
       standingStart: kind === 'race' && q.get('rolling') !== '1',
       // A deep link is used for headless verification and for jumping straight
       // into a session; honour the same garage-start rule as the menus, but let
@@ -764,7 +766,8 @@ class Game {
         shift: () => {
           const wide = window.innerWidth > 720;
           if (mode === 'hero') return wide ? { x: 0.14, y: 0.02 } : { x: 0, y: 0.2 };
-          if (mode === 'full') return wide ? { x: 0.1, y: 0.1 } : { x: 0, y: 0 };
+          // Clear of the team's name and the line under it.
+          if (mode === 'full') return wide ? { x: 0.17, y: 0.1 } : { x: 0, y: 0 };
           return { x: 0, y: 0 };
         },
       });
@@ -1295,7 +1298,7 @@ class Game {
       name: 'Paddock',
       figure: TEAMS.length + ' teams',
       description: 'Every team, every car and what it is good at',
-      onSelect: () => this.showPaddock(),
+      onSelect: () => { this.paddockFromRace = false; this.showPaddock(); },
     });
 
     buildMainMenu(body, {
@@ -2613,9 +2616,13 @@ class Game {
       this.weekendIndex = 0;
       void this.launchSession(circuit.id);
     };
-    this.button('Race now', this.el('div', 'race-now', hero), startShort).classList.add('primary');
+    const raceMins = (laps: number) => weekendMinutes(
+      [{ kind: 'race', name: '', durationS: 0, laps }], circuit.referencePoleTimeS);
+    const go = this.el('div', 'race-now', hero);
+    this.button('Race now', go, startShort).classList.add('primary');
+    this.el('div', 'race-now-what', go, SHORT_RACE_LAPS + ' laps, about ' + raceMins(SHORT_RACE_LAPS) + ' minutes');
     this.el('div', 'section-title', what, 'Or choose a session');
-    const sessions = this.board(what, ['', 'Session', 'Runs for', 'Distance', '']);
+    const sessions = this.board(what, ['', 'Session', 'Takes about', 'What it is', '']);
     sessions.classList.add('tboard-sessions');
 
     const mins = (s: number) => Math.round(s / 60) + ' min';
@@ -2659,44 +2666,59 @@ class Game {
     const practiceS = practice[0]?.durationS ?? 600;
     const sprintLaps = Math.max(5, Math.round(circuit.raceLaps * 0.25));
     const qualTotal = quali.reduce((a, q) => a + q.durationS, 0);
-    const practiceTotal = practice.reduce((a, p) => a + p.durationS, 0);
+    const whole = weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), opts, circuit, this.career?.sprintToCome);
 
     // First, because it is what somebody opening the game for the first time
     // wants: one race they can finish in ten minutes. Every other row is a
     // session of a real weekend at a real weekend's length.
-    option('Short Race', '—', lapsOf(SHORT_RACE_LAPS),
+    option('Short Race', raceMins(SHORT_RACE_LAPS) + ' min', lapsOf(SHORT_RACE_LAPS),
       () => [this.sessionConfig('race', 'Short Race', circuit.id, 0, SHORT_RACE_LAPS)],
       { text: 'Start here', cls: 'go' });
-    option('Free Practice', mins(practiceS), 'Open running',
+    option('Free Practice', mins(practiceS), 'Drive as you like',
       () => [this.sessionConfig('practice', 'Free Practice', circuit.id, practiceS, 0)]);
     option('Qualifying', mins(qualTotal), quali.length > 1 ? 'Q1 · Q2 · Q3' : 'One session',
       () => quali.map((q) =>
         this.sessionConfig('qualifying', q.name, circuit.id, q.durationS, 0,
           { qualifyingPhase: q.phase, advancing: q.advancing })),
       quali.length > 1 ? { text: 'Knockout', cls: 'warn' } : undefined);
-    option('Sprint Race', '—', lapsOf(sprintLaps),
+    // At a quarter of the distance the Grand Prix is a sprint: one row, not two the same.
+    if (sprintLaps !== raceLaps) option('Sprint Race', raceMins(sprintLaps) + ' min', lapsOf(sprintLaps),
       () => [this.sessionConfig('race', 'Sprint', circuit.id, 0, sprintLaps)]);
-    option('Grand Prix', '—', lapsOf(raceLaps),
+    option('Grand Prix', raceMins(raceLaps) + ' min', lapsOf(raceLaps),
       () => [this.sessionConfig('race', 'Grand Prix', circuit.id, 0, raceLaps)],
       raceLaps === circuit.raceLaps
         ? { text: 'Full', cls: 'go' }
-        : { text: Math.round((raceLaps / circuit.raceLaps) * 100) + '%', cls: 'warn' });
-    option('Full Weekend', mins(practiceTotal + qualTotal), 'FP1-3 · Q · Race',
-      () => this.weekendSessions(circuit.id),
-      { text: 'All', cls: 'best' });
+        : { text: Math.round((raceLaps / circuit.raceLaps) * 100) + '% length', cls: 'warn' });
+    option('Full Weekend', weekendMinutes(whole, circuit.referencePoleTimeS) + ' min',
+      whole.length + ' sessions', () => this.weekendSessions(circuit.id));
 
     // Under the board and not over it: picking what to drive is why anybody is
     // on this page, and on a laptop the sheet pushed the board off the screen.
-    this.garageCard(body, circuit.id, () => this.showSessionSelect(quick));
+    this.garageCard(this.el('div', 'qr-who', pick), circuit.id, () => this.showSessionSelect(quick));
 
     // How long all of the above is, and the way to change it. Directly under
     // the board it governs, so the columns visibly move when it changes.
     this.weekendLengthControls(body, circuit.id, () => this.showSessionSelect(quick));
   }
 
-  /** Whose car a quick race puts the player in. */
+  /**
+   * Who the player is in a quick race: a driver picked in the paddock or, until
+   * they pick one, themselves, in the teal car from the film.
+   */
   private get quickSeat(): Driver {
-    return DRIVERS.find((d) => d.id === this.settings.quickDriver) ?? getDriver('j-lindqvist');
+    const picked = DRIVERS.find((d) => d.id === this.settings.quickDriver);
+    if (picked) return picked;
+    const seat = getDriver(QUICK_SEAT), me = this.profiles.active;
+    return me ? {
+      ...seat, id: 'you', firstName: me.firstName, lastName: me.lastName, code: me.code,
+      raceNumber: me.raceNumber, nationality: me.nationality,
+    } : seat;
+  }
+
+  /** The twenty of a quick race, with the player in the seat they took. */
+  private quickField(): Driver[] {
+    const me = this.quickSeat;
+    return DRIVERS.map((d) => (me.id === 'you' && d.id === QUICK_SEAT ? me : d));
   }
 
   /** The team whose car the player is driving. */
@@ -2748,13 +2770,18 @@ class Game {
       this.el('div', 'section-title', parent, 'Your driver');
       const who = this.el('div', 'garage-card', parent);
       who.style.setProperty('--team', hexColour(t.colour));
-      this.el('div', 'garage-face', who).appendChild(driverPicture(helmetForDriver(d.id), {
+      const me = this.profiles.active, own = d.id === 'you';
+      this.el('div', 'garage-face', who).appendChild(driverPicture((own && me?.helmet) || helmetForDriver(d.id), {
         suit: t.colour, accent: t.accent, crop: 'face',
       }));
       const words = this.el('div', 'garage-text', who);
       this.el('div', 'garage-headline', words, d.firstName + ' ' + d.lastName + ', ' + t.name);
-      this.el('div', 'garage-detail', words, DRIVER_STORIES[d.id] ?? '');
-      this.button('Change driver', this.el('div', 'garage-action', who), () => this.showPaddock());
+      this.el('div', 'garage-detail', words, own
+        ? 'You, in the number ' + d.raceNumber + ' car. You can also race as anybody on the grid.'
+        : DRIVER_STORIES[d.id] ?? '');
+      const acts = this.el('div', 'garage-action', who);
+      if (!own && me) this.button('Race as yourself', acts, () => { this.takeQuickSeat(''); back(); });
+      this.button('Change driver', acts, () => { this.paddockFromRace = true; this.showPaddock(); });
     }
     this.el('div', 'section-title', parent, 'Your car');
     const card = this.el('div', 'garage-card', parent);
@@ -2866,15 +2893,16 @@ class Game {
    * racing against rather than just a roster.
    */
   private showPaddock(teamId?: string): void {
+    const race = this.paddockFromRace;
     this.setScreen('paddock');
     // No title and no prose: the car IS the title, and a paragraph laid over
     // a photograph of it would be the one thing on the screen asking to be
     // read instead of looked at. What the screen means is said by the
     // nameplate and by the bars, both of which are shorter than a sentence.
     const { body, actions } = this.page({
-      tab: 'Main Menu',
+      tab: race ? 'Quick Race' : 'Main Menu',
       where: 'Paddock',
-      back: () => this.showMenu(),
+      back: () => (race ? this.showSessionSelect(true) : this.showMenu()),
     });
     body.classList.add('showcase-body');
 
@@ -2882,7 +2910,7 @@ class Game {
 
     const handle: PaddockHandle = buildPaddock(body, {
       driverId: this.quickSeat.id,
-      teamId,
+      teamId: teamId ?? this.quickSeat.teamId,
       onDriver: (id) => this.takeQuickSeat(id),
       onRead: (id) => this.showGridDriver(id),
       // The car already standing there is repainted, not rebuilt.
@@ -2923,6 +2951,9 @@ class Game {
     this.spacer(actions);
     this.button('Quick Race', actions, () => this.showSessionSelect(true), 'btn primary');
   }
+
+  /** The paddock was opened from the quick race page, so Back goes there. */
+  private paddockFromRace = false;
 
   private takeQuickSeat(id: string): void {
     this.settings.quickDriver = id;
@@ -3232,8 +3263,7 @@ class Game {
             head: 'What it changes',
             line: 'The pace the field runs at, how hard they defend, and how often '
               + 'they make a mistake you can use.',
-            note: 'It does not change your car. Every tier of this ladder gives you '
-              + 'the machine your team can afford and nothing else.',
+            note: 'It does not change your own car.',
           });
         },
       },
@@ -3241,8 +3271,7 @@ class Game {
         id: 'controls',
         label: 'Controls',
         title: 'Controls',
-        note: 'A gamepad or a wheel needs binding and calibrating; a keyboard '
-          + 'needs neither, so it is listed rather than configured.',
+        note: 'The keys are listed here. A gamepad or a wheel can be set up button by button.',
         build: (panel, k) => {
           const pads = this.input.gamepads.list();
           k.block(panel, {
@@ -3250,11 +3279,10 @@ class Game {
               : pads.length === 1 ? '1 device' : pads.length + ' devices',
             line: pads.length > 0 ? pads[0].id : 'Keyboard and touch',
             note: pads.length > 0
-              ? 'Bind every control, calibrate the axes and pedals, shape the '
-                + 'steering curve, and set up rumble.'
-              : 'Connect a gamepad or wheel and press a button on it — browsers hide '
-                + 'a controller from a page until it has been used. Keyboard and '
-                + 'touch keep working either way.',
+              ? 'Choose what every button does, set how far the sticks and pedals travel, '
+                + 'and how much it shakes.'
+              : 'Plug in a gamepad or a wheel and press any button on it: the browser only '
+                + 'shows it to the game once it has been used. Keyboard and touch keep working.',
           });
           const row = k.el('div', 'drv-actions', panel);
           const open = k.button('btn primary', row, () => this.showControllerSetup());
@@ -3311,7 +3339,7 @@ class Game {
             onChange: (v) => { s.hudScale = Number(v); this.hud.setScale(s.hudScale); save(); repaint(); },
           });
           k.choice(panel, {
-            name: 'View',
+            name: 'Camera',
             value: s.cameraMode,
             options: CAMERA_MODES.map((m) => ({ id: m as string, label: CAMERA_LABELS[m] })),
             onChange: (mode) => {
@@ -3326,8 +3354,8 @@ class Game {
         id: 'comfort',
         label: 'Comfort',
         title: 'Comfort',
-        note: 'How hard the picture works on you. Kept on this device, and a device '
-          + 'set to reduce motion starts with these turned down.',
+        note: 'Turn down whatever makes you uncomfortable. If this device is set to reduce '
+          + 'motion, these start low.',
         build: (panel, k) => {
           const set = (change: Partial<ComfortLevels>, keep: boolean): void => {
             Object.assign(this.comfort, change);
@@ -3342,7 +3370,7 @@ class Game {
             onCommit: (v) => set({ shake: v / 100 }, true),
           });
           k.slider(panel, {
-            name: 'Motion blur', note: 'Things that really moved, and only for as long as a shutter is open.',
+            name: 'Motion blur', note: 'Smears the road and the cars as they rush past.',
             value: Math.round(this.comfort.blur * 100), min: 0, max: 100, step: 10,
             onInput: (v) => set({ blur: v / 100 }, false),
             onCommit: (v) => set({ blur: v / 100 }, true),
@@ -3373,13 +3401,12 @@ class Game {
         id: 'audio',
         label: 'Audio',
         title: 'Audio',
-        note: 'One engine, one set of tyres, and the pit wall. Nothing here is a '
-          + 'recording; the engine note is synthesised from the crank speed. '
-          + 'M turns everything off and on again, on any screen.',
+        note: 'How loud each part of the game is. The M key turns all of it off, and on again, '
+          + 'on any screen.',
         build: (panel, k) => {
           k.slider(panel, {
             name: 'Master volume',
-            note: 'Zero silences the game entirely.',
+            note: 'Everything at once. Zero is silence.',
             value: Math.round(s.masterVolume * 100),
             min: 0, max: 100, step: 5,
             onInput: (v) => {
@@ -3453,9 +3480,8 @@ class Game {
         id: 'video',
         label: 'Video',
         title: 'Video',
-        note: 'What the renderer is allowed to spend. Auto starts from what the '
-          + 'device says and then measures what it can actually hold; the four '
-          + 'switches below override the tier one item at a time.',
+        note: 'How good the picture looks against how smoothly it runs. If the game stutters, '
+          + 'choose a lower quality.',
         // ISSUE #29. What was here offered `auto | low | high` and said a change
         // needed a new session. Both halves were wrong: two tiers cannot
         // describe a phone — `low` withheld the post chain, the shadow map, MSAA
@@ -3489,33 +3515,25 @@ class Game {
             options: [
               {
                 id: 'auto' as const, label: 'Auto',
-                note: 'Starts from what the device reports and then measures it. '
-                  + 'A browser will not say how fast a phone is — every iPhone '
-                  + 'reports the same core count — so this watches the frame '
-                  + 'time instead and moves up or down on what it finds.',
+                note: 'The game watches how smoothly it runs here and moves up or down by itself.',
               },
               {
                 id: 'low' as const, label: 'Low',
-                note: 'No post-processing, no shadows, no antialiasing, fewer '
-                  + 'particles and simpler geometry. For a device that is '
-                  + 'struggling.',
+                note: 'The plainest picture, with no shadows. For a device that is struggling.',
               },
               {
                 id: 'medium' as const, label: 'Medium',
-                note: 'Full geometry and the post-processing chain — bloom, the '
-                  + 'colour grade and contact shading — without the shadow map '
-                  + 'or antialiasing, which are the two most expensive items.',
+                note: 'Detailed cars and circuits, with glow and richer colour. No shadows from the sun.',
               },
               {
                 id: 'high' as const, label: 'High',
-                note: 'Everything: shadows, antialiasing, the full post chain and '
-                  + 'the complete weather effects.',
+                note: 'Everything: shadows, smooth edges, reflections and all of the weather.',
               },
             ],
             onChange: (v) => { s.quality = v as 'auto' | QualityTier; push(); },
           });
 
-          // The four switches. Each is `auto` — follow the tier — or forced.
+          // The switches. Each is `auto` — follow the quality above — or forced.
           const sw = (
             name: string, key: 'post' | 'shadows' | 'msaa', on: boolean, note: string,
           ) => {
@@ -3523,37 +3541,34 @@ class Game {
               name,
               value: s.graphics[key],
               options: [
-                { id: 'auto' as const, label: 'Auto', note: note + ' Following the tier: currently ' + (on ? 'on' : 'off') + '.' },
+                { id: 'auto' as const, label: 'Auto', note: note + ' Follows the quality above: ' + (on ? 'on' : 'off') + ' now.' },
                 { id: 'on' as const, label: 'On', note },
                 { id: 'off' as const, label: 'Off', note },
               ],
               onChange: (v) => { s.graphics[key] = v as GraphicsPref; push(); },
             });
           };
-          sw('Post-processing', 'post', f.post,
-            'Bloom, the colour grade and contact occlusion. Four full-screen '
-            + 'passes over the drawing buffer.');
+          sw('Glow and colour', 'post', f.post,
+            'Bright lights glow, colours are richer and corners are darker.');
           sw('Shadows', 'shadows', f.shadows,
-            'Real sun shadows. Draws the scene a second time into a depth map '
-            + 'every frame.');
-          sw('Antialiasing', 'msaa', f.msaa,
-            'Four-sample MSAA on the geometry edges. This one is an attribute '
-            + 'of the graphics context and only changes when the page reloads.');
+            'Shadows from the sun. They look good and cost the most speed.');
+          sw('Smooth edges', 'msaa', f.msaa,
+            'Takes the jagged steps off straight lines. Changes when the page is reloaded.');
 
           k.choice(panel, {
-            name: 'Resolution limit',
+            name: 'Sharpness limit',
             value: s.graphics.resolution === 'auto' ? 'auto' : String(s.graphics.resolution),
             options: [
               {
                 id: 'auto', label: 'Auto',
-                note: 'Up to full resolution; the renderer lowers it on its own '
-                  + 'when frames get slow and raises it again when they do not.',
+                note: 'As sharp as your screen. The game softens the picture by itself when it '
+                  + 'runs slowly, and sharpens it again.',
               },
               ...RESOLUTION_CHOICES.map((v) => ({
                 id: String(v),
                 label: Math.round(v * 100) + '%',
-                note: 'Never draw above ' + Math.round(v * 100) + '% of the native '
-                  + 'resolution. The renderer may still go below it.',
+                note: 'Never sharper than ' + Math.round(v * 100) + '% of your screen. Lower is '
+                  + 'softer and runs faster.',
               })),
             ],
             onChange: (v) => {
@@ -3566,22 +3581,16 @@ class Game {
           k.block(panel, {
             head: 'Running now',
             line: TIER_LABEL[f.tier]
-              + (f.adaptive ? ' — auto, measured' : ' — set by you')
-              + '  ·  post ' + (f.post ? 'on' : 'off')
-              + '  ·  shadows ' + (f.shadows ? 'on' : 'off')
-              + '  ·  AA ' + (f.msaa ? 'on' : 'off')
-              + '  ·  ' + Math.round(r.resolutionScale * 100) + '% of '
-              + Math.round(f.maxResolutionScale * 100) + '%',
+              + (f.adaptive ? ' quality, chosen by the game' : ' quality, chosen by you')
+              + '. Glow ' + (f.post ? 'on' : 'off')
+              + ', shadows ' + (f.shadows ? 'on' : 'off')
+              + ', smooth edges ' + (f.msaa ? 'on' : 'off')
+              + ', ' + Math.round(r.resolutionScale * 100) + '% sharpness',
             note: pend?.needsReload
-              ? 'Antialiasing changes when the page is reloaded — it is fixed '
-                + 'when the graphics context is created and cannot be moved on a '
-                + 'live one. Everything else on this page is already in effect.'
+              ? 'Smooth edges change when you reload the page. Everything else has changed already.'
               : pend?.needsNewSession
-                ? 'The tier is in effect; the extra geometry detail arrives with '
-                  + 'the next session, because the circuit and the cars are built '
-                  + 'once and rebuilding them here would stall for seconds.'
-                : 'In effect now. The post chain, the shadows and the resolution '
-                  + 'limit all change without ending the session.',
+                ? 'Changed. The extra detail on the cars and the circuit comes with the next session.'
+                : undefined,
           });
         },
       },
@@ -3589,9 +3598,8 @@ class Game {
         id: 'weekend',
         label: 'Weekend',
         title: 'Race weekend',
-        note: 'How long a weekend runs. A preference about your evening rather '
-          + 'than a fact about your championship, so it is kept here and not in '
-          + 'the save.',
+        note: 'How long a race weekend takes. You can change it at any time, and every career '
+          + 'uses it.',
         build: (panel, k) => {
           const w = s.weekend;
           const c = getCircuit(this.career?.calendar[this.career.round] ?? this.quickCircuitId);
@@ -3601,7 +3609,7 @@ class Game {
             options: RACE_DISTANCES.filter((d) => d.id !== 'custom').map((d) => ({
               id: d.id,
               label: d.label,
-              note: d.blurb + ' — ' + raceLapsFor(c.raceLaps, { ...w, raceDistance: d.id })
+              note: d.blurb + ' ' + raceLapsFor(c.raceLaps, { ...w, raceDistance: d.id })
                 + ' laps at ' + c.name + '.',
             })),
             onChange: (v) => { w.raceDistance = v; save(); repaint(); },
@@ -3613,13 +3621,13 @@ class Game {
             onChange: (v) => { w.sessionLength = v; save(); repaint(); },
           });
           k.choice(panel, {
-            name: 'Practice',
+            name: 'Practice sessions',
             value: String(w.practiceCount),
             options: [0, 1, 2, 3].map((n) => ({
               id: String(n),
               label: n === 0 ? 'None' : String(n),
               note: n === 0 ? 'Straight to qualifying.'
-                : PRACTICE_SEGMENTS.slice(0, n).map((p) => p.name).join(', ') + '.',
+                : 'Time to learn the circuit and set the car up before it counts.',
             })),
             onChange: (v) => { w.practiceCount = Number(v); save(); repaint(); },
           });
@@ -3654,8 +3662,7 @@ class Game {
             note: this.profiles.isEphemeral
               ? 'Private browsing or a storage policy is preventing writes, so '
                 + 'nothing you do now will survive a reload. Everything else works.'
-              : 'Everything is in this browser. There is no account, no server and '
-                + 'no network call — which is also why the game works offline.',
+              : 'Everything is kept in this browser and nowhere else. There is no account.',
           });
           for (const p of drivers) {
             for (const c of p.careers) {
@@ -3684,6 +3691,16 @@ class Game {
                 + ', ' + c.seasonYear);
             }
           }
+          // Each of these leaves for another part of the game, and its way back is
+          // the main menu. With a session paused behind this page that lost it.
+          if (back && this.engine) {
+            k.block(panel, {
+              head: 'Drivers and career files',
+              line: 'Finish or leave this session first. They are on this page when you open it '
+                + 'from the main menu.',
+            });
+            return;
+          }
           const row = k.el('div', 'drv-actions', panel);
           const load = k.button('btn', row, () => this.importCareer());
           load.textContent = 'Open a career file';
@@ -3705,11 +3722,9 @@ class Game {
           wipe.textContent = 'Erase everything';
 
           k.block(panel, {
-            head: 'Build',
+            head: 'Version',
             line: 'F1SIM ' + VERSION,
-            note: CIRCUITS.length + ' surveyed circuits, ' + TEAMS.length + ' teams, '
-              + 'a 120Hz fixed-step vehicle model and a three-tier career. '
-              + 'No team badge, sponsor artwork or driver likeness is reproduced.',
+            note: 'No real team badge, sponsor artwork or driver likeness is used.',
           });
         },
       },
@@ -4357,7 +4372,7 @@ class Game {
     // the player in.
     const bSeat = this.career
       ? this.career.state.player
-      : DRIVERS.find((d) => d.teamId === bTeam.id);
+      : this.quickSeat;
     const bNumber = bSeat?.raceNumber;
     const bCode = bSeat?.code;
     const bay = this.el('div', 'garagebay', body);
@@ -4593,7 +4608,7 @@ class Game {
     this.weekendIndex = 0;
     this.resetQualifying();
     if (this.career) this.showCareerHub();
-    else this.showMenu();
+    else this.showSessionSelect(true);
   }
 
   /**
@@ -4607,7 +4622,7 @@ class Game {
   private fieldFor(config: SessionConfig): Driver[] | undefined {
     // In career mode the player's entry replaces a grid slot with their own
     // driver record, so the sim races the career driver rather than a stand-in.
-    let field: Driver[] | undefined;
+    let field: Driver[] | undefined = this.career ? undefined : this.quickField();
     if (this.career) {
       // The whole championship's grid, in team order, with the player's own
       // record in their seat. Team order matters: the pit geometry lays two
@@ -4754,7 +4769,7 @@ class Game {
    * rather than a copy of it.
    */
   private seatPlayer(config: SessionConfig, field: readonly Driver[] | undefined): void {
-    config.playerIndex = playerIndexIn(field ?? DRIVERS, this.playerDriverId());
+    config.playerIndex = playerIndexIn(field ?? this.quickField(), this.playerDriverId());
   }
 
   /** The driver id the player is racing under, career or not. */
@@ -5295,7 +5310,7 @@ class Game {
     this.forgetWeekend();
     this.weekend = [this.sessionConfig('practice', 'Driving school', SCHOOL_CIRCUIT, 3600, 0, {
       conditions: 'dry',
-      participants: [playerIndexIn(DRIVERS, this.quickSeat.id)],
+      participants: [playerIndexIn(this.quickField(), this.quickSeat.id)],
       school: true,
     })];
     this.weekendIndex = 0;
@@ -5506,15 +5521,15 @@ class Game {
       : rc.neutralisation === 'safety-car' ? 'Safety car'
       : rc.neutralisation === 'vsc' ? 'Virtual safety car'
       : player
-        ? 'Sector ' + (Math.floor((player.s / engine.track.length) * 3) + 1) + ' ' +
-          rc.signalAt(player.s).replace('-', ' ')
-        : 'Green';
+        ? { green: 'track clear', yellow: 'yellow flag', 'double-yellow': 'double yellow flag' }[
+          rc.signalAt(player.s) as string] ?? rc.signalAt(player.s).replace('-', ' ')
+        : 'track clear';
 
     const totalLaps = engine.config.laps || engine.track.def.raceLaps;
     const status = player
       ? 'P' + player.position + ' of ' + engine.cars.length +
         (engine.config.kind === 'race'
-          ? ' \u00b7 lap ' + currentLap(player, totalLaps) + '/' + totalLaps
+          ? ' \u00b7 lap ' + currentLap(player, totalLaps) + ' of ' + totalLaps
           : ' \u00b7 best ' + formatLapTime(player.bestLapTime)) +
         ' \u00b7 ' + flag
       : flag;
@@ -6483,7 +6498,7 @@ class Game {
           // the right head on the rostrum too. Everybody else's is derived from
           // their driver id, so the whole grid has one and none of it is stored.
           helmet: c.driver.id === meId
-            ? (s ? playerHelmet(s) : this.profiles.active?.helmet)
+            ? (s ? playerHelmet(s) : meId === 'you' ? this.profiles.active?.helmet : undefined)
             : undefined,
         })),
         playerPosition: player && !player.retired ? player.position : 0,
