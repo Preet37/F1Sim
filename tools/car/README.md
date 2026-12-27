@@ -27,3 +27,15 @@ node tools/car/bake.mjs
    prints the triangle count and worst error of each.
 
 `npm run probe:carrig` checks that every part of the result touches the car.
+
+## The safety car
+
+`src/render/car/safety.bin` and `safety.webp` are built by one script. It needs
+`bpy`, `numpy` and `pillow`:
+
+```bash
+python3 tools/car/safety.py src/render/car
+```
+
+Everything on it is drawn by that script: the shape, the badge and the lettering.
+It carries no real maker's badge and no real sponsor.

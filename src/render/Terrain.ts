@@ -557,7 +557,7 @@ export function buildTerrainMesh(
             }
           }
           const tile = new THREE.BufferGeometry();
-          for (const name of ['position', 'normal', 'color']) tile.setAttribute(name, geo.getAttribute(name));
+          for (const name of Object.keys(geo.attributes)) tile.setAttribute(name, geo.getAttribute(name));
           tile.setIndex(new THREE.BufferAttribute(part, 1));
           tile.boundingBox = box;
           tile.boundingSphere = box.getBoundingSphere(new THREE.Sphere());

@@ -44,7 +44,7 @@ export const SEVEN: Chapter = {
     after: [{ flag: 'seven-six', when: 'extra0' }, { flag: 'seven-good', when: 'goal' }],
   },
   after: {
-    id: 'seven-b', set: 'garage', light: 'night', caption: 'Bahrain. Late.',
+    id: 'seven-b', set: 'garage', light: 'dusk', caption: 'Bahrain. Late.',
     there: ['rory'],
     beats: [
       { who: 'rory', text: 'You found another half a second. Where do you keep them?', shot: 'wide', mood: 'warm', only: { has: 'seven-good' } },

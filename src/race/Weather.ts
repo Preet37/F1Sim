@@ -1196,6 +1196,19 @@ export class PitWall {
     return 'yes';
   }
 
+  /**
+   * Another good reason to stop, from the strategist: covering somebody, or
+   * going before them. False if the radio is taken or the driver has just been
+   * asked something, and then it is not worth waiting with.
+   */
+  propose(offer: { message: string; question: string; reason: string }, compound: CompoundId): boolean {
+    if (this.call || this.cooldown > 0 || this.boxRequested) return false;
+    this.call = {
+      ...offer, id: this.nextId++, action: 'box', compound, confidence: 0.75, expiresInS: OFFER_WINDOW_S * 0.6, priority: 'advice',
+    };
+    return true;
+  }
+
   /** The engine calls this once it has actually served the stop. */
   onServed(): void {
     this.releaseStanding();

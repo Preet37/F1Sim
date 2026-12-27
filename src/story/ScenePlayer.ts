@@ -1,0 +1,549 @@
+import * as THREE from 'three';
+import './scene/scene.css';
+import { estimateSpeechMs } from '../audio/TeamRadio';
+import { TEAMS } from '../data/teams';
+import { buildCar, type CarVisual } from '../render/CarMesh';
+import type { HelmetDesign } from '../career/Identity';
+import { button, el } from '../ui/frontendKit';
+import { CAST } from './cast';
+import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
+import { loadActor } from './people';
+import { allowed, plainScenes } from './plainScene';
+import { Air } from './scene/Air';
+import { Room } from './scene/Room';
+import { Score } from './scene/Score';
+import { Shots, type Framing } from './scene/Shots';
+import { Stage } from './scene/Stage';
+import { loadPlace, type Place, type TeamLook } from './sets';
+import type { Act, Answer, Beat, CastId, Flag, Line, Prop, Scene, Shot } from './types';
+
+/**
+ * Plays a scene: a room, the people in it, a camera, voices, and the answers.
+ *
+ * The script says who speaks and what to look at. Everything else a scene needs
+ * is worked out here: who stands where, who looks at whom, where the camera can
+ * go, when to cut. A device that cannot draw it gets the words alone.
+ *
+ * Lines go on by themselves. Enter, Space, a tap or A on a pad goes on sooner;
+ * Escape goes to the next thing to answer, or to the end.
+ */
+
+interface Person { id: CastId; actor: Actor; mark: Mark | null; here: boolean; leaves: number }
+
+const SEAT: Partial<Record<string, number>> = { office: 0.46, medical: 0.70, garage: 0.62 };
+
+/** The number of letters, and the number on the car. */
+const NUMBER = 19;
+
+export interface SceneOptions {
+  speak?: Speak;
+  low?: () => boolean;
+  /** Where the sound of a place goes. Null when there is no sound yet. */
+  sound?: () => { ctx: BaseAudioContext; out: AudioNode } | null;
+  /** Whose people and whose rooms these are. Left out, they are Kestrel's. */
+  team?: TeamLook & { number: number };
+  /** The helmet the player designed, if they did. */
+  helmet?: () => HelmetDesign | undefined;
+  /** For somebody who is not in the story's own cast. */
+  name?: (id: string) => string | undefined;
+  /** What an answer leads to, when only the game knows. */
+  answered?: (index: number) => { lines: Line[]; notes: readonly { label: string; good: boolean }[] };
+}
+
+/** One scene, from the first frame to the last. Rejects, having shown nothing, when it cannot be drawn. */
+export async function playStaged(app: HTMLElement, scene: Scene, flags: readonly Flag[], options: SceneOptions = {}): Promise<Flag[]> {
+  const play = new ScenePlay(app, scene, new Set(flags), options);
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __scene: unknown }).__scene = play;
+  try {
+    await play.load();
+    return await play.run();
+  } finally { play.dispose(); }
+}
+
+export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): PlayScene {
+  const plain = plainScenes(app, options.speak);
+  return async (chapter, which, save) => {
+    try {
+      return await playStaged(app, chapter[which], save.flags, options);
+    } catch (err) {
+      console.warn(`The scene ${chapter[which].id} cannot be staged`, err);
+      return plain(chapter, which, save);
+    }
+  };
+}
+
+class ScenePlay {
+  private readonly root: HTMLElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly caption: HTMLElement;
+  private readonly words: HTMLElement;
+  private readonly next: HTMLButtonElement;
+  private readonly skip: HTMLButtonElement;
+  private stage: Stage | null = null;
+  private place!: Place;
+  private shots!: Shots;
+  private car: CarVisual | null = null;
+  private air: Air | null = null;
+  private score: Score | null = null;
+  private readonly people = new Map<CastId, Person>();
+  private readonly given: Flag[] = [];
+  private readonly voices = new Map<Line, Promise<Spoken | null>>();
+
+  private frame = 0;
+  private last = 0;
+  private clock = 0;
+  private waits: { until: number; done: () => void }[] = [];
+  private fadeTo = 1;
+  private fadeS = 1.1;
+  private skipping = false;
+  private gone = false;
+
+  private speaking: { person: Person; voice: ReturnType<Spoken['play']> | null; spoken: Spoken | null } | null = null;
+  private shotKey = '';
+  private listener: CastId | null = null;
+  private holding = new Map<CastId, Prop>();
+
+  constructor(app: HTMLElement, private readonly scene: Scene, private readonly flags: Set<Flag>, private readonly options: SceneOptions) {
+    this.root = el('div', 'scene-play screen', app);
+    this.root.setAttribute('role', 'dialog');
+    this.root.setAttribute('aria-modal', 'true');
+    this.root.setAttribute('aria-label', scene.caption);
+    this.canvas = document.createElement('canvas');
+    this.root.appendChild(this.canvas);
+    el('div', 'scene-bar is-top', this.root);
+    const foot = el('div', 'scene-bar is-foot', this.root);
+    this.caption = el('div', 'scene-caption', this.root, scene.caption);
+    el('div', 'scene-loading', this.root, 'Loading');
+    this.words = el('div', 'scene-words', this.root);
+    this.words.setAttribute('aria-live', 'polite');
+    this.skip = button('scene-skip', foot, () => this.jump());
+    this.skip.textContent = 'Skip';
+    this.next = button('scene-next', foot, () => this.go());
+    this.next.textContent = 'Next';
+    this.next.focus({ preventScroll: true });
+    this.root.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) this.go(); });
+    window.addEventListener('keydown', this.key, true);
+    window.addEventListener('resize', this.size);
+  }
+
+  private readonly key = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.jump();
+  };
+  private readonly size = (): void => this.stage?.resize();
+
+  // -------------------------------------------------------------------------
+  // Getting ready
+  // -------------------------------------------------------------------------
+
+  async load(): Promise<void> {
+    const { scene } = this;
+    const stage = this.stage = new Stage(this.canvas, this.options.low?.() ?? false);
+    stage.resize();
+    const cast = new Set<CastId>(['you', ...scene.there]);
+    const lines: Line[] = [];
+    const read = (beats: readonly Beat[]): void => {
+      for (const b of beats) {
+        if ('ask' in b) for (const a of b.ask) read(a.then);
+        else { cast.add(b.who); if ('text' in b) lines.push(b); }
+      }
+    };
+    read(scene.beats);
+
+    const [place, ...actors] = await Promise.all([
+      loadPlace(scene.set, scene.light, stage.renderer, this.options.team),
+      ...[...cast].map(async (id) => [id, await this.cast(id)] as const),
+    ]);
+    if (this.gone) { place.dispose(); return; }
+    this.place = place;
+    stage.dress(place, scene.light);
+    for (const [id, actor] of actors) {
+      if (!actor) continue;
+      this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity });
+      stage.scene.add(actor.object);
+      stage.ground(actor.object);
+    }
+    if (scene.set === 'garage') this.park(stage);
+    this.put('you', place.marks.driver);
+    for (const id of scene.there) this.put(id, this.free()!);
+    for (const p of this.people.values()) for (let i = 0; i < 40; i++) p.actor.update(0.05);
+
+    this.shots = new Shots(place, new Room(place));
+    const first = scene.there[0];
+    this.shots.settle(this.eyes('you'), this.eyes(first));
+    this.listener = first;
+    this.face();
+
+    // The voices of the first lines have to be here; the rest arrive as it plays.
+    const { speak } = this.options;
+    if (speak) {
+      for (const l of lines) this.voices.set(l, speak(l).catch(() => null));
+      await Promise.race([Promise.all(lines.slice(0, 3).map((l) => this.voices.get(l))), new Promise((r) => setTimeout(r, 4000))]);
+    }
+    this.show('wide', first, null);
+    // Everybody is seen once while the screen is still black, so that nobody's entrance is a stutter.
+    await stage.warm();
+    const hidden = [...this.people.values()].filter((p) => !p.here);
+    for (const p of hidden) p.actor.object.visible = true;
+    stage.render(0.016);
+    for (const p of hidden) p.actor.object.visible = false;
+  }
+
+  /** The car, where a garage keeps it: nose to the pit lane. */
+  private park(stage: Stage): void {
+    const kestrel = TEAMS.find((t) => t.id === 'kestrel')!, team = this.options.team ?? { ...kestrel, number: NUMBER }, low = this.options.low?.() ?? false;
+    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: team.number, compound: 'medium' });
+    car.setCockpitVisible(false);
+    car.root.position.set(1.35, 0, 0.6);
+    stage.scene.add(car.root);
+  }
+
+  private async cast(id: CastId): Promise<Actor | null> {
+    const { team, helmet } = this.options;
+    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.() };
+    try {
+      return await loadActor(id, seat);
+    } catch (err) {
+      if (id === 'you') return null;
+      // While they are being made, somebody stands in for them.
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return loadActor('owen', seat);
+      throw err;
+    }
+  }
+
+  private free(): Mark | null {
+    const taken = [...this.people.values()].map((p) => p.mark);
+    return [this.place.marks.a, this.place.marks.b, this.place.third].find((m) => !taken.includes(m)) ?? null;
+  }
+
+  private spot(m: Mark): THREE.Vector3 {
+    // Somebody who sits down does it a step behind where they stand.
+    const f = m.sit ? 0.3 : 0;
+    return new THREE.Vector3(m.x + Math.sin(m.facing) * f, 0, m.z + Math.cos(m.facing) * f);
+  }
+
+  private put(id: CastId, m: Mark): void {
+    const p = this.people.get(id);
+    if (!p) return;
+    p.mark = m;
+    p.here = true;
+    p.actor.object.position.copy(this.spot(m));
+    p.actor.object.rotation.y = m.facing;
+    p.actor.object.visible = true;
+    if (m.sit) p.actor.act('sit');
+  }
+
+  // -------------------------------------------------------------------------
+  // Who looks where
+  // -------------------------------------------------------------------------
+
+  /** Where somebody's eyes are, or will be once they have got there. */
+  private eyes(id: CastId, out = new THREE.Vector3()): THREE.Vector3 {
+    const p = this.people.get(id);
+    if (!p) {
+      const m = this.place.marks.driver, s = this.spot(m);
+      return out.set(s.x, m.sit ? 1.2 : 1.62, s.z);
+    }
+    p.actor.eyes(out);
+    if (p.mark && p.leaves === Infinity && Math.hypot(p.actor.object.position.x - p.mark.x, p.actor.object.position.z - p.mark.z) > 0.6) {
+      const s = this.spot(p.mark);
+      out.x = s.x; out.z = s.z;
+    }
+    return out;
+  }
+
+  private others(...not: CastId[]): THREE.Vector3[] {
+    return [...this.people.values()].filter((p) => p.here && !not.includes(p.id)).map((p) => this.eyes(p.id));
+  }
+
+  /** Everybody turns to whoever is speaking, and the speaker to whoever it is said to. */
+  private face(who: CastId | null = null, to: CastId = 'you'): void {
+    for (const p of this.people.values()) {
+      if (!p.here) continue;
+      const at = p.id === who ? to : who ?? (p.id === 'you' ? this.listener : 'you');
+      p.actor.look(at && at !== p.id ? this.eyes(at) : null);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The camera
+  // -------------------------------------------------------------------------
+
+  private readonly takes = new Map<CastId, number>();
+  /** Those who talk most are looked at in more ways. */
+  private take(who: CastId): number { const n = this.takes.get(who) ?? 0; this.takes.set(who, n + 1); return who === 'you' ? n : [0, 0, 1, 0, 2][n % 5]; }
+
+  private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId): void {
+    const stage = this.stage!;
+    const listener = this.listener && this.people.get(this.listener)?.here ? this.listener : this.scene.there[0];
+    const partner: CastId = who === 'you' ? listener : on && on !== who ? on : 'you';
+    if (!this.people.has('you') && (shot === 'you' || (shot === 'close' && who === 'you'))) { shot = 'react'; on = listener; }
+    if (who === 'you' && shot === 'close') shot = 'you';
+    if (shot === 'insert' && !this.people.has(holder ?? who)) shot = 'react';
+    const subject: CastId = shot === 'you' ? 'you' : shot === 'react' ? on ?? listener : shot === 'over' && who === 'you' && !this.people.has('you') ? listener : who;
+    const key = `${shot}|${subject}|${shot === 'insert' ? holder ?? who : ''}`;
+    // The same shot again is the same shot going on.
+    if (key === this.shotKey && stage.held < 14) return;
+    this.shotKey = key;
+
+    let f: Framing, facing: THREE.Vector3 | null = null, broad = false;
+    let follow: ((out: THREE.Vector3) => THREE.Vector3) | null = this.people.has(subject) ? (out) => this.people.get(subject)!.actor.eyes(out) : null;
+    if (shot === 'wide') { f = this.shots.wide(); broad = true; follow = null; facing = this.eyes('you'); }
+    else if (shot === 'two') { f = this.shots.two(this.eyes(who), this.eyes(partner), this.others(who, partner)); broad = true; follow = null; facing = this.eyes(partner); }
+    else if (shot === 'insert') {
+      const h = this.people.get(holder ?? who)!, yaw = h.actor.object.rotation.y;
+      // Where it will be. It is on its way there, or is still in a drawer, when the shot begins.
+      const there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * 0.42, -0.42, Math.cos(yaw) * 0.42));
+      const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
+      const thing = find(new THREE.Vector3());
+      f = this.shots.insert(thing, this.eyes(h.id), h.id === 'you' ? this.eyes(listener) : this.eyes('you'));
+      follow = find;
+      facing = null;
+    } else {
+      const from: CastId = subject === 'you' ? listener : shot === 'react' && who !== subject ? (who === 'you' ? 'you' : 'you') : partner === subject ? 'you' : partner;
+      const at = this.eyes(subject), to = this.eyes(from);
+      f = shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
+        : this.shots.close(at, to, this.others(subject, from), from === 'you', this.take(subject));
+      facing = to;
+    }
+    stage.cut(f, follow, facing, broad);
+  }
+
+  // -------------------------------------------------------------------------
+  // Time
+  // -------------------------------------------------------------------------
+
+  private readonly loop = (now: number): void => {
+    if (this.gone) return;
+    this.frame = requestAnimationFrame(this.loop);
+    // A tab that was put away carries on where it was.
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.clock += dt;
+    const { stage } = this;
+    if (!stage) return;
+    stage.fade += Math.sign(this.fadeTo - stage.fade) * Math.min(Math.abs(this.fadeTo - stage.fade), dt / this.fadeS);
+    const s = this.speaking;
+    if (s?.voice && s.spoken) s.person.actor.mouth(s.spoken.mouthAt(s.voice.at()));
+    for (const p of this.people.values()) {
+      if (!p.actor.object.visible) continue;
+      p.actor.update(dt);
+      if (this.clock > p.leaves) { p.actor.object.visible = false; p.leaves = Infinity; }
+    }
+    this.place.update(dt);
+    stage.render(dt);
+    const due = this.waits.filter((w) => w.until <= this.clock);
+    if (due.length > 0) {
+      this.waits = this.waits.filter((w) => w.until > this.clock);
+      for (const w of due) w.done();
+    }
+  };
+
+  private goOn: (() => void) | null = null;
+  private go(): void { const f = this.goOn; this.goOn = null; f?.(); }
+  private jump(): void { this.skipping = true; this.go(); }
+
+  /** Until the time is up, or the player has had enough. */
+  private wait(seconds: number): Promise<void> {
+    return new Promise((r) => {
+      const w = { until: this.clock + seconds, done: () => { this.goOn = null; r(); } };
+      this.waits.push(w);
+      this.goOn = () => { this.waits = this.waits.filter((q) => q !== w); r(); };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // The scene
+  // -------------------------------------------------------------------------
+
+  async run(): Promise<Flag[]> {
+    this.last = performance.now();
+    this.frame = requestAnimationFrame(this.loop);
+    this.root.classList.add('is-on');
+    const sound = this.options.sound?.();
+    if (sound) {
+      this.air = new Air(sound.ctx, sound.out, this.scene.set, this.scene.light);
+      this.score = new Score(sound.ctx, sound.out);
+      void this.score.ready();
+    }
+    await this.wait(2.2);
+    this.caption.classList.add('is-gone');
+    await this.play(this.scene.beats);
+    this.words.replaceChildren();
+    this.skipping = false;
+    this.fadeTo = 0;
+    this.fadeS = 0.7;
+    this.root.classList.add('is-off');
+    this.air?.fade(0.8);
+    this.score?.fade(2.4);
+    await this.wait(0.9);
+    return this.given;
+  }
+
+  private async play(beats: readonly Beat[]): Promise<void> {
+    for (const b of beats) {
+      if (this.gone) return;
+      if ('ask' in b) {
+        if (allowed(b.only, this.flags)) await this.ask(b.ask);
+      } else if (allowed(b.only, this.flags)) {
+        if ('text' in b) await this.say(b); else await this.act(b);
+      }
+      const you = this.people.get('you');
+      if (you?.mark?.sit) { you.actor.act('sit'); }
+    }
+  }
+
+  private async say(l: Line, line: Line = l): Promise<void> {
+    if (this.skipping) return;
+    const p = this.people.get(l.who);
+    if (l.who !== 'you') this.listener = l.who;
+    // The tune is for the letters, and for what is hard to say.
+    if (l.prop === 'letter' || (l.wait && l.wait >= 0.5 && (l.mood === 'quiet' || l.mood === 'sad' || l.mood === 'warm'))) this.score?.play();
+    if (l.wait) { this.words.replaceChildren(); await this.wait(l.wait); if (this.skipping) return; }
+    const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
+    if (l.prop && p) this.give(p, l.prop);
+    this.face(l.who, l.who === 'you' ? this.listener! : to);
+    const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
+    this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);
+    p?.actor.feel(l.mood ?? 'plain');
+
+    const spoken = await this.voices.get(line) ?? null;
+    if (this.skipping) return;
+    this.write(l);
+    p?.actor.talking(true);
+    const voice = spoken?.play() ?? null;
+    if (p) this.speaking = { person: p, voice, spoken };
+    await this.wait(spoken ? spoken.seconds : estimateSpeechMs(l.text) / 1000);
+    voice?.stop();
+    p?.actor.mouth({});
+    p?.actor.talking(false);
+    this.speaking = null;
+    if (!this.skipping) await this.wait(0.28);
+  }
+
+  private give(p: Person, prop: Prop): void {
+    if ([...this.holding.values()].includes(prop)) return;
+    p.actor.hold(prop);
+    this.holding.set(p.id, prop);
+    // The hand has to have come up before the camera looks for what is in it.
+    for (let i = 0; i < 30; i++) p.actor.update(0.03);
+  }
+
+  private write(l: Line): void {
+    this.words.replaceChildren();
+    this.words.classList.toggle('is-you', l.who === 'you');
+    el('span', 'scene-who', this.words, l.who === 'you' ? 'You' : this.options.name?.(l.who) ?? CAST[l.who].name.split(' ')[0]);
+    el('span', 'scene-line', this.words, l.text);
+  }
+
+  private async act(a: Act): Promise<void> {
+    const p = this.people.get(a.who);
+    if (!p) return;
+    this.words.replaceChildren();
+    let secs = a.secs ?? 0;
+    if (a.act === 'enter') {
+      const m = this.free() ?? this.place.marks.b, d = this.place.marks.door, to = this.spot(m);
+      const from = new THREE.Vector3(d.x, 0, d.z);
+      // From wherever on the way in leaves a few steps to go. The cut hides the rest.
+      if (from.distanceTo(to) > 3.4) from.sub(to).setLength(3.4).add(to);
+      p.mark = m; p.here = true; p.leaves = Infinity;
+      p.actor.object.position.copy(from);
+      p.actor.object.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+      p.actor.object.visible = true;
+      p.actor.update(0);
+      const walk = p.actor.walkTo(to, m.facing);
+      if (m.sit) secs = walk; else secs ||= Math.max(1.2, walk - 0.7);
+      this.listener = a.who;
+      this.face(a.who);
+      this.show(a.shot ?? 'wide', a.who, null);
+    } else if (a.act === 'leave') {
+      const d = this.place.marks.door, to = new THREE.Vector3(d.x, 0, d.z);
+      const walk = p.actor.walkTo(to, Math.atan2(to.x - p.actor.object.position.x, to.z - p.actor.object.position.z));
+      p.mark = null; p.here = false; p.leaves = this.clock + walk;
+      p.actor.look(null);
+      if (this.listener === a.who) this.listener = [...this.people.values()].find((q) => q.here && q.id !== 'you')?.id ?? null;
+      this.show(a.shot ?? 'wide', a.who, null);
+      secs ||= Math.min(2, walk);
+    } else {
+      const long = p.actor.act(a.act, a.prop);
+      if (a.act === 'handshake') this.people.get('you')?.actor.act('handshake');
+      if (a.act === 'give' && a.prop) { this.holding.delete(a.who); this.holding.set('you', a.prop); }
+      if ((a.act === 'take' || a.act === 'show') && a.prop) { p.actor.hold(a.prop); this.holding.set(a.who, a.prop); }
+      this.show(a.shot ?? 'two', a.who, null, a.who);
+      secs ||= Math.min(long, 2.2);
+      if (a.act === 'give' && a.prop) {
+        const { prop } = a;
+        void this.wait2(long * 0.62).then(() => { if (!this.gone) this.people.get('you')?.actor.hold(prop); });
+      }
+    }
+    if (!this.skipping) await this.wait(secs);
+  }
+
+  /** A wait the player cannot cut short. */
+  private wait2(seconds: number): Promise<void> {
+    return new Promise((done) => { this.waits.push({ until: this.clock + seconds, done }); });
+  }
+
+  private async ask(answers: Answer[]): Promise<void> {
+    this.skipping = false;
+    if (this.listener) { this.face(this.listener); this.show('over', this.listener, null); }
+    this.words.replaceChildren();
+    const list = el('div', 'scene-answers', this.root);
+    const picked = await new Promise<Answer>((done) => {
+      const all = answers.map((a, i) => {
+        const b = button('scene-answer', list, () => done(a));
+        el('span', 'scene-answer-n', b, String(i + 1));
+        const text = el('span', 'scene-answer-text', b, a.say);
+        if (a.hint) el('span', 'scene-answer-hint', text, a.hint);
+        return b;
+      });
+      const pick = (e: KeyboardEvent): void => {
+        const n = Number(e.key);
+        if (n >= 1 && n <= all.length) { e.preventDefault(); all[n - 1].click(); }
+      };
+      window.addEventListener('keydown', pick);
+      this.root.classList.add('is-asking');
+      this.offAsk = () => window.removeEventListener('keydown', pick);
+      all[0].focus({ preventScroll: true });
+    });
+    this.offAsk();
+    this.offAsk = () => {};
+    this.root.classList.remove('is-asking');
+    list.remove();
+    this.next.focus({ preventScroll: true });
+    for (const f of picked.sets ?? []) { this.flags.add(f); this.given.push(f); }
+    const said: Line = { who: 'you', text: picked.say, shot: 'you' };
+    const { speak } = this.options;
+    if (speak) this.voices.set(said, speak(said).catch(() => null));
+    const led = this.options.answered?.(answers.indexOf(picked));
+    await this.say(said);
+    await this.play(led ? led.lines : picked.then);
+    if (!led?.notes.length) return;
+    // What came of it stays up until it has been read.
+    this.words.replaceChildren();
+    const notes = el('div', 'scene-notes', this.root);
+    for (const n of led.notes) el('span', 'scene-note ' + (n.good ? 'good' : 'bad'), notes, n.label);
+    this.skipping = false;
+    await this.wait(2.2 + led.notes.length * 0.8);
+    notes.classList.add('is-gone');
+  }
+  private offAsk: () => void = () => {};
+
+  dispose(): void {
+    if (this.gone) return;
+    this.gone = true;
+    cancelAnimationFrame(this.frame);
+    this.offAsk();
+    window.removeEventListener('keydown', this.key, true);
+    window.removeEventListener('resize', this.size);
+    this.speaking?.voice?.stop();
+    for (const p of this.people.values()) p.actor.dispose();
+    this.car?.dispose();
+    this.air?.stop();
+    this.score?.stop();
+    this.stage?.dispose();
+    this.root.remove();
+  }
+}

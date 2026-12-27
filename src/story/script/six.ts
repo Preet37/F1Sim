@@ -64,7 +64,7 @@ export const SIX: Chapter = {
     after: [{ flag: 'six-good', when: 'goal' }, { flag: 'six-out', when: 'missed' }],
   },
   after: {
-    id: 'six-b', set: 'garage', light: 'night', caption: 'The garage. Everybody else has gone to bed.',
+    id: 'six-b', set: 'garage', light: 'dusk', caption: 'The garage. Everybody else has gone to bed.',
     there: ['owen'],
     beats: [
       { who: 'owen', text: 'There is a hole in it. You could post a letter through that.', shot: 'wide', mood: 'dry' },

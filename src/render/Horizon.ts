@@ -12,7 +12,7 @@ import { hash, smooth } from './Relief';
  */
 
 /** Share of the camera's movement the ring follows. */
-const FOLLOW = 0.62;
+export const FOLLOW = 0.62;
 /** How far below the circuit the foot of the ring goes. */
 const FOOT_M = 60;
 
@@ -136,10 +136,11 @@ function addBlocks(ring: Ring, l: SkylineLayer, density: number, dim: number): v
   }
 }
 
-export function buildHorizon(look: CircuitLook, quality: 'low' | 'high', centre: THREE.Vector3, night: boolean): THREE.Mesh | null {
-  if (look.skyline.length === 0) return null;
+export function buildHorizon(look: CircuitLook, quality: 'low' | 'high', centre: THREE.Vector3, night: boolean, ridges = true): THREE.Mesh | null {
+  const layers = look.skyline.filter((l) => ridges || l.kind !== 'ridge');
+  if (layers.length === 0) return null;
   const ring = new Ring();
-  for (const l of look.skyline) {
+  for (const l of layers) {
     if (l.kind === 'ridge') addRidge(ring, l, quality === 'low' ? 130 : 260, night ? 0.07 : 1);
     else addBlocks(ring, l, quality === 'low' ? 0.7 : 1.15, night ? 0.09 : 1);
   }

@@ -4,6 +4,7 @@ import type { CircuitLook } from '../data/tracks/looks';
 import type { Model } from './Model';
 import { hash } from './Relief';
 import { toWater } from './Backdrop';
+import type { Design, Town } from './Town';
 
 /**
  * The few things at each circuit that a viewer knows it by.
@@ -17,6 +18,8 @@ export interface Site {
   look: CircuitLook;
   night: boolean;
   low: boolean;
+  /** Where houses go when there are fronts for them; without, they are drawn as plain blocks. */
+  town: Town | null;
   groundAt(x: number, z: number): number;
   /** Builds one landmark, which is drawn, or left out of shot, as a whole. */
   place(name: string, make: (m: Model) => void): void;
@@ -24,6 +27,19 @@ export interface Site {
   turning(name: string, x: number, y: number, z: number, yaw: number, seconds: number, make: (m: Model) => void): void;
   /** Keeps trees and houses out of a circle. */
   reserve(x: number, z: number, r: number): void;
+}
+
+/** A house or block in the round, if there are fronts for it. */
+function raise(site: Site, x: number, z: number, yaw: number, w: number, d: number, h: number, design: Design, near = false): boolean {
+  if (!site.town) return false;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  let low = Infinity, high = -Infinity;
+  for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const y = site.groundAt(x + (c * u * w + s * v * d) / 2, z + (-s * u * w + c * v * d) / 2);
+    low = Math.min(low, y); high = Math.max(high, y);
+  }
+  site.town.raise({ x, z, yaw, w, d, foot: low - 0.4, level: high + 0.06, h, a: hash(x, z, 51), b: hash(x, z, 52), near, shade: site.night ? 0.09 : 1, design });
+  return true;
 }
 
 const pick = <T>(list: readonly T[], t: number): T => list[Math.min(list.length - 1, Math.floor(t * list.length))];
@@ -50,6 +66,10 @@ function houses(site: Site, name: string, cx: number, cz: number, r: number, n: 
       const yaw = Math.floor(hash(Math.floor(x / 70), Math.floor(z / 70), 6) * 4) * 0.4 + hash(tries, 7, cx) * 0.16;
       const y = Math.min(site.groundAt(x - w / 2, z - l / 2), site.groundAt(x + w / 2, z + l / 2), site.groundAt(x, z)) - 1.2;
       const wall = pick(style.walls, hash(tries, 8, cx)), roof = pick(style.roofs, hash(tries, 9, cx));
+      if (raise(site, x, z, yaw, w, l, h, {
+        ground: hash(tries, 6, cx) < 0.3 ? 'foot' : 'cottage', body: 'house', roof: style.flat ? 'flat' : 'gable', paint: wall, trim: 0xe9e3d4, tiles: roof,
+        pitch: style.pitch * 2, tanks: style.flat,
+      })) continue;
       if (style.flat) {
         m.box(x, y, z, w, h + 1.2, l, wall, yaw);
         m.box(x, y + h + 1.2, z, w * 0.5, 1.4, w * 0.4, roof, yaw);
@@ -289,6 +309,9 @@ export const LANDMARKS: Record<string, (site: Site) => void> = {
       for (const [x, z, h, yaw] of spots) {
         site.reserve(x, z, 19);
         const y = site.groundAt(x, z) - 5;
+        if (raise(site, x, z, yaw, 18, 26, h - 6, {
+          ground: 'glazed', body: 'flats', top: 'glazed', roof: 'flat', paint: pick([0xece6d8, 0xe2d5bd, 0xf2efe8], hash(x, z, 1)), trim: 0xfaf7ee, balconies: 'solid', often: 0.85, setback: 2,
+        }, true)) continue;
         m.box(x, y, z, 18, h, 26, pick([0xece6d8, 0xe2d5bd, 0xf2efe8], hash(x, z, 1)), yaw);
         for (let f = 4; f < h - 3; f += 3.4) m.box(x, y + f, z, 20.4, 0.9, 28.4, 0xfaf7ee, yaw);
         for (let f = 5.2; f < h - 3; f += 3.4) m.box(x, y + f, z, 18.3, 1.8, 26.3, 0x55636f, yaw);
@@ -511,6 +534,7 @@ export const LANDMARKS: Record<string, (site: Site) => void> = {
       for (const [x, z, h, yaw] of [[-560, 420, 30, 0.1], [-590, 520, 38, 0.1], [-600, 640, 26, 0.1], [-520, 760, 44, 0.3]]) {
         site.reserve(x, z, 30);
         const y = site.groundAt(x, z) - 4;
+        if (raise(site, x, z, yaw, 15, 52, h - 4, { ground: 'glazed', body: 'flats', roof: 'flat', paint: 0xe9e5da, trim: 0xfaf8f2, balconies: 'solid', often: 0.9 })) continue;
         m.box(x, y, z, 15, h, 52, 0xe9e5da, yaw);
         for (let f = 5; f < h - 1; f += 3.2) { m.box(x, y + f, z, 16.6, 0.8, 52.6, 0xfaf8f2, yaw); m.box(x, y + f + 1, z, 15.3, 1.7, 50, 0x5d6f7d, yaw); }
       }
@@ -651,9 +675,11 @@ export const LANDMARKS: Record<string, (site: Site) => void> = {
         const a = (k / 26) * 6.283 + hash(k, 1, 9) * 0.2, r = 720 + hash(k, 2, 9) * 210;
         const x = 77 + Math.sin(a) * r, z = 83 - Math.cos(a) * r * 1.08, h = 34 + hash(k, 3, 9) * 40, yaw = hash(k, 4, 9) * 3;
         const y = site.groundAt(x, z) - 3, w = 13 + hash(k, 5, 9) * 6;
+        site.reserve(x, z, w);
+        const paint = pick([0xe6ded0, 0xd4c4aa, 0xc9d0d2, 0xe9e4da, 0xb98f78], hash(k, 6, 9));
+        if (raise(site, x, z, yaw, w, w * 1.3, h - 3, { ground: 'street', body: k % 3 ? 'flats' : 'glazed', roof: 'flat', paint, trim: 0xf2eee4, tanks: true })) continue;
         m.box(x, y, z, w, h, w * 1.3, pick([0xe6ded0, 0xd4c4aa, 0xc9d0d2, 0xe9e4da, 0xb98f78], hash(k, 6, 9)), yaw);
         for (let f = 4; f < h - 2; f += 3.3) m.box(x, y + f, z, w + 0.2, 1.4, w * 1.18, 0x5b6771, yaw);
-        site.reserve(x, z, w);
       }
     });
     // Radio masts, red and white.

@@ -126,3 +126,27 @@ export class Relief {
     return y;
   }
 }
+
+/** Distance from a point to the circuit's centreline, on a coarse grid. */
+export class Distance {
+  private readonly bins = new Map<number, number[]>();
+  constructor(private readonly track: TrackSpline) {
+    for (let i = 0; i < track.count; i += 3) {
+      const key = this.key(Math.floor(track.px[i] / 60), Math.floor(track.pz[i] / 60));
+      const bin = this.bins.get(key);
+      if (bin) bin.push(i); else this.bins.set(key, [i]);
+    }
+  }
+  private key(x: number, z: number): number { return x * 100003 + z; }
+  to(x: number, z: number, cap: number): number {
+    const r = Math.ceil(cap / 60), gx = Math.floor(x / 60), gz = Math.floor(z / 60);
+    let best = cap * cap;
+    for (let i = gx - r; i <= gx + r; i++) for (let j = gz - r; j <= gz + r; j++) {
+      for (const n of this.bins.get(this.key(i, j)) ?? []) {
+        const d = (this.track.px[n] - x) ** 2 + (this.track.pz[n] - z) ** 2;
+        if (d < best) best = d;
+      }
+    }
+    return Math.sqrt(best);
+  }
+}

@@ -24,13 +24,13 @@ export const MAX_SCALE = 1.0;
 /** Frames of history each decision is taken on. About 0.75s at 60Hz. */
 const WINDOW = 45;
 /**
- * Frame cost above which the image shrinks. 20ms is 50fps.
+ * Frame cost above which the image shrinks. 18.4ms is one frame in five missed.
  *
- * Not tighter, and that is measured: on the machine this was developed on the
- * game is CPU-bound at around 20ms once the buffer is under 2.6 megapixels, and
- * below that the scaler would give away sharpness for a frame or two a second.
+ * It was 20, one in three, chosen when the processor and not the picture was
+ * what held the game back. A race missing a frame in four looked "slightly
+ * laggy" for its whole length and nothing was done about it.
  */
-export const DROP_MS = 20;
+export const DROP_MS = 18.4;
 /**
  * Frame cost below which the image grows. 17.2ms is 58fps.
  *
@@ -50,8 +50,12 @@ const STEP_UP = 0.05;
 export const GRACE_S = 3.5;
 /** A drop this soon after a climb is blamed on the climb. */
 const CLIMB_VERDICT_S = 5;
-/** How long a ceiling learned that way survives before it is retried. */
+/**
+ * How long a ceiling learned that way survives before it is retried, doubling
+ * each time the retry fails: every try is a stutter and a softer picture.
+ */
 const CEILING_RELAX_S = 25;
+const CEILING_RELAX_MAX_S = 400;
 
 /** A cut in resolution that saves less of the frame than this has bought nothing. */
 const WORTH = 0.05;
@@ -96,6 +100,7 @@ export class ResolutionScaler {
   private lastClimb = -1e9;
   private lastDrop = -1e9;
   private cappedAt = -1e9;
+  private relax = CEILING_RELAX_S;
   private stands = VERDICT_S / 2;
   /** What the frame cost before the cut now being judged. */
   private before = 0;
@@ -113,6 +118,11 @@ export class ResolutionScaler {
     this.lastClimb = this.lastDrop = -1e9;
     this.capMs = this.before = this.useless = 0;
     this.stands = VERDICT_S / 2;
+  }
+
+  /** Starts where the last visit to this page ended up, and looks up from there. */
+  startAt(scale: number): void {
+    this.scale = clamp(scale, MIN_SCALE, this.limit);
   }
 
   /** The frames either side of a change describe two different pictures. */
@@ -183,7 +193,7 @@ export class ResolutionScaler {
     }
 
     // Machines get busy and then stop being busy.
-    if (this.ceiling < this.limit && this.clock - this.lastDrop > CEILING_RELAX_S) {
+    if (this.ceiling < this.limit && this.clock - this.lastDrop > this.relax) {
       this.ceiling = Math.min(this.limit, this.ceiling + STEP_UP);
       this.lastDrop = this.clock;
     }
@@ -195,6 +205,7 @@ export class ResolutionScaler {
       // Right after a climb, the climb is what caused it.
       if (this.clock - this.lastClimb < CLIMB_VERDICT_S) {
         this.ceiling = clamp(this.scale - STEP_UP, MIN_SCALE, this.limit);
+        this.relax = Math.min(CEILING_RELAX_MAX_S, this.relax * 2);
       }
       if (this.useless === 0) this.from = this.scale;
       this.before = cost;

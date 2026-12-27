@@ -132,6 +132,11 @@ export class StoryMode {
       else void this.replay(i);
     });
     card.disabled = !open;
+    const still = document.createElement('img');
+    still.className = 'story-chapter-still'; still.alt = ''; still.width = 480; still.height = 270;
+    still.src = ((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/') + 'assets/story/cards/' + c.id + '.webp';
+    still.onerror = () => { still.style.visibility = 'hidden'; };
+    card.append(still);
     el('span', 'story-chapter-n', card, String(i + 1));
     const text = el('span', 'story-chapter-text', card);
     el('span', 'story-chapter-title', text, c.title);
@@ -156,7 +161,7 @@ export class StoryMode {
 
   /** From the address of the page. False when it asks for nothing. */
   openFromAddress(q: URLSearchParams): boolean {
-    const m = /^([1-8])(b?)$/.exec(q.get('story') ?? '');
+    const m = /^([1-8])([bc]?)$/.exec(q.get('story') ?? '');
     if (!m) return false;
     const i = Number(m[1]) - 1;
     const trial = structuredClone(this.file);
@@ -165,7 +170,7 @@ export class StoryMode {
     const gap = Number(q.get('gap') ?? NaN);
     if (Number.isFinite(gap)) trial.save.gap = gap;
     answered(trial, (q.get('flags') ?? '').split(',').filter(Boolean));
-    if (m[2]) trial.save.stage = 'moment';
+    if (m[2]) trial.save.stage = m[2] === 'b' ? 'moment' : 'after';
     this.trial = trial;
     this.testing = true;
     this.host.enter();

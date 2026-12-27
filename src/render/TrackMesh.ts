@@ -2,13 +2,13 @@ import type { VergePatches } from './VergeField';
 import * as THREE from 'three';
 import { patchLightingChunks } from './Cascades';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { chamferBox } from './ChamferKit';
+import { chamferBox, trussGeometry } from './ChamferKit';
 import {
   makeGantryTexture, makeHoardingTexture, makeMarkerTexture,
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
 import { byNeighbourhood } from './Neighbourhoods';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
@@ -26,11 +26,21 @@ import {
   TerrainField, buildTerrainMesh, groundTint, GROUND_SAMPLE_STRIDE, GROUND_MESH_NAME,
   type GroundSamples,
 } from './Terrain';
-import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
+import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
-import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from './Backdrop';
-import { hash, smooth } from './Relief';
+import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
+import { Planting } from './Planting';
+import { Trees } from './Trees';
+import { buildBarriers, WALL_DEEP_M, WALL_TOP_M } from './Barriers';
+import { fine, matte } from './Finish';
+import { wear, wearAlong } from './Wear';
+import { crowdSheet, facadeSheet, landSheet, treeSheet } from './WorldAssets';
+import { alongTheFence, crowdGeometry, crowdMaterial, fill, onBalconies, scattered, seated } from './Crowd';
+import { paddockYard } from './Paddock';
+import { landMaterial, layLand } from './Country';
+import { campus, gulf, riviera, Town } from './Town';
+import { Distance, hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
 import { buildPlinths, buildTerraces, standFloor } from './Terraces';
@@ -54,6 +64,8 @@ patchLightingChunks();
  */
 
 export interface TrackMeshes {
+  /** Scanned trees, or null where the game draws its own. Moved to the eye each frame. */
+  trees: Trees | null;
   /** Everything static: asphalt, kerbs, run-off, grass, walls, scenery. */
   root: THREE.Group;
   /** Where grass grows and stones lie, for `VergeField`. Null where there is none. */
@@ -516,7 +528,7 @@ const BASE_COLOUR = {
   /** Scratch for the along-track shade drift; never read directly. */
   asphaltMix: new THREE.Color(),
   /** Pale, dusty gravel: what a run-off trap is actually filled with. */
-  gravel: new THREE.Color(0x8d8574),
+  gravel: new THREE.Color(0x81786a),
   whiteLine: new THREE.Color(0xd8dade),
   kerbA: new THREE.Color(0xc8353c),
   kerbB: new THREE.Color(0xe8e8ea),
@@ -533,12 +545,8 @@ const BASE_COLOUR = {
   wall: new THREE.Color(0x9aa0a8),
   /** Painted stripe along the top of a street circuit's wall. */
   wallStripe: new THREE.Color(0xd8dce2),
-  /** Concrete footing under the armco, and the fence rail above it. */
+  /** Under a flyover, and other concrete in the shade. */
   wallBase: new THREE.Color(0x6f757e),
-  /** Galvanised steel: bright, slightly blue, and it catches the sun. */
-  armco: new THREE.Color(0xb9c0c9),
-  /** The shadowed gap between the two rails. */
-  armcoGap: new THREE.Color(0x2a2e35),
   pit: new THREE.Color(0x33363c),
   startLine: new THREE.Color(0xe8e8ea),
   /** Pit wall: pale concrete behind its boards. */
@@ -1156,7 +1164,6 @@ export function buildTrackMeshes(
   const pit = new StripBuilder();
 
   const LINE_W = EDGE_LINE_WIDTH_M;
-  const WALL_H = 1.5;
 
   // The pit lane's full plan and cross-section, derived once and shared by
   // everything below — the lane surface, its paint, its walls, and the decision
@@ -1246,6 +1253,7 @@ export function buildTrackMeshes(
   /** The ground as it is drawn, which is held lower than the field where two levels of road pass. */
   const groundAt = (x: number, z: number): number => ground.sampleAt(x, z);
   let surroundings: { dispose(): void } | null = null;
+  let trees: Trees | null = null;
 
   /** World position at (node, lateral, height). */
   const px = (i: number, lat: number) => track.px[i] + track.nx[i] * lat;
@@ -1682,9 +1690,6 @@ export function buildTrackMeshes(
   for (let a = 0; a < count; a += step) {
     const b = (a + step) % count;
 
-    const hwA = track.width[a] * 0.5;
-    const hwB = track.width[b] * 0.5;
-
     // --- Asphalt ---------------------------------------------------------
     // A slow, irregular drift in shade along the circuit, so the surface reads
     // as asphalt of varying age rather than as a flat colour.
@@ -1999,74 +2004,6 @@ export function buildTrackMeshes(
             wall ? panel.copy(RETAINING).multiplyScalar(0.86 + 0.2 * ((a * 0.137) % 1)) : vergeColour,
           );
         }
-      }
-    }
-
-    // --- Barriers ----------------------------------------------------------
-    //
-    // Placed exactly where RaceEngine.enforceBarriers puts them, so a barrier
-    // you can see is a barrier you actually hit.
-    //
-    // Built as real trackside furniture rather than as one flat slab. A permanent
-    // circuit runs steel armco — a concrete base, two or three horizontal rails
-    // with a gap between them, and posts at intervals — with debris fencing
-    // above it. Those horizontal lines streaming past are a large part of the
-    // sensation of speed, and the gap between the rails is what lets you see
-    // through to the run-off and the crowd beyond. A solid wall reads as a
-    // corridor; this reads as a circuit.
-    //
-    // Street circuits get a solid concrete wall instead, because that is what
-    // they actually use and it is why they punish a mistake so much harder.
-    for (const side of [-1, 1] as const) {
-      // Along the pits the pit wall and the garages are the boundary, and where
-      // the circuit doubles back on itself the barrier is pulled in so it does
-      // not stand on the other section's road.
-      const offA = barrierAt(a, side);
-      const offB = barrierAt(b, side);
-      if (offA <= 0 || offB <= 0) continue;
-      const oA = side * (hwA + offA);
-      const oB = side * (hwB + offB);
-      const yA = py(a, oA) + Y_RUNOFF;
-      const yB = py(b, oB) + Y_RUNOFF;
-
-      /**
-       * One vertical band of barrier, from y0 to y1 above the ground.
-       * Wound so the face toward the track is the front face on both sides.
-       */
-      const band = (y0: number, y1: number, colour: THREE.Color) => {
-        if (side > 0) {
-          walls.quad(
-            px(a, oA), yA + y0, pz(a, oA),
-            px(b, oB), yB + y0, pz(b, oB),
-            px(b, oB), yB + y1, pz(b, oB),
-            px(a, oA), yA + y1, pz(a, oA),
-            colour,
-          );
-        } else {
-          walls.quad(
-            px(a, oA), yA + y1, pz(a, oA),
-            px(b, oB), yB + y1, pz(b, oB),
-            px(b, oB), yB + y0, pz(b, oB),
-            px(a, oA), yA + y0, pz(a, oA),
-            colour,
-          );
-        }
-      };
-
-      if (isStreet) {
-        // Solid concrete, with a painted stripe along the top edge the way a
-        // real street circuit marks its walls.
-        band(0, WALL_H * 0.86, COLOUR.wall);
-        band(WALL_H * 0.86, WALL_H, COLOUR.wallStripe);
-      } else {
-        // Concrete footing, then armco: lower rail, gap, upper rail.
-        band(0, 0.30, COLOUR.wallBase);
-        band(0.30, 0.62, COLOUR.armco);
-        band(0.62, 0.74, COLOUR.armcoGap);
-        band(0.74, 1.06, COLOUR.armco);
-        // The fence itself is drawn separately as a transparent mesh; this is
-        // the dark rail it is bolted to.
-        band(1.06, WALL_H, COLOUR.wallBase);
       }
     }
   }
@@ -2443,10 +2380,33 @@ export function buildTrackMeshes(
   // Double-sided: the skirt is a vertical face and is seen from both sides —
   // from outside the circuit at ground level, and from above where the ground
   // falls away underneath a banked or elevated section.
+  const land = landSheet();
   addMesh(root, verge, true, geometries, materials, detail,
-    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass);
+    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass, 0, '',
+    land && !isStreet ? (geo) => { layLand(geo, track, look, true); return landMaterial(land, track.def.id); } : undefined);
   addMesh(root, pit, false, geometries, materials, detail, SURFACES.asphalt);
   addMesh(root, walls, true, geometries, materials, detail, SURFACES.wall);
+
+  // --- Barriers ------------------------------------------------------------
+  //
+  // Placed exactly where RaceEngine.enforceBarriers puts them, so a barrier you
+  // can see is a barrier you actually hit. Along the pits the pit wall and the
+  // garages are the boundary, and where the circuit doubles back on itself the
+  // barrier is pulled in so it does not stand on the other section's road.
+  const barriers = buildBarriers({
+    count, step, dist: track.dist, length: track.length,
+    wall: (n, side) => { const off = barrierAt(n, side); return off > 0 ? track.width[n] * 0.5 + off : 0; },
+    at: (n, lat) => [px(n, lat), py(n, lat) + Y_RUNOFF, pz(n, lat)],
+  }, isStreet, quality);
+  if (barriers) {
+    const mesh = new THREE.Mesh(barriers.geometry, barriers.material);
+    mesh.name = 'barriers';
+    mesh.receiveShadow = mesh.castShadow = true;
+    mesh.frustumCulled = false; // one object round the whole circuit
+    root.add(mesh);
+    geometries.push(barriers.geometry);
+    materials.push(barriers.material);
+  }
 
   // --- Catch fencing -------------------------------------------------------
   //
@@ -2460,11 +2420,13 @@ export function buildTrackMeshes(
   // field of black dots. A blended one averages to an even grey haze, which is
   // what a debris fence looks like from a car. It stands behind everything the
   // race happens in, so drawing it after the opaque scene is sorting enough.
-  if (track.def.scenery !== 'street') {
-    const FENCE_BOTTOM = 1.5;
-    const FENCE_TOP = 5.4;
-    const FENCE_BEND = 4.7;
-    const FENCE_LEAN = 0.75;
+  {
+    const FENCE_BOTTOM = WALL_TOP_M - 0.02;
+    // In a town it is lower, and stands on the wall and not in front of it.
+    const FENCE_TOP = isStreet ? 4.5 : 5.4;
+    const FENCE_BEND = isStreet ? 3.9 : 4.7;
+    const FENCE_LEAN = isStreet ? 0.55 : 0.75;
+    const FENCE_BACK = isStreet ? WALL_DEEP_M / 2 : 0.08;
 
     const positions: number[] = [];
     const normals: number[] = [];
@@ -2484,8 +2446,8 @@ export function buildTrackMeshes(
         const offA = barrierAt(a2, side);
         const offB = barrierAt(b2, side);
         if (offA <= 0 || offB <= 0) continue;
-        const oA = side * (hwA2 + offA);
-        const oB = side * (hwB2 + offB);
+        const oA = side * (hwA2 + offA + FENCE_BACK);
+        const oB = side * (hwB2 + offB + FENCE_BACK);
         const yA = py(a2, oA) + Y_RUNOFF;
         const yB = py(b2, oB) + Y_RUNOFF;
         const x0 = px(a2, oA), z0 = pz(a2, oA);
@@ -2524,16 +2486,22 @@ export function buildTrackMeshes(
         map: tex,
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
         roughness: 0.75,
         metalness: 0.25,
       });
       // Far off a net is nothing at all, and not a grey pane against the sky.
-      // Its posts and cables are what is left of it.
+      // Its posts and cables are what is left of it. And a camera that stands
+      // right behind one looks through a hole in it, as they do.
+      // In a town, where there is one on both sides all the way round, only where
+      // there is room for it: laid over the picture twice it costs what it shows.
       mat.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>',
+        shader.uniforms.uFine = isStreet ? fine : { value: 1 };
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFine;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nif (uFine < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+        shader.fragmentShader = matte(shader.fragmentShader).replace('#include <alphamap_fragment>',
           '#include <alphamap_fragment>\nfloat steel = smoothstep(0.42, 0.85, diffuseColor.a);\n'
-          + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition)));');
+          + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition))) * smoothstep(1.2, 6.5, length(vViewPosition));');
       };
       mat.customProgramCacheKey = () => 'fence';
       const mesh = new THREE.Mesh(geo, mat);
@@ -2565,6 +2533,8 @@ export function buildTrackMeshes(
     const positions: number[] = [];
     const normals: number[] = [];
     const uvs: number[] = [];
+    /** Metres along and up, for the joints and the dirt. */
+    const along: number[] = [];
 
     const hoardStep = Math.max(step, 2);
     for (let a2 = 0; a2 < count; a2 += hoardStep) {
@@ -2629,6 +2599,7 @@ export function buildTrackMeshes(
           positions.push(p[0], p[1], p[2]);
           normals.push(nx, 0, nz);
           uvs.push(p[3], p[4]);
+          along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * BOARD_H);
         }
       }
     }
@@ -2644,6 +2615,7 @@ export function buildTrackMeshes(
         positions.push(p[0], p[1], p[2]);
         normals.push((-side * (z1 - z0)) / len, 0, (side * (x1 - x0)) / len);
         uvs.push(p[3], p[4]);
+        along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * h);
       }
     }
 
@@ -2652,6 +2624,7 @@ export function buildTrackMeshes(
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 2));
       const tex = makeHoardingTexture(quality);
       // The hoardings measured 2.8 display levels of shimmer under a
       // third-of-a-pixel camera move, second only to the fence, and for a
@@ -2661,9 +2634,9 @@ export function buildTrackMeshes(
       // sample of a footprint stretched thirty to one reads a handful of texels
       // out of hundreds and picks a different handful every frame.
       tex.anisotropy = 16;
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = wearAlong(new THREE.MeshStandardMaterial({
         map: tex, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide,
-      });
+      }), quality, 'boards', BOARD_WIDTH_M);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       root.add(mesh);
@@ -2682,8 +2655,9 @@ export function buildTrackMeshes(
     const heading = Math.atan2(track.tx[i0], track.tz[i0]);
 
     const group = new THREE.Group();
-    const postGeo = chamferBox(0.55, 7.2, 0.55, 0.05);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.6, metalness: 0.35 });
+    const postGeo = trussGeometry(7.6, 0.5, 0.62).rotateZ(Math.PI / 2);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.45, metalness: 0.6 });
+    const footGeo = chamferBox(0.56, 0.7, 0.56, 0.04), footMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.9 });
     // Each post pushed out independently until it is off the circuit, then the
     // beam spanned across whichever pair that produced. The beam itself is
     // seven metres up and cannot be hit; the posts are the part a car reaches.
@@ -2693,8 +2667,10 @@ export function buildTrackMeshes(
     };
     for (const side of [-1, 1] as const) {
       const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(side > 0 ? postLat.left : postLat.right, 3.6, 0);
-      group.add(post);
+      post.position.set(side > 0 ? postLat.left : postLat.right, 3.8, 0);
+      const foot = new THREE.Mesh(footGeo, footMat);
+      foot.position.set(post.position.x, 0.3, 0);
+      group.add(post, foot);
     }
 
     const beamGeo = new THREE.BoxGeometry(postLat.left - postLat.right, 1.5, 0.5);
@@ -2705,12 +2681,17 @@ export function buildTrackMeshes(
     const beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.set(0, 6.9, 0);
     group.add(beam);
+    // What carries it, over and under the board.
+    const spanGeo = trussGeometry(postLat.left - postLat.right + 0.5, 0.5, 0.8), over = new THREE.Mesh(spanGeo, postMat), under = new THREE.Mesh(spanGeo, postMat);
+    over.position.y = 7.92;
+    under.position.y = 5.88;
+    group.add(over, under);
 
     group.position.set(track.px[i0], y, track.pz[i0]);
     group.rotation.y = heading;
     root.add(group);
-    geometries.push(postGeo, beamGeo);
-    materials.push(postMat, beamMat);
+    geometries.push(postGeo, beamGeo, footGeo, spanGeo);
+    materials.push(postMat, beamMat, footMat);
     textures.push(gantryTex);
   }
 
@@ -2809,15 +2790,18 @@ export function buildTrackMeshes(
   // its own edge as a hard horizon line, so it reaches beyond the fog's far
   // distance rather than beyond the track.
   {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const mat = land ? landMaterial(land, track.def.id) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
     // The ground is the single largest surface in the scene, so it is also the
     // one where a flat colour is most obvious.
-    detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
+    if (land) layLand(ground.geometry, track, look);
+    else detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
     for (const tile of ground.tiles()) {
       const mesh = new THREE.Mesh(tile, mat);
       mesh.receiveShadow = quality === 'high';
       // Named, so that a probe can tell the ground from what stands on it.
       mesh.name = GROUND_MESH_NAME;
+      // After what stands on it: from the road half of it is behind a house, a tree or a wall.
+      mesh.renderOrder = 1;
       root.add(mesh);
       geometries.push(tile);
     }
@@ -2830,13 +2814,15 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const around = buildSurroundings(track, world, quality, groundAt, treeCutout);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, paddockYard(track));
+    const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
+    const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
     const town = townBehind(track, world);
     // Nothing the circuit placed is drawn standing in the sea, or where a stand is.
     const items = [...world.scenery, ...town].filter((i) => i.kind === 'tree'
       || (toWater(look, i.x, i.z) < -12 && !around.taken(i.x, i.z, Math.max(i.spanX, i.spanZ) / 2)));
-    const dressing = buildSceneryInstances(track, quality, items, groundAt);
+    const dressing = buildSceneryInstances(track, quality, items, groundAt, planting, world, houses);
     if (dressing) {
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
@@ -2844,7 +2830,7 @@ export function buildTrackMeshes(
       textures.push(...dressing.textures);
     }
     const backdrop = buildBackdrop(
-      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? []);
+      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? [], planting);
     if (backdrop) {
       for (const m of backdrop.meshes) root.add(m);
       geometries.push(...backdrop.geometries);
@@ -2852,12 +2838,42 @@ export function buildTrackMeshes(
       textures.push(...backdrop.textures);
     }
     surroundings = around;
+    if (houses && houses.count > 0) {
+      const built = houses.build(fronts!, track.def.ambience === 'night');
+      for (const m of built.meshes) root.add(m);
+      geometries.push(...built.meshes.map((m) => m.geometry));
+      materials.push(...built.materials);
+      textures.push(...built.textures);
+    }
+    const watching = crowdSheet();
+    if (watching) {
+      const near = new Distance(track), yard = paddockYard(track), fans = look.stands.fans;
+      const people = onBalconies(houses?.ledges ?? [], (x, z) => near.to(x, z, 120), quality, fans);
+      if (quality !== 'low' && track.def.scenery !== 'street') {
+        const built = items.filter((i) => i.kind !== 'tree').map(footprintOf);
+        const free = (x: number, z: number): boolean => !yard(x, z) && toWater(look, x, z) < -4 && !around.taken(x, z, 1)
+          && world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
+          && !built.some((f) => Math.abs((x - f.x) * f.cos - (z - f.z) * f.sin) < f.halfX + 1.5 && Math.abs((x - f.x) * f.sin + (z - f.z) * f.cos) < f.halfZ + 1.5);
+        people.push(...alongTheFence(track, world.barrierOffsets, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
+      }
+      if (people.length > 0) {
+        const mat = crowdMaterial(watching, quality, track.def.ambience === 'night'), all = scattered(people, mat);
+        for (const m of all) root.add(m);
+        geometries.push(...all.map((m) => m.geometry));
+        materials.push(mat);
+      }
+    }
+    if (planting.plants.length > 0) {
+      trees = new Trees(planting.plants, treeSheet, quality);
+      root.add(trees.root);
+    }
   }
 
   return {
     root,
     grass,
     stones,
+    trees,
     groundAt,
     dispose(): void {
       for (const g of geometries) g.dispose();
@@ -2865,6 +2881,7 @@ export function buildTrackMeshes(
       for (const t of textures) t.dispose();
       detail.dispose();
       surroundings?.dispose();
+      trees?.dispose();
       root.clear();
     },
   };
@@ -2904,12 +2921,15 @@ function addMesh(
    * inverts. Same reason `Terrain` exports `GROUND_MESH_NAME`.
    */
   name = '',
+  /** Another material than the usual, for this shape. */
+  made?: (geo: THREE.BufferGeometry) => THREE.MeshStandardMaterial,
 ): void {
   const geo = builder.build();
   if (!geo) return;
   // Standard rather than Lambert: the road picks up the environment probe, which
   // is what stops asphalt reading as flat paint next to a reflective car.
-  const mat = new THREE.MeshStandardMaterial({
+  const own = made?.(geo);
+  const mat = own ?? new THREE.MeshStandardMaterial({
     vertexColors: true,
     side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
     polygonOffset: depthBias !== 0,
@@ -2919,7 +2939,8 @@ function addMesh(
   // Projected grain, roughness break-up and a bump. Without this every surface
   // is a single flat colour over hundreds of square metres, which no amount of
   // lighting or post-processing disguises.
-  detail.apply(mat, profile);
+  if (own) own.side = doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+  else detail.apply(mat, profile);
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
   mesh.receiveShadow = true;
@@ -3041,6 +3062,9 @@ function buildSceneryInstances(
   quality: 'low' | 'high',
   items: readonly SceneryItem[],
   groundAt: (x: number, z: number) => number,
+  planting: Planting,
+  world: WorldModel,
+  houses: Town | null,
 ): {
   /** Trees that are conifers here, left for `buildBackdrop` to draw. */
   firs: PlacedTree[];
@@ -3105,10 +3129,8 @@ function buildSceneryInstances(
   // and each still has seats, steelwork and several hundred people in it.
   // Two sorts, with a roof and without, a neighbourhood of each at a time.
   const standSpec = grandstandPreset('trackside', quality, 11, look.stands);
-  const standGeos = [
-    buildGrandstandGeometry(standSpec),
-    buildGrandstandGeometry({ ...standSpec, roof: false, seed: 23 }),
-  ];
+  const watching = crowdSheet(), standSpecs = [standSpec, { ...standSpec, roof: false, seed: 23 }];
+  const standGeos = standSpecs.map((o) => buildGrandstandGeometry(o, !watching));
   const roofed = (item: SceneryItem): boolean =>
     hash(Math.floor(item.x / STAND_SQUARE_M), Math.floor(item.z / STAND_SQUARE_M), 9) < look.stands.roofed;
 
@@ -3170,9 +3192,9 @@ function buildSceneryInstances(
     `);
   };
   treeMat.customProgramCacheKey = () => (isDesert ? 'fronds' : 'leaves');
-  const standMat = new THREE.MeshStandardMaterial({
+  const standMat = wear(new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
-  });
+  }), quality, { top: 'ribs', seats: look.stands.seats });
   /**
    * BUILDINGS WITH FACADES, PROJECTED FROM WORLD SPACE.
    *
@@ -3261,6 +3283,24 @@ function buildSceneryInstances(
     buildingMat.customProgramCacheKey = () => 'facade';
   }
 
+  /** The same block as a house, on the level its terrace is laid at. */
+  const reach = new Distance(track);
+  const raise = (item: SceneryItem, foot: number, top: number): void => {
+    const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
+    let high = -Infinity;
+    for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const lx = (u * item.spanX) / 2, lz = (v * item.spanZ) / 2;
+      high = Math.max(high, groundAt(item.x + c * lx + sn * lz, item.z - sn * lx + c * lz));
+    }
+    const level = high + (high - foot - 0.3 < 1.1 ? 0.06 : 0.36), h = Math.max(6.5, top - level);
+    const d = reach.to(item.x, item.z, 150) - Math.max(item.spanX, item.spanZ) / 2;
+    houses!.raise({
+      x: item.x, z: item.z, yaw: item.yaw, w: item.spanX, d: item.spanZ, foot, level, h, a: item.h, b: item.h2, near: d < 62, shade: lampShade(item.x, item.z),
+      pave: world.keepOut.clearOfBox(item.x, item.z, c, sn, item.spanX / 2 + 1.7, item.spanZ / 2 + 1.7, 0.5),
+      design: scenery !== 'street' ? campus(item.h, item.h2) : night ? gulf(item.h, item.h2, h) : riviera(item.h, item.h2, h),
+    });
+  };
+
   const firs: PlacedTree[] = [];
   const isFir = (item: SceneryItem): boolean => !isDesert && hash(item.x, item.z, 8) < look.trees.conifer;
   let treeSlots = 0;
@@ -3317,6 +3357,10 @@ function buildSceneryInstances(
       // The box geometry is a unit cube centred on its origin, so it is lifted
       // by half its height to stand on the ground.
       const foot = footing(item), tall = item.height + Math.max(0, groundAt(item.x, item.z) - foot);
+      if (houses) {
+        raise(item, foot, foot + tall);
+        continue;
+      }
       pos.set(item.x, foot + tall * 0.5, item.z);
       scale.set(item.spanX, tall, item.spanZ);
       matrix.compose(pos, quat, scale);
@@ -3359,6 +3403,9 @@ function buildSceneryInstances(
       continue;
     }
     const size = isDesert ? 8.0 + item.h * 7.0 : (0.8 + item.h * 0.85) * (look.trees.tall[0] / 10);
+    // The drawn crown was 8.5m of tree at a size of one.
+    if (planting.put(isDesert ? 'palm' : 'broad', item.x, groundAt(item.x, item.z) - 0.12, item.z,
+      isDesert ? size : size * 7.8 * (0.85 + item.h2 * 0.5), item.h, item.h2)) continue;
     pos.set(item.x, isDesert ? groundAt(item.x, item.z) - 0.1 : groundAt(item.x, item.z) - 0.15, item.z);
     // A palm's crown does not widen with its trunk.
     const wide = isDesert ? 9.5 + item.h2 * 3 : size;
@@ -3382,7 +3429,19 @@ function buildSceneryInstances(
   }
 
   const meshes: THREE.InstancedMesh[] = [];
+  const extraGeo: THREE.BufferGeometry[] = [];
+  const extraMat: THREE.Material[] = [];
   if (treeN > 0) meshes.push(...byNeighbourhood(trees, 500));
+  if (watching && standN.some((n) => n > 0)) {
+    const mat = crowdMaterial(watching, quality, track.def.ambience === 'night');
+    extraMat.push(mat);
+    stands.forEach((m, k) => {
+      if (standN[k] === 0) return;
+      const people = crowdGeometry(seated(standSpecs[k], FRONT_ROW_M, quality));
+      extraGeo.push(people);
+      meshes.push(...fill(m, people, mat, STAND_SQUARE_M));
+    });
+  }
   stands.forEach((m, k) => { if (standN[k] > 0) meshes.push(...byNeighbourhood(m, STAND_SQUARE_M)); });
   // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
   // grey field. A desert circuit has the paddock tower, the pit complex and the
@@ -3390,10 +3449,8 @@ function buildSceneryInstances(
   // frame is defined by them. Any scenery that placed a building gets to draw
   // it; the layout decides whether to place any.
   if (buildingN > 0) meshes.push(...byNeighbourhood(buildings, 320));
-  const extraGeo: THREE.BufferGeometry[] = [];
-  const extraMat: THREE.Material[] = [];
   const shelves = scenery === 'street'
-    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade) : null;
+    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade, houses) : null;
   const plinths = buildPlinths(items.filter((i) => i.kind === 'grandstand'), groundAt, lampShade);
   if (plinths) {
     meshes.push(...plinths.meshes);
@@ -3401,9 +3458,11 @@ function buildSceneryInstances(
     extraMat.push(plinths.material);
   }
   if (shelves) {
-    meshes.push(...shelves.meshes);
-    extraGeo.push(shelves.geometry);
-    extraMat.push(shelves.material);
+    if (shelves.stone) {
+      meshes.push(...shelves.stone.meshes);
+      extraGeo.push(shelves.stone.geometry);
+      extraMat.push(shelves.stone.material);
+    }
     firs.push(...shelves.planting);
   }
   if (roofs.length > 0) {

@@ -30,6 +30,8 @@ export interface Actor {
   /** Walks to a place, and turns to face a way. Seconds it will take. */
   walkTo(to: Vector3, facing: number): number;
   hold(prop: Prop | null): void;
+  /** Where the thing in the hand is, in the world. Null with empty hands. */
+  thing(out: Vector3): Vector3 | null;
   update(dt: number): void;
   dispose(): void;
   readonly clips?: readonly AnimationClip[];

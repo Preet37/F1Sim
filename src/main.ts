@@ -27,6 +27,7 @@ import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } 
 import { FinishSequence } from './render/FinishSequence';
 import { PhotoMode } from './render/PhotoMode';
 import { Replay } from './race/Replay';
+import { GhostRun, loadGhost, saveGhost, type GhostPose } from './race/GhostLap';
 import { ReplayScreen } from './ui/ReplayScreen';
 import { applySafeColours, FOV_RANGE, loadComfort, saveComfort, type ComfortLevels } from './render/Comfort';
 import { photoProgress, photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
@@ -42,7 +43,7 @@ import {
   cutLine, qualifyingStrip, timingBoard, timingRow, type TimingRowSpec,
 } from './ui/TimingRow';
 import { Career, type SeasonOutcome, type TeamSeasonReport } from './career/Career';
-import { TIER_CAR, findDriver } from './career/World';
+import { TIER_CAR, findDriver, findTeam } from './career/World';
 import { REAL_ROSTER, type TierId } from './data/roster';
 import { sortedStandings, type RoundResult } from './career/Season';
 import type { StoryMoment } from './career/Events';
@@ -76,6 +77,7 @@ import { DrivingSchool } from './ui/DrivingSchool';
 import { MenuNav, pressable } from './ui/MenuNav';
 import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
+import { playPodium, type PodiumGuest } from './podium/PodiumScene';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
 import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
@@ -111,6 +113,9 @@ import { HeadlessSession } from './race/SessionSimulator';
 import { aiLevelMark, aiLevelOf } from './ai/AIVehicleController';
 import { PauseMenu } from './ui/PauseMenu';
 import { STORY_TITLE } from './story/index';
+import { actorOf, playCareerTalk } from './story/careerTalk';
+import { hasActor } from './story/people';
+import { stagedScenes } from './story/ScenePlayer';
 import { StoryMode } from './story/StoryMode';
 import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
@@ -3279,6 +3284,19 @@ class Game {
             },
           });
           k.toggle(panel, {
+            name: 'Manual gears',
+            note: s.manualGears
+              ? 'You change gear yourself, all the time.'
+              : 'The car changes gear. A number key or a paddle still works, and it '
+                + 'goes back to automatic a few seconds later.',
+            value: s.manualGears,
+            onChange: (v) => {
+              s.manualGears = v;
+              this.input.setOwnGears(v);
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
             name: 'Racing line',
             note: 'The optimal line on the track, coloured green to red by '
               + 'approach speed.',
@@ -3288,6 +3306,12 @@ class Game {
               this.renderer.setRacingLineVisible(v);
               save(); repaint();
             },
+          });
+          k.toggle(panel, {
+            name: 'Ghost of your best lap',
+            note: 'A glass car that drives your best lap at this circuit. In practice and qualifying. You cannot hit it.',
+            value: s.ghostCar,
+            onChange: (v) => { s.ghostCar = v; save(); repaint(); },
           });
         },
       },
@@ -4673,7 +4697,7 @@ class Game {
 
   /** Whether softs see out the whole race, by the sum the computer cars use. */
   private softsLast(config: SessionConfig, circuit: TrackDefinition): boolean {
-    return stintLife(this.playerTeam(), this.playerDriverRecord(), circuit).soft * 0.8 >= (config.laps || circuit.raceLaps);
+    return stintLife(this.playerTeam(), this.playerDriverRecord(), circuit, config.laps || circuit.raceLaps).soft * 0.95 >= (config.laps || circuit.raceLaps);
   }
 
   /** The weekend has run out of sessions. */
@@ -5337,6 +5361,7 @@ class Game {
         releaseFirst(this.engine);
       }
       this.applyAids();
+      this.input.setOwnGears(this.settings.manualGears);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;
@@ -5348,6 +5373,7 @@ class Game {
       this.replayScreen = null;
       this.renderer.watching = false;
       this.replay = new Replay(this.engine);
+      this.ghost = this.openGhost(this.engine);
       this.spectating = false;
       this.retiredAt = 0;
       // The rubbered-in racing line, rasterised from this circuit's spline into
@@ -5424,6 +5450,10 @@ class Game {
     page: (opts) => this.page({ ...opts, tab: 'Story' }),
     settings: (back) => this.showSettings(back),
     menu: () => { this.story.leave(); this.showMenu(); },
+  }, {
+    playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
+      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet,
+    }),
   });
 
   /** Somewhere to learn: an empty circuit, no clock, nothing at stake. */
@@ -6420,6 +6450,18 @@ class Game {
 
   /** The last half minute of whatever is being driven. */
   private replay: Replay | null = null;
+  private ghost: GhostRun | null = null;
+  private readonly ghostPose: GhostPose = { s: 0, lateral: 0, slip: 0, steer: 0 };
+
+  /** In practice it is the best lap you have ever done here in this kind of car. In a race, the best of the race. */
+  private openGhost(engine: RaceEngine): GhostRun | null {
+    const car = engine.playerCar;
+    if (!car || this.storyRun || engine.config.school) return null;
+    const circuit = engine.track.def.id, tier = this.career?.tier ?? 'F1', kept = loadGhost(circuit, tier);
+    return new GhostRun(engine, car, engine.config.kind === 'race' ? null : kept, (lap) => {
+      if (!kept || lap.time < kept.time) saveGhost(circuit, tier, lap);
+    });
+  }
   private replayScreen: ReplayScreen | null = null;
 
   private get canReplay(): boolean {
@@ -6593,9 +6635,17 @@ class Game {
     const engine = this.engine;
     if (!engine) { onContinue(); return; }
 
-    this.setScreen('results');
     const isRace = engine.config.kind === 'race';
     const player = engine.playerCar;
+    if (isRace && !engine.config.sprint && this.ceremonyFor !== engine && player && !player.retired && !player.disqualified && player.position <= 3) {
+      const mine = this.career ? playerHelmet(this.career.state) : player.driver.id === 'you' ? this.profiles.active?.helmet : undefined;
+      this.ceremony(engine, engine.standings.slice(0, 3).map((c) => ({
+        first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
+        number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
+      })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser));
+      return;
+    }
+    this.setScreen('results');
     const fastest = engine.fastestLap();
 
     const { body, actions } = this.page({
@@ -7062,6 +7112,20 @@ class Game {
     };
   }
 
+  /** The race the player has already stood on the steps for. */
+  private ceremonyFor: object | null = null;
+
+  /** The top three on the steps, and then `page`. Once for each race, and only when the player is up there. */
+  private ceremony(of: object, top: PodiumGuest[], circuit: { name: string; ambience?: string }, wet: boolean, page: () => void): void {
+    this.ceremonyFor = of;
+    this.setScreen('podium');
+    this.screenRoot.replaceChildren();
+    void playPodium(document.getElementById('app') as HTMLElement, {
+      top, place: circuit.name, sub: this.career ? TIER_CAR[this.career.tier].shortName + ' · Podium' : 'Podium',
+      light: circuit.ambience === 'night' ? 'night' : wet ? 'grey' : 'day', low: this.renderer.menuQuality === 'low',
+    }).catch((err) => console.warn('The podium cannot be staged', err)).then(page);
+  }
+
   /**
    * The rostrum for a round the career has just recorded.
    *
@@ -7071,7 +7135,6 @@ class Game {
   private showPodium(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
-    this.setScreen('podium');
 
     const s = career.state;
     const circuit = getCircuit(result.circuitId);
@@ -7080,6 +7143,17 @@ class Game {
     const myIndex = result.order.indexOf(me);
     const retired = result.retired.includes(me);
     const nameOf = this.driverName(career);
+    if (this.ceremonyFor !== result && !retired && myIndex >= 0 && myIndex < 3) {
+      this.ceremony(result, result.order.slice(0, 3).map((id) => {
+        const d = grid.find((g) => g.id === id), team = d ? getTeam(d.teamId) : getTeam(s.teamId), name = nameOf(id);
+        return {
+          first: name.first, last: name.last, team: team.shortName, colour: team.colour, accent: team.accent,
+          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id),
+        };
+      }), circuit, result.wetRace ?? false, () => this.showPodium(result, onContinue));
+      return;
+    }
+    this.setScreen('podium');
 
     const { body, actions } = this.page({
       tab: TIER_CAR[s.tier].shortName + ' · Round ' + (result.round + 1),
@@ -7260,6 +7334,38 @@ class Game {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
     this.setScreen('event');
+    this.screenRoot.replaceChildren();
+    void this.stageTalk(career, moment).then((played) => {
+      if (this.career !== career || this.screen !== 'event') return;
+      if (played) then(); else this.showTalkPage(career, moment, then);
+    });
+  }
+
+  /** Plays a conversation as a scene. False when there is nobody to play it, and nothing has been said. */
+  private async stageTalk(career: Career, moment: StoryMoment): Promise<boolean> {
+    if (!hasActor(actorOf(moment))) return false;
+    const team = findTeam(career.state.world, moment.speaker.teamId ?? career.state.teamId) ?? getTeam(career.state.teamId);
+    const place = placeOf(moment);
+    let answered = false;
+    try {
+      await playCareerTalk(document.getElementById('app') as HTMLElement, moment, place, PLACE_NAME[place], (i) => {
+        answered = true;
+        const out = career.answerStory(moment, i);
+        this.saveCareer();
+        return out;
+      }, {
+        low: () => this.renderer.menuQuality === 'low',
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        helmet: () => career.state.player.helmet,
+      });
+      return true;
+    } catch (err) {
+      console.warn('The conversation cannot be staged', err);
+      return answered;
+    }
+  }
+
+  private showTalkPage(career: Career, moment: StoryMoment, then: () => void): void {
     const { body, actions } = this.page({
       tab: TIER_CAR[career.tier].shortName + ' · ' + career.state.season.year,
       where: PLACE_NAME[placeOf(moment)],
@@ -7347,6 +7453,11 @@ class Game {
           this.helpVisible = false;
           this.hud.setHelpVisible(false);
         }
+        if (this.input.gearsToggled) {
+          const own = this.input.ownGears;
+          this.renderer.say(own ? 'Manual gears' : 'Automatic gears',
+            own ? 'You change gear now, with 1 to 8. Press G to go back to automatic.' : 'The car changes gear for you.', 4500);
+        }
         if (this.input.racingLineToggled) {
           this.settings.racingLine = !this.settings.racingLine;
           this.renderer.setRacingLineVisible(this.settings.racingLine);
@@ -7420,6 +7531,7 @@ class Game {
         if (!this.finish) run?.before(engine.playerControls);
         engine.step();
         run?.after();
+        this.ghost?.after();
         if (engine.over) break;
       }
       run?.frame(now);
@@ -7453,6 +7565,9 @@ class Game {
       // of steps, the field advances in a 2-2-3-2-3 stagger — visible as jitter
       // on every car except the player's, whose camera staggers with it. See
       // `Renderer.updateRenderPoses`.
+      this.renderer.ghost = focus === player && this.settings.ghostCar && engine.config.kind !== 'race'
+        ? this.ghost?.pose(this.ghostPose, (1 - this.clock.interpolationAlpha) / 120) ?? null : null;
+      this.hud.ghost = !!this.renderer.ghost;
       this.renderer.render(
         this.clock.frameDt, this.clock.interpolationAlpha, engine, focus, this.clock.paused);
 

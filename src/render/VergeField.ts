@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matte } from './Finish';
 
 /**
  * What lies beside the road: grass on the verges, loose stones on the gravel.
@@ -59,7 +60,7 @@ export class VergeField {
           ${grass ? '' : 'sway = 0.0;'}
           transformed.xz += vec2(0.8, 0.5) * sway * 0.018 * uv.y * uv.y;
           transformed += aTuft.xyz;`);
-      s.fragmentShader = s.fragmentShader
+      s.fragmentShader = matte(s.fragmentShader)
         .replace('#include <common>', '#include <common>\nvarying float vUp;\nvarying float vTone;')
         .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
           diffuseColor.rgb *= ${grass

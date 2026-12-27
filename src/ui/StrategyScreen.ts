@@ -46,7 +46,7 @@ const PLAN: Record<string, { name: string; why: string }> = {
 export function buildStrategyScreen(parent: HTMLElement, opts: StrategyScreenOptions): void {
   const { team, drivers, track, laps } = opts;
   const me = drivers[opts.playerIndex];
-  const life = stintLife(team, me, track);
+  const life = stintLife(team, me, track, laps);
   const options = strategyOptions(team, me, track, laps);
 
   // --- The boss, and the sky ---

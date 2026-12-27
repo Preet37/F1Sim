@@ -42,7 +42,13 @@ import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
 import { VergeField } from './VergeField';
+import { prepareWorld } from './WorldAssets';
+import type { GhostPose } from '../race/GhostLap';
+import { GhostCar } from './GhostCar';
+import { setFine } from './Finish';
 import { PlanarReflection } from './PlanarReflection';
+import { CarShadows } from './CarShadows';
+import { recallFrame, rememberFrame } from './FrameMemory';
 import { buildSafetyCar, type SafetyCarVisual } from './SafetyCarMesh';
 import type { RaceEngine } from '../race/RaceEngine';
 import { newWheelGround, wheelGround } from '../race/WheelGround';
@@ -77,6 +83,12 @@ import { PART_DETACH_HEALTH, PART_REPAIR_HEALTH } from '../race/DamageModel';
  *     render loop runs at display rate on top of a 120Hz physics loop, and garbage
  *     collection pauses show up as stutter exactly when the car is at the limit.
  */
+
+/** The most pixels a frame is drawn at: 2560 by 1440, and 1920 by 1200 on the lowest tier. */
+const MOST_PIXELS: Record<QualityTier, number> = { low: 2.3e6, medium: 3.7e6, high: 3.7e6 };
+
+/** Metres within which another car is seen in the paint of yours. */
+const MIRRORED_M = 80;
 
 /** Suspension health below which a corner starts visibly folding up. */
 const SUSPENSION_BEND_HEALTH = 0.62;
@@ -172,7 +184,10 @@ const WET_FOG_COLOUR = new THREE.Color(0x8f97a1);
 /** A parked car smaller than this on the screen is not drawn. */
 const PARKED_LENGTH_M = 5.4, PARKED_MIN_PX = 7;
 
-interface FxCar { root: THREE.Object3D; spin: number; hot: boolean; d: number }
+interface FxCar { root: THREE.Object3D; spin: number; hot: boolean; size: THREE.Vector4; d: number }
+/** Half width, half length, height and axle distance: what moves with a car, for the motion blur. */
+const RACER_SIZE = new THREE.Vector4(1.08, 2.95, 1.25, 1.8);
+const SAFETY_CAR_SIZE = new THREE.Vector4(1.08, 2.46, 1.42, 1.32);
 const nearestFirst = (a: FxCar, b: FxCar): number => a.d - b.d;
 
 export interface RendererOptions {
@@ -219,7 +234,10 @@ export class Renderer {
    * A first shower must not be the moment a picture is downloaded and filtered.
    */
   prepareSky(def: { id: string; ambience: string }): Promise<void> {
-    return this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night');
+    return Promise.all([
+      this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night'),
+      prepareWorld(def.id, this.features.detail === 'low', this.features.shadows ? this.renderer.capabilities.getMaxAnisotropy() : 2),
+    ]).then(() => undefined);
   }
 
   /** The chequered flag is out for the player. */
@@ -352,6 +370,7 @@ export class Renderer {
    * alongside them.
    */
   private safetyCar: SafetyCarVisual | null = null;
+  private carShadows: CarShadows | null = null;
   /** Bodywork lying on the circuit. One draw call, session-lifetime. */
   private wreckage: Wreckage | null = null;
   private readonly canvas: HTMLCanvasElement;
@@ -403,7 +422,10 @@ export class Renderer {
     this.tierPref = opts.quality ?? 'auto';
     this.prefs = opts.graphics ?? { ...DEFAULT_GRAPHICS };
     this.features = resolveGraphics(this.tierPref, this.prefs, this.signals);
+    const known = this.tierPref === 'auto' ? recallFrame() : null;
+    if (known) this.features = applyOverrides(known.tier, this.features.detectedTier, true, this.prefs);
     this.quality = this.features.tier;
+    setFine(this.features.shadows);
     this.builtDetail = this.features.detail;
     // The tier we start on is the one a demotion is measured against, so the
     // policy has to be told it rather than assuming `high`.
@@ -497,6 +519,7 @@ export class Renderer {
     // the scaler's first decision two seconds in.
     this.scaler.reset(this.features.maxResolutionScale);
     this.scaler.setLimit(this.features.maxResolutionScale);
+    if (known?.pixels) this.scaler.startAt(Math.sqrt(known.pixels / this.fullPixels()));
     this.applySize();
 
     // After three's own listeners, which put its state back first.
@@ -625,6 +648,7 @@ export class Renderer {
     const prev = this.features;
     this.features = next;
     this.quality = next.tier;
+    setFine(next.shadows);
 
     if (next.shadows !== prev.shadows) {
       this.renderer.shadowMap.enabled = next.shadows;
@@ -953,7 +977,7 @@ export class Renderer {
     this.scene.add(this.startGantry.root);
 
     // The safety car, parked in its garage until race control sends it out.
-    this.safetyCar = buildSafetyCar(this.features.detail);
+    this.safetyCar = buildSafetyCar();
     this.safetyCar.root.visible = false;
     this.scene.add(this.safetyCar.root);
 
@@ -1368,6 +1392,11 @@ export class Renderer {
       this.floodlights.dispose();
       this.floodlights = null;
     }
+    this.ghost = null;
+    this.ghostCar?.dispose();
+    this.ghostCar = null;
+    this.carShadows?.dispose();
+    this.carShadows = null;
     if (this.safetyCar) {
       this.scene.remove(this.safetyCar.root);
       this.safetyCar.dispose();
@@ -1392,12 +1421,7 @@ export class Renderer {
   private applySize(): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    // Cap the device pixel ratio before the dynamic scaler even starts. A phone
-    // reporting DPR 3 is asking for nine times the pixels of DPR 1 for a
-    // difference almost nobody can see on a moving image.
-    const dprCap = this.quality === 'low' ? 2 : 2.5;
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-    this.renderer.setPixelRatio(dpr * this.resolutionScale);
+    this.renderer.setPixelRatio(this.fullRatio() * this.resolutionScale);
     this.renderer.setSize(w, h, false);
 
     // The composer's targets are sized in device pixels, and it does not read
@@ -1407,6 +1431,32 @@ export class Renderer {
     const buffer = this.renderer.getDrawingBufferSize(this.tmpSize);
     this.post?.setSize(buffer.x, buffer.y);
     this.effects?.setProjection(this.director.camera.fov, buffer.y);
+  }
+
+  /**
+   * Device pixels to a CSS pixel before the dynamic scaler has its say.
+   *
+   * A phone reporting 3 is asking for nine times the pixels of 1 for a difference
+   * almost nobody can see on a moving image, and a laptop's or a 4K screen for
+   * five to eight million of them, with a dozen passes over each. So there is a
+   * ceiling on the total as well, unless the player has set a resolution.
+   */
+  private fullRatio(): number {
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 2 : 2.5);
+    if (this.prefs.resolution !== 'auto') return dpr;
+    const css = Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight);
+    return Math.min(dpr, Math.sqrt(MOST_PIXELS[this.quality] / css));
+  }
+
+  private fullPixels(): number {
+    return Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight * this.fullRatio() ** 2);
+  }
+
+  /** See `FrameMemory.ts`. Only what was measured is worth keeping. */
+  private remember(): void {
+    if (this.tierPref !== 'auto') return;
+    const s = this.scaler;
+    rememberFrame({ tier: this.quality, pixels: s.scale < s.limit ? Math.round(this.fullPixels() * s.scale ** 2) : null });
   }
 
   private readonly tmpSize = new THREE.Vector2();
@@ -1487,6 +1537,7 @@ export class Renderer {
     this.applyResolved(applyOverrides(m.to, this.features.detectedTier, true, this.prefs));
     // The frames either side of a tier change describe two different pictures.
     this.scaler.clearWindow();
+    this.remember();
     const notice = tierNoticeFor(m);
     if (!notice) return;
     if (this.onTierNotice) this.onTierNotice(notice);
@@ -1570,7 +1621,7 @@ export class Renderer {
       this.fps = 1000 / Math.max(this.scaler.cost, 0.001);
       this.updateAutoTier(dt, this.scaler.tierCost);
     }
-    if (moved) this.applySize();
+    if (moved) { this.applySize(); this.remember(); }
   }
 
   /** What the last frame cost the processor, from the moment the browser asked for it. */
@@ -1618,6 +1669,7 @@ export class Renderer {
     this.drainImpacts(engine);
     this.drainDebris(engine);
     this.syncCars(sceneDt, engine, focusCar);
+    this.syncGhost(sceneDt, engine, focusCar);
     this.wreckage?.advance(sceneDt);
     this.director.update(dt, focusCar, engine.track, engine.world);
 
@@ -1762,6 +1814,7 @@ export class Renderer {
   // Kept between frames: a list built sixty times a second is a pause for the
   // garbage collector every few seconds, and those land as stutter.
   private readonly fxCars: FxCar[] = [];
+  private fxSafety: FxCar | null = null;
   private readonly fxSlots: FxCar[] = [];
   private readonly hidden: THREE.Object3D[] = [];
   private readonly paintList: THREE.MeshStandardMaterial[] = [];
@@ -1800,14 +1853,25 @@ export class Renderer {
       v.update(dt, cam.position);
     }
 
+    this.trackMeshes?.trees?.update(dt, cam.position, high ? 72 : 44);
+
     // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
     if (high && this.sun.shadow.map) {
       const v = this.carVisuals[engine.cars.indexOf(focusCar)];
       if (v) {
         this.reflections ??= new LiveReflections(this.renderer);
         const hide = this.hideList(v.root);
+        // A car further off than this is a few pixels of a curved panel.
+        for (const o of this.carVisuals) {
+          if (o === v) continue;
+          if (o.root.position.distanceToSquared(v.root.position) > MIRRORED_M * MIRRORED_M) hide.push(o.root);
+          else o.setMirrored(true);
+        }
         this.paintList[0] = v.paint;
         this.reflections.update(this.scene, v.root.position, hide, this.paintList);
+        for (const o of this.carVisuals) {
+          if (o !== v && o.root.position.distanceToSquared(v.root.position) <= MIRRORED_M * MIRRORED_M) o.setMirrored(false);
+        }
       }
     } else if (this.reflections) {
       this.reflections.dispose();
@@ -1838,11 +1902,19 @@ export class Renderer {
     for (let i = 0; i < this.carVisuals.length; i++) {
       const v = this.carVisuals[i], car = engine.cars[i];
       if (!v || !car || !v.root.visible) continue;
-      const slot = this.fxSlots[i] ??= { root: v.root, spin: 0, hot: false, d: 0 };
+      const slot = this.fxSlots[i] ??= { root: v.root, spin: 0, hot: false, size: RACER_SIZE, d: 0 };
       slot.root = v.root;
       slot.spin = (car.physics.speedMs / v.tyreRadiusM) * dt;
       slot.hot = !car.retired && engine.started;
       slot.d = v.root.position.distanceToSquared(cam.position);
+      cars.push(slot);
+    }
+    const sc = this.safetyCar;
+    if (sc?.root.visible) {
+      const slot = this.fxSafety ??= { root: sc.root, spin: 0, hot: false, size: SAFETY_CAR_SIZE, d: 0 };
+      slot.root = sc.root;
+      slot.spin = (engine.raceControl.safetyCar.speedMs / 0.345) * dt;
+      slot.d = sc.root.position.distanceToSquared(cam.position);
       cars.push(slot);
     }
     cars.sort(nearestFirst);
@@ -2094,6 +2166,20 @@ export class Renderer {
     }
   }
 
+  /** Your best lap, where it is now. Null when there is nobody to race. */
+  ghost: GhostPose | null = null;
+  private ghostCar: GhostCar | null = null;
+
+  private syncGhost(dt: number, engine: RaceEngine, focusCar: CarEntry): void {
+    if (!this.ghost && !this.ghostCar) return;
+    if (!this.ghostCar) {
+      const ambience = engine.track.def.ambience;
+      this.ghostCar = new GhostCar(this.features.detail === 'low', ambience === 'night' ? 0.55 : 1.5);
+      this.scene.add(this.ghostCar.root);
+    }
+    this.ghostCar.update(engine.track, this.ghost, { x: focusCar.renderX, z: focusCar.renderZ }, dt);
+  }
+
   /** Copies simulation state onto the visuals. */
   /**
    * Puts the safety car where race control says it is.
@@ -2131,7 +2217,7 @@ export class Renderer {
 
     // Wheels turn at the speed the car is doing. A course car whose wheels are
     // stationary while it circulates is the single most obvious tell there is.
-    const spin = (sc.speedMs / 0.35) * dt;
+    const spin = (sc.speedMs / 0.345) * dt;
     for (const w of v.wheelSpin) w.rotation.x += spin;
 
     // ...and the fronts point where the road goes. The safety car has no driver
@@ -2164,6 +2250,10 @@ export class Renderer {
     // `wheelSpin` doubles as the wall clock the rear lights flash against.
     // Shared across the field on purpose — twenty units of one part number, all
     // switched by the same rule, do not flash out of phase with each other.
+
+    const shadows = this.sun.castShadow
+      ? this.carShadows ??= new CarShadows(this.scene, engine.cars.length) : null;
+    shadows?.begin();
 
     for (let i = 0; i < engine.cars.length; i++) {
       const car = engine.cars[i];
@@ -2257,7 +2347,12 @@ export class Renderer {
       // a sixty-metre threshold is not something anybody can see, and reading it
       // here rather than after the director runs keeps all the per-car work in
       // one loop.
-      v.updateDetail(this.director.camera.position.distanceTo(v.root.position));
+      const h = car.damage.health;
+      const intact = !car.retired && !car.inPitLane
+        && BODY_PART_IDS.every((id) => v.bodyParts[id].attached)
+        && Math.min(h.suspFL, h.suspFR, h.suspRL, h.suspRR) > 0.6;
+      const away = this.director.camera.position.distanceTo(v.root.position);
+      v.updateDetail(away, intact);
 
       // THE ROAD'S OWN ATTITUDE — issue #71, and it is the larger half of
       // *"one the wheels are in the ground not sure how thats possible"*.
@@ -2509,6 +2604,11 @@ export class Renderer {
       });
       v.setRainLight(lit.on, rearLightLevel(lit, this.wheelSpin));
 
+      // The driver's own car, seen from inside it, is shaded by its real parts.
+      const joined = !!shadows && intact && !inside;
+      v.setCasts(!joined);
+      if (joined) shadows.add(v.root, away);
+
       // Brake glow from braking effort. Cheap and reads brilliantly at night.
       //
       // A disc under load has to end up above the bloom threshold or it is just
@@ -2523,6 +2623,7 @@ export class Renderer {
         (disc.material as THREE.MeshBasicMaterial).color.copy(this.tmpColour);
       }
     }
+    shadows?.end();
   }
 
   /** Frees everything. */

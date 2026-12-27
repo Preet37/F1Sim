@@ -53,6 +53,12 @@ public/assets/materials/manifest.json
 !public/assets/places/
 !public/assets/fonts/
 !public/assets/sky/
+!public/assets/story/
+public/assets/story/*
+!public/assets/story/people/
+!public/assets/story/sets/
+!public/assets/story/cards/
+!public/assets/world/
 
 # THIRD-PARTY ARTWORK. Issue #36.
 #
