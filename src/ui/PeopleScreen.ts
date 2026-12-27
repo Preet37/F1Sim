@@ -2,7 +2,7 @@ import './peoplescreen.css';
 import type { Career } from '../career/Career';
 import type { CareerState } from '../career/CareerState';
 import { playerHelmet } from '../career/CareerState';
-import { characters, type CharacterView } from '../career/Characters';
+import { characterOf, characters, type CharacterView } from '../career/Characters';
 import {
   formOf, headToHead, seasonsOf, tierRacedBy, titlesOf, totalsOf,
 } from '../career/DriverRecords';
@@ -273,10 +273,12 @@ function momentsCard(parent: HTMLElement, c: CharacterView, name: string): void 
 }
 
 /** Their portrait. Somebody who races and has none is shown the way racers are, in a helmet. */
-function facePicture(c: CharacterView, team: { colour: number; accent: number } | undefined, alt?: string): HTMLElement {
-  if (c.portrait) return framed(personPicture(c.portrait, { suit: team?.colour, accent: team?.accent, alt }));
+function facePicture(
+  c: { id: string; portrait: string | null }, team: { colour: number; accent: number } | undefined, alt?: string, crop?: 'face',
+): HTMLElement {
+  if (c.portrait) return framed(personPicture(c.portrait, { suit: team?.colour, accent: team?.accent, alt, crop }));
   const helmet = helmetForDriver(c.id);
-  return framed(driverPicture(helmet, { suit: team?.colour ?? helmet.base, accent: team?.accent ?? helmet.stripe, alt }));
+  return framed(driverPicture(helmet, { suit: team?.colour ?? helmet.base, accent: team?.accent ?? helmet.stripe, alt, crop }));
 }
 
 function characterPage(page: HTMLElement, opts: PersonOptions, c: CharacterView): void {
@@ -300,10 +302,58 @@ function characterPage(page: HTMLElement, opts: PersonOptions, c: CharacterView)
   if (c.bio.length > 0) {
     const about = card(left, 'About ' + first);
     for (const p of c.bio) el('p', 'pf-text', about, p);
+    if (c.untold) {
+      el('p', 'pp-untold', about, c.untold === 1 ? `There is one more thing about ${first}, for somebody who knows them better.`
+        : `There are ${c.untold} more things about ${first}, for somebody who knows them better.`);
+    }
   }
+  innerLife(left, c);
+  tiesCard(left, opts, c, first);
   const right = el('div', 'pf-stack', cols);
+  if (c.told) {
+    const told = card(right, 'What you said this year');
+    el('p', 'pf-text', told, c.told.text);
+  }
+  if (c.changed) {
+    const box = card(right, 'Different because of you');
+    const list = el('ul', 'pp-changed', box);
+    for (const line of c.changed) el('li', '', list, line);
+  }
   momentsCard(c.bio.length > 0 ? right : left, c, first);
   if (team) teamCard(right, opts, team.id);
+}
+
+const WANT_MARK: Record<'open' | 'done' | 'lost', string> = { open: 'Not yet', done: 'It happened', lost: 'Not any more' };
+
+/** What somebody wants, and what they are afraid of. Both of them move with the story. */
+function innerLife(parent: HTMLElement, c: CharacterView): void {
+  if (!c.want && c.fear === undefined) return;
+  const box = el('div', 'pp-inner', parent);
+  if (c.want) {
+    const want = card(box, 'Wants', '', 'pp-want');
+    el('span', 'pp-mark ' + c.want.state, want, WANT_MARK[c.want.state]);
+    el('p', 'pf-text', want, c.want.text);
+  }
+  if (c.fear !== undefined) {
+    const fear = card(box, 'Is afraid of', '', 'pp-fear');
+    el('p', c.fear === null ? 'pf-empty' : 'pf-text', fear, c.fear ?? 'You have not been told. This is something people say late, to somebody they trust.');
+  }
+}
+
+/** The other people in the story, as this one sees them. Each of them opens. */
+function tiesCard(parent: HTMLElement, opts: PersonOptions, c: CharacterView, first: string): void {
+  if (!c.ties) return;
+  const box = card(parent, first + ' and the others');
+  const list = el('div', 'pp-ties', box);
+  for (const t of c.ties) {
+    const b = button('pp-tie', list, () => opts.onPerson(t.id));
+    const pic = el('span', 'pp-tie-pic', b);
+    const teamId = characterOf(opts.career, t.id)?.teamId;
+    pic.appendChild(facePicture(t, teamId ? findTeam(opts.career.world, teamId) : undefined, undefined, 'face'));
+    const text = el('span', 'pp-tie-text', b);
+    el('span', 'pp-tie-name', text, t.name);
+    el('span', 'pp-tie-line', text, t.text);
+  }
 }
 
 function teamTag(parent: HTMLElement, name: string): void {

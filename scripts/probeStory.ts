@@ -28,9 +28,10 @@ import {
 import { characterOf, characters, type CharacterView } from '../src/career/Characters';
 import { PRESS_QUESTIONS, pressQuestions } from '../src/career/PressRoom';
 import { SCENES } from '../src/career/story';
+import { DEPTH, MENTIONED } from '../src/career/story/depth';
 import * as PEOPLE from '../src/career/story/profiles';
 import { ARCS, PERSON_ARCS, PLACES, type ArcId } from '../src/career/story/types';
-import { simulateRound, type RoundResult } from '../src/career/Season';
+import { simulateRound, sortedStandings, type RoundResult } from '../src/career/Season';
 import { decode, encode } from '../src/career/SaveCodec';
 import { findDriver, findTeam } from '../src/career/World';
 import { REAL_ROSTER, TIER_ORDER } from '../src/data/roster';
@@ -67,7 +68,8 @@ const WORDS = new Set(['first', 'last', 'sprint', 'age', 'team', 'f1team', 'bigt
   'dnfs', 'best', 'bestat', 'matescore', 'matescoreback', 'rivalscore', 'rivalscoreback', 'meetings',
   'rivalgap', 'leader', 'gap', 'winner', 'nextbest', 'circuit', 'country', 'year', 'nextyear', 'season',
   'seasons', 'pastseasons', 'tier', 'lastpos', 'lastposth', 'lastpoints', 'champ', 'lastteam', 'cons',
-  'lastcons', 'starts', 'careerwins', 'titles', 'myteam']);
+  'lastcons', 'starts', 'careerwins', 'titles', 'myteam',
+  'expected', 'aim', 'aimnow', 'aimhigh', 'aimsteady', 'aimbeat', 'aimnext']);
 /** "The next one" in these is not the next race of the season. */
 const NOT_THE_NEXT_RACE = new Set(['f1-win', 'owner-first-win', 'mate-ahead', 'close-win']);
 
@@ -142,7 +144,7 @@ for (const ev of SCENES) {
   check(ev.choices.length >= 2 && ev.choices.length <= 4, 'answers', ev.id + ' has ' + ev.choices.length);
   for (const w of [ev.when, ...(ev.recall ?? []).map((r) => r.when)] as When[]) {
     for (const k of Object.keys(w)) check(k in CONDITIONS, 'unknown condition', ev.id + ' ' + k);
-    for (const [id, picks] of [...Object.entries(w.after ?? {}), ...Object.entries(w.chose ?? {})]) {
+    for (const [id, picks] of [...Object.entries(w.after ?? {}), ...Object.entries(w.chose ?? {}), ...Object.entries(w.lastYear ?? {})]) {
       const from = BY_ID.get(id);
       check(from !== undefined, 'follows a scene that does not exist', ev.id + ' after ' + id);
       if (picks !== true) {
@@ -187,13 +189,23 @@ for (const ev of SCENES) {
 // --- The pages about people ---------------------------------------------------------
 const words = (x: unknown): string[] => (typeof x === 'string' ? [x]
   : typeof x === 'object' && x !== null && !(x instanceof RegExp) ? Object.values(x).flatMap(words) : []);
-for (const line of words(PEOPLE)) {
+for (const line of [...words(PEOPLE), ...words(DEPTH).filter((w) => !BY_ID.has(w) && !(w in DEPTH) && w !== 'done' && w !== 'lost')]) {
   check(!/[—–;{}]/.test(line), 'punctuation nobody says out loud', line);
   check(!/ {2}|^ | $/.test(line), 'stray space', '"' + line + '"');
   for (const n of REAL_NAMES) check(!new RegExp('\\b' + n + '\\b').test(line), 'a real person in a written page', n + ': ' + line);
 }
 for (const p of [...Object.values(PEOPLE.PROFILES), ...PEOPLE.FAR_PEOPLE]) {
   check(p.bio[0].at === undefined && p.bio[0].when === undefined, 'a page that starts empty', words(p)[0]);
+}
+
+for (const [who, d] of Object.entries(DEPTH)) {
+  check(d.wants[0].when === undefined && d.wants[0].at === undefined && (d.wants[0].state ?? 'open') === 'open', 'a page that starts empty', who + ' wants nothing');
+  for (const t of d.ties) check(t.to in DEPTH && t.to !== who, 'a tie to nobody', who + ' to ' + t.to);
+}
+for (const [id, picks] of MENTIONED) {
+  const from = BY_ID.get(id);
+  check(from !== undefined, 'a page that leans on a scene that does not exist', id);
+  for (const p of picks) check(p < (from?.choices.length ?? 0), 'a page that leans on an answer that does not exist', id + '[' + p + ']');
 }
 
 // --- Every arc, down every answer --------------------------------------------------
@@ -328,6 +340,17 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   minPodiums: (v: number, t) => t.finishes.filter((p) => p > 0 && p <= 3).length >= v,
   maxPodiums: (v: number, t) => t.finishes.filter((p) => p > 0 && p <= 3).length <= v,
   minDnfs: (v: number, t) => t.finishes.filter((p) => p === 0).length >= v,
+  outRun: (v: number, t) => tail(t.finishes, v, (p) => p === 0) && t.finishes.at(-1 - v) !== 0
+    && t.results.slice(-v).every((r) => r.retired.includes(t.me)),
+  endedDry: (v: number, t) => inPoints(t.at) && t.finishes.length > v && t.finishes.slice(-1 - v, -1).every((p) => !inPoints(p)),
+  onTarget: (v: boolean, t, c) => (t.at === c.lastRace?.expected) === v,
+  nearTarget: (v: boolean, t, c) => (Math.abs(t.at - (c.lastRace?.expected ?? 99)) === 1) === v,
+  scoredSince: (v: Record<string, number>, t, c) => Object.entries(v).every(([id, n]) => pointsSince(c, t, id) >= n),
+  notScoredSince: (v: Record<string, number>, t, c) => Object.entries(v).every(([id, n]) => pointsSince(c, t, id) < n),
+  aimBy: (v: string, _t, c) => c.state.narrative.aim?.year === c.state.season.year && c.state.narrative.aim.by === v,
+  aimMet: (v: boolean, t, c) => aimKept(c, t) === v,
+  aimAsked: (v: boolean, _t, c) => (c.state.narrative.aim?.year === c.state.season.year) === v,
+  halfway: (v: boolean, t) => (t.finishes.length * 2 >= t.finishes.length + t.left) === v,
   minMateLead: (v: number, t) => t.mateWins[0] - t.mateWins[1] >= v,
   maxMateLead: (v: number, t) => t.mateWins[0] - t.mateWins[1] <= v,
   minMeetings: (v: number, t) => t.rivalWins[0] + t.rivalWins[1] >= v,
@@ -341,6 +364,9 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   maxSeason: (v: number, _t, c) => c.state.history.length + 1 <= v,
   lastMax: (v: number, _t, c) => (c.state.history.at(-1)?.playerPosition ?? 99) <= v,
   lastMin: (v: number, _t, c) => (c.state.history.at(-1)?.playerPosition ?? 0) >= v,
+  improved: (v: boolean, t, c) => c.state.history.at(-1)?.playerTier === c.tier && (t.myPlace < c.state.history.at(-1)!.playerPosition) === v,
+  lastYear: (v: Record<string, number[]>, _t, c) => Object.entries(v).every(([id, picks]) => Object.entries(c.state.narrative.answers ?? {})
+    .some(([k, a]) => k.startsWith(id + '@') && Math.floor(a[1] / 40) === c.state.history.length - 1 && picks.includes(a[0]))),
   newTeam: (v: boolean, _t, c) => (c.state.history.length > 0 && c.state.history.at(-1)!.playerTeamId !== c.state.teamId) === v,
   newTier: (v: boolean, _t, c) => (c.state.history.at(-1)?.playerTier !== c.tier) === v,
   contractUp: (v: boolean, _t, c) => (c.state.contractYears <= 1) === v,
@@ -348,6 +374,32 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   maxMateBond: (v: number, t, c) => (c.state.narrative.bonds?.[t.mate ?? ''] ?? 50) <= v,
   broke: (v: boolean, _t, c) => ((c.state.team?.cashUsd ?? 0) < 0) === v,
 };
+
+/** Races in the points since a scene was answered this season. */
+function pointsSince(c: Career, t: Truth, id: string): number {
+  const at = Math.max(...Object.entries(c.state.narrative.answers ?? {}).filter(([k]) => k.split('@')[0] === id).map(([, a]) => a[1]));
+  const from = at - c.state.history.length * 40;
+  check(from >= 0, 'judged on another season', id);
+  return t.finishes.slice(from).filter(inPoints).length;
+}
+
+/** Whether what the player said they would do has been done, from the results alone. */
+function aimKept(c: Career, t: Truth): boolean {
+  const aim = c.state.narrative.aim!;
+  const mine = t.table.find((e) => e.id === t.me)?.points ?? 0;
+  const done = (ok: (p: number) => boolean): number => t.finishes.filter((p) => p > 0 && ok(p)).length;
+  if (aim.kind === 'title') return t.myPlace === 1 && mine > 0;
+  if (aim.kind === 'win') return done((p) => p === 1) >= aim.target;
+  if (aim.kind === 'podium') return done((p) => p <= 3) >= aim.target;
+  if (aim.kind === 'points') return mine > 0;
+  if (aim.kind === 'count') return done((p) => p <= 10) >= aim.target;
+  if (aim.kind === 'better') return t.myPlace < aim.target;
+  const theirs = t.table.find((e) => e.id === aim.driverId)?.points ?? 0;
+  if (mine !== theirs) return mine > theirs;
+  // Level on points: whoever is higher in the table the player can see.
+  const order = sortedStandings(c.season.tiers[c.tier]).map((e) => e.driverId);
+  return order.indexOf(t.me) < order.indexOf(aim.driverId!);
+}
 
 /** Firsts the player has already had, by championship. */
 const firsts = new Map<Career, Set<string>>();
@@ -384,6 +436,8 @@ function facts(career: Career, t: Truth): Record<string, string | undefined> {
     lastpoints: last ? pts(last.playerPoints) : undefined,
     lastteam: team(last?.playerTeamId),
     engineer: s.narrative.flags['ines-away'] ? 'Joss' : 'Inés',
+    expected: t.today ? 'P' + career.lastRace?.expected : undefined,
+    aim: s.narrative.aim?.year === s.season.year ? s.narrative.aim.text : undefined,
   };
 }
 
@@ -428,6 +482,16 @@ function inspect(career: Career, moment: StoryMoment, today: RoundResult | null,
     check(!/(^|[a-z]{2}[.?!] )[a-z]/.test(line), 'a sentence with a small letter', at + ': ' + line);
     check(!/ {2}| \.| ,|\.\.(?!\.)/.test(line), 'a hole where a word should be', at + ': ' + line);
   }
+  // The last word of the season holds what was said early on next to what happened.
+  if (moment.phase === 'closing' && career.state.narrative.aim?.year === career.state.season.year) {
+    const { aim } = career.state.narrative;
+    check((moment.recap ?? '').includes(aim.was ?? aim.text), 'an aim nobody came back to', at + ': ' + moment.recap);
+    aims.asked++;
+    if (aimKept(career, t)) aims.kept++;
+    if (aim.was) aims.changed++;
+    aims.by.set(aim.by, (aims.by.get(aim.by) ?? 0) + 1);
+    aims.kinds.set(aim.kind, (aims.kinds.get(aim.kind) ?? 0) + 1);
+  }
   check(moment.speaker.name.trim().length > 3, 'nobody is speaking', at);
   check(!findDriver(career.world, moment.speaker.characterId) && !findDriver(career.world, moment.speaker.personId), 'a driver speaking', at);
   check(moment.place === ev.place, 'the wrong place', at);
@@ -448,11 +512,14 @@ function inspect(career: Career, moment: StoryMoment, today: RoundResult | null,
   }
 }
 
+/** What the player said the seasons were for, and whether they were. */
+const aims = { asked: 0, kept: 0, changed: 0, by: new Map<string, number>(), kinds: new Map<string, number>() };
+
 // --- The people ------------------------------------------------------------------------
 
 const REAL_IDS = new Set(TIER_ORDER.flatMap((t) => REAL_ROSTER.tiers[t].drivers.map((d) => d.id)));
 const INVENTED = new Set([...PEOPLE.MADE_UP_DRIVERS, ...words(PEOPLE.PROFILES), ...words(PEOPLE.PRINCIPALS)]);
-const pages = { read: 0, most: 0, paragraphs: [] as number[][] };
+const pages = { read: 0, most: 0, paragraphs: [] as number[][], changed: [] as number[][], wants: new Set<string>(), lines: new Set<string>() };
 
 /** Every page a player could open right now. */
 function readPeople(career: Career, where: string): void {
@@ -478,6 +545,19 @@ function readPeople(career: Career, where: string): void {
     for (const line of [c.name, c.role, c.line, c.mood, c.from ?? '-', ...c.bio, ...c.traits, ...c.moments.map((m) => m.text)]) {
       check(line.length > 0 && !/[{}—]|undefined|NaN| {2}|^ | $|\.\.(?!\.)/.test(line), 'a broken page', at + ': "' + line + '"');
     }
+    // What moves: what they want, what they fear, the others, and what the player changed.
+    const deep = [c.want?.text, c.fear ?? undefined, ...(c.ties ?? []).map((t) => t.text), ...(c.changed ?? []), c.told?.text].filter((x) => x !== undefined);
+    for (const line of deep) {
+      check(!/[{}—]|undefined|NaN| {2}|^ | $|\.\.(?!\.)/.test(line), 'a broken page', at + ': "' + line + '"');
+      pages.lines.add(line);
+    }
+    if (c.want) pages.wants.add(c.id + ' ' + c.want.state);
+    for (const t of c.ties ?? []) {
+      check(has(t.id), 'a tie to somebody who is not here', at + ' to ' + t.id);
+      check(all.find((x) => x.id === t.id)?.name === t.name, 'two names for one person', at + ' to ' + t.name);
+    }
+    check(!findDriver(career.world, c.id) || deep.length === 0, 'a story about a driver', at);
+    if (c.told) check(aimKept(career, truthOf(career, null)) === c.told.met, 'a page that is not true', at + ': ' + c.told.text);
     const v = c.relationship;
     check(v === null || (Number.isInteger(v) && v >= 0 && v <= 100), 'a broken bond', at + ' ' + v);
     check(c.age === undefined || (c.age > 14 && c.age < 95), 'a broken age', at + ' ' + c.age);
@@ -742,6 +822,7 @@ for (let c = 0; c < AT_MOST; c++) {
     }
 
     readPeople(career, label() + ' over');
+    (pages.changed[season] ??= []).push(...characters(career).filter((x) => x.kind === 'circle').map((x) => x.changed?.length ?? 0));
     (pages.paragraphs[season] ??= []).push(...characters(career).filter((x) => x.kind === 'circle').map((x) => x.bio.length));
     const last = talk('closing', label());
     check(last?.phase === 'closing', 'a season with no end', label() + ' got ' + last?.event.id);
@@ -819,9 +900,20 @@ if (sayCareer < 0) {
     + mean((s) => s.longestQuiet).toFixed(1) + ' on average');
   console.log('Two first seasons     share ' + (alike * 100).toFixed(0) + '% of their scenes');
   console.log('Headlines made        ' + headlines + ', seats promised ' + promised);
+  console.log('Something to aim for   in ' + (100 * aims.asked / n).toFixed(0) + '% of seasons, done in ' + (100 * aims.kept / aims.asked).toFixed(0)
+    + '% of those, changed half way in ' + (100 * aims.changed / aims.asked).toFixed(0) + '%');
+  console.log('                      ' + [...aims.by].map(([k, v]) => k + ' ' + v).join(', ') + '; ' + [...aims.kinds].map(([k, v]) => k + ' ' + v).join(', '));
+  check(aims.asked / n > 0.9, 'a season about nothing', (100 * aims.asked / n).toFixed(0) + '% of seasons have an aim');
+  check(aims.kept / aims.asked > 0.3 && aims.kept / aims.asked < 0.75, 'an aim with nothing at stake', (100 * aims.kept / aims.asked).toFixed(0) + '% are done');
   const open = (season: number): string => mean2(pages.paragraphs[season] ?? []).toFixed(1);
   console.log('People                ' + pages.read + ' pages read, up to ' + pages.most + ' people in one career');
   console.log('What the circle tells ' + open(0) + ' paragraphs each after one season, ' + open(2) + ' after three, ' + open(6) + ' after seven');
+  const moved = (season: number): string => mean2(pages.changed[season] ?? []).toFixed(1);
+  const written = words(DEPTH).filter((w) => w.length > 25);
+  console.log('Changed by the player ' + moved(0) + ' things each after one season, ' + moved(2) + ' after three, ' + moved(6) + ' after seven');
+  console.log('Lines on their pages  ' + pages.lines.size + ' different ones read, ' + written.filter((w) => pages.lines.has(w)).length + ' of ' + written.length + ' written ones');
+  check(mean2(pages.changed[6]) > mean2(pages.changed[0]) + 0.5, 'people the player never changes', moved(0) + ' to ' + moved(6));
+  for (const w of written) check(pages.lines.has(w), 'a line nobody ever read', w);
   check(mean2(pages.paragraphs[0]) >= 2 && mean2(pages.paragraphs[6]) > mean2(pages.paragraphs[0]) + 1, 'people who never open up', open(0) + ' to ' + open(6));
   if (process.argv.includes('--counts')) {
     for (const ev of SCENES) console.log(String(played.get(ev.id) ?? 0).padStart(5) + '  ' + ev.phase.padEnd(8) + (ev.arc ?? (ev.chapter ? 'chapter' : '-')).padEnd(9) + ev.id);

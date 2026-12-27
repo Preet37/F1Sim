@@ -59,6 +59,24 @@
 .pf-card .pf-time { margin-top: 18px; }
 .pf-card-head + .pf-time { margin-top: 0; }
 
+/* --- What moves on somebody's page --- */
+.pp-untold { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--carbon-3); font-size: 15px; line-height: 1.5; color: var(--ink); }
+.pp-inner { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 20px; }
+.pp-want { position: relative; }
+.pp-mark { position: absolute; top: 22px; right: 22px; padding: 4px 11px; border-radius: 99px; font-size: 14px; font-weight: 700; line-height: 1.3; background: var(--carbon-3); color: var(--ink); }
+.pp-mark.done { background: rgba(63, 191, 122, .2); color: #7fe0a4; }
+.pp-mark.lost { background: rgba(232, 96, 79, .2); color: #ff9a8f; }
+.pp-ties { display: flex; flex-direction: column; gap: 10px; }
+.pp-tie { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 0 16px; align-items: center; width: 100%; padding: 10px 16px 10px 10px; border: 0; border-radius: 12px; font: inherit; text-align: left; cursor: pointer; background: var(--card-2); color: var(--ink); }
+.pp-tie:hover { background: var(--carbon-3); }
+.pp-tie-pic { width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--carbon-3); }
+.pp-tie-text > * { display: block; }
+.pp-tie-name { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.pp-tie-line { margin-top: 3px; font-size: 15px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.pp-changed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.pp-changed li { position: relative; padding-left: 20px; font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.pp-changed li::before { content: ''; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: #e0b04a; }
+
 @media (max-width: 720px) {
   .pp-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .pp-card { flex-direction: row; align-items: stretch; }

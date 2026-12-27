@@ -9,6 +9,8 @@ import { mainRival } from './Goals';
 import { nationOf } from './Identity';
 import { sortedStandings } from './Season';
 import { TIER_CAR, findDriver, findTeam, raceSeats, type WorldDriver } from './World';
+import { aimToday } from './story/aim';
+import { DEPTH, type Depth, type Step, type WantState } from './story/depth';
 import { count, f1Suitor, ordinal } from './story/facts';
 import { AWAY, CIRCLE, STORY_CAST, isStoryPerson, type StoryPerson } from './story/people';
 import {
@@ -47,6 +49,20 @@ export interface CharacterView {
   mood: string;
   /** What you have been through together, newest first. */
   moments: { year: number; round: number; text: string }[];
+
+  // Only for the people the story made up.
+  /** What they want now, and whether they have got it. */
+  want?: { text: string; state: WantState };
+  /** What they are afraid of. Null when it is there and they have not said it yet. */
+  fear?: string | null;
+  /** The other people in the story, as they see them. */
+  ties?: { id: string; name: string; portrait: string | null; text: string }[];
+  /** What is different for them because of something the player said or did. */
+  changed?: string[];
+  /** What the player told them this season was for, and how it stands. */
+  told?: { text: string; met: boolean };
+  /** Things they would only say to somebody closer. */
+  untold?: number;
 }
 
 /** Everybody worth a page: the circle, the team, the rival, then the paddock. */
@@ -137,7 +153,47 @@ function written(s: CareerState, who: StoryPerson): CharacterView {
     relationship: bond,
     mood: away ? away.mood : read(p.moods, bond),
     moments: sharedWith(n, who, NAMED[who]),
+    ...deeper(n, DEPTH[who], who, bond, !!away),
+    untold: p.bio.filter((x) => bond < (x.at ?? 0) && (x.when?.(n) ?? true)).length + (unsaid(n, DEPTH[who], bond) ? 1 : 0),
+    ...toldThis(s, who),
   };
+}
+
+/** The last step that is true, for somebody this close. */
+function lastOf<T extends Step>(steps: readonly T[], n: NarrativeState, bond: number): T | undefined {
+  return steps.filter((x) => bond >= (x.at ?? 0) && (x.when?.(n) ?? true)).at(-1);
+}
+
+const unsaid = (n: NarrativeState, d: Depth, bond: number): boolean => lastOf(d.fears, n, bond) === undefined && lastOf(d.fears, n, 100) !== undefined;
+
+/** What moves on somebody's page: what they want, what they fear, the others, and what the player changed. */
+function deeper(n: NarrativeState, d: Depth, who: string, bond: number, away: boolean): Partial<CharacterView> {
+  const want = lastOf(d.wants, n, bond);
+  const fear = lastOf(d.fears, n, bond);
+  const ties = [...new Set(d.ties.map((t) => t.to))].filter((to) => to !== who && !n.flags[AWAY[to as StoryPerson] ?? ''])
+    .map((to) => lastOf(d.ties.filter((t) => t.to === to), n, bond))
+    .filter((t) => t !== undefined)
+    .map((t) => ({ id: t.to, ...faceOf(t.to), text: t.text }));
+  const changed = d.changed.filter((x) => x.when?.(n) ?? true).map((x) => x.text);
+  return {
+    ...(want ? { want: { text: want.text, state: want.state ?? 'open' } } : {}),
+    ...(fear || unsaid(n, d, bond) ? { fear: fear?.text ?? null } : {}),
+    // Somebody who has gone does not talk to the others every day.
+    ...(ties.length > 0 && !away ? { ties } : {}),
+    ...(changed.length > 0 ? { changed } : {}),
+  };
+}
+
+function faceOf(id: string): { name: string; portrait: string | null } {
+  return isStoryPerson(id) ? { name: STORY_CAST[id].name, portrait: STORY_CAST[id].portrait }
+    : { name: FAR_PEOPLE.find((p) => p.id === id)!.name, portrait: null };
+}
+
+function toldThis(s: CareerState, who: StoryPerson): Partial<CharacterView> {
+  const today = aimToday(s);
+  if (!today || today.aim.by !== who) return {};
+  const now = today.now.charAt(0).toUpperCase() + today.now.slice(1);
+  return { told: { text: `You said that you would ${today.aim.text}. ${now}.`.replace(/\.\.(?!\.)/g, '.'), met: today.met } };
 }
 
 function far(n: NarrativeState, p: FarPerson): CharacterView {
@@ -146,6 +202,7 @@ function far(n: NarrativeState, p: FarPerson): CharacterView {
     line: p.line(n), bio: open(p.bio, n, 100), traits: [...p.traits],
     relationship: null, mood: p.mood(n),
     moments: sharedWith(n, p.id, p.named),
+    ...deeper(n, DEPTH[p.id as 'pia' | 'ada'], p.id, 100, false),
   };
 }
 

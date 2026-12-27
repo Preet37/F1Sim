@@ -244,7 +244,7 @@ export const FAR_PEOPLE: FarPerson[] = [
     line: () => 'Followed you for a weekend with a notebook, and wrote down who you said good morning to.',
     traits: ['Quick', 'Watchful', 'Says very little'],
     bio: [
-      { text: 'Ada is quick, and nobody would talk to her, because her family had no money. Dominic asked you for one favour, and this was it. She followed you for a weekend and she did not say a word. She filled a whole notebook.' },
+      { text: 'Ada is quick, and nobody would talk to her, because her family had no money. Walt had never asked you for a favour before, and this was it. She followed you for a weekend and she did not say a word. She filled a whole notebook.' },
       { when: heard('junior-race'), text: 'Her first Formula 3 race came because somebody else had a cold. She finished twentieth. She did not ring her mother, and she did not ring Dominic. She rang you.' },
       { when: (n) => heard('junior-carpets')(n), text: 'Her father sells carpets. He put her on the side of his van, and a lap was paid for by every carpet that he sold. That is how she got her seat, and that is why there was a rug on the car.' },
       { when: heard('junior-grid'), text: 'She has a full season in Formula 3. There is a number written on the inside of her glove, where nobody is supposed to see it. It is yours.' },
