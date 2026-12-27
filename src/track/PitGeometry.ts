@@ -55,9 +55,12 @@ export const PIT_WALL_HEIGHT_M = 1.05;
 export const PIT_ENTRY_LEAD_M = 55;
 /** How far past the pit-entry line the lane reaches the fast lane's full width. */
 export const PIT_ENTRY_OPEN_M = 45;
-/** How long the working lane takes to open out once the lane is full width. */
+/**
+ * How long the working lane takes to open out once the lane is full width, and
+ * how far before the exit it closes up, where there is room for both. Where the
+ * row of garages needs the length, the two give it up: see `pitLaneGeometry`.
+ */
 export const PIT_WORKING_OPEN_M = 45;
-/** The working lane closes up this far before the exit. */
 export const PIT_WORKING_END_M = 80;
 /** How far past the exit the exit road has converged onto the track edge. */
 export const PIT_EXIT_JOIN_M = 55;
@@ -99,8 +102,15 @@ export const PIT_GARAGE_PARK_INSET_M = 4.5;
 
 /** Spacing between pit boxes: one per car, two per team garage. */
 export const PIT_GARAGE_SPACING_M = 11;
-/** Boxes painted. A Formula 1 pit lane has one per car. */
-export const PIT_GARAGE_COUNT = 20;
+/**
+ * Boxes in the row: one for every car of the biggest grid there is.
+ *
+ * Twenty-four, because a player who founds a team makes it twelve teams. It was
+ * twenty, and everybody after the tenth team was given a box off the top of the
+ * row: the player's own team stopped in the pit entry, on the sand, with no
+ * garage, at every circuit. A smaller grid leaves the last garages shut.
+ */
+export const PIT_GARAGE_COUNT = 24;
 /**
  * Where the row of boxes is anchored, relative to the box the simulation stops
  * cars in. The paddock's garage bays are laid out from the same point, so the
@@ -182,8 +192,13 @@ export function pitLaneGeometry(def: TrackDefinition, lengthM: number): PitLaneG
   // Length of the lane proper: from where it splits off to the pit-exit line.
   const exitU = norm(lane.exitS - splitS);
   const entryOpenU = Math.min(PIT_ENTRY_LEAD_M + PIT_ENTRY_OPEN_M, exitU * 0.3);
-  const workingStartU = Math.min(entryOpenU + PIT_WORKING_OPEN_M, exitU * 0.45);
-  const workingEndU = Math.max(workingStartU + 20, exitU - PIT_WORKING_END_M);
+  // What the lane has left over once every box is in it, shared between the
+  // taper at the top and the taper at the bottom.
+  const spare = Math.max(0, exitU - entryOpenU - PIT_GARAGE_COUNT * PIT_GARAGE_SPACING_M);
+  const tapers = PIT_WORKING_OPEN_M + PIT_WORKING_END_M;
+  const squeeze = Math.min(1, spare / tapers);
+  const workingStartU = entryOpenU + Math.max(12, PIT_WORKING_OPEN_M * squeeze);
+  const workingEndU = Math.max(workingStartU + 20, exitU - Math.max(20, PIT_WORKING_END_M * squeeze));
   const totalU = exitU + PIT_EXIT_MERGE_M;
 
   const u = (s: number): number => norm(s - splitS);
@@ -220,7 +235,7 @@ export function pitLaneGeometry(def: TrackDefinition, lengthM: number): PitLaneG
   // its bays from, so a painted box always has a garage behind it.
   //
   // The row is laid out BACKWARDS from the anchor — box 0 nearest the exit,
-  // box 19 furthest up the lane — so twenty boxes reach 203m back from it. The
+  // the last furthest up the lane — so twenty-four boxes reach 253m back from it. The
   // track data's `boxS` is a single hand-placed number that predates there
   // being twenty of them, and on several circuits the row it anchors runs off
   // the top of the lane: at Bahrain the anchor is 235m down a lane whose
@@ -237,17 +252,17 @@ export function pitLaneGeometry(def: TrackDefinition, lengthM: number): PitLaneG
   //
   // So the row is fitted to the lane it is painted in. The working lane is
   // where the garages are by definition (`workingStartU`/`workingEndU` above),
-  // and it begins ~90m past the pit entry — comfortably more than the 41m a car
-  // needs to stop from the 80km/h limit. Where the hand-placed anchor already
+  // and it begins ~85m past the pit entry — comfortably more than the 41m a car
+  // needs to stop from the 80km/h limit. (62m at Monaco, where the limit is 60.) Where the hand-placed anchor already
   // fits, it is left exactly where it is.
-  const rowFrontM = PIT_GARAGE_SPACING_M * 0.5;
-  const rowBackM =
-    Math.floor((PIT_GARAGE_COUNT - 1) / 2) * (PIT_GARAGE_SPACING_M * 2) + PIT_GARAGE_SPACING_M * 0.5;
+  // To the far edge of the end boxes, not to their middles.
+  const rowFrontM = PIT_GARAGE_SPACING_M;
+  const rowBackM = (PIT_GARAGE_COUNT - 1) * PIT_GARAGE_SPACING_M;
   const anchorU = (() => {
     const wanted = u(norm(lane.boxS + PIT_ROW_ANCHOR_M));
     const lo = workingStartU + rowBackM;
     const hi = workingEndU - rowFrontM;
-    // A lane too short to hold twenty boxes at full pitch: centre them and let
+    // A lane too short to hold every box at full pitch: centre them and let
     // the row overhang symmetrically rather than dropping it off one end.
     if (hi < lo) return (workingStartU + workingEndU) * 0.5 + (rowBackM - rowFrontM) * 0.5;
     return wanted < lo ? lo : wanted > hi ? hi : wanted;

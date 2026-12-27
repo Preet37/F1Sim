@@ -874,7 +874,11 @@ export class Renderer {
     // separately from the circuit because it is architecture rather than track
     // surface, and because every session that is not a race start opens looking
     // straight at it.
-    this.paddock = buildPaddock(engine.track, this.features.detail, engine.world, this.trackMeshes.groundAt);
+    // Two boxes to a garage, in the order of the entry list: see `pitSlot`.
+    const teams = engine.cars.filter((c) => c.pitSlot % 2 === 0)
+      .sort((a, b) => a.pitSlot - b.pitSlot).map((c) => c.team);
+    this.paddock = buildPaddock(
+      engine.track, this.features.detail, engine.world, this.trackMeshes.groundAt, teams);
     this.scene.add(this.paddock.root);
 
     for (const car of engine.cars) {

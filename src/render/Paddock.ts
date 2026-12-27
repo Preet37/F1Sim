@@ -11,12 +11,13 @@ import { crewMaterial, standingCrew, type Standing } from './CrewBody';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { lookOf } from '../data/tracks/looks';
 import { buildPlinths, standFloor } from './Terraces';
-import { TEAMS } from '../data/teams';
+import { TEAMS, type Team } from '../data/teams';
 import { getCompound } from '../data/tires';
 import {
   isPaddockGround,
   pitLaneGeometry,
   PIT_BAY_PITCH_M,
+  PIT_GARAGE_COUNT,
   PIT_GARAGE_DEPTH_M,
   PIT_WALL_HEIGHT_M,
 } from '../track/PitGeometry';
@@ -80,6 +81,8 @@ export interface PaddockScene {
  * in it.
  */
 const BAY_PITCH = PIT_BAY_PITCH_M;
+/** Garages in the row, whether or not there is a team for every one of them. */
+const BAYS = PIT_GARAGE_COUNT / 2;
 /**
  * Depth of a garage box from the opening to the back wall, metres.
  *
@@ -141,16 +144,16 @@ export { isPaddockGround };
  * of the team's colour, a hard accent flash, the entry code set large, and the
  * full name in condensed caps beside it.
  */
-function makeTeamBoardAtlas(): THREE.Texture {
+function makeTeamBoardAtlas(teams: readonly Team[]): THREE.Texture {
   const w = 512;
   const h = 96;
-  const n = TEAMS.length;
+  const n = BAYS;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h * n;
   const ctx = canvas.getContext('2d')!;
 
-  TEAMS.forEach((team, i) => {
+  teams.forEach((team, i) => {
     const y = i * h;
     const col = '#' + team.colour.toString(16).padStart(6, '0');
     const acc = '#' + team.accent.toString(16).padStart(6, '0');
@@ -371,7 +374,7 @@ function telemetryQuad(page: number, w: number, h: number): THREE.BufferGeometry
 
 function boardQuad(index: number, w: number, h: number): THREE.BufferGeometry {
   const g = quadXY(w, h);
-  const n = TEAMS.length;
+  const n = BAYS;
   const v0 = 1 - (index + 1) / n;
   const v1 = 1 - index / n;
   g.setAttribute('uv', new THREE.Float32BufferAttribute([
@@ -482,6 +485,11 @@ function tyreStack(bin: PartsBin, x: number, y: number, z: number, n: number, ba
 export function buildPaddock(
   track: TrackSpline, quality: 'low' | 'high', world: WorldModel,
   groundAt?: (x: number, z: number) => number,
+  /**
+   * Whose garages these are, in the order of the entry list. A Formula 3 race
+   * is not run out of McLaren's garage, and the team a player owns has one.
+   */
+  teams: readonly Team[] = TEAMS,
 ): PaddockScene {
   const root = new THREE.Group();
   root.name = 'paddock';
@@ -541,9 +549,10 @@ export function buildPaddock(
   //
   // One bay per team, centred on that team's two pit boxes, so the car you are
   // sitting in at a garage start is sitting in its own team's garage.
-  const teams = TEAMS;
-  const bayCount = teams.length;
-  const boardTex = makeTeamBoardAtlas();
+  // The row is as long as the biggest grid needs. A smaller one leaves the last
+  // garages with their shutters down.
+  const bayCount = BAYS;
+  const boardTex = makeTeamBoardAtlas(teams);
   const screens = new PartsBin();
   const people: Standing[] = [];
   const telemetryTex = makeTelemetryAtlas();
@@ -554,8 +563,34 @@ export function buildPaddock(
    */
   const bayS = (k: number) => pit.rowAnchorS - k * BAY_PITCH;
 
+  /** A garage nobody has this season: bare concrete and a shutter. */
+  const emptyBay = (k: number): void => {
+    const bay = new PartsBin();
+    const half = BAY_PITCH / 2;
+    const box = (w: number, h: number, d: number, c: THREE.ColorRepresentation, x: number, y: number, z: number): void => {
+      const g = chamferBox(w, h, d, 0.05);
+      bay.add(g, c, x, y, z);
+      g.dispose();
+    };
+    box(BAY_PITCH, 0.14, 3.4, APRON, 0, 0.05, -1.6);
+    for (const x of [-half + 0.55, half - 0.55]) {
+      box(1.1, FLOOR_H, BAY_DEPTH + 0.6, CONCRETE_DARK, x, FLOOR_H * 0.5, BAY_DEPTH * 0.5);
+    }
+    box(BAY_PITCH - 2.2, FLOOR_H, 0.4, CONCRETE_DARK, 0, FLOOR_H * 0.5, BAY_DEPTH + 0.2);
+    box(BAY_PITCH, FLOOR_H - BAY_CLEAR, 1.5, CONCRETE, 0, (FLOOR_H + BAY_CLEAR) * 0.5, -0.3);
+    // Slats, so it reads as a shutter and not as a wall.
+    const slats = 8;
+    for (let i = 0; i < slats; i++) {
+      box(BAY_PITCH - 2.2, BAY_CLEAR / slats - 0.05, 0.16, 0xaeb4bb, 0, (i + 0.5) * BAY_CLEAR / slats, 0.3);
+    }
+    box(BAY_PITCH - 2.2, BAY_CLEAR, 0.08, STEEL_DARK, 0, BAY_CLEAR * 0.5, 0.36);
+    const g = bay.merge();
+    if (g) { g.applyMatrix4(frameAt(bayS(k), frontLat)); solid.addPrepared(g); }
+  };
+
   for (let k = 0; k < bayCount; k++) {
     const team = teams[k];
+    if (!team) { emptyBay(k); continue; }
     const s = bayS(k);
     const m = frameAt(s, frontLat);
     const bay = new PartsBin();
@@ -1082,6 +1117,7 @@ export function buildPaddock(
     // ground floor and an awning over a terrace.
     for (let k = 0; k < bayCount; k++) {
       const team = teams[k];
+      if (!team) continue;
       const colour = new THREE.Color(team.colour);
       const x = (k - (bayCount - 1) / 2) * BAY_PITCH;
       const z = BAY_DEPTH + 22;
@@ -1163,6 +1199,7 @@ export function buildPaddock(
     if (!low) {
       for (let k = 0; k < bayCount; k++) {
         const team = teams[k];
+        if (!team) continue;
         const x = (k - (bayCount - 1) / 2) * BAY_PITCH + 4;
         const z = BAY_DEPTH + 46;
         // Rotated a quarter turn, so the 13.6m trailer plus its cab lies ALONG
