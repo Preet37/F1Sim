@@ -1,7 +1,7 @@
 import { KEYBOARD } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
 import { getCompound } from '../data/tires';
-import { liveGapCell } from '../race/Classification';
+import { isOnlySession, liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
 import { BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type TyreHeat } from '../race/WheelData';
@@ -1445,7 +1445,7 @@ export class Hud {
     const guide = pitGuide(engine, player);
     setStyle(this.pitGuideEl, 'display', guide ? 'block' : 'none');
     if (guide) {
-      setClass(this.pitGuideEl, 'hud-pitguide is-' + guide.tone);
+      setClass(this.pitGuideEl, 'hud-pitguide is-' + guide.tone + (guide.leaving ? ' is-leaving' : ''));
       setText(this.pitGuideTitle, guide.title);
       setText(this.pitGuideSub, guide.sub);
       this.pitGuideSteps.forEach((step, i) => {
@@ -3101,8 +3101,9 @@ export function neutralisationCue(
   const rc = engine.raceControl;
   if (rc.neutralisation === 'none' || player.retired || player.inPitLane) return null;
 
+  // The one rule somebody seeing their first safety car has to know, said first.
   const limiter = player.appliedControls.speedLimitMs > 0
-    ? 'LIMITER ON ' + Math.round(player.appliedControls.speedLimitMs * MS_TO_KPH) + ' KM/H'
+    ? 'NO OVERTAKING · LIMITER ON ' + Math.round(player.appliedControls.speedLimitMs * MS_TO_KPH) + ' KM/H'
     : 'LIFT';
 
   // A car told to unlap itself is under the opposite instruction and must not
@@ -3873,11 +3874,12 @@ const TOWER_GROWTH_RESERVE_PX =
  * session rather than against a copy of this rule.
  */
 export function sessionWord(config: {
-  kind: string; name: string; qualifyingPhase?: 1 | 2 | 3;
+  kind: string; name: string; qualifyingPhase?: 1 | 2 | 3; advancing?: number;
 }): string {
   if (config.kind === 'race') return 'RACE';
   if (config.kind === 'qualifying') {
-    return config.qualifyingPhase ? 'Q' + config.qualifyingPhase : 'QUALIFYING';
+    // F2 and F3 have one session, which is phase 1 of nothing.
+    return config.qualifyingPhase && !isOnlySession(config) ? 'Q' + config.qualifyingPhase : 'QUALIFYING';
   }
   return (config.name || 'PRACTICE').toUpperCase();
 }
@@ -3975,7 +3977,9 @@ export function standingsCells(
   // same thing three times. `LEADER` is NOT relabelled any more — it used to
   // be printed as `Interval`, a column heading standing in a row of figures,
   // and issue #76's reference board says `Leader` in the leader's own row.
-  const gap = ruled === 'DNF' || ruled === 'OUT' ? 'Out' : ruled;
+  // Standing on the grid nobody leads and nobody is behind by any time yet.
+  const gap = engine.config.kind === 'race' && !engine.started ? '—'
+    : ruled === 'DNF' || ruled === 'OUT' ? 'Out' : ruled;
 
   return {
     pos: String(car.position),

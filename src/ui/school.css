@@ -30,3 +30,7 @@
   .in-school .school { top: max(var(--under, 0px), calc(284px + var(--safe-t, 0px))); }
 }
 .in-school .hud-tower, .in-school .hud-gaps { display: none !important; }
+
+/* Watching something back or taking a picture: the job can wait. */
+body:has(.replay) .school,
+body:has(.photo-mode) .school { visibility: hidden; }

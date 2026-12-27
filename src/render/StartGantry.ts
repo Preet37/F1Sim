@@ -100,7 +100,8 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
   const m = new THREE.Matrix4();
   for (let col = 0; col < 5; col++) {
     for (let row = 0; row < 2; row++) {
-      const x = (col - 2) * POD_SPACING_M;
+      // Left to right from the grid, which looks along +z with +x on its left.
+      const x = (2 - col) * POD_SPACING_M;
       const y = CLEARANCE_M - 0.08 - row * 0.55;
       m.setPosition(x, y, -0.28);
       lamps.setMatrixAt(col * 2 + row, m);
