@@ -168,6 +168,22 @@ export const PRESS_QUESTIONS: readonly Asked[] = [
     answers: [['warm', 'It was a good clean fight. We will both sleep.', R(-5), N(1)],
       ['cool', 'It is the same number of points whoever is behind you.', P(-2)],
       ['hot', 'I enjoyed it exactly as much as I should have.', R(9), F(4)]] },
+  { id: 'riv-ahead-look', about: 'race', when: (f) => f.rivalAhead === true && f.heat >= 25, text: '{rival} finished ahead of you. When did you last see that car?',
+    answers: [['warm', 'Just now, when I walked past it. It is a lovely car. It was in the wrong place.', R(-5), F(3)],
+      ['cool', 'I was looking at my own race.', P(-2)],
+      ['sharp', 'I can still see it now, if I shut my eyes.', R(6), P(2)]] },
+  { id: 'riv-ahead-count', about: 'race', when: (f) => f.rivalAhead === true && f.heat >= 40, text: 'Do you keep count of the races that {rival} finishes ahead of you?',
+    answers: [['warm', 'No. The man who sold me my first kart does. He rings me with the number.', F(5), R(-2)],
+      ['cool', 'You keep count for me. Thank you.', P(-1)],
+      ['hot', 'I know the number. I am going to change it.', R(8), P(3)]] },
+  { id: 'riv-behind-mirror', about: 'race', when: (f) => f.rivalAhead === false && f.heat >= 25 && f.pos > 0, text: '{rival} was behind you at the flag. How often did you look in your mirrors?',
+    answers: [['warm', 'All the time. You do not relax with {rival} on the track. That is a compliment.', R(-6), N(1)],
+      ['cool', 'As often as I always do.', P(-2)],
+      ['sharp', 'At the start. After that there was nothing in them.', R(8), F(3)]] },
+  { id: 'riv-behind-next', about: 'race', when: (f) => f.rivalAhead === false && f.heat >= 40 && f.pos > 0 && f.left > 0, text: 'You beat {rival} today. What happens the next time that you both want the same corner?',
+    answers: [['warm', 'We leave each other room, and we have a very good race.', R(-7), N(2)],
+      ['cool', 'Whoever gets there first has it.', P(-1), F(2)],
+      ['hot', 'I will be in it already.', R(9), F(3)]] },
   { id: 'riv-quote', about: 'season', when: (f) => f.heat >= 45, text: 'There is one camera now that does nothing but follow you and {rival}. Does it feel like a race inside the race?',
     answers: [['warm', 'It does, and it is a good one. Tell {rival} I said so.', R(-7), F(3)],
       ['cool', 'There are a lot of other cars out there. I look at all of them.', P(-1)],
@@ -353,8 +369,10 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
     taken.push(fresh[Math.floor(rng.next() * fresh.length)]);
   };
   pick('race');
-  if (f.rivalAhead !== null && f.heat >= 45) pick('race', (q) => q.id.startsWith('riv-'));
-  pick('season');
+  // A hot rivalry gets a question of its own, but not after every race: that would be the same talk all year.
+  const aboutRival = (q: Asked): boolean => q.id.startsWith('riv-');
+  if (f.rivalAhead !== null && f.heat >= 45 && !taken.some(aboutRival) && rng.next() < 0.6) pick('race', aboutRival);
+  pick('season', taken.some(aboutRival) ? (q) => !aboutRival(q) : undefined);
   for (const q of taken) {
     asked.push(q.id);
     if (q.once) n.flags['asked-' + q.id] = true;
