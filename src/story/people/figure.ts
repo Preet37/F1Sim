@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { HairLook } from './skin';
 
 /**
  * A person as `tools/people/cast.py` packs them: bones that all start square to
@@ -20,8 +21,8 @@ interface Header {
   jaw: number;
   /** Size of an eyeball, and how high its two lids are over the middle of it at rest. */
   eyes: { r: number; lids: [upper: number, lower: number][] };
-  /** How much the hair shines. */
-  gloss?: number;
+  /** Its two colours, and how much it shines. */
+  hair?: HairLook;
 }
 
 export interface Figure {

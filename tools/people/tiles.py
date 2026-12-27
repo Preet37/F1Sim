@@ -4,15 +4,15 @@
 """
 import sys
 from figure import *
-from hair import locks
+from hair import locks, strands
 
 OUT = sys.argv[1].rstrip('/') + '/'
 BROWS = ['004', '003', '002', '006', '007', '010', '001']      # and the lashes in the last place
 
 
 def wrapped(f):
-    """A height that repeats, as slopes."""
-    dx, dy = bend(f); k = .5 / np.abs(np.stack([dx, dy])).std() * .32; return np.stack([-dx * k + .5, -dy * k + .5, np.full_like(dx, .5)], -1)
+    """A height that repeats, as slopes, and in blue the height itself."""
+    dx, dy = bend(f); k = .5 / np.abs(np.stack([dx, dy])).std() * .32; return np.stack([-dx * k + .5, -dy * k + .5, ((f - f.mean()) / f.std() * .18 + .5).clip(0, 1)], -1)
 
 
 def soft(a, r):
@@ -38,9 +38,11 @@ def weave(n=256, threads=32):
 
 
 def furs(n=256):
-    """Brows and lashes: how light in grey, how thick in alpha."""
+    """Brows, lashes and, in the last row, the fine hairs of a hairline: how light in grey, how thick in alpha."""
     import PIL.Image as I
-    out = np.zeros((2 * n, 4 * n, 4))
+    out = np.zeros((3 * n, 4 * n, 4)); r = np.random.RandomState(8)
+    for i in range(4):
+        a, on = strands(n, n, 26, r, 1.5, (.35, 1.), .1, .35); on = on * smooth(0, 6, np.minimum(np.arange(n), n - 1 - np.arange(n)))[None]; g = spread(a[..., 1:2], on > .2, 8); out[2 * n:, i * n:(i + 1) * n] = np.concatenate([g, g, g, on[..., None] * .95], -1)
     for i, f in enumerate(['eyebrows_eyebrow' + b for b in BROWS] + ['eyelashes_eyelashes01']):
         im = picture_rgba(DATA + f'textures/{f}.png'); a = np.asarray(I.fromarray((im[..., 3] * 255).astype('u1')).resize((n, n), I.LANCZOS), 'f4') / 255
         g = im[..., :3].mean(-1); g = np.asarray(I.fromarray((np.where(im[..., 3] > .1, g / max(g[im[..., 3] > .3].max(), .01), .5) * 255).clip(0, 255).astype('u1')).resize((n, n), I.LANCZOS), 'f4') / 255

@@ -1,4 +1,4 @@
-"""Hair, as a few hundred thin ribbons that each carry a lock of strands.
+"""Hair, as a few thousand strands on thin ribbons.
 
 A style says, for any place on the scalp, which way the hair is combed, how long
 it is and how far it stands off the head. The ribbons are then laid one step at
@@ -9,78 +9,111 @@ from figure import *
 STRIPS = 8                          # locks side by side in the picture, thick ones first
 
 
-def locks(w=512, h=512, seed=5):
-    """The shared picture: grey for how light a strand is, alpha for where there is one. Roots at the top.
+def strands(w, h, n, r, wide, ends=(.45, 1.), squeeze=.3, roots=.12, k=3):
+    """One lock, w by h, roots at the top: which strand it is, how light, how solid."""
+    W = w * k; solid, light, name = np.zeros((h, W)), np.full((h, W), .5), np.full((h, W), .5); y = np.arange(h) / h
+    for i in np.argsort(r.rand(n)):
+        c = .06 + .88 * (i + .5 + r.uniform(-.5, .5)) / n; end, start = r.uniform(*ends), r.uniform(-.06, roots); bow = r.uniform(-.06, .06); who = r.rand()
+        x = (.5 + (c - .5) * (1 - squeeze * y ** 1.5) + bow * y ** 2 + .014 * np.sin(y * r.uniform(2, 7) + r.uniform(0, 6)) * y) * W
+        half = k * wide * r.uniform(.55, 1.3) * smooth(end, end - .55, y) ** .8 * smooth(start, start + .08, y); g = r.uniform(.42, .95)
+        lo = np.floor(x - half - 1).astype(int)
+        for j in range(int(2 * half.max() + 4)):
+            px = lo + j; a = np.clip(half + .5 - np.abs(px + .5 - x), 0, 1) * (half > .25); rows = np.nonzero((px >= k) & (px < W - k) & (a > 0))[0]; q, a = px[rows], a[rows]
+            shade = g * (1 - .5 * (np.abs(q + .5 - x[rows]) / np.maximum(half[rows], .5)).clip(0, 1) ** 2); light[rows, q] = light[rows, q] * (1 - a) + shade * a; name[rows, q] = name[rows, q] * (1 - a) + who * a; solid[rows, q] = np.maximum(solid[rows, q], a)
+    f = lambda a: a.reshape(h, w, k).mean(-1); s = f(solid); d = np.maximum(f(solid), 1e-3)
+    return np.stack([f(name * solid) / d, f(light * solid) / d, s], -1), s
 
-    A strand here stands for a dozen hairs that lie together: any finer and it would be gone at arm's length.
-    """
-    r = np.random.RandomState(seed); k = 4; W, H = w * k, h; out = np.zeros((H, W)); light = np.full((H, W), .5); y = np.arange(H) / H; cell = W / STRIPS
+
+def locks(w=1024, h=512, seed=5):
+    """The shared picture. Red says which strand, green how light it is, alpha whether it is there."""
+    r = np.random.RandomState(seed); cell = w // STRIPS; out = np.zeros((h, w, 4))
     for s in range(STRIPS):
-        thick = s < STRIPS // 2; n = 24 if thick else 9
-        for i in np.argsort(r.rand(n)):
-            c = .07 + .86 * (i + .5 + r.uniform(-.45, .45)) / n; end = r.uniform(.36, 1.) if thick else r.uniform(.45, 1.); start = r.uniform(-.1, .14)
-            squeeze = 1 - (.42 if thick else .2) * y ** 1.5; bow = r.uniform(-.05, .05)
-            x = (s + .5 + (c - .5) * squeeze + bow * y ** 2 + .016 * np.sin(y * r.uniform(2, 6) + r.uniform(0, 6)) * y) * cell
-            wide = k * r.uniform(.9, 1.9) * (1.15 if thick else .8) * smooth(end, end - .5, y) ** .7 * smooth(start, start + .10, y); g = r.uniform(.40, .95)
-            lo = np.floor(x - wide - 1).astype(int); span = int(2 * wide.max() + 4)
-            for j in range(span):
-                px = lo + j; a = np.clip(wide + .5 - np.abs(px + .5 - x), 0, 1) * (wide > .3); ok = (px >= s * cell + k) & (px < (s + 1) * cell - k) & (a > 0); rows = np.nonzero(ok)[0]; q = px[ok]
-                shade = g * (1 - .45 * (np.abs(px + .5 - x) / np.maximum(wide, .5)).clip(0, 1) ** 2); light[rows, q] = light[rows, q] * (1 - a[ok]) + shade[ok] * a[ok]; out[rows, q] = np.maximum(out[rows, q], a[ok])
-    import PIL.Image as I
-    f = lambda a: np.asarray(I.fromarray((a.clip(0, 1) * 255).astype('u1')).resize((w, h), I.BOX), 'f4') / 255
-    a, g = f(out), f(light); g = spread(g[..., None], a > .3, 10)[..., 0]; return np.stack([g, g, g, a], -1)
+        thick = s < STRIPS // 2; a, on = strands(cell, h, 40 if thick else 15, r, 1.75 if thick else 1.15, (.40, 1.) if thick else (.5, 1.), .34 if thick else .15, .34); a = spread(a, on > .25, 10)
+        out[:, s * cell:(s + 1) * cell] = np.concatenate([a[..., :2], a[..., 1:2], on[..., None]], -1)
+    return out
 
 
-def ribbons(spec, part, w_rig, style, seed=2):
-    """Lays the ribbons of one head. `part` is the full head; the ribbons are bound to the head bone."""
-    from mathutils.bvhtree import BVHTree
-    r = np.random.RandomState(seed); eye = (part.J['eye.L____head'] + part.J['eye.R____head']) * .05; shift = (part.p - part.rest)[part.rest[:, 1] > eye[1]].mean(0)
-    tree = BVHTree.FromPolygons(part.p.tolist(), part.tri.tolist()); _, _, scalp = hair_masks(part.rest, part.J, spec.get('hairline', 0.)); scalp = smooth(.30, .75, scalp)
-    a, b, c = (part.p[part.tri[:, k]] for k in range(3)); k = scalp[part.tri].mean(1); area = np.linalg.norm(np.cross(b - a, c - a), axis=1) * k * (1 + style.get('edge', 1.6) * smooth(.98, .80, k) * smooth(.15, .4, k)); P, N, UV, T, X = [], [], [], [], []; at = 0
-    top = part.p[:, 1].max(); mid = np.array([0, top - .105, part.p[part.p[:, 1] > top - .1][:, 2].mean()])
-    for layer in style['layers']:
-        n = layer['count']; pick = r.choice(len(area), n, p=area ** layer.get('even', 1.) / (area ** layer.get('even', 1.)).sum()); u = np.sqrt(r.rand(n)); v = r.rand(n)
-        pos = a[pick] * (1 - u)[:, None] + b[pick] * (u * (1 - v))[:, None] + c[pick] * (u * v)[:, None]; q = pos - shift - eye
-        comb, length, lift = style['comb'](q, r, layer); far = lone(pos); ok = (length > .002) & (far < 2.1 * np.median(far)); pos, q, comb, length, lift = (z[ok] for z in (pos, q, comb, length, lift)); n = len(pos)
-        steps = layer.get('steps', 4); seg = length / steps; near = [tree.find_nearest(Vector(z)) for z in pos]; nrm = np.array([z[1] for z in near]); flat = lambda d, m: unit_rows(d - m * (d * m).sum(1, keepdims=True))
-        tan = flat(comb, nrm); d = unit_rows(tan * np.cos(lift)[:, None] + nrm * np.sin(lift)[:, None]); pos = pos + nrm * layer.get('off', .001); line, norms, dirs = [pos], [nrm], [d]
-        wave, phase = style.get('wave', 0.) * r.uniform(.5, 1.4, n), r.uniform(0, 6.28, n); clump = r.normal(size=(n, 3)) * layer.get('mess', .10)
+def flat(d, m):
+    return unit_rows(d - m * (d * m).sum(1, keepdims=True))
+
+
+class Scalp:
+    """Where hair grows on one head, and how to walk on it."""
+
+    def __init__(self, spec, part):
+        from mathutils.bvhtree import BVHTree
+        self.part, self.eye = part, (part.J['eye.L____head'] + part.J['eye.R____head']) * .05; self.shift = (part.p - part.rest)[part.rest[:, 1] > self.eye[1]].mean(0)
+        self.tree = BVHTree.FromPolygons(part.p.tolist(), part.tri.tolist()); self.mask = hair_masks(part.rest, part.J, spec.get('hairline', 0.))[2]
+        top = part.p[:, 1].max(); self.mid = np.array([0, top - .105, part.p[part.p[:, 1] > top - .1][:, 2].mean()])
+
+    def foot(self, pts):
+        near = [self.tree.find_nearest(Vector(z)) for z in pts]; return np.array([z[0] for z in near]), np.array([z[1] for z in near])
+
+    def roots(self, r, n, weight):
+        """Places picked by area times `weight`, a number per vertex, and the mask there."""
+        t = self.part.tri; a, b, c = (self.part.p[t[:, k]] for k in range(3)); area = np.linalg.norm(np.cross(b - a, c - a), axis=1) * weight[t].mean(1); i = r.choice(len(area), n, p=area / area.sum()); u, v = np.sqrt(r.rand(n)), r.rand(n); k = np.stack([1 - u, u * (1 - v), u * v], 1)
+        pos = (self.part.p[t[i]] * k[..., None]).sum(1); return pos, (self.mask[t[i]] * k).sum(1)
+
+    def local(self, pos):
+        return pos - self.shift - self.eye
+
+    def lay(self, r, pos, comb, length, lift, layer, style, steps):
+        """Walks every ribbon from its root to its tip."""
+        n = len(pos); nrm = self.foot(pos)[1]; seg = length / steps; tan = flat(comb, nrm); d = unit_rows(tan * np.cos(lift)[:, None] + nrm * np.sin(lift)[:, None]); at = pos + nrm * layer.get('off', .001); line, norms, dirs = [at], [nrm], [d]
+        wave, phase, full, clump = layer['rand']; fall = style.get('fall', .25) * layer.get('fall', 1.)
         for k in range(steps):
-            t = (k + 1) / steps; fall = style.get('fall', .25) * layer.get('fall', 1.)
-            d = unit_rows(d + tan * layer.get('hold', .30) + np.array([0, -1., 0]) * fall * t * (length / .06)[:, None].clip(.2, 3) + clump * .5 + np.cross(d, nrm) * (wave * np.sin(phase + t * style.get('waves', 6.)))[:, None])
-            pos = pos + d * seg[:, None]
-            near = [tree.find_nearest(Vector(z)) for z in pos]; foot, nrm2 = np.array([z[0] for z in near]), np.array([z[1] for z in near]); gap = ((pos - foot) * nrm2).sum(1); want = layer.get('off', .001) + .0012 * t + style.get('puff', 0.) * math.sin(t * math.pi * .7) * r.uniform(.6, 1., n)
-            pos = pos + nrm2 * np.maximum(want - gap, 0)[:, None]; d = unit_rows(pos - line[-1]); nrm = unit_rows(nrm * .4 + nrm2 * .6); tan = flat(style['later'](pos - shift - eye, tan) if 'later' in style else tan, nrm)
-            line.append(pos); norms.append(nrm); dirs.append(d)
-        L, Nn, D = np.array(line), np.array(norms), np.array(dirs); wide = layer['wide'] * r.uniform(.7, 1.25, n); tilt = r.normal(size=n) * layer.get('tilt', .25)
-        strip = r.randint(*((0, STRIPS // 2) if layer.get('thick', True) else (STRIPS // 2, STRIPS)), size=n); flip = r.rand(n) < .5; colour = style['colour'](q, r, n)
-        for i in range(n):
-            for k in range(steps + 1):
-                t = k / steps; s = np.cross(D[k, i], Nn[k, i]); s /= np.linalg.norm(s) + 1e-9; s = s * math.cos(tilt[i]) + Nn[k, i] * math.sin(tilt[i]); wd = wide[i] * (1 - layer.get('taper', .45) * t ** 1.5) / 2
-                out = unit(L[k, i] - mid); nn = unit(Nn[k, i] * .45 + out * .55)
-                for e in (-1, 1):
-                    P.append(L[k, i] + s * wd * e); N.append(unit(nn + s * e * .35)); ue = (e * (-1 if flip[i] else 1) * .5 + .5) * .94 + .03; UV.append(((strip[i] + ue) / STRIPS, .004 + .992 * t)); X.append((*colour[i], layer.get('depth', 1.) * (layer.get('root', .82) + (1 - layer.get('root', .82)) * t)))
-                if k < steps:
-                    o = at + k * 2; T += [(o, o + 2, o + 1), (o + 1, o + 2, o + 3)]
-            at += (steps + 1) * 2
-    P, N, T = np.array(P), np.array(N), np.array(T)
-    # A ribbon has two faces but one light: turn its triangles to look away from the head.
-    g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); back = (g * N[T[:, 0]]).sum(1) < 0; T[back] = T[back][:, ::-1]
-    ww = np.zeros((len(P), len(RIG))); ww[:, BONE['head']] = 1; low = smooth(-.10, -.16, (P - shift - eye)[:, 1]) * style.get('drape', 0.); ww[:, BONE['head']] -= low; ww[:, BONE['neck']] = low
-    return Part('hair', P, N, np.array(UV), T, ww, extra=np.array(X))
+            t = (k + 1) / steps; far = (length * t)[:, None]
+            d = unit_rows(d + tan * layer.get('hold', .30) + np.array([0, -1., 0]) * fall * t * (length / .06)[:, None].clip(.2, 3) + clump * .5 + np.cross(d, nrm) * (wave * np.sin(phase + far[:, 0] * style.get('waves', 100.)))[:, None])
+            at = at + d * seg[:, None]; near, nrm2 = self.foot(at); gap = ((at - near) * nrm2).sum(1); want = layer.get('off', .001) + .0012 * t + style.get('puff', 0.) * np.sin(np.minimum(1, far[:, 0] / .07) * math.pi * .62) * full
+            at = at + nrm2 * np.maximum(want - gap, 0)[:, None]; d = unit_rows(at - line[-1]); nrm = unit_rows(nrm * .4 + nrm2 * .6); tan = flat(tan, nrm); line.append(at); norms.append(nrm); dirs.append(d)
+        return np.array(line), np.array(norms), np.array(dirs)
+
+    def sheet(self, name, L, Nn, D, wide, taper, tilt, uv, extra):
+        """The ribbons as one part. `uv(e, t)` places them on the picture, `extra(t)` is what the light needs to know."""
+        m, n = L.shape[:2]; s = unit_rows(np.cross(D, Nn).reshape(-1, 3)).reshape(m, n, 3); s = s * np.cos(tilt)[None, :, None] + Nn * np.sin(tilt)[None, :, None]; out = unit_rows((L - self.mid).reshape(-1, 3)).reshape(m, n, 3); nn = unit_rows((Nn * .45 + out * .55).reshape(-1, 3)).reshape(m, n, 3)
+        P, N, U, X = [], [], [], []
+        for k in range(m):
+            t = k / (m - 1); half = (wide * (1 - taper * t ** 1.5) / 2)[:, None]
+            for e in (-1, 1):
+                P.append(L[k] + s[k] * half * e); N.append(unit_rows(nn[k] + s[k] * e * .30)); U.append(uv(e, t)); X.append(extra(t))
+        i = np.arange(n); at = lambda k, e: (k * 2 + e) * n + i; T = np.concatenate([np.stack(q, 1) for k in range(m - 1) for q in ((at(k, 0), at(k + 1, 0), at(k, 1)), (at(k, 1), at(k + 1, 0), at(k + 1, 1)))])
+        P, N = np.concatenate(P), np.concatenate(N); g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); back = (g * N[T[:, 0]]).sum(1) < 0; T[back] = T[back][:, ::-1]      # two faces but one light: turned to look away from the head
+        ww = np.zeros((len(P), len(RIG))); ww[:, BONE['head']] = 1; return Part(name, P, N, np.concatenate(U), T, ww, extra=np.concatenate(X))
+
+
+def ribbons(spec, part, style, seed=2):
+    """The hair of one head. `extra`: brightness, share of light strands, unused, how deep it lies."""
+    r = np.random.RandomState(seed); S = Scalp(spec, part); parts = []; k = smooth(.45, .95, S.mask); near = smooth(-.05, -.03, S.local(part.p)[:, 2]) * .5 + .5; grow = k * (1 + style.get('edge', 1.) * near * smooth(1., .7, k) * smooth(.05, .4, k))
+    for layer in style['layers']:
+        n = layer['count']; pos, m = S.roots(r, n, grow); comb, length, lift = style['comb'](S.local(pos), r, layer); far = lone(pos); ok = (length > .002) & (far < 1.9 * np.median(far)) & (m > (.94 if layer is style['layers'][0] else .72)); pos, comb, length, lift = (z[ok] for z in (pos, comb, length, lift)); n = len(pos); steps = layer.get('steps', 3)
+        layer = {**layer, 'rand': (style.get('wave', 0.) * r.uniform(.5, 1.4, n), r.uniform(0, 6.28, n), r.uniform(.6, 1., n), r.normal(size=(n, 3)) * layer.get('mess', .10))}
+        if 'cut' in style:                                          # let it all hang, then go round with the scissors
+            line = S.local(S.lay(r, pos, comb, np.full(n, .32), lift, layer, style, 12)[0]); under = line[..., 1] < style['cut'](line[0], line); first = np.where(under.any(0), under.argmax(0), 12); length = np.minimum(length, .32 * (first - .5).clip(.6) / 12 * r.uniform(.93, 1.03, n))
+        L, Nn, D = S.lay(r, pos, comb, length, lift, layer, style, steps); wide = layer['wide'] * r.uniform(.7, 1.25, n)
+        strip = r.randint(*((0, STRIPS // 2) if layer.get('thick', True) else (STRIPS // 2, STRIPS)), size=n); flip = np.where(r.rand(n) < .5, -1, 1); tone_, depth, root = style['tone'](S.local(pos), r, n), layer.get('depth', 1.), layer.get('root', .80)
+        parts.append(S.sheet('hair', L, Nn, D, wide, layer.get('taper', .35), r.normal(size=n) * layer.get('tilt', .25),
+                             lambda e, t: np.stack([(strip + (e * flip * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .992 * t)], 1), lambda t: np.c_[tone_, np.zeros(n), np.full(n, depth * (root + (1 - root) * t))]))
+    q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
+
+
+def edging(spec, part, style, tile, seed=4):
+    """The fine hairs along the hairline, down the sideburns and round the nape: blended, so there is no line where hair begins."""
+    r = np.random.RandomState(seed); S = Scalp(spec, part); e = style.get('edging', {}); n = e.get('count', 300); pos, m = S.roots(r, n, smooth(.03, .25, S.mask) * smooth(1., .80, S.mask)); q = S.local(pos); layer = dict(off=.0005, mess=e.get('mess', .22), rand=(np.zeros(n), np.zeros(n), np.ones(n), r.normal(size=(n, 3)) * .15))
+    comb, length, lift = style['comb'](q, r, layer); length = np.minimum(length, e.get('long', .017)) * r.uniform(.6, 1.1, n) * (.55 + .45 * smooth(.1, .7, m)); L, Nn, D = S.lay(r, pos, comb, length, lift * .45, layer, {**style, 'puff': 0.}, 1); i = r.randint(0, 4, n); flip = np.where(r.rand(n) < .5, -1, 1)
+    base, light = np.array(style['rgb']), np.array(style['light']); two = style['tone'](q, r, n); rgb = (base + (light - base) * (r.rand(n) < two[:, 1] * 1.2)[:, None]) * (.4 + 1.2 * two[:, :1]); thick = e.get('a', .85) * (.45 + .55 * smooth(.05, .5, m))
+    return S.sheet('fur', L, Nn, D, r.uniform(.006, .010, n), .2, r.normal(size=n) * .1, lambda s, t: tile(i, (s * flip * .5 + .5) * .96 + .02, np.full(n, .01 + .98 * t)), lambda t: np.c_[rgb * .72, thick])
 
 
 def lone(pos):
-    """How far each root is from the third nearest: a lock on its own looks like a mistake."""
+    """How far each root is from its fourth neighbour: a lock on its own looks like a mistake."""
     from mathutils.kdtree import KDTree
     k = KDTree(len(pos)); [k.insert(q, i) for i, q in enumerate(pos.tolist())]; k.balance(); return np.array([k.find_n(q, 5)[-1][2] for q in pos.tolist()])
 
 
-def tone(rgb, grey=0., grey_rgb=(.42, .41, .40), temples=0., spread_=.10):
-    """A colour per lock, some of them gone grey, more of them at the temples."""
+def two_tone(share=0., temples=0., spread_=.10):
+    """Per lock: how bright, and how many of its strands are the light colour. Grey comes in at the temples."""
     def f(q, r, n):
-        k = r.uniform(1 - spread_, 1 + spread_, (n, 1)) * np.array(rgb); at = grey + temples * smooth(.045, .066, np.abs(q[:, 0])) * smooth(.07, .02, q[:, 1]); g = (at[:, None] if np.ndim(at) else np.full((n, 1), at)) * 1.1 * r.uniform(.0, 1.6, (n, 1)); g = g.clip(0, .85)
-        return k * (1 - g) + np.array(grey_rgb) * g
+        at = share + temples * smooth(.040, .064, np.abs(q[:, 0])) * smooth(.075, .02, q[:, 1]); return np.stack([(.5 + r.uniform(-spread_, spread_, n) * .83), (at * r.uniform(.6, 1.4, n)).clip(0, 1)], 1)
     return f
 
 
@@ -88,13 +121,38 @@ def dirs(*rows):
     return np.array(rows, float)
 
 
-def cropped(top=.036, side=.011, back=.015, part_side=1, forward=.75, across=.75, lift=.55):
-    """A short man's cut: longer on top and pushed across, close at the sides."""
+def cropped(top=.036, side=.011, back=.015, part_side=1, forward=.75, across=.75, lift=.55, front=0.):
+    """A short man's cut: longer on top and pushed across, close at the sides. `front` is how far the hair over the forehead goes up and back."""
     def comb(q, r, layer):
         """Which way, how long, how far off the head."""
-        x, y, z = q[:, 0] * part_side, q[:, 1], q[:, 2]; n = len(q); up = smooth(.052, .078, y - .10 * (np.abs(q[:, 0]) - .055).clip(0)); rear = smooth(-.10, -.15, z)
-        on_top = np.stack([-across * part_side * np.ones(n), .1 * np.ones(n), forward * smooth(-.16, -.05, z) + .1], 1); on_top += part_side * dirs([.5, 0, 0]) * smooth(.035, .05, x)[:, None] * 2
-        flank = np.stack([0 * x, -1 + 0 * x, -.55 + .25 * rear], 1); d = flank * (1 - up)[:, None] + on_top * up[:, None]
-        length = (side * (1 - rear) + back * rear) * (1 - up) + top * up * (1 - .25 * rear); length = length * r.uniform(.72, 1.12, n) * layer.get('long', 1.)
-        return unit_rows(d + r.normal(size=(n, 3)) * layer.get('mess', .1)), length, (.16 + (lift - .16) * up) * r.uniform(.7, 1.3, n)
+        x, y, z = q[:, 0] * part_side, q[:, 1], q[:, 2]; n = len(q); up = smooth(.044, .074, y - .10 * (np.abs(q[:, 0]) - .055).clip(0)); rear = smooth(-.10, -.15, z); fore = smooth(-.055, -.012, z) * up
+        on_top = np.stack([-across * part_side * np.ones(n), .1 + .5 * front * fore, (forward * smooth(-.16, -.05, z) + .1) * (1 - 1.35 * front * fore)], 1); on_top += part_side * dirs([.5, -.3, 0]) * smooth(.040, .056, x)[:, None] * 1.4
+        flank = np.stack([0 * x, -1 + 0 * x, (-.55 + .25 * rear) + (1.5 - .3 * rear) * smooth(.02, .40, up) * smooth(-.13, -.09, z)], 1); d = flank * (1 - up)[:, None] + on_top * up[:, None]; burn = smooth(-.080, -.066, z) * smooth(.015, -.020, y)
+        length = (side * (1 - rear) + back * rear) * (1 - up) + top * up * (1 - .25 * rear); length = length * (1 - .55 * burn) * r.uniform(.72, 1.12, n) * layer.get('long', 1.)
+        return unit_rows(d + r.normal(size=(n, 3)) * layer.get('mess', .1)), length, (.16 + (lift - .16) * up + .30 * front * fore) * r.uniform(.7, 1.3, n)
     return comb
+
+
+def slicked(top=.105, side=.045, lift=.12):
+    """Combed straight back and kept there."""
+    def comb(q, r, layer):
+        x, y, z = q.T; n = len(q); up = smooth(.040, .068, y); d = np.stack([x * 2.2 * (1 - up), -.75 * (1 - up) + .25 * smooth(-.04, .0, z), -np.ones(n)], 1); rear = smooth(-.12, -.17, z)
+        length = (side * (1 - up) + top * up) * (1 - .45 * rear) * r.uniform(.75, 1.1, n) * layer.get('long', 1.); return unit_rows(d + np.stack([0 * x, -.9 * rear, 0 * x], 1) + r.normal(size=(n, 3)) * layer.get('mess', .1)), length, (lift + .22 * smooth(-.05, .0, z) * up) * r.uniform(.6, 1.3, n)
+    return comb
+
+
+def bob(part=.022, fringe=None):
+    """Falls from a parting to where it is cut. `fringe` is how far back the hair over the forehead starts."""
+    def comb(q, r, layer):
+        x, y, z = q.T; n = len(q); s = np.where(x > part, 1., -1.); high = smooth(.05, .10, y); d = np.stack([s * (.35 + .65 * high), -.9 + .75 * high, -.42 * smooth(-.02, -.12, z) * (1 - high) + (.10 - .32 * high) * smooth(-.06, .02, z)], 1); lift = .30 * high + .10; length = np.full(n, .30)
+        if fringe is not None:
+            f = smooth(fringe - .012, fringe + .004, z) * smooth(.062, .046, np.abs(x)) * smooth(.045, .06, y); d = d * (1 - f)[:, None] + np.stack([x * 3.5 + .12, -.10 * np.ones(n), np.ones(n)], 1) * f[:, None]; lift = lift * (1 - f) + .42 * f
+        return unit_rows(d + r.normal(size=(n, 3)) * layer.get('mess', .06)), length, lift * r.uniform(.8, 1.2, n)
+    return comb
+
+
+def level(low, fringe=.018, rise=0.):
+    """Where it is cut: `low` at the back, `rise` higher at the front, and over the brows where a fringe hangs."""
+    def cut(root, line):
+        front = smooth(-.10, -.01, line[..., 2]); own = (np.abs(root[:, 0]) < .056) & (line[..., 2] > .004) & (np.abs(line[..., 0]) < .050); return np.where(own, fringe, low + rise * front)
+    return cut

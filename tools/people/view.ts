@@ -14,13 +14,13 @@ import { loadActor } from '../../src/story/people';
  */
 const q = new URLSearchParams(location.search), num = (k: string, d: number): number => q.has(k) ? Number(q.get(k)) : d;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-r.setPixelRatio(q.has('t') ? 1 : Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = num('exposure', 1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+r.setPixelRatio(q.has('t') ? 1 : Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = num('exposure', 1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 document.body.append(r.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x32373f); scene.fog = new THREE.Fog(0x32373f, 6, 16);
-scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = q.get('env') === 'dark' ? 0.18 : 0.42;
-const key = new THREE.DirectionalLight(0xffeedd, 2.3); key.position.set(-1.7, 3.0, 2.6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -1.8, right: 1.8, top: 1.6, bottom: -1.6, near: 0.5, far: 8 }); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.006; key.shadow.radius = 4;
+scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = q.get('env') === 'flat' ? 0.42 : q.get('env') === 'dark' ? 0.12 : 0.22;
+const key = new THREE.DirectionalLight(0xffd3a4, 3.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -1.8, right: 1.8, top: 1.6, bottom: -1.6, near: 0.5, far: 8 }); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.006; key.shadow.radius = 4;
 key.target.position.set(0, 1, 0); scene.add(key, key.target);
-const rim = new THREE.DirectionalLight(0xcfe0ff, 2.0); rim.position.set(1.8, 2.4, -2.2); scene.add(rim);
+const rim = new THREE.DirectionalLight(0x8fbcff, 3.4); rim.position.set(1.9, 2.3, -1.9); scene.add(rim);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const lines = new THREE.GridHelper(30, 60, 0x5d626a, 0x555a62); lines.position.y = 0.001; scene.add(lines);
 
@@ -33,7 +33,7 @@ function frame(): void {
   const [far, up, drop] = { close: [0.98, 0.0, 0.035], tight: [0.6, 0, 0.02], medium: [2.1, 0.02, 0.24], wide: [4.6, 0.1, 0.72], full: [4.2, 0, 0.75] }[shot] ?? [1, 0, 0];
   if (!q.has('fixed') || time < 0.02) { p.eyes(eye); at.copy(eye); if (shot !== 'close' && shot !== 'tight') at.y = 1.62; at.y -= num('drop', drop); if (q.has('walk') && !q.has('follow')) at.set(0, 0.9, 0); }
   const d = num('d', far); cam.position.set(at.x + Math.sin(yaw) * d, at.y + num('up', up), at.z + Math.cos(yaw) * d); cam.lookAt(at);
-  key.target.position.set(at.x, 1, at.z); key.position.set(at.x - 1.7, 3.0, at.z + 2.6);
+  key.target.position.set(at.x, 1, at.z); key.position.set(at.x - 2.3, 2.75, at.z + 2.1);
   r.render(scene, cam);
 }
 function step(dt: number): void {

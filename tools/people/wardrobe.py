@@ -12,6 +12,10 @@ import PIL.ImageFont as F
 NAVY, ICE = linear(np.array([0x0e, 0x3b, 0x5c]) / 255.) * [.75, .62, .55], linear(np.array([0x8f, 0xd6, 0xff]) / 255.)
 ORANGE, BLUE = linear(np.array([0xec, 0x54, 0x06]) / 255.), linear(np.array([0x3c, 0x96, 0xff]) / 255.)
 CHALK = np.array([.72, .72, .70])
+TYPE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/ui/fonts/archivo-latin.woff2')
+
+
+VERBOSE = 'PIECES' in os.environ
 
 
 class Piece:
@@ -39,7 +43,17 @@ def choose(part, keep):
 
 
 def garment(name, v, w, M):
-    q = proxy(name, v, w, M); q.ouv = q.uv.copy(); q.shapes = {}; return q
+    """A ready-made piece with every face cut in four, or its shoulders would be corners."""
+    k = Pack('proxies/' + name + '.pack'); f, t = faces_of(k); gw = weights(k); uv = k.uvs.reshape(-1, 2); p = skin(fit(k, v), gw, M) * .1; fine = Finer(f, len(p)); cuv = fine.corners([np.stack([uv[q][:, 0], 1 - uv[q][:, 1]], 1) for q in t]); p, gw = fine(p), to_rig(fine(gw).clip(0))
+    src, puv, tri = split(fine.faces, cuv); q = Part(name, p[src], vertex_normals(p, np.array(fan(fine.faces)))[src], puv.copy(), tri, gw[src], {}, src=src); q.ouv = puv; return q
+
+
+def carve(part, inside):
+    """Two pieces, along the triangles whose middle is `inside`, and for each which vertices are on the cut."""
+    m = inside(part.p[part.tri].mean(1), part.n[part.tri].mean(1)); out = []
+    for k in (m, ~m):
+        t = part.tri[k]; used, inv = np.unique(t, return_inverse=True); q = Part(part.name, part.p[used], part.n[used], part.uv[used], inv.reshape(-1, 3), part.w[used], {}, None if part.extra is None else part.extra[used], None if part.src is None else part.src[used]); q.ouv = part.ouv[used]; out.append(q)
+    key = [set(map(tuple, np.round(q.p, 6).tolist())) for q in out]; both = key[0] & key[1]; return [(q, np.array([tuple(z) in both for z in np.round(q.p, 6).tolist()])) for q in out]
 
 
 def lay_out(pieces, size, gap=5):
@@ -95,7 +109,7 @@ def dress(pieces, tree, tmp, thin, size=1024):
     """One part and its two pictures."""
     lay_out(pieces, size); colour, bump, on = np.zeros((size, size, 3)), np.zeros((size, size, 3)), np.zeros((size, size), bool); bump[...] = (.5, .5, .8); parts = []
     for piece in pieces:
-        q = piece.part; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock) if piece.tris and piece.tris < len(q.tri) else q
+        q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock) if piece.tris and piece.tris < len(q.tri) else q
         c = Pixels(piece, size, tree); col, slope, rough = piece.paint(c); nm, _ = relief(q, low, size); s = nm[c.on][:, :2] + slope; s /= np.maximum(1, np.linalg.norm(s, axis=1) / .95)[:, None]
         dark = np.stack([c.ao ** .8, c.ao ** .95, c.ao], -1) if piece.skin else (c.ao ** .9)[:, None]
         colour[c.on] = stored(col * dark); bump[c.on] = np.c_[s * .5 + .5, np.broadcast_to(rough, len(col))]; on |= c.on
@@ -114,27 +128,28 @@ def grey(file):
     return linear(picture(DATA + 'textures/' + file)).mean(-1, keepdims=True)
 
 
-def lettering(text, height=96, gap=.10):
-    """Block capitals, as a picture of how much ink there is."""
-    f = F.load_default(height); d = D.Draw(I.new('L', (8, 8))); widths = [d.textlength(ch, f) for ch in text]; w = int(sum(widths) + gap * height * len(text)); im = I.new('L', (w, int(height * 1.2)), 0); d = D.Draw(im); x = 0
+def lettering(text, height=160, weight=800, width=112, gap=.03):
+    """The game's own type, as a picture of how much ink there is."""
+    f = F.truetype(TYPE, height); f.set_variation_by_axes([weight, width]); d = D.Draw(I.new('L', (8, 8))); widths = [d.textlength(ch, f) for ch in text]; im = I.new('L', (int(sum(widths) + gap * height * len(text)) + 20, int(height * 1.4)), 0); d = D.Draw(im); x = 6
     for ch, k in zip(text, widths):
-        d.text((x, 0), ch, 255, f, stroke_width=height // 32); x += k + gap * height
+        d.text((x, 0), ch, 255, f); x += k + gap * height
     a = np.asarray(im, 'f4') / 255; rows = np.nonzero(a.max(1) > .1)[0]; cols = np.nonzero(a.max(0) > .1)[0]; return a[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
 
 
-def bird(size=256):
-    """The team's mark: a falcon hanging on the wind, in three strokes."""
-    im = I.new('L', (size, size), 0); d = D.Draw(im); s = size / 100.
-    for pts in ([(4, 30), (40, 40), (52, 56), (34, 52)], [(96, 22), (58, 40), (50, 56), (66, 52)], [(44, 48), (56, 48), (53, 72), (62, 84), (50, 79), (38, 84), (47, 72)]):
-        d.polygon([(x * s, y * s) for x, y in pts], fill=255)
-    return np.asarray(im, 'f4') / 255
+def badge(ground, accent, device, size=384):
+    """The team's mark as the timing tower draws it (`teamMarkSvg` in src/ui/Hud.ts): colour, and ink in the fourth."""
+    k = 24 / size; y, x = (np.mgrid[:size, :size] + .5) * k; r = np.hypot(x - 12, y - 12); soft = lambda d: (d / k + .5).clip(0, 1)
+    if device == 'ring':
+        a = soft(1.6 - np.abs(r - 6.4))
+    else:                                                       # a chevron: two strokes with round ends
+        line = lambda p, q: (lambda t: np.hypot(x - p[0] - t * (q[0] - p[0]), y - p[1] - t * (q[1] - p[1])))((((x - p[0]) * (q[0] - p[0]) + (y - p[1]) * (q[1] - p[1])) / ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2)).clip(0, 1)); a = soft(1.6 - np.minimum(line((9, 6.5), (15.5, 12)), line((9, 17.5), (15.5, 12))))
+    c = np.array(ground) * (1 - a[..., None]) + np.array(accent) * a[..., None]; ring = (soft(.7 - np.abs(r - 11.2)) * .26)[..., None]; return np.concatenate([c * (1 - ring) + ring, soft(12 - r)[..., None]], -1)
 
 
-def stamp(c, col, img, at, wide, rgb, front=True, k=.94, tilt=0.):
-    """Prints a picture on whatever faces that way. `at` is its middle, across and up."""
+def stamp(c, col, img, at, wide, rgb=None, front=True, k=.94, tilt=0.):
+    """Prints a picture on whatever faces that way: ink of one colour, or a picture with its own. `at` is its middle, across and up."""
     h = wide * img.shape[0] / img.shape[1]; s = 1 if front else -1; x, y = (c.x - at[0]) * s, c.y - at[1]; x, y = x * math.cos(tilt) + y * math.sin(tilt), y * math.cos(tilt) - x * math.sin(tilt)
-    u, v = x / wide + .5, .5 - y / h; m = (u > 0) & (u < 1) & (v > 0) & (v < 1) & (c.n[:, 2] * s > .1); a = np.zeros(len(col)); a[m] = sample(img[..., None], np.stack([u[m], v[m]], -1))[:, 0] * k
-    return col * (1 - a[:, None]) + np.array(rgb) * a[:, None]
+    u, v = x / wide + .5, .5 - y / h; m = (u > 0) & (u < 1) & (v > 0) & (v < 1) & (c.n[:, 2] * s > .1); near = sample(img if img.ndim > 2 else img[..., None], np.stack([u[m], v[m]], -1)); a = near[:, -1:] * k; out = np.array(col); out[m] = out[m] * (1 - a) + (near[:, :3] if rgb is None else np.array(rgb)) * a; return out
 
 
 def strip(rows, w, closed=False):
@@ -160,6 +175,32 @@ def tube(path, r, w, sides=8, flat=1., caps=True):
 
 def bone(name):
     w = np.zeros(len(RIG)); w[BONE[name]] = 1; return w
+
+
+def over(tree, pts, gap):
+    """The same points, but at least `gap` above a surface."""
+    pts = np.array(pts, float)
+    for i, q in enumerate(pts.reshape(-1, 3)):
+        at, n, _, _ = tree.find_nearest(Vector(q)); g = gap if np.isscalar(gap) else gap.ravel()[i]; d = (Vector(q) - at).dot(n)
+        if d < g:
+            pts.reshape(-1, 3)[i] = np.array(q) + np.array(n) * (g - d)
+    return pts
+
+
+def lathe(at, axis, prof, w, sides=16, tall=1., up=(0, 1, 0)):
+    """A turned thing: `prof` is how far along the axis and how far from it."""
+    ax = unit(np.array(axis, float)); u = unit(np.cross(ax, up)); vv = np.cross(u, ax); b = np.linspace(0, 2 * math.pi, sides, endpoint=False); q = strip([at + ax * h + r * (np.cos(b)[:, None] * u + np.sin(b)[:, None] * vv * tall) for h, r in prof], w, closed=True)
+    if ((q.p - at) * q.n).sum() < 0:
+        q.tri, q.n = q.tri[:, ::-1], -q.n
+    return q
+
+
+def smoothly(pts, n):
+    """A rounder path through a few points."""
+    p = np.array(pts, float); p = np.r_[[2 * p[0] - p[1]], p, [2 * p[-1] - p[-2]]]; out = []
+    for t in np.linspace(0, len(pts) - 1 - 1e-6, n):
+        i = int(t); t -= i; a, b, c, d = p[i:i + 4]; out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return np.array(out)
 
 
 def nearest(part, pts):
@@ -192,6 +233,10 @@ def evenly(loop, n, start):
 
 # --- things people wear -----------------------------------------------------
 
+def at_joint(v, M, name):
+    return (M[NAMES.index(name.split('____')[0])] @ np.r_[joints(v)[name], 1])[:3] * .1
+
+
 def hands(v, w, M, spec, sleeves):
     """Skin from inside the sleeve to the fingertips. `sleeves` is how far down the arm the cloth goes: 0 shoulder, 1 elbow, 2 wrist."""
     f, t = faces_of(BASE); uv = BASE.uvs.reshape(-1, 2); p = skin(v, w, M) * .1; J = joints(v); k = np.full(len(v), -1.)
@@ -199,13 +244,13 @@ def hands(v, w, M, spec, sleeves):
         a, b, c = (J[f'{n}.{s}____head'] for n in ('upperarm01', 'lowerarm01', 'wrist')); sg = v[:, 0] * (1 if s == 'L' else -1) > 0
         d1, d2 = (v - a) @ (b - a) / ((b - a) @ (b - a)), (v - b) @ (c - b) / ((c - b) @ (c - b)); arm = share(w, 'upperarm', 'lowerarm', 'wrist', 'metacarpal', 'finger') > .6; k = np.where(sg & arm, np.where(d1 < 1, d1, 1 + np.maximum(d2, 0)), k)
     ok = [i for i, a in enumerate(f) if max(a) < CHEST and min(k[j] for j in a) > sleeves]
-    src, cuv, tri = split([f[i] for i in ok], [np.stack([uv[t[i]][:, 0], 1 - uv[t[i]][:, 1]], 1) for i in ok]); whole = np.array(fan([a for a in f if max(a) < CHEST])); n = vertex_normals(p, whole)
-    q = Part('wear', p[src], n[src], cuv.copy(), tri, to_rig(w)[src]); q.ouv = cuv; q.k = k[src]; img = picture(DATA + 'textures/skin_' + spec['skin'] + '.jpg'); lin = linear(img)
+    fine = Finer([f[i] for i in ok], len(p)); cuv = fine.corners([np.stack([uv[t[i]][:, 0], 1 - uv[t[i]][:, 1]], 1) for i in ok]); p, ww = fine(p), to_rig(fine(w).clip(0)); n = vertex_normals(p, np.array(fan(fine.faces))); src, cuv, tri = split(fine.faces, cuv)
+    q = Part('wear', p[src], n[src], cuv.copy(), tri, ww[src]); q.ouv = cuv; img = picture(DATA + 'textures/skin_' + spec['skin'] + '.jpg'); lin = linear(img)
     def paint(c):
         col = c.of(lin); ref = np.median(col, 0); aim = np.array(spec.get('complexion', (.47, .285, .205))) * [.98, .94, .92]; col = aim * (col / ref) ** 1.15
         palm = smooth(.1, .8, -(c.n[:, 0] * np.sign(c.x))) * (c.w[:, [i for i, b in enumerate(RIG) if b[0][:-1] in ('hand', 'thumb', 'index', 'middle', 'ring', 'thumbTip', 'indexTip', 'middleTip', 'ringTip')]].sum(1)); col = col * np.stack([1 + .04 * palm, 1 - .10 * palm, 1 - .10 * palm], -1)
         big = c.of(img).mean(-1); veins = c.cloud(60, 3) * .05; slope = np.zeros((len(col), 2)); return col * (1 + veins)[:, None] * (.9 + .2 * (big - big.mean()))[:, None], slope, .60
-    return Piece(q, paint, spec.get('hand_tris', 1500), size=1.5, skin=1., grain=.003, weave=.35)
+    return Piece(q, paint, spec.get('hand_tris', 1900), size=1.35, skin=1., grain=.003, weave=.35)
 
 
 def shoes(kind, v, w, M, tint, shine=.42, bump=None):
@@ -213,55 +258,98 @@ def shoes(kind, v, w, M, tint, shine=.42, bump=None):
     def paint(c):
         col = c.of(im); lum = col.mean(-1, keepdims=True); mixed = (col * tint[1] + lum * np.array(tint[0]) * (1 - tint[1])) if len(tint) == 2 else col
         return mixed, c.of(g) * .8 if bump else np.zeros((len(col), 2)), shine
-    return Piece(q, paint, 1100, size=.6, weave=.15)
+    return Piece(q, paint, 1000, size=.5, weave=.15)
+
+
+def edges(q):
+    """Which vertices are on an open edge: a hem has to stay whole when the rest is thinned."""
+    key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); t = key[q.tri]; e, n = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0, return_counts=True); return np.isin(key, e[n == 1])
+
+
+def snug(q, v, M, off, k=.10, to=.40):
+    """Takes a sleeve in towards the arm, more the nearer it is to its end."""
+    for s in 'LR':
+        a, b = ((M[NAMES.index(n)] @ np.r_[joints(v)[n + '____head'], 1])[:3] * .1 for n in ('upperarm01.' + s, 'lowerarm01.' + s)); d = b - a; t = (q.p - a) @ d / (d @ d); arm = q.w[:, [BONE['arm' + s], BONE['fore' + s]]].sum(1) if 'fore' + s in BONE else q.w[:, BONE['arm' + s]]
+        q.p = q.p + (a + t[:, None] * d - q.p) * (k * smooth(.10, to, t) * smooth(.3, .8, arm))[:, None]
+    arm = q.w[:, [BONE[n + s] for n in ('arm', 'fore') for s in 'LR']].sum(1) > .25; q.p[arm] = over(off, q.p[arm], .0045)
+    q.n = vertex_normals(q.p, q.tri); key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); n = np.zeros((key.max() + 1, 3)); np.add.at(n, key, q.n); q.n = unit_rows(n)[key]; return q
+
+
+def collar(shirt, neck, stand=(.017, .030), point=(.032, .050), leaf=.036, first=.013):
+    """A shirt collar, top button undone: a stand round the neck, folded over into two points. Returns it and the front of the neckline."""
+    loop = rim(shirt, lambda a: a[:, 1].mean() - 9 * (np.ptp(a[:, 0]) > .3)); c = np.array([0, 0, (loop[:, 2].max() + loop[:, 2].min()) / 2]); turn = np.arctan2(loop[:, 0], loop[:, 2] - c[2]); far = np.hypot(loop[:, 0], loop[:, 2] - c[2]); o = np.argsort(turn)
+    at = lambda val: (lambda a: (np.interp(a, turn[o], val[o], period=2 * math.pi) + np.interp(-a, turn[o], val[o], period=2 * math.pi)) / 2); radius, height = at(far), at(loop[:, 1]); tree = tree_of((shirt.p, shirt.tri))
+    ring = lambda a, r, y: np.stack([np.sin(a) * r, y, c[2] + np.cos(a) * r], 1); f0 = math.asin(first / radius(0)); a = np.linspace(f0, 2 * math.pi - f0, 57); ahead = np.minimum(a, 2 * math.pi - a); side = np.where(a < math.pi, 1., -1.); back = smooth(.2, 2.2, ahead)
+    base = ring(a, radius(a), height(a)); h = stand[0] + (stand[1] - stand[0]) * back; low = over(neck, ring(a, radius(a) - .003, height(a) - .004), .0015); top = over(neck, ring(a, radius(a) - .005, height(a) + h), .0025); fold = top + ring(a, .0036, 0 * a + .0024) - c; roll = top + ring(a, .0072, 0 * a - .0004) - c
+    swing = ahead + (.50 - f0) * (1 - smooth(f0, 1.45, ahead)); b = np.where(side > 0, swing, 2 * math.pi - swing); near = 1 - smooth(f0, 1.1, ahead); end = ring(b, radius(b) + leaf + (point[0] - leaf) * near, height(b) - .012 - (point[1] - .012) * near); end = over(tree, end, .0045)
+    rows = [low, top, fold, roll]
+    for t in (.3, .65, 1.):
+        rows.append(over(tree, roll + (end - roll) * t + (ring(a, .0045 * math.sin(math.pi * t), 0 * a) - c), .0042 + .0008 * (t < 1)))
+    rows.append(over(tree, rows[-1] + (rows[-2] - rows[-1]) * .06, .0018)); q = strip(rows, np.concatenate([shirt.w[nearest(shirt, z)] for z in [base] * 4 + rows[4:]]))
+    if (q.n[len(a) * 4 + 28] @ [0, 0, -1.]) < 0:
+        q.tri, q.n = q.tri[:, ::-1], -q.n
+    return q, height(0.), tree
+
+
+def placket(shirt, tree, top, long=.125, half=.0155, buttons=(.026, .062, .098), size=.0053):
+    """The strip the buttons are on, and the buttons."""
+    def front(x, y):
+        at, n, _, _ = tree.ray_cast(Vector((x, y, .6)), Vector((0, 0, -1))); return (np.array([x, y, 0.]), np.array([0, 0, 1.])) if at is None else (np.array(at), np.array(n))
+    rows = []
+    for y in np.linspace(top - .003, top - long, 12):
+        rows.append([front(x, y)[0] + front(x, y)[1] * z for x, z in ((-half - .0006, -.0006), (-half, .0022), (-half * .4, .0027), (half * .4, .0027), (half, .0022), (half + .0006, -.0006))])
+    rows.append([z - [0, .0007, .0032] for z in rows[-1]]); q = strip(rows, np.concatenate([shirt.w[nearest(shirt, z)] for z in rows]))
+    if q.n[:, 2].sum() < 0:
+        q.tri, q.n = q.tri[:, ::-1], -q.n
+    out = []
+    for d in buttons:
+        at, n = front(0, top - d); out.append(lathe(at + n * .0025, n, [(0, size), (.0013, size), (.0020, size * .86), (.0015, size * .66), (.0015, size * .02)], shirt.w[nearest(shirt, [at])[0]], 14))
+    return q, out[0].join(*out[1:]), np.concatenate([b.ouv for b in out])
 
 
 def polo(v, w, M, spec):
-    """A team shirt: navy, ice blue over the shoulders, a collar, and the name."""
+    """A team shirt: navy, sleeves set in along a line of ice blue, a collar and a placket, and on the chest the team's mark."""
     q = garment('outfit_male_casualsuit06', v, w, M); lab = islands(q); y = np.array([q.p[lab == i, 1].mean() for i in range(lab.max() + 1)]); legs = np.isin(lab, [i for i in range(len(y)) if y[i] < .12 and np.ptp(q.p[lab == i, 1]) > .4])
-    shirt, jeans = choose(q, ~legs), choose(q, legs); g = bumps('outfit_male_casualsuit06_normal.jpg'); J = joints(v); neck = (M[NAMES.index('neck01')] @ np.r_[J['neck01____head'], 1])[:3] * .1; sh = (M[NAMES.index('upperarm01.L')] @ np.r_[J['upperarm01.L____head'], 1])[:3] * .1
-    loop = rim(shirt, lambda a: a[:, 1].mean() - 9 * (np.ptp(a[:, 0]) > .3)); front = loop[np.argmax(loop[:, 2])]; n = 44; base = evenly(loop, n, [0, front[1], front[2] + .05]); mid = base.mean(0); a = np.linspace(0, 1, n, endpoint=False); ahead = np.abs(np.cos(math.pi * a)) ** 6
-    out = base - mid; out[:, 1] = 0; out = unit_rows(out); base = np.r_[base, base[:1]]; out = np.r_[out, out[:1]]; ahead = np.r_[ahead, ahead[:1]]; ends = np.zeros(n + 1); ends[0], ends[-1] = -1, 1
-    split_ = np.stack([ends * -.011, 0 * ends, 0 * ends], 1); U = np.array([0, 1., 0]); stand = .021 - .010 * ahead
-    top = base - out * .006 + U * stand[:, None] + split_ * .6; fold = top + out * .0045 + U * .0025; fall = base + out * (.0135 + .006 * ahead)[:, None] - U * (.010 + .026 * ahead)[:, None] + split_ * 2.2 + np.array([0, 0, .004]) * ahead[:, None]
-    half = (fold + fall) / 2 + out * .0035; wc = shirt.w[nearest(shirt, base)]; collar = strip([base + out * .002 - U * .004, top, fold, half, fall, fall - out * .0022 + U * .001], np.tile(wc, (6, 1)))
-    if ((collar.p - np.tile(mid, (len(collar.p), 1))) * collar.n)[len(base) * 3:len(base) * 5].sum() < 0:
-        collar.tri, collar.n = collar.tri[:, ::-1], -collar.n
-    word, mark = lettering('KESTREL'), bird(); cy = sh[1] - .115
+    body_ = np.array(fan([a for a in faces_of(BASE)[0] if max(a) < CHEST])); neck = tree_of((skin(v, w, M) * .1, body_)); shirt, jeans = snug(choose(q, ~legs), v, M, neck), choose(q, legs); g = bumps('outfit_male_casualsuit06_normal.jpg'); sh, el = (at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01'))
+    fold, top, tree = collar(shirt, neck); strip_, dots, dots_uv = placket(shirt, tree, top); dots.ouv = dots_uv
+    word, mark = lettering('KESTREL'), badge(NAVY * [1.5, 1.7, 1.8], ICE, 'ring'); cy = sh[1] - .062; cx = .080; reach = lambda p: (np.c_[np.abs(p[:, 0]), p[:, 1:]] - sh) @ (el - sh) / ((el - sh) @ (el - sh)); hem = np.quantile(reach(shirt.p), .998)
     def cloth(c):
-        col = np.tile(NAVY, (len(c.p), 1)) * (1 + .06 * c.cloud(30, 2))[:, None]
-        yoke = c.y - (sh[1] - .022 - .16 * np.abs(c.x - 0).clip(0, .3)); arm = c.w[:, [BONE['armL'], BONE['armR']]].sum(1)
-        band = smooth(-.0015, .0015, .0085 - np.abs(yoke + .012)) * (np.abs(c.x) < sh[0] + .02); col = col * (1 - band[:, None]) + ICE * .85 * band[:, None]
-        hem = smooth(.5, .55, arm) * 0; col = col * (1 - hem[:, None])
-        placket = (np.abs(c.x) < .0125) & (c.n[:, 2] > .2) & (c.y > front[1] - .125); col = np.where((placket & (np.abs(np.abs(c.x) - .0118) < .0011))[:, None], col * .55, col)
-        for k in (.048, .082, .116):
-            d = np.hypot(c.x, c.y - front[1] + k); col = np.where(((d < .0048) & (c.n[:, 2] > .2))[:, None], ICE * (.45 + 60 * d)[:, None], col)
-        col = stamp(c, col, word, (.082, cy), .072, CHALK); col = stamp(c, col, mark, (.082, cy + .030), .034, ICE); col = stamp(c, col, word, (0, sh[1] - .10), .25, CHALK, front=False)
-        return col, c.of(g) * .85, .82
+        col = np.tile(NAVY, (len(c.p), 1)) * (1 + .05 * c.cloud(30, 2))[:, None]; seam = np.abs(c.x) - .070 - .56 * (top + .02 - c.y); seam = seam / math.hypot(1, .56); under = smooth(-.0006, .0006, seam) * smooth(.40, .44, c.y); col = col * (1 - .32 * under[:, None])
+        pipe = smooth(.0027, .0019, np.abs(seam)) * smooth(sh[1] - .098, sh[1] - .090, c.y); col = col * (1 - pipe[:, None]) + ICE * .8 * pipe[:, None]; t = reach(c.p); cuff = smooth(hem - .075, hem - .071, t) * under; col = col * (1 - (.22 * cuff * (.5 + .5 * np.sin(np.arctan2(c.z - sh[2], c.x) * 260)))[:, None]) * (1 - .4 * np.exp(-((t - hem + .073) / .004) ** 2) * under)[:, None]
+        col = stamp(c, col, word, (cx, cy - .024), .070, CHALK); col = stamp(c, col, mark, (cx, cy), .026); col = stamp(c, col, word, (0, sh[1] - .075), .25, CHALK, front=False); return col, c.of(g) * .85, .80 + .04 * under
     def ribbed(c):
-        edge = c.ouv[:, 1] / c.ouv[:, 1].max(); line = smooth(.02, .0, np.abs(edge - .86)); col = np.tile(NAVY * 1.05, (len(c.p), 1)); return col * (1 - line[:, None]) + ICE * .8 * line[:, None], np.stack([0 * edge, .10 * np.sin(c.ouv[:, 1] * 2600)], -1), .85
-    return [Piece(shirt, cloth, 2300, size=1.15), Piece(collar, ribbed, 0, size=1.3), trousers(jeans, 'outfit_male_casualsuit06', (.030, .031, .035))], shirt
+        rim_ = c.ouv[:, 1].max(); stitch = np.exp(-((c.ouv[:, 1] - rim_ + .0075) / .0006) ** 2); return NAVY * 1.12 * (1 - .4 * stitch)[:, None], np.stack([0 * stitch, .08 * np.sin(c.ouv[:, 1] * 3000)], -1), .84
+    def bar(c):
+        x = np.abs(c.x); stitch = np.exp(-((x - .0125) / .0005) ** 2) * (.6 + .4 * np.sin(c.y * 2600)); mid = np.exp(-((c.y - top + .034) / .0005) ** 2) * 0; return NAVY * 1.05 * (1 - .45 * (stitch + mid))[:, None], np.zeros((len(x), 2)), .80
+    def shell(c):
+        return ICE * [.62, .66, .70] * (.75 + .25 * smooth(.001, .004, c.ouv[:, 1]))[:, None], np.zeros((len(c.p), 2)), .30
+    (chest, l1), (rest, l2) = carve(shirt, lambda p, n: (p[:, 0] > cx - .046) & (p[:, 0] < cx + .046) & (np.abs(p[:, 1] - cy + .010) < .032) & (n[:, 2] > .2))
+    return [Piece(rest, cloth, 2900, size=1., lock=l2 | edges(rest), grain=.006), Piece(chest, cloth, 150, size=3.4, lock=l1), Piece(fold, ribbed, 0, size=1.1), Piece(strip_, bar, 0, size=1.4), Piece(dots, shell, 0, size=1.2, weave=0.), trousers(jeans, 'outfit_male_casualsuit06', (.030, .031, .035))], shirt, fold
 
 
 def trousers(part, name, rgb, k=.6):
     im, g = grey(name + '.jpg'), bumps(name + '_normal.jpg')
     def paint(c):
         lum = c.of(im)[:, 0]; lum = (lum / np.median(lum)) ** k; return np.array(rgb) * lum[:, None], c.of(g), .86
-    return Piece(part, paint, 1500, size=.62)
+    return Piece(part, paint, 1100, size=.55)
 
 
-def headset(neck, w_from):
-    """Round the back of the neck, the cups on the collarbones."""
-    a = np.linspace(-1, 1, 19); t = a * math.radians(118); c = np.array([0, neck[1] + .012, neck[2] - .012]); path = np.stack([np.sin(t) * .088, -.030 * np.abs(a) ** 2.2 + .026 * (1 - a ** 2), -np.cos(t) * .080 + .022 * np.abs(a) ** 3], 1) + c
-    band = tube(path, .0062, bone('upper'), 7, flat=.55); cups = []
+def headset(shirt, fold):
+    """Hanging round the neck: band behind, a cup on each collarbone with its cushion against the shirt, a microphone on a boom."""
+    tree = tree_of((shirt.p, shirt.tri)); both = tree_of((shirt.p, shirt.tri), (fold.p, fold.tri)); parts, kinds = [], []; up_ = bone('upper'); spots = []
+    shell = [(.0010, .0320), (.0080, .0315), (.0150, .0275), (.0188, .0200), (.0172, .0180), (.0172, .0150), (.0190, .0138), (.0196, .0005)]; pad = [(-.0150, .0205), (-.0180, .0265), (-.0160, .0340), (-.0080, .0375), (.0010, .0320)]
     for s in (-1, 1):
-        e = path[0 if s < 0 else -1]; ax = unit(np.array([s * .55, .30, .78])); o = e + np.array([s * .010, -.030, .012]); prof = [(-.020, .001), (-.020, .030), (-.010, .036), (.004, .036), (.014, .031), (.019, .020), (.019, .0005)]
-        u = unit(np.cross(ax, [0, 1, 0])); vv = np.cross(ax, u); b = np.linspace(0, 2 * math.pi, 16, endpoint=False); rows = [o + ax * h + r * (np.cos(b)[:, None] * u + np.sin(b)[:, None] * vv * 1.18) for h, r in prof]; q = strip(rows, bone('upper'), closed=True)
-        if ((q.p - o) * q.n).sum() < 0:
-            q.tri, q.n = q.tri[:, ::-1], -q.n
-        cups.append(q)
-    e = path[-1]; mic = tube([e + [.012, -.030, .03], e + [.004, -.062, .040], e + [-.020, -.088, .044], e + [-.038, -.094, .044], e + [-.050, -.094, .043]], np.array([.0022, .0022, .0022, .0062, .0060]), bone('upper'), 6)
-    ouv = [q.ouv for q in (band, *cups, mic)]; q = band.join(*cups, mic); q.ouv = np.concatenate([o + [0, i * 1.] for i, o in enumerate(ouv)]); mark = q.ouv
+        at, n, _, _ = both.find_nearest(Vector((s * .118, fold.p[:, 1].mean() - .074, .13))); n = unit(np.array(n) + [s * .25, .15, .55]); o = over(both, [np.array(at) + n * .020], .019)[0]; spots.append((o, n))
+        parts += [lathe(o, n, shell, up_, 18, 1.16), lathe(o, n, pad, up_, 18, 1.16)]; kinds += [1, 2]
+    (a, na), (b, nb) = spots; high = fold.p[:, 1].max(); yoke = [z + n * .010 + [0, .040, -.004] for z, n in spots]; path = smoothly([yoke[0], yoke[0] + [.004, .034, -.022], [-.086, high - .004, .012], [-.052, high + .004, -.044], [0, high + .006, -.062], [.052, high + .004, -.044], [.086, high - .004, .012], yoke[1] + [-.004, .034, -.022], yoke[1]], 25); path = over(both, path, .008)
+    parts.append(tube(path, np.interp(np.linspace(-1, 1, 25) ** 2, [0, .5, .8, 1], [.0085, .0085, .0060, .0060]), up_, 7, flat=.62)); kinds.append(3)
+    for o, n in spots:                                            # the fork that holds the cup
+        parts.append(tube(smoothly([o + n * .010 + [0, .043, -.004], o + n * .017 + [0, .034, 0], o + n * .0205 + [0, .018, 0], o + n * .0205], 6), [.0042, .0044, .0050, .0056, .0062, .0040], up_, 6, flat=.8)); kinds.append(4)
+    hub = b + nb * .0215; arm = smoothly([hub, hub + [-.012, -.030, .010], hub + [-.034, -.054, .016], hub + [-.056, -.062, .016]], 9); arm = over(both, arm, .010); parts += [lathe(b + nb * .019, nb, [(0, .0105), (.0045, .0100), (.0055, .0080), (.0055, .0004)], up_, 12), tube(arm, .0019, up_, 6)]; kinds += [4, 5]
+    d = unit(arm[-1] - arm[-2]); parts.append(lathe(arm[-1] + d * .006, d, [(-.0095, .0010), (-.0080, .0048), (-.0030, .0075), (.0030, .0075), (.0080, .0048), (.0095, .0008)], up_, 10, up=(0, 0, 1))); kinds.append(6)
+    kind = np.concatenate([np.full(len(q.p), k) for q, k in zip(parts, kinds)]); ouv = np.concatenate([q.ouv + [0, i * .5] for i, q in enumerate(parts)]); q = parts[0].join(*parts[1:]); q.ouv = ouv; order = np.array(kinds)
     def paint(c):
-        k = np.floor(c.ouv[:, 1]); h = c.ouv[:, 1] - k; ring = (k > 0) & (k < 3) & (h > .062) & (h < .070); return np.where(ring[:, None], ICE * .8, np.where(((k > 0) & (k < 3) & (h < .040))[:, None], np.array([.012] * 3), np.array([.022, .023, .026]))), np.zeros((len(c.p), 2)), np.where((k > 0) & (h > .07), .35, .55)
-    return Piece(q, paint, 0, size=.55, weave=0.)
+        i = np.floor(c.ouv[:, 1] / .5 + 1e-6).astype(int).clip(0, len(order) - 1); h = c.ouv[:, 1] - i * .5; k = order[i]; ring = (k == 1) & (h > .0265) & (h < .0315); grain = c.cloud(900, 4)
+        col = np.select([ring[:, None], (k == 2)[:, None], (k == 3)[:, None], (k == 6)[:, None]], [ICE * .8, np.array([.016, .016, .018]) * (1 + .3 * grain)[:, None], np.tile([.020, .021, .024], (len(k), 1)), np.array([.010, .010, .011]) * (1 + .5 * grain)[:, None]], np.array([.030, .032, .037]))
+        return col, np.stack([grain, c.cloud(900, 5)], -1) * np.where(k == 6, .5, np.where(k == 2, .10, 0.))[:, None], np.select([ring, k == 1, k == 2, k == 4, k == 6], [.45, .34, .58, .32, .95], .55)
+    return Piece(q, paint, 0, size=.62, weave=0.)
