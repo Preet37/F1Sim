@@ -1214,7 +1214,7 @@ export class Hud {
     // Which gearbox, straight off the input layer rather than off a copy — a
     // second source of truth for a mode is how the mode goes invisible again.
     const manual = input.gearMode === 'manual';
-    setText(this.gearMode, manual ? 'MANUAL' : 'AUTO');
+    setText(this.gearMode, manual ? (input.ownGears && input.lastSource === 'keyboard' ? 'MANUAL · G' : 'MANUAL') : 'AUTO');
     setClass(this.gearMode, 'hud-gearmode' + (manual ? ' manual' : ''));
 
     // Shift lights: green up to 80%, amber to 94%, red beyond, all flashing at

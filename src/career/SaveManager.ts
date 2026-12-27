@@ -94,6 +94,8 @@ export interface GameSettings {
    * See `src/render/QualityTiers.ts`.
    */
   graphics: GraphicsSettings;
+  /** The player changes gear, not the car. */
+  manualGears: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
   /**
@@ -171,6 +173,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   // measures from there.
   quality: 'auto',
   graphics: { ...DEFAULT_GRAPHICS },
+  manualGears: false,
   racingLine: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,

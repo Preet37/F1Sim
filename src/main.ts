@@ -3264,6 +3264,19 @@ class Game {
             },
           });
           k.toggle(panel, {
+            name: 'Manual gears',
+            note: s.manualGears
+              ? 'You change gear yourself, all the time.'
+              : 'The car changes gear. A number key or a paddle still works, and it '
+                + 'goes back to automatic a few seconds later.',
+            value: s.manualGears,
+            onChange: (v) => {
+              s.manualGears = v;
+              this.input.setOwnGears(v);
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
             name: 'Racing line',
             note: 'The optimal line on the track, coloured green to red by '
               + 'approach speed.',
@@ -5316,6 +5329,7 @@ class Game {
       if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
       releaseFirst(this.engine);
       this.applyAids();
+      this.input.setOwnGears(this.settings.manualGears);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;
@@ -7271,6 +7285,11 @@ class Game {
         if (this.helpVisible && performance.now() - this.helpShownAt > 6500) {
           this.helpVisible = false;
           this.hud.setHelpVisible(false);
+        }
+        if (this.input.gearsToggled) {
+          const own = this.input.ownGears;
+          this.renderer.say(own ? 'Manual gears' : 'Automatic gears',
+            own ? 'You change gear now, with 1 to 8. Press G to go back to automatic.' : 'The car changes gear for you.', 4500);
         }
         if (this.input.racingLineToggled) {
           this.settings.racingLine = !this.settings.racingLine;
