@@ -12,7 +12,7 @@ import { stintLife } from '../race/Strategy';
 import type { TrackSpline } from '../track/TrackSpline';
 import { CHAPTERS, STORY_CAR } from './index';
 import type { MomentResult, StorySave } from './contracts';
-import { lapToBeat } from './lapTimes';
+import { LAP_SEED, lapToBeat } from './lapTimes';
 import { IVAN_RACES, needOf, ORDINALS, pointsFor, racePlaceFrom, type NeedPlace } from './season';
 import type { Cue, Flag, Goal, Line, Moment, Only, RadioCue } from './types';
 
@@ -74,6 +74,13 @@ const TOUCH = 0.12;
 /** ...and one harder than this is worth a word on the radio. */
 const KNOCK = 0.25;
 
+/**
+ * The harder the season left it, the less the cars in front fight the last
+ * race: levels off the difficulty for each place that can be asked for. Fourth
+ * and eighth should both be a race, not one a walk and the other a wall.
+ */
+const NEED_LEVEL: Record<NeedPlace, number> = { 8: 8, 6: 0, 5: -3, 4: -6 };
+
 /** Where the script says the accident is. */
 const CRASH_AT: Record<string, string> = { spa: 'Les Combes' };
 
@@ -129,7 +136,7 @@ export function momentSession(moment: Moment, opts: MomentOptions): {
       noBreakdowns: true,
       conditions: 'dry',
       aiDifficulty: opts.difficulty,
-      seed: opts.seed,
+      seed: lap ? LAP_SEED : opts.seed,
     },
   };
 }
@@ -165,6 +172,7 @@ export class MomentDirector {
   private readonly autopilot: AIVehicleController;
   /** The player's own aids, while the computer drives without them. */
   private aids: DriverAids | null = null;
+  private atWheel = false;
   private readonly from: number;
   private readonly length: number;
   private readonly corner: number;
@@ -206,7 +214,7 @@ export class MomentDirector {
     if (moment.start === 'lap') this.placeForLap();
     this.autopilot.nodeHint = engine.track.indexAt(this.car.s);
     if (moment.power) this.hurt(moment.power);
-    if (moment.rainInS !== undefined) engine.weather.rainAt(moment.rainInS, 0.55, 22);
+    if (moment.rainInS !== undefined) engine.weather.rainAt(moment.rainInS, 0.7, 22);
     if (moment.crash) {
       const car = this.find(moment.crash.car);
       if (car) this.crash = { car, state: 'waiting', atS: 0 };
@@ -329,11 +337,14 @@ export class MomentDirector {
   private placeForLap(): void {
     const { engine, car } = this;
     const { track } = engine;
+    // On the hard settings the top ten is a second out of this car's reach, whoever drives it. So they go up in smaller steps.
+    const chosen = aiLevelOf(this.opts.difficulty);
+    const level = Math.max(0, (chosen > 50 ? 50 + (chosen - 50) * 0.6 : chosen) + (this.moment.rivals ?? 0));
     for (const c of engine.cars) {
       if (c === car) continue;
       c.releaseTimer = Infinity;
       c.lap = 2;
-      c.bestLapTime = c.lastLapTime = lapToBeat(c.driver.code, this.opts.difficulty);
+      c.bestLapTime = c.lastLapTime = lapToBeat(c.driver.code, level);
       const share = [track.def.sector1EndS, track.def.sector2EndS - track.def.sector1EndS, track.length - track.def.sector2EndS];
       share.forEach((m, i) => { c.bestSectors[i] = c.lastSectors[i] = c.bestLapTime * (m / track.length); });
     }
@@ -362,9 +373,10 @@ export class MomentDirector {
   setLevel(difficulty: AIDifficultyId): void {
     const { moment, engine } = this;
     if (moment.start === 'lap') return;
+    const ask = moment.goal.kind === 'need' ? NEED_LEVEL[this.need] : 0;
     for (const c of engine.cars) {
       const own = moment.near?.find((n) => n.car === c.driver.code)?.level ?? moment.rivals ?? 0;
-      c.ai?.setDifficulty(Math.min(100, Math.max(0, aiLevelOf(difficulty) + own)));
+      c.ai?.setDifficulty(Math.min(100, Math.max(0, aiLevelOf(difficulty) + own + ask)));
     }
   }
 
@@ -397,8 +409,9 @@ export class MomentDirector {
   drive(dt: number, out: VehicleControls): boolean {
     const { car, engine } = this;
     if (this.handover <= 0) {
-      if (this.aids) {
-        engine.playerAids = this.aids;
+      if (this.atWheel) {
+        this.atWheel = false;
+        engine.playerAids = this.aids ?? engine.playerAids;
         this.aids = null;
         // The computer steers by the slip of the tyre. Left set, it would hold the wheel against a player without aids.
         car.physics.slipSteerRad = 0;
@@ -406,6 +419,7 @@ export class MomentDirector {
       }
       return false;
     }
+    this.atWheel = true;
     // The aids are for the player's hands, and would correct the computer's.
     if (engine.playerAids !== NO_AIDS) { this.aids = engine.playerAids; engine.playerAids = NO_AIDS; }
     const c = this.autopilot.update(dt, car.physics, car.s, car.lateral, car.perception);
@@ -453,7 +467,11 @@ export class MomentDirector {
     const { car } = this;
     if (c.retired || c.disqualified) return false;
     // A car that has had the flag a lap down has not beaten anybody still going.
-    if (!car.finished) return c.finished ? c.lap > car.lap : c.totalDistance > car.totalDistance;
+    if (!car.finished && !c.finished) {
+      // Side by side, as on every row of the grid: whoever was in front stays in front.
+      return c.totalDistance > car.totalDistance || (c.totalDistance === car.totalDistance && c.position < car.position);
+    }
+    if (!car.finished) return c.lap > car.lap;
     if (c.finished && c.lap !== car.lap) return c.lap > car.lap;
     const theirs = c.finished ? c.finishTime : car.finishTime + Math.max(0.05, this.lead(c) / this.pace);
     return theirs + c.penaltySeconds < car.finishTime + car.penaltySeconds;
@@ -576,7 +594,7 @@ export class MomentDirector {
       if (!car.currentLapInvalidated) this.fire('halfway');
     }
     if (car.currentLapInvalidated) this.fire('offTrack');
-    this.tries = Math.max(0, car.lap - 1);
+    this.tries = Math.max(0, car.lap - 1 - (car.bestLapTime > 0 ? 1 : 0));
   }
 
   /** The accident that has to happen. */
@@ -663,13 +681,14 @@ export class MomentDirector {
         if (!c) { set(g.kind === 'ahead' && !out); return; }
         const gap = this.gapTo(c);
         const leading = c.retired || !this.beats(c);
-const yes = leading === (g.kind === 'ahead');
-        const note = c.retired ? 'Out' : Math.abs(gap) < 0.05 ? 'side by side' : yes ? 'by ' + Math.abs(gap).toFixed(1) + ' s' : Math.abs(gap).toFixed(1) + ' s short';
+        const yes = leading === (g.kind === 'ahead');
+        const s = Math.abs(gap).toFixed(1) + ' s';
+        const note = c.retired ? 'Out' : Math.abs(gap) < 0.05 ? 'Side by side' : yes ? 'by ' + s : s + ' short';
         set(!out && yes && !(g.kind === 'behind' && c.retired), over ? '' : note);
         return;
       }
       case 'clean': {
-        const bad = moment.start === 'lap' ? this.tries > 0 || car.currentLapInvalidated : this.hits + (g.walls ? this.walls : 0) > 0;
+        const bad = moment.start === 'lap' ? this.tries > 0 || (!car.onOutLap && car.currentLapInvalidated) : this.hits + (g.walls ? this.walls : 0) > 0;
         if (v.state === 'missed') return;
         v.state = bad || out ? 'missed' : over ? 'done' : 'on';
         return;
