@@ -331,10 +331,26 @@ const landed = await page.evaluate(() => {
 check(landed.ok, `a real screen is showing ("${landed.label}")`);
 
 console.log('\nAND THE GAME STILL WORKS AFTERWARDS');
-const before = await page.evaluate(() => {
-  const r = window.__game.renderer.renderer;
-  return { geometries: r.info.memory.geometries, textures: r.info.memory.textures };
-});
+// The menu parks a car on a stage and its textures arrive over a second or two.
+// Read before they have, the count is short, and the second visit looks like a
+// leak. So both readings wait for the count to hold still.
+const gpuCounts = async () => {
+  let last = '';
+  let still = 0;
+  let now = null;
+  for (let i = 0; i < 60 && still < 6; i++) {
+    now = await page.evaluate(() => {
+      const r = window.__game.renderer.renderer;
+      return { geometries: r.info.memory.geometries, textures: r.info.memory.textures };
+    });
+    const key = JSON.stringify(now);
+    still = key === last ? still + 1 : 0;
+    last = key;
+    await page.waitForTimeout(500);
+  }
+  return now;
+};
+const before = await gpuCounts();
 await page.evaluate(() => {
   const g = window.__game;
   g.weekend = [g.sessionConfig('race', 'Grand Prix', 'monza', 0, 2)];
@@ -360,10 +376,7 @@ await page.evaluate(() => {
   g.showMenu();
 });
 await page.waitForTimeout(1500);
-const after = await page.evaluate(() => {
-  const r = window.__game.renderer.renderer;
-  return { geometries: r.info.memory.geometries, textures: r.info.memory.textures };
-});
+const after = await gpuCounts();
 console.log(`  GPU resources at menu: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
 check(after.geometries <= before.geometries && after.textures <= before.textures,
   'abandoning and re-entering a session does not leak geometries or textures');

@@ -14,8 +14,14 @@
 export const PHYSICS_HZ = 120;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
 
-/** Never simulate more than this many steps per frame — prevents death spiral. */
-const MAX_STEPS_PER_FRAME = 8;
+/**
+ * Never simulate more than this many steps per frame.
+ *
+ * It was 8, which is 67ms: below 15fps the race ran in slow motion and the car
+ * felt as if it did not move. A step costs a fifth of a millisecond with twenty
+ * cars, so a slow GPU can afford a quarter of a second of them.
+ */
+const MAX_STEPS_PER_FRAME = 30;
 
 export class SimClock {
   /** Simulated seconds since the session started (excludes paused time). */

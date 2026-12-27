@@ -3288,6 +3288,30 @@ canvas#view {
 .hud[data-mirrors] .hud-camera { bottom: calc(10px + var(--safe-b) + var(--floor)); }
 .hud[data-mirrors] .hud-diag { bottom: calc(28px + var(--safe-b) + var(--floor)); }
 
+/* --- Laptops ---------------------------------------------------------
+   720 to 830 pixels of height, which is most laptops with a browser bar on
+   them. The right-hand column is 710 pixels long before the circuit map is
+   under it, so on these screens the map ran up behind the tyres and the damage
+   diagram. The weather bug moves beside the running order, the tyres and the
+   diagram close up, and the map takes what is left. */
+@media (min-width: 901px) and (min-height: 471px) and (max-height: 830px) {
+  .hud-weather { left: calc(232px + var(--safe-l)); right: auto; top: calc(10px + var(--safe-t)); }
+  .hud-buttons { top: calc(334px + var(--safe-t)); }
+  .hud-btn { height: 34px; }
+  .hud-carstate, .hud-damage { top: calc(376px + var(--safe-t)); }
+  .hud-carstate { height: 100px; }
+  .hud-damage { height: 100px; padding: 5px 8px; overflow: hidden; }
+  .hud-damage .hud-damagesvg { width: auto; height: 62px; }
+  .hud-map { width: 190px; height: 226px; }
+  .hud-notices { bottom: calc(10px + var(--safe-b)); }
+  /* In the two views whose glass starts higher up, the tyres and the diagram
+     go to the left of the column, over the sky. */
+  .hud[data-camera='driver'] .hud-carstate,
+  .hud[data-camera='onboard-t'] .hud-carstate { top: calc(10px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+  .hud[data-camera='driver'] .hud-damage,
+  .hud[data-camera='onboard-t'] .hud-damage { top: calc(118px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+}
+
 /* --- Portrait -------------------------------------------------------- */
 @media (max-width: 620px) and (orientation: portrait) {
   .hud[data-mirrors] .hud-carstate {
@@ -3421,6 +3445,39 @@ canvas#view {
     left: max(600px, calc(var(--mirror-l) + 306px));
     bottom: calc(6px + var(--safe-b) + var(--floor));
   }
+}
+
+/* --- The driver's own eye ----------------------------------------------
+   From inside the helmet the mirrors sit half way up the frame, so everything
+   has to finish above the middle. On a wide screen the tyres and the diagram
+   go beside the right-hand column instead of under it; on a phone this view
+   keeps the order, the time and the wheel, and gives up the rest. */
+.hud.pit-open[data-camera='driver'] .hud-tower { display: none; }
+.hud.pit-open[data-camera='driver'] .hud-notices { top: calc(6px + var(--safe-t)); }
+.hud.pit-open[data-camera='driver'] .hud-weather { display: none; }
+@media (min-width: 901px) and (min-height: 471px) {
+  .hud[data-mirrors] .hud-notices { bottom: calc(8px + var(--safe-b) + var(--floor)); }
+  .hud[data-camera='driver'] .hud-carstate { top: calc(10px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+  .hud[data-camera='driver'] .hud-damage { top: calc(122px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+}
+@media (max-height: 470px) {
+  .hud[data-camera='driver'] .hud-carstate,
+  .hud[data-camera='driver'] .hud-gaps,
+  .hud[data-camera='driver'] .hud-damage { display: none; }
+  .hud[data-camera='driver'] .hud-timing { max-height: 72px; overflow: hidden; }
+  .hud[data-camera='driver'] .tower-fastest,
+  .hud[data-camera='driver'] .flagband-cause { display: none; }
+  .hud[data-mirrors] .hud-control ~ .hud-control { display: none; }
+  .hud[data-camera='driver'] .hud-wheel { top: calc(82px + var(--safe-t)); }
+  .hud[data-camera='driver'] .hud-neutral-cue { padding-top: 4px; padding-bottom: 4px; }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .hud[data-camera='driver'] .hud-radiocard,
+  .hud[data-camera='driver'] .hud-gaps,
+  .hud[data-camera='driver'] .hud-carstate,
+  .hud[data-camera='driver'] .hud-damage { display: none !important; }
+  .hud[data-camera='driver'] .hud-notices { bottom: calc(8px + var(--safe-b) + var(--floor)); }
+  .hud[data-camera='driver'] .hud-buttons { bottom: calc(8px + var(--safe-b) + var(--floor)); }
 }
 
 /* ===================================================================== */
@@ -6966,4 +7023,9 @@ table.standings tr.me td.who { font-weight: 700; }
   }
   .strat-leg { width: 56px; }
   .strat-tyre { width: 32px; height: 32px; border-width: 3px; font-size: 11px; }
+}
+
+/* On a laptop the circuit is a figure beside the facts, not the top half of the page. */
+@media (max-height: 830px) {
+  .circuit-hero-map { width: 112px; height: 112px; }
 }

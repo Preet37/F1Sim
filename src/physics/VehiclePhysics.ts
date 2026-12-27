@@ -570,6 +570,22 @@ export class VehiclePhysics {
   rearSlipSpeed = 0;
   /** Rear-axle wheelspin, 0..1: throttle demand beyond the traction limit. */
   wheelSpin = 0;
+  /**
+   * Set by `applyDriverAids` for the player's car only; zero everywhere else.
+   *
+   * `slipSteerRad` is a front SLIP angle to hold rather than a wheel angle to
+   * set, and `slipSteerBlend` is how much of the steering it owns. `stabilityAid`
+   * scales the sideslip damper below. All three are inputs to this step, not
+   * state: the aids rewrite them every step.
+   */
+  slipSteerRad = 0;
+  slipSteerBlend = 0;
+  stabilityAid = 0;
+  /** Surface and weather grip multiplier the last step used. */
+  surfaceGripNow = 1;
+  /** The weather's share of that alone: water, rubber and dust, not grass. */
+  weatherGripNow = 1;
+
   /** Road-wheel steer angle actually applied this step, radians. Telemetry. */
   steerAngleRad = 0;
 
@@ -1004,6 +1020,8 @@ export class VehiclePhysics {
     // wide onto a damp, unrubbered part of the road and find MORE grip than
     // the racing line has, which is the defining move of a wet Grand Prix.
     const surfaceGrip = SURFACE_GRIP[this.surface] * env.surfaceGrip;
+    this.surfaceGripNow = surfaceGrip;
+    this.weatherGripNow = env.surfaceGrip;
     const muFront = spec.baseMu * this.frontTires.grip * surfaceGrip;
     const muRear = spec.baseMu * this.rearTires.grip * surfaceGrip;
 
@@ -1058,7 +1076,15 @@ export class VehiclePhysics {
     const neutralising = clamp(frontVelAngle * slipBlend, -spec.maxSteerRad, spec.maxSteerRad);
     const lockPos = Math.max(tapered, neutralising);
     const lockNeg = Math.max(tapered, -neutralising);
-    const steerAngle = c.steer >= 0 ? -c.steer * lockNeg : -c.steer * lockPos;
+    let steerAngle = c.steer >= 0 ? -c.steer * lockNeg : -c.steer * lockPos;
+    // The steering aid: hold a front slip angle instead of a wheel angle. The
+    // wheels point where the axle is going, plus the slip that was asked for —
+    // so nothing asked is a wheel that self-centres, and everything asked is the
+    // tyre at its peak rather than past it.
+    if (this.slipSteerBlend > 0) {
+      const held = clamp(frontVelAngle - this.slipSteerRad, -spec.maxSteerRad, spec.maxSteerRad);
+      steerAngle += (held - steerAngle) * this.slipSteerBlend;
+    }
     this.steerAngleRad = steerAngle;
 
     // --- Slip angles -------------------------------------------------------
@@ -1389,7 +1415,7 @@ export class VehiclePhysics {
     // self-correcting and needs no help). A two-sided version measured better on
     // the skidpad and was worse to drive: it feeds yaw INTO an understeering car,
     // which is a rotation source the tires did not produce.
-    const yawDampRate = YAW_DAMP_BASE + speed * YAW_DAMP_PER_V;
+    const yawDampRate = (YAW_DAMP_BASE + speed * YAW_DAMP_PER_V) * (1 + 2.5 * this.stabilityAid);
     // Blended out at walking pace, where ay/speed is ill-conditioned.
     const pathYawRate = (ay / Math.max(speed, 6)) * clamp01((speed - 2) / 6);
     const yawTarget = clamp(this.yawRate, Math.min(0, pathYawRate), Math.max(0, pathYawRate));

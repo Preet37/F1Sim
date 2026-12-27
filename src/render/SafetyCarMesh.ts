@@ -351,8 +351,9 @@ export function buildSafetyCar(quality: 'low' | 'high' = 'high'): SafetyCarVisua
   // rather than a pair of bulbs.
   const FLASH_HZ = 2.4;
   let phase = 0;
-  const amberOn = new THREE.Color(L.amber);
-  const greenOn = new THREE.Color(L.green);
+  // Past the bloom threshold, so the bar glows.
+  const amberOn = new THREE.Color(L.amber).multiplyScalar(3);
+  const greenOn = new THREE.Color(L.green).multiplyScalar(3);
   const off = new THREE.Color(L.lampOff);
 
   const setLights = (dt: number, orange: boolean, green: boolean): void => {

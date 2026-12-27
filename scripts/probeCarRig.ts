@@ -121,19 +121,23 @@ function prepare(part: CarPart): Prepared {
     tri[i * 3] = v.x; tri[i * 3 + 1] = v.y; tri[i * 3 + 2] = v.z;
     box.expandByPoint(v);
   }
-  // Query points: the corners, plus a centroid per face so a big flat panel —
-  // the mirror pane is two triangles — cannot slip between samples.
-  const faces = Math.floor(n / 3);
-  const probe = new Float32Array((n + faces) * 3);
-  probe.set(tri.subarray(0, n * 3), 0);
-  for (let f = 0; f < faces; f++) {
-    const o = f * 9;
-    const q = (n + f) * 3;
-    probe[q] = (tri[o] + tri[o + 3] + tri[o + 6]) / 3;
-    probe[q + 1] = (tri[o + 1] + tri[o + 4] + tri[o + 7]) / 3;
-    probe[q + 2] = (tri[o + 2] + tri[o + 5] + tri[o + 8]) / 3;
+  // Query points: every corner, plus points across each face no more than 20mm
+  // apart. Sampling corners and centroids alone misses a joint in the middle of
+  // a long strut, where the only vertices are at its two ends.
+  const probe: number[] = Array.from(tri.subarray(0, n * 3));
+  for (let o = 0; o + 8 < n * 3; o += 9) {
+    const edge = (a: number, b: number): number => Math.hypot(
+      tri[o + a] - tri[o + b], tri[o + a + 1] - tri[o + b + 1], tri[o + a + 2] - tri[o + b + 2]);
+    const steps = Math.min(40, Math.max(3, Math.ceil(Math.max(edge(0, 3), edge(3, 6), edge(6, 0)) / 0.02)));
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; j <= steps - i; j++) {
+        const u = i / steps, v = j / steps, w = 1 - u - v;
+        if (u === 1 || v === 1 || w === 1) continue;
+        for (let k = 0; k < 3; k++) probe.push(tri[o + k] * w + tri[o + 3 + k] * u + tri[o + 6 + k] * v);
+      }
+    }
   }
-  return { part, tri, probe, box };
+  return { part, tri, probe: Float32Array.from(probe), box };
 }
 
 /** Squared distance from a point to a triangle. The standard region test. */

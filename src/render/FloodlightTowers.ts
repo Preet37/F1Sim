@@ -76,6 +76,8 @@ export class FloodlightTowers {
   readonly root = new THREE.Group();
   /** How many masts were actually placed. Read by the probe. */
   readonly count: number;
+  /** Each lamp deck and where it points, six numbers a mast, for the beams. */
+  readonly beams: number[] = [];
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
@@ -193,6 +195,10 @@ export class FloodlightTowers {
         mat.compose(pos, q, one);
         lamps.setMatrixAt(lampIdx++, mat);
       }
+      // Aimed at the middle of the road beside it.
+      const dx = track.px[idx] - x, dz = track.pz[idx] - z, dy = -(MAST_H + 0.8);
+      const len = Math.hypot(dx, dy, dz);
+      this.beams.push(x, y + MAST_H + 0.8, z, dx / len, dy / len, dz / len);
       placed++;
     }
 

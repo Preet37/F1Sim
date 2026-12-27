@@ -124,7 +124,8 @@ export default defineConfig({
   plugins: [brandManifest()],
   server: { host: true, port: 5173 },
   build: {
-    target: 'es2020',
+    // Top-level await, which loads the car's shape: Safari 15, Chrome 89.
+    target: 'es2022',
     sourcemap: false,
     // Vite 8 bundles with rolldown, which does not accept the object form of
     // manualChunks. Three.js is a single large dependency and splitting it out

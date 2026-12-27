@@ -204,7 +204,17 @@ export const BASE_F1_SPEC: VehicleSpec = {
   heaveStiffnessFrontNPerM: 360_000,
   heaveStiffnessRearNPerM: 210_000,
 
-  baseMu: 1.70,
+  /**
+   * 1.94, not 1.70.
+   *
+   * A balanced corner reaches about 0.87 of `baseMu * load` (the front gives up
+   * first), so 1.70 was a car with 1.48 of usable grip racing a reference lap
+   * solved at 1.86. Everything in the game was 25-30% off real pace because of
+   * it: 4.6s to 100 km/h where the real thing takes about 2.6, and 112s round
+   * Silverstone against a solved, and real, 90. The ceiling is `validate:physics`:
+   * 2.8g at 100 km/h and 5.8g at 250 are what a real car reaches.
+   */
+  baseMu: 1.94,
   // These two set BOTH the linear balance and the limit balance and cannot be
   // chosen independently: the magic formula peaks at alpha = 1.978 / stiffness,
   // so a stiffer axle also saturates at a SMALLER slip angle. Keeping the rear

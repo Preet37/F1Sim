@@ -3,6 +3,7 @@ import {
   PartsBin, chamferBox, chamferCylinder, quadXY, rand, structureMaterial,
 } from './ChamferKit';
 import {
+  BONE,
   CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, crewBuild, mergeCrewFigure,
   type CrewDetail, type PostureName,
 } from './CrewFigure';
@@ -208,6 +209,163 @@ function makeTeamBoardAtlas(): THREE.Texture {
  * points along -X, so text laid out along +X comes out mirrored. This is the
  * same trap the trackside hoardings fell into.
  */
+/**
+ * The garage telemetry screens, as one three-page atlas.
+ *
+ * The monitors above the benches were `MONITOR_TINT` — a dark tint in the
+ * glazing bin, i.e. switched off, in every garage, all weekend. A working
+ * garage is built around its screens; six dead rectangles over the benches
+ * read as a showroom after hours.
+ *
+ * Three pages — a lap-trace plot, a timing page, a track map with sectors — so
+ * adjacent monitors differ the way a real bench does. Drawn with bars and
+ * traces rather than legible text: the largest of these screens is 0.85m wide
+ * and is seen from the pit lane several metres away, so what the eye can
+ * actually resolve is the STRUCTURE of a page (rows, a bright trace, a loop
+ * with coloured sectors) and a page drawn at that level is honest at every
+ * distance, whereas rendered text would alias into noise exactly where it is
+ * most looked at.
+ *
+ * The material is unlit, like the ceiling strips, so the pages glow through
+ * the bloom pass — which is most of what "the screens are on" looks like from
+ * outside a real garage at night.
+ *
+ * STATIC, deliberately. Live-updating these means a canvas upload per second
+ * for pixels nobody can resolve into figures; what sells the screens is that
+ * they are lit and structured, not that the numbers move. The one screen in
+ * the game whose numbers must move is the timing tower, and it is HUD.
+ */
+function makeTelemetryAtlas(): THREE.Texture {
+  const w = 256;
+  const rowH = 144;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = rowH * 3;
+  const g = canvas.getContext('2d')!;
+
+  let seed = 0x1234abcd;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // --- Page 0: the lap traces --------------------------------------------
+  {
+    const y0 = 0;
+    g.fillStyle = '#081018';
+    g.fillRect(0, y0, w, rowH);
+    g.strokeStyle = 'rgba(90,110,140,0.25)';
+    g.lineWidth = 1;
+    for (let i = 1; i < 6; i++) {
+      g.beginPath();
+      g.moveTo(0, y0 + (rowH / 6) * i);
+      g.lineTo(w, y0 + (rowH / 6) * i);
+      g.stroke();
+    }
+    // Speed: a smooth line that dives for the corners.
+    g.strokeStyle = '#6fd7ff';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = 0; x <= w; x += 4) {
+      const t = x / w;
+      const v = 0.25 + 0.45 * Math.abs(Math.sin(t * 9.4)) * (0.6 + 0.4 * Math.sin(t * 3.1));
+      const y = y0 + rowH * (0.92 - v * 0.75);
+      if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+    // Throttle: green, saturating flat-out then collapsing.
+    g.strokeStyle = '#39d353';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    for (let x = 0; x <= w; x += 3) {
+      const t = x / w;
+      const th = Math.sin(t * 9.4) > 0.1 ? 0.98 : 0.08 + rnd() * 0.1;
+      const y = y0 + rowH * (0.92 - th * 0.28);
+      if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+    // The header strip.
+    g.fillStyle = '#12233a';
+    g.fillRect(0, y0, w, 14);
+    g.fillStyle = '#9fd8ff';
+    g.fillRect(6, y0 + 5, 42, 4);
+  }
+
+  // --- Page 1: the timing page --------------------------------------------
+  {
+    const y0 = rowH;
+    g.fillStyle = '#060c14';
+    g.fillRect(0, y0, w, rowH);
+    g.fillStyle = '#12233a';
+    g.fillRect(0, y0, w, 16);
+    g.fillStyle = '#cfe6ff';
+    g.fillRect(6, y0 + 6, 58, 4);
+    for (let r = 0; r < 8; r++) {
+      const ry = y0 + 20 + r * 15;
+      if (r % 2 === 0) {
+        g.fillStyle = 'rgba(120,150,190,0.06)';
+        g.fillRect(0, ry - 2, w, 15);
+      }
+      // Position block, name bar, gap bar. Row three is "us", highlighted.
+      g.fillStyle = r === 2 ? '#ffd21f' : '#3c516b';
+      g.fillRect(6, ry, 10, 9);
+      g.fillStyle = r === 2 ? '#ffe98a' : '#8aa3c2';
+      g.fillRect(22, ry + 2, 52 + rnd() * 26, 5);
+      g.fillStyle = r === 2 ? '#fff' : '#5f7896';
+      g.fillRect(w - 66, ry + 2, 44, 5);
+    }
+  }
+
+  // --- Page 2: the map with live sectors ----------------------------------
+  {
+    const y0 = rowH * 2;
+    g.fillStyle = '#081018';
+    g.fillRect(0, y0, w, rowH);
+    const cx = w * 0.5;
+    const cy = y0 + rowH * 0.54;
+    // A circuit-ish loop: an ellipse warped by two harmonics, drawn three
+    // times in the three sector colours.
+    const SECTORS = ['#c04dff', '#00d95f', '#ffd21f'];
+    for (let sct = 0; sct < 3; sct++) {
+      g.strokeStyle = SECTORS[sct];
+      g.lineWidth = 2.5;
+      g.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const a = ((sct * 40 + i) / 120) * Math.PI * 2;
+        const r = 46 + 12 * Math.sin(a * 3.2) + 6 * Math.sin(a * 5.1);
+        const x = cx + Math.cos(a) * r * 1.35;
+        const y = cy + Math.sin(a) * r * 0.78;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    g.fillStyle = '#12233a';
+    g.fillRect(0, y0, w, 14);
+    g.fillStyle = '#9fd8ff';
+    g.fillRect(6, y0 + 5, 34, 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** A screen quad mapped to one page of the telemetry atlas, facing +Z. */
+function telemetryQuad(page: number, w: number, h: number): THREE.BufferGeometry {
+  const g = quadXY(w, h);
+  const v0 = 1 - (page + 1) / 3;
+  const v1 = 1 - page / 3;
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([
+    0, v0, 1, v0, 1, v1,
+    0, v0, 1, v1, 0, v1,
+  ], 2));
+  return g;
+}
+
 function boardQuad(index: number, w: number, h: number): THREE.BufferGeometry {
   const g = quadXY(w, h);
   const n = TEAMS.length;
@@ -365,6 +523,8 @@ export function buildPaddock(
   const teams = TEAMS;
   const bayCount = teams.length;
   const boardTex = makeTeamBoardAtlas();
+  const screens = new PartsBin();
+  const telemetryTex = makeTelemetryAtlas();
   const frontLat = dir * pit.garageFace;
   /**
    * Lap distance of the centre of team `k`'s bay: the midpoint of the team's
@@ -379,6 +539,7 @@ export function buildPaddock(
     const bay = new PartsBin();
     const bayGlass = new PartsBin();
     const bayBoards = new PartsBin();
+    const bayScreens = new PartsBin();
     const bayLights = new PartsBin();
 
     const colour = new THREE.Color(team.colour);
@@ -476,6 +637,17 @@ export function buildPaddock(
     for (let i = 0; i < 3; i++) {
       bayGlass.add(monitor, MONITOR_TINT, -half + 1.5, 2.1, z0 + 3.6 + i * 1.7);
       bayGlass.add(monitor, MONITOR_TINT, half - 1.5, 2.1, z0 + 3.6 + i * 1.7);
+      // The page each housing shows, proud of its inward face. Left and right
+      // walls face each other across the bay, so the quads turn opposite ways;
+      // the page index walks so neighbouring monitors differ, the way a real
+      // bench has traces on one screen and timing on the next.
+      const zq = z0 + 3.6 + i * 1.7;
+      const left = telemetryQuad((k + i) % 3, 0.78, 0.44);
+      left.rotateY(Math.PI / 2);
+      bayScreens.addAt(left, 0xffffff, new THREE.Matrix4().makeTranslation(-half + 1.55, 2.1, zq));
+      const right = telemetryQuad((k + i + 1) % 3, 0.78, 0.44);
+      right.rotateY(-Math.PI / 2);
+      bayScreens.addAt(right, 0xffffff, new THREE.Matrix4().makeTranslation(half - 1.55, 2.1, zq));
     }
     monitor.dispose();
 
@@ -583,23 +755,45 @@ export function buildPaddock(
     // top of it is the team's, and it is one of the most recognisable objects
     // at a Grand Prix: a two-tier gantry in the team's colours with the
     // engineers on the top deck facing the track.
+    /**
+     * THE STAND WAS A STOREY TOO TALL.
+     *
+     * Its deck sat at `PIT_WALL_HEIGHT_M + 1.5` — two and a half metres above
+     * the pit lane — and its roof at 4.35m, which is the height of a small
+     * building. A real pit wall gantry is not a grandstand and does not tower
+     * over the lane: it stands ON the wall, its floor is at roughly wall
+     * height, and the people on it are close enough to the cars to be shouted
+     * at. Head height for a seated engineer is about two metres and the canopy
+     * clears it by a metre.
+     *
+     * Every figure below is then hung off `DECK_TOP` rather than off its own
+     * constant, so the deck and the people on it cannot drift apart the way
+     * they had.
+     */
+    const DECK_TOP = PIT_WALL_HEIGHT_M + 0.425;
+    const ROOF_Y = PIT_WALL_HEIGHT_M + 2.05;
+    const POST_H = ROOF_Y - PIT_WALL_HEIGHT_M + 0.9;
+
+    // The box the deck sits on, tucked against the wall rather than stacked
+    // above it.
     const standBase = chamferBox(6.4, 0.5, 2.2, 0.06);
-    bay.add(standBase, STEEL_DARK, -1.5, PIT_WALL_HEIGHT_M + 0.3, wallZ + 1.4);
+    bay.add(standBase, STEEL_DARK, -1.5, PIT_WALL_HEIGHT_M - 0.2, wallZ + 1.4);
     standBase.dispose();
     const standDeck = chamferBox(6.6, 0.25, 2.3, 0.05);
-    bay.add(standDeck, colour.getHex(), -1.5, PIT_WALL_HEIGHT_M + 1.5, wallZ + 1.4);
+    bay.add(standDeck, colour.getHex(), -1.5, DECK_TOP - 0.125, wallZ + 1.4);
     standDeck.dispose();
     const standRoof = chamferBox(7.0, 0.28, 2.6, 0.07);
-    bay.add(standRoof, colour.clone().multiplyScalar(0.55).getHex(), -1.5, PIT_WALL_HEIGHT_M + 3.3, wallZ + 1.4);
+    bay.add(standRoof, colour.clone().multiplyScalar(0.55).getHex(), -1.5, ROOF_Y, wallZ + 1.4);
     standRoof.dispose();
-    const standPost = chamferBox(0.16, PIT_WALL_HEIGHT_M + 3.2, 0.16, D.trim);
+    const standPost = chamferBox(0.16, POST_H, 0.16, D.trim);
     for (const sx of [-4.4, 1.4]) {
-      bay.add(standPost, STEEL, sx, (PIT_WALL_HEIGHT_M + 3.2) * 0.5, wallZ + 0.4);
-      bay.add(standPost, STEEL, sx, (PIT_WALL_HEIGHT_M + 3.2) * 0.5, wallZ + 2.4);
+      bay.add(standPost, STEEL, sx, PIT_WALL_HEIGHT_M - 0.45 + POST_H * 0.5, wallZ + 0.4);
+      bay.add(standPost, STEEL, sx, PIT_WALL_HEIGHT_M - 0.45 + POST_H * 0.5, wallZ + 2.4);
     }
     standPost.dispose();
+    // The bank of screens, at the height somebody sitting at it would read it.
     const standScreen = chamferBox(5.6, 0.7, 0.12, D.trim);
-    bayGlass.add(standScreen, STAND_SCREEN_TINT, -1.5, PIT_WALL_HEIGHT_M + 2.25, wallZ + 0.45);
+    bayGlass.add(standScreen, STAND_SCREEN_TINT, -1.5, DECK_TOP + 0.62, wallZ + 0.45);
     standScreen.dispose();
 
     // Engineers sitting along the stand facing the track, and one crew member
@@ -611,14 +805,34 @@ export function buildPaddock(
         const fig = crewGeometry(team.colour, 'sit', k * 3 + e);
         const fm = new THREE.Matrix4()
           .makeRotationY(Math.PI)
-          // The deck's top face, so the seated figure's hips land on it.
-          .setPosition(-3.6 + e * 1.8, PIT_WALL_HEIGHT_M + 1.62, wallZ + 2.0);
+          /**
+           * FEET, NOT HIPS — which is what was wrong.
+           *
+           * The comment here used to say "the deck's top face, so the seated
+           * figure's hips land on it", and that is the right intent placed on
+           * the wrong point. `CrewFigure`'s frame has its ORIGIN BETWEEN THE
+           * FEET ON THE GROUND (see its skeleton note), so putting the origin
+           * on the deck put the figure's FEET on the deck and left its hips
+           * forty-five centimetres in the air. Three engineers hovering above
+           * their own bench, which is the "they are floating" report.
+           *
+           * A person sitting on a bench has their hips on it and their feet
+           * hanging below, so the origin belongs one shin below the deck.
+           * `BONE.shin` plus an ankle, taken from the rig rather than guessed,
+           * so it stays correct if the figure is ever reproportioned.
+           */
+          .setPosition(-3.6 + e * 1.8, DECK_TOP - (BONE.shin + 0.05), wallZ + 2.0);
         const placed = fig.clone().applyMatrix4(fm);
         fig.dispose();
         bay.addPrepared(placed);
       }
       const fig = crewGeometry(team.colour, 'stand', k * 5 + 2);
-      const fm = new THREE.Matrix4().makeRotationY(0.4).setPosition(4.0, 0.1, wallZ + 1.4);
+      // ZERO, not 0.1. This one stands in the pit LANE, not up on the garage
+      // apron, and a tenth of a metre is a visible gap under a pair of boots.
+      // The figures inside the bay above are at 0.12 because that is
+      // `PIT_APRON_HEIGHT_M` exactly — they really are on a raised apron. This
+      // one is not, and had simply inherited the number.
+      const fm = new THREE.Matrix4().makeRotationY(0.4).setPosition(4.0, 0, wallZ + 1.4);
       const placed = fig.clone().applyMatrix4(fm);
       fig.dispose();
       bay.addPrepared(placed);
@@ -635,6 +849,7 @@ export function buildPaddock(
     mergeInto(bay, solid);
     mergeInto(bayGlass, glass);
     mergeInto(bayBoards, boards);
+    mergeInto(bayScreens, screens);
     mergeInto(bayLights, lights);
   }
 
@@ -1030,6 +1245,10 @@ export function buildPaddock(
   const boardMat = new THREE.MeshBasicMaterial({ map: boardTex, side: THREE.DoubleSide });
   publish(boards, boardMat);
   textures.push(boardTex);
+  // Unlit, like the ceiling strips: the pages glow through the bloom pass,
+  // which is most of what "the screens are on" looks like from the lane.
+  publish(screens, new THREE.MeshBasicMaterial({ map: telemetryTex }));
+  textures.push(telemetryTex);
   publish(lights, new THREE.MeshBasicMaterial({ vertexColors: true }));
 
   // ---------------------------------------------------------------------------

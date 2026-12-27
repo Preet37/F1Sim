@@ -26,6 +26,8 @@ const SHOTS: [string, string, string][] = [
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1400, height: 900 },
+  { name: 'laptop', width: 1280, height: 720 },
+  { name: 'macbook', width: 1440, height: 789 },
   { name: 'phone', width: 844, height: 390 },
   { name: 'portrait', width: 390, height: 844 },
 ];
@@ -33,6 +35,7 @@ const VIEWPORTS = [
 function chromePath(): string {
   const candidates = [
     process.env.CHROME_PATH,
+    '/opt/pw-browsers/chromium',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
     '/usr/bin/google-chrome',
@@ -205,6 +208,8 @@ async function main(): Promise<void> {
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction('!!window.__panels', { timeout: 60_000 });
 
+  // `SHOOT_BOARDS=0` leaves the boards out, for a loop that is only about the HUD.
+  if (process.env.SHOOT_BOARDS === '0') VIEWPORTS.length = 0;
   // The three full-screen boards: championship, race classification, and a
   // knockout qualifying segment with its cut line.
   for (const vp of VIEWPORTS) {

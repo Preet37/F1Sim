@@ -82,7 +82,7 @@ function installWindowStub(): void {
       if (list) windowListeners.set(type, list.filter((f) => f !== fn));
     },
   };
-  g.navigator = { maxTouchPoints: 0, getGamepads: () => [] };
+  Object.defineProperty(g, 'navigator', { value: { maxTouchPoints: 0, getGamepads: () => [] }, configurable: true });
 }
 
 /** A canvas-shaped element that accepts touch listeners and has a rect. */

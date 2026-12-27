@@ -717,6 +717,7 @@ export class Hud {
       '<span class="k">Enter</span><span>Pit sheet: confirm</span>' +
       '<span class="k">P</span><span>Pause</span>' +
       '<span class="k">R</span><span>Racing line</span>' +
+      '<span class="k">Backspace</span><span>Put the car back on the track</span>' +
       '<span class="k">H</span><span>Toggle this help</span>' +
       '</div>';
 
@@ -1119,10 +1120,10 @@ export class Hud {
    * the flash on exactly the frame they happen, without keeping its own copy of
    * the sequence's progress and risking the two drifting apart.
    *
-   * @param remaining seconds until the lights go out
+   * @param lit red pairs showing, from `engine.startLightsLit`
    */
-  updateStartLights(remaining: number, started: boolean): StartLightEvent {
-    if (started || remaining <= 0) {
+  updateStartLights(lit: number, started: boolean): StartLightEvent {
+    if (started) {
       const wasCounting = this.litCount >= 0;
       if (wasCounting) {
         this.startLights.classList.add('hidden');
@@ -1136,14 +1137,6 @@ export class Hud {
     }
 
     this.startLights.classList.remove('hidden');
-    // Counting down from five: one more light every second.
-    //
-    // Indexed off elapsed time, not off `ceil(remaining)`. The latter is a
-    // one-second-late off-by-one — it leaves the gantry dark for the first
-    // second and the fifth light never comes on at all, because `remaining`
-    // reaches zero while its ceiling is still 1.
-    const elapsed = 5 - remaining;
-    const lit = Math.min(5, Math.max(0, Math.floor(elapsed) + 1));
     if (lit === this.litCount) return { kind: 'none' };
 
     for (let i = 0; i < 5; i++) {
@@ -1273,7 +1266,7 @@ export class Hud {
     setText(this.sessionName, sessionWord(engine.config));
     const totalLaps = engine.config.laps || engine.track.def.raceLaps;
     if (engine.config.kind === 'race') {
-      setText(this.lapCounter, String(Math.min(player.lap + 1, totalLaps)));
+      setText(this.lapCounter, String(currentLap(player, totalLaps)));
       setText(this.lapTotal, String(totalLaps));
       setClass(this.lapBlock, 'tower-lapblock');
     } else {
@@ -1341,7 +1334,8 @@ export class Hud {
     // that buffer every physics step and the player's request never survived
     // in it, so the button never lit even when the call had been made.
     setClass(this.pitButton, 'hud-btn' + (player.pitRequested || player.inPitLane ? ' armed' : ''));
-    setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
+    // A developer's readout: `?stats=1` asks for it.
+    if (SHOW_STATS) setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
 
     // --- Touch overlay ----------------------------------------------------
     this.updateTouch(input);
@@ -1367,15 +1361,10 @@ export class Hud {
    * looking at the middle of the frame for: the start.
    */
   private updateFlag(engine: RaceEngine, player: CarEntry): void {
-    if (!engine.started) {
-      const text = engine.startLights > 0
-        ? 'LIGHTS OUT IN ' + Math.ceil(engine.startLights) : 'GO';
-      setText(this.flagBanner, text);
-      setClass(this.flagBanner, 'hud-flag flag-start');
-      setStyle(this.flagBanner, 'display', 'block');
-    } else {
-      setStyle(this.flagBanner, 'display', 'none');
-    }
+    // No countdown under the lights. The hold after the fifth pair is the
+    // starter's, and a caption that says when it ends is telling the driver the
+    // one thing they are being tested on.
+    setStyle(this.flagBanner, 'display', 'none');
 
     const band = flagBandState(engine, player);
     if (band) {
@@ -1492,7 +1481,8 @@ export class Hud {
   private updateTower(engine: RaceEngine, player: CarEntry): void {
     const standings = engine.standings;
     const fit = towerFit(
-      window.innerWidth, window.innerHeight, this.mirrorFloorPx, this.towerChromePx);
+      window.innerWidth, window.innerHeight, this.mirrorFloorPx, this.towerChromePx,
+      this.pitSheetOpen);
     // THE TOWER GIVES WAY TO THE PIT SHEET on a short screen. 390 pixels of
     // height leaves the notice rail an 82-pixel band between the running order
     // and the tyre panel, and no arrangement of a tyre choice and a wing choice
@@ -1708,6 +1698,7 @@ export class Hud {
       if (route === 'none') continue;
 
       if (route === 'race-control') {
+        if (!worthABanner(m, player.driver.code)) continue;
         this.pushControlCard(m, about);
         continue;
       }
@@ -2222,8 +2213,19 @@ export class Hud {
     // ONE FIELD PER LINE. They used to be joined with ` · ` into a single
     // run, which is a caption; the reference sets `DO NOT EXCEED DELTA PACE`
     // and `- NO OVERTAKING` on their own lines, which is an instruction each.
-    for (const d of c.details) this.el('control-detail', body, d);
+    // The place is already in the headline, so it is not said twice.
+    for (const d of c.details) {
+      if (d !== m.notice?.where) this.el('control-detail', body, d);
+    }
     this.el('control-seq', card, String(++this.controlSeq));
+    // One incident, one banner. `NOTED`, `UNDER INVESTIGATION` and the outcome
+    // are the same strip being updated, not three strips.
+    const n = m.notice;
+    if (n && n.parties.length > 0) {
+      card.dataset.incident = [...n.parties].sort().join('+') + '@' + n.where;
+      const last = this.controlCards.find((o) => o.dataset.incident === card.dataset.incident);
+      if (last) this.dismissControl(last, true);
+    }
     this.mountControl(card);
   }
 
@@ -2981,7 +2983,8 @@ function progressFraction(car: CarEntry, engine: RaceEngine): number {
 
 /** Fuel used per lap, from what has actually been burned so far. */
 function fuelPerLap(car: CarEntry, engine: RaceEngine): number {
-  const laps = car.lap + progressFraction(car, engine);
+  // `car.lap` is the lap the car is ON, so the laps behind it are one fewer.
+  const laps = Math.max(0, car.lap - 1) + progressFraction(car, engine);
   if (laps < 0.4) return 0;
   const used = car.setup.fuelLoadL - car.physics.fuelRemaining;
   return used / laps;
@@ -3141,25 +3144,20 @@ export interface PaneRect {
  * table plus a point, and nothing else.
  */
 export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
-  // The driver's own eye: the panes are nearest and largest here, a fifth of
-  // the frame across, and both reach the frame edge under a 14-degree head turn.
+  // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
-    { x0: 0, y0: 65.0, x1: 37.0, y1: 89.0 },
-    { x0: 63.5, y0: 65.0, x1: 100, y1: 89.5 },
+    { x0: 0, y0: 53.8, x1: 30.4, y1: 72.0 },
+    { x0: 64.0, y0: 51.9, x1: 100, y1: 66.5 },
   ],
-  // The roll-hoop pod, 0.2m behind and above the eye: the panes are half the
-  // size and sit lower, and an 11-degree head turn still carries the outside one
-  // off the edge of a 16:9 frame.
+  // The roll-hoop pod, 0.7m behind and above the eye.
   cockpit: [
-    { x0: 0, y0: 77.5, x1: 44.5, y1: 92.5 },
-    { x0: 55.5, y0: 77.0, x1: 100, y1: 93.0 },
+    { x0: 0, y0: 79.3, x1: 38.1, y1: 92.3 },
+    { x0: 56.6, y0: 77.9, x1: 100, y1: 90.2 },
   ],
-  // The T-cam, 0.8m further back again. Small, low and close to the centre —
-  // and the only one of the three with no head turn on it at all, which is why
-  // its rectangles are barely wider than the glass.
+  // The T-cam, further back again: small, low and close to the centre.
   'onboard-t': [
-    { x0: 23.0, y0: 77.0, x1: 37.5, y1: 87.5 },
-    { x0: 62.5, y0: 76.5, x1: 76.5, y1: 87.5 },
+    { x0: 21.4, y0: 63.8, x1: 36.9, y1: 73.5 },
+    { x0: 64.4, y0: 64.8, x1: 78.5, y1: 75.3 },
   ],
 };
 
@@ -3589,7 +3587,7 @@ const TOWER_ROW_MAX_PX = { compact: 22, full: 30 };
  * screen — without standing up a browser to measure it.
  */
 export function towerFit(
-  w: number, h: number, floorPx = 0, chromePx = 0,
+  w: number, h: number, floorPx = 0, chromePx = 0, sheetOpen = false,
 ): { rows: number; compact: boolean; budgetPx: number; rowPx: number } {
   // Written the same way round as the media query that shrinks the row —
   // `@media (max-width: 900px), (max-height: 470px)`. If these two ever
@@ -3686,8 +3684,12 @@ export function towerFit(
   //    long enough that PROJECT.md carried it as unowned. The rail's foot is 94
   //    now, and the running order pays one row of twenty for it.
   const portrait = w <= 620 && h > w;
-  const railBase = portrait ? (floorPx > 0 ? 150 : 196)
-    : h <= 470 ? (floorPx > 0 ? 6 : 94) : 86;
+  // On a wide screen the rail comes down to the glass itself when there is any.
+  // From the driver's own eye a portrait phone's does too: the glass is half way
+  // up that frame and there is nothing under it to clear.
+  // Not while a pit sheet is up: that is 250px the rail needs back.
+  const railBase = portrait ? (floorPx > h * 0.4 && !sheetOpen ? 8 : floorPx > 0 ? 150 : 196)
+    : h <= 470 ? (floorPx > 0 ? 6 : 94) : floorPx > 0 && w > 900 && !sheetOpen ? 8 : 86;
   const takenBelow = floorPx + railBase;
   // The radio plate is the whole of the rail's floor, and there are viewports
   // where the stylesheet does not draw one: a landscape phone has an 82-pixel
@@ -3704,7 +3706,8 @@ export function towerFit(
   // on a 119-pixel mirror band leaves the notice rail forty pixels, and forty
   // pixels is not a rail. The other sixteen cars can wait for a straight; the
   // car about to be alongside cannot.
-  const min = floorPx > 0 ? 4 : compact ? 4 : 6;
+  // Three from inside the helmet on a phone, where the glass is half way up.
+  const min = compact && floorPx > h * 0.4 ? 3 : floorPx > 0 ? 4 : compact ? 4 : 6;
   // THE CEILING IS NOT A DESIGN DECISION ANY MORE. It was twenty on a desktop
   // and twelve on a phone, and twelve is what a portrait phone drew — half the
   // field, with 430 pixels of unused rail beneath it, measured. The size of
@@ -3992,6 +3995,15 @@ export function flagBandState(
 }
 
 /**
+ * The lap a car is ON. `car.lap` counts crossings of the line, and the first of
+ * them is a few seconds after the start, so it already is the lap number — one
+ * more than it read "LAP 2" before turn one.
+ */
+export function currentLap(car: { lap: number }, totalLaps: number): number {
+  return Math.min(Math.max(1, car.lap), totalLaps);
+}
+
+/**
  * The stop the plan asks for, once it is close enough to matter.
  *
  * THE GAP THIS CLOSES. Every car in this game has had a stint plan since the
@@ -4011,7 +4023,7 @@ export function plannedStopCue(engine: RaceEngine, player: CarEntry): string | n
   if (player.retired || player.finished || player.inPitLane) return null;
   const lap = player.targetPitLap;
   if (lap <= 0) return null;
-  const away = lap - (player.lap + 1);
+  const away = lap - Math.max(1, player.lap);
   if (away < 0 || away > 5) return null;
 
   const next = player.plan[player.pitStops + 1];
@@ -4375,6 +4387,26 @@ export function messageRoute(
   // reacts to yours. One event, one card, and never both — the rail is sixty
   // pixels tall on a landscape phone and the second card evicts the first.
   return ours ? 'team' : 'race-control';
+}
+
+const SHOW_STATS = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('stats') === '1';
+
+/** Steps in an investigation, as against its outcome. */
+const PROCEDURE = /^(NOTED|UNDER INVESTIGATION|NO FURTHER ACTION|WARNING.*|LAP TIME DELETED|BLACK AND WHITE FLAG|POSITION TO BE GIVEN BACK|GIVE THE POSITION BACK|SERVED)$/;
+
+/**
+ * Whether a bulletin earns a banner across the player's road.
+ *
+ * Race control notes every touch between any two of twenty cars, which was
+ * thirty banners in a two-lap race about people the player was not racing. The
+ * log keeps them all; the banner is for flags, stopped cars, penalties, and
+ * anything with the player's own name in it.
+ */
+export function worthABanner(m: RaceControlMessage, playerCode: string): boolean {
+  const n = m.notice;
+  if (!n || n.parties.length === 0 || n.parties.includes(playerCode)) return true;
+  return !PROCEDURE.test(n.status);
 }
 
 /**

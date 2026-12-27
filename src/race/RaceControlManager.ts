@@ -1,4 +1,5 @@
 import { clamp01, loopDelta } from '../core/MathUtils';
+import { SC_QUEUE_TARGET_SHARE } from '../physics/NeutralisedLimiter';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { CarEntry } from './CarEntry';
 import { RECOVERY_FAST_SECTION_MS, RECOVERY_TRACKSIDE_M } from './Recovery';
@@ -434,7 +435,7 @@ const SC_MAX_GAP_CAR_LENGTHS_LOW_VIS = 20;
  * it.
  */
 const SC_PACE_MS = 40;
-const VSC_PACE_MS = 50;
+const VSC_PACE_MS = 44;
 
 /**
  * The other half of the neutralised pace: a fraction of the racing-line speed.
@@ -461,7 +462,7 @@ const VSC_PACE_MS = 50;
  * `scripts/probeFlags.ts` measures exactly that and fails if it drifts.
  */
 const SC_PACE_SCALE = 0.42;
-const VSC_PACE_SCALE = 0.5;
+const VSC_PACE_SCALE = 0.46;
 
 /**
  * How much of its pace the safety car keeps while it is still picking the
@@ -1282,7 +1283,7 @@ export class RaceControlManager {
 
         if (!car.yellowRaised) {
           car.yellowRaised = true;
-          const where = (this.track.cornerNameAt(car.s) || 'sector ' + (sec + 1));
+          const where = (this.track.cornerNameAt(car.s) || 'track sector ' + (sec + 1));
           // `either`: race control notes a stranger's excursion and raises the
           // flag; the pit wall reacts when the car in the gravel is one of
           // yours. The player's own principal has no business narrating a
@@ -1858,10 +1859,13 @@ export class RaceControlManager {
       if (behind > tail) tail = behind;
     }
 
-    // The queue as it should be: every car within the limit of the one ahead.
-    // While the real one is longer than that, the safety car slows down.
-    const want = this.maxQueueGapM * Math.max(standings.length, 2);
-    const t = clamp01((tail - want) / (len * 0.35));
+    // The queue as it should be: every car at the gap it settles to, which is
+    // well inside the limit. While the real one is longer than that, the safety
+    // car waits. Waiting only down to the limit itself left the field hovering
+    // on it, because from there everybody was doing the same speed.
+    const limit = this.maxQueueGapM * Math.max(standings.length, 2);
+    const want = limit * SC_QUEUE_TARGET_SHARE;
+    const t = clamp01((tail - want) / limit);
     return pace * (1 - t * (1 - SC_BUNCHING_PACE_SHARE));
   }
 
@@ -1893,6 +1897,10 @@ export class RaceControlManager {
    * each within a couple of car lengths of the limit IS formed up, and demanding
    * that all twenty simultaneously sit inside it is a condition a real safety
    * car period never satisfies either.
+   *
+   * And the queue as a whole has to average the stated gap. Without that, twenty
+   * cars evenly strung out at just under the per-car tolerance counted as formed
+   * up while they were still closing, and the safety car came in too soon.
    */
   private fieldFormedUp(standings: readonly CarEntry[]): boolean {
     const running = standings.filter((c) => !c.retired && !c.inPitLane);
@@ -1904,12 +1912,16 @@ export class RaceControlManager {
     if (toSafetyCar < 0 || toSafetyCar > this.maxQueueGapM * 3) return false;
 
     const tolerance = this.maxQueueGapM * 2.5;
+    let total = 0;
+    let pairs = 0;
     for (let i = 1; i < running.length; i++) {
       if (this.isLapped(running[i], leader)) continue;
       const gap = loopDelta(running[i].s, running[i - 1].s, this.track.length);
       if (gap < 0 || gap > tolerance) return false;
+      total += gap;
+      pairs++;
     }
-    return true;
+    return pairs === 0 || total / pairs <= this.maxQueueGapM;
   }
 
   /**
@@ -2432,7 +2444,8 @@ export class RaceControlManager {
 
   private onTrackLimitInfraction(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
     const n = car.trackLimitStrikes;
-    const corner = this.track.cornerNameAt(car.s) || 'turn';
+    const corner = this.track.cornerNameAt(car.s)
+      || 'track sector ' + (this.sectorIndexAt(car.s) + 1);
 
     // In qualifying and practice, an off-track lap is simply deleted — there is
     // no strike system, because the penalty is losing the lap time (Art.

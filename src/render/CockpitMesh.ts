@@ -22,70 +22,22 @@ import { gloveNomexMap } from './DetailMaps';
  * Coordinates: +x right, +y up, +z toward the nose. The origin is the contact
  * patch plane at the centre of the car.
  *
- * NOT to be confused with DriverMesh.ts, which is the other half of the same
- * problem: the driver's BODY as seen from outside — helmet, shoulders, HANS
- * collar, arms — merged into the shared shell so all twenty cars have someone
- * in them. This module is the reverse view, of one car, from one seat. The two
- * meet at the steering wheel, which both place, and which is why the wheel's
- * position, rake and grip points are defined here and imported there.
+ * The coarse wheel, gloves and shoulders every other camera sees are part of the
+ * sculpted car (`CarModel`); this is the reverse view, of one car, from one seat.
  */
 
 /**
  * Where the cockpit camera sits, car-local. The camera is put exactly here.
  *
- * NOT INSIDE THE DRIVER'S HELMET, and that was settled two passes ago: the
- * halo's forward pillar is already a 20mm blade — the real article — and from
- * an eye 0.7m behind it that is still 1.7 degrees of solid black straight down
- * the middle of the picture, which no honest pillar is thin enough to avoid.
- * The reference onboards show the crown of the driver's OWN helmet in the
- * bottom of the frame, which is a thing no eye inside that helmet can ever see.
- * It is the standard onboard: a pod on the roll hoop, behind and above the
- * head. Two things had to move out of its way and neither is reachable from
- * here — the roll hoop's camera pod, which IS this camera, and the airbox's
- * front lip, which hid the helmet from any eye behind it. Both are in CarMesh;
- * see `Parts.onboardHidden` and the airbox comment.
- *
- * FIFTH PASS ON THE HEIGHT AND DISTANCE, and this one was measured rather than
- * eyeballed.
- *
- * "The halo is cooking me bro its ass." "Why is the halo still ugly and shit?"
- * "I think this is due to the halo, the halo sticks out." "You also never fixed
- * the halo?" Four reports, four passes, and every one of them was judged from a
- * screenshot in words — so none of them produced a number, none could be
- * compared with the next, and twice a change made the framing worse in a way
- * nobody could name. `npm run probe:framing` now projects the halo's own
- * centreline through the real camera rig on all eleven circuits and says where
- * it lands. What it said about this eye point was:
- *
- *   horizon at 29-33 per cent of frame height  (reference: 42)
- *
- * That single number is the whole complaint. A camera pitched 7.8 degrees down
- * is looking at the floor: the sky is a strip along the top, two thirds of the
- * picture is your own car and the tarmac immediately in front of it, and the
- * halo — which is fixed to the car — is dragged up into the middle of what is
- * left. It is also exactly the "cockpit view is half blocked" report, and the
- * two are the same fault seen twice.
- *
- * The pitch alone cannot be fixed: flattening it to 3 degrees and leaving the
- * eye where it was pushes the crown of the hoop from 55 to 69 per cent, which
- * lays the hoop across the middle of the frame instead. Both had to move
- * together, and the pair below is the solution of three constraints taken off
- * the reference onboards — horizon at 42 per cent, hoop crown around 60, the
- * driver's own helmet crown around 80 — with the eye's DISTANCE from the helmet
- * held near 0.66m so the helmet keeps the size it has in the reference frames.
- * 0.98m up and 0.58m back, and the resulting numbers, on all eleven circuits:
- *
- *   horizon 41%, hoop crown 61%, helmet crown 81%, mirrors at 78% of frame
- *   width and 83% of frame height, wheel rim top at 74%.
- *
- * The eye is now on the front of the roll-hoop fairing rather than a foot
- * behind it, which is also where the reference game's camera plainly is: its
- * mirrors sit at two thirds of the frame width, and ours could not reach that
- * from 0.78m back at any field of view.
+ * On the roll hoop, where a real onboard is: behind and above the helmet, whose
+ * crown (y 0.904, z 0.33) fills the bottom of the frame, and high
+ * enough that the airbox's lip (y 0.98, z 0) stays under the sightline to it.
+ * `npm run probe:framing` projects the halo, helmet, wheel and mirrors through
+ * the real rig on every circuit and says where each lands.
  */
 export const EYE_X = 0;
-export const EYE_Y = 0.98;
-export const EYE_Z = -0.58;
+export const EYE_Y = 1.19;
+export const EYE_Z = -0.62;
 
 /**
  * Downward tilt of the cockpit camera, radians.
@@ -100,56 +52,15 @@ export const EYE_PITCH = 0.053;
 /**
  * The DRIVER'S OWN EYE, car-local. A different camera from `EYE_*` above.
  *
- * "We need another view which is the driver view, imagine from the perception
- * of the driver's lenses."
- *
- * `EYE_*` is a POD ON THE ROLL HOOP: it is behind and above the helmet, it has
- * the crown of the driver's own head in the bottom of the frame, and that is
- * correct — it is what the reference onboards are and what they were matched
- * against. It is not what was asked for. What was asked for is the view from
- * behind the visor, which is 0.58m further forward and 0.21m lower, and which
- * frames the car completely differently: the halo stops being an arc in front
- * of you and becomes a ring around you, its rails leaving through the SIDES of
- * the picture rather than the bottom; the wheel rim and your own gloves sit
- * along the bottom; and the mirrors come from 1.52m away to 0.83m, which is the
- * single largest thing that can be done to make them readable.
- *
- * WHERE IT IS, AND WHY IT IS NOT WHERE A HUMAN EYE WOULD BE.
- *
- * Anatomically the eye sits inside this helmet at about y 0.645, z 0.095 —
- * 30mm under the shell's centre and 75mm forward of it. Placed there it does
- * not work, and the reason is a proportion of the car rather than a mistake in
- * the camera. The top of the steering wheel rim is at y 0.703 (WHEEL_Y plus the
- * rim's half height, raked back), which is 58mm ABOVE that eye: the wheel's top
- * bar would lie across the horizon and the road would be behind it. The model's
- * halo crown is at 0.812 and its helmet crown at 0.828, so the whole cockpit is
- * compressed vertically against a real car, where the crown of the halo stands
- * roughly 200mm over the driver's eyeline.
- *
- * So the eye is raised until the geometry frames like the reference does, and
- * it is placed just OUTSIDE the visor rather than behind it, at the top of the
- * aperture. Both facts are load-bearing:
- *
- *  - the helmet is merged into the shared car shell (see CarMesh, where the
- *    head goes into `parts.core`), so unlike the coarse wheel it CANNOT be
- *    hidden for one car in one view without editing the car mesh. An eye inside
- *    the shell renders the inside of a helmet, which is a black screen. From
- *    0.165 the entire helmet — shell, jaw, visor at its frontmost 0.187, chin
- *    bar and crown fin — lies within 25mm of the eye plane and is therefore
- *    behind the near plane in every attitude the head model can reach, so it is
- *    never drawn and nothing has to be hidden;
- *  - at 0.770 the eye clears the wheel's top bar by 10.4 degrees and sits 4.1
- *    degrees under the crown of the halo, which is the arrangement a driver's
- *    eye actually has: hoop overhead, rim below, road between them.
- *
- * WHAT IT MEASURES, on all eleven circuits (`npm run probe:framing`, mode
- * `driver`): horizon 47 per cent of frame height, halo crown 41, wheel rim top
- * 63, mirrors at 83 per cent of frame width on a 2.17:1 phone and 90 on 16:9 —
- * in frame on both, which no wider mounting point would be.
+ * Behind the visor, where the eye is. Nothing has to be hidden for it: the helmet
+ * is a closed shell, so from inside every face of it is a back face and is culled
+ * (and `tools/car/prepare.py` leaves the visor's inner skin out for the same
+ * reason). The halo's crown is five degrees overhead, the wheel's top bar ten
+ * below, and the road is between them.
  */
 export const DRIVER_EYE_X = 0;
-export const DRIVER_EYE_Y = 0.770;
-export const DRIVER_EYE_Z = 0.165;
+export const DRIVER_EYE_Y = 0.830;
+export const DRIVER_EYE_Z = 0.210;
 
 /**
  * Downward tilt of the driver's-eye camera, radians. 1.83 degrees.
@@ -166,35 +77,12 @@ export const DRIVER_EYE_PITCH = 0.0346;
 /**
  * Centre of the steering wheel, car-local, and its rake.
  *
- * Exported because DriverMesh puts the coarse wheel and the driver's hands in
- * the same place: the two have to agree exactly, or the detailed wheel drawn
- * for the onboard view sits somewhere other than the one every other camera
- * sees, and the driver's arms reach for empty air.
- */
-/**
- * Height is set by the DRIVER, not by the framing, and it changed when the
- * camera moved onto the roll hoop.
- *
- * The old height was chosen against an eye inside the helmet, where the rule
- * was "keep the rim below the sightline so the road stays continuous". From
- * behind the helmet the rule is the opposite one and it is a measurement: the
- * reference onboards show the top third of the rim standing ABOVE the crown of
- * the helmet, about three degrees of it, because a real wheel top is roughly
- * 130mm below a real helmet crown and 550mm in front of it. Ours was 190mm
- * below, which put the rim within half a degree of the crown — so the helmet
- * covered it completely and the shot had no steering wheel in it at all.
- *
- * At 0.613 the top of the rim is 0.708, the crown is 0.828, and the rim clears
- * the helmet by the three degrees the reference has. The centre also now sits
- * just above the coaming at 0.578 and well clear of the dash lip at 0.574,
- * which is where a real car carries it.
- *
- * Reach is unchanged and still an arm's length: 0.575 in z, with the elbow
- * inside the tub (see DriverMesh, which takes the grip point from here).
+ * Three and a half centimetres above the sculpted car's own wheel, so the display clears the
+ * coaming from the driver's eye. The two are never drawn together.
  */
 export const WHEEL_X = 0;
-export const WHEEL_Y = 0.613;
-export const WHEEL_Z = 0.575;
+export const WHEEL_Y = 0.635;
+export const WHEEL_Z = 0.860;
 /** Rake of the wheel: the top is tipped back toward the driver. */
 export const WHEEL_TILT = -0.45;
 
@@ -204,46 +92,11 @@ export const GRIP_X = 0.122;
 const WHEEL_HALF_W = 0.138;
 const WHEEL_HALF_H = 0.100;
 
-/**
- * Mirror mounts, car-local (right-hand side; the left is mirrored in x).
- *
- * Shared with CarMesh, which builds the stalk and the housing into the shell so
- * that all twenty cars have mirrors, and leaves the reflective pane to this
- * module because only one car is ever looked out of.
- */
-/**
- * Further out and further forward than they were, and lower.
- *
- * A mirror 0.79m from the eye at 37 degrees off axis lands exactly on the edge
- * of the frame, where a 105mm pod subtends nearly eight degrees and reads as a
- * slab pushing into the picture. Carried forward to 0.79 in z and out to 0.505
- * it sits at 33 degrees and 0.87m — still comfortably inside a driver's useful
- * field, still where a real car mounts them, and a fifth smaller on screen.
- */
-/**
- * DOWN 26mm ONTO THE COAMING, because the halo was sitting on top of it.
- *
- * Measured rather than noticed: projecting the halo's own centreline over the
- * pane from both onboard cameras and both frame shapes — the same arithmetic
- * `probe:framing` does — the rear leg of the hoop passes NEARER to the eye than
- * the mirror and directly across it, leaving only 36 per cent of the pane
- * visible from the cockpit. A mirror three fifths covered by a black tube is a
- * mirror that does not work however good the feed behind it is, and the first
- * blow-up of one showed exactly that: a bar across the pane with a sliver of
- * live picture below it.
- *
- * It cannot be made to clear entirely. The rear leg of a halo genuinely does
- * cross the mirror line on a real car, and the two onboards pull opposite ways
- * — lowering the pane clears it for the cockpit eye and worsens it for the
- * T-cam behind. 0.578 is the best of that trade at a height a real mirror is
- * actually mounted, just proud of the tub rim at 0.556: worst case 44 per cent
- * of the pane clear against 36, and 62 per cent from the cockpit.
- */
-export const MIRROR_X = 0.505;
-export const MIRROR_Y = 0.578;
-export const MIRROR_Z = 0.790;
-/** Front face of the housing, where the glass sits. */
-export const MIRROR_GLASS_Z = 0.769;
+/** Mirror housings, as sculpted, and the plane their glass sits in. */
+export const MIRROR_X = 0.575;
+export const MIRROR_Y = 0.735;
+export const MIRROR_Z = 0.905;
+export const MIRROR_GLASS_Z = 0.845;
 
 /**
  * The point on the road each mirror is aimed at, car-local.
@@ -262,18 +115,11 @@ export const MIRROR_GLASS_Z = 0.769;
 /**
  * The driver's arm skeleton, car-local, for the side on +x.
  *
- * Here rather than in DriverMesh because BOTH of them need it and DriverMesh
- * already imports from this module: the shell builds a static pair from these
- * points for the other twenty-one cars, and `buildCockpit` builds an articulated
- * pair from the same points for the one car the onboard camera is inside. Two
- * sets of arms in the same place that disagree about where the shoulder is would
- * pop the moment the camera changed.
- *
  * The wrist is the point the glove's cuff sits on, so the forearm ends inside
  * the hand rather than beside it.
  */
-export const ARM_SHOULDER = [0.150, 0.522, -0.045] as const;
-export const ARM_ELBOW = [0.163, 0.465, 0.180] as const;
+export const ARM_SHOULDER = [0.150, 0.600, 0.270] as const;
+export const ARM_ELBOW = [0.165, 0.530, 0.480] as const;
 export const ARM_WRIST = [GRIP_X, WHEEL_Y - 0.012, WHEEL_Z - 0.062] as const;
 /** Upper-arm radii, shoulder end then elbow end. */
 export const UPPER_ARM_R = [0.056, 0.046] as const;
@@ -468,7 +314,7 @@ const MIRROR_H = 92;
  * moulded into the pod. 46mm leaves 12.5mm of daylight. Reflective area goes
  * from 2400mm2 to 6900mm2, which is 2.9x, and the aspect ratio is unchanged.
  */
-export const PANE_W = 0.150;
+export const PANE_W = 0.152;
 export const PANE_H = 0.046;
 
 /**
@@ -673,7 +519,7 @@ const GRIP_R = 0.022;
 /**
  * Where a hand sits relative to the wheel's centre, in wheel-local space.
  *
- * Exported so DriverMesh can put the same hands in the same place: the detailed
+ * Exported so a probe can put the same hands in the same place: the detailed
  * pair and the shared pair are the SAME geometry at two tessellations, and if
  * the two disagreed by a centimetre the swap between them would be visible
  * every time the camera changed.
@@ -902,7 +748,7 @@ export function buildHandParts(d: HandDetail): HandPart[] {
   }
 
   // --- Wrist and cuff -----------------------------------------------------
-  // The forearm behind this is NOT built here: DriverMesh already runs a real
+  // The forearm behind this is NOT built here: the arm code below runs a real
   // arm from the shoulder to this exact point for every car on the grid, and a
   // second one starting at the wrist reads as a third limb. What is here is the
   // last 40mm of it, so the hand does not end in a hole.
@@ -1150,47 +996,15 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
     return m;
   };
 
-  // --- Cockpit rim padding ------------------------------------------------
-  // The dark bolsters either side of the driver. They occupy the bottom corners
-  // of the frame and are most of what makes the view feel enclosed.
-  //
-  // Padding is padding: it is upholstery over foam and it has no sharp edge
-  // anywhere on it. As a box it occupied the bottom corners of the frame with
-  // two dead-straight highlights, which is the first thing the eye reads in an
-  // onboard shot. Lofted with a strongly rounded section, tapering forward, as
-  // the coaming does.
-  //
-  // MOVED INBOARD, from x 0.30 to the real coaming. These were placed against a
-  // monocoque whose "cockpit opening" was a solid deck, so they were free to
-  // sit anywhere on it and were put where they framed the shot. The tub now has
-  // an actual lip — `COCKPIT_APERTURE` in CarMesh puts it at 68 per cent of the
-  // half-width, which is x 0.227..0.234 over this stretch — and padding that
-  // does not sit on it is two bolsters floating out on the bodywork.
-  for (const side of [-1, 1] as const) {
-    const pad = loft([
-      section(0.440, 0.0300, 0.5620, 0.6060, 0.80, { xc: side * 0.2245 }),
-      section(0.240, 0.0340, 0.5680, 0.6120, 0.80, { xc: side * 0.2295 }),
-      section(-0.020, 0.0340, 0.5740, 0.6180, 0.78, { xc: side * 0.2325 }),
-      section(-0.180, 0.0275, 0.5820, 0.6230, 0.85, { xc: side * 0.2320 }),
-    ], SEG.loftRing, true, SEG.loftStep);
-    add(pad, carbon);
-  }
-  // Dash bulkhead ahead of the driver, where the column comes through. The tub
-  // has necked down to a rim height of about 0.556 by here.
+  // Dash bulkhead under the front lip of the opening, where the column comes through.
   {
-    // Twelve millimetres lower at the lip than it was. The tub has necked down
-    // to a rim height of about 0.556 here, so a bulkhead topping out at 0.574
-    // still stands proud of it the way a real dash lip does — and every
-    // millimetre taken off the top of it is a millimetre of road handed back at
-    // the bottom of the frame, which is the whole exercise.
     const dash = loft([
-      section(0.650, 0.250, 0.522, 0.574, 0.45),
-      section(0.700, 0.250, 0.522, 0.574, 0.42),
-      section(0.750, 0.238, 0.525, 0.571, 0.55),
+      section(0.940, 0.185, 0.585, 0.640, 0.45),
+      section(1.000, 0.180, 0.585, 0.645, 0.42),
+      section(1.060, 0.150, 0.590, 0.640, 0.55),
     ], SEG.loftRing, true, SEG.loftStep);
     add(dash, carbon);
-    // Steering column, running forward and down from the back of the wheel.
-    add(strut(0, WHEEL_Y - 0.065, 0.607, 0, 0.556, 0.70, 0.026), carbon);
+    add(strut(0, WHEEL_Y - 0.040, WHEEL_Z + 0.030, 0, 0.612, 0.98, 0.026), carbon);
   }
 
   // --- Mirrors ------------------------------------------------------------
@@ -1369,7 +1183,7 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
   // grip through 42 degrees and 90mm, and the arm attached to nothing follows
   // none of it.
   //
-  // So the shell's pair is hidden for this one car (`DriverParts.arms`) and
+  // So the shell's gloves are hidden for this one car (`onboardHidden`) and
   // these two chains take their place:
   //
   //  - the FOREARM is a child of the hand group, so it turns with the rim
@@ -1422,7 +1236,7 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
   }
 
   // The halo, the roll hoop and the driver's own body are NOT built here. They
-  // live on the shared shell (see CarMesh and DriverMesh), because they have to
+  // live on the shared shell (see CarModel), because they have to
   // be there for the outside views anyway, and two of anything in the same place
   // would z-fight. What the cockpit adds is only what nobody can see from
   // outside: a mirror that actually reflects, a wheel with a live dash, and the

@@ -57,6 +57,8 @@ export class ProbeDriver {
       const side = Math.sign(pit.lateralOffsetM) || -1;
       const want = side * this.track.halfWidthAt(car.s) * 0.5;
       out.steer = Math.max(-1, Math.min(1, out.steer - (want - car.lateral) * 0.05));
+      // The controller steers by slip angle, not by wheel angle: same nudge, in its units.
+      car.physics.slipSteerRad -= Math.max(-1, Math.min(1, (want - car.lateral) * 0.05)) * 0.12;
     }
     out.reverse = c.reverse;
     out.gearRequest = c.gearRequest;

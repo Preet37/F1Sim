@@ -439,6 +439,22 @@ for (let i = 0; i < 30; i++) {
     }
   }
 
+  // THE RATINGS REVEAL — the screen that broke this loop, silently, for as
+  // long as it existed. It was added to the post-race route (issue #86: podium
+  // -> ratings -> hub) after this harness was written, and nobody re-ran the
+  // harness: the reveal appeared after the first simulated round, the loop
+  // looked for 'Simulate Race', found a ratings screen instead, and concluded
+  // the season was over at 1 of 9 — which is exactly the class of
+  // route-went-quietly-unreachable bug this file exists to catch, caught late
+  // because the harness itself had gone stale. Its button says 'Advance'.
+  if (await page.evaluate(() => window.__game?.screen === 'ratings')) {
+    const on = page.locator('.btn', { hasText: 'Advance' }).first();
+    if (await on.count() > 0) {
+      await on.click({ force: true, noWaitAfter: true });
+      await page.waitForTimeout(260);
+    }
+  }
+
   // A narrative event may interrupt. Answer it and carry on.
   const choice = page.locator('.choice').first();
   if (await choice.count() > 0 && await choice.isVisible().catch(() => false)) {

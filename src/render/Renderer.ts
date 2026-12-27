@@ -20,6 +20,10 @@ import { rearLightState, rearLightLevel } from './RearLight';
 import { EnvProbe } from './EnvProbe';
 import { setSurfaceWetness } from './SurfaceDetail';
 import { PostFX } from './PostFX';
+import { Cascades } from './Cascades';
+import { LiveReflections } from './LiveReflections';
+import { Ripples } from './Ripples';
+import { setAdvancedSurfaces } from './SurfaceDetail';
 import {
   AutoTierPolicy, DEFAULT_GRAPHICS, applyOverrides, readDeviceSignals, resolveGraphics,
   tierNoticeFor,
@@ -29,8 +33,11 @@ import {
 import { RacingLine, capabilityOf } from './RacingLine';
 import { buildPitBoxMarker, type PitBoxMarker } from './PitBoxMarker';
 import { buildPitCrew, PIT_JACK_LIFT_M, type PitCrewScene } from './PitCrew';
+import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
+import { VergeField } from './VergeField';
+import { PlanarReflection } from './PlanarReflection';
 import { buildSafetyCar, type SafetyCarVisual } from './SafetyCarMesh';
 import type { RaceEngine } from '../race/RaceEngine';
 import type { CarEntry } from '../race/CarEntry';
@@ -127,8 +134,22 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  * nothing to shoot and no reference frame for it. Night is unchanged, because
  * the night gap measured as a scene problem rather than an exposure one: the
  * sky and the light rig in `applyAmbience`, and `GRADES.night` in `PostFX.ts`.
+ *
+ * RAISED TO 0.4 when the captures moved into the repository, with a softer
+ * `GRADES.day`: 0.333 left the inside of the car and shaded tarmac black.
  */
-const EXPOSURE = { day: 0.333, dusk: 0.37, night: 1.7 };
+const EXPOSURE = { day: 0.4, dusk: 0.37, night: 1.7 };
+
+/**
+ * The same, under the generated sky.
+ *
+ * 0.333 was swept with a captured sky in the frame. The captures are not in the
+ * repository, so a fresh copy of the game ran that exposure over a sky that
+ * delivers far less light and drew its asphalt at 17 to 42 out of 255 at noon.
+ */
+const EXPOSURE_GENERATED = { day: 0.8, dusk: 0.6, night: 1.7 };
+
+const NO_BEAMS: readonly number[] = [];
 
 /** Never scale below this fraction of native resolution. */
 const MIN_SCALE = 0.5;
@@ -293,9 +314,13 @@ export class Renderer {
   /** The player's own pit box, highlighted so they can find it. */
   private pitBox: PitBoxMarker | null = null;
   private pitCrew: PitCrewScene | null = null;
+  private startGantry: StartGantryScene | null = null;
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
   private floodlights: FloodlightTowers | null = null;
+  /** Grass and stones beside the road. */
+  private verges: VergeField[] = [];
+  private planar: PlanarReflection | null = null;
   /**
    * Readable so the audit harness can find the car with the cockpit in it and
    * project its mirror panes. A mirror pane is about sixty pixels across in a
@@ -340,6 +365,11 @@ export class Renderer {
   private readonly canvas: HTMLCanvasElement;
 
   private sun: THREE.DirectionalLight;
+  private readonly cascades: Cascades;
+  /** Toward the sun. `sun.position` follows the car; this does not. */
+  private readonly sunDir = new THREE.Vector3(-220, 400, 180).normalize();
+  private readonly ripples = new Ripples();
+  private reflections: LiveReflections | null = null;
   private hemi: THREE.HemisphereLight;
   /**
    * A dim, cool light from behind and opposite the sun.
@@ -445,40 +475,11 @@ export class Renderer {
 
     this.sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
     this.sun.position.set(-220, 400, 180);
-    // The shadow frustum is CONFIGURED UNCONDITIONALLY and only `castShadow`
-    // follows the tier. Configuring it inside the tier branch meant the shadow
-    // camera could never be turned on later without reproducing all of this,
-    // and `sun.target` — which `updateShadowFocus` moves onto the car every
-    // frame — was not even in the scene graph on a device that started low.
-    // Setting up a light rig costs nothing until something renders with it.
-    //
-    // A tight shadow frustum that follows the car. Trying to cover a whole 7km
-    // circuit with one shadow map gives about one texel per metre, which is
-    // worse than no shadow at all.
-    //
-    // 2048 over a 44m box is roughly 21 texels per metre, which is what it
-    // takes for a wishbone — a 22mm tube — to cast anything other than a
-    // dotted line. At the old 1024 over 68m the entire suspension, the halo
-    // and the wing elements were below the sampling limit and simply did not
-    // cast, which is a large part of why the car did not sit on the road.
-    this.sun.shadow.mapSize.set(2048, 2048);
-    {
-      const c = this.sun.shadow.camera;
-      c.near = 1;
-      c.far = 200;
-      c.left = -22;
-      c.right = 22;
-      c.top = 22;
-      c.bottom = -22;
-    }
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.018;
-    // PCF samples a fixed kernel; the radius widens it into a penumbra rather
-    // than a hard stencil edge.
-    this.sun.shadow.radius = 2.6;
-    this.sun.castShadow = this.features.shadows;
+    // Set up whatever the tier is, so shadows can be turned on mid-session.
     this.scene.add(this.sun.target);
     this.scene.add(this.sun);
+    this.cascades = new Cascades(this.scene, this.sun);
+    this.cascades.enabled = this.features.shadows;
 
     this.fill = new THREE.DirectionalLight(0xbcd2f2, 0.55);
     this.fill.position.set(240, 160, -220);
@@ -592,7 +593,7 @@ export class Renderer {
 
     if (next.shadows !== prev.shadows) {
       this.renderer.shadowMap.enabled = next.shadows;
-      this.sun.castShadow = next.shadows;
+      this.cascades.enabled = next.shadows;
       // Turning the shadow map on or off changes the `#define` set every
       // material was compiled with. Without this the scene keeps drawing with
       // the old program and the change appears to do nothing at all — which is
@@ -645,6 +646,7 @@ export class Renderer {
         sunColor: { value: new THREE.Color(0xfff0d0) },
         sunDir: { value: new THREE.Vector3(-0.45, 0.62, 0.36).normalize() },
         cloudAmount: { value: 0.5 },
+        uRain: { value: 0 },
         uTime: { value: 0 },
       },
       vertexShader: `
@@ -663,6 +665,7 @@ export class Renderer {
         uniform vec3 sunColor;
         uniform vec3 sunDir;
         uniform float cloudAmount;
+        uniform float uRain;
         uniform float uTime;
         varying vec3 vWorld;
 
@@ -705,6 +708,9 @@ export class Renderer {
           float t = pow(max(h, 0.0), 0.9);
           vec3 sky = mix(bottomColor, midColor, smoothstep(0.0, 0.28, t));
           sky = mix(sky, topColor, smoothstep(0.22, 1.0, t));
+          // It does not rain out of blue. The gaps in a rain deck show more
+          // deck, so the clear sky behind it greys out with the weather.
+          sky = mix(sky, mix(cloudColor * 0.72, cloudShadow, smoothstep(0.0, 0.5, t)), uRain);
 
           // --- Sun ------------------------------------------------------
           // A disc plus a wide forward-scattering halo. The halo is what makes
@@ -723,12 +729,12 @@ export class Renderer {
           // altitude and not a texture on a dome.
           float cloud = 0.0;
           if (h > 0.002) {
-            // The divisor is clamped well above zero. Left unclamped, the
-            // projection blows up toward the horizon — at h = 0.005 it is a 200x
-            // magnification — and the cloud field collapses into high-frequency
-            // mush that aliases into flat grey. Clamping keeps the foreshortening
-            // that sells the altitude while bounding the frequency.
-            vec2 proj = dir.xz / max(h, 0.11);
+            // Offset, not clamped. Unbounded, the projection blows up at the
+            // horizon into mush; clamped, everything under the clamp has the
+            // same coordinate and the deck runs down to the ground in vertical
+            // columns. An offset keeps compressing all the way and never does
+            // either: the finest it gets is eight cells across.
+            vec2 proj = dir.xz / (h + 0.06);
             vec3 p = vec3(proj * 0.5, uTime * 0.006);
             float base = fbm(p);
             // Warping the domain by another noise field breaks up the regular
@@ -750,14 +756,14 @@ export class Renderer {
             // visible sky is a shallow band just above the horizon and fading
             // over a wide angle here erases every cloud the player can actually
             // see.
-            cloud *= smoothstep(0.0, 0.05, h);
+            cloud *= smoothstep(0.005, 0.09, h);
 
             // Shade by the local density gradient toward the sun, so tops are
             // lit and undersides are grey. Two samples, which is all that is
             // needed to imply a light direction.
             float lit = fbm(p + normalize(vec3(sunDir.xz, 0.0)) * 0.16);
             float shade = clamp((warped - lit) * 3.4 + 0.46, 0.0, 1.0);
-            vec3 body = mix(cloudShadow, cloudColor, shade);
+            vec3 body = mix(cloudShadow, cloudColor, shade * (1.0 - 0.45 * uRain));
             // Silver lining: cloud edges near the sun glow.
             body += sunColor * pow(sd, 6.0) * 0.5 * (1.0 - shade);
             sky = mix(sky, body, cloud * 0.92);
@@ -813,6 +819,12 @@ export class Renderer {
 
     this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world);
     this.scene.add(this.trackMeshes.root);
+    if (this.quality !== 'low') {
+      const { grass, stones } = this.trackMeshes;
+      if (grass) this.verges.push(new VergeField(grass, 'grass'));
+      if (stones) this.verges.push(new VergeField(stones, 'stone'));
+      for (const v of this.verges) this.scene.add(v.root);
+    }
 
     // The pit garages, the paddock behind them and the main grandstand. Built
     // separately from the circuit because it is architecture rather than track
@@ -884,6 +896,12 @@ export class Renderer {
     // it costs a visibility test. See `PitCrew.ts`.
     this.pitCrew = buildPitCrew(this.features.detail);
     this.scene.add(this.pitCrew.root);
+
+    // The start-light gantry over the line. Present for every session — a
+    // practice out-lap passes under a dark one, which is correct — and driven
+    // by the same `startLights` countdown the HUD reads.
+    this.startGantry = buildStartGantry(engine.track);
+    this.scene.add(this.startGantry.root);
 
     // The safety car, parked in its garage until race control sends it out.
     this.safetyCar = buildSafetyCar(this.features.detail);
@@ -1090,22 +1108,33 @@ export class Renderer {
     // The sun's position goes with it now. The probe used to be built with no
     // knowledge of where the key light was standing, and its own sun was 104
     // degrees away from it — see the header of `EnvProbe.ts`.
-    this.envProbe.apply(this.scene, this.ambience, engine.weather.wetness, this.sun.position);
+    this.sunDir.copy(this.sun.position).normalize();
+    this.cascades.setSun(this.sunDir);
+    this.post.noteCut();
+    this.envProbe.apply(this.scene, this.ambience, engine.weather.wetness, this.sunDir);
 
     // THE COLOUR GRADE BELONGS TO THE TIME OF DAY. Until issue #78 there was no
     // colour grade at all: the frame went from ACES straight to the screen, and
     // the pass named `grade` in `PostFX` only ever added bloom, occluded and
     // vignetted. See `GRADES` there for the four terms and where each of their
     // values was measured from.
-    this.post.setGrade(this.ambience);
+    // `render` picks it, because it also depends on which sky arrived.
     // Point the shader's sun at the same place as the light, so the halo, the
     // silver lining on the cloud edges and the shadows on the track all agree.
     if (skyMat) {
       (skyMat.uniforms.sunDir.value as THREE.Vector3)
-        .copy(this.sun.position).normalize();
+        .copy(this.sunDir);
     }
 
-    this.scene.background = null; // the sky dome is the background now
+    // Cleared here and possibly REPLACED a moment later by `EnvProbe`, which
+    // assigns the captured sky once its file arrives. The order is safe because
+    // that assignment happens in a promise callback and this line has already
+    // run by then; the dome below hides itself when the capture wins.
+    //
+    // With no `public/assets/hdri/` on the machine the capture never arrives,
+    // this stays null, and the generated dome is the background exactly as it
+    // was before any of this — which is the guarantee `probe:env` holds.
+    this.scene.background = null;
 
     // Fog matched to the horizon colour so distance fades into the sky rather
     // than into a differently-coloured haze.
@@ -1175,6 +1204,17 @@ export class Renderer {
       const night = engine.track.def.ambience === 'night';
       const base = clamp01(0.35 + wet * 0.6);
       skyMat.uniforms.cloudAmount.value = night ? base * 0.3 : base;
+      // A rain deck takes the sun with it and scatters what is left, or the wet
+      // road throws back a white glare from a sun nobody can see.
+      if (this.ambience === 'day') {
+        const dim = clamp01(wet * 1.6);
+        this.sun.intensity = 2.6 * (1 - 0.95 * dim);
+        // Lamps standing in for bounced light must not be mirrored in a puddle.
+        this.rim.intensity = 0.9 * (1 - 0.97 * dim);
+        this.fill.intensity = 0.55 * (1 - 0.95 * dim);
+        this.hemi.intensity = 0.75 * (1 + 1.6 * dim);
+      }
+      skyMat.uniforms.uRain.value = night ? 0 : clamp01(wet * 1.6) * 0.92;
     }
 
     // The road, and everything else the detail shader owns.
@@ -1213,6 +1253,11 @@ export class Renderer {
       this.wreckage.dispose();
       this.wreckage = null;
     }
+    for (const v of this.verges) {
+      this.scene.remove(v.root);
+      v.dispose();
+    }
+    this.verges.length = 0;
     if (this.trackMeshes) {
       this.scene.remove(this.trackMeshes.root);
       this.trackMeshes.dispose();
@@ -1227,6 +1272,11 @@ export class Renderer {
       this.scene.remove(this.pitBox.root);
       this.pitBox.dispose();
       this.pitBox = null;
+    }
+    if (this.startGantry) {
+      this.scene.remove(this.startGantry.root);
+      this.startGantry.dispose();
+      this.startGantry = null;
     }
     if (this.pitCrew) {
       this.scene.remove(this.pitCrew.root);
@@ -1641,6 +1691,7 @@ export class Renderer {
     // The crew. Poses twenty-one figures from the engine's own resolved stop
     // while a car is in its box, and returns after one branch when none is.
     this.pitCrew?.update(engine);
+    this.startGantry?.update(engine);
 
     // The marshal panels. Cheap: the colour buffer is only touched on the frame
     // a sector's flag actually changes.
@@ -1653,7 +1704,7 @@ export class Renderer {
     // like motion and feeling like a filter.
     this.projectFocus(focusCar, cam);
     this.post.update(
-      dt, focusCar.physics.speedMs, this.focusUv.x, this.focusUv.y, this.nightBias, cam,
+      dt, this.focusUv.x, this.focusUv.y, this.nightBias, cam,
       // The grade's own weather term: desaturation and a lifted black point.
       // Driven by what is FALLING as much as by what is lying, because the
       // visibility loss in the rain is airborne — spray and low cloud — and it
@@ -1661,15 +1712,33 @@ export class Renderer {
       Math.max(engine.weather.wetness * 0.7, engine.weather.rainRate),
     );
     // Keep the sky centred on the camera so it never clips or parallaxes.
-    if (this.sky) this.sky.position.copy(cam.position);
-
-    // Move the shadow frustum with the car; a fixed one covering the circuit
-    // would have roughly one texel per metre.
-    if (this.sun.castShadow) {
-      const y = engine.track.elevationAt(focusCar.renderS);
-      this.sun.target.position.set(focusCar.renderX, y, focusCar.renderZ);
-      this.sun.position.set(focusCar.renderX - 60, y + 110, focusCar.renderZ + 48);
+    if (this.sky) {
+      this.sky.position.copy(cam.position);
+      /**
+       * THE GENERATED DOME STANDS DOWN WHEN THERE IS A REAL SKY.
+       *
+       * Both would otherwise be drawn — the dome writes no depth and has
+       * `renderOrder = -1`, so it would paint straight over the capture and the
+       * player would see the gradient regardless of which sky was loaded. That
+       * is not a hypothetical: it is what happens the moment `EnvProbe` starts
+       * assigning `scene.background`, and it would have made the whole change
+       * look like it had done nothing.
+       *
+       * A visibility flag rather than removing the mesh, because the ambience
+       * can change mid-session and the fallback has to be one frame away.
+       */
+      this.sky.visible = !this.envProbe.hdriActive;
+      this.renderer.toneMappingExposure =
+        (this.envProbe.hdriActive ? EXPOSURE : EXPOSURE_GENERATED)[this.ambience]
+        // The overcast capture is as bright as the sunny one; rain is darker.
+        * (this.envProbe.hdriActive ? 1 - 0.4 * engine.weather.wetness : 1);
+      this.post.setGrade(
+        this.ambience === 'day' && !this.envProbe.hdriActive ? 'dayGenerated' : this.ambience);
     }
+
+    this.cascades.update(
+      focusCar.renderX, engine.track.elevationAt(focusCar.renderS), focusCar.renderZ, focusCar.renderHeading);
+    this.syncFx(dt, engine, focusCar, cam);
 
     // Mirror feeds, immediately before the frame that samples them.
     //
@@ -1711,7 +1780,86 @@ export class Renderer {
     }
 
     this.post.render(this.scene, cam);
+  }
 
+  private readonly fxColor = new THREE.Color();
+  private lastMode = '';
+
+  /** Rain rings, live paint reflections, and the numbers the post chain needs. */
+  private syncFx(dt: number, engine: RaceEngine, focusCar: CarEntry, cam: THREE.PerspectiveCamera): void {
+    const w = engine.weather;
+    const high = this.quality === 'high';
+    this.ripples.update(this.renderer, dt, this.quality === 'low' ? 0 : clamp01(w.rainRate * 1.4));
+    setAdvancedSurfaces(high && this.post.fx ? 1 : 0, this.sunDir);
+    this.effects.setVolumes(this.post.fx);
+    for (const v of this.verges) {
+      v.root.visible = this.quality !== 'low';
+      v.update(dt, cam.position);
+    }
+
+    // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
+    if (high && this.sun.shadow.map) {
+      const v = this.carVisuals[engine.cars.indexOf(focusCar)];
+      if (v) {
+        this.reflections ??= new LiveReflections(this.renderer);
+        const hide: THREE.Object3D[] = [v.root, this.effects.root];
+        if (this.racingLine) hide.push(this.racingLine.mesh);
+        if (this.pitBox) hide.push(this.pitBox.root);
+        for (const g of this.verges) hide.push(g.root);
+        this.reflections.update(this.scene, v.root.position, hide, [v.paint]);
+      }
+    } else if (this.reflections) {
+      this.reflections.dispose();
+      this.reflections = null;
+    }
+
+    if (!this.post.fx) return;
+    if (this.director.mode !== this.lastMode) {
+      this.lastMode = this.director.mode;
+      this.post.noteCut();
+    }
+    cam.updateMatrixWorld();
+    if (high && w.wetness > 0.04 && this.sun.shadow.map) {
+      this.planar ??= new PlanarReflection(this.renderer);
+      const pl = this.planar;
+      const s = focusCar.renderS, t = engine.track, reach = 14;
+      const slope = (t.elevationAt(s + reach) - t.elevationAt(s - reach)) / (2 * reach);
+      const i = t.indexAt(s);
+      pl.normal.set(-t.tx[i] * slope, 1, -t.tz[i] * slope).normalize();
+      pl.point.set(t.px[i], t.elevationAt(s) + 0.02, t.pz[i]);
+      const hide: THREE.Object3D[] = [this.effects.root];
+      if (this.sky) hide.push(this.sky);
+      if (this.racingLine) hide.push(this.racingLine.mesh);
+      if (this.pitBox) hide.push(this.pitBox.root);
+      for (const g of this.verges) hide.push(g.root);
+      pl.update(this.scene, cam, hide);
+    } else if (this.planar) {
+      this.planar.valid = false;
+    }
+    const cars = this.carVisuals
+      .map((v, i) => ({ v, car: engine.cars[i] }))
+      .filter(({ v, car }) => v && car && v.root.visible)
+      .map(({ v, car }) => ({
+        root: v.root,
+        spin: (car.physics.speedMs / v.tyreRadiusM) * dt,
+        hot: !car.retired && engine.started,
+        d: v.root.position.distanceToSquared(cam.position),
+      }))
+      .sort((a, b) => a.d - b.d);
+    const night = this.ambience === 'night';
+    const cover = clamp01(Math.max(w.wetness, w.rainRate) * 1.5);
+    this.post.setFrame({
+      camera: cam,
+      sun: this.sunDir,
+      sunColor: this.fxColor.copy(this.sun.color).multiplyScalar(night ? 0.55 : 1 - cover * 0.7),
+      shafts: night ? 0 : (this.ambience === 'dusk' ? 0.5 : 0.32) * (1 - cover),
+      wetness: w.wetness,
+      reflections: high,
+      planar: this.planar,
+      cascades: high ? this.cascades.lights : null,
+      beams: night && this.floodlights ? this.floodlights.beams : NO_BEAMS,
+      mist: 0.0014 + w.rainRate * 0.004 + (night ? 0.0016 : 0),
+    }, dt, cars, night ? 0 : clamp01((w.trackTempC - 24) / 18) * (1 - cover));
   }
 
   /**
@@ -2009,6 +2157,19 @@ export class Renderer {
       const car = engine.cars[i];
       const v = this.carVisuals[i];
       if (!v) continue;
+
+      /**
+       * GRIME, from the car's own history. The base builds over the race —
+       * half the scale by 300km, which is most of a distance — and an
+       * off-track excursion adds a visible chunk while it lasts, because a
+       * trip through the gravel is what actually dirties a car. It never
+       * washes off; parc fermé cars are filthy and that is the point.
+       */
+      const dirtBase = Math.min(0.45, (car.totalDistance / 300_000) * 0.45);
+      if (car.offTrackNow && car.physics.speedMs > 8) {
+        v.dirtExcursion = Math.min(0.45, (v.dirtExcursion ?? 0) + dt * 0.25);
+      }
+      v.setDirt(dirtBase + (v.dirtExcursion ?? 0));
 
       // A retired car is a WRECK, and a wreck stays where it stopped.
       //
@@ -2323,6 +2484,10 @@ export class Renderer {
   dispose(): void {
     this.unloadSession();
     this.effects.dispose();
+    this.effects.setVolumes(null);
+    this.reflections?.dispose();
+    this.ripples.dispose();
+    this.cascades.dispose();
     this.post.dispose();
     disposeCarGeometryCache();
     if (this.sky) {
@@ -2332,6 +2497,7 @@ export class Renderer {
       this.sky = null;
     }
     this.envProbe.dispose();
+    this.planar?.dispose();
     this.renderer.dispose();
     if (this.tierNoticeTimer) { clearTimeout(this.tierNoticeTimer); this.tierNoticeTimer = 0; }
     this.tierNoticeEl?.remove();

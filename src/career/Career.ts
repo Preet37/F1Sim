@@ -1637,6 +1637,68 @@ export class Career {
     this.state.narrative.departmentMorale[department] = dept.morale;
   }
 
+  /**
+   * What a press-conference answer does to the career.
+   *
+   * ===========================================================================
+   * THE ROOM HAS CONSEQUENCES NOW
+   * ===========================================================================
+   *
+   * `PressAnswer.effects` was authored, displayed on every answer card — "the
+   * effects are stated plainly, not a hover, not a tooltip" — and then read by
+   * NOTHING. The scene showed a player "Fan rating -4" as the cost of a barbed
+   * answer, the player weighed it, chose, and the number went nowhere. A
+   * stated consequence that does not happen is worse than no consequence: it
+   * teaches the player the screen lies.
+   *
+   * The mapping lives HERE, not in the UI, for the same reason every other
+   * career mutation does: `nudgeMorale` keeps the two copies of department
+   * morale in step, and a press effect that wrote the mirror directly would be
+   * the exact bug the preparation slots shipped (see the note on nudgeMorale).
+   *
+   * Every target is a field something already reads: pressure erodes
+   * consistency at up to 0.08 (`CareerState.performanceOf`), fan rating gates
+   * sponsors, reputation decides the seats offered at season's end, and
+   * department morale feeds project cost and QC failure chance in My Team.
+   * So a hot answer in the room genuinely costs lap-time consistency, and
+   * praising the factory after a win genuinely makes the next upgrade cheaper.
+   *
+   * Unknown labels are ignored rather than thrown — the answers are content,
+   * and a typo in content should cost a line of dialogue, not a career. The
+   * same rule `Events.applyChoice` states for its JSON.
+   */
+  applyPressEffects(effects: readonly { label: string; value?: number }[]): void {
+    const n = this.state.narrative;
+    for (const e of effects) {
+      const v = e.value ?? 0;
+      if (v === 0) continue;
+      switch (e.label) {
+        case 'Fan rating':
+          n.fanRating = clamp(n.fanRating + v, 0, 100);
+          break;
+        case 'Pressure':
+          n.pressure = clamp(n.pressure + v, 0, 100);
+          break;
+        // Trust with the team you drive for is paddock standing — it is what
+        // the seat offers at the end of the season are computed from, which is
+        // exactly what a driver spends when they hang the team out in public.
+        case 'Team trust':
+          n.reputation = clamp(n.reputation + v, 0, 100);
+          break;
+        case 'Chassis morale':
+          this.nudgeMorale('chassis', v);
+          break;
+        // "The factory" and "the team" are everybody.
+        case 'Factory morale':
+        case 'Team morale':
+          this.nudgeEveryDepartment(v);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
   /** The whole factory at once. What a media day and a factory visit move. */
   nudgeEveryDepartment(by: number): void {
     if (this.state.team) {

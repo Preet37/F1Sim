@@ -274,9 +274,7 @@ function renderFree(): void {
   if (sky) sky.position.copy(freeCam.position);
   freeCam.updateMatrixWorld(true);
   renderer.post.setCamera(freeCam, renderer.scene);
-  // Zero speed: the radial blur is speed-driven, and a still frame of a parked
-  // camera should not be smeared.
-  renderer.post.update(1 / 60, 0, 0.5, 0.5, 0, freeCam);
+  renderer.post.update(1 / 60, 0.5, 0.5, 0, freeCam);
   renderer.post.render(renderer.scene, freeCam);
 }
 

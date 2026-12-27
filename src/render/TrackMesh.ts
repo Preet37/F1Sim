@@ -1,4 +1,6 @@
+import type { VergePatches } from './VergeField';
 import * as THREE from 'three';
+import { patchLightingChunks } from './Cascades';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { chamferBox } from './ChamferKit';
 import {
@@ -7,6 +9,7 @@ import {
 } from './Signage';
 import { isPaddockGround } from './Paddock';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
   pitLaneGeometry,
@@ -28,6 +31,8 @@ import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
+patchLightingChunks();
+
 /**
  * Builds the circuit's geometry once, at session load.
  *
@@ -45,6 +50,9 @@ import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude
 export interface TrackMeshes {
   /** Everything static: asphalt, kerbs, run-off, grass, walls, scenery. */
   root: THREE.Group;
+  /** Where grass grows and stones lie, for `VergeField`. Null where there is none. */
+  grass: VergePatches | null;
+  stones: VergePatches | null;
   /** Disposes every geometry and material this created. */
   dispose(): void;
 }
@@ -503,7 +511,7 @@ const COLOUR = {
    * read as a mat rather than as a lawn.
    */
   astroturf: new THREE.Color(0x2c6136),
-  grass: new THREE.Color(0x2c4526),
+  grass: new THREE.Color(0x456a34),
   desert: new THREE.Color(0x8a7355),
   wall: new THREE.Color(0x9aa0a8),
   /** Painted stripe along the top of a street circuit's wall. */
@@ -1212,6 +1220,12 @@ export function buildTrackMeshes(
   const runoffW = isStreet ? STREET_RUNOFF_W : RUNOFF_W;
   const runoffColour = runoffColourFor(track.def.scenery);
   const vergeColour = groundColour(track.def.scenery);
+  const grass: VergePatches | null = isStreet || track.def.scenery === 'desert'
+    ? null : { left: [], right: [], colour: vergeColour };
+  const stones: VergePatches | null = grass && { left: [], right: [], colour: runoffColour };
+  /** Tufts creep this far onto the gravel, and stones keep off the kerb. */
+  const CREEP_M = 0.9;
+  const KERB_CLEAR_M = 1.6;
 
   // How far the ground beside the road reaches, per node, per side. Capped by
   // the circuit itself where the lap folds back onto its own run-off — see
@@ -1830,6 +1844,15 @@ export function buildTrackMeshes(
 
         strip(runoff, 0, 0, in0, in1, runoffColour);
         if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, vergeColour);
+        const scatter = (to: VergePatches, fromA: number, fromB: number, toA: number, toB: number): void => {
+          (side > 0 ? to.left : to.right).push(
+            ...framePt(s0, side * (s0.hw + fromA), Y_RUNOFF), ...framePt(s1, side * (s1.hw + fromB), Y_RUNOFF),
+            ...framePt(s1, side * (s1.hw + toB), Y_RUNOFF), ...framePt(s0, side * (s0.hw + toA), Y_RUNOFF));
+        };
+        if (grass && w0 > in0 && w1 > in1) scatter(grass, in0 - CREEP_M, in1 - CREEP_M, w0, w1);
+        if (stones && in0 > KERB_CLEAR_M && in1 > KERB_CLEAR_M) {
+          scatter(stones, KERB_CLEAR_M, KERB_CLEAR_M, in0, in1);
+        }
 
         // The skirt down to the terrain. Into `verge`, which is drawn
         // double-sided: this is a near-vertical face, `quadFlat`'s
@@ -2290,9 +2313,11 @@ export function buildTrackMeshes(
   // *through* it — which is the whole point of a fence and the reason a circuit
   // feels open rather than walled in.
   //
-  // Alpha test rather than alpha blend: a blended fence needs sorting against
-  // everything behind it and flickers as the camera moves, whereas a cutout
-  // writes depth normally and costs nothing.
+  // Blended, and written to no depth buffer. A ten-centimetre link is under a
+  // pixel from thirty metres off, and a cutout of something under a pixel is a
+  // field of black dots. A blended one averages to an even grey haze, which is
+  // what a debris fence looks like from a car. It stands behind everything the
+  // race happens in, so drawing it after the opaque scene is sorting enough.
   if (track.def.scenery !== 'street') {
     const FENCE_BOTTOM = 1.5;
     const FENCE_TOP = 5.4;
@@ -2347,27 +2372,18 @@ export function buildTrackMeshes(
 
       const tex = makeFenceTexture();
       const mat = new THREE.MeshStandardMaterial({
-        map: tex,
         alphaMap: tex,
-        transparent: false,
-        alphaTest: FENCE_ALPHA_TEST,
-        // The other half of the fence fix, and it is free.
-        //
-        // Alpha to coverage turns the one-bit cutout into a multisample
-        // coverage mask, so a wire that covers a third of a pixel shades a
-        // third of that pixel's samples instead of all or none of it. The high
-        // tier already renders into a 4x MSAA target for the composer and the
-        // low tier asks for an antialiased canvas, so the samples this needs
-        // are already being paid for; without it, coverage-preserving mips
-        // stop the fence strobing but leave every wire edge hard.
-        alphaToCoverage: true,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
         side: THREE.DoubleSide,
         roughness: 0.75,
         metalness: 0.25,
-        color: 0x2f4a38,
+        color: 0x7a827c,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
       // Fencing does not need to catch or cast shadows; it would only produce
       // a shimmering moire on the run-off for no readable gain.
       mesh.castShadow = false;
@@ -2658,11 +2674,14 @@ export function buildTrackMeshes(
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
       materials.push(...dressing.materials);
+      textures.push(...dressing.textures);
     }
   }
 
   return {
     root,
+    grass,
+    stones,
     dispose(): void {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
@@ -2726,6 +2745,7 @@ function addMesh(
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
   mesh.receiveShadow = true;
+  mesh.castShadow = profile === SURFACES.wall;
   mesh.frustumCulled = false; // one object spanning the whole circuit
   root.add(mesh);
   geometries.push(geo);
@@ -2757,34 +2777,51 @@ function buildSceneryInstances(
   track: TrackSpline,
   quality: 'low' | 'high',
   items: readonly SceneryItem[],
-): { meshes: THREE.InstancedMesh[]; geometries: THREE.BufferGeometry[]; materials: THREE.Material[] } | null {
+): {
+  meshes: THREE.InstancedMesh[];
+  geometries: THREE.BufferGeometry[];
+  materials: THREE.Material[];
+  /**
+   * The textures the materials above sample. Returned SEPARATELY because
+   * `material.dispose()` does not dispose a material's textures — that is
+   * three.js's contract, not an oversight — and the session-exit regression
+   * counts `renderer.info.memory.textures` across an abandon-and-re-enter.
+   * The foliage map and the facade atlas leaked exactly this way the day
+   * they were added.
+   */
+  textures: THREE.Texture[];
+} | null {
   if (items.length === 0) return null;
+  const textures: THREE.Texture[] = [];
 
   const scenery = track.def.scenery;
-  const isStreet = scenery === 'street';
 
-  // --- Tree: trunk plus two staggered cones -------------------------------
-  // A six-sided trunk and eight-sided cones are hexagonal and octagonal from
-  // any angle, and there are hundreds of them lining every circuit, so the
-  // faceting repeats across the whole background. One geometry, instanced, so
-  // the extra segments are paid for once.
-  const treeSeg = quality === 'low' ? 6 : 12;
-  const trunk = new THREE.CylinderGeometry(0.22, 0.34, 2.6, treeSeg);
-  trunk.translate(0, 1.3, 0);
-  const canopyLow = new THREE.ConeGeometry(1.9, 4.2, treeSeg + 2);
-  canopyLow.translate(0, 3.6, 0);
-  const canopyHigh = new THREE.ConeGeometry(1.35, 3.4, treeSeg + 2);
-  canopyHigh.translate(0, 5.6, 0);
-  const treeMerged = mergeGeometries([trunk, canopyLow, canopyHigh], false)
-    ?? new THREE.ConeGeometry(2, 6, treeSeg + 2);
-  trunk.dispose();
-  canopyLow.dispose();
-  canopyHigh.dispose();
-  // Angle-based, not `computeVertexNormals`: the merge is non-indexed, so
-  // recomputing could only give per-face normals and the trunk and both canopy
-  // cones came out flat-shaded. Smoothing round each one and leaving the joins
-  // between them hard is what a smoothing group would do.
-  const treeGeo = toCreasedNormals(treeMerged, (50 * Math.PI) / 180);
+  // --- Tree ---------------------------------------------------------------
+  /**
+   * A DESERT CIRCUIT GETS PALMS, NOT SHRUBS.
+   *
+   * Bahrain and Jeddah were drawing the Silverstone broadleaf tinted brown at
+   * half a metre tall. `reference/target/90.png` has date palms as the tallest
+   * things in frame after the floodlight towers, and they are most of what
+   * makes that skyline read as the Gulf.
+   *
+   * NOTE THE SCALE CONVENTIONS DIFFER and that is deliberate rather than
+   * sloppy: the broadleaf is authored at its real size and instanced around
+   * 1.0, the palm is authored at ONE METRE and instanced by its height in
+   * metres. Mixing them silently is exactly how the desert got shrubs, so the
+   * placement loop below branches on scenery for the scale too.
+   */
+  const isDesert = scenery === 'desert';
+  let treeGeo: THREE.BufferGeometry;
+  if (isDesert) {
+    const palm = makePalmGeometry(quality);
+    treeGeo = toCreasedNormals(palm, (50 * Math.PI) / 180);
+    treeGeo.setAttribute('color', new THREE.BufferAttribute(
+      new Float32Array(treeGeo.getAttribute('position').count * 3).fill(1), 3));
+    if (treeGeo !== palm) palm.dispose();
+  } else {
+    treeGeo = makeBroadleafGeometry(quality);
+  }
 
   // --- Grandstand: a raked seating deck, a cantilever roof, and a crowd ----
   // Vertex-coloured, so one instanced mesh covers every stand on the circuit
@@ -2800,11 +2837,122 @@ function buildSceneryInstances(
     ? new THREE.BoxGeometry(1, 1, 1)
     : chamferBox(1, 1, 1, 0.012);
 
-  const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  /**
+   * One material for trunk and canopy both.
+   *
+   * The trunk shares the canopy's texture, and that is not laziness: the
+   * merged geometry has one UV set, the trunk's cylinder unwraps into the
+   * texture's dense middle where alpha is solid, and a bark-coloured trunk
+   * under a canopy that reaches the ground is not visible from any camera this
+   * game has. Splitting them would cost a second draw call per circuit for a
+   * detail no shot contains.
+   */
+  const treeMap = isDesert ? makePalmFrondTexture() : makeFoliageTexture();
+  textures.push(treeMap);
+  const treeMat = new THREE.MeshStandardMaterial({
+    map: treeMap,
+    alphaTest: FOLIAGE_ALPHA_TEST,
+    // Cutout, not blend — same reasoning as the fence: a blended canopy needs
+    // sorting against every other tree and flickers as the camera moves.
+    transparent: false,
+    side: THREE.DoubleSide,
+    roughness: 0.92,
+    metalness: 0,
+    vertexColors: true,
+  });
+  // LEAVES LET LIGHT THROUGH. Looking toward the sun a canopy is brighter than
+  // looking away from it, and yellower: what arrives has been through a leaf.
+  treeMat.onBeforeCompile = (shader) => {
+    // A canopy is lit as one round mass, so both faces of a card share the
+    // canopy's own normal rather than flipping to the card's.
+    if (!isDesert) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize(vNormal);');
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */`
+      #include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      {
+        vec3 L = directionalLights[0].direction;
+        vec3 V = normalize(vViewPosition);
+        // The bark is the part of the sheet that is not green.
+        float leaf = smoothstep(0.0, 0.03, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+        float through = pow(clamp(dot(V, -normalize(L + normal * 0.4)), 0.0, 1.0), 3.0) * 1.3
+                      + clamp(-dot(normal, L), 0.0, 1.0) * 0.45;
+        reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb
+          * vec3(1.05, 1.2, 0.42) * RECIPROCAL_PI * through * leaf * 1.6;
+      }
+      #endif
+    `);
+  };
+  treeMat.customProgramCacheKey = () => (isDesert ? 'fronds' : 'leaves');
   const standMat = new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
   });
+  /**
+   * BUILDINGS WITH FACADES, PROJECTED FROM WORLD SPACE.
+   *
+   * They were flat untextured boxes, and a flat untextured box at forty metres
+   * is the most obviously synthetic object a renderer can put on a horizon —
+   * it has a silhouette and nothing else, so the eye reads "grey solid" and
+   * never resolves it into a building.
+   *
+   * ---------------------------------------------------------------------------
+   * WHY THE UVs CANNOT BE USED
+   * ---------------------------------------------------------------------------
+   *
+   * These are ONE instanced unit cube scaled per instance — nine metres wide
+   * here, forty there. The geometry's UVs are shared, so a window texture
+   * mapped through them is stretched by whatever each instance's scale happens
+   * to be: the same texture gives two-metre windows on the small block and
+   * nine-metre windows on the tower, and a nine-metre window is a garage door.
+   * Per-instance UV scaling is not something `InstancedMesh` offers.
+   *
+   * So the facade is projected from WORLD POSITION instead, in metres, exactly
+   * the way `SurfaceDetail` projects the road. Every building then gets windows
+   * of the same real size whatever its dimensions, adjacent faces line up at
+   * the corners for free, and nothing has to be unwrapped.
+   *
+   * Vertical faces are projected from XY or ZY depending on which way the
+   * normal points, so a facade never smears; the roof takes XZ and gets the
+   * plant-room speckle rather than windows, which is what you see from a
+   * trackside camera looking slightly up at a distant block.
+   */
   const buildingMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.1 });
+  {
+    const facade = makeFacadeTexture();
+    textures.push(facade);
+    buildingMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uFacade = { value: facade };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>',
+          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;')
+        .replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n'
+          + 'vWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n'
+          + 'vWorldNrm = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>',
+          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\n'
+          + 'uniform sampler2D uFacade;')
+        .replace('#include <color_fragment>', /* glsl */`
+          #include <color_fragment>
+          vec3 an = abs(vWorldNrm);
+          // Whichever axis the face points down decides the projection. The
+          // roof (y-dominant) gets XZ and reads as plant and ducting; the walls
+          // get the elevation they actually face.
+          vec2 fUv = an.y > max(an.x, an.z)
+            ? vWorldPos.xz * 0.11
+            : (an.x > an.z ? vec2(vWorldPos.z, vWorldPos.y) : vec2(vWorldPos.x, vWorldPos.y)) * 0.11;
+          vec4 fac = texture2D(uFacade, fUv);
+          // Multiplied, so the instance's own colour still decides the
+          // building's overall tone and the texture only ever removes light —
+          // the same rule the road's grain follows.
+          diffuseColor.rgb *= mix(vec3(1.0), fac.rgb, 0.9);
+        `);
+    };
+    buildingMat.customProgramCacheKey = () => 'facade';
+  }
 
   let treeSlots = 0;
   let standSlots = 0;
@@ -2838,7 +2986,8 @@ function buildSceneryInstances(
   const trees = new THREE.InstancedMesh(treeGeo, treeMat, Math.max(1, treeSlots));
   const stands = new THREE.InstancedMesh(standGeo, standMat, Math.max(1, standSlots));
   const buildings = new THREE.InstancedMesh(buildingGeo, buildingMat, Math.max(1, buildingSlots));
-  for (const m of [trees, stands, buildings]) m.frustumCulled = false;
+  for (const m of [trees, stands, buildings]) { m.frustumCulled = false; m.castShadow = true; }
+  stands.receiveShadow = buildings.receiveShadow = true;
 
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -2884,14 +3033,25 @@ function buildSceneryInstances(
     // The tree geometry is authored around a canopy radius of 1.9m, so the
     // layout's footprint and this scale have to be derived from the same
     // number — see `buildSceneryLayout`.
-    const size = scenery === 'desert' ? 0.5 + item.h * 0.4 : 0.8 + item.h * 0.85;
+    // Desert: the palm is authored at one metre, so this IS its height. Date
+    // palms along a Gulf circuit run eight to fifteen metres and vary a lot,
+    // which is what stops a row of them reading as a fence.
+    const size = scenery === 'desert' ? 8.0 + item.h * 7.0 : 0.8 + item.h * 0.85;
     pos.set(item.x, item.y, item.z);
-    scale.set(size, size * (0.85 + item.h2 * 0.5), size);
+    // A palm's crown does not get wider as the trunk gets taller anything like
+    // proportionally, so the horizontal scale is held back hard. Applying the
+    // broadleaf's near-uniform scaling to a fifteen-metre palm gives a crown
+    // eight metres across, which is a tree from a children's book.
+    const wide = scenery === 'desert' ? size * (0.32 + item.h2 * 0.10) : size;
+    scale.set(wide, size * (scenery === 'desert' ? 1 : 0.85 + item.h2 * 0.5), wide);
     matrix.compose(pos, quat, scale);
     trees.setMatrixAt(treeN, matrix);
-    if (scenery === 'desert') colour.setHSL(0.11, 0.3, 0.32 + item.h2 * 0.1);
-    else if (scenery === 'forest') colour.setHSL(0.31, 0.42, 0.13 + item.h2 * 0.09);
-    else colour.setHSL(0.28, 0.38, 0.15 + item.h2 * 0.12);
+    // Palms are green. The old brown was the broadleaf being disguised as
+    // scrub; a real date palm's crown is as green as any other tree and only
+    // the trunk is fibrous brown.
+    if (scenery === 'desert') colour.setHSL(0.24, 0.30, 0.34 + item.h2 * 0.10);
+    else if (scenery === 'forest') colour.setHSL(0.31, 0.34, 0.40 + item.h2 * 0.16);
+    else colour.setHSL(0.28, 0.30, 0.46 + item.h2 * 0.2);
     trees.setColorAt(treeN, colour);
     treeN++;
   }
@@ -2907,18 +3067,23 @@ function buildSceneryInstances(
   const meshes: THREE.InstancedMesh[] = [];
   if (treeN > 0) meshes.push(trees);
   if (standN > 0) meshes.push(stands);
-  if (isStreet && buildingN > 0) meshes.push(buildings);
+  // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
+  // grey field. A desert circuit has the paddock tower, the pit complex and the
+  // hospitality blocks standing well above everything else, and the reference
+  // frame is defined by them. Any scenery that placed a building gets to draw
+  // it; the layout decides whether to place any.
+  if (buildingN > 0) meshes.push(buildings);
 
   return {
     meshes,
     geometries: [treeGeo, standGeo, buildingGeo],
     materials: [treeMat, standMat, buildingMat],
+    textures,
   };
 }
 
 
 /** Alpha threshold for the catch fence. Shared with its mip chain; see below. */
-const FENCE_ALPHA_TEST = 0.45;
 
 /**
  * Mip chain for an alpha-tested texture that keeps the same amount of stuff
@@ -3019,21 +3184,438 @@ function coveragePreservingMips(
  * `coveragePreservingMips` for the reason, which is the largest single source
  * of shimmer anywhere in the game.
  */
-function makeFenceTexture(): THREE.Texture {
-  // 256, not 64. The wire gauge below is expressed as a fraction of S so the
-  // fence looks identical — but at 64 pixels an alpha-tested diagonal is a
-  // visible staircase on the largest surface in almost every frame, and a
-  // staircase reads as "blocky" for exactly the same reason a facet does.
-  // One texture for the whole circuit, so this costs 256KB.
+/**
+ * Foliage, as an alpha-cutout canopy texture.
+ *
+ * ===========================================================================
+ * WHY THE TREES WERE THE WORST OBJECT IN THE GAME
+ * ===========================================================================
+ *
+ * A tree was a cylinder trunk and two `ConeGeometry` canopies, smooth-shaded,
+ * in one flat green. That is a fine placeholder and it is the single most
+ * artificial thing in any wide shot, for a reason worth naming: a real tree has
+ * NO SOLID SILHOUETTE. Its outline is thousands of separate leaves against the
+ * sky, so the eye reads "tree" from a ragged, semi-transparent edge with light
+ * coming through it. A cone has a hard mathematical outline, and no amount of
+ * shading rescues that — it will always read as a cone that is the colour of a
+ * tree.
+ *
+ * The fix is the same one every renderer has used for thirty years and it costs
+ * nothing here: draw the canopy as a few intersecting ALPHA-CUTOUT CARDS
+ * instead of as solid geometry. The silhouette then comes from the texture's
+ * alpha rather than from the mesh, which is exactly where a tree's silhouette
+ * comes from in life.
+ *
+ * ===========================================================================
+ * GENERATED, NOT DOWNLOADED
+ * ===========================================================================
+ *
+ * There is no foliage photograph in `public/assets/` and this does not need
+ * one. Leaf masses are the one natural subject that clustered noise genuinely
+ * reproduces: a canopy is a self-similar spray of small elements with a density
+ * that falls off toward its edge, which is a handful of lines of canvas work.
+ * What a photograph would add is leaf SHAPE, and at the fifteen-to-two-hundred
+ * metres these are ever seen from, leaf shape is well under a pixel.
+ *
+ * One texture for every tree on the circuit, built once.
+ */
+/**
+ * A broadleaf: a trunk, limbs, and sprays of leaves set round a lumpy crown.
+ *
+ * Each spray is a card, but it carries the crown's normal, not its own, so the
+ * whole thing shades as a solid with a lit side and a dark underside. The
+ * vertex colour is how deep in the shade of the rest of the crown a spray is.
+ */
+function makeBroadleafGeometry(quality: 'low' | 'high'): THREE.BufferGeometry {
+  let seed = 71;
+  const rnd = (): number => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, f: (x: number, y: number, z: number) => [number, number, number]): void => {
+    const p = g.getAttribute('position');
+    const c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) c.set(f(p.getX(i), p.getY(i), p.getZ(i)), i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  };
+  const wood = (g: THREE.BufferGeometry): void => {
+    // One leaf-green texel, tinted to bark.
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.02, 0.02);
+    paint(g, () => [0.95, 0.42, 0.62]);
+    parts.push(g);
+  };
+  const seg = quality === 'low' ? 5 : 9;
+  const trunk = new THREE.CylinderGeometry(0.16, 0.34, 3.6, seg);
+  trunk.translate(0, 1.8, 0);
+  wood(trunk);
+  // Lobes: a crown is several rounded masses, not one egg.
+  const lobes = [[0, 5.6, 0, 1.9], [1.15, 4.5, 0.4, 1.45], [-1.05, 4.7, 0.65, 1.4], [0.1, 4.3, -1.25, 1.5], [-0.3, 6.7, 0.2, 1.2]];
+  for (const [x, y, z] of lobes.slice(1, 4)) {
+    const limb = new THREE.CylinderGeometry(0.05, 0.13, 2.1, 5);
+    limb.translate(0, 1.05, 0);
+    limb.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y - 2.6, z).normalize()));
+    limb.translate(0, 2.6, 0);
+    wood(limb);
+  }
+  const sprays = quality === 'low' ? 5 : 13;
+  const n = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const v = new THREE.Vector3();
+  const middle = new THREE.Vector3(0, 4.7, 0);
+  for (const [lx, ly, lz, r] of lobes) {
+    for (let i = 0; i < sprays; i++) {
+      const up = 1 - (2 * (i + 0.5)) / sprays;
+      const a = i * 2.399963 + lx * 3;
+      const ring = Math.sqrt(1 - up * up);
+      n.set(Math.cos(a) * ring, up, Math.sin(a) * ring);
+      const size = r * (quality === 'low' ? 1.9 : 1.35) * (0.85 + rnd() * 0.35);
+      const g = new THREE.PlaneGeometry(size, size, 1, 1);
+      g.rotateZ(rnd() * Math.PI * 2);
+      // Clear of the corner the bark is painted in.
+      const uv = g.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.07 + uv.getX(k) * 0.93, 0.07 + uv.getY(k) * 0.93);
+      // Mostly facing out, tipped at random so no two lie in one plane.
+      v.copy(n).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.3)).normalize();
+      g.applyQuaternion(q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v));
+      g.translate(lx + n.x * r * 0.62, ly + n.y * r * 0.62, lz + n.z * r * 0.62);
+      const pos = g.getAttribute('position');
+      const nor = g.getAttribute('normal');
+      for (let k = 0; k < pos.count; k++) {
+        v.set(pos.getX(k) - lx, pos.getY(k) - ly, pos.getZ(k) - lz).normalize();
+        const m = new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)).sub(middle).normalize();
+        v.lerp(m, 0.45).normalize();
+        nor.setXYZ(k, v.x, v.y, v.z);
+      }
+      const tint = 0.86 + rnd() * 0.28;
+      paint(g, (px, py, pz) => {
+        const out = Math.hypot(px / 2.9, (py - 5.1) / 3, pz / 2.9);
+        const k = tint * (0.34 + 0.66 * clamp01(out * 0.62 + (py - 4.2) * 0.13));
+        return [k, k, k];
+      });
+      parts.push(g);
+    }
+  }
+  const merged = mergeGeometries(parts, false) ?? trunk;
+  for (const g of parts) if (g !== merged) g.dispose();
+  return merged;
+}
+
+function makeFoliageTexture(): THREE.Texture {
   const S = 512;
-  // Six diamonds per tile rather than four. One tile covers four metres of
-  // barrier, so the old pitch made every link a metre across — which is not a
-  // catch fence, it is a cargo net, and at that size its stepped diagonals were
-  // the most obviously pixelated thing in the frame. The wire keeps the same
-  // fraction of the opening it had, so it is no more prone to shimmering at
-  // speed than before.
-  const PITCH = S / 6;
-  const GAUGE = PITCH * 0.13;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const g = canvas.getContext('2d')!;
+  g.clearRect(0, 0, S, S);
+
+  // A deterministic hash, so every circuit gets the same canopy and a
+  // screenshot taken twice is the same screenshot.
+  let seed = 0x9e3779b9;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // A solid corner for the bark to take its colour from.
+  g.fillStyle = '#6f9a50';
+  g.fillRect(0, 0, 32, 32);
+  // A spray of real leaf shapes: pointed, creased down the middle, drawn dark
+  // ones first so the lit ones lie on top. The colours are albedo, not what a
+  // leaf looks like in a photograph, so they are lighter than they seem.
+  const LEAVES = 1500;
+  for (let i = 0; i < LEAVES; i++) {
+    const t = i / LEAVES;
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * (0.40 + 0.07 * Math.sin(a * 5) + 0.03 * Math.sin(a * 11));
+    const len = 17 + rnd() * 15;
+    const wide = len * (0.24 + rnd() * 0.12);
+    const l = 25 + t * 22 + rnd() * 9;
+    const h = 88 + rnd() * 26;
+    g.save();
+    g.translate((0.5 + Math.cos(a) * r) * S, (0.5 + Math.sin(a) * r) * S);
+    g.rotate(a + (rnd() - 0.5) * 2.2);
+    for (const side of [-1, 1]) {
+      g.fillStyle = `hsl(${h}, 40%, ${l + side * 4}%)`;
+      g.beginPath();
+      g.moveTo(-len * 0.5, 0);
+      g.quadraticCurveTo(-len * 0.1, side * wide * 1.5, len * 0.5, 0);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+  g.globalAlpha = 1;
+
+  const src = g.getImageData(0, 0, S, S).data;
+  // The same coverage-preserving chain the fence uses, and for the same reason:
+  // a box filter dissolves a cutout as it minifies, so a stand of trees two
+  // hundred metres away would fade out instead of merging into a mass.
+  const levels = coveragePreservingMips(new Uint8Array(src), S, FOLIAGE_ALPHA_TEST);
+  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = false;
+  tex.mipmaps = levels;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Where a canopy card stops being canopy. Lower than the fence's: foliage is
+ * supposed to have soft ragged edges, and a high cut-off squares them off. */
+const FOLIAGE_ALPHA_TEST = 0.35;
+
+/**
+ * A palm frond, as an alpha cutout.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY THE DESERT NEEDED ITS OWN PLANT
+ * ---------------------------------------------------------------------------
+ *
+ * The desert circuits were drawing the SAME broadleaf tree as Silverstone, at
+ * `0.5 + h * 0.4` scale and tinted brown — so metre-high brown shrubs, dotted
+ * along a horizon that at Bahrain is defined by date palms eight to fifteen
+ * metres tall. `reference/target/90.png` is the evidence: the palms are the
+ * tallest things in frame after the floodlight towers and they are what makes
+ * the skyline read as the Gulf rather than as anywhere.
+ *
+ * A palm is the opposite shape from a broadleaf — a bare vertical trunk with
+ * everything happening in a crown at the very top — so scaling the broadleaf
+ * was never going to get there no matter what number it was given.
+ *
+ * The frond is drawn as a long tapered blade with the leaflets cut into both
+ * edges, which is the whole silhouette: a palm reads as a palm from the
+ * ragged comb along each side of an arc.
+ */
+/**
+ * A building elevation: floor bands, window rows, and a bit of grime.
+ *
+ * Tiled at 0.11 cycles per metre by the projection above, so one tile is about
+ * nine metres — three storeys. Drawn once for every building on the circuit.
+ */
+function makeFacadeTexture(): THREE.Texture {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const g = canvas.getContext('2d')!;
+
+  let seed = 0x2f3d5b17;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // Concrete base.
+  g.fillStyle = '#c8c6c1';
+  g.fillRect(0, 0, S, S);
+  // Broad soiling, so the wall is not one flat value. Two scales, because one
+  // reads as a pattern.
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = `rgba(120,118,112,${0.02 + rnd() * 0.05})`;
+    const r = 12 + rnd() * 90;
+    g.beginPath();
+    g.ellipse(rnd() * S, rnd() * S, r, r * (0.4 + rnd() * 0.9), rnd() * 3.14, 0, 6.283);
+    g.fill();
+  }
+
+  // Three storeys per tile. A floor is a band of glazing with a spandrel under
+  // it — which is what almost every modern paddock building actually is.
+  const FLOORS = 3;
+  const floorH = S / FLOORS;
+  for (let f = 0; f < FLOORS; f++) {
+    const y = f * floorH;
+    // Spandrel: the solid strip between one floor's glazing and the next.
+    g.fillStyle = '#b4b1ab';
+    g.fillRect(0, y + floorH * 0.62, S, floorH * 0.38);
+    // The glazing band.
+    const bandY = y + floorH * 0.14;
+    const bandH = floorH * 0.44;
+    const COLS = 8;
+    const colW = S / COLS;
+    for (let c = 0; c < COLS; c++) {
+      // Glass, with a per-pane tint so a facade is not a grid of identical
+      // rectangles — real glazing reflects a different amount of sky per pane.
+      const lit = rnd();
+      const v = 58 + lit * 46;
+      g.fillStyle = `rgb(${Math.round(v * 0.86)},${Math.round(v * 0.95)},${Math.round(v * 1.08)})`;
+      g.fillRect(c * colW + colW * 0.10, bandY, colW * 0.80, bandH);
+      // The mullion's own highlight down the left edge of each pane.
+      g.fillStyle = 'rgba(220,220,214,0.55)';
+      g.fillRect(c * colW + colW * 0.06, bandY, colW * 0.045, bandH);
+    }
+    // The floor slab edge, a bright line that catches the sun.
+    g.fillStyle = '#d8d5cf';
+    g.fillRect(0, y + floorH * 0.60, S, Math.max(1, S / 380));
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makePalmFrondTexture(): THREE.Texture {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const g = canvas.getContext('2d')!;
+  g.clearRect(0, 0, S, S);
+
+  let seed = 0x51ed270b;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // The frond runs left to right across the tile and DROOPS: a date palm's
+  // frond arcs over under its own weight, and a straight one reads as a fern.
+  const y0 = S * 0.30;
+  const droop = S * 0.34;
+  const rib = (u: number): number => y0 + droop * u * u;
+
+  // The leaflets, in pairs off the rib, shortening toward the tip.
+  const LEAFLETS = 46;
+  for (let i = 0; i < LEAFLETS; i++) {
+    const u = i / (LEAFLETS - 1);
+    const x = u * S;
+    const y = rib(u);
+    // Long in the middle of the frond, short at both ends.
+    const len = Math.sin(Math.min(1, u * 1.15) * Math.PI) * S * 0.20 * (0.75 + rnd() * 0.5);
+    const lean = 0.55 + u * 0.5;
+    const shade = rnd();
+    g.strokeStyle = shade < 0.3 ? '#3f6b2c' : shade < 0.7 ? '#598c3a' : '#74a850';
+    g.lineWidth = 2.4 + rnd() * 1.4;
+    g.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + len * lean * 0.45, y + side * len);
+      g.stroke();
+    }
+  }
+  // The rib itself, drawn last and slightly lighter so it reads as the spine.
+  g.strokeStyle = '#7d9a52';
+  g.lineWidth = 3.2;
+  g.beginPath();
+  for (let i = 0; i <= 32; i++) {
+    const u = i / 32;
+    const x = u * S;
+    const y = rib(u);
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+
+  const src = g.getImageData(0, 0, S, S).data;
+  const levels = coveragePreservingMips(new Uint8Array(src), S, FOLIAGE_ALPHA_TEST);
+  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = false;
+  tex.mipmaps = levels;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * A date palm: a slim tapered trunk and a crown of fronds.
+ *
+ * Authored at ONE METRE so the instance scale in the placement loop is the
+ * palm's height in metres directly — the broadleaf is authored at its real size
+ * and scaled around 1, which is a different convention and mixing them silently
+ * is how the desert ended up with shrubs.
+ */
+function makePalmGeometry(quality: CarTierLike): THREE.BufferGeometry {
+  const seg = quality === 'low' ? 5 : 9;
+  const parts: THREE.BufferGeometry[] = [];
+
+  // The trunk: 0.9 of the height, leaning very slightly, tapering upward.
+  const trunk = new THREE.CylinderGeometry(0.022, 0.040, 0.90, seg);
+  trunk.translate(0, 0.45, 0);
+  parts.push(trunk);
+
+  // The crown. Fronds radiate and droop; the geometry is a flat card and the
+  // droop is in the texture, so a card only has to be rotated outward.
+  const FRONDS = quality === 'low' ? 5 : 8;
+  for (let i = 0; i < FRONDS; i++) {
+    const a = (i / FRONDS) * Math.PI * 2;
+    // Alternating pitch, so the crown is a dome rather than a wheel.
+    const pitch = i % 2 === 0 ? -0.30 : -0.10;
+    const card = new THREE.PlaneGeometry(0.52, 0.30, 1, 1);
+    // The frond's own root is at its left edge, so shift it out along +x
+    // before rotating: a card rotated about its centre puts half the frond
+    // inside the trunk.
+    card.translate(0.26, 0, 0);
+    card.rotateZ(pitch);
+    card.rotateY(a);
+    card.translate(0, 0.92, 0);
+    parts.push(card);
+  }
+
+  const merged = mergeGeometries(parts, false) ?? trunk;
+  for (const p of parts) if (p !== merged) p.dispose();
+  return merged;
+}
+
+/** Local alias so this file does not have to import the car's tier type. */
+type CarTierLike = 'low' | 'high';
+
+function makeFenceTexture(): THREE.Texture {
+  // 1024. One texture for the whole circuit, so it costs 4MB and is the only
+  // texture in the game allowed to be this size — see the link count below for
+  // why it has to be.
+  const S = 1024;
+  /**
+   * THE LINKS WERE SIXTY-SEVEN CENTIMETRES ACROSS.
+   *
+   * One tile covers four metres of barrier (`uA = track.dist / 4` where the
+   * mesh is built) and this used to draw six diamonds into it. Six. So every
+   * opening in the debris fence was two feet wide, and since the fence stands
+   * between the camera and the run-off on the outside of every corner, that
+   * enormous dark diamond lattice was laid across most of the frame in most of
+   * the shots this game produces.
+   *
+   * The previous note here already spotted the shape of the problem — it moved
+   * four to six and said "this is not a catch fence, it is a cargo net" — but
+   * six is still a cargo net. A real FIA debris fence is roughly a fifty
+   * millimetre mesh. The reference frame the whole game is measured against
+   * (`reference/target/76.png`) shows exactly what that looks like from a car:
+   * a fine grey haze you see straight through and stop noticing within a
+   * second, not a lattice.
+   *
+   * Forty diamonds per four metres is a TEN centimetre link. Still twice life
+   * size, and that is deliberate rather than a compromise on realism: at 1024
+   * pixels a forty-link tile gives each opening 25 pixels and each wire about
+   * three, which is the finest this can be drawn and still have a wire that
+   * survives its own mip chain. Eighty links would be a sub-pixel wire in the
+   * source texture, which is not a thinner fence, it is a broken one.
+   *
+   * Minified it converges to an even grey haze, which is what a real one does
+   * on television.
+   */
+  const PITCH = S / 40;
+  // A slightly heavier wire as a fraction of the opening, because the openings
+  // are now small: real chain-link is a thicker wire relative to its aperture
+  // than 13% at this gauge, and a hairline wire at ten centimetres reads as
+  // nothing at all rather than as a fence.
+  const GAUGE = PITCH * 0.17;
   const canvas = document.createElement('canvas');
   canvas.width = S;
   canvas.height = S;
@@ -3054,16 +3636,12 @@ function makeFenceTexture(): THREE.Texture {
   g.stroke();
 
   const src = g.getImageData(0, 0, S, S).data;
-  const levels = coveragePreservingMips(new Uint8Array(src), S, FENCE_ALPHA_TEST);
-
-  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(new Uint8Array(src), S, S, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  // The chain is supplied, not generated: the driver's box filter is exactly
-  // what produces the strobing this replaces.
-  tex.generateMipmaps = false;
-  tex.mipmaps = levels;
+  // An ordinary box filter: blended, the average IS the right answer.
+  tex.generateMipmaps = true;
   // 16, not 8. A fence is seen at a glancing angle from almost every camera in
   // the game, and its footprint is stretched twenty to one along the barrier.
   // three clamps this to whatever the GPU actually offers.

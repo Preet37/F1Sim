@@ -669,8 +669,8 @@ function measure(
     exits,
     pillarWidthPct: (100 * pw) / gw,
     horizon: horizonPct(cam),
-    // The helmet's crown, from DriverMesh: centre 0.672, scaled radius 0.156.
-    helmet: at(new THREE.Vector3(0, 0.828, 0)),
+    // The helmet's crown: centre 0.772, half height 0.132.
+    helmet: at(new THREE.Vector3(0, 0.904, 0.33)),
     wheel: at(new THREE.Vector3(0, WHEEL_Y + 0.100, WHEEL_Z)),
     wheelPct: rimTop ? rimTop.yPct : NaN,
     mirrorScreenL: at(new THREE.Vector3(MIRROR_X, MIRROR_Y, MIRROR_Z)),

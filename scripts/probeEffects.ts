@@ -348,17 +348,24 @@ console.log('    Full brake at racing speed on the straight, through the real ph
   fx.loadSession(engine);
   const cam = new THREE.Vector3();
   let quads = 0, peakLock = 0, acc = 0, braking = 0;
-  for (let step = 0; step < 400_000 && !engine.over; step++) {
-    engine.step();
-    const car = engine.cars[0];
-    // Once the car is up to speed, stand on the brake. `appliedControls` is
-    // what the engine hands the physics, so this is a real pedal input and the
-    // lock-up that follows is the tyre model's own answer to it.
-    if (engine.started && engine.time > 40 && car.physics.speedMs > 55 && braking < 90) {
-      car.appliedControls.brake = 1;
-      car.appliedControls.throttle = 0;
+  const car = engine.cars[0];
+  // Once the car is up to speed, stand on the brake. The pedal goes in where a
+  // driver's does, through the controls the engine reads each step: writing it
+  // on `appliedControls` afterwards was overwritten before the physics saw it.
+  const ai = car.ai!;
+  const driver = ai.update.bind(ai);
+  ai.update = (...args: Parameters<typeof driver>) => {
+    const c = driver(...args);
+    if (engine.started && engine.time > 40 && braking < 90 &&
+        (braking > 0 || car.physics.speedMs > 55)) {
+      c.brake = 1;
+      c.throttle = 0;
       braking++;
     }
+    return c;
+  };
+  for (let step = 0; step < 400_000 && !engine.over; step++) {
+    engine.step();
     if (++acc < 2) continue;
     acc = 0;
     updateRenderPoses(engine.cars, engine.track.length, 1);
@@ -389,12 +396,12 @@ console.log('\n3. THE PURPLE — the two terms that made it, read off the grade 
 {
   let src = readFileSync('src/render/PostFX.ts', 'utf8');
   if (BREAK === 'chroma') {
-    src = src.replace('float amount = uSpeed * falloff * 0.012;',
-      'float amount = uSpeed * falloff * 0.012;\n      float chroma = uSpeed * 0.0016;\n'
+    src = src.replace('vec2 smear = motion(at) * uShutter;',
+      'vec2 smear = motion(at) * uShutter;\n      float chroma = 0.0016;\n'
       + '      colour.r = texture2D(tDiffuse, vUv + dir * chroma).r;\n'
       + '      colour.b = texture2D(tDiffuse, vUv - dir * chroma).b;');
   }
-  if (BREAK === 'blur') src = src.replace('float amount = uSpeed * falloff * 0.012;', 'float amount = uSpeed * falloff * 0.055;');
+  if (BREAK === 'blur') src = src.replace('const float MAX_BLUR = 0.02;', 'const float MAX_BLUR = 0.055;');
 
   // CHROMATIC ABERRATION. What makes it purple is that the RED and BLUE
   // channels are displaced in OPPOSITE directions along the radius, so a
@@ -408,25 +415,24 @@ console.log('\n3. THE PURPLE — the two terms that made it, read off the grade 
   check(singleChannelFetches.length === 0,
     `the grade shader takes ${singleChannelFetches.length} single-channel sample(s) of the frame — that is a chromatic split, and it is where the purple came from`);
 
-  // THE GHOSTING. A radial blur only reads as blur when consecutive taps land
+  // THE GHOSTING. A blur only reads as blur when consecutive taps land
   // within a pixel or two of each other; further apart and eight taps are eight
-  // copies of a car, which is the "holo imaging". The worst case is a screen
-  // corner at full speed: dir has length sqrt(0.5^2 + 0.5^2), falloff and
-  // uSpeed are both 1, and the smear is spread over TAPS samples.
-  const m = /float amount = uSpeed \* falloff \* ([0-9.]+);/.exec(src);
-  const tapsM = /const int TAPS = (\d+);/.exec(src);
-  check(!!m && !!tapsM, 'could not find the radial blur coefficient in the grade shader');
+  // copies of a car, which is the "holo imaging". The worst case is a smear at
+  // the length the shader caps it at, lying along the width of the frame.
+  const m = /const float MAX_BLUR = ([0-9.]+);/.exec(src);
+  const tapsM = /const int BLUR_TAPS = (\d+);/.exec(src);
+  check(!!m && !!tapsM && /smear \*= MAX_BLUR \/ far/.test(src),
+    'could not find the motion blur cap in the grade shader');
   if (m && tapsM) {
     const k = Number(m[1]);
     const taps = Number(tapsM[1]);
     const FRAME_W = 1920;
-    const maxDir = Math.hypot(0.5, 0.5);
-    const spacingPx = (maxDir * k / taps) * FRAME_W;
-    console.log(`   radial blur k=${k}, ${taps} taps  ->  worst-case tap spacing ${f(spacingPx, 2)} px on a ${FRAME_W}px frame`);
+    const spacingPx = (k / taps) * FRAME_W;
+    console.log(`   motion blur cap=${k}, ${taps} taps  ->  worst-case tap spacing ${f(spacingPx, 2)} px on a ${FRAME_W}px frame`);
     // Three pixels. Above that the taps resolve as separate images rather than
     // merging into a smear — the artefact measured 9.3 px.
     check(spacingPx < 3.0,
-      `radial blur taps are ${f(spacingPx, 2)} px apart — eight taps at that spacing are eight copies of a car, not a blur`);
+      `motion blur taps are ${f(spacingPx, 2)} px apart — eight taps at that spacing are eight copies of a car, not a blur`);
   }
 }
 

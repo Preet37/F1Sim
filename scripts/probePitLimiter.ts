@@ -178,6 +178,8 @@ class ProbeDriver {
       // Steering is positive-RIGHT while lateral is positive-LEFT, hence the
       // negation. Gently: this is a lane change, not an avoidance.
       out.steer = Math.max(-1, Math.min(1, out.steer - (want - car.lateral) * 0.05));
+      // The controller steers by slip angle, not by wheel angle: same nudge, in its units.
+      car.physics.slipSteerRad -= Math.max(-1, Math.min(1, (want - car.lateral) * 0.05)) * 0.12;
     }
     out.reverse = c.reverse;
     out.gearRequest = c.gearRequest;

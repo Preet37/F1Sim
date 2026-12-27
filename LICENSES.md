@@ -25,14 +25,39 @@ buttons — at the wide end of its width axis. It is *not* used for figures:
 every lap time, delta, percentage and race number stays in the system monospace
 stack, which is downloaded from nowhere.
 
+## Skies and scanned surfaces
+
+All from Poly Haven, all CC0 1.0 (<https://polyhaven.com/license>), unmodified
+except for the file names. Downloaded by `scripts/fetchAssets.ts`.
+
+| Files | Asset | Authors | Source |
+|---|---|---|---|
+| `public/assets/hdri/partly_cloudy/` | Kloofendal 48d Partly Cloudy (Pure Sky) | Greg Zaal, Jarod Guest | <https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky> |
+| `public/assets/hdri/overcast/` | Kloofendal Overcast (Pure Sky) | Greg Zaal | <https://polyhaven.com/a/kloofendal_overcast_puresky> |
+| `public/assets/materials/asphalt/` | Asphalt Pit Lane | Dimitrios Savva | <https://polyhaven.com/a/asphalt_pit_lane> |
+| `public/assets/materials/concrete/` | Asphalt 04 | Sergej Majboroda, Jenelle van Heerden | <https://polyhaven.com/a/asphalt_04> |
+| `public/assets/materials/grass/` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
+| `public/assets/materials/gravel/` | Gravel Floor | Matterfield, Jenelle van Heerden | <https://polyhaven.com/a/gravel_floor> |
+
 ## Everything else
 
-No image files. Every other graphic in the game is generated at runtime:
+No other image files are used by the game. Every other graphic in the game is generated at runtime:
 
 - Circuit outlines are traced from the same surveyed spline the physics drives on
   (`src/ui/CircuitArt.ts`, `src/data/tracks/`).
 - Liveries, tyre sidewalls, trackside signage and the studio backdrop are drawn
   into a `<canvas>` and uploaded as textures (`src/render/Livery.ts`,
   `src/render/TyreTexture.ts`, `src/render/CarStage.ts`).
-- The car in the showcase is the same mesh the race renders, lofted from
-  section curves in code (`src/render/CarMesh.ts`).
+- The car is our own shape, sculpted in code (`film/src/car_shape.py`) and packed
+  into `src/render/car/car.bin` by `tools/car/`. No third-party model is in it.
+- The engine sound is synthesised in code (`src/audio/`). There are no recordings.
+
+## Code
+
+### meshoptimizer 1.3.0
+
+- **Used by:** `tools/car/bake.mjs`, to simplify and pack the car when it is rebuilt. The game
+  unpacks it with the matching decoder, as shipped inside three.js.
+- **Author:** Arseny Kapoulkine
+- **Source:** <https://github.com/zeux/meshoptimizer>
+- **Licence:** MIT

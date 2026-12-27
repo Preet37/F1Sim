@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SMOKE_FRAG, type SceneFxPass } from './SceneFx';
 
 /**
  * The particle layer: tyre smoke, dust, gravel, spray, sparks and exhaust flame.
@@ -44,6 +45,8 @@ const VERT = /* glsl */`
   varying float vAlpha;
   varying float vSeed;
   varying float vAge;
+  varying vec3 vCentre;
+  varying float vRadius;
 
   void main() {
     float t = uTime - aLife.x;
@@ -79,10 +82,15 @@ const VERT = /* glsl */`
     // opacity reads as a glitch; 12% of its life is enough to hide the birth.
     float fadeIn = smoothstep(0.0, 0.12, u);
     float fadeOut = 1.0 - smoothstep(0.35, 1.0, u);
-    vAlpha = fadeIn * fadeOut * aMisc.w;
+    // And out again at the lens. The chase camera flies through whatever its own
+    // car throws up, and one puff a metre away is the whole picture.
+    float near = smoothstep(1.0, 5.5, -mv.z - 0.4 * size);
+    vAlpha = fadeIn * fadeOut * near * aMisc.w;
     vColor = aColor;
     vSeed = aMisc.z;
     vAge = u;
+    vCentre = mv.xyz;
+    vRadius = size * 0.5;
   }
 `;
 
@@ -387,8 +395,38 @@ export class ParticleSystem {
    */
   setProjection(fovDeg: number, viewportHeight: number): void {
     const scale = viewportHeight / (2 * Math.tan((fovDeg * Math.PI) / 360));
-    (this.soft.material.uniforms.uPixelScale.value as number) = scale;
+    this.soft.material.uniforms.uPixelScale.value = scale;
+    // The volume target is half the size of the frame.
+    if (this.pass) (this.soft.points.material as THREE.ShaderMaterial).uniforms.uPixelScale.value = scale * 0.5;
     (this.bright.material.uniforms.uPixelScale.value as number) = scale;
+  }
+
+  private flat: THREE.ShaderMaterial | null = null;
+  private pass: SceneFxPass | null = null;
+
+  /**
+   * Draws smoke, dust and spray as volumes through the post chain's own pass,
+   * or, with null, as the flat puffs a machine without that chain gets.
+   */
+  setVolumes(pass: SceneFxPass | null): void {
+    if (pass === this.pass) return;
+    const pts = this.soft.points;
+    if (this.pass) {
+      (pts.material as THREE.ShaderMaterial).dispose();
+      pts.material = this.flat!;
+      this.root.add(pts);
+    }
+    this.pass = pass;
+    if (!pass) return;
+    this.flat = pts.material as THREE.ShaderMaterial;
+    pts.material = new THREE.ShaderMaterial({
+      uniforms: { ...pass.smokeUniforms, uTime: this.flat.uniforms.uTime, uPixelScale: { value: 300 } },
+      vertexShader: VERT, fragmentShader: SMOKE_FRAG,
+      transparent: true, depthWrite: false, depthTest: false,
+      // Colour arrives already multiplied by its cover.
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    pass.smokeScene.add(pts);
   }
 
   advance(dt: number): void {
@@ -521,6 +559,10 @@ export class ParticleSystem {
     speed: number, wetness: number, count: number,
   ): void {
     const n = Math.round(count * this.density);
+    // A volume builds its own cover up along the ray: the flat puffs' opacity
+    // through it is a wall.
+    const thin = this.pass ? 0.3 : 1;
+    const lit = this.pass ? 0.72 : 1;
     for (let i = 0; i < n; i++) {
       const back = 0.35 + Math.random() * 0.5;
       this.soft.spawn(
@@ -533,9 +575,9 @@ export class ParticleSystem {
         this.time,
         0.8 + Math.random() * 0.9,
         0.7, 3.2 + wetness * 2.5,
-        0.82, 0.86, 0.9,
+        0.82 * lit, 0.86 * lit, 0.9 * lit,
         -1.2, 2.4,
-        0.22 + wetness * 0.2,
+        (0.22 + wetness * 0.2) * thin,
       );
     }
   }
@@ -581,9 +623,10 @@ export class ParticleSystem {
     for (let i = 0; i < n; i++) {
       this.bright.spawn(
         x, y, z,
-        -vx * 0.1 + (Math.random() - 0.5) * 1.2,
-        0.4 + Math.random() * 0.8,
-        -vz * 0.1 + (Math.random() - 0.5) * 1.2,
+        // Out of a pipe that is itself doing 80 m/s: it trails, it is not left behind.
+        vx * 0.85 + (Math.random() - 0.5) * 1.2,
+        0.2 + Math.random() * 0.5,
+        vz * 0.85 + (Math.random() - 0.5) * 1.2,
         this.time, 0.14 + Math.random() * 0.12,
         0.28, 0.05,
         1.0, 0.42, 0.1,
@@ -624,6 +667,7 @@ export class ParticleSystem {
   }
 
   dispose(): void {
+    this.setVolumes(null);
     this.soft.dispose();
     this.bright.dispose();
     this.puff.dispose();

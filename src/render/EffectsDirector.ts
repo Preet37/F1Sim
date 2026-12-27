@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SceneFxPass } from './SceneFx';
 import { ParticleSystem } from './ParticleSystem';
 import { SkidMarks } from './SkidMarks';
 import { RainCurtain } from './Rain';
@@ -181,6 +182,7 @@ export class EffectsDirector {
    * rubbered line onto the wetter part of the road throws more of it.
    */
   /** What is falling, as opposed to what is lying. Drives the rain, not the spray. */
+  private wetness = 0;
   private rainRate = 0;
 
   private rain: RainCurtain;
@@ -220,6 +222,7 @@ export class EffectsDirector {
   loadSession(engine: RaceEngine): void {
     this.unload();
     this.rainRate = engine.weather.rainRate;
+    this.wetness = engine.weather.wetness;
 
     this.skids = new SkidMarks(engine.cars.length * 4, this.quality);
     this.root.add(this.skids.mesh);
@@ -245,6 +248,8 @@ export class EffectsDirector {
     this.particles.clear();
   }
 
+  setVolumes(pass: SceneFxPass | null): void { this.particles.setVolumes(pass); }
+
   setProjection(fovDeg: number, viewportHeight: number): void {
     this.particles.setProjection(fovDeg, viewportHeight);
   }
@@ -264,6 +269,7 @@ export class EffectsDirector {
 
     // Live, not latched. See the field's own comment.
     this.rainRate = engine.weather.rainRate;
+    this.wetness = engine.weather.wetness;
     this.rain.update(dt, this.rainRate, cameraPos);
     this.sprayThisFrame = 0;
 
@@ -438,7 +444,9 @@ export class EffectsDirector {
     if (!onTrack && speed > 4) {
       const surface = p.surface === 'grass' ? 'grass' : p.surface === 'gravel' ? 'gravel' : 'runoff';
       const intensity = clamp01(speed / 40);
-      fx.dustBudget += intensity * 34 * lod * dt;
+      // Wet ground does not raise dust, and painted run-off raises little.
+      const loose = (surface === 'runoff' ? 0.35 : 1) * (1 - clamp01(this.wetness * 2.5));
+      fx.dustBudget += intensity * loose * 34 * lod * dt;
       if (fx.dustBudget >= 1) {
         const n = Math.min(4, Math.floor(fx.dustBudget));
         fx.dustBudget -= n;
@@ -591,7 +599,7 @@ export class EffectsDirector {
     // flame and the bang happen on the same frame.
     if (p.gear < fx.lastGear && car.appliedControls.throttle < 0.15 && p.rpmFraction > 0.45) {
       this.particles.emitFlame(
-        x - fwdX * (rear + 0.5), y + 0.42, z - fwdZ * (rear + 0.5),
+        x - fwdX * (rear + 0.62), y + 0.455, z - fwdZ * (rear + 0.62),
         vx, vz, clamp01(p.rpmFraction),
       );
     }

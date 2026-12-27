@@ -138,6 +138,8 @@ export function buildPitHarness(deps: {
           if (toEntry >= 0 && toEntry < 300) {
             const want = side * track.halfWidthAt(player.s) * 0.5;
             c.steer = Math.max(-1, Math.min(1, c.steer - (want - player.lateral) * 0.05));
+            // The controller steers by slip angle: the same nudge, in its units.
+            player.physics.slipSteerRad -= Math.max(-1, Math.min(1, (want - player.lateral) * 0.05)) * 0.12;
           }
         } else {
           const raw = loopDelta(player.s, player.pitBoxS, track.length);

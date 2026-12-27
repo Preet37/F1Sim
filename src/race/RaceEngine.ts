@@ -1,9 +1,11 @@
-import { clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
+import { applyDriverAids, createAidState, NO_AIDS, type AidState, type DriverAids } from '../physics/DriverAids';
+import { Vec2, clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
 import { PHYSICS_DT } from '../core/SimClock';
 import { TrackSpline } from '../track/TrackSpline';
 import { CarEntry } from './CarEntry';
 import {
   compoundsAvailableTo, crossoverCandidates, crossoverCase, isWetCompound, stintLife,
+  carriesSecondCompoundRule,
 } from './Strategy';
 import {
   PitWall, Weather, wetCompoundFor, type PitWallContext, type RadioAnswer,
@@ -22,7 +24,7 @@ import type { EnvironmentState, SurfaceType, VehicleControls } from '../physics/
 import type { Neighbour, AIDifficultyId } from '../ai/AIVehicleController';
 import { corneringSpeedLimitMs, createNeighbour } from '../ai/AIVehicleController';
 import {
-  CONTACT_GAP_M, CONTACT_WIDTH_M, HAZARD_CORRIDOR_M, lateralOverlap, safeFollowSpeedMs,
+  CONTACT_GAP_M, CONTACT_WIDTH_M, HAZARD_CORRIDOR_M, isAlongside, lateralOverlap, safeFollowSpeedMs,
 } from '../ai/TrafficAwareness';
 import { RECOVERY_CRANE_OFFROAD_M } from './Recovery';
 import {
@@ -58,6 +60,13 @@ import {
 export type SessionKind = 'practice' | 'qualifying' | 'race';
 
 export interface SessionConfig {
+  /**
+   * Overrides whether two dry compounds are compulsory. Left out, the distance
+   * decides — see `RaceEngine.secondCompoundApplies`.
+   */
+  mandatoryStop?: boolean;
+  /** The sky for this session. Left out, the circuit's own climate decides. */
+  conditions?: 'forecast' | 'dry' | 'wet';
   kind: SessionKind;
   /** Display name: FP1, Q2, Grand Prix. */
   name: string;
@@ -525,6 +534,11 @@ export interface PitStopView {
   lastStationaryS: number;
 }
 
+/** How long a player pushes at a barrier before being put back on the road. */
+const PLAYER_RESCUE_S = 1.8;
+/** Less ground than this in that time, with the throttle down, is stuck. */
+const PLAYER_STUCK_M = 4;
+
 export class RaceEngine {
   readonly track: TrackSpline;
   /**
@@ -577,6 +591,13 @@ export class RaceEngine {
   over = false;
   /** Countdown before a standing start releases the cars. */
   startLights = 0;
+  /** Length of the whole light sequence, hold included. */
+  private startSequenceS = 0;
+  /** Red pairs showing: one a second, then all five until they go out. */
+  get startLightsLit(): number {
+    if (this.started || this.startLights <= 0) return 0;
+    return clamp(Math.floor(this.startSequenceS - this.startLights), 0, 5);
+  }
   started = false;
 
   /** Cars in classified order. Rebuilt each timing tick, never reallocated. */
@@ -650,6 +671,13 @@ export class RaceEngine {
   /** Reused neighbour records, five per car, so perception never allocates. */
   private readonly neighbourPool: Neighbour[] = [];
   /** Player control input, written by the input layer each frame. */
+  /**
+   * The driving aids on the player's car. None by default, so everything that
+   * drives this engine without a shell measures the bare car.
+   */
+  playerAids: DriverAids = NO_AIDS;
+  readonly playerAidState: AidState = createAidState();
+
   readonly playerControls: VehicleControls = {
     throttle: 0, brake: 0, steer: 0,
     drsRequested: false, ersMode: 'balanced', gearRequest: 0, pitLimiter: false, speedLimitMs: 0,
@@ -765,7 +793,11 @@ export class RaceEngine {
       }
     }
 
+    if (config.conditions === 'wet' || config.conditions === 'dry') {
+      this.weather.settle(config.conditions);
+    }
     this.planStrategies();
+    this.fitStartingTyres();
     this.placeGrid();
     this.updateEnvironment();
   }
@@ -773,6 +805,44 @@ export class RaceEngine {
   // =========================================================================
   // Setup
   // =========================================================================
+
+  /**
+   * Whether this race obliges a car to run two dry compounds.
+   *
+   * The rule belongs to a Grand Prix. A Sprint — a third of the distance — has
+   * never carried it, and applying it to a three-lap race sent the whole field
+   * through the pit lane on lap one and told a new player they still owed a
+   * stop before they had finished a lap.
+   */
+  get secondCompoundApplies(): boolean {
+    if (this.config.kind !== 'race') return false;
+    if (this.config.mandatoryStop !== undefined) return this.config.mandatoryStop;
+    const laps = this.config.laps || this.track.def.raceLaps;
+    return carriesSecondCompoundRule(laps, this.track.def.raceLaps);
+  }
+
+  /**
+   * Puts every car on the tyre it will start the race on: the first stint of
+   * its plan, unless the road is wet, in which case no plan survives and the
+   * whole grid is on inters or wets like any other.
+   *
+   * Public because the shell rewrites the player's plan after construction.
+   */
+  fitStartingTyres(): void {
+    if (this.config.kind !== 'race' || this.time > 0) return;
+    const wet = wetCompoundFor(this.weather.wetness, this.weather.trackTempC);
+    for (const car of this.cars) {
+      const want = wet ?? car.plan[0]?.compound ?? car.compound;
+      if (car.compound === want) continue;
+      car.compound = want;
+      car.usedCompounds.length = 0;
+      car.usedCompounds.push(want);
+      const blanketC = wet ? 60 : this.weather.trackTempC + 40;
+      car.physics.frontTires.fit(want, blanketC);
+      car.physics.rearTires.fit(want, blanketC);
+      if (wet) car.targetPitLap = -1;
+    }
+  }
 
   /**
    * Builds each AI car's pit strategy.
@@ -785,6 +855,18 @@ export class RaceEngine {
   private planStrategies(): void {
     if (this.config.kind !== 'race') return;
     const laps = this.config.laps || this.track.def.raceLaps;
+
+    // A sprint: one set, no obligation to stop. A car whose tyres genuinely die
+    // still comes in, through the wear trigger in `shouldPit`.
+    if (!this.secondCompoundApplies) {
+      for (const car of this.cars) {
+        const life = stintLife(car.team, car.driver, this.track.def);
+        const soft = life.soft * 0.8 >= laps && this.rng.chance(0.6);
+        car.plan = [{ compound: soft ? 'soft' : 'medium', pitOnLap: -1 }];
+        car.targetPitLap = -1;
+      }
+      return;
+    }
 
     for (const car of this.cars) {
       // The tyre-life model lives in `Strategy.ts` so that the plan a car
@@ -974,7 +1056,10 @@ export class RaceEngine {
         car.placeOnTrack(this.track, s, side * GRID_SIDE_OFFSET_M, 0);
         car.lap = 0;
       }
-      this.startLights = 5;
+      // Five pairs, one a second, then a hold nobody can count: the starter
+      // chooses it, so it is drawn rather than fixed.
+      this.startSequenceS = 5 + 0.4 + this.rng.next() * 2.2;
+      this.startLights = this.startSequenceS;
       this.started = false;
       return;
     }
@@ -1235,8 +1320,9 @@ export class RaceEngine {
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const mate = this.cars.find((c) => c !== car && c.team.id === car.team.id) ?? null;
     const f = this.weather.forecast.reading;
-    const perLap = car.lap > 0
-      ? (car.setup.fuelLoadL - car.physics.fuelRemaining) / car.lap : 0;
+    const run = Math.max(0, car.lap - 1) + car.s / this.track.length;
+    const perLap = run > 0.4
+      ? (car.setup.fuelLoadL - car.physics.fuelRemaining) / run : 0;
     const lapsRemaining = Math.max(0, totalLaps - car.lap);
 
     const notes = this.engineer.update({
@@ -1326,7 +1412,7 @@ export class RaceEngine {
     const wetness = this.weather.surface.waterAt(i, car.lateral);
     const available = compoundsAvailableTo(
       car.usedCompounds.filter((c) => !getCompound(c).isWetWeather),
-      this.weather.hasRained, lapsLeft, MANDATORY_COMPOUND_MARGIN_LAPS,
+      this.weather.hasRained || !this.secondCompoundApplies, lapsLeft, MANDATORY_COMPOUND_MARGIN_LAPS,
     );
     // Restricted to the tyre on the car and the tyre the conditions want. Not
     // restricting it asks "is there a faster tyre", to which the answer on a
@@ -1456,6 +1542,11 @@ export class RaceEngine {
       if (car.isPlayer) {
         this.applyNeutralisationAssist(car, car.appliedControls);
         this.applyPitLaneAssist(car, car.appliedControls);
+        // AFTER the two above, so anti-lock also covers the braking they add.
+        applyDriverAids(
+          this.playerAids, car.physics, car.appliedControls,
+          car.inPitLane ? null : this.track, car.s, this.playerAidState, dt,
+        );
       } else {
         this.applyCedeInstruction(car, car.appliedControls);
       }
@@ -1501,6 +1592,7 @@ export class RaceEngine {
 
       if (crossedLine) this.onCrossLine(car);
       this.checkReliability(car, dt);
+      if (car.isPlayer) this.watchForStuckPlayer(car, dt);
       this.checkStranded(car, dt);
     }
 
@@ -1713,9 +1805,10 @@ export class RaceEngine {
    * glancing brush at 300 km/h costs less than a square-on hit at 80.
    */
   private onSolidImpact(
-    car: CarEntry, severity: number, nx: number, nz: number, what: string,
+    car: CarEntry, impact: number, nx: number, nz: number, what: string,
   ): void {
-    this.reportImpact(car, severity);
+    this.reportImpact(car, impact);
+    const severity = impact * (car.isPlayer ? this.playerAids.damage : 1);
     // Decided before the damage is applied, because the damage model needs to
     // know: an impact that ends the session destroys the bodywork it hit, and
     // one that does not merely wears it. See `CarDamage.applyImpact`.
@@ -1751,6 +1844,9 @@ export class RaceEngine {
       // carrying its impact speed, so the HUD kept reading a speed for a car
       // that was out of the race and pinned against a barrier.
       car.physics.stop();
+      // Nobody has a foot on anything in a car that is out.
+      car.appliedControls.throttle = 0;
+      car.appliedControls.brake = 0;
       this.raceControl.log(
         car.driver.code + ' is out on the spot — heavy impact',
         'critical', this.time, car.index,
@@ -2234,7 +2330,7 @@ export class RaceEngine {
       const dLat = other.lateral - car.lateral;
 
       // In front, and in the corridor this car is driving down.
-      if (gap > 0 && Math.abs(dLat) < HAZARD_CORRIDOR_M) {
+      if (gap > 0 && Math.abs(dLat) < HAZARD_CORRIDOR_M && !isAlongside(gap, dLat)) {
         const safe = safeFollowSpeedMs(gap, theirSpeed, HAZARD_REFERENCE_DECEL_MS2, 1.1);
         if (safe < hazardScore) { hazardScore = safe; hazardCar = other; hazardGap = gap; }
       }
@@ -2777,7 +2873,7 @@ export class RaceEngine {
 
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsLeft = totalLaps - car.lap;
-    if (!this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
+    if (this.secondCompoundApplies && !this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
       const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
       if (dryUsed.size < 2) return 'SECOND COMPOUND REQUIRED';
     }
@@ -2828,7 +2924,7 @@ export class RaceEngine {
       compound,
       dryUsed,
       secondCompoundRequired:
-        this.config.kind === 'race' && !this.weather.hasRained && dryUsed.length < 2,
+        this.secondCompoundApplies && !this.weather.hasRained && dryUsed.length < 2,
       frontWing,
       noseChangeAdvised: frontWing < 0.7,
       noseChangeCostS: frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0,
@@ -2919,7 +3015,7 @@ export class RaceEngine {
     // costs the race. This is that decision.
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsLeft = totalLaps - car.lap;
-    if (!this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
+    if (this.secondCompoundApplies && !this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
       const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
       if (dryUsed.size < 2) return true;
     }
@@ -3811,7 +3907,7 @@ export class RaceEngine {
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsRemaining = totalLaps - car.lap;
     const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
-    if (dryUsed.size < 2 && lapsRemaining < 30) {
+    if (this.secondCompoundApplies && dryUsed.size < 2 && lapsRemaining < 30) {
       if (dryUsed.has(choice)) {
         for (const alt of DRY_COMPOUNDS) {
           if (!dryUsed.has(alt)) { choice = alt; break; }
@@ -4141,9 +4237,11 @@ export class RaceEngine {
    *                 two actually breaks the field — see `DamageSource`.
    */
   private applyContactDamage(
-    car: CarEntry, severity: number, zone: ImpactZone = 'front', writeOff = false,
+    car: CarEntry, impact: number, zone: ImpactZone = 'front', writeOff = false,
     source: DamageSource = 'contact',
   ): void {
+    // A solid hit has been scaled already, where its write-off was decided.
+    const severity = impact * (car.isPlayer && source === 'contact' ? this.playerAids.damage : 1);
     const broken = car.damage.applyImpact(zone, severity, writeOff, source);
 
     // Rebuild the spec from the PRISTINE baseline every time. Deriving it from
@@ -4240,7 +4338,7 @@ export class RaceEngine {
         this.debris.clearOwner(car.index);
         rc.log(
           car.driver.code + '’s car has been recovered — ' +
-          (this.track.cornerNameAt(car.s) || 'sector ' + (rc.sectorIndexAt(car.s) + 1)) +
+          (this.track.cornerNameAt(car.s) || 'track sector ' + (rc.sectorIndexAt(car.s) + 1)) +
           ' is clear',
           'info', this.time, car.index,
           {
@@ -4248,7 +4346,7 @@ export class RaceEngine {
             notice: {
               parties: [car.driver.code],
               where: (this.track.cornerNameAt(car.s) ||
-                'sector ' + (rc.sectorIndexAt(car.s) + 1)).toUpperCase(),
+                'track sector ' + (rc.sectorIndexAt(car.s) + 1)).toUpperCase(),
               offence: 'CAR RECOVERED', status: 'TRACK CLEAR',
             },
             team: { kind: 'recovered' },
@@ -4295,6 +4393,64 @@ export class RaceEngine {
    * it is finished. Nothing about the recovery is declared here; that is
    * `Recovery.ts`'s job and it does it from where the car is.
    */
+  /** Seconds the player has been asking a stationary car to go. */
+  private playerStuckS = 0;
+  private readonly playerStuckAt = new Vec2();
+
+  /**
+   * Throttle on, car not going anywhere: nose in a barrier, or beached. There is
+   * nothing a player can do about that except reverse, and most never find the
+   * key, so after a moment the marshals put the car back.
+   */
+  private watchForStuckPlayer(car: CarEntry, dt: number): void {
+    const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3;
+    // Ground covered, not speed: a car grinding along a wall creeps at two or
+    // three metres a second for as long as the throttle is down.
+    const at = car.physics.position;
+    const moved = Math.hypot(at.x - this.playerStuckAt.x, at.y - this.playerStuckAt.y);
+    if (!trying || car.inPitLane || moved > PLAYER_STUCK_M) {
+      this.playerStuckAt.set(at.x, at.y);
+      this.playerStuckS = 0;
+      return;
+    }
+    this.playerStuckS += dt;
+    if (this.playerStuckS > PLAYER_RESCUE_S) this.rescuePlayer();
+  }
+
+  /**
+   * Puts the player's car back on the road, pointing the right way and rolling.
+   * Costs the time it took and whatever is broken stays broken. False when there
+   * is nothing to rescue: before the start, in the pits, out of the race.
+   */
+  rescuePlayer(): boolean {
+    const car = this.playerCar;
+    if (!car || !this.started || car.retired || car.finished || car.inPitLane) return false;
+    if (car.physics.speedMs > 25) return false;
+    const track = this.track;
+    const len = track.length;
+    // The first gap in the traffic at or behind where it stopped.
+    let s = car.s;
+    for (let back = 0; back < 160; back += 8) {
+      const at = ((car.s - back) % len + len) % len;
+      s = at;
+      const clear = this.cars.every((o) => {
+        if (o === car || o.retired) return true;
+        const gap = loopDelta(at, o.s, len);
+        // Behind matters more than ahead: they arrive at racing speed.
+        return gap > 14 || gap < -Math.max(14, o.physics.speedMs * 1.2);
+      });
+      if (clear) break;
+    }
+    car.placeOnTrack(track, s, track.lineOffset[track.indexAt(s)], 14);
+    car.stuckTimer = 0;
+    car.stuckAnchorSet = false;
+    car.strandedTotalS = 0;
+    this.playerStuckS = 0;
+    this.raceControl.log(car.driver.code + ' is back on the road', 'info', this.time, car.index,
+      { feed: 'team' });
+    return true;
+  }
+
   private checkStranded(car: CarEntry, dt: number): void {
     // A car that has taken the chequered flag is not retired for stopping. It
     // has finished; where it comes to rest on the slowing-down lap is between
@@ -4559,7 +4715,9 @@ export class RaceEngine {
       // place if somebody is within five seconds of them, and that comparison
       // happens in `updateStandings` through `classifiedTime`.
       this.raceControl.convertUnservedPenalties(this.cars, this.time);
-      this.raceControl.checkMandatoryCompounds(this.cars, this.weather.hasRained, this.time);
+      if (this.secondCompoundApplies) {
+        this.raceControl.checkMandatoryCompounds(this.cars, this.weather.hasRained, this.time);
+      }
     }
     this.updateStandings();
   }

@@ -183,6 +183,23 @@ export const LATERAL_LOOK_S = 1.2;
 export const LATERAL_LOOK_CAP_M = 12;
 
 /**
+ * Is that car BESIDE us rather than in front, whatever the sign of the gap?
+ *
+ * Noses overlapping and bodies clear of each other: there is nothing to run into
+ * by going on at this speed, and what is owed is room to the side, which is
+ * `roomLeftM` and `roomRightM`. Counting it as a car nought metres ahead had one
+ * of every pair that went into a corner side by side standing on the brakes, and
+ * everybody behind them doing the same.
+ */
+export function isAlongside(gapM: number, dLateralM: number): boolean {
+  return Math.abs(gapM) < CONTACT_GAP_M - 0.6 && Math.abs(dLateralM) > ALONGSIDE_MIN_M;
+}
+const ALONGSIDE_MIN_M = 1.4;
+
+/** How fast a car backs out of a gap that is too small, at contact, m/s. */
+export const STANDOFF_OPEN_MS = 6;
+
+/**
  * The fastest this car may be going and still be able to slow to `leadSpeedMs`
  * before it is closer than `standoffM` to the car in front.
  *
@@ -202,8 +219,11 @@ export function safeFollowSpeedMs(
   if (room <= 0) {
     // Inside the standoff. Zero at contact, the lead car's speed at the edge of
     // the standoff — never negative, and never above what we are following.
-    const t = 1 + room / Math.max(standoffM, 0.5);
-    return Math.max(0, leadSpeedMs * (t > 0 ? t : 0));
+    const t = Math.max(0, 1 + room / Math.max(standoffM, 0.5));
+    // ...or the lead car's speed less a brisk backing-off rate, whichever is
+    // faster: a fraction of a fraction down a queue of moving cars is a queue
+    // that stops, and behind a car that has stopped both answers are nought.
+    return Math.max(0, leadSpeedMs * (t > 0 ? t : 0), leadSpeedMs - STANDOFF_OPEN_MS * (1 - t));
   }
   return Math.sqrt(leadSpeedMs * leadSpeedMs + 2 * decelMs2 * room);
 }

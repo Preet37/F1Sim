@@ -6,6 +6,7 @@ import {
 import {
   DEFAULT_GAMEPAD_SETTINGS, normaliseGamepadSettings, type GamepadSettings,
 } from '../input/GamepadProfile';
+import { aidPreset, DEFAULT_AID_PRESET, type AidPresetId } from '../physics/DriverAids';
 import { DEFAULT_STEERING_FEEL, steeringFeel } from '../input/SteeringFeel';
 import { DEFAULT_WEEKEND_OPTIONS, type WeekendOptions } from '../race/WeekendFormat';
 import {
@@ -53,8 +54,8 @@ export interface GameSettings {
   masterVolume: number;
   cameraMode: string;
   speedSensitiveSteering: boolean;
-  tractionAssist: boolean;
-  brakingAssist: boolean;
+  /** Which set of driving aids the car runs. See `physics/DriverAids`. */
+  aids: AidPresetId;
   /**
    * Which keyboard steering feel is in use — a `SteeringFeelId`.
    *
@@ -145,8 +146,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.7,
   cameraMode: 'chase',
   speedSensitiveSteering: true,
-  tractionAssist: false,
-  brakingAssist: false,
+  aids: DEFAULT_AID_PRESET,
   steeringFeel: DEFAULT_STEERING_FEEL,
   tiltSteering: false,
   // AUTO, and it stays auto. A first run must not be made worse for anybody:
@@ -314,6 +314,7 @@ export class SaveManager {
       // see what their car is doing. Coerced to a real id here so the screen,
       // the save and the controller all agree.
       merged.steeringFeel = steeringFeel(parsed.steeringFeel).id;
+      merged.aids = aidPreset(parsed.aids).id;
       // The controller configuration is nested, so the shallow merge above
       // would hand back whatever shape happened to be on disk — including a
       // profile from an older build with a missing field, or a hand-edited one

@@ -63,10 +63,88 @@ import type { CarEntry } from '../race/CarEntry';
  * heavier person does not also get a bigger head.
  */
 
+/**
+ * Everything the crew need to be posed, with no engine attached.
+ *
+ * ===========================================================================
+ * WHY THIS TYPE EXISTS
+ * ===========================================================================
+ *
+ * The crew were only ever reachable from a live `RaceEngine`: the update took
+ * one, found the car, asked it for the resolved stop, and read the track spline
+ * for the box's world transform. Twenty-one people doing the most legible
+ * two seconds in the sport, and the only way to see them was to drive into the
+ * pit lane at the right moment and hope the camera was pointing the right way.
+ *
+ * The engine is doing three separable jobs in that call — deciding WHICH car,
+ * deciding WHERE its box is in the world, and supplying the resolved stop — and
+ * only the third is really about a pit stop. `PitStopChoreography` is already
+ * free of Three.js and of the engine for exactly this reason and says so at the
+ * top of the file: *"there is exactly one description of a pit stop in this
+ * project and this is it."* The renderer had not kept its half of that bargain.
+ *
+ * So the engine lookup is now a thin function that produces one of these, and
+ * `poseFrom` — which is the whole 250 lines of animation — takes this and
+ * nothing else. The race passes a frame built from the car; the garage screen
+ * passes a frame built from a flat pad and a stop it resolved itself. Both get
+ * the same twenty-one people, because there is only one of them.
+ */
+export interface CrewFrame {
+  /**
+   * The box, as a world transform: origin on the ground at the car's contact
+   * point, local +z along its nose, local +x its left.
+   */
+  box: THREE.Matrix4;
+  /** The same rotation as `box`, as a heading in radians, for the gantry. */
+  heading: number;
+  /**
+   * Which way local +x runs relative to the garages: +1 or -1.
+   *
+   * Measured rather than assumed at the call site, because it depends on the
+   * circuit's normal convention and on which side the pit lane is. Getting it
+   * backwards puts every crew member on the garage side out in the fast lane.
+   */
+  outward: number;
+  /** Lateral distance from the centreline to the garage frontage, metres. */
+  apronFrom: number;
+  /** Lateral distance from the centreline to the car, metres. */
+  carMag: number;
+  /** The resolved stop's progress, or null while the crew are only waiting. */
+  progress: PitStopProgress | null;
+  /** The resolved corners, or null for the same reason. */
+  corners: readonly CornerResult[] | null;
+  /** Seconds since the car came to rest. */
+  elapsedS: number;
+  /**
+   * True when the front wing assembly is being changed.
+   *
+   * Separate from `progress.nose`, which is how far through that work the crew
+   * are: the pair at the nose are down on it properly only during a real change
+   * and merely steadying it otherwise, so the animation needs to know which of
+   * those two things a zero means.
+   */
+  noseChange: boolean;
+  /** True once the car is stopped in its box. False while it is arriving. */
+  working: boolean;
+  /** Whose crew this is. Used to decide when the kit colours need rewriting. */
+  teamId: string;
+  teamColour: number;
+}
+
 export interface PitCrewScene {
   root: THREE.Group;
   /** Poses the crew for this frame. Costs one branch when nothing is happening. */
   update(engine: RaceEngine): void;
+  /**
+   * Poses the crew from a frame that no engine produced.
+   *
+   * This is what `update` calls once it has finished asking the engine
+   * questions, and it is public so that a screen with no race running — the
+   * garage's pit-stop study — can drive the same crew through the same
+   * animation from a stop it resolved itself. There is one implementation of a
+   * pit stop being performed and this is the way in to it.
+   */
+  poseFrom(frame: CrewFrame): void;
   dispose(): void;
 }
 
@@ -101,6 +179,20 @@ const _fig = new THREE.Matrix4();
 const _box = new THREE.Matrix4();
 const _tool = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
+/**
+ * The frame `update` hands to `poseFrom`, reused.
+ *
+ * This module allocates nothing per frame — that is the whole reason twenty-one
+ * animated people cost nine draw calls — and building a fresh object and a
+ * fresh `Matrix4` sixty times a second to hand across a function boundary
+ * inside the same closure would be a silly place to start. `box` aliases the
+ * scratch matrix the caller has just written, and `poseFrom` notices.
+ */
+const _crewFrame: CrewFrame = {
+  box: _m, heading: 0, outward: 1, apronFrom: 0, carMag: 0,
+  progress: null, corners: null, elapsedS: 0, noseChange: false,
+  working: false, teamId: '', teamColour: 0xffffff,
+};
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const smooth = (t: number): number => {
@@ -319,9 +411,30 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       const outward = (cosH * track.nx[idx] - sinH * track.nz[idx]) * g.sign >= 0 ? 1 : -1;
       const apronFrom = g.garageFace - PIT_APRON_DEPTH_M;
 
-      const prog: PitStopProgress | null = view.result ? view.progress : null;
-      const done: readonly CornerResult[] | null = view.result ? view.result.corners : null;
-      const t = view.elapsedS;
+      _crewFrame.box = _box;
+      _crewFrame.heading = heading;
+      _crewFrame.outward = outward;
+      _crewFrame.apronFrom = apronFrom;
+      _crewFrame.carMag = carMag;
+      _crewFrame.progress = view.result ? view.progress : null;
+      _crewFrame.corners = view.result ? view.result.corners : null;
+      _crewFrame.elapsedS = view.elapsedS;
+      _crewFrame.noseChange = view.result?.noseChange ?? false;
+      _crewFrame.working = working;
+      _crewFrame.teamId = car.team.id;
+      _crewFrame.teamColour = car.team.colour;
+      this.poseFrom(_crewFrame);
+    },
+
+    poseFrom(frame: CrewFrame): void {
+      root.visible = true;
+      // Aliased when `update` is the caller — it has just written this very
+      // matrix — and copied when a screen outside the race supplies its own.
+      if (frame.box !== _box) _box.copy(frame.box);
+      const { outward, apronFrom, carMag, heading, working } = frame;
+      const prog = frame.progress;
+      const done = frame.corners;
+      const t = frame.elapsedS;
 
       // SERVING A TIME PENALTY.
       //
@@ -405,7 +518,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
             // being changed.
             const nose = prog ? prog.nose : 0;
             a = POSTURES.ready; b = POSTURES.fit;
-            k = view.result?.noseChange ? smooth(Math.sin(nose * Math.PI)) : 0.12;
+            k = frame.noseChange ? smooth(Math.sin(nose * Math.PI)) : 0.12;
             break;
           }
           default:
@@ -536,10 +649,10 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       // colour too. This writes what each person is actually wearing. Same call
       // count, same upload, same frequency — it is the same loop with a
       // different value in it.
-      if (colouredFor !== car.team.id) {
-        colouredFor = car.team.id;
+      if (colouredFor !== frame.teamId) {
+        colouredFor = frame.teamId;
         for (let i = 0; i < n; i++) {
-          crewPartColours(car.team.colour, members[i].build, partColours);
+          crewPartColours(frame.teamColour, members[i].build, partColours);
           for (const id of CREW_PARTS) {
             const base = SLOT_BASE[id];
             for (let q = 0; q < PER_FIGURE[id]; q++) {

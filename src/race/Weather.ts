@@ -432,6 +432,17 @@ export class Weather {
   }
 
   /**
+   * Settles the sky for the whole session, from before the lights.
+   *
+   * 'wet' has the rain already down and staying, so the grid forms up on a road
+   * with water on it; 'dry' takes the scheduled change away.
+   */
+  settle(sky: 'dry' | 'wet'): void {
+    if (sky === 'wet') this.forceRain(0.62, true);
+    else { this.targetRain = 0; this.rainRate = 0; this.next = null; }
+  }
+
+  /**
    * Forces the weather to a state. FOR PROBES AND FOR NOTHING ELSE.
    *
    * A probe that wants to measure the crossover cannot wait for a seed that

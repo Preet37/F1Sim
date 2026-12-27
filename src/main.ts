@@ -1,3 +1,4 @@
+import { AID_PRESET_IDS, AID_PRESETS, aidPreset } from './physics/DriverAids';
 import './ui/styles.css';
 
 import { SimClock } from './core/SimClock';
@@ -17,8 +18,10 @@ import {
   type GraphicsPref, type QualityTier,
 } from './render/QualityTiers';
 import { CarStage } from './render/CarStage';
-import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from './render/CameraDirector';
+import type { Listener } from './audio/EngineSound';
+import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './render/CameraDirector';
 import { setRubberLine } from './render/SurfaceDetail';
+import { photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
 import { InputController, pitBindingHints } from './input/InputController';
 import {
   applySteeringFeel, STEERING_FEELS, STEERING_FEEL_IDS, type SteeringFeelId,
@@ -26,7 +29,7 @@ import {
 import {
   describeButton, unboundButton, type ButtonAction, type ButtonRef,
 } from './input/GamepadProfile';
-import { Hud } from './ui/Hud';
+import { currentLap, Hud } from './ui/Hud';
 import {
   cutLine, qualifyingStrip, splitName, timingBoard, timingRow, type TimingRowSpec,
 } from './ui/TimingRow';
@@ -71,6 +74,7 @@ import { playerHelmet } from './career/CareerState';
 import { buildPodium } from './ui/Podium';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
+import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
 import { IntroSequence, openingBeats } from './ui/IntroSequence';
 import { driverCard } from './ui/DriverPortrait';
 import { SaveManager, type GameSettings } from './career/SaveManager';
@@ -80,7 +84,7 @@ import { buildPaddock, PADDOCK_ORDER, type PaddockHandle } from './ui/Paddock';
 import { circuitSvg, circuitLoadingArt } from './ui/CircuitArt';
 import { buildSetupScreen, defaultSetupFor, setupSummary } from './ui/SetupScreen';
 import { buildStrategyScreen } from './ui/StrategyScreen';
-import { applyPlanToCar, plannedStrategy, startingCompound } from './race/Strategy';
+import { applyPlanToCar, carriesSecondCompoundRule, plannedStrategy, startingCompound } from './race/Strategy';
 import { driversForTeam } from './data/teams';
 import { buildControllerScreen, type ControllerScreenHandle } from './ui/ControllerScreen';
 import { applySetup, specForTeam, type CarSetup } from './physics/VehicleSpec';
@@ -133,6 +137,12 @@ type Screen =
   | 'podium'
   | 'presser'
   | 'garage'
+  // The pit stop, from outside, with the clock handed to the player. A screen
+  // id for the same reason the three above have one: it is what lets
+  // `probe:smoke` name it in its required set and notice the day the route to
+  // it breaks. `PitStopChoreography` and `PitCrew` spent months fully built and
+  // effectively unseen; an id is the cheapest guard against that recurring.
+  | 'crew-chief'
   | 'event'
   | 'standings'
   // The three screens of issue #77. Every one is a view onto
@@ -148,6 +158,9 @@ type Screen =
 
 /** The build, as the front page prints it. */
 const VERSION = 'v0.1.0';
+
+/** Laps in the quick-race screen's first row: long enough to race, short enough to finish. */
+const SHORT_RACE_LAPS = 5;
 
 class Game {
   private readonly canvas: HTMLCanvasElement;
@@ -358,6 +371,35 @@ class Game {
         resolution: Number.isFinite(res) && res > 0 ? res : this.settings.graphics.resolution,
       },
     });
+    /**
+     * The captured CC0 material sets, started as early as there is a GL context
+     * to ask for an anisotropy limit.
+     *
+     * Started here and AWAITED at the top of `startSession`, which is the only
+     * place it matters: `SurfaceDetail.apply` decides which GLSL to compile
+     * from whether these have resolved, and a track built before they land
+     * compiles the untextured program and keeps it for the session. Kicking it
+     * off at boot means that by the time anybody has walked the menus to a
+     * session it has almost always already finished, and the await costs
+     * nothing.
+     *
+     * `void` rather than awaited here: the menu does not need it, and blocking
+     * the first paint on 40MB of JPEG to texture a road nobody is looking at
+     * yet would be the wrong trade in the one place this project has been
+     * strictest about — see `IntroSequence`, "the one thing an opening sequence
+     * must never do is make somebody wait to be allowed to start".
+     *
+     * `?photo=off` skips the load entirely, which is the DELETED-DIRECTORY arm
+     * without deleting a directory. `probe:materials` shoots the same frame
+     * with and without it and asserts that the two differ on the road and are
+     * identical on the sky — the same shape of proof `probe:assets` uses for
+     * the badge slots, and the only way to know the override is a branch that
+     * is not taken rather than a code path that happens to look similar.
+     */
+    if (new URLSearchParams(window.location.search).get('photo') !== 'off') {
+      void preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy());
+    }
+
     // The adaptive pass moves the tier during a session, so the Video tab has
     // to be told rather than assumed — otherwise the "Running now" readout is
     // stale exactly when it is most interesting.
@@ -419,9 +461,7 @@ class Game {
     });
 
     this.input.attach(this.canvas);
-    this.input.config.speedSensitiveSteering = this.settings.speedSensitiveSteering;
-    this.input.config.tractionAssist = this.settings.tractionAssist;
-    this.input.config.brakingAssist = this.settings.brakingAssist;
+    this.applyAids();
     applySteeringFeel(this.input.config, this.settings.steeringFeel);
 
     // Shared by reference on purpose: the controller screen edits this object
@@ -649,6 +689,58 @@ class Game {
   private disposeStage(): void {
     this.stage?.dispose();
     this.stage = null;
+    // The pit stop stage owns a SECOND GL context, so it has to go the moment
+    // the screen does. A browser hands out a small, fixed number of contexts
+    // and silently drops the oldest when it runs out — which presents as the
+    // main race canvas going black several screens later, a long way from the
+    // menu that leaked.
+    this.crewChief?.dispose();
+    this.crewChief = null;
+  }
+
+  private crewChief: CrewChiefScreen | null = null;
+
+  /**
+   * CREW CHIEF — the pit stop, studied.
+   *
+   * Reached from the garage, which is where a crew is between stops, and held
+   * in `probe:smoke`'s required set by the route [Paddock > Into the garage >
+   * Watch a pit stop].
+   *
+   * Everything on it comes out of `PitStopChoreography` and `PitCrew`: the same
+   * resolve, the same twenty-one people, the same per-corner gating. The team's
+   * own `pitCrewTimeS` is passed in, so a top team's stop on this screen really
+   * is faster than a backmarker's by the amount the career says it is, and a
+   * crew upgrade bought in Team HQ shows up here without anything being wired
+   * to make it.
+   */
+  private showCrewChief(teamId: string): void {
+    this.setScreen('crew-chief');
+    const team = getTeam(teamId);
+    const drivers = DRIVERS.filter((d) => d.teamId === team.id)
+      .sort((a, b) => a.raceNumber - b.raceNumber);
+    const { body, actions } = this.page({
+      tab: 'Paddock',
+      where: 'Crew chief',
+      title: 'The stop',
+      sub: 'Twenty-one people, four wheels, about two seconds. '
+        + 'Slow it down and watch who is waiting for whom.',
+      back: () => this.showGarage(team.id),
+    });
+
+    this.crewChief = buildCrewChief(body, {
+      teamId: team.id,
+      teamName: team.name,
+      colour: team.colour,
+      accent: team.accent,
+      number: drivers[0]?.raceNumber,
+      code: drivers[0]?.code,
+      crewTimeS: team.performance.pitCrewTimeS,
+      quality: this.renderer.menuQuality,
+    });
+
+    this.spacer(actions);
+    this.button('Back to the garage', actions, () => this.showGarage(team.id), 'btn primary');
   }
 
   private el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
@@ -2312,11 +2404,6 @@ class Game {
       : circuit.downforceDemand >= 0.4 ? 'Medium' : 'Low');
     fact('Rain risk', Math.round(circuit.rainChance * 100) + '%');
 
-    // The garage before the session, because the setup is a decision you make
-    // about the car and then go and drive — not an afterthought at the bottom
-    // of the page.
-    this.garageCard(body, circuit.id, () => this.showSessionSelect(quick));
-
     // The sessions, as a board. A session has a length and a distance, and
     // those are the two figures you choose between — so they get columns
     // rather than being buried in a sentence on a card.
@@ -2366,6 +2453,12 @@ class Game {
     const qualTotal = quali.reduce((a, q) => a + q.durationS, 0);
     const practiceTotal = practice.reduce((a, p) => a + p.durationS, 0);
 
+    // First, because it is what somebody opening the game for the first time
+    // wants: one race they can finish in ten minutes. Every other row is a
+    // session of a real weekend at a real weekend's length.
+    option('Short Race', '—', lapsOf(SHORT_RACE_LAPS),
+      () => [this.sessionConfig('race', 'Short Race', circuit.id, 0, SHORT_RACE_LAPS)],
+      { text: 'Start here', cls: 'go' });
     option('Free Practice', mins(practiceS), 'Open running',
       () => [this.sessionConfig('practice', 'Free Practice', circuit.id, practiceS, 0)]);
     option('Qualifying', mins(qualTotal), 'Q1 · Q2 · Q3',
@@ -2383,6 +2476,10 @@ class Game {
     option('Full Weekend', mins(practiceTotal + qualTotal), 'FP1-3 · Q · Race',
       () => this.weekendSessions(circuit.id),
       { text: 'All', cls: 'best' });
+
+    // Under the board and not over it: picking what to drive is why anybody is
+    // on this page, and on a laptop the sheet pushed the board off the screen.
+    this.garageCard(body, circuit.id, () => this.showSessionSelect(quick));
 
     // How long all of the above is, and the way to change it. Directly under
     // the board it governs, so the columns visibly move when it changes.
@@ -2485,6 +2582,7 @@ class Game {
     const config = this.weekend[this.weekendIndex];
     if (!config || config.kind !== 'race') return null;
     const circuit = getCircuit(circuitId);
+    if (!carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps)) return 'medium';
     const plan = plannedStrategy(
       this.playerTeam(), this.playerDriverRecord(), circuit,
       config.laps || circuit.raceLaps,
@@ -2672,6 +2770,11 @@ class Game {
     }, hole);
 
     this.spacer(actions);
+    // The way in to the stop. On the garage screen because that is where a crew
+    // IS between stops — they are inside the bay, and they come over the wall
+    // when their car is on its way in.
+    this.button('Watch a pit stop', actions,
+      () => this.showCrewChief(team.id), 'btn ghost');
     this.button('Back to the paddock', actions, () => this.showPaddock(), 'btn primary');
   }
 
@@ -2746,9 +2849,21 @@ class Game {
         id: 'driving',
         label: 'Driving',
         title: 'Driving and assists',
-        note: 'Assists are off by default. The car is the same either way — an '
-          + 'assist limits what your input can ask for, it does not change the machine.',
+        note: 'The car is the same at every level. An aid limits what your hands and '
+          + 'feet can ask for; it never adds grip or power.',
         build: (panel, k) => {
+          k.choice(panel, {
+            name: 'Driving aids',
+            value: s.aids,
+            options: AID_PRESET_IDS.map((id) => ({
+              id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note,
+            })),
+            onChange: (id) => {
+              s.aids = id;
+              this.applyAids();
+              save(); repaint();
+            },
+          });
           // Keyboard steering feel — issue #46. This is a FEEL decision that
           // changes the car for every player on every device, so it is offered
           // rather than imposed: the default is the measured recommendation and
@@ -2784,27 +2899,7 @@ class Game {
             value: s.speedSensitiveSteering,
             onChange: (v) => {
               s.speedSensitiveSteering = v;
-              this.input.config.speedSensitiveSteering = v;
-              save(); repaint();
-            },
-          });
-          k.toggle(panel, {
-            name: 'Traction assist',
-            note: 'Caps the throttle at the rear axle grip limit.',
-            value: s.tractionAssist,
-            onChange: (v) => {
-              s.tractionAssist = v;
-              this.input.config.tractionAssist = v;
-              save(); repaint();
-            },
-          });
-          k.toggle(panel, {
-            name: 'Braking assist',
-            note: 'Prevents locking the fronts.',
-            value: s.brakingAssist,
-            onChange: (v) => {
-              s.brakingAssist = v;
-              this.input.config.brakingAssist = v;
+              this.applyAids();
               save(); repaint();
             },
           });
@@ -3246,6 +3341,22 @@ class Game {
   // Sessions
   // =======================================================================
 
+  private readonly ear: Listener = { x: 0, y: 0, z: 0, yaw: 0, onboard: false };
+
+  /** The microphone is wherever the camera is. */
+  private listener(): Listener {
+    const { camera, mode } = this.renderer.director;
+    this.ear.x = camera.position.x;
+    this.ear.y = camera.position.y;
+    this.ear.z = camera.position.z;
+    // From where it looks and not from its Euler angles, which flip when a
+    // camera pitches past the pole.
+    const m = camera.matrixWorld.elements;
+    this.ear.yaw = Math.atan2(m[8], m[10]);
+    this.ear.onboard = isOnboardMode(mode) || mode === 'bumper';
+    return this.ear;
+  }
+
   private sessionConfig(
     kind: SessionKind, name: string, circuitId: string,
     durationS: number, laps: number,
@@ -3263,6 +3374,7 @@ class Game {
       // The opposition's level, chosen in Settings. Applied at construction, so
       // it takes effect from the next session rather than mid-lap.
       aiDifficulty: this.settings.aiDifficulty,
+      conditions: this.career ? 'forecast' : this.settings.weekend.conditions,
       seed: (Math.random() * 0x7fffffff) | 0,
       ...extra,
     };
@@ -3360,6 +3472,22 @@ class Game {
         commit();
       });
       field.appendChild(input);
+    }
+
+    // --- The sky ------------------------------------------------------------
+    if (!this.career) {
+      this.el('div', 'section-title', parent, 'Conditions');
+      const wg = this.el('div', 'card-grid', parent);
+      for (const w of [
+        { id: 'forecast', label: 'Forecast', blurb: 'Whatever this circuit usually gets. It can change mid-race.' },
+        { id: 'dry', label: 'Dry', blurb: 'Dry from lights to flag.' },
+        { id: 'wet', label: 'Wet', blurb: 'Rain before the start and all race long. The grid is on wet tyres.' },
+      ] as const) {
+        const card = this.el('div', 'card' + (opts.conditions === w.id ? ' selected' : ''), wg);
+        this.el('div', 'card-name', card, w.label);
+        this.el('div', 'card-meta', card, w.blurb);
+        card.addEventListener('click', () => { opts.conditions = w.id; commit(); });
+      }
     }
 
     // --- Practice and qualifying -----------------------------------------
@@ -3653,6 +3781,8 @@ class Game {
 
     const circuit = getCircuit(circuitId);
     const isRace = config.kind === 'race';
+    const planned = isRace
+      && carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps);
     this.setScreen('briefing');
 
     const length = isRace
@@ -3663,7 +3793,8 @@ class Game {
       tab: circuit.name,
       title: config.name,
       sub: isRace
-        ? 'Grid up. What you start on decides what you have left for the stop.'
+        ? planned ? 'Grid up. What you start on decides what you have left for the stop.'
+          : 'Grid up. One set of tyres to the flag, and no stop to make.'
         : 'In the garage, waiting to be released. Set the car up before you go out.',
       back: () => this.afterWeekend(),
       meta: [
@@ -3775,7 +3906,11 @@ class Game {
     // decision one page later. Practice and qualifying still ask, because they
     // have no strategy page \u2014 there is no stint plan to make in a session that
     // is three laps of your own.
-    if (isRace) {
+    if (isRace && !planned) {
+      this.el('div', 'section-title', body, 'Starting tyre');
+      this.el('div', 'card-meta', body,
+        'A race this short is run on one set. You only stop if it rains or you damage the car.');
+    } else if (isRace) {
       const start = getCompound(this.raceStartCompound(circuitId) ?? 'medium');
       this.el('div', 'section-title', body, 'Starting tyre');
       this.el('div', 'card-meta', body,
@@ -3832,8 +3967,8 @@ class Game {
     }
     // A race goes via the pit wall. Practice and qualifying do not: there is
     // no stint plan to make when the session is three laps of your own.
-    this.button(isRace ? 'Race Strategy' : 'To the Garage', actions,
-      () => (isRace ? this.showStrategy(circuitId) : this.launchSession(circuitId)), 'btn primary');
+    this.button(planned ? 'Race Strategy' : isRace ? 'To the Grid' : 'To the Garage', actions,
+      () => (planned ? this.showStrategy(circuitId) : this.launchSession(circuitId)), 'btn primary');
   }
 
   /**
@@ -3917,6 +4052,8 @@ class Game {
     const car = engine.playerCar;
     if (!car) return;
     const laps = engine.config.laps || engine.track.def.raceLaps;
+    // One set to the flag. The engine has already put the whole grid on it.
+    if (!engine.secondCompoundApplies) return;
 
     for (const entry of engine.cars) {
       if (entry.team.id !== car.team.id) continue;
@@ -4410,7 +4547,19 @@ class Game {
 
     // Yield a frame so the loading screen paints before the synchronous build,
     // which takes a few hundred milliseconds for the racing line solve.
-    window.requestAnimationFrame(() => {
+    //
+    // The captured materials are waited on FIRST, and the wait is real rather
+    // than defensive: `SurfaceDetail.apply` runs inside the build below and
+    // what it decides there is which shader program gets compiled for the
+    // asphalt, the run-off, the verge and the barriers. Arriving one frame
+    // late means the whole session runs on the untextured program. It has
+    // normally settled during the menus and resolves immediately; when it has
+    // not, the loading screen is already up and saying so.
+    const photoOff = new URLSearchParams(window.location.search).get('photo') === 'off';
+    void (photoOff
+      ? Promise.resolve()
+      : preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy())
+    ).then(() => window.requestAnimationFrame(() => {
       const def = getCircuit(circuitId);
       const field = this.fieldFor(config);
       this.seatPlayer(config, field);
@@ -4429,7 +4578,9 @@ class Game {
         this.engine.weather.forceRain(clamp(wetParam, 0, 1), true);
       }
       this.applyStrategy(this.engine);
+      this.engine.fitStartingTyres();
       this.applyPlayerSetup(this.engine);
+      this.applyAids();
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.spectating = false;
@@ -4457,7 +4608,23 @@ class Game {
       this.clock.paused = false;
       this.setLoading(false);
       this.setScreen('racing');
-    });
+    }));
+  }
+
+  /**
+   * Puts the chosen driving aids on the car, now and mid-session alike.
+   *
+   * They act inside the engine at 120Hz. The input layer's own per-frame
+   * versions stay off: two limiters on one pedal argue with each other.
+   */
+  private applyAids(): void {
+    const { aids } = aidPreset(this.settings.aids);
+    if (this.engine) this.engine.playerAids = aids;
+    this.input.config.tractionAssist = false;
+    this.input.config.brakingAssist = false;
+    // The steering aid already scales itself to what the tyres have at speed.
+    this.input.config.speedSensitiveSteering =
+      aids.steering === 0 && this.settings.speedSensitiveSteering;
   }
 
   /**
@@ -4604,7 +4771,7 @@ class Game {
     const status = player
       ? 'P' + player.position + ' of ' + engine.cars.length +
         (engine.config.kind === 'race'
-          ? ' \u00b7 lap ' + Math.min(player.lap + 1, totalLaps) + '/' + totalLaps
+          ? ' \u00b7 lap ' + currentLap(player, totalLaps) + '/' + totalLaps
           : ' \u00b7 best ' + formatLapTime(player.bestLapTime)) +
         ' \u00b7 ' + flag
       : flag;
@@ -4784,7 +4951,7 @@ class Game {
     const reason = player.retirementReason || 'the car is beyond use';
 
     this.hud.sayRetirement(
-      player, reason, player.lap + 1,
+      player, reason, Math.max(1, player.lap),
       // Race control's own words, and they are not the race's words. A driver
       // who stops in Q1 is not retired from anything: Art. B2.4.3a classifies
       // them on the lap they set and Art. B2.4.3b's three routes out of the
@@ -5796,12 +5963,14 @@ class Game {
    * actually happened in the round rather than being a fixed script, so the
    * room is asking about the race that was just run.
    *
-   * WHAT THIS DELIBERATELY DOES NOT DO: apply consequences. `PressAnswer`
-   * carries an `effects` list and `PressConferenceSpec` an `onAnswer` hook, and
-   * a reputation model behind them is career-system work that belongs with the
-   * publicist and the agencies §7 records as not built. The effects shown here
-   * are the ones the scene was authored to display; nothing reads them back.
-   * Routing the room is this change; furnishing it is not.
+   * AND THE ANSWERS LAND. Every effect printed on an answer card is applied
+   * through `Career.applyPressEffects` the moment the answer is chosen — the
+   * displayed list and the applied list are the same object, so the card
+   * cannot promise one thing and do another. The targets are all fields
+   * something already reads (pressure -> consistency, fan rating -> sponsors,
+   * reputation -> seat offers, morale -> project cost and QC), so the room is
+   * now a real lever rather than a scene. The save rides the same autosave the
+   * rest of the weekend uses, on Continue.
    */
   private showPresser(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
@@ -5866,7 +6035,11 @@ class Game {
           {
             id: 'placed-sharp', tone: 'sharp',
             text: 'Pace was there. We lost it in the window we chose to stop in.',
-            effects: [{ label: 'Strategy morale', value: -7 }],
+            // 'Team morale', not the 'Strategy morale' it used to claim: there
+            // is no strategy department to demoralise, and a card must never
+            // name a consequence the career cannot deliver. Hanging the pit
+            // wall out in public lands on everybody in the building anyway.
+            effects: [{ label: 'Team morale', value: -7 }],
           },
           {
             id: 'placed-cool', tone: 'cool',
@@ -5947,10 +6120,21 @@ class Game {
         };
       }),
       questions,
+      // The wiring the scene shipped without. The card already showed the
+      // numbers; this is what makes them true.
+      onAnswer: (_q, a) => {
+        if (a.effects) career.applyPressEffects(a.effects);
+      },
     });
 
     this.spacer(actions);
-    this.button('Continue', actions, onContinue, 'btn primary');
+    this.button('Continue', actions, () => {
+      // Persisted HERE rather than trusting the next screen to do it: the
+      // effects mutated the career during the scene, and the podium/ratings
+      // path this hands on to saves at its own moments, not this one's.
+      this.profiles.saveCareer(this.careerId, career.state);
+      onContinue();
+    }, 'btn primary');
   }
 
   /** After a race, offer a narrative event if one is eligible. */
@@ -6093,6 +6277,7 @@ class Game {
           else this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
+        if (this.input.resetPressed) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
         //
@@ -6179,7 +6364,7 @@ class Game {
         this.clock.frameDt,
         engine,
         focus,
-        this.renderer.director.camera.rotation.y,
+        this.listener(),
       );
 
       if (player) {
@@ -6189,7 +6374,7 @@ class Game {
         // The start sequence. The HUD owns the gantry's state and reports the
         // transitions, so the beep, the flash and the bulb all happen on the
         // same frame instead of three near-misses.
-        const light = this.hud.updateStartLights(engine.startLights, engine.started);
+        const light = this.hud.updateStartLights(engine.startLightsLit, engine.started);
         if (light.kind === 'light') {
           this.audio.playStartLight(light.index);
         } else if (light.kind === 'go') {
@@ -6311,6 +6496,10 @@ try {
   const game = new Game();
   void game.start();
   (window as unknown as { __game: Game }).__game = game;
+  // How many captured material sets resolved, for `probe:materials`. A getter
+  // rather than a value because the load is in flight while this runs, and a
+  // number sampled here would always be zero.
+  Object.defineProperty(window, '__photoSets', { get: () => photoSetCount() });
 } catch (err) {
   const el = document.getElementById('loading');
   if (el) {
