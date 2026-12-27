@@ -1298,6 +1298,12 @@ function shellMaterial(
           roughnessFactor = min(1.0, roughnessFactor + uDirt * smoothstep(0.62, 0.10, vShellY) * 0.35);
         `)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (detail ? FLAKE_NORMAL : ''))
+        // Bare carbon carries a thin satin coat, not show lacquer: with the full
+        // one the sun turns the black floor white.
+        .replace('#include <lights_physical_fragment>', /* glsl */`
+          #include <lights_physical_fragment>
+          material.clearcoat *= mix(0.12, 1.0, smoothstep(0.010, 0.045, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
+        `)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (detail ? FLAKE_GLINT : ''));
     };
     mat.customProgramCacheKey = () => (detail ? 'shell-flake' : 'shell-grime');

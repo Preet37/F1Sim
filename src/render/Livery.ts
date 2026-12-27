@@ -1540,7 +1540,7 @@ function buildSurfaceMap(size: number, finish: LiveryFinish): THREE.Texture {
     body: [R.paint, 0.02],
     accent: [R.paint - 0.01, 0.02],
     // Clear-coated laminate. See the CARBON constant above.
-    carbon: [0.40, 0.02],
+    carbon: [0.58, 0.02],
     /**
      * The painted outer face of the front wing endplate — issue #8.
      *
