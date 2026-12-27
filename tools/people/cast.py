@@ -12,7 +12,8 @@ from tiles import BROWS
 from outfits import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CA = {'caucasian': 1.}
+CA, AF, AS = {'caucasian': 1.}, {'african': 1.}, {'asian': 1.}
+mix = dict
 
 
 def face(**k):
@@ -94,6 +95,17 @@ CAST = {
                    mouth_angles_up=.5, mouth_laugh_lines_in=.55, chin_jaw_drop_incr=.2, neck_double_incr=.3)),
 }
 
+# The career's own people, after their pictures in the menus (`portrait_cast.py`): the same faces, in smaller files.
+CAST.update({
+    'engineer': dict(
+        light=True, sex='female', race=mix(caucasian=.75, african=.25), old=.18, ideal=.35, muscle=.42, weight=.44, skin='young_caucasian_female2', seed=23, wear='engineer', complexion=(.46, .285, .200),
+        eyes='brown', eye_tone=1.5, brow='004', brow_rgb=(.022, .016, .013), brow_a=.95, lash=.95,
+        hair=dict(comb=pulled((0, .038, -.180)), rgb=(.020, .014, .011), light=(.095, .062, .042), tone=two_tone(.10), fall=.02, cling=.9, puff=.002, tail=dict(at=(0, .038, -.180), long=.23, count=90), drape=.5, layers=layers(
+            (330, .0150, 5, .0006, .70, .02, 1.), (240, .0120, 5, .0020, 1., .03, 1.)), edging=dict(count=260, long=.022)), gloss=1.6,
+        hairline=.002, hair_rgb=(.022, .016, .013), scalp=.95, tired=.25, lines=.2, flush=.8,
+        shape=face(nose_hump_incr=.25, head_oval=.4, chin_width_decr=.3, mouth_scale_horiz_incr=.3, both_eye_height2_incr=.3, both_eye_scale_incr=.1, mouth_angles_up=.3, eyebrows_angle_up=.2)),
+})
+
 
 class Blob:
     def __init__(self):
@@ -157,9 +169,9 @@ def build(who, out, quick):
     if spec.get('helmet'):
         return finish(who, out, spec, v, w, M, at, low, [helmet(v, w, M)], None, tmp, t0)
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
-    full = skinp; skinp = thin(full, 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
+    full = skinp; skinp = thin(full, 4600 if spec.get('light') else 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
-    keep(colour, f'{out}/{who}-head.webp', 88); keep(bumps, f'{out}/{who}-head-n.webp', 74)
+    small = spec.get('light'); keep(colour, f'{out}/{who}-head.webp', 80 if small else 88); keep(bumps, f'{out}/{who}-head-n.webp', 78 if small else 74, small and (512, 512))
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)
@@ -175,8 +187,11 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
     if bare is not None and bare is not False:
         p = skin(v, w, M) * .1; parts.append(Part('wear', p[:CHEST], vertex_normals(p, bare)[:CHEST], np.zeros((CHEST, 2)), np.array([t for t in bare if p[t].mean(0)[1] < full.p[:, 1].min() + .02]), to_rig(w)[:CHEST]))
     else:
-        pieces = OUTFIT[spec['wear']](v, w, M, spec); tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_, team, prints = dress(pieces, tree, tmp, thin); parts.append(worn)
-        keep(colour, f'{out}/{who}-wear.webp', 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86); tinted = {}
+        pieces = OUTFIT[spec['wear']](v, w, M, spec); small = spec.get('light')
+        for q in pieces:
+            q.tris = int(q.tris * (.72 if small else 1.))
+        tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_, team, prints = dress(pieces, tree, tmp, thin); parts.append(worn)
+        keep(colour, f'{out}/{who}-wear.webp', 78 if small else 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86, small and (512, 512)); tinted = {}
         if team is not None:
             keep(team, f'{out}/{who}-wear-m.webp', 90); tinted = dict(team=dict(top=TOP, prints=prints))
     spec['meta'] = dict(**(tinted if bare in (None, False) else {}), eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))

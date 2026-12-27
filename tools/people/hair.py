@@ -93,7 +93,7 @@ def ribbons(spec, part, style, seed=2):
         strip = r.randint(*((0, STRIPS // 2) if layer.get('thick', True) else (STRIPS // 2, STRIPS)), size=n); flip = np.where(r.rand(n) < .5, -1, 1); tone_, depth, root = style['tone'](S.local(pos), r, n), layer.get('depth', 1.), layer.get('root', .80)
         parts.append(S.sheet('hair', L, Nn, D, wide, layer.get('taper', .35), r.normal(size=n) * layer.get('tilt', .25),
                              lambda e, t: np.stack([(strip + (e * flip * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .992 * t)], 1), lambda t: np.c_[tone_, np.zeros(n), np.full(n, depth * (root + (1 - root) * t))]))
-    q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
+    parts += [tail(spec, part, style)] if 'tail' in style else []; q = parts[0].join(*parts[1:]) if len(parts) > 1 else parts[0]; low = smooth(-.10, -.16, S.local(q.p)[:, 1]) * style.get('drape', 0.); q.w[:, BONE['head']] -= low; q.w[:, BONE['neck']] = low; return q
 
 
 def edging(spec, part, style, tile, seed=4):
@@ -149,6 +149,30 @@ def bob(part=.022, fringe=None):
             f = smooth(fringe - .012, fringe + .004, z) * smooth(.062, .046, np.abs(x)) * smooth(.045, .06, y); d = d * (1 - f)[:, None] + np.stack([x * 3.5 + .12, -.10 * np.ones(n), np.ones(n)], 1) * f[:, None]; lift = lift * (1 - f) + .42 * f
         return unit_rows(d + r.normal(size=(n, 3)) * layer.get('mess', .06)), length, lift * r.uniform(.8, 1.2, n)
     return comb
+
+
+def pulled(at=(0, .040, -.175), lift=.05):
+    """Drawn back tight to where it is tied. `at` is seen from between the eyes."""
+    def comb(q, r, layer):
+        d = np.array(at) - q; far = np.linalg.norm(d, axis=1); round_ = d / far[:, None].clip(.01) + np.stack([0 * far, .55 * smooth(.02, .06, q[:, 1]) * smooth(.06, .14, far), 0 * far], 1)
+        return unit_rows(round_ + r.normal(size=(len(q), 3)) * layer.get('mess', .03) * smooth(.01, .08, far)[:, None]), (far * 1.10 - .004).clip(.012), np.full(len(q), lift) * r.uniform(.6, 1.3, len(q))
+    return comb
+
+
+def tail(spec, part, style, seed=6):
+    """What hangs from the tie, or with `knot` is wound up on it."""
+    r = np.random.RandomState(seed); S = Scalp(spec, part); e = style['tail']; n = e.get('count', 110); at, nrm = S.foot([np.array(e['at']) + S.shift + S.eye]); at, nrm = at[0], unit_rows(nrm + [[0, .25, -.6]])[0]; a, k = r.uniform(0, 2 * math.pi, n), np.sqrt(r.rand(n)); side = np.array([1., 0, 0]); up = np.cross(nrm, side)
+    ring = (np.cos(a) * k)[:, None] * side + (np.sin(a) * k)[:, None] * up; steps = e.get('steps', 7); line, norms = [], []
+    if 'knot' in e:
+        big = e['knot']; c = at + nrm * big * .72; turn = r.uniform(0, 2 * math.pi, n); tip = r.uniform(-.9, .9, n); wide = np.sqrt(1 - tip ** 2)
+        for j in range(steps + 1):
+            t = turn + (j / steps - .5) * 1.5; out = (np.cos(t) * wide)[:, None] * side + (np.sin(t) * wide)[:, None] * up + (tip + .35 * (j / steps - .5) * wide)[:, None] * nrm; out = unit_rows(out); line.append(c + out * big * [1.06, 1.06, .92] * (.90 + .10 * k[:, None])); norms.append(out)
+    else:
+        long_ = e.get('long', .22) * r.uniform(.72, 1.05, n); p = at + nrm * .004 + ring * .009; d = unit_rows(nrm + ring * .22); thick = e.get('thick', .017)
+        for j in range(steps + 1):
+            line.append(p); norms.append(unit_rows(ring + nrm * .45 - [0, 0, .15])); t = j / steps; d = unit_rows(d + np.array([0, -1., 0]) * (.75 + .6 * t) + np.array([0, 0, .10]) * t); p = p + d * (long_ / steps)[:, None] + ring * (thick * (.62 - 1.30 * t) / steps * 2.2); near, out = S.foot(p); gap = ((p - near) * out).sum(1); p = p + out * np.maximum(.012 - gap, 0)[:, None]
+    L, Nn = np.array(line), np.array(norms); D = unit_rows(np.gradient(L, axis=0).reshape(-1, 3)).reshape(L.shape); strip = r.randint(0, STRIPS // 2, n); tone_ = style['tone'](S.local(at + ring * .05), r, n); depth = .55 + .45 * k
+    return S.sheet('hair', L, Nn, D, e.get('wide', .012) * r.uniform(.7, 1.25, n), .45 if 'knot' not in e else 0., r.normal(size=n) * .3, lambda s, t: np.stack([(strip + (s * .5 + .5) * .94 + .03) / STRIPS, np.full(n, .004 + .992 * (t if 'knot' not in e else .1 + .5 * t))], 1), lambda t: np.c_[tone_, np.zeros(n), depth * (.45 + .55 * min(1, t * 5) if 'knot' not in e else 1.)])
 
 
 def level(low, fringe=.018, rise=0.):
