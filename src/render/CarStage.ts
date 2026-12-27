@@ -168,6 +168,8 @@ export class CarStage {
    */
   private mirror: CarVisual | null = null;
   private turntable = new THREE.Group();
+  /** The painted shadow it stands on, where the light casts none. */
+  private standing: THREE.Mesh | null = null;
   private mirrorTable = new THREE.Group();
 
   private readonly quality: 'low' | 'high';
@@ -397,6 +399,7 @@ export class CarStage {
     // contact blob is for a track surface and reads as a smudge on polish.
     this.car.shadow.visible = false;
     this.car.setCockpitVisible(false);
+    if (this.standing) this.turntable.add(this.standing);
     this.turntable.add(this.car.root);
 
     if (this.quality === 'high') {
@@ -970,6 +973,43 @@ export class CarStage {
       this.owned.push(catcher.geometry, shadowMat);
     }
 
+    if (this.quality !== 'high') this.buildStanding();
+
+    this.owned.push(geo, mat, tex);
+  }
+
+  /**
+   * The shadow under the car on machines that do not cast one: black under the
+   * floor and the four tyres, going to nothing within a metre. Without it the
+   * car hangs in the air.
+   */
+  private buildStanding(): void {
+    const w = 160, h = 288, across = 4.4, along = 7.9;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d')!;
+    const img = g.createImageData(w, h);
+    /** 1 inside a box, falling to 0 over `soft` metres outside it. */
+    const box = (x: number, z: number, cx: number, cz: number, hx: number, hz: number, soft: number) => {
+      const d = Math.hypot(Math.max(0, Math.abs(x - cx) - hx), Math.max(0, Math.abs(z - cz) - hz)) / soft;
+      return d >= 1 ? 0 : (1 - d) * (1 - d) * (1 + 2 * d);
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = Math.abs((x / (w - 1) - 0.5) * across), pz = (y / (h - 1) - 0.5) * along;
+        const clear = (1 - 0.86 * box(px, pz, 0, -0.2, 0.55, 1.9, 0.75))
+          * (1 - 0.8 * box(px, pz, 0.78, 1.8, 0.14, 0.12, 0.42)) * (1 - 0.8 * box(px, pz, 0.76, -1.8, 0.18, 0.12, 0.42))
+          * (1 - 0.42 * box(px, pz, 0, 0, 0.7, 2.6, 1.3));
+        img.data[(y * w + x) * 4 + 3] = Math.round(255 * (1 - clear));
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(cv);
+    const geo = new THREE.PlaneGeometry(across, along).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    this.standing = new THREE.Mesh(geo, mat);
+    this.standing.position.y = 0.004;
+    this.standing.renderOrder = 2;
     this.owned.push(geo, mat, tex);
   }
 }
