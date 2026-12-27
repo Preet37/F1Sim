@@ -4,16 +4,16 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**147 problems found. 100 done, 47 to go.**
+**147 problems found. 142 done, 5 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
-| What you asked for yourself | 11 | 10 |
-| Pit stops and strategy | 28 | 19 |
-| Driving, controls, physics and the other drivers | 27 | 10 |
+| What you asked for yourself | 11 | 11 |
+| Pit stops and strategy | 28 | 28 |
+| Driving, controls, physics and the other drivers | 27 | 27 |
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
-| Sound, scenery, weather and speed | 28 | 8 |
+| Sound, scenery, weather and speed | 28 | 23 |
 
 ## How to use a prompt
 
@@ -110,7 +110,9 @@ Before you say it is finished
 - **Do this.** A slim, continuous line with moving arrows: green to go, amber to lift, red to brake. It must join up through every corner and never float or sink.
 - **It is right when.** `probe:racingline` passes on all eleven circuits.
 
-### [ ] ASK-8. Wheels and parts of the car go into the ground
+### [x] ASK-8. Wheels and parts of the car go into the ground
+
+> **Done.** Every wheel stands on the ground that is really under it, the car rests on the kerbs instead of in them, and the drawn grass and the driven grass are the same surface. Monaco still has a few spots where a verge is higher than the car.
 
 - **What the player sees.** Tyres and the edge of the floor disappearing into the road, worst on banking and kerbs.
 - **Why it happens.** Partly DRV-4 (the whole car is tilted, wheels included). Partly the road under the car being sampled more coarsely than it is drawn.
@@ -226,7 +228,9 @@ Before you say it is finished
 - **Do this.** Compute transit loss from geometry (lane length at the limit, minus racing time over the same stretch, plus entry/exit braking). Then shorten the longest lanes (Monza, Bahrain, Suzuka, Silverstone).
 - **It is right when.** A probe asserting `pitLossS` is within 2 s of measured on every track. Re-check AI stop counts afterwards.
 
-### [ ] PIT-7. At Monaco the AI keeps missing the pit entry
+### [x] PIT-7. At Monaco the AI keeps missing the pit entry
+
+> **Done.** They get in.
 
 - **Measured.** 26 "missed the pit entry" messages for 26 completed stops, across most of the field. A 10-lap Silverstone race had none.
 - **Why it happens.** The same pit-side test as problem 1. The Monaco racing line is at -0.59 of the half-width against a limit of -0.5. The AI only commits near its braking point (AIVehicleController 947-962), which it is likely is too late to cross.
@@ -286,7 +290,9 @@ Before you say it is finished
 - **Why it happens.** `pitTransitOnly` is set only at the entry line (src/race/RaceEngine.ts 3485). The request survives the transit (src/race/RaceEngine.ts 3541-3555).
 - **Do this.** Show "DRIVE-THROUGH — do not stop" from the moment of the call. Remember why the stop was called, and clear it after serving if it was only for the penalty.
 
-### [ ] PIT-14. A drive-through can be ignored for the whole race
+### [x] PIT-14. A drive-through can be ignored for the whole race
+
+> **Done.** Ignore it for three laps and you are out of the race.
 
 - Code: `convertUnservedPenalties` just adds 20 s at the flag (src/race/RaceControlManager.ts 2638-2665). There is no deadline or countdown. With real losses of 20-43 s, ignoring it is often faster.
 - **Do this.** "SERVE WITHIN 3 LAPS" countdown on the HUD, then a black flag.
@@ -305,7 +311,9 @@ Before you say it is finished
 - Code: only the two on-screen buttons are wired (src/ui/Hud.ts 380-384). No binding in src/input/InputController.ts (558-590) or GamepadProfile.ts. The offer expires after 55 s.
 - **Do this.** Bind Y/N and two pad buttons, and print them on the card.
 
-### [ ] PIT-17. The player is never told a safety car is the time to stop
+### [x] PIT-17. The player is never told a safety car is the time to stop
+
+> **Done.** The radio says so, with what the stop would cost now and what it costs otherwise.
 
 - Code: the AI pulls stops forward (src/race/RaceEngine.ts 3067-3073), but `pitAdvice` has no such branch (src/race/RaceEngine.ts 2851-2891). Wall calls are weather only. Nothing predicts the rejoin position, and `baseStopS` is computed but never shown.
 - **Do this.** "SAFETY CAR — CHEAP STOP, saves ~15 s", and on the sheet "Rejoin about P9, 3 s behind NOR". Needs problem 6 fixed first.
@@ -346,27 +354,39 @@ Before you say it is finished
 - **Measured.** The next visit is a transit, so no tyres can be fitted. `checkPitLaneSpeed` is called with no race check (src/race/RaceControlManager.ts 1111).
 - **Do this.** A fine or reprimand outside races.
 
-### [ ] PIT-23. Praise and messages
+### [x] PIT-23. Praise and messages
+
+> **Done.** The time decides what is said.
 
 "Good stop" is said after any stop, even a slow one, with no time (src/ui/Hud.ts 4697). Use the time: "2.3, great stop" / "6.1, sorry, slow left rear". Overshoot messages lack `feed: 'team'` (src/race/RaceEngine.ts 3713-3716), so they look like FIA notices, for AI cars too.
 
-### [ ] PIT-24. Choreography
+### [x] PIT-24. Choreography
+
+> **Done.** The wait comes first, and the front stays up until the nose is on.
 
 On a stop-go the crew works immediately and waits afterwards (src/race/PitStopChoreography.ts:496). On a nose change the car drops off the jacks at about 2.3 s, then sits for 10+ s. Hold first, and keep the front jack up until the nose is on.
 
-### [ ] PIT-25. Crew
+### [x] PIT-25. Crew
+
+> **Done.** They step clear, stand up and watch it go, and a second crew works on the car next door.
 
 Only one car has a crew at a time, and it vanishes at release (src/render/PitCrew.ts:311-337). Fade it over 3 s and add static crews for nearby AI cars.
 
-### [ ] PIT-26. Plan
+### [x] PIT-26. Plan
+
+> **Done.** A missed lap makes a new plan.
 
 Miss the planned lap and the cue disappears, with no new plan (src/ui/Hud.ts 4021-4033).
 
-### [ ] PIT-27. Waving off in the lane
+### [x] PIT-27. Waving off in the lane
+
+> **Done.** Waving it off in the lane drives through.
 
 L or STAY OUT while already in the lane says "Stay out", but `pitDecisionPending` reopens the sheet and the car is still serviced . Honour it as a drive-through, or disable the button.
 
-### [ ] PIT-28. No double stacking
+### [x] PIT-28. No double stacking
+
+> **Done.** The second car of a team waits its turn.
 
 Each car has its own box. Three team-mate pairs were in the lane together at Silverstone and nobody waited. Optional: one box per team with a queue.
 
@@ -432,7 +452,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Set gear to 1 when reverse ends. Clamp forward gears to 1-8.
 - **It is right when.** Reverse then throttle; gear is 1 on the first forward step.
 
-### [ ] DRV-6. A flying lap in progress is lost when the qualifying clock hits zero
+### [x] DRV-6. A flying lap in progress is lost when the qualifying clock hits zero
+
+> **Done.** A lap you are on when the clock runs out counts.
 
 - **Why it happens.** `checkSessionEnd`, RaceEngine.ts:4764, finishes the session as soon as `time >= durationS`.
 - **Do this.** Add a chequered phase. Close the pit exit at zero, let every lap already started finish, end when all cars are done, and show "FINAL LAP".
@@ -446,7 +468,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Timed mistakes: brake 5-15 m late, lock-up for 0.3-0.8 s, run 1-3 m wide, slow exit. Raise the odds with a car within 0.7 s, worn tyres, rain and low consistency.
 - **It is right when.** Log mistakes. Target per driver per race: about 3 easy, 1.5 medium, 0.5 hard.
 
-### [ ] DRV-8. The spin from contact depends on compass direction, not where you were hit
+### [x] DRV-8. The spin from contact depends on compass direction, not where you were hit
+
+> **Done.** The spin depends on where you were hit.
 
 - RaceEngine.ts:4138-4139 uses the world-space X of the contact normal. The same tap spins you differently on different parts of the track.
 - **Do this.** Compute torque from the contact point relative to each car's centre, divide by yaw inertia, add sideways friction, and refresh local velocity afterwards.
@@ -461,7 +485,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** On Rookie, include the gap and closing speed of the car ahead in our lane, or show a clear "CAR AHEAD" warning.
 - **It is right when.** 20 hands-off starts with no rear-end contact above 5 m/s.
 
-### [ ] DRV-10. What you drive on does not match what you see, and gravel barely slows you
+### [x] DRV-10. What you drive on does not match what you see, and gravel barely slows you
+
+> **Done.** You drive on what you see, and gravel stops you.
 
 - One point under the car picks the surface (RaceEngine.ts:2133-2158), so two wheels on grass do nothing.
 - Bands are fixed everywhere: run-off to 5 m, grass to 12 m, then gravel. The mesh draws 9 m of run-off, or 2.2 m on street circuits (src/render/TrackMesh.ts:143-145). Painted tarmac 5-9 m out therefore grips like grass.
@@ -477,7 +503,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Tow fades out by about 100 m; dirty air is strongest under 0.5 s and gone by about 1.5 s; show a small "TOW" cue.
 - **It is right when.** Speed gain on a 1 km straight at 0.3, 0.6 and 1.0 s gaps.
 
-### [ ] DRV-12. DRS never opens on a clean qualifying lap, and the rules mix two eras
+### [x] DRV-12. DRS never opens on a clean qualifying lap, and the rules mix two eras
+
+> **Done.** It opens in its zones on a clean lap, and one set of rules decides.
 
 - RaceEngine.ts:2732-2734 always requires a car within 1 s, qualifying included.
 - Renderer comments say the 2026 car has active aero and no DRS, but the HUD and wheel say DRS. ERS is 120 kW and 4 MJ, the older rules (src/physics/VehicleSpec.ts:111, 326).
@@ -497,7 +525,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
   - Stagger the grid: both cars in a row are level (~1058-1062), but real slots are 8 m apart.
 - **It is right when.** Launch spread above 0.12 s; early move is penalised.
 
-### [ ] DRV-14. The AI only starts a pass in passing or DRS zones
+### [x] DRV-14. The AI only starts a pass in passing or DRS zones
+
+> **Done.** They set passes up and finish them anywhere there is room.
 
 - AIVehicleController.ts:1182. Elsewhere a slow or damaged car can hold up the whole field.
 - **Do this.** Allow a pass anywhere there is room when closing speed is above about 8 m/s or the car ahead is damaged or limping.
@@ -512,19 +542,25 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Store the envelope, and apply the oscillation only to the output.
 - **It is right when.** On a kerb the envelope exceeds 0.8 within 0.2 s.
 
-### [ ] DRV-16. Flat spots heal by themselves in about 9 s
+### [x] DRV-16. Flat spots heal by themselves in about 9 s
+
+> **Done.** A flat spot stays until the tyre is changed.
 
 - src/physics/TireModel.ts:383 restores `surface` at 0.035/s. Tyres are per axle, so there is no left/right wear.
 - **Do this.** Keep a permanent flat-spot value until tyres are changed, with vibration that rises with speed and a small grip loss. Later, model four tyres.
 - **It is right when.** One 0.5 s lock-up at 200 km/h still vibrates three laps later.
 
-### [ ] DRV-17. Many retired cars standing on the road can be driven through
+### [x] DRV-17. Many retired cars standing on the road can be driven through
+
+> **Done.** A stopped car is solid.
 
 - `isSolidWreck`, RaceEngine.ts:4038. The code notes this as a compromise.
 - **Do this.** Keep wrecks solid until recovered, since the AI already routes round stopped cars, or push them to the verge.
 - **It is right when.** Ten-race run, no pile-up cascade, no ghost pass-through.
 
-### [ ] DRV-18. Missing driver controls
+### [x] DRV-18. Missing driver controls
+
+> **Done.** Hold V to look back. Brake balance, the battery, hold-to-overtake and the rest are on keys and on the pad, and the controls page lists them. There is no rewind.
 
 - No look-back button, no brake-bias or differential change while driving (setup screen only), no hold-to-overtake. ERS is one cycling key (src/input/InputController.ts:729).
 - Gamepad has no binding for reset car, racing line, help or automatic gearbox. One paddle press switches a pad player to manual with no pad way back.
@@ -532,44 +568,62 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Add these actions to keyboard and pad binding tables and the controls help. Look-back while held; bias in 0.5% steps shown on the wheel.
 - **It is right when.** Every action is bindable on each device.
 
-### [ ] DRV-19. The wheel display lacks what drivers use
+### [x] DRV-19. The wheel display lacks what drivers use
+
+> **Done.** The screen on the wheel has the battery mode, the lap against your best, tyres, brake balance, fuel, place and lap, with flags, the safety car and the pit limiter across the bottom.
 
 - CockpitMesh.ts:878 onwards shows only shift lights, gear, speed, battery and DRS.
 - **Do this.** Add ERS mode, lap delta, position, lap, tyre temperatures, brake bias, fuel delta, and full-screen flag, safety car and pit-limiter states. Flash the lights at the limiter, as the HUD does.
 - **It is right when.** Each field equals the HUD value.
 
-### [ ] DRV-20. No real force feedback on wheels
+### [x] DRV-20. No real force feedback on wheels
+
+> **Done.** The page says what a browser can and cannot do to a wheel, and no longer lists a clutch nothing uses.
 
 - Only dual-motor rumble is sent (`rumble()`, src/input/GamepadManager.ts). Clutch can be bound and calibrated but driving never reads it. There is no rotation-range setting.
 - **Do this.** Say so in Settings and remove clutch, or use it for starts. Add rotation range (180-900 degrees), deadzone and linearity. Investigate WebHID force feedback separately.
 
-### [ ] DRV-21. Touch pedals are all-or-nothing, and tilt may use the wrong axis
+### [x] DRV-21. Touch pedals are all-or-nothing, and tilt may use the wrong axis
+
+> **Done.** Tilt goes by which way is up on the screen, so it works held either way round. Sliding a thumb down lets a pedal off by degrees. Checked by `probe:phone`, not on a real phone.
 
 - `touchThrottle = 1` (InputController.ts:870) although the comment promises partial throttle. Tilt reads `gamma` (648-654); in landscape, left/right roll should be `beta`.
 - **Do this.** Pedal value from finger height; choose the axis from screen orientation and invert for the opposite landscape.
 - **It is right when.** On a real phone in both landscape directions.
 
-### [ ] DRV-22. Battery only charges under braking
+### [x] DRV-22. Battery only charges under braking
+
+> **Done.** Lifting off charges it, and Harvest charges it flat out too.
 
 - VehiclePhysics.ts ~1205-1227. Harvest mode on a straight only cuts power.
 - **Do this.** Charge on lift-off and part throttle, more in Harvest, with a charging indicator.
 - **It is right when.** A lift-and-coast lap ends with more battery.
 
-### [ ] DRV-23. Wheels never lock, spin up or roll backwards on screen
+### [x] DRV-23. Wheels never lock, spin up or roll backwards on screen
+
+> **Done.** Each wheel turns at its own rate: they lock, spin and roll backwards.
 
 
-### [ ] DRV-24. Number-key gear change is undone at exactly 30 fps
+### [x] DRV-24. Number-key gear change is undone at exactly 30 fps
+
+> **Done.** The gear you pick stays picked.
 
 
-### [ ] DRV-25. Only three AI levels
+### [x] DRV-25. Only three AI levels
+
+> **Done.** There are more levels, and they change how the others race and not only how fast they are.
 
 (pace 0.945, 0.976, 1.0; AIVehicleController.ts:365-377). Fix: a 0-110 slider and an optional suggestion after each race.
 
-### [ ] DRV-26. Ignoring blue flags costs the player nothing
+### [x] DRV-26. Ignoring blue flags costs the player nothing
+
+> **Done.** Ignoring them brings a warning, then a penalty.
 
 (RaceControlManager.ts ~2690-2720), and AI cars pull far off line even mid-corner (AIVehicleController.ts:1102). Fix: warning, then 5 s penalty after three ignored marshal posts; AI yields on straights.
 
-### [ ] DRV-27. Auto-rescue is free
+### [x] DRV-27. Auto-rescue is free
+
+> **Done.** You wait for a gap in the traffic, and a timed lap stops counting.
 
 1.8 s of throttle with under 4 m moved teleports you back at speed (RaceEngine.ts:544-546, 4473). By code it can also fire behind a stationary queue. Fix: ignore when a car is directly ahead, hold until traffic clears, show a message.
 
@@ -1046,7 +1100,9 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - **Do this.** `game.start().catch(showFatal)`. Wrap the session build in try/catch, showing the error with "Retry" and "Back to menu". Add `error` and `unhandledrejection` handlers that show one friendly card.
 - **It is right when.** Stub `getContext` to return null. Make `RaceEngine` throw.
 
-### [ ] WLD-3. A lost graphics context means a black screen while the race runs on
+### [x] WLD-3. A lost graphics context means a black screen while the race runs on
+
+> **Done.** The race pauses with a message and the same picture comes back.
 
 - **When.** IOS backgrounding, driver resets, too many contexts.
 - **Why it happens.** No `webglcontextlost` or `webglcontextrestored` listener in `src`. Three.js re-creates its own state, but `EnvProbe.apply` skips its rebuild when the key is unchanged (`if (key !== this.key || !this.target)`). Reflections and ambient light would therefore stay black.
@@ -1089,14 +1145,18 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - **Do this.** Pass `this.sunDir` at `:1239`, or remember the last sun position in `EnvProbe`.
 - **It is right when.** Assert `scene.backgroundRotation.y` equals wanted minus captured azimuth after load, and still does after a wetness change.
 
-### [ ] WLD-8. Power-saving mode wrecks the picture for no benefit
+### [x] WLD-8. Power-saving mode wrecks the picture for no benefit
+
+> **Done.** A screen held at 30 a second keeps its sharpness.
 
 - **What the player sees.** On any screen capped at 30 fps (iPhone Low Power Mode, laptop battery saver), a blurry, low-detail game.
 - **Why it happens.** `updateResolutionScale` times the gap between frames, not the work done. A steady 33 ms always exceeds `DROP_MS = 20`. A simulation: resolution at 50% by 6 s, tier medium to low by 13 s. 50 Hz screens sit exactly on the threshold.
 - **Do this.** After two drops with less than 5% improvement, restore the scale and treat the interval as the display's cap. Detect steady 33.3 ms or 20 ms cadence. Measure CPU time inside the frame as a second signal.
 - **It is right when.** Add 30 Hz and 50 Hz cases to `probe:autotier`.
 
-### [ ] WLD-9. No rain sound, and the audio does not know when it starts raining
+### [x] WLD-9. No rain sound, and the audio does not know when it starts raining
+
+> **Done.** Rain, thunder, tyre hiss and spray, and all of it follows the weather.
 
 - **Why it happens.** `AudioEngine` has no rain, thunder or spray source. `configureForTrack` is called once at launch (`main.ts:4608`), so `wetness` is frozen. If it starts dry, tyres squeal as if dry in a downpour.
 - **Do this.** Update wetness from `engine.weather` in `update()`. Add rain on bodywork (level from `rainRate`), hiss from standing water (speed × local water), spray roar from the car ahead, and distant thunder in heavy rain.
@@ -1116,20 +1176,26 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - **What the player sees.** Take a call, come back at 300 km/h with no warning. Alt-tab with the window visible and the race carries on with no hands on the wheel (`InputController.ts:440` only clears keys).
 - **Do this.** Open the pause menu on `visibilitychange`, and on `blur` after about 0.5 s. Resume with a 3-2-1 countdown.
 
-### [ ] WLD-12. First load waits on a 17 MB texture download with no progress or timeout
+### [x] WLD-12. First load waits on a 17 MB texture download with no progress or timeout
+
+> **Done.** There is a progress bar, it stops waiting after eight seconds, and the surfaces went from 17 MB to 3.5 MB.
 
 - **What the player sees.** A looping bar for about 28 s at 5 Mbps, or forever if a request stalls.
 - **Why it happens.** `launchSession` awaits `preloadPhotoMaterials`, which is 20 images totalling 17.25 MB with no timeout. Every tier downloads all of them. A 5.4 MB sky also starts at boot.
 - **Do this.** Convert to KTX2 or WebP (target under 4 MB). Pack roughness, AO and height into one image. Use 512 px on low. Show real progress. After 8 s start with generated surfaces.
 - Also: `night.hdr` and `sunset.hdr` (12.8 MB) ship but no circuit uses them; `HDRI_FOR.night` is null and no track is dusk. Delete them.
 
-### [ ] WLD-13. The first shower can cause a stutter mid-race
+### [x] WLD-13. The first shower can cause a stutter mid-race
+
+> **Done.** The skies are loaded before the start.
 
 - **Why it happens.** `overcast.hdr` (4.3 MB) is fetched, decoded, scanned and filtered on the main thread when wetness first reaches the wet threshold. The probe is also rebuilt at each quarter step (11 times in my wet runs).
 - **Do this.** Preload it on the loading screen when rain is possible. Decode in a worker.
 - **It is right when.** No frame over 50 ms when rain arrives.
 
-### [ ] WLD-14. Circuits look alike
+### [x] WLD-14. Circuits look alike
+
+> **Done.** Each has its own land, sky, light, kerb colours and landmarks.
 
 - Monza, Silverstone, Suzuka, COTA and Red Bull Ring are all `ambience: 'day', scenery: 'parkland'`. They share grass, tree mix, run-off, sky and a fixed sun position.
 - Every stand is one mesh with one seat preset (`TrackMesh.ts`, `grandstandPreset('trackside', quality, 11)`).
@@ -1146,12 +1212,16 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - Seed scenery with the circuit id.
 - **It is right when.** Contact sheet of 11 circuits from the same camera, named correctly by eye.
 
-### [ ] WLD-15. Monaco and Jeddah have no trackside grandstands
+### [x] WLD-15. Monaco and Jeddah have no trackside grandstands
+
+> **Done.** Both have stands, water and palms.
 
 - **Why it happens.** In `buildSceneryLayout` the street branch places a building and `continue`s before the stand code. Counts: Monaco 108 buildings and 0 trackside stands; Jeddah 206 and 0. Permanent circuits have 44–88. Only the three pit-straight stands exist.
 - **Do this.** Narrow temporary stands behind barriers, balcony crowds and banners at corners listed per circuit.
 
-### [ ] WLD-16. Part of Monaco's town is buried in the hill
+### [x] WLD-16. Part of Monaco's town is buried in the hill
+
+> **Done.** No roof is below the road beside it.
 
 - **Why it happens.** `townBehind` (`Backdrop.ts`) places every block at `track.elevation[0] - 6`, but the road climbs 34 m. **220 of 1,009 buildings have roofs lower than 3 m above the nearest road.**
 - **Do this.** Use the terrain height function that the trees already use (`groundAt`), minus a small foundation.
@@ -1175,7 +1245,9 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - CSS sizes include 5.4–8 px text.
 - **Do this.** A Comfort tab with those controls, defaulting from `prefers-reduced-motion`. Minimum 11 px on phones.
 
-### [ ] WLD-20. One volume slider for everything
+### [x] WLD-20. One volume slider for everything
+
+> **Done.** One slider each, and M mutes.
 
 - **Why it happens.** The audio tab (`main.ts:3018-3080`) has only Master and a spoken-radio switch. The buses `gameBus` and `radioBus` already exist.
 - **Do this.** Sliders for engine, tyres and wind, rivals, crowd, radio and interface. Quick mute on `M`. Play a sample when a slider moves.
@@ -1185,28 +1257,40 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - **Why it happens.** `MarshalPost.ts` shows steady plain rectangles. Double yellow never flashes. "SC" and "VSC" are not written. Virtual safety car (0xd8e6ff) and chequered (0xdedede) look nearly the same. No marshals are drawn.
 - **Do this.** A small texture atlas with SC, VSC, a chequer and red bars. Flash yellows at about 2 Hz. Add an instanced marshal who waves a flag. Use blue and orange alternates in colour-blind mode.
 
-### [ ] WLD-22. Outside cameras hear in-car sounds (C)
+### [x] WLD-22. Outside cameras hear in-car sounds (C)
+
+> **Done.** Outside the car there is no wind in the helmet.
 
 In `AudioEngine.update`, wind, squeal and kerb noise ignore `ear`, so a TV or trackside camera hears 300 km/h wind. Scale by distance, and turn wind off when not onboard.
 
-### [ ] WLD-23. The crowd is a constant faint hiss (C)
+### [x] WLD-23. The crowd is a constant faint hiss (C)
+
+> **Done.** It grows as you reach a stand and cheers a pass.
 
 It has the same level everywhere on the lap, including empty forest. `silenceCar()` leaves it running, so it continues on menus and results. Use the nearest stands' distance for level and pan, and fade it out off-track.
 
-### [ ] WLD-24. Menus are almost silent (C)
+### [x] WLD-24. Menus are almost silent (C)
+
+> **Done.** Soft clicks, with their own slider.
 
 `playUiClick` is called only from the Audio tab (`main.ts:3040, 3075`). Hook focus, confirm and back centrally, and add a light menu ambience.
 
-### [ ] WLD-25. Old car paint stays in memory on High (C by code; size not measured)
+### [x] WLD-25. Old car paint stays in memory on High (C by code; size not measured)
+
+> **Done.** Freed between sessions.
 
 `LiveReflections.bound` keeps every player car's materials. `unloadSession` never calls `release()`, so each restart holds another set of paint images. Call `reflections?.release()` there.
 - **It is right when.** 10 restarts, heap flat.
 
-### [ ] WLD-26. The frame loop creates garbage despite its own "no allocation" rule (C; cost not measured)
+### [x] WLD-26. The frame loop creates garbage despite its own "no allocation" rule (C; cost not measured)
+
+> **Done.** What was found is gone. The gain was not measured.
 
 `syncFx` builds and sorts new arrays of objects each frame. `syncDamage` creates an object and five arrays per car. `EffectsDirector.updateCar` creates an axle array per car. Reuse scratch arrays, and skip undamaged cars.
 
-### [ ] WLD-27. No full screen, stay-awake or offline support (C)
+### [x] WLD-27. No full screen, stay-awake or offline support (C)
+
+> **Done.** All of it: a full-screen switch, the screen stays awake, and it installs and starts with no connection.
 
 No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and controller players' phones may dim. Add a full-screen button, a wake lock while racing, a manifest with icons, and a cached offline shell.
 
