@@ -33,6 +33,7 @@ import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from '.
 import { hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
+import { buildTerraces } from './Terraces';
 import { lookOf } from '../data/tracks/looks';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
@@ -2921,6 +2922,8 @@ function buildSceneryInstances(
   const look = lookOf(track.def.id);
   const night = track.def.ambience === 'night';
   const lamps = night ? new Distance(track) : null;
+  const lampShade = (x: number, z: number): number =>
+    (night ? 0.07 + 0.2 * (1 - smooth((lamps!.to(x, z, 150) - 25) / 90)) : 1);
   /** The lowest ground under a footprint, so that nothing stands on air. */
   const footing = (item: SceneryItem): number => {
     const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
@@ -3184,7 +3187,7 @@ function buildSceneryInstances(
       } else if (scenery === 'street') colour.setHSL(0.09, 0.2 - item.h2 * 0.14, 0.5 + item.h * 0.32);
       else colour.setHSL(0.58 + item.h2 * 0.05, 0.06, 0.24 + item.h * 0.2);
       // Only what stands near the lamps is lit by them.
-      if (night) colour.multiplyScalar(0.07 + 0.2 * (1 - smooth((lamps!.to(item.x, item.z, 150) - 25) / 90)));
+      if (night) colour.multiplyScalar(lampShade(item.x, item.z));
       buildings.setColorAt(buildingN, colour);
       buildingN++;
       continue;
@@ -3247,6 +3250,14 @@ function buildSceneryInstances(
   if (buildingN > 0) meshes.push(...byNeighbourhood(buildings, 320));
   const extraGeo: THREE.BufferGeometry[] = [];
   const extraMat: THREE.Material[] = [];
+  const shelves = scenery === 'street'
+    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade) : null;
+  if (shelves) {
+    meshes.push(...shelves.meshes);
+    extraGeo.push(shelves.geometry);
+    extraMat.push(shelves.material);
+    firs.push(...shelves.planting);
+  }
   if (roofs.length > 0) {
     // A tiled hip roof with eaves on every house.
     const hip = new THREE.ConeGeometry(Math.SQRT1_2 * 1.1, 1, 4, 1).toNonIndexed();

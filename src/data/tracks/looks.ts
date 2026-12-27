@@ -103,7 +103,7 @@ export const LOOKS: Record<string, CircuitLook> = {
     sun: { az: 168, el: 53, colour: 0xfff6e6, power: 2.8 },
     sky: 'clear',
     haze: { colour: 0xc3d9ea, reachM: 2300 },
-    ground: { base: 0x7c7768, dry: 0x69734c, bank: 0x928872, patchM: 46 },
+    ground: { base: 0x74735c, dry: 0x5f6b43, bank: 0x7d7a5e, patchM: 46 },
     runoff: 0x4a4d52, mat: 0x2c6136, kerb: [RED, WHITE],
     trees: { cover: 0.34, conifer: 0.45, grain: 60, broad: [0.23, 0.3, 0.62, 0.05], fir: [0.27, 0.34, 0.8, 0.04], tall: [7, 13], near: 26 },
     stands: { seats: 0x2b5fa8, trim: 0xc8353c, roof: 0xe9e6de, fans: [0xffffff, 0xc8102e, 0xf4efe6], loyalty: 0.3, roofed: 0 },
