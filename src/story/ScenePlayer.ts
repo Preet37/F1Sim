@@ -110,6 +110,7 @@ class ScenePlay {
     el('div', 'scene-bar is-top', this.root);
     const foot = el('div', 'scene-bar is-foot', this.root);
     this.caption = el('div', 'scene-caption', this.root, scene.caption);
+    el('div', 'scene-loading', this.root, 'Loading');
     this.words = el('div', 'scene-words', this.root);
     this.words.setAttribute('aria-live', 'polite');
     this.skip = button('scene-skip', foot, () => this.jump());

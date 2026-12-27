@@ -23,7 +23,7 @@ type Slice = [at: number, count: number];
 /** A lamp or a sun, in the set's own units: x right, y away, z up; watts, or watts a square metre. */
 export interface Lamp { at?: number[]; to?: number[]; sun?: number[]; power: number; c: number[]; size?: number }
 /** `boards` are the places in the printed picture that carry the team's name. */
-interface Head { boards?: number[][]; groups: Group[]; marks: Record<string, number[]>; lights: Partial<Record<Light, Lamp[]>> }
+interface Head { boards?: number[][]; groups: Group[]; marks: Record<string, number[]>; lights: Partial<Record<Light, Lamp[]>>; dims?: Partial<Record<Light, number[]>> }
 
 /** Where a camera can see the whole room from: eye, aim, lens in millimetres. */
 export interface View { at: THREE.Vector3; to: THREE.Vector3; lens: number }
@@ -178,7 +178,7 @@ export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRe
   const around = pmrem.fromEquirectangular(aroundRaw);
   pmrem.dispose(); aroundRaw.dispose();
 
-  const lit: Lit = { range: RANGE, lightMap: lm, around: around.texture, team: new THREE.Color(team?.colour ?? 0), accent: new THREE.Color(team?.accent ?? 0), repaint: !!team };
+  const lit: Lit = { range: RANGE, lightMap: lm, around: around.texture, team: new THREE.Color(team?.colour ?? 0), accent: new THREE.Color(team?.accent ?? 0), repaint: !!team, dim: head.dims?.[light] };
   const root = new THREE.Group();
   root.name = id;
   const lights = new Uint8Array(small);

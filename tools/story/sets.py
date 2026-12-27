@@ -188,6 +188,9 @@ def garage_light(kind):
         world('autumn_field', .75, 200); sun(158, 40, 3.3, (1, .95, .86), 1); lamp(0, -7.0, 2.2, 8, 3, 160, (.86, .93, 1), at=(-.5, 1, 1), key=True)
     elif kind == 'grey':
         world('farmland_overcast', .62, 0); lamp(0, -7.0, 2.2, 8, 3, 95, (.80, .89, 1), at=(-.5, 1, 1), key=True)
+    elif kind == 'dusk':
+        # After hours: the big lights are off, and somebody has left one on over the bench.
+        dim(COOL, .03); world(plain=(.003, .005, .011)); lamp(0, -24, 14, 30, 2, 2600, (.9, .95, 1), at=(0, -10, 0)); lamp(-2.75, -.3, 2.5, .35, .35, 58, WARM, at=(-1.75, -.5, .9), key=True); lamp(1.2, -5.2, 3.3, 4, .5, 16, (.70, .84, 1), at=(1.2, 0, .4), key=True); return
     else:
         world(plain=(.004, .006, .012)); lamp(0, -24, 14, 30, 2, 9000, (.9, .95, 1), at=(0, -10, 0)); lamp(0, -7.4, 3.2, 7, 1, 45, (.80, .89, 1), at=(-.5, 1, 1), key=True)
     lamp(-2.9, 1, 3.3, .5, 8, 170, COOL, key=True); lamp(1.35, .5, 2.8, 2.2, 6.5, 150, COOL)
@@ -391,7 +394,7 @@ def medical():
     cupboards(2.36, .55, 3, -90, 2, .89); box(2.52, .55, 1.55, .34, 2.2, .62, paint((.72, .74, .75), .4))
     for i in range(3):
         box(2.345, -.18 + i * .73, 1.57, .012, .70, .58, paint((.80, .82, .83), .35)); box(2.33, .08 + i * .73, 1.62, .016, .02, .16, paint(STEEL, .3, 1), edge=0)
-    prop('wheelchair_01', 1.75, 1.95, 0, 200, tris=3600, cell=512); prop('metal_stool_02', -1.15, -.55, 0, 0, tris=1200); prop('wall_clock', 1.6, 2.57, 1.72, 180, tris=900, stand=False) ; prop('vintage_crutches_01', 2.55, -1.2, 0, 90, tris=1200)
+    prop('wheelchair_01', 1.75, 1.95, 0, 200, tris=3600, cell=512); prop('metal_stool_02', -2.3, -.55, 0, 0, tris=1200); prop('wall_clock', 1.6, 2.57, 1.72, 180, tris=900, stand=False) ; prop('vintage_crutches_01', 2.55, -1.2, 0, 90, tris=1200)
     prop('plastic_monobloc_chair_01', -2.2, -1.5, 0, 60, tris=1200)
     def eye(d, w, h, f):
         d.rectangle((0, 0, w, h), (232, 234, 232))
@@ -526,7 +529,7 @@ def shed_light(kind):
 # --- where people stand, and where to look from -------------------------
 
 SETS = dict(
-    garage=dict(build=garage, light=garage_light, lights=('day', 'grey', 'night'),
+    garage=dict(build=garage, light=garage_light, lights=('day', 'grey', 'night', 'dusk'),
                 marks=dict(driver=(-1.55, -1.55, 0), a=(-1.75, .45, 180), b=(-.55, .75, 205), door=(-1.2, 8.3, 180)),
                 eyes=[((-1.1, -3.1, 1.62), (-1.75, .45, 1.5), 40), ((-2.7, 1.9, 1.7), (-1.5, -1.6, 1.45), 35), ((-4.0, -4.3, 1.9), (1.2, 2.6, 1.0), 24)]),
     office=dict(build=office, light=office_light, lights=('dusk',),

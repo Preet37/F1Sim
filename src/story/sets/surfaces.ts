@@ -10,6 +10,8 @@ export interface Lit {
   range: number; lightMap: THREE.Texture; around: THREE.Texture;
   /** Whoever's room it is now, when it is not Kestrel's. */
   repaint: boolean; team: THREE.Color; accent: THREE.Color;
+  /** Lamps of this colour (three numbers) are down to this share of themselves (the fourth). */
+  dim?: number[];
 }
 
 /** Kestrel's navy, its walls and its ice blue, as the packer writes them: the square root, in 255ths. */
@@ -99,8 +101,8 @@ export function signMaterial(lit: Lit, map: THREE.Texture): THREE.Material {
 /** Lamps: only their colour. */
 export function glowMaterial(lit: Lit): THREE.Material {
   return new THREE.ShaderMaterial({
-    uniforms: { uAccent: { value: lit.accent } },
-    vertexShader: 'attribute vec4 look;\nvarying vec3 vGlow;\nuniform vec3 uAccent;\nvoid main() { vec3 c = look.rgb * look.rgb; ' + (lit.repaint ? swap(ICE, 'uAccent', 'c') : '') + ' vGlow = c * ( look.a * 255.0 / 32.0 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    uniforms: { uAccent: { value: lit.accent }, uDim: { value: new THREE.Vector4(...(lit.dim ?? [9, 9, 9, 1])) } },
+    vertexShader: 'attribute vec4 look;\nvarying vec3 vGlow;\nuniform vec3 uAccent;\nuniform vec4 uDim;\nvoid main() { vec3 c = look.rgb * look.rgb; if ( distance( c, uDim.rgb ) < 0.03 ) c *= uDim.a; ' + (lit.repaint ? swap(ICE, 'uAccent', 'c') : '') + ' vGlow = c * ( look.a * 255.0 / 32.0 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: 'varying vec3 vGlow;\nvoid main() { gl_FragColor = vec4( vGlow, 1.0 ); }',
   });
 }

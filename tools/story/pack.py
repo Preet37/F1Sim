@@ -130,7 +130,7 @@ def bake(name, it, lights, out, samples):
     bpy.ops.object.mode_set(mode='OBJECT'); shrink_far(me, np.mean([it['marks']['a'][:2], it['marks']['driver'][:2]], 0)); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=.004, rotate=False); bpy.ops.object.mode_set(mode='OBJECT')
     said('unwrapped')
     places, _ = props_picture([m for m in small['prop'].data.materials] if 'prop' in small else [], out, name); prints = signs_picture(out, name)
-    head, blob = dict(boards=[prints[i] for i in BOARDS], groups=[], tiles=[], marks={k: list(v) for k, v in it['marks'].items()}, lights=lamps_of(it)), bytearray()
+    head, blob = dict(boards=[prints[i] for i in BOARDS], groups=[], tiles=[], marks={k: list(v) for k, v in it['marks'].items()}, lights=lamps_of(it), dims=dims_of(it)), bytearray()
 
     def put(a):
         blob.extend(b'\0' * (-len(blob) % 4)); at = len(blob); blob.extend(a.tobytes()); return [at, int(a.size)]
@@ -160,6 +160,15 @@ def bake(name, it, lights, out, samples):
     open(f'{out}/{name}.bin', 'wb').write(struct.pack('<I', len(raw)) + raw + bytes(blob))
 
 
+def dims_of(it):
+    found = {}
+    for light in it['lights']:
+        dark(); it['light'](light)
+        if DIMS:
+            found[light] = list(DIMS[0])
+    return found
+
+
 def lamps_of(it):
     """Every light of a place, whichever of them is being worked out now."""
     found = {}
@@ -172,7 +181,7 @@ def lamps_only(name, it, path):
     """Writes the marks and the lamps again, into a place that is already lit."""
     import gzip
     raw = open(path, 'rb').read(); packed = raw[:2] == b'\x1f\x8b'; raw = gzip.decompress(raw) if packed else raw; n = struct.unpack('<I', raw[:4])[0]; head = json.loads(raw[4:4 + n])
-    head['lights'] = lamps_of(it); head['boards'] = [signs_picture(os.path.dirname(path), name)[i] for i in BOARDS]; head['marks'] = {k: list(v) for k, v in it['marks'].items()}
+    head['lights'] = lamps_of(it); head['dims'] = dims_of(it); head['boards'] = [signs_picture(os.path.dirname(path), name)[i] for i in BOARDS]; head['marks'] = {k: list(v) for k, v in it['marks'].items()}
     new = json.dumps(head, separators=(',', ':')).encode(); new += b' ' * (-len(new) % 4); new = struct.pack('<I', len(new)) + new + raw[4 + n:]
     open(path, 'wb').write(gzip.compress(new, 9, mtime=0) if packed else new); print(name, list(head['lights']))
 

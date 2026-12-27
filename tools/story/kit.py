@@ -37,7 +37,7 @@ def reset():
     return s
 
 
-KEYS, SIGNS, LAMPS = {}, [], []
+KEYS, SIGNS, LAMPS, DIMS = {}, [], [], []
 BOARDS = []
 
 
@@ -308,8 +308,20 @@ def sun(turn, height, power, colour, soft=1.5, key=True):
         LAMPS.append(dict(sun=list(d), power=power, c=list(colour)))
 
 
+def dim(colour, share):
+    """Turns down every lit thing of a colour, for as long as this light lasts."""
+    for m in KEYS.values():
+        if m.get('kind') == 'glow' and tuple(round(v, 3) for v in json.loads(m['spec'])['c']) == tuple(round(v, 3) for v in colour):
+            b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Strength']; m['full'] = b.default_value; b.default_value *= share
+    DIMS.append([*colour, share])
+
+
 def dark():
     """Takes the last light away, ready for another."""
+    for m in KEYS.values():
+        if m.get('full') is not None:
+            next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Strength'].default_value = m['full']; del m['full']
+    DIMS.clear()
     for o in [o for o in bpy.data.objects if o.get('variant')]:
         bpy.data.objects.remove(o)
     LAMPS.clear()
