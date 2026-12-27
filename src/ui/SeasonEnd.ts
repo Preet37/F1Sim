@@ -4,7 +4,7 @@ import { milestonesOf, seasonsOf, totalsOf } from '../career/DriverRecords';
 import { helmetForDriver } from '../career/Identity';
 import { playerHelmet } from '../career/CareerState';
 import { findDriver, findTeam, TIER_CAR, type WorldDriver, type WorldTeam } from '../career/World';
-import type { TierId } from '../data/roster';
+import { TIER_ORDER, type TierId } from '../data/roster';
 import { driverIcon, teamLight } from './PeopleScreen';
 import { button, el } from './frontendKit';
 import { fullName, principalFor } from './people/Cast';
@@ -128,25 +128,32 @@ export function buildSeasonEnd(body: HTMLElement, opts: SeasonEndOptions): void 
     el('span', 'se-move-name', t, career.displayName(id) + (id === me ? ' (you)' : ''));
     el('span', 'se-move-note', t, note);
   };
-  const ups = report.promotions.filter((p) => p.to !== p.from);
+  // Somebody hired into a bigger championship moves up too, and is not
+  // 'changing teams' when they stay with the same one.
+  const ups: { driverId: string; from: TierId; to: TierId; toTeamId: string }[] = report.promotions.filter((p) => p.to !== p.from);
+  for (const s of report.signings) {
+    const from = findTeam(world, s.previousTeamId);
+    if (from && TIER_ORDER.indexOf(s.tier) > TIER_ORDER.indexOf(from.tier) && !ups.some((p) => p.driverId === s.driverId)) {
+      ups.push({ driverId: s.driverId, from: from.tier, to: s.tier, toTeamId: s.teamId });
+    }
+  }
   const up = column('Moving up', ups.length);
   if (up) for (const p of ups) {
     const team = findTeam(world, p.toTeamId);
     driver(up, p.driverId, `${shortTier(p.from)} to ${shortTier(p.to)}, with ${team?.shortName ?? ''}`, team);
   }
-  const swaps = report.signings.slice(0, 8);
+  const moved = report.signings.filter((s) => !ups.some((p) => p.driverId === s.driverId));
+  const swaps = moved.slice(0, 8);
   const swap = column('Changing teams', swaps.length);
   if (swap) for (const s of swaps) {
     const from = findTeam(world, s.previousTeamId), to = findTeam(world, s.teamId);
     const step = from && from.tier !== s.tier ? `, ${shortTier(s.tier)}` : '';
-    driver(swap, s.driverId, from?.shortName === to?.shortName && step
-      ? `Stays with ${to?.shortName ?? ''}, in ${shortTier(s.tier)}`
-      : `${from?.shortName ?? 'No team'} to ${to?.shortName ?? ''}${step}`, to);
+    driver(swap, s.driverId, `${from?.shortName ?? 'No team'} to ${to?.shortName ?? ''}${step}`, to);
   }
   const out = column('Leaving', report.departures.length);
   if (out) for (const d of report.departures) driver(out, d.driverId, d.reason === 'retired' ? 'Retires' : 'Without a seat');
-  if (report.signings.length > swaps.length) {
-    el('p', 'se-more', body, plural(report.signings.length - swaps.length, 'more driver') + ' changed teams.');
+  if (moved.length > swaps.length) {
+    el('p', 'se-more', body, plural(moved.length - swaps.length, 'more driver') + ' changed teams.');
   }
 }
 

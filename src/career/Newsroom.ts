@@ -549,8 +549,25 @@ export interface Decision {
  */
 export function openDecisions(state: CareerState, roundsLeft: number): Decision[] {
   const out: Decision[] = [];
+  const over = roundsLeft === 0;
 
-  if (state.prepSlotsLeft > 0) {
+  if (over) {
+    // Said instead of the things there is no longer a race for.
+    const at = sortedStandings(state.season.tiers[state.tier])
+      .findIndex((e) => e.driverId === state.playerDriverId) + 1;
+    out.push({
+      label: `The season is over. You finished P${at}`,
+      why: state.team ? 'End the season for the prize money, and to get next year\u2019s car ready.'
+        : state.tier === 'F1' ? 'End the season to see who wants you next year.'
+          : at <= 2 ? 'That is enough to go up. End the season to choose your team.'
+            : at <= 5 ? 'Only the top two are certain to go up, but a team there might still call. End the season to find out.'
+              : 'Only the top two are certain to go up. End the season to see who wants you.',
+      urgency: 'now',
+      screen: 'hub',
+    });
+  }
+
+  if (!over && state.prepSlotsLeft > 0) {
     out.push({
       label: state.prepSlotsLeft === 1 ? 'You have a free day before the race'
         : `You have ${state.prepSlotsLeft} free days before the race`,
@@ -572,7 +589,8 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
           ? 'The whole factory is idle'
           : `${idle.map((d) => DEPARTMENT_NAME[d]).join(' and ')} `
             + (idle.length === 1 ? 'is' : 'are') + ' idle',
-        why: 'Nothing is being built for the car. A project started now delivers '
+        why: over ? 'Nothing is being built for next year\u2019s car.'
+          : 'Nothing is being built for the car. A project started now delivers '
           + 'before the end of the season; one started much later does not.',
         urgency: roundsLeft > 3 ? 'now' : 'soon',
         screen: 'hq',
@@ -630,7 +648,7 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
     }
   }
 
-  if (state.tier !== 'F1' && !state.team) {
+  if (!over && state.tier !== 'F1' && !state.team) {
     out.push({
       label: 'Finish in the top two to go up',
       why: 'The top two are certain of a seat in the championship above. Finish third '

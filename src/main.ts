@@ -1040,6 +1040,7 @@ class Game {
     const el = this.el('div', 'sectorrule', page);
     const total = rule.parts.reduce((a, b) => a + b, 0) || 1;
     for (const [i, part] of rule.parts.entries()) {
+      if (part <= 0) continue;
       const seg = this.el('span', '', el);
       seg.style.flex = String(part / total);
       const at = rule.at ?? 0;
@@ -2297,7 +2298,7 @@ class Game {
       rule: {
         parts: [
           Math.max(0, career.round),
-          1,
+          career.seasonComplete ? 0 : 1,
           Math.max(0, career.calendar.length - career.round - 1),
         ],
         at: 1,
@@ -2414,8 +2415,10 @@ class Game {
       const second = standings[1]?.points ?? 0;
       const left = career.calendar.length - career.round;
       const short = Math.max(1, second - points);
-      stat('Moving up', !raced ? 'Top two' : up ? 'On course' : short + (short === 1 ? ' point away' : ' points away'),
+      const over = career.seasonComplete;
+      stat('Moving up', !raced ? 'Top two' : up ? (over ? 'You go up' : 'On course') : short + (short === 1 ? ' point away' : ' points away'),
         !raced ? 'go up at the end of the season' : up ? 'The top two go up at the end of the season'
+          : over ? 'You finished that far from second place. The top two go up'
           : 'From second place, with ' + left + (left === 1 ? ' race' : ' races') + ' to go. The top two go up',
         { band: raced && up ? 'good' : 'plain' });
     }
@@ -2495,12 +2498,6 @@ class Game {
 
     // --- The end of the season -------------------------------------------
     if (career.seasonComplete) {
-      this.el('div', 'section-title', body, 'Season complete');
-      this.el('div', 'notice', body,
-        career.myTeam
-          ? 'Every round has been run. End the season to see the prize money and start next year.'
-          : 'Every round has been run. End the season to see who wants you next year.');
-
       if (career.myTeam) {
         this.button('Team HQ', actions, () => this.showTeamHQ(), 'btn ghost');
       }
