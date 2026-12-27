@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wear } from './Wear';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
@@ -220,7 +221,7 @@ function streetStands(
     }
   }
   if (at.length === 0) return;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 });
+  const mat = wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 }), quality, { top: 'ribs', seats: spec.seatColour });
   const watching = crowdSheet();
   const stand = new THREE.InstancedMesh(buildGrandstandGeometry(spec, !watching), mat, at.length);
   // What it stands on, down past the lowest ground behind the wall.

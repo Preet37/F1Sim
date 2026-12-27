@@ -11,6 +11,7 @@ import { crewMaterial, standingCrew, type Standing } from './CrewBody';
 import { crowdGeometry, crowdMaterial, fill, seated } from './Crowd';
 import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { crowdSheet } from './WorldAssets';
+import { wear } from './Wear';
 import { lookOf } from '../data/tracks/looks';
 import { buildPlinths, standFloor } from './Terraces';
 import { TEAMS, type Team } from '../data/teams';
@@ -1304,7 +1305,7 @@ export function buildPaddock(
     geometries.push(geo);
   };
 
-  publish(solid, structureMaterial({ roughness: 0.78, metalness: 0.1 }));
+  publish(solid, wear(structureMaterial({ roughness: 0.78, metalness: 0.1 }), quality, { top: 'slabs' }));
   for (const who of ['staff', 'crew'] as const) {
     const these = people.filter((p) => (p.posture.kneel > 0 ? 'crew' : 'staff') === who);
     if (these.length === 0) continue;
@@ -1383,7 +1384,7 @@ export function buildPaddock(
     const opts = grandstandPreset('main', quality, 3, lookOf(track.def.id).stands);
     const watching = crowdSheet();
     const geo = buildGrandstandGeometry(opts, !watching);
-    const mat = structureMaterial({ roughness: 0.8, metalness: 0.06 });
+    const mat = wear(structureMaterial({ roughness: 0.8, metalness: 0.06 }), quality, { top: 'ribs', seats: opts.seatColour });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
     const m = new THREE.Matrix4();
     let placed = 0;

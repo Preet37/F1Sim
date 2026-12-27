@@ -2,7 +2,7 @@ import type { VergePatches } from './VergeField';
 import * as THREE from 'three';
 import { patchLightingChunks } from './Cascades';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { chamferBox } from './ChamferKit';
+import { chamferBox, trussGeometry } from './ChamferKit';
 import {
   makeGantryTexture, makeHoardingTexture, makeMarkerTexture,
   BOARD_WIDTH_M, HOARDING_BOARDS,
@@ -32,6 +32,8 @@ import { Vec2 } from '../core/MathUtils';
 import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
 import { Planting } from './Planting';
 import { Trees } from './Trees';
+import { buildBarriers, WALL_DEEP_M, WALL_TOP_M } from './Barriers';
+import { wear, wearAlong } from './Wear';
 import { crowdSheet, facadeSheet, landSheet, treeSheet } from './WorldAssets';
 import { alongTheFence, crowdGeometry, crowdMaterial, fill, onBalconies, scattered, seated } from './Crowd';
 import { paddockYard } from './Paddock';
@@ -542,12 +544,8 @@ const BASE_COLOUR = {
   wall: new THREE.Color(0x9aa0a8),
   /** Painted stripe along the top of a street circuit's wall. */
   wallStripe: new THREE.Color(0xd8dce2),
-  /** Concrete footing under the armco, and the fence rail above it. */
+  /** Under a flyover, and other concrete in the shade. */
   wallBase: new THREE.Color(0x6f757e),
-  /** Galvanised steel: bright, slightly blue, and it catches the sun. */
-  armco: new THREE.Color(0xb9c0c9),
-  /** The shadowed gap between the two rails. */
-  armcoGap: new THREE.Color(0x2a2e35),
   pit: new THREE.Color(0x33363c),
   startLine: new THREE.Color(0xe8e8ea),
   /** Pit wall: pale concrete behind its boards. */
@@ -1165,7 +1163,6 @@ export function buildTrackMeshes(
   const pit = new StripBuilder();
 
   const LINE_W = EDGE_LINE_WIDTH_M;
-  const WALL_H = 1.5;
 
   // The pit lane's full plan and cross-section, derived once and shared by
   // everything below — the lane surface, its paint, its walls, and the decision
@@ -1692,9 +1689,6 @@ export function buildTrackMeshes(
   for (let a = 0; a < count; a += step) {
     const b = (a + step) % count;
 
-    const hwA = track.width[a] * 0.5;
-    const hwB = track.width[b] * 0.5;
-
     // --- Asphalt ---------------------------------------------------------
     // A slow, irregular drift in shade along the circuit, so the surface reads
     // as asphalt of varying age rather than as a flat colour.
@@ -2009,74 +2003,6 @@ export function buildTrackMeshes(
             wall ? panel.copy(RETAINING).multiplyScalar(0.86 + 0.2 * ((a * 0.137) % 1)) : vergeColour,
           );
         }
-      }
-    }
-
-    // --- Barriers ----------------------------------------------------------
-    //
-    // Placed exactly where RaceEngine.enforceBarriers puts them, so a barrier
-    // you can see is a barrier you actually hit.
-    //
-    // Built as real trackside furniture rather than as one flat slab. A permanent
-    // circuit runs steel armco — a concrete base, two or three horizontal rails
-    // with a gap between them, and posts at intervals — with debris fencing
-    // above it. Those horizontal lines streaming past are a large part of the
-    // sensation of speed, and the gap between the rails is what lets you see
-    // through to the run-off and the crowd beyond. A solid wall reads as a
-    // corridor; this reads as a circuit.
-    //
-    // Street circuits get a solid concrete wall instead, because that is what
-    // they actually use and it is why they punish a mistake so much harder.
-    for (const side of [-1, 1] as const) {
-      // Along the pits the pit wall and the garages are the boundary, and where
-      // the circuit doubles back on itself the barrier is pulled in so it does
-      // not stand on the other section's road.
-      const offA = barrierAt(a, side);
-      const offB = barrierAt(b, side);
-      if (offA <= 0 || offB <= 0) continue;
-      const oA = side * (hwA + offA);
-      const oB = side * (hwB + offB);
-      const yA = py(a, oA) + Y_RUNOFF;
-      const yB = py(b, oB) + Y_RUNOFF;
-
-      /**
-       * One vertical band of barrier, from y0 to y1 above the ground.
-       * Wound so the face toward the track is the front face on both sides.
-       */
-      const band = (y0: number, y1: number, colour: THREE.Color) => {
-        if (side > 0) {
-          walls.quad(
-            px(a, oA), yA + y0, pz(a, oA),
-            px(b, oB), yB + y0, pz(b, oB),
-            px(b, oB), yB + y1, pz(b, oB),
-            px(a, oA), yA + y1, pz(a, oA),
-            colour,
-          );
-        } else {
-          walls.quad(
-            px(a, oA), yA + y1, pz(a, oA),
-            px(b, oB), yB + y1, pz(b, oB),
-            px(b, oB), yB + y0, pz(b, oB),
-            px(a, oA), yA + y0, pz(a, oA),
-            colour,
-          );
-        }
-      };
-
-      if (isStreet) {
-        // Solid concrete, with a painted stripe along the top edge the way a
-        // real street circuit marks its walls.
-        band(0, WALL_H * 0.86, COLOUR.wall);
-        band(WALL_H * 0.86, WALL_H, COLOUR.wallStripe);
-      } else {
-        // Concrete footing, then armco: lower rail, gap, upper rail.
-        band(0, 0.30, COLOUR.wallBase);
-        band(0.30, 0.62, COLOUR.armco);
-        band(0.62, 0.74, COLOUR.armcoGap);
-        band(0.74, 1.06, COLOUR.armco);
-        // The fence itself is drawn separately as a transparent mesh; this is
-        // the dark rail it is bolted to.
-        band(1.06, WALL_H, COLOUR.wallBase);
       }
     }
   }
@@ -2460,6 +2386,27 @@ export function buildTrackMeshes(
   addMesh(root, pit, false, geometries, materials, detail, SURFACES.asphalt);
   addMesh(root, walls, true, geometries, materials, detail, SURFACES.wall);
 
+  // --- Barriers ------------------------------------------------------------
+  //
+  // Placed exactly where RaceEngine.enforceBarriers puts them, so a barrier you
+  // can see is a barrier you actually hit. Along the pits the pit wall and the
+  // garages are the boundary, and where the circuit doubles back on itself the
+  // barrier is pulled in so it does not stand on the other section's road.
+  const barriers = buildBarriers({
+    count, step, dist: track.dist, length: track.length,
+    wall: (n, side) => { const off = barrierAt(n, side); return off > 0 ? track.width[n] * 0.5 + off : 0; },
+    at: (n, lat) => [px(n, lat), py(n, lat) + Y_RUNOFF, pz(n, lat)],
+  }, isStreet, quality);
+  if (barriers) {
+    const mesh = new THREE.Mesh(barriers.geometry, barriers.material);
+    mesh.name = 'barriers';
+    mesh.receiveShadow = mesh.castShadow = true;
+    mesh.frustumCulled = false; // one object round the whole circuit
+    root.add(mesh);
+    geometries.push(barriers.geometry);
+    materials.push(barriers.material);
+  }
+
   // --- Catch fencing -------------------------------------------------------
   //
   // The debris fence above the armco. Drawn as a transparent alpha-tested mesh
@@ -2472,11 +2419,13 @@ export function buildTrackMeshes(
   // field of black dots. A blended one averages to an even grey haze, which is
   // what a debris fence looks like from a car. It stands behind everything the
   // race happens in, so drawing it after the opaque scene is sorting enough.
-  if (track.def.scenery !== 'street') {
-    const FENCE_BOTTOM = 1.5;
-    const FENCE_TOP = 5.4;
-    const FENCE_BEND = 4.7;
-    const FENCE_LEAN = 0.75;
+  {
+    const FENCE_BOTTOM = WALL_TOP_M - 0.02;
+    // In a town it is lower, and stands on the wall and not in front of it.
+    const FENCE_TOP = isStreet ? 4.5 : 5.4;
+    const FENCE_BEND = isStreet ? 3.9 : 4.7;
+    const FENCE_LEAN = isStreet ? 0.55 : 0.75;
+    const FENCE_BACK = isStreet ? WALL_DEEP_M / 2 : 0.08;
 
     const positions: number[] = [];
     const normals: number[] = [];
@@ -2496,8 +2445,8 @@ export function buildTrackMeshes(
         const offA = barrierAt(a2, side);
         const offB = barrierAt(b2, side);
         if (offA <= 0 || offB <= 0) continue;
-        const oA = side * (hwA2 + offA);
-        const oB = side * (hwB2 + offB);
+        const oA = side * (hwA2 + offA + FENCE_BACK);
+        const oB = side * (hwB2 + offB + FENCE_BACK);
         const yA = py(a2, oA) + Y_RUNOFF;
         const yB = py(b2, oB) + Y_RUNOFF;
         const x0 = px(a2, oA), z0 = pz(a2, oA);
@@ -2541,11 +2490,12 @@ export function buildTrackMeshes(
         metalness: 0.25,
       });
       // Far off a net is nothing at all, and not a grey pane against the sky.
-      // Its posts and cables are what is left of it.
+      // Its posts and cables are what is left of it. And a camera that stands
+      // right behind one looks through a hole in it, as they do.
       mat.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>',
           '#include <alphamap_fragment>\nfloat steel = smoothstep(0.42, 0.85, diffuseColor.a);\n'
-          + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition)));');
+          + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition))) * smoothstep(1.2, 6.5, length(vViewPosition));');
       };
       mat.customProgramCacheKey = () => 'fence';
       const mesh = new THREE.Mesh(geo, mat);
@@ -2577,6 +2527,8 @@ export function buildTrackMeshes(
     const positions: number[] = [];
     const normals: number[] = [];
     const uvs: number[] = [];
+    /** Metres along and up, for the joints and the dirt. */
+    const along: number[] = [];
 
     const hoardStep = Math.max(step, 2);
     for (let a2 = 0; a2 < count; a2 += hoardStep) {
@@ -2641,6 +2593,7 @@ export function buildTrackMeshes(
           positions.push(p[0], p[1], p[2]);
           normals.push(nx, 0, nz);
           uvs.push(p[3], p[4]);
+          along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * BOARD_H);
         }
       }
     }
@@ -2656,6 +2609,7 @@ export function buildTrackMeshes(
         positions.push(p[0], p[1], p[2]);
         normals.push((-side * (z1 - z0)) / len, 0, (side * (x1 - x0)) / len);
         uvs.push(p[3], p[4]);
+        along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * h);
       }
     }
 
@@ -2664,6 +2618,7 @@ export function buildTrackMeshes(
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 2));
       const tex = makeHoardingTexture(quality);
       // The hoardings measured 2.8 display levels of shimmer under a
       // third-of-a-pixel camera move, second only to the fence, and for a
@@ -2673,9 +2628,9 @@ export function buildTrackMeshes(
       // sample of a footprint stretched thirty to one reads a handful of texels
       // out of hundreds and picks a different handful every frame.
       tex.anisotropy = 16;
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = wearAlong(new THREE.MeshStandardMaterial({
         map: tex, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide,
-      });
+      }), quality, 'boards', BOARD_WIDTH_M);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       root.add(mesh);
@@ -2694,8 +2649,9 @@ export function buildTrackMeshes(
     const heading = Math.atan2(track.tx[i0], track.tz[i0]);
 
     const group = new THREE.Group();
-    const postGeo = chamferBox(0.55, 7.2, 0.55, 0.05);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.6, metalness: 0.35 });
+    const postGeo = trussGeometry(7.6, 0.5, 0.62).rotateZ(Math.PI / 2);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.45, metalness: 0.6 });
+    const footGeo = chamferBox(0.56, 0.7, 0.56, 0.04), footMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.9 });
     // Each post pushed out independently until it is off the circuit, then the
     // beam spanned across whichever pair that produced. The beam itself is
     // seven metres up and cannot be hit; the posts are the part a car reaches.
@@ -2705,8 +2661,10 @@ export function buildTrackMeshes(
     };
     for (const side of [-1, 1] as const) {
       const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(side > 0 ? postLat.left : postLat.right, 3.6, 0);
-      group.add(post);
+      post.position.set(side > 0 ? postLat.left : postLat.right, 3.8, 0);
+      const foot = new THREE.Mesh(footGeo, footMat);
+      foot.position.set(post.position.x, 0.3, 0);
+      group.add(post, foot);
     }
 
     const beamGeo = new THREE.BoxGeometry(postLat.left - postLat.right, 1.5, 0.5);
@@ -2717,12 +2675,17 @@ export function buildTrackMeshes(
     const beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.set(0, 6.9, 0);
     group.add(beam);
+    // What carries it, over and under the board.
+    const spanGeo = trussGeometry(postLat.left - postLat.right + 0.5, 0.5, 0.8), over = new THREE.Mesh(spanGeo, postMat), under = new THREE.Mesh(spanGeo, postMat);
+    over.position.y = 7.92;
+    under.position.y = 5.88;
+    group.add(over, under);
 
     group.position.set(track.px[i0], y, track.pz[i0]);
     group.rotation.y = heading;
     root.add(group);
-    geometries.push(postGeo, beamGeo);
-    materials.push(postMat, beamMat);
+    geometries.push(postGeo, beamGeo, footGeo, spanGeo);
+    materials.push(postMat, beamMat, footMat);
     textures.push(gantryTex);
   }
 
@@ -3221,9 +3184,9 @@ function buildSceneryInstances(
     `);
   };
   treeMat.customProgramCacheKey = () => (isDesert ? 'fronds' : 'leaves');
-  const standMat = new THREE.MeshStandardMaterial({
+  const standMat = wear(new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
-  });
+  }), quality, { top: 'ribs', seats: look.stands.seats });
   /**
    * BUILDINGS WITH FACADES, PROJECTED FROM WORLD SPACE.
    *
