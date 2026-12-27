@@ -106,6 +106,8 @@ const LOADED = new Map<string, PhotoSet>();
  * promise is the thing to cache, not the fact that somebody started it.
  */
 let inFlight: Promise<void> | null = null;
+/** Whether those are the half-size pictures. */
+let loadedSmall = false;
 
 function baseUrl(): string {
   return (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
@@ -198,6 +200,11 @@ async function loadTexture(url: string, srgb: boolean, anisotropy: number): Prom
  * @param small half-size pictures, for a device on the low tier.
  */
 export function preloadPhotoMaterials(anisotropy = 4, small = false): Promise<void> {
+  if (inFlight && loadedSmall !== small) {
+    // The player has changed the picture quality since these were fetched.
+    inFlight = inFlight.then(() => { dropAll(); return load(anisotropy, small); });
+  }
+  loadedSmall = small;
   inFlight ??= load(anisotropy, small);
   return inFlight;
 }
@@ -245,8 +252,7 @@ export function photoSetCount(): number {
   return LOADED.size;
 }
 
-/** Testing seam: forget everything, so a probe can run the load twice. */
-export function resetPhotoMaterials(): void {
+function dropAll(): void {
   for (const set of LOADED.values()) {
     set.color.dispose();
     set.normal?.dispose();
@@ -254,5 +260,10 @@ export function resetPhotoMaterials(): void {
   }
   LOADED.clear();
   progress.loaded = progress.total = 0;
+}
+
+/** Testing seam: forget everything, so a probe can run the load twice. */
+export function resetPhotoMaterials(): void {
+  dropAll();
   inFlight = null;
 }

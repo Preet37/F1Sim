@@ -245,6 +245,7 @@ export class Surround {
     for (const g of [this.rainGain, this.patterGain, this.hissGain, this.sprayGain, this.murmurGain, this.cheerGain]) {
       this.to(g.gain, 0, 0.18);
     }
+    this.to(this.thunderGain.gain, 0, 0.18);
     this.standsOf = null;
     this.nextThunder = 0;
   }
@@ -252,6 +253,7 @@ export class Surround {
   /** Several strokes' worth of rolling, all of it under a few hundred hertz. */
   private thunder(level: number): void {
     const ctx = this.ctx, now = ctx.currentTime;
+    this.to(this.thunderGain.gain, 1, 0.05);
     const src = ctx.createBufferSource();
     src.buffer = this.noise; src.loop = true; src.playbackRate.value = 0.5;
     const low = ctx.createBiquadFilter();

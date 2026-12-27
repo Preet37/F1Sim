@@ -6261,6 +6261,7 @@ class Game {
       title: player.position === 1 ? `${who} wins` : `${who}, P${player.position}`,
       line: `${track.def.name}, ${engine.config.name}`,
       fade: () => engine.over,
+      paused: () => this.clock.paused,
       onDone: () => {
         this.finish = null;
         this.renderer.director.shot = null;
@@ -6361,6 +6362,12 @@ class Game {
   }
 
   private abandonSession(): void {
+    // Leaving in the middle of the finish shots took them along to the menu.
+    this.finish?.dispose();
+    this.finish = null;
+    this.photo?.dispose();
+    this.photo = null;
+    this.renderer.director.shot = null;
     this.replayScreen?.dispose();
     this.replayScreen = null;
     this.replay = null;
@@ -7181,6 +7188,8 @@ class Game {
           player.physics.tractionLimitFraction,
         );
 
+        // A photographer's buttons are not the driver's.
+        if (this.photo) this.input.endFrame();
         this.finish?.drive(engine.playerControls);
         if (this.input.cameraCyclePressed && !this.finish) this.cycleCamera();
         if (this.school && !this.clock.paused) {
@@ -7307,7 +7316,8 @@ class Game {
       // of steps, the field advances in a 2-2-3-2-3 stagger — visible as jitter
       // on every car except the player's, whose camera staggers with it. See
       // `Renderer.updateRenderPoses`.
-      this.renderer.render(this.clock.frameDt, this.clock.interpolationAlpha, engine, focus);
+      this.renderer.render(
+        this.clock.frameDt, this.clock.interpolationAlpha, engine, focus, this.clock.paused);
 
       // Audio is driven from the focused car and panned around the camera, so a
       // trackside or drone camera hears the scene from where it is standing

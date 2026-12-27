@@ -1327,6 +1327,8 @@ export class PostFX {
    * set while the chain was off would otherwise be lost on the way back.
    */
   private cut = true;
+  /** How long the last frame that took any time took. */
+  private frameS = 1 / 60;
   private readonly prevClip = new THREE.Matrix4();
   private readonly prevEye = new THREE.Vector3();
   private readonly prevCar = new WeakMap<THREE.Object3D, THREE.Matrix4>();
@@ -1354,7 +1356,9 @@ export class PostFX {
     if (cam.position.distanceTo(this.prevEye) > 25) this.cut = true;
     (u.uPrevClip.value as THREE.Matrix4).copy(this.prevClip);
     // The shutter is open for six thousandths of a second whatever the frame rate.
-    u.uShutter.value = this.cut || dt < 1e-4 ? 0 : Math.min(1, 0.006 / dt) * this.blurScale;
+    // A frame that takes no time is the last one again, for a saved photograph.
+    if (dt >= 1e-4) this.frameS = dt;
+    u.uShutter.value = this.cut ? 0 : Math.min(1, 0.006 / this.frameS) * this.blurScale;
 
     let n = 0;
     let plumes = 0;

@@ -8,6 +8,8 @@ import type { CameraShot } from './CameraDirector';
 /** Where each shot ends, seconds after the flag. */
 const LINE_ENDS = 2.7, FLAG_ENDS = 5.0, LAP_ENDS = 9.0;
 const FADE_S = 0.6;
+/** Nothing ends it this soon: a driver crosses the line with their hands full. */
+const GUARD_S = 0.8;
 
 export interface FinishSpec {
   host: HTMLElement;
@@ -22,6 +24,8 @@ export interface FinishSpec {
   line: string;
   /** Goes to black at the end, when the next thing is a different screen. */
   fade: () => boolean;
+  /** The game is stopped behind its menu, and this with it. */
+  paused: () => boolean;
   onDone: () => void;
 }
 
@@ -30,7 +34,8 @@ export interface FinishSpec {
  *
  * A race that turns into a table on the frame it is won has no ending. Three
  * shots: the car coming over the line and past, the flag that was waved at it,
- * and the first corner of a slow lap home. Any key, button or tap ends it.
+ * and the first corner of a slow lap home. Enter, Space, Escape, A or B on a pad,
+ * or a tap ends it.
  */
 export class FinishSequence {
   private t = 0;
@@ -51,7 +56,7 @@ export class FinishSequence {
 
     this.root = document.createElement('div');
     this.root.className = 'finish-sequence';
-    this.root.style.cssText = 'position:fixed;inset:0;z-index:60;cursor:pointer;touch-action:manipulation';
+    this.root.style.cssText = 'position:fixed;inset:0;z-index:58;cursor:pointer;touch-action:manipulation';
     this.black = document.createElement('div');
     this.black.style.cssText = 'position:absolute;inset:0;background:#000;opacity:0;pointer-events:none';
     const card = document.createElement('div');
@@ -76,7 +81,8 @@ export class FinishSequence {
       + 'bottom:calc(28px + env(safe-area-inset-bottom,0px));min-height:44px;padding:10px 18px;border-radius:9px;'
       + 'border:1px solid rgba(255,255,255,0.3);background:rgba(8,10,15,0.7);color:#f4f6f8;font:600 15px system-ui,sans-serif';
     this.root.append(card, skip, this.black);
-    this.root.addEventListener('click', () => this.finish());
+    // Not the tap that was already on its way to the throttle.
+    this.root.addEventListener('click', () => { if (this.t >= GUARD_S && !spec.paused()) this.finish(); });
     window.addEventListener('keydown', this.onKey, true);
     spec.host.append(this.root);
     skip.focus({ preventScroll: true });
@@ -86,18 +92,29 @@ export class FinishSequence {
   get done(): boolean { return this.over; }
 
   private readonly onKey = (e: KeyboardEvent): void => {
-    // Let go of the throttle first: a driver crosses the line with keys held.
-    if (e.repeat || this.t < 0.8 || !['Enter', ' ', 'Escape'].includes(e.key)) return;
+    if (e.repeat || this.t < GUARD_S || this.spec.paused() || !['Enter', ' ', 'Escape'].includes(e.key)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     this.finish();
   };
 
   update(dt: number): void {
-    if (this.over) return;
+    if (this.over || this.spec.paused()) return;
     this.t += Math.min(dt, 0.1);
+    if (this.padPressed() && this.t >= GUARD_S) { this.finish(); return; }
     if (this.spec.fade()) this.black.style.opacity = String(clamp01((this.t - LAP_ENDS + FADE_S) / FADE_S));
     if (this.t >= LAP_ENDS) this.finish();
+  }
+
+  private padWas = true;
+
+  /** A or B on a pad, newly down. */
+  private padPressed(): boolean {
+    const now = [...(navigator.getGamepads?.() ?? [])]
+      .some((p) => p?.mapping === 'standard' && (p.buttons[0]?.pressed || p.buttons[1]?.pressed));
+    const fresh = now && !this.padWas;
+    this.padWas = now;
+    return fresh;
   }
 
   private readonly aim = new Vec2();

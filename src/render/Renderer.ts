@@ -977,6 +977,7 @@ export class Renderer {
     const dusk = def.ambience === 'dusk';
 
     const skyMat = this.sky?.material as THREE.ShaderMaterial | undefined;
+    if (skyMat) skyMat.uniforms.uStars.value = 0;
     const setSky = (top: number, mid: number, bottom: number) => {
       if (!skyMat) return;
       (skyMat.uniforms.topColor.value as THREE.Color).setHex(top);
@@ -1600,19 +1601,24 @@ export class Renderer {
    *              passing 1 draws the last completed step, which is what this
    *              did before interpolation existed.
    */
-  render(dt: number, alpha: number, engine: RaceEngine, focusCar: CarEntry): void {
+  /**
+   * One frame. With the race stopped only the camera and the screen go on:
+   * smoke hangs, wheels stand, and a photograph is of one moment.
+   */
+  render(dt: number, alpha: number, engine: RaceEngine, focusCar: CarEntry, stopped = false): void {
     if (this.contextLost) return;
+    const sceneDt = stopped ? 0 : dt;
     // FIRST. Every consumer below — the cars, the cameras, the effects, the
     // shadow frustum, the motion-blur focus — reads the render pose, and they
     // must all read the same one.
     this.updateRenderPoses(engine, alpha);
-    if (this.finishing && engine.over) (this.runOn ??= new RunOn()).apply(engine.cars, engine.track, dt);
+    if (this.finishing && engine.over) (this.runOn ??= new RunOn()).apply(engine.cars, engine.track, sceneDt);
     this.updateResolutionScale(dt);
     this.applyWeather(engine);
     this.drainImpacts(engine);
     this.drainDebris(engine);
-    this.syncCars(dt, engine, focusCar);
-    this.wreckage?.advance(dt);
+    this.syncCars(sceneDt, engine, focusCar);
+    this.wreckage?.advance(sceneDt);
     this.director.update(dt, focusCar, engine.track, engine.world);
 
     const cam = this.director.camera;
@@ -1621,14 +1627,14 @@ export class Renderer {
     // lap, fast enough that a stationary car on the grid is not sitting under a
     // frozen photograph.
     const skyMat = this.sky?.material as THREE.ShaderMaterial | undefined;
-    if (skyMat) skyMat.uniforms.uTime.value += dt;
+    if (skyMat) skyMat.uniforms.uTime.value += sceneDt;
 
     // Particles are sized in metres, so the metres-to-pixels conversion has to
     // track the camera's FOV — which the director widens continuously with
     // speed. Without this, smoke visibly changes size as the car accelerates.
     const buffer = this.renderer.getDrawingBufferSize(this.tmpSize);
     this.effects.setProjection(cam.fov, buffer.y);
-    this.effects.update(dt, engine, cam.position);
+    this.effects.update(sceneDt, engine, cam.position);
 
     // Driven from the focused car, so a spectator camera still shows the line
     // relevant to whoever is being watched — including what that car can
@@ -1658,8 +1664,8 @@ export class Renderer {
 
     // The marshal panels. Cheap: the colour buffer is only touched on the frame
     // a sector's flag actually changes.
-    this.marshalPosts?.update(engine.raceControl, dt, this.finishing);
-    this.syncSafetyCar(dt, engine);
+    this.marshalPosts?.update(engine.raceControl, sceneDt, this.finishing);
+    this.syncSafetyCar(sceneDt, engine);
 
     // The radial blur converges on the point the car is heading for, not the
     // centre of the screen. In a corner the vanishing point swings wide, and
@@ -1701,7 +1707,7 @@ export class Renderer {
 
     this.cascades.update(
       focusCar.renderX, engine.track.elevationAt(focusCar.renderS), focusCar.renderZ, focusCar.renderHeading);
-    this.syncFx(dt, engine, focusCar, cam);
+    this.syncFx(sceneDt, engine, focusCar, cam);
 
     // Mirror feeds, immediately before the frame that samples them.
     //

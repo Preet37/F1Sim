@@ -80,7 +80,9 @@ export class EngineSound {
     /** The followed car, and everybody else, so that each has its own volume. */
     private readonly out: AudioNode,
     private readonly rivals: AudioNode,
+    /** What the walls give back of each, after the same volumes. */
     private readonly reverb: AudioNode,
+    private readonly rivalsReverb: AudioNode,
   ) {
     for (let i = 0; i < VOICES; i++) {
       this.slots.push({ car: -1, gear: 0, event: EVENT_NONE, rpm: 4000, hush: 0 });
@@ -127,7 +129,8 @@ export class EngineSound {
 
     for (let i = 0; i < VOICES; i++) {
       const k = i === 0 ? 0 : i + 1;
-      this.paths.push(this.path(outputs[k], outputOf[k], i === 0 ? this.out : this.rivals));
+      this.paths.push(this.path(outputs[k], outputOf[k], i === 0 ? this.out : this.rivals,
+        i === 0 ? this.reverb : this.rivalsReverb));
     }
     this.mechGain = ctx.createGain();
     this.mechGain.gain.value = 0;
@@ -135,7 +138,7 @@ export class EngineSound {
     this.mechGain.connect(this.out);
   }
 
-  private path(from: AudioNode, output: number, out: AudioNode): Path {
+  private path(from: AudioNode, output: number, out: AudioNode, reverb: AudioNode): Path {
     const ctx = this.ctx;
     const delay = ctx.createDelay(MAX_DELAY_S);
     const air = ctx.createBiquadFilter();
@@ -148,7 +151,7 @@ export class EngineSound {
     from.connect(delay, output);
     delay.connect(air).connect(gain).connect(pan);
     pan.connect(out);
-    pan.connect(this.reverb);
+    pan.connect(reverb);
 
     // Concrete throws back the middle of the spectrum and keeps the top.
     const bounceDelay = ctx.createDelay(MAX_DELAY_S);
@@ -161,7 +164,7 @@ export class EngineSound {
     from.connect(bounceDelay, output);
     bounceDelay.connect(wall).connect(bounceGain).connect(bouncePan);
     bouncePan.connect(out);
-    bouncePan.connect(this.reverb);
+    bouncePan.connect(reverb);
     return { delay, air, gain, pan, bounceDelay, bounceGain, bouncePan, delayS: 0 };
   }
 

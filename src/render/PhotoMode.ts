@@ -112,6 +112,7 @@ export class PhotoMode {
     // Ahead of the driving controls and the menus, which are listening as well.
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('keyup', this.onKeyUp, true);
+    window.addEventListener('blur', this.onBlur);
     spec.host.append(this.root);
     this.showLens();
     take.focus({ preventScroll: true });
@@ -189,6 +190,9 @@ export class PhotoMode {
   };
   private readonly onKeyUp = (e: KeyboardEvent): void => { this.keys.delete(e.key.toLowerCase()); };
 
+  /** Keys let go of in another window are never heard of here. */
+  private readonly onBlur = (): void => { this.keys.clear(); };
+
   /** Moves across, ahead and up, unless that is into something solid. */
   private walk(across: number, ahead: number, up: number): void {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -207,10 +211,35 @@ export class PhotoMode {
     p.set(x, y, z);
   }
 
+  /** Buttons down on a pad, so that one press is one press. Those held on the way in do not count. */
+  private pressed: Set<number> | null = null;
+
+  /** A saves, B goes back, X clears the screen and the shoulders work the lens. */
+  private pads(): void {
+    const now = new Set<number>();
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (pad?.mapping !== 'standard') continue;
+      pad.buttons.forEach((b, i) => { if (b.pressed) now.add(i); });
+    }
+    const was = this.pressed ?? now;
+    this.pressed = now;
+    if (now.has(4)) this.zoom(0.98);
+    if (now.has(5)) this.zoom(1.02);
+    if (now.size && !this.padNoted) {
+      this.padNoted = true;
+      this.note.textContent = 'Sticks to move and look, triggers for up and down, shoulders for the lens. A saves, X hides this, B goes back.';
+    }
+    if (now.has(2) && !was.has(2)) this.hide(!this.hidden);
+    if (now.has(0) && !was.has(0)) void this.save();
+    if (now.has(1) && !was.has(1)) this.close();
+  }
+  private padNoted = false;
+
   private step(): void {
     const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const held = (...names: string[]): number => (names.some((n) => this.keys.has(n)) ? 1 : 0);
+    this.pads();
     const pace = (held('shift') ? 14 : 4.5) * dt;
     let across = held('d', 'arrowright') - held('a', 'arrowleft');
     let ahead = held('w', 'arrowup') - held('s', 'arrowdown');
@@ -236,6 +265,7 @@ export class PhotoMode {
   };
 
   private async save(): Promise<void> {
+    this.note.textContent = 'Saving…';
     const blob = await this.spec.picture();
     if (!blob) { this.note.textContent = 'That picture could not be saved.'; return; }
     const url = URL.createObjectURL(blob);
@@ -257,6 +287,7 @@ export class PhotoMode {
     this.closed = true;
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('keyup', this.onKeyUp, true);
+    window.removeEventListener('blur', this.onBlur);
     this.root.remove();
   }
 }

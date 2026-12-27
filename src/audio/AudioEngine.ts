@@ -183,6 +183,7 @@ export class AudioEngine {
   private radioBus!: GainNode;
   private master!: GainNode;
   private reverbSend!: GainNode;
+  private readonly echoes = {} as Record<'engine' | 'rivals' | 'track', GainNode>;
   private noise!: AudioBuffer;
 
   /**
@@ -317,10 +318,17 @@ export class AudioEngine {
     this.reverbSend = ctx.createGain();
     this.reverbSend.gain.value = 0.12;
     this.reverbSend.connect(convolver);
+    // After each part's own volume, or a slider at nothing still echoes.
+    for (const id of ['engine', 'rivals', 'track'] as const) {
+      const send = this.echoes[id] = ctx.createGain();
+      send.gain.value = gainOf(this.mix[id]);
+      send.connect(this.reverbSend);
+    }
 
     // --- Engines -----------------------------------------------------------
     // Loads its processor asynchronously; the rest of the graph does not wait.
-    this.engines = new EngineSound(ctx, this.buses.engine, this.buses.rivals, this.reverbSend);
+    this.engines = new EngineSound(
+      ctx, this.buses.engine, this.buses.rivals, this.echoes.engine, this.echoes.rivals);
     void this.engines.start();
 
     // --- Tyre squeal -------------------------------------------------------
@@ -342,7 +350,7 @@ export class AudioEngine {
     this.squeal.connect(this.squealBand).connect(this.squealGain);
     this.squeal.connect(this.squealBand2).connect(this.squealGain);
     this.squealGain.connect(this.buses.track);
-    this.squealGain.connect(this.reverbSend);
+    this.squealGain.connect(this.echoes.track);
 
     // --- Surface scrub -----------------------------------------------------
     this.scrub = ctx.createBufferSource();
@@ -419,6 +427,7 @@ export class AudioEngine {
     for (const id of Object.keys(this.buses) as (keyof typeof this.buses)[]) {
       this.ramp(this.buses[id].gain, gainOf(mix[id]), 0.06);
     }
+    for (const id of ['engine', 'rivals', 'track'] as const) this.ramp(this.echoes[id].gain, gainOf(mix[id]), 0.06);
   }
 
   /** A second of one channel, so a slider can be judged with nothing else running. */
