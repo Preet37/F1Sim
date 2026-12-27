@@ -19,6 +19,21 @@ const DEPTH_M = 900;
 const LOOP = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';
 const CALL = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*;/;
 
+/**
+ * One pixel that is not a number becomes a black square across half the screen:
+ * the glow spreads it, a level at a time. All it takes is a sliver of a triangle
+ * with no normal, seen from one exact spot, and every grandstand has a few.
+ */
+function guardPixels(): void {
+  const C = THREE.ShaderChunk;
+  C.normal_fragment_begin = C.normal_fragment_begin.replace('vec3 normal = normalize( vNormal );',
+    'vec3 normal = dot( vNormal, vNormal ) > 1e-12 ? normalize( vNormal ) : vec3( 0.0, 0.0, 1.0 );');
+  C.opaque_fragment += `
+float lit = gl_FragColor.r + gl_FragColor.g + gl_FragColor.b;
+gl_FragColor.rgb = ( lit >= 0.0 || lit < 0.0 ) ? min( gl_FragColor.rgb, vec3( 3e4 ) ) : vec3( 0.0 );
+`;
+}
+
 let patched = false;
 /**
  * Every material that reads `sunShadow` calls this as it is defined, not when a
@@ -27,6 +42,7 @@ let patched = false;
 export function patchLightingChunks(): void {
   if (patched) return;
   patched = true;
+  guardPixels();
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
   const original = chunk.match(CALL)?.[0];
   if (!original || !chunk.includes(LOOP)) {
