@@ -149,10 +149,10 @@ function patternFor(family: HelmetFamilyId, stripe: string, trim: string): strin
         + `<path d="M 28 78 C 44 22 132 4 182 82" fill="none" stroke="${stripe}" stroke-width="27"/>`;
 
     case 'quarters':
-      // A diagonal split. The lower-front quarter takes the second colour, so
-      // the chin bar is the loud part and the crown stays quiet.
-      return `<path d="M -10 250 L -10 100 C 60 126 142 134 210 112 L 210 250 Z" fill="${stripe}"/>`
-        + `<path d="M -10 100 C 60 126 142 134 210 112" fill="none" stroke="${trim}" stroke-width="5"/>`;
+      // A diagonal split: the second colour over the crown and down the back,
+      // the first left on the chin. The painted portrait does the same.
+      return `<path d="M -10 -10 L 220 -10 L 220 250 L 146 250 L 92 104 L -10 84 Z" fill="${stripe}"/>`
+        + `<path d="M 146 250 L 92 104" fill="none" stroke="${trim}" stroke-width="6"/>`;
 
     case 'chevron': {
       // Arrowheads over the temple, pointing forward. Three, tightening as
@@ -176,26 +176,20 @@ function patternFor(family: HelmetFamilyId, stripe: string, trim: string): strin
         + `<path d="M 32 70 C 84 58 148 68 188 96" fill="none" stroke="${trim}" stroke-width="4"/>`;
 
     case 'starburst': {
-      // Rays off a point at the crown. Six, unevenly spread — an even fan
-      // reads as a pie chart.
+      // Rays off a point above the crown, stopping before the visor.
       let out = '';
-      const cx = 100, cy = 26;
-      for (const a of [92, 118, 144, 168, 194, 226]) {
-        const r = (a * Math.PI) / 180;
-        const x = cx + Math.cos(r) * 220, y = cy + Math.sin(r) * 220;
-        out += `<path d="M ${cx} ${cy} L ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" `
-          + `stroke="${stripe}" stroke-width="16"/>`;
+      for (const x of [26, 66, 108, 152, 196]) {
+        out += `<path d="M 100 -34 L ${x} 66" fill="none" stroke="${stripe}" stroke-width="15"/>`;
       }
-      out += `<circle cx="${cx}" cy="${cy}" r="14" fill="${trim}"/>`;
       return out;
     }
 
     case 'bands': {
       // Three stripes low on the shell, following the jaw.
       let out = '';
-      for (const [i, y] of [0, 13, 26].entries()) {
+      for (const y of [0, 14, 28]) {
         out += `<path d="M 22 ${96 + y} C 70 ${124 + y} 144 ${130 + y} 190 ${106 + y}" `
-          + `fill="none" stroke="${i === 1 ? trim : stripe}" stroke-width="9"/>`;
+          + `fill="none" stroke="${stripe}" stroke-width="8"/>`;
       }
       return out;
     }
