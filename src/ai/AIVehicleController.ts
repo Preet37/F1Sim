@@ -223,6 +223,8 @@ export interface AIPerception {
    * limiter the length of the lane and drove out the far end.
    */
   pitBoxAheadM: number;
+  /** Where across the pit lane this car belongs: the fast lane, or over by its box. */
+  pitLaneLat: number;
   /** 0 dry .. 1 standing water, AT THIS CAR'S POSITION. */
   wetness: number;
   /**
@@ -267,7 +269,7 @@ export function createPerception(): AIPerception {
     queueGapM: 0, queueAheadM: -1, safetyCarAheadM: -1, safetyCarSpeedMs: 0,
     queueAheadSpeedMs: 0, mustUnlap: false,
     holdRacingLine: false, holdUntilLine: false,
-    pitThisLap: false, pitBoxAheadM: -1, wetness: 0, lineAvoidance: 0,
+    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, wetness: 0, lineAvoidance: 0,
     fuelPaceScale: 1,
   };
 }
@@ -703,6 +705,8 @@ const CLOSE_QUARTERS_INTERVAL = 1 / 120;
 const PLAN_INTERVAL = 1 / 40;
 /** Seconds of pushing at something solid before a driver selects reverse. */
 const WEDGED_S = 2;
+/** Closer than this to a stopped car, the nose cannot be turned past it. */
+const PINNED_GAP_M = 7;
 /** Share of a full stop that has to be needed before the brakes go on. */
 const BRAKE_TRIGGER_SHARE = 0.90;
 /** Share of the closed-form braking the car really delivers. See `diagAids`. */
@@ -927,8 +931,11 @@ export class AIVehicleController {
     if (this.shakenTimer > 0) this.shakenTimer -= dt;
     if (car.speedMs > 15) this.underWay = true;
     const pushing = this.underWay && car.speedMs < 0.8 && this.controls.throttle > 0.05
-      && !this.controls.reverse && this.state !== 'RECOVER' && !this.isInPitLane(s);
-    this.wedgedS = pushing ? this.wedgedS + dt : 0;
+      && !this.controls.reverse && this.state !== 'RECOVER' && perception.pitLaneLat === 0;
+    // Nose to tail behind something stopped, with no road left to turn in.
+    const pinned = this.state === 'AVOID' && car.speedMs < 0.8 && perception.blockage !== null
+      && perception.blockage.gapM < PINNED_GAP_M && perception.pitLaneLat === 0;
+    this.wedgedS = pushing || pinned ? this.wedgedS + dt : 0;
 
     const closeQuarters =
       perception.alongsideLeft !== null ||
@@ -1008,13 +1015,15 @@ export class AIVehicleController {
     // It is also, from the outside, exactly what the pit lane looked like:
     // one car crawling, everyone else queued behind it.
     if ((this.state === 'PIT_APPROACH' || this.state === 'PIT_EXIT') && this.isInPitLane(s)) {
-      this.targetLateral = track.def.pitLane.lateralOffsetM;
+      this.targetLateral = p.pitLaneLat || track.def.pitLane.lateralOffsetM;
       return;
     }
 
     // Against a wreck, or another car, with the throttle on: back out of it.
     const wedged = this.wedgedS > WEDGED_S;
     if (wedged) this.reverseTimer = 1.1;
+    // See it through: a tenth of a second of reverse gains nothing.
+    if (this.state === 'RECOVER' && this.reverseTimer > 0 && !offTrack && !spun) return;
     if (offTrack || spun || wedged) {
       this.shakenTimer = 6;
       this.setState('RECOVER');
@@ -1041,7 +1050,7 @@ export class AIVehicleController {
       // the circuit while still in the pit lane's distance range, arrived at
       // racing-line lateral doing 80 km/h, and were collected by the field.
       if (this.isInPitLane(s)) {
-        this.targetLateral = track.def.pitLane.lateralOffsetM;
+        this.targetLateral = p.pitLaneLat || track.def.pitLane.lateralOffsetM;
       }
       // NOT moved across to the pit-entry side on the approach, though a real
       // driver does. Tried, and it costs more than it saves: the pit side of
@@ -1167,8 +1176,10 @@ export class AIVehicleController {
       // ...but never into a side somebody else is already using. Taking the
       // wider side regardless is how two cars avoiding the same obstacle end up
       // avoiding it into each other.
-      if (this.avoidSide > 0 && !freeLeft && freeRight) this.avoidSide = -1;
-      else if (this.avoidSide < 0 && !freeRight && freeLeft) this.avoidSide = 1;
+      // Nor across to a side with a wall where the road would have to be: better
+      // to wait for the cars on the open one.
+      if (this.avoidSide > 0 && !freeLeft && freeRight && halfWidth + block.lateral > BLOCKAGE_CLEARANCE_M) this.avoidSide = -1;
+      else if (this.avoidSide < 0 && !freeRight && freeLeft && halfWidth - block.lateral > BLOCKAGE_CLEARANCE_M) this.avoidSide = 1;
 
       // Clear of its bodywork by a margin, measured from where IT is rather
       // than from the centreline, and held inside the white line so that going

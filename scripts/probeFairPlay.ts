@@ -7,6 +7,9 @@
  *      somebody. A car in a queue is not stuck.
  *   4  DRS opens in the zones on a lap alone in qualifying.
  *   5  A lap of lifting and coasting ends with more battery than a flat-out one.
+ *   6  Somebody still reading the controls when the lights go out keeps their race,
+ *      even after a car behind has run into them.
+ *   7  A car told to give a place back does it, with the other one some way behind.
  *
  * Run: npm run probe:fairplay
  */
@@ -169,6 +172,40 @@ console.log('\nLift and coast');
     return car.physics.ersChargePercent;
   });
   check(after[1] > after[0] + 0.05, `battery after a lap: flat out ${(after[0] * 100).toFixed(0)}%, coasting ${(after[1] * 100).toFixed(0)}%`);
+}
+
+console.log('\nSitting still when the lights go out');
+for (const id of ['silverstone', 'bahrain', 'monaco']) {
+  const e = session(id, { standingStart: true, laps: 5, playerIndex: 2, seed: 5 });
+  const me = e.playerCar!;
+  run(e, 60);
+  const shoved = me.totalDistance - me.gridDistance;
+  check(!me.retired, `${id}: still in the race a minute later${shoved > 6 ? `, shoved ${shoved.toFixed(0)} m` : ''}`
+    + (me.retired ? ` (${me.retirementReason})` : ''));
+  check(e.cars.filter((c) => c !== me && c.retired).length <= 3, `and at most three others came to grief on it (${
+    e.cars.filter((c) => c !== me && c.retired).length})`);
+  e.playerControls.throttle = 1;
+  // Long enough for the marshals to turn it round, where it was shoved into a wall.
+  let top = 0;
+  run(e, 8, () => { top = Math.max(top, me.physics.speedMs); });
+  check(top > 10, `and it drives away when asked (${(top * 3.6).toFixed(0)} km/h)`);
+}
+
+console.log('\nGiving a place back from thirty metres ahead');
+{
+  const e = session('redbullring', { playerIndex: -1 });
+  const [a, b] = e.cars;
+  only(e, [a, b]);
+  put(e, a, 640, 60); put(e, b, 605, 60);
+  a.totalDistance = b.totalDistance + 35;
+  run(e, 1);
+  const gap = a.totalDistance - b.totalDistance;
+  check(gap > 20, `it starts ${gap.toFixed(0)} m ahead`);
+  a.cedePositionTo = b.index;
+  a.cedeDeadline = e.time + 60;
+  const from = e.time;
+  run(e, 30, () => b.totalDistance > a.totalDistance);
+  check(b.totalDistance > a.totalDistance, `handed over in ${(e.time - from).toFixed(1)} s`);
 }
 
 console.log(failures.length ? '\nFAIL\n  ' + failures.join('\n  ') : '\nFAIR PLAY OK');

@@ -371,8 +371,11 @@ export class CarEntry {
    * round again, and from then on it is a car stopped on the road.
    */
   get waitingOnGrid(): boolean {
-    return this.isPlayer && this.stuckTimer < 90 && Math.abs(this.totalDistance - this.gridDistance) < 6;
+    return this.isPlayer && this.stuckTimer < 90
+      && Math.abs(this.totalDistance - this.gridDistance) < (this.pulledAway ? 6 : 80);
   }
+  /** Whether the driver has touched the throttle since the lights. Until then a shove from behind is not their stop. */
+  pulledAway = false;
   /** `totalDistance` as the car was placed on the grid. */
   gridDistance = Number.NaN;
   /**

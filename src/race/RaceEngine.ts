@@ -215,6 +215,8 @@ const PIT_BOX_PULL_AWAY_MS = 1.5;
 const PIT_BOX_PULL_AWAY_THROTTLE = 0.05;
 /** How fast a car changes lane inside the pit lane, m/s. */
 const PIT_LANE_SHIFT_MS = 3.5;
+/** Metres across for each metre along, leaving the box: about as sharp as the front wheels turn it. */
+const PIT_PULL_OUT_SLOPE = 0.5;
 /**
  * Speed below which a car counts as stopped in its box, m/s.
  *
@@ -468,6 +470,9 @@ const IMPACT_SHARD_SIZE_M = [0.45, 0.12, 0.35] as const;
  * away — which loses time to the rest of the field for no benefit to anyone.
  */
 const CEDE_LIFT_RANGE_M = 14;
+/** Up to here the driver eases off and waits for the other car to catch up. */
+const CEDE_EASE_RANGE_M = 75;
+const CEDE_EASE_THROTTLE = 0.35;
 /** How hard. Enough to be decisive, not enough to invite a rear-end shunt. */
 const CEDE_BRAKE = 0.2;
 
@@ -2550,6 +2555,7 @@ export class RaceEngine {
     p.pitThisLap = this.shouldPit(car);
     p.pullOverLat = car.failing !== null && !car.finished ? this.vergeLateral(car) : 0;
 
+    p.pitLaneLat = car.inPitLane ? this.pitLaneTargetLat(car) : 0;
     // Distance to this car's own box, once it is committed to the lane and
     // still owes it a stop. -1 means "nothing to stop for".
     if (car.inPitLane && !car.servicedThisVisit && !car.inPitBox && !car.pitTransitOnly) {
@@ -3313,11 +3319,14 @@ export class RaceEngine {
     if (to.retired || to.inPitLane) return;
     // Already done.
     if (to.totalDistance > car.totalDistance) return;
-    // Only lift when the other car is actually there to take the place. Braking
-    // for a car eighty metres back concedes nothing and loses time to everybody
-    // else, which is not what the instruction asks for.
+    // Braking for a car eighty metres back concedes nothing and loses time to
+    // everybody else. But one a few lengths too far back never arrives by
+    // itself, and the place was never handed over: ease off, and let it come.
     const gapM = car.totalDistance - to.totalDistance;
-    if (gapM > CEDE_LIFT_RANGE_M) return;
+    if (gapM > CEDE_LIFT_RANGE_M) {
+      if (gapM < CEDE_EASE_RANGE_M) c.throttle = Math.min(c.throttle, CEDE_EASE_THROTTLE);
+      return;
+    }
     c.throttle = 0;
     c.brake = Math.max(c.brake, CEDE_BRAKE);
   }
@@ -3948,6 +3957,10 @@ export class RaceEngine {
     if (roadLeftM > 0) {
       const secsLeft = roadLeftM / Math.max(car.physics.speedMs, 6);
       rate = secsLeft > 0.05 ? Math.max(rate, Math.abs(want) / secsLeft) : Infinity;
+    }
+    // Pulling out of the box, a car goes across only as fast as it goes along.
+    if (car.servicedThisVisit || !car.leftThePits) {
+      rate = Math.min(rate, car.physics.speedMs * PIT_PULL_OUT_SLOPE);
     }
     const shift = Math.min(Math.abs(want), rate * dt) * Math.sign(want);
     car.physics.position.x += this.track.nx[idx] * shift;
@@ -4899,6 +4912,7 @@ export class RaceEngine {
   }
 
   private checkStranded(car: CarEntry, dt: number): void {
+    if (car.isPlayer && !car.pulledAway && this.startLights === 0 && car.appliedControls.throttle > 0.05) car.pulledAway = true;
     // A car that has taken the chequered flag is not retired for stopping. It
     // has finished; where it comes to rest on the slowing-down lap is between
     // the driver and the marshals, and `retire` after the flag would rewrite a
@@ -4926,7 +4940,7 @@ export class RaceEngine {
     car.stuckTimer += dt;
     car.strandedTotalS += dt;
 
-    if (car.waitingOnGrid) return;
+    if (car.waitingOnGrid && !(offRoadNow && car.pulledAway)) return;
     const offRoad = offRoadNow;
 
     // A CAR THAT IS GOING SOMEWHERE HAS NOT STOPPED — issue #26, the third link.
