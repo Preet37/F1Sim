@@ -1,0 +1,151 @@
+/**
+ * The story mode: scenes you watch and answer, and moments you drive.
+ *
+ * Everything the story says is data in `script/`. The scene player, the race
+ * director and the voice tool all read it from there, so a line is written once.
+ */
+
+/** Everybody who speaks. `you` is the player's driver, whose voice is chosen in Settings. */
+export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
+
+/** Where a scene is played. */
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed';
+export type Light = 'day' | 'grey' | 'dusk' | 'night';
+
+/** How a line is said, and what the face and the hands do with it. */
+export type Mood =
+  | 'plain' | 'dry' | 'warm' | 'amused' | 'laugh' | 'proud' | 'worried' | 'sad' | 'tired' | 'hard' | 'quiet' | 'urgent' | 'shout';
+
+/**
+ * What the camera shows. The player's driver has no face in this game, so a
+ * scene is mostly seen from where the driver stands: people talk to you.
+ *
+ *   wide   the whole place                two     two people, from the side
+ *   close  the speaker's face             over    past your helmet, at the speaker
+ *   you    your helmet, listening         insert  a thing: the letter, a card, a tin
+ *   react  somebody who is not speaking (`on`)
+ */
+export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
+export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'box' | 'pen';
+
+/**
+ * Something remembered: an answer, or how a race went.
+ *
+ * Three kinds are never written in the script. The race director sets
+ * `passed-<CODE>` while the player is ahead of a car it started behind, the
+ * goal's flags before the `flag` cue is read, and `need-<place>` for the place
+ * the last race asks for.
+ */
+export type Flag = string;
+
+/** Said, shown or offered only when this is so. Every part has to be true. */
+export interface Only {
+  /** Flags that are set. */
+  has?: Flag | Flag[];
+  /** Flags that are not. */
+  not?: Flag | Flag[];
+}
+
+export interface Line {
+  who: CastId;
+  text: string;
+  mood?: Mood;
+  shot?: Shot;
+  /** Who `react` looks at, or who is spoken to when it is not the driver. */
+  on?: CastId;
+  prop?: Prop;
+  /** Seconds of silence before it. */
+  wait?: number;
+  only?: Only;
+}
+
+/** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
+export interface Act {
+  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway';
+  who: CastId;
+  prop?: Prop;
+  shot?: Shot;
+  secs?: number;
+  only?: Only;
+}
+
+export interface Answer {
+  /** What the driver says, aloud, when it is picked. It is also the button. */
+  say: string;
+  sets?: Flag[];
+  then: Line[];
+}
+
+export interface Question { ask: Answer[]; only?: Only }
+
+export type Beat = Line | Act | Question;
+
+export interface Scene {
+  id: string;
+  set: SetId;
+  light: Light;
+  /** Shown for a moment at the start: where, and when. */
+  caption: string;
+  /** Who is there when it opens. The driver always is. */
+  there: CastId[];
+  beats: Beat[];
+}
+
+/** What starts a line on the radio during a race. */
+export type Cue =
+  | { at: 'grid' | 'lights' | 'firstCorner' | 'firstPass' | 'halfway' | 'lastLap' | 'flag' | 'contact' | 'lockup' | 'offTrack' | 'box' | 'stopped' | 'released' | 'rain' | 'pointsLost' }
+  /** This many seconds after the moment begins. */
+  | { at: 'seconds'; n: number }
+  /** When this many laps are left, a share of the way round. */
+  | { at: 'lapsLeft'; n: number; share?: number }
+  | { at: 'passed' | 'passedBy' | 'within'; car: string; gapS?: number }
+  | { at: 'script'; id: string };
+
+export interface RadioCue { cue: Cue; lines: Line[]; once?: true; only?: Only }
+
+export type Goal =
+  | { kind: 'finish'; label: string }
+  | { kind: 'place'; place: number; label: string }
+  /** The place that keeps the team alive, worked out from the season so far. */
+  | { kind: 'need'; label: string }
+  | { kind: 'ahead'; car: string; label: string }
+  | { kind: 'behind'; car: string; label: string }
+  | { kind: 'clean'; label: string }
+  | { kind: 'boxBefore'; car: string; label: string }
+  | { kind: 'gridPlace'; place: number; label: string };
+
+export interface Moment {
+  id: string;
+  circuit: string;
+  title: string;
+  /** One sentence on the loading screen: what is going on. */
+  brief: string;
+  /** From the lights, already racing, or one lap against the clock. */
+  start: 'grid' | 'rolling' | 'lap';
+  /** What the timing tower says: this lap, of this many. */
+  lap: number; of: number;
+  place: number;
+  /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. */
+  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number }[];
+  tyre?: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number };
+  light?: Light;
+  /** Seconds until it rains, when it does. */
+  rainInS?: number;
+  /** The car is hurt: a share of its power. */
+  power?: number;
+  /** Somebody goes off: after this many seconds, but only once it is wet if it is going to rain. */
+  crash?: { car: string; afterS: number };
+  goal: Goal;
+  extra: Goal[];
+  radio: RadioCue[];
+  /** Flags for how it went, first match wins in each group. */
+  after: { flag: Flag; when: 'goal' | 'missed' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar'; car?: string }[];
+}
+
+export interface Chapter {
+  id: string;
+  title: string;
+  before: Scene;
+  moment: Moment;
+  after: Scene;
+}
