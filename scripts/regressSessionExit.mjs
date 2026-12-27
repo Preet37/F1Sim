@@ -257,7 +257,7 @@ const paused = await waitUntil((s) => s.paused && s.overlayShown, WAIT_MS);
 check(paused.paused, 'the simulation is paused');
 check(paused.overlayShown, 'a pause menu is on screen, so the game does not look hung');
 check(paused.buttons.includes('Resume'), 'the pause menu offers Resume');
-check(paused.buttons.some((b) => /abandon|quit|exit/i.test(b)), 'the pause menu offers a way out');
+check(paused.buttons.some((b) => /abandon|quit|exit|leave/i.test(b)), 'the pause menu offers a way out');
 
 // STANDING STILL IS ONLY MEANINGFUL IF THE PAGE IS STILL DRAWING.
 //
@@ -303,7 +303,7 @@ check(resumed.simTime > t2, `time is moving again (${t2} -> ${resumed.simTime})`
 console.log('\nABANDONING RETURNS TO THE MENUS AND CLEANS UP');
 await page.keyboard.press('Escape');
 await waitUntil((s) => s.paused && s.overlayShown, WAIT_MS);
-await clickPauseButton('abandon|quit|exit', 'clicking the way out');
+await clickPauseButton('abandon|quit|exit|leave', 'clicking the way out');
 const quit = await waitUntil((s) => s.screen !== 'racing' && !s.hasEngine, WAIT_MS);
 check(quit.screen !== 'racing', `the player is off the track (screen "${quit.screen}")`);
 check(!quit.hasEngine, 'the session engine has been released');

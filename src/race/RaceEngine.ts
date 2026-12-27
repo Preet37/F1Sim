@@ -2637,6 +2637,7 @@ export class RaceEngine {
         car.interval = i === 0
           ? 0
           : Math.max(0, arr[i - 1].totalDistance - car.totalDistance) / pace;
+        if (leader.finished && car !== leader) this.gapAtTheFlag(leader, car, arr[i - 1], pace);
       } else {
         car.gapToLeader = car.bestLapTime > 0 && leader.bestLapTime > 0
           ? car.bestLapTime - leader.bestLapTime
@@ -3031,6 +3032,28 @@ export class RaceEngine {
       if (gap < gapS) { gapS = gap; behind = other.driver.lastName; }
     }
     return { position, behind, gapS };
+  }
+
+  /**
+   * The gap once the winner is home: race time against race time, penalties in.
+   *
+   * Distance stops meaning anything at the flag, because the winner slows down
+   * and the others are still racing. It put a ninth place 39.8 seconds back
+   * above a tenth place 39.2 seconds back, under the word Classification.
+   */
+  private gapAtTheFlag(leader: CarEntry, car: CarEntry, ahead: CarEntry, pace: number): void {
+    // Everybody stamped at the same moment: the race was cut short, and where
+    // they were on the road is all there is to go by.
+    if (car.finished && !car.retired && car.finishTime === leader.finishTime) {
+      car.gapToLeader = Math.max(0, car.gapToLeader + car.penaltySeconds - leader.penaltySeconds);
+    } else if (car.finished && !car.retired) {
+      car.lapsDown = Math.max(0, leader.lap - car.lap);
+      car.gapToLeader = Math.max(0, car.classifiedTime() - leader.classifiedTime());
+    } else if (!car.retired && car.lap === leader.lap - 1) {
+      car.lapsDown = 0;
+      car.gapToLeader = this.time - leader.finishTime + Math.max(0, this.track.length - car.s) / pace;
+    } else return;
+    car.interval = Math.max(0, car.gapToLeader - ahead.gapToLeader);
   }
 
   /**

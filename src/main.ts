@@ -4599,7 +4599,7 @@ class Game {
   private afterWeekend(): void {
     this.forgetWeekend();
     if (this.career) this.showCareerHub();
-    else this.showMenu();
+    else this.showSessionSelect(true);
   }
 
   /** Walks away from a weekend. A championship keeps its place in it. */

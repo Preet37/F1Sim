@@ -181,7 +181,7 @@ function verdictFor(spec: PodiumSpec): { title: string; line: string; cls: strin
   }
   return {
     title: 'Out at ' + spec.circuitName,
-    line: 'No classification. ' + winnerName + ' won it.',
+    line: 'You did not finish. ' + winnerName + ' won it.',
     cls: '',
   };
 }
