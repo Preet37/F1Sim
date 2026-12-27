@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { byNeighbourhood } from './Neighbourhoods';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { TrackSpline } from '../track/TrackSpline';
 import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
@@ -168,9 +169,8 @@ export function buildBackdrop(
       else c.setHSL(0.19 + t.h * 0.12, 0.24, 0.66 + t.h2 * 0.28);
       mesh.setColorAt(i, c);
     });
-    mesh.frustumCulled = false;
     mesh.name = 'backdrop-trees';
-    out.meshes.push(mesh); out.geometries.push(geo); out.materials.push(mat); out.textures.push(tex);
+    out.meshes.push(...byNeighbourhood(mesh, 420)); out.geometries.push(geo); out.materials.push(mat); out.textures.push(tex);
   }
   return out;
 }

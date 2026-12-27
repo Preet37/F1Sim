@@ -8,6 +8,7 @@ import {
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
 import { isPaddockGround } from './Paddock';
+import { byNeighbourhood } from './Neighbourhoods';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
@@ -3103,7 +3104,7 @@ function buildSceneryInstances(
 
   const meshes: THREE.InstancedMesh[] = [];
   if (treeN > 0) meshes.push(trees);
-  if (standN > 0) meshes.push(stands);
+  if (standN > 0) meshes.push(...byNeighbourhood(stands, 160));
   // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
   // grey field. A desert circuit has the paddock tower, the pit complex and the
   // hospitality blocks standing well above everything else, and the reference
