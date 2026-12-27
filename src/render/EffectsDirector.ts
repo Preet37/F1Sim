@@ -154,6 +154,12 @@ interface CarFx {
 }
 
 export class EffectsDirector {
+  /** Front and rear, written over for each car: twenty cars at sixty frames is a lot of litter. */
+  private readonly axles = [
+    { slip: 0, along: 0, isRear: false, lock: 0 },
+    { slip: 0, along: 0, isRear: true, lock: 0 },
+  ];
+
   readonly root = new THREE.Group();
 
   private readonly particles: ParticleSystem;
@@ -358,10 +364,9 @@ export class EffectsDirector {
     // Fronts and rears are handled separately because they fail for different
     // reasons: fronts lock under braking, rears light up on the throttle. Both
     // read their own slip speed from the physics.
-    const axles: Array<{ slip: number; along: number; isRear: boolean; lock: number }> = [
-      { slip: p.frontSlipSpeed, along: front, isRear: false, lock: p.frontLockup },
-      { slip: p.rearSlipSpeed, along: -rear, isRear: true, lock: p.rearLockup },
-    ];
+    const axles = this.axles;
+    axles[0].slip = p.frontSlipSpeed; axles[0].along = front; axles[0].lock = p.frontLockup;
+    axles[1].slip = p.rearSlipSpeed; axles[1].along = -rear; axles[1].lock = p.rearLockup;
 
     for (const axle of axles) {
       // Wheelspin counts as slip even when the car is barely moving, which is
@@ -405,7 +410,7 @@ export class EffectsDirector {
       const spinMark = axle.isRear ? clamp01((p.wheelSpin - WHEELSPIN_MARK_THRESHOLD) / 0.35) : 0;
       const markAmount = Math.max(axle.lock, spinMark);
 
-      for (const side of [-1, 1]) {
+      for (let side = -1; side <= 1; side += 2) {
         const wx = x + fwdX * axle.along + rightX * halfTrack * side;
         const wz = z + fwdZ * axle.along + rightZ * halfTrack * side;
 

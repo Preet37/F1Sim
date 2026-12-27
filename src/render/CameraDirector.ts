@@ -223,6 +223,10 @@ const SOLID_CLEARANCE_M = 0.45;
 const SOLID_RELEASE_RATE = 2.2;
 /** Closest to the car the camera may ever be dragged, as a fraction of the way. */
 const SOLID_MAX_PULL = 0.9;
+/** How far above a bank beside the road a camera stands. */
+const GROUND_CLEARANCE_M = 0.6;
+/** How much higher a following camera stands when it has been drawn all the way in. */
+const SOLID_LIFT_M = 1.5;
 
 export const CAMERA_MODES: readonly CameraMode[] = [
   'chase', 'driver', 'cockpit', 'onboard-t', 'bumper', 'tv', 'drone', 'trackside',
@@ -292,9 +296,54 @@ function exitDistance(
   return Number.isFinite(t) && t > 0 ? t : 0;
 }
 
+/**
+ * How far along a ray an oriented box begins, or Infinity if the ray misses it
+ * or starts inside it.
+ */
+function entryDistance(
+  o: { x: number; z: number; cos: number; sin: number; halfX: number; halfZ: number },
+  x: number, z: number, dx: number, dz: number,
+): number {
+  const rx = x - o.x;
+  const rz = z - o.z;
+  const pu = rx * o.cos - rz * o.sin, pv = rx * o.sin + rz * o.cos;
+  const du = dx * o.cos - dz * o.sin, dv = dx * o.sin + dz * o.cos;
+  let near = 0, far = Infinity;
+  for (let axis = 0; axis < 2; axis++) {
+    const p = axis === 0 ? pu : pv, d = axis === 0 ? du : dv, h = axis === 0 ? o.halfX : o.halfZ;
+    if (Math.abs(d) < 1e-6) {
+      if (Math.abs(p) >= h) return Infinity;
+      continue;
+    }
+    const a = (-Math.sign(d) * h - p) / d, b = (Math.sign(d) * h - p) / d;
+    near = Math.max(near, a);
+    far = Math.min(far, b);
+  }
+  return near > 0 && near <= far ? near : Infinity;
+}
+
+/**
+ * A picture somebody else is composing: the finish, or a player with a camera.
+ * Fills in where the eye is and what it looks at, and says which lens, whether
+ * walls stop it, and a number that changes when the picture is a new one.
+ */
+export type CameraShot = (eye: THREE.Vector3, look: THREE.Vector3, carY: number) =>
+  { fov: number; solid: boolean; cut: number };
+
 export class CameraDirector {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'chase';
+
+  /** When set, frames the picture instead of the mode. */
+  shot: CameraShot | null = null;
+  private shotCut = -1;
+
+  /** The height of the drawn ground, set by whoever drew it. */
+  groundAt: ((x: number, z: number) => number) | null = null;
+
+  /** How much of the shake the player wants, and how much wider a lens. */
+  shakeScale = 1;
+  lensOffset = 0;
 
   /** Vertical shake amplitude, driven by kerbs and lock-ups. */
   private shake = 0;
@@ -808,7 +857,7 @@ export class CameraDirector {
       fovRate = 9;
     } else {
       const f = FOV[this.mode];
-      targetFov = f.base + clamp01(this.smoothSpeed / 95) * f.gain;
+      targetFov = f.base + clamp01(this.smoothSpeed / 95) * f.gain + this.lensOffset;
     }
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = damp(this.camera.fov, targetFov, fovRate, dt);
@@ -819,12 +868,28 @@ export class CameraDirector {
     // Driven by the physics' own vibration output, so it fires on kerbs and
     // lock-ups rather than being sprinkled on for effect.
     const targetShake = p.vibration
-      * (isOnboardMode(this.mode) || this.mode === 'bumper' ? 0.018 : 0.007);
+      * (isOnboardMode(this.mode) || this.mode === 'bumper' ? 0.018 : 0.007) * this.shakeScale;
     this.shake = damp(this.shake, targetShake, 12, dt);
     if (this.shake > 0.0005) {
       this.shakePhase += dt * 55;
       this.camera.position.y += Math.sin(this.shakePhase) * this.shake;
       this.camera.position.x += Math.sin(this.shakePhase * 1.7) * this.shake * 0.5;
+    }
+
+    let solid = !isOnboardMode(this.mode);
+    if (this.shot) {
+      const was = this.shotCut;
+      const { fov, solid: stops, cut } = this.shot(this.camera.position, this.smoothedLook, carY);
+      if (cut !== was) { this.shotCut = cut; this.solidPull = 0; }
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(this.smoothedLook);
+      if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+      solid = stops;
+    } else if (this.shotCut !== -1) {
+      // Back to the car, from wherever the picture was.
+      this.shotCut = -1;
+      this.initialised = false;
+      this.solidPull = 0;
     }
 
     // Never let the camera drop below the road.
@@ -852,9 +917,14 @@ export class CameraDirector {
     // chase camera going under the road — and stops lifting an onboard eye.
     const roadY = bankedCarGroundY(track, car.renderS, car.renderLateral);
     const minY = roadY + MIN_CAMERA_HEIGHT_M;
-    if (this.camera.position.y < minY) this.camera.position.y = minY;
+    if (!this.shot && this.camera.position.y < minY) this.camera.position.y = minY;
+    // Nor inside the bank beside it, which can stand higher than the road does.
+    if (this.groundAt && (this.shot || !isOnboardMode(this.mode))) {
+      const bank = this.groundAt(this.camera.position.x, this.camera.position.z) + GROUND_CLEARANCE_M;
+      if (this.camera.position.y < bank) this.camera.position.y = bank;
+    }
 
-    if (world) this.keepOutOfSolids(dt, world, car.renderX, car.renderZ, roadY);
+    if (world) this.keepOutOfSolids(dt, world, car.renderX, car.renderZ, roadY, solid);
   }
 
   /**
@@ -883,14 +953,14 @@ export class CameraDirector {
    * for a building there is no height that helps.
    */
   private keepOutOfSolids(
-    dt: number, world: WorldModel, carX: number, carZ: number, roadY: number,
+    dt: number, world: WorldModel, carX: number, carZ: number, roadY: number, solid: boolean,
   ): void {
     const field = world.obstacles;
     const cam = this.camera.position;
     // An onboard camera is bolted to the car. It is inside the car, the car is
     // never inside anything solid, and moving it "toward the car" is a no-op
     // that would only risk perturbing a rig which must not be perturbed.
-    const target = !isOnboardMode(this.mode) && !field.isEmpty;
+    const target = solid && !field.isEmpty;
 
     let want = 0;
     if (target) {
@@ -930,6 +1000,20 @@ export class CameraDirector {
           if (travelled >= span) break;
         }
         if (travelled > 0) want = Math.min(SOLID_MAX_PULL, travelled / span);
+
+        // A following camera also stays on the car's side of a wall. A car
+        // turned round against the barrier has its camera out in the crowd,
+        // looking back through the fence, and the fence is drawn four metres
+        // high whatever the height of the wall it stands on. From the car
+        // outwards, so what is found is the first wall and not the last.
+        if (this.shot || this.mode === 'chase' || this.mode === 'tv') {
+          field.query((carX + cam.x) / 2, (carZ + cam.z) / 2, span / 2 + SOLID_CLEARANCE_M, this.solidHits);
+          let reach = span;
+          for (const i of this.solidHits) {
+            reach = Math.min(reach, entryDistance(field.obstacles[i], carX, carZ, -dirX, -dirZ) - SOLID_CLEARANCE_M);
+          }
+          if (reach < span) want = Math.max(want, Math.min(SOLID_MAX_PULL, 1 - reach / span));
+        }
       }
     }
 
@@ -939,6 +1023,8 @@ export class CameraDirector {
 
     cam.x += (carX - cam.x) * this.solidPull;
     cam.z += (carZ - cam.z) * this.solidPull;
+    // Close to, a following camera looks down on the car or it sees only wing.
+    if (this.mode === 'chase' || this.mode === 'tv') cam.y += this.solidPull * SOLID_LIFT_M;
     // The aim has not changed, but the eye has, so it has to be re-resolved.
     // The cockpit builds its orientation from Euler angles and is excluded
     // above, so `smoothedLook` is always the right target here.

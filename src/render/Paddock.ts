@@ -9,6 +9,7 @@ import {
 } from './CrewFigure';
 import { crewMaterial, standingCrew, type Standing } from './CrewBody';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { lookOf } from '../data/tracks/looks';
 import { TEAMS } from '../data/teams';
 import { getCompound } from '../data/tires';
 import {
@@ -1291,7 +1292,7 @@ export function buildPaddock(
     // out the other side. The layout lives in `buildMainStands` now, in the
     // world model both the renderer and the race engine read.
     const items = world.scenery.filter((it) => it.kind === 'mainstand');
-    const opts = grandstandPreset('main', quality, 3);
+    const opts = grandstandPreset('main', quality, 3, lookOf(track.def.id).stands);
     const geo = buildGrandstandGeometry(opts);
     const mat = structureMaterial({ roughness: 0.8, metalness: 0.06 });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));

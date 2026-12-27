@@ -7,7 +7,7 @@ import {
 } from '../race/PitStopChoreography';
 import { Rng } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES } from './SurfaceDetail';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { loadSky } from './SkyPhotos';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /**
@@ -379,29 +379,16 @@ export class PitStopStage {
     this.scene.environmentIntensity = 0.85;
     this.disposables.push(generated);
 
-    const base = (import.meta as unknown as { env?: { BASE_URL?: string } })
-      .env?.BASE_URL ?? '/';
-    const loader = new HDRLoader();
-    loader.setDataType(THREE.HalfFloatType);
-    loader.load(
-      `${base}assets/hdri/partly_cloudy/partly_cloudy.hdr`,
-      (tex: THREE.DataTexture) => {
-        if (this.disposed) { tex.dispose(); return; }
-        tex.mapping = THREE.EquirectangularReflectionMapping;
-        const target = pmrem.fromEquirectangular(tex);
-        tex.dispose();
-        this.scene.environment = target.texture;
-        // Below 1.0 because a pit box is shaded by the gantry and the garage
-        // above it; the car is not standing in open sky and should not reflect
-        // as though it were.
-        this.scene.environmentIntensity = 0.72;
-        this.disposables.push(target);
-      },
-      undefined,
-      // The directory is gitignored and optional. The generated room above is
-      // already bound, so a 404 costs nothing and must not reach the console.
-      () => { /* keep the generated room */ },
-    );
+    void loadSky(this.renderer, pmrem, 'partly_cloudy').then((sky) => {
+      if (!sky) return; // The generated room is already up.
+      if (this.disposed) { sky.target.dispose(); return; }
+      this.scene.environment = sky.target.texture;
+      // Below 1.0 because a pit box is shaded by the gantry and the garage
+      // above it; the car is not standing in open sky and should not reflect
+      // as though it were.
+      this.scene.environmentIntensity = 0.72;
+      this.disposables.push(sky.target);
+    });
   }
 
   /** Where the camera stands. */
@@ -547,6 +534,9 @@ export class PitStopStage {
     this.crew.dispose();
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
+    // Browsers keep only so many graphics contexts and drop the oldest, which
+    // is the one the race is drawn with.
+    this.renderer.forceContextLoss();
     this.canvas.remove();
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PartsBin, chamferBox, rand } from './ChamferKit';
+import type { StandLook } from '../data/tracks/looks';
 
 /**
  * Grandstands.
@@ -67,6 +68,12 @@ export interface GrandstandOptions {
    * them, which is correct for the poured ones.
    */
   rakeSegments: number;
+  /** Colour of the roof edge, the band round the back and the front boards. */
+  trimColour?: number;
+  roofColour?: number;
+  /** Colours a share of the crowd wears, and that share. */
+  fans?: readonly number[];
+  loyalty?: number;
 }
 
 const CONCRETE = 0x9ea3a8;
@@ -263,7 +270,9 @@ function crowdGeometry(o: GrandstandOptions, seatY: number[]): THREE.BufferGeome
       const bright = 0.74 + 0.5 * t * t;
       const shade = bright * depthShade;
 
-      c.setHex(SHIRTS[Math.floor(rnd() * SHIRTS.length) % SHIRTS.length]);
+      const loyal = !!o.fans?.length && rnd() < (o.loyalty ?? 0);
+      const wardrobe = loyal ? o.fans! : SHIRTS;
+      c.setHex(wardrobe[Math.floor(rnd() * wardrobe.length) % wardrobe.length]);
       const hw = 0.285 * scale;
       // Measured UP from the seat surface, not either side of it. The anchor is
       // the row's floor: centre the torso on it and half of everybody in the
@@ -336,7 +345,8 @@ export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeome
   const seatY: number[] = [];
   const seatBand = chamferBox(0.52, 0.4, width - 0.4, o.trim);
   for (let r = 0; r < rows; r++) {
-    const y = front + r * rise;
+    // The top of the step this row sits on.
+    const y = front + (r + 1) * rise;
     seatY.push(y);
     bin.add(seatBand, o.seatColour, r * tread + tread * 0.7, y + 0.2, 0);
   }
@@ -347,7 +357,7 @@ export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeome
   bin.add(barrier, CONCRETE_DARK, -0.2, 0.58, 0);
   barrier.dispose();
   const advert = chamferBox(0.12, 0.8, width - 0.6, 0.04);
-  bin.add(advert, 0x14304f, -0.42, 0.66, 0);
+  bin.add(advert, o.trimColour ?? 0x14304f, -0.42, 0.66, 0);
   advert.dispose();
 
   // --- Stair aisles ---------------------------------------------------------
@@ -375,7 +385,7 @@ export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeome
     const roofDepth = deckDepth + backDepth + 2.6;
     // The deck, cantilevered forward past the front row.
     const deck = chamferBox(roofDepth, 0.34, width + 0.8, 0.07);
-    bin.add(deck, ROOF_DECK, roofDepth * 0.5 - 2.6, roofY, 0);
+    bin.add(deck, o.roofColour ?? ROOF_DECK, roofDepth * 0.5 - 2.6, roofY, 0);
     deck.dispose();
     // A deeper fascia beam along the leading edge: the roof's own chamfered
     // edge is what stops it reading as a sheet of paper.
@@ -383,7 +393,7 @@ export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeome
     bin.add(fascia, STEEL, -2.45, roofY - 0.3, 0);
     fascia.dispose();
     const trim = chamferBox(0.14, 0.3, width + 0.8, o.trim * 2);
-    bin.add(trim, o.seatColour, -2.75, roofY - 0.42, 0);
+    bin.add(trim, o.trimColour ?? o.seatColour, -2.75, roofY - 0.42, 0);
     trim.dispose();
 
     // Columns at the back, and a diagonal strut out to the roof: without the
@@ -437,7 +447,7 @@ export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeome
   mullion.dispose();
   // A coloured band around the top of the facade, as venues brand them.
   const band = chamferBox(0.24, 1.0, width, 0.05);
-  bin.add(band, o.seatColour, deckDepth + backDepth + 0.32, facadeH - 0.8, 0);
+  bin.add(band, o.trimColour ?? o.seatColour, deckDepth + backDepth + 0.32, facadeH - 0.8, 0);
   band.dispose();
 
   const merged = bin.merge();
@@ -449,8 +459,12 @@ export function grandstandPreset(
   kind: 'trackside' | 'main',
   quality: 'low' | 'high',
   seed: number,
+  look?: StandLook,
 ): GrandstandOptions {
   const low = quality === 'low';
+  const own = look && {
+    seatColour: look.seats, trimColour: look.trim, roofColour: look.roof, fans: look.fans, loyalty: look.loyalty,
+  };
   if (kind === 'main') {
     return {
       width: 74,
@@ -458,12 +472,13 @@ export function grandstandPreset(
       tread: 0.95,
       rise: 0.48,
       roof: true,
-      crowdSpacing: low ? 1.6 : 0.74,
+      crowdSpacing: low ? 1.15 : 0.7,
       aisles: 3,
       seatColour: 0x1d4f8c,
       seed,
       trim: low ? 0 : 0.05,
       rakeSegments: low ? 1 : 2,
+      ...own,
     };
   }
   return {
@@ -472,11 +487,12 @@ export function grandstandPreset(
     tread: 0.95,
     rise: 0.46,
     roof: true,
-    crowdSpacing: low ? 1.8 : 0.8,
+    crowdSpacing: low ? 1.05 : 0.7,
     aisles: 1,
     seatColour: 0x2f6f5a,
     seed,
     trim: low ? 0 : 0.05,
     rakeSegments: low ? 1 : 2,
+    ...own,
   };
 }

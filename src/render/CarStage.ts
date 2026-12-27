@@ -271,6 +271,13 @@ export class CarStage {
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.4, 90);
 
     this.buildEnvironment();
+    // The room's reflections are only ever on the card; the rest goes back by itself.
+    this.canvas.addEventListener('webglcontextlost', (e) => { if (!this.disposed) e.preventDefault(); });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      if (this.disposed) return;
+      this.buildEnvironment();
+      this.renderOnce();
+    });
     this.buildLights();
     this.buildFloor();
     this.buildStreaks();

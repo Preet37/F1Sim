@@ -4,6 +4,8 @@ import { clamp01 } from '../core/MathUtils';
 import { TeamRadio } from './TeamRadio';
 import { noiseBuffer } from './Noise';
 import { EngineSound, type Listener } from './EngineSound';
+import { Surround } from './Surround';
+import { DEFAULT_MIX, gainOf, type MixChannel, type MixLevels } from './Mix';
 
 /**
  * Procedural audio. Every sound in this game is synthesised at runtime from the
@@ -31,6 +33,12 @@ import { EngineSound, type Listener } from './EngineSound';
  *    drives the scrub and gravel noise.
  *  - AERO. Wind noise rising with v^2, which is most of the sense of speed at
  *    300 km/h and the reason a chase camera feels fast.
+ *  - THE PLACE. Rain, standing water, the plume off the car ahead and the
+ *    people in the stands. See `Surround`.
+ *
+ * Every layer asks where the ear is. A driver hears the wind, the gears and the
+ * drops on the car, and the world through a helmet; a camera on a tower hears
+ * the world, and none of what only a driver is close enough to hear.
  */
 
 /**
@@ -95,6 +103,51 @@ function gunBuffer(ctx: AudioContext): AudioBuffer {
   return buf;
 }
 
+/**
+ * What the front end sounds like when nobody is touching it: an empty garage at
+ * night, and two notes a fifth apart that come and go over half a minute.
+ */
+class MenuAir {
+  private readonly out: GainNode;
+  private playing = false;
+
+  constructor(private readonly ctx: AudioContext, to: AudioNode) {
+    this.out = ctx.createGain();
+    this.out.gain.value = 0;
+    this.out.connect(to);
+  }
+
+  /** The oscillators are only made once somebody is in the menus to hear them. */
+  private build(): void {
+    this.playing = true;
+    const ctx = this.ctx;
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 520;
+    soft.connect(this.out);
+    [110, 164.8, 220, 277.2].forEach((hz, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = hz;
+      o.detune.value = i * 3 - 4;
+      const g = ctx.createGain();
+      g.gain.value = 0.5;
+      const swell = ctx.createOscillator();
+      swell.frequency.value = 0.031 + i * 0.011;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.42;
+      swell.connect(depth).connect(g.gain);
+      o.connect(g).connect(soft);
+      o.start(); swell.start();
+    });
+  }
+
+  set(on: boolean): void {
+    if (on && !this.playing) this.build();
+    this.out.gain.setTargetAtTime(on ? 0.011 : 0, this.ctx.currentTime, on ? 2.5 : 0.25);
+  }
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private started = false;
@@ -108,15 +161,22 @@ export class AudioEngine {
    * Separate from `master` because of the radio. A transmission has to duck the
    * engine without ducking itself, so the two need a gain stage between them:
    *
-   *   gameBus ──► duck ──┐
-   *                      ├──► master ──► compressor ──► out
-   *   radioBus ──────────┘
+   *   own, rivals, track, crowd ──► gameBus ──► duck ──► world ──┐
+   *                                                              ├──► master ──► compressor ──► out
+   *   radioBus, menuBus ─────────────────────────────────────────┘
    *
+   * `world` shuts when the race is paused. The menus are outside it, so the
+   * pause menu's own buttons can still be heard.
    * The user's volume lives on `master`, so it still governs everything
    * including the radio, and `duck` is free to be driven purely by whether
    * somebody is talking.
    */
   private gameBus!: GainNode;
+  private world!: GainNode;
+  /** One per slider in the settings. */
+  private readonly buses = {} as Record<Exclude<MixChannel, 'radio'>, GainNode>;
+  private mix: MixLevels = { ...DEFAULT_MIX };
+  private paused = false;
   /** Pulled down while the radio is live. 1 is unducked. */
   private duck!: GainNode;
   /** The radio's own noise bed and squelch, outside the ducking. */
@@ -161,28 +221,16 @@ export class AudioEngine {
    */
   private readonly pitPhase = [0, 0, 0, 0];
   private pitJackUp = false;
-  private crowd!: AudioBufferSourceNode;
-  private crowdGain!: GainNode;
-  /**
-   * Crowd swell state, so the roar is CONTEXTUAL rather than a flat hiss.
-   *
-   * A real crowd is quiet on a green-flag procession and loud at exactly two
-   * moments the simulation already knows about: the start, and a position
-   * change near the front. `crowdSwell` is a 0..1 excitement that spikes on
-   * those events and decays; the gain is the wetness-scaled base plus this.
-   * `lastPlayerPos` and `wasStarted` are the edges it triggers on.
-   */
-  private crowdSwell = 0;
-  private lastPlayerPos = 0;
-  private wasStarted = false;
-  private crowdBase = 0.012;
+  /** Rain, water and people. Read by `probe:sound`. */
+  surround: Surround | null = null;
+  private menu: MenuAir | null = null;
 
   // --- Transition detection ------------------------------------------------
   private lastGear = 1;
   private lastDrs = false;
   private lastSurface = 'track';
 
-  /** Cached per-frame so the caller does not have to thread it through. */
+  /** Water under the followed car, 0..1, this frame. */
   private wetness = 0;
 
   get isRunning(): boolean {
@@ -227,21 +275,29 @@ export class AudioEngine {
     comp.connect(ctx.destination);
 
     this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? this.volume : 0;
+    this.master.gain.value = this.level;
     this.master.connect(comp);
 
     // The ducking stage. Everything the car does goes through it; the radio's
     // own squelch and noise bed do not, which is the whole reason it exists.
     this.duck = ctx.createGain();
     this.duck.gain.value = 1;
-    this.duck.connect(this.master);
+    this.world = ctx.createGain();
+    this.world.gain.value = this.paused ? 0 : 1;
+    this.world.connect(this.master);
+    this.duck.connect(this.world);
 
     this.gameBus = ctx.createGain();
     this.gameBus.gain.value = 1;
     this.gameBus.connect(this.duck);
+    for (const id of ['engine', 'rivals', 'track', 'crowd', 'menu'] as const) {
+      const bus = this.buses[id] = ctx.createGain();
+      bus.gain.value = gainOf(this.mix[id]);
+      bus.connect(id === 'menu' ? this.master : this.gameBus);
+    }
 
     this.radioBus = ctx.createGain();
-    this.radioBus.gain.value = 1;
+    this.radioBus.gain.value = gainOf(this.mix.radio);
     this.radioBus.connect(this.master);
 
     // Hands the radio its context, its bus and the ducking hook. It does NOT
@@ -253,7 +309,7 @@ export class AudioEngine {
     this.radio.attach(ctx, this.radioBus, (depth, tau) => {
       this.ramp(this.duck.gain, 1 - clamp01(depth), tau);
     });
-    this.radio.setVolume(this.volume);
+    this.radio.setVolume(this.muted ? 0 : this.volume * this.mix.radio);
 
     const convolver = ctx.createConvolver();
     convolver.buffer = reverbIR(ctx, 1.1, 3.2);
@@ -264,7 +320,7 @@ export class AudioEngine {
 
     // --- Engines -----------------------------------------------------------
     // Loads its processor asynchronously; the rest of the graph does not wait.
-    this.engines = new EngineSound(ctx, this.gameBus, this.reverbSend);
+    this.engines = new EngineSound(ctx, this.buses.engine, this.buses.rivals, this.reverbSend);
     void this.engines.start();
 
     // --- Tyre squeal -------------------------------------------------------
@@ -285,7 +341,7 @@ export class AudioEngine {
     this.squealGain.gain.value = 0;
     this.squeal.connect(this.squealBand).connect(this.squealGain);
     this.squeal.connect(this.squealBand2).connect(this.squealGain);
-    this.squealGain.connect(this.gameBus);
+    this.squealGain.connect(this.buses.track);
     this.squealGain.connect(this.reverbSend);
 
     // --- Surface scrub -----------------------------------------------------
@@ -297,7 +353,7 @@ export class AudioEngine {
     this.scrubFilter.frequency.value = 900;
     this.scrubGain = ctx.createGain();
     this.scrubGain.gain.value = 0;
-    this.scrub.connect(this.scrubFilter).connect(this.scrubGain).connect(this.gameBus);
+    this.scrub.connect(this.scrubFilter).connect(this.scrubGain).connect(this.buses.track);
 
     // --- Wind --------------------------------------------------------------
     this.wind = ctx.createBufferSource();
@@ -309,26 +365,18 @@ export class AudioEngine {
     this.windFilter.Q.value = 0.5;
     this.windGain = ctx.createGain();
     this.windGain.gain.value = 0;
-    this.wind.connect(this.windFilter).connect(this.windGain).connect(this.gameBus);
+    this.wind.connect(this.windFilter).connect(this.windGain).connect(this.buses.track);
 
-    // --- Crowd -------------------------------------------------------------
-    this.crowd = ctx.createBufferSource();
-    this.crowd.buffer = this.noise;
-    this.crowd.loop = true;
-    const crowdFilter = ctx.createBiquadFilter();
-    crowdFilter.type = 'bandpass';
-    crowdFilter.frequency.value = 500;
-    crowdFilter.Q.value = 0.7;
-    this.crowdGain = ctx.createGain();
-    this.crowdGain.gain.value = 0.012;
-    this.crowd.connect(crowdFilter).connect(this.crowdGain).connect(this.gameBus);
+    // --- The place ---------------------------------------------------------
+    this.surround = new Surround(ctx, this.noise, this.buses.track, this.buses.crowd);
+    this.menu = new MenuAir(ctx, this.buses.menu);
 
-    for (const n of [this.squeal, this.scrub, this.wind, this.crowd]) n.start();
+    for (const n of [this.squeal, this.scrub, this.wind]) n.start();
   }
 
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (this.ctx) this.ramp(this.master.gain, on ? this.volume : 0, 0.08);
+    if (this.ctx) this.ramp(this.master.gain, this.level, 0.08);
     // The radio is NOT cancelled here. Silencing the game must not take the
     // radio card off the screen — the words are the feature and the voice is a
     // garnish on it, and a player who has slid the master volume to zero has
@@ -340,17 +388,71 @@ export class AudioEngine {
   /** True once the browser has actually let the sound start. */
   get running(): boolean { return this.ctx?.state === 'running'; }
 
+  private muted = false;
+
+  /** What the whole game is playing at. */
+  private get level(): number { return this.enabled && !this.muted ? this.volume : 0; }
+
+  /** Everything off and back on, without losing where the sliders were. */
+  toggleMute(): boolean {
+    this.muted = !this.muted;
+    if (this.ctx) this.ramp(this.master.gain, this.level, 0.05);
+    this.radio.setVolume(this.muted ? 0 : this.volume * this.mix.radio);
+    return this.muted;
+  }
+
   setVolume(v: number): void {
     this.volume = clamp01(v);
-    if (this.ctx && this.enabled) this.ramp(this.master.gain, this.volume, 0.08);
+    if (this.ctx) this.ramp(this.master.gain, this.level, 0.08);
     // The voice is not in our graph and the master gain cannot touch it, so the
     // volume has to be pushed onto the utterance separately or turning the game
     // down would leave the radio at full blast.
-    this.radio.setVolume(this.volume);
+    this.radio.setVolume(this.muted ? 0 : this.volume * this.mix.radio);
+  }
+
+  /** The player's own balance between the parts. */
+  setMix(mix: Readonly<MixLevels>): void {
+    this.mix = { ...mix };
+    this.radio.setVolume(this.muted ? 0 : this.volume * mix.radio);
+    if (!this.ctx) return;
+    this.ramp(this.radioBus.gain, gainOf(mix.radio), 0.06);
+    for (const id of Object.keys(this.buses) as (keyof typeof this.buses)[]) {
+      this.ramp(this.buses[id].gain, gainOf(mix[id]), 0.06);
+    }
+  }
+
+  /** A second of one channel, so a slider can be judged with nothing else running. */
+  playSample(channel: MixChannel): void {
+    if (!this.running) return;
+    // A slider reports its last value more than once as it is let go.
+    const now = this.ctx!.currentTime;
+    if (now - this.lastSampleAt < 0.35) return;
+    this.lastSampleAt = now;
+    const direct = this.master;
+    const g = gainOf(this.mix[channel]);
+    if (g <= 0) return;
+    if (channel === 'menu') { this.playUiConfirm(); return; }
+    if (channel === 'radio') { this.burst(1700, 0.22, 0.12 * g, 'bandpass', 1.4, 0, direct); this.tone(1250, 0.09, 0.05 * g, 'square', direct); return; }
+    if (channel === 'track') { this.burst(1050, 0.6, 0.2 * g, 'bandpass', 9, 0, direct); this.burst(700, 0.7, 0.1 * g, 'lowpass', 1, 0, direct); return; }
+    if (channel === 'crowd') { this.surround?.sample(direct, g); return; }
+    // An engine note climbing through a gear.
+    this.sweep(channel === 'engine' ? 210 : 150, channel === 'engine' ? 520 : 330, 0.8, 0.12 * g, direct);
+  }
+
+  /** Stops the race being heard and leaves the menus alone. */
+  setPaused(paused: boolean): void {
+    if (paused && !this.paused) this.radio.cancelAll();
+    this.paused = paused;
+    if (this.ctx) this.ramp(this.world.gain, paused ? 0 : 1, paused ? 0.05 : 0.12);
+  }
+
+  /** The quiet behind the front end, on in the menus and off on the track. */
+  setInMenus(on: boolean): void {
+    this.menu?.set(on);
   }
 
   /**
-   * Silences everything without tearing the graph down — for pause and menus.
+   * Silences everything without tearing the graph down, for a hidden tab.
    *
    * The radio has to be cancelled explicitly rather than relying on the
    * suspend. `speechSynthesis` is not part of the AudioContext, so suspending
@@ -370,9 +472,6 @@ export class AudioEngine {
     this.wetness = wetness;
     if (!this.ctx) return;
     this.ramp(this.reverbSend.gain, scenery === 'street' ? 0.26 : 0.1, 0.3);
-    // Rain roars. A wet track raises the broadband floor and kills the crowd.
-    this.crowdBase = 0.012 * (1 - wetness * 0.7);
-    this.ramp(this.crowdGain.gain, this.crowdBase, 0.5);
   }
 
   /**
@@ -387,6 +486,12 @@ export class AudioEngine {
   update(dt: number, engine: RaceEngine, player: CarEntry, ear: Listener): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const p = player.physics;
+    // The road under this car as it is now. It used to be read once, when the
+    // session loaded, so a race that began dry squealed on through the storm.
+    this.wetness = clamp01(engine.weather.surface.waterAt(engine.track.indexAt(player.s), player.lateral));
+    // How much of what the car does to the road and the air reaches the ear.
+    const away = ear.onboard ? 0 : Math.hypot(p.position.x - ear.x, p.position.y - ear.z);
+    const near = ear.onboard ? 1 : 16 / (16 + away);
 
     // --- Engines -------------------------------------------------------------
     // The firing, the shift cuts, the blips and the crackle are all in the voice.
@@ -412,7 +517,7 @@ export class AudioEngine {
     // squeals far less — the film of water is what removes the stick-slip that
     // makes the noise in the first place.
     const squealAmount = clamp01((slip - 1.5) / 7.5) * clamp01(speed / 12) * (1 - this.wetness * 0.8);
-    this.ramp(this.squealGain.gain, squealAmount * 0.22, 0.05);
+    this.ramp(this.squealGain.gain, squealAmount * 0.22 * near, 0.05);
     // Pitch rises with speed and with how far past the limit the tyre is.
     const squealHz = 780 + clamp01(speed / 80) * 620 + squealAmount * 260;
     this.ramp(this.squealBand.frequency, squealHz, 0.06);
@@ -426,15 +531,15 @@ export class AudioEngine {
     else if (surface === 'gravel') { scrubLevel = 0.3; scrubCut = 2200; }
     else if (surface === 'curb') { scrubLevel = 0.2; scrubCut = 420; }
     else if (surface === 'runoff') { scrubLevel = 0.09; scrubCut = 1400; }
-    else { scrubLevel = 0.022 + this.wetness * 0.09; scrubCut = 1100; }
+    else { scrubLevel = 0.022 + this.wetness * 0.045; scrubCut = 1100; }
     // Kerbs are a rattle, not a hiss: modulate with the physics' own vibration.
     const rumble = surface === 'curb' ? 0.6 + 0.4 * Math.abs(p.vibration) : 1;
-    this.ramp(this.scrubGain.gain, scrubLevel * clamp01(speed / 22) * rumble, 0.03);
+    this.ramp(this.scrubGain.gain, scrubLevel * clamp01(speed / 22) * rumble * near, 0.03);
     this.ramp(this.scrubFilter.frequency, scrubCut, 0.05);
     // Dropping a wheel off the track gets a distinct hit rather than a fade.
     if (surface !== this.lastSurface) {
       if ((surface === 'grass' || surface === 'gravel') && speed > 18) {
-        this.burst(300, 0.18, 0.14, 'lowpass', 1);
+        this.burst(300, 0.18, 0.14 * near, 'lowpass', 1);
       }
       this.lastSurface = surface;
     }
@@ -442,9 +547,12 @@ export class AudioEngine {
     // --- Wind ---------------------------------------------------------------
     // Aerodynamic noise goes with dynamic pressure, so v^2, not v. That is why
     // the last 50 km/h sounds like so much more than the first 50.
+    // It is made at the listener's own ears, so only a camera travelling with the
+    // car has any: all of it on board, less behind, none beside the track.
     const q = (speed * speed) / (95 * 95);
-    this.ramp(this.windGain.gain, clamp01(q) * 0.085, 0.07);
-    this.ramp(this.windFilter.frequency, 420 + clamp01(speed / 95) * 1500, 0.07);
+    const riding = ear.onboard ? 1 : 0.55 * clamp01(1 - (away - 9) / 14);
+    this.ramp(this.windGain.gain, clamp01(q) * 0.085 * riding, 0.07);
+    this.ramp(this.windFilter.frequency, (420 + clamp01(speed / 95) * 1500) * (ear.onboard ? 0.8 : 1.25), 0.07);
 
     // --- Radio link ---------------------------------------------------------
     // The pit wall is at the Line, so how well the radio works is a function of
@@ -460,51 +568,7 @@ export class AudioEngine {
     // --- The pit stop -------------------------------------------------------
     this.updatePitStop(engine, player);
 
-    // --- The crowd ----------------------------------------------------------
-    this.updateCrowd(dt, engine, player);
-  }
-
-  /**
-   * The crowd, reacting to the race.
-   *
-   * Three triggers, all read from state the simulation already holds:
-   *
-   *   - THE START. The instant the field is released — `started` goes true —
-   *     the grandstands come up, because everyone is on their feet for the run
-   *     to turn one. The biggest swell of the race.
-   *   - A POSITION CHANGE near the front. `player.position` changing is an
-   *     overtake involving the player; near the sharp end it is worth a roar,
-   *     and a swap for fifteenth is not, so the swell scales with how far up
-   *     the order it happened.
-   *   - DECAY. Everything fades back to the base hiss with a time constant of a
-   *     couple of seconds, which is how a stand actually settles after a move.
-   *
-   * The base itself is set by `configureForTrack` from the wetness, because a
-   * wet crowd is under cover and quieter — that part was already right.
-   */
-  private updateCrowd(dt: number, engine: RaceEngine, player: CarEntry): void {
-    if (engine.started && !this.wasStarted) {
-      this.crowdSwell = 1;
-    }
-    this.wasStarted = engine.started;
-
-    const pos = player.position;
-    if (this.lastPlayerPos > 0 && pos !== this.lastPlayerPos && engine.started) {
-      // Front-weighted: a move for the lead is a 1.0, a move for P10 barely
-      // registers, nothing past about P14.
-      const front = clamp01((15 - Math.min(pos, this.lastPlayerPos)) / 14);
-      this.crowdSwell = Math.max(this.crowdSwell, front * 0.85);
-    }
-    this.lastPlayerPos = pos;
-
-    // Decay toward zero. exp form so it is frame-rate independent.
-    this.crowdSwell *= Math.exp(-dt / 2.2);
-
-    // The swell adds up to about four times the base at full excitement, and
-    // opens the crowd's bandpass a little so it brightens as it lifts — a
-    // cheer has more high end than an idle murmur.
-    const target = this.crowdBase * (1 + this.crowdSwell * 3.2);
-    this.ramp(this.crowdGain.gain, target, 0.08);
+    this.surround?.update(dt, engine, player, ear);
   }
 
   /**
@@ -580,7 +644,7 @@ export class AudioEngine {
     p.pan.value = pan;
     const g = ctx.createGain();
     g.gain.value = rear ? 0.30 : 0.38;
-    src.connect(f).connect(p).connect(g).connect(this.gameBus);
+    src.connect(f).connect(p).connect(g).connect(this.buses.track);
     src.start();
     src.stop(ctx.currentTime + 0.4);
   }
@@ -598,7 +662,7 @@ export class AudioEngine {
    * impacts, a few times a second at most, and the alternative is a pool that
    * complicates every call site for no measurable gain.
    */
-  private burst(hz: number, dur: number, level: number, type: BiquadFilterType, q: number, pan = 0): void {
+  private burst(hz: number, dur: number, level: number, type: BiquadFilterType, q: number, pan = 0, to: AudioNode = this.buses.track): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const src = ctx.createBufferSource();
@@ -614,7 +678,7 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     const p = ctx.createStereoPanner();
     p.pan.value = pan;
-    src.connect(f).connect(g).connect(p).connect(this.gameBus);
+    src.connect(f).connect(g).connect(p).connect(to);
     src.start(now);
     src.stop(now + dur + 0.02);
     src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); p.disconnect(); };
@@ -672,9 +736,38 @@ export class AudioEngine {
     this.tone(1400, 0.06, 0.05, 'square');
   }
 
-  /** A short UI click for menus and buttons. */
+  /**
+   * The interface's three sounds: something is under the cursor, something was
+   * chosen, and the way back. Soft on purpose, because they are heard a hundred
+   * times an evening; choosing goes up a fifth and going back comes down one.
+   */
+  playUiFocus(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - this.lastFocusAt < 0.045) return;
+    this.lastFocusAt = now;
+    this.tone(1320, 0.03, 0.012, 'sine', this.buses.menu);
+  }
+
+  playUiConfirm(): void {
+    this.tone(660, 0.07, 0.03, 'triangle', this.buses.menu);
+    this.tone(990, 0.12, 0.026, 'sine', this.buses.menu, 0.045);
+  }
+
+  playUiBack(): void {
+    this.tone(740, 0.07, 0.026, 'triangle', this.buses.menu);
+    this.tone(494, 0.12, 0.026, 'sine', this.buses.menu, 0.045);
+  }
+
   playUiClick(): void {
-    this.tone(1200, 0.035, 0.05, 'triangle');
+    this.playUiConfirm();
+  }
+
+  private lastFocusAt = -1;
+  private lastSampleAt = -1;
+
+  /** The stands, answering something `Surround` cannot see for itself. */
+  cheer(amount: number): void {
+    this.surround?.cheer(amount);
   }
 
   /** Chequered flag / personal best. */
@@ -684,18 +777,43 @@ export class AudioEngine {
     window.setTimeout(() => this.tone(base * 1.5, 0.28, 0.08, 'sine'), 90);
   }
 
-  private tone(hz: number, dur: number, level: number, type: OscillatorType): void {
+  /** A saw gliding from one pitch to another: enough engine to set a slider by. */
+  private sweep(from: number, to: number, dur: number, level: number, out: AudioNode): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 2600;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(level, now + 0.06);
+    g.gain.setValueAtTime(level, now + dur * 0.7);
+    g.gain.linearRampToValueAtTime(0, now + dur);
+    f.connect(g).connect(out);
+    for (const k of [1, 1.504]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(from * k, now);
+      o.frequency.linearRampToValueAtTime(to * k, now + dur);
+      o.connect(f);
+      o.start(now); o.stop(now + dur + 0.02);
+    }
+  }
+
+  private tone(
+    hz: number, dur: number, level: number, type: OscillatorType, to: AudioNode = this.gameBus, delay = 0,
+  ): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const osc = ctx.createOscillator();
     osc.type = type;
     osc.frequency.value = hz;
     const g = ctx.createGain();
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + delay;
     g.gain.setValueAtTime(0, now);
     g.gain.linearRampToValueAtTime(level, now + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(g).connect(this.gameBus);
+    osc.connect(g).connect(to);
     osc.start(now);
     osc.stop(now + dur + 0.02);
     osc.onended = () => { osc.disconnect(); g.disconnect(); };
@@ -724,6 +842,9 @@ export class AudioEngine {
     for (const g of [this.squealGain, this.scrubGain, this.windGain]) {
       this.ramp(g.gain, 0, 0.15);
     }
+    // The crowd and the rain belong to the circuit, and used to follow the
+    // player out of it and into the menus.
+    this.surround?.silence();
   }
 
   dispose(): void {

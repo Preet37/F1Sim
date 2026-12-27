@@ -77,7 +77,9 @@ export class EngineSound {
 
   constructor(
     private readonly ctx: AudioContext,
+    /** The followed car, and everybody else, so that each has its own volume. */
     private readonly out: AudioNode,
+    private readonly rivals: AudioNode,
     private readonly reverb: AudioNode,
   ) {
     for (let i = 0; i < VOICES; i++) {
@@ -125,7 +127,7 @@ export class EngineSound {
 
     for (let i = 0; i < VOICES; i++) {
       const k = i === 0 ? 0 : i + 1;
-      this.paths.push(this.path(outputs[k], outputOf[k]));
+      this.paths.push(this.path(outputs[k], outputOf[k], i === 0 ? this.out : this.rivals));
     }
     this.mechGain = ctx.createGain();
     this.mechGain.gain.value = 0;
@@ -133,7 +135,7 @@ export class EngineSound {
     this.mechGain.connect(this.out);
   }
 
-  private path(from: AudioNode, output: number): Path {
+  private path(from: AudioNode, output: number, out: AudioNode): Path {
     const ctx = this.ctx;
     const delay = ctx.createDelay(MAX_DELAY_S);
     const air = ctx.createBiquadFilter();
@@ -145,7 +147,7 @@ export class EngineSound {
     const pan = ctx.createStereoPanner();
     from.connect(delay, output);
     delay.connect(air).connect(gain).connect(pan);
-    pan.connect(this.out);
+    pan.connect(out);
     pan.connect(this.reverb);
 
     // Concrete throws back the middle of the spectrum and keeps the top.
@@ -158,7 +160,7 @@ export class EngineSound {
     const bouncePan = ctx.createStereoPanner();
     from.connect(bounceDelay, output);
     bounceDelay.connect(wall).connect(bounceGain).connect(bouncePan);
-    bouncePan.connect(this.out);
+    bouncePan.connect(out);
     bouncePan.connect(this.reverb);
     return { delay, air, gain, pan, bounceDelay, bounceGain, bouncePan, delayS: 0 };
   }
@@ -311,7 +313,8 @@ export class EngineSound {
         * clamp01((RIVAL_RANGE_M - d) / 60);
     }
     // Air takes the top off with distance; bodywork does it to a driver.
-    const cutoff = onboard ? 4800 : clamp(15_000 * Math.exp(-d / 85) * (0.7 + 0.3 * facing), 700, 15_000);
+    // Everybody else reaches a driver through the helmet as well.
+    const cutoff = onboard ? 4800 : (ear.onboard ? 0.55 : 1) * clamp(15_000 * Math.exp(-d / 85) * (0.7 + 0.3 * facing), 700, 15_000);
 
     // Pan by bearing from where the camera points.
     const cos = Math.cos(ear.yaw);

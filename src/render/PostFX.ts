@@ -1102,6 +1102,8 @@ export class PostFX {
    * would have silently paid for four samples a pixel without it.
    */
   private msaa = true;
+  /** How much motion blur the player wants, 0 to 1. */
+  blurScale = 1;
   private flash = 0;
   private flashDecay = 4;
   private time = 0;
@@ -1350,7 +1352,7 @@ export class PostFX {
     if (cam.position.distanceTo(this.prevEye) > 25) this.cut = true;
     (u.uPrevClip.value as THREE.Matrix4).copy(this.prevClip);
     // The shutter is open for six thousandths of a second whatever the frame rate.
-    u.uShutter.value = this.cut || dt < 1e-4 ? 0 : Math.min(1, 0.006 / dt);
+    u.uShutter.value = this.cut || dt < 1e-4 ? 0 : Math.min(1, 0.006 / dt) * this.blurScale;
 
     let n = 0;
     let plumes = 0;
