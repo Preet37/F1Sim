@@ -4969,7 +4969,13 @@ export class RaceEngine {
   }
 
   private checkStranded(car: CarEntry, dt: number): void {
-    if (car.isPlayer && !car.pulledAway && this.started && car.appliedControls.throttle > 0.05) car.pulledAway = true;
+    if (car.isPlayer && !car.pulledAway && this.started && car.appliedControls.throttle > 0.05) {
+      car.pulledAway = true;
+      // The minute spent looking at the lights was not a minute spent stuck.
+      car.stuckTimer = 0;
+      car.stuckAnchorSet = false;
+      car.strandedTotalS = 0;
+    }
     // A car that has taken the chequered flag is not retired for stopping. It
     // has finished; where it comes to rest on the slowing-down lap is between
     // the driver and the marshals, and `retire` after the flag would rewrite a
