@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**147 problems found. 146 done, 1 to go.**
+**179 problems found. 178 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,6 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
+| Found later, by playing it | 32 | 32 |
 
 ## How to use a prompt
 
@@ -1305,4 +1306,340 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 ### [ ] WLD-28. Everything loads in one bundle (C)
 
 1.73 MB of JavaScript (535 KB compressed) in one file. Lazy-load career, press conference and livery editor screens.
+
+---
+
+## Found later, by playing it
+
+### [x] NEW-1. A black square flashes over the car
+
+> **Done.** One place now guards every surface.
+
+- **What the player sees.** Driving past a grandstand, a black square a quarter of the screen wide covers the car for a frame or two, then goes.
+- **Why it happens.** Every grandstand has a few sliver triangles with no direction. Seen from one exact spot, one of them draws a pixel that is not a number. The glow (`BloomPass` in `src/render/PostFX.ts`) then blurs that one pixel into a square.
+- **Do this.** In `src/render/Cascades.ts`, where the lighting code is patched, give a surface with no direction a safe one, and turn any pixel that is not a number into black before the glow sees it. Every material uses that code, so one place fixes them all.
+- **It is right when.** At Interlagos, 3761 m into the lap, there is no square, and a read-back of the raw picture holds no value that is not a number.
+
+### [x] NEW-2. The stewards punish drivers who did nothing
+
+> **Done.** Over 33 test races: 8 penalties and 26 incidents looked at with no action. It was 18 and 20.
+
+- **What the player sees.** In the first laps a car that ran wide on its own is passed, and the driver who passed it is given time for forcing it off.
+- **Why it happens.** `src/race/Stewards.ts` looked only at who was near the car that left the road, not at whether they were ever side by side or whether the leaving car lost anything.
+- **Do this.** Punish a squeeze only when the other car was on the road, was beside you all through, and you had room to give because no third car boxed you in. Count being forced off only when it cost the other driver something.
+- **It is right when.** `npm run probe:stewards` passes with its limits unchanged.
+
+### [x] NEW-3. Your pit stop plays back wrong in the replay
+
+> **Done.** They match.
+
+- **What the player sees.** In the replay of a stop, the crew stand about with no wheels, or in the pose of whatever is happening live.
+- **Why it happens.** The replay kept a link to the live wheel jobs, not a copy, and the crew's own animation carried on from the live race.
+- **Do this.** Copy the jobs as they are in `src/race/Replay.ts`, and let `src/render/PitCrew.ts` jump straight to a moment.
+- **It is right when.** A picture of the replay and a picture of the live stop at the same moment match.
+
+### [x] NEW-4. Monaco's houses float on the hillside
+
+> **Done.** The town stands on stone terraces.
+
+- **What the player sees.** Above the road the town hangs in the air on a smooth green slope.
+- **Why it happens.** Houses were placed on a height worked out for the road, and the hill had no steps.
+- **Do this.** Build terraces: a level floor under each row, a stone wall holding it up, and houses standing on it (`src/render/Terraces.ts`).
+- **It is right when.** On a lap of Monaco nothing floats and `npm run validate:world` passes.
+
+### [x] NEW-5. The catch fence looks like a sheet of glass
+
+> **Done.** Posts, cables and the bend are there.
+
+- **What the player sees.** The fence round the track is a flat grey film.
+- **Why it happens.** It was one texture with no posts or cables on a flat strip.
+- **Do this.** Posts every few metres, steel cables, and the bend towards the track at the top, in `makeFenceTexture` and the strip in `src/render/TrackMesh.ts`. It still has to stay one draw.
+- **It is right when.** It reads as a fence from the cockpit and the frame costs no more draws.
+
+### [x] NEW-6. Suzuka crosses itself with no bridge
+
+> **Done.** All of that.
+
+- **What the player sees.** The road passes over itself, but there is nothing there: a gap in the walls and grass between two heights.
+- **Why it happens.** The gap in the barriers at a crossing was left empty on both roads.
+- **Do this.** A deck with edge beams, side walls and barriers for the upper road. The road below stays clear. What the wheels feel has to match what is drawn (`src/race/SurfaceMap.ts`).
+- **It is right when.** You drive over and under it, `npm run validate:world` passes, and `npm run probe:surfaces` has no fault at Suzuka.
+
+### [x] NEW-7. Grandstands hang in the air or sink into the ground
+
+> **Done.** Each stands on a base.
+
+- **What the player sees.** At Suzuka and Zandvoort some stands were up to 11 m above the grass, others half buried.
+- **Why it happens.** They took the height of the nearest piece of road, not of the ground they stand on.
+- **Do this.** Stand each one on the lowest ground under it and fill the difference with a concrete base.
+- **It is right when.** No stand has air under it on any circuit.
+
+### [x] NEW-8. On a phone you see one answer out of three
+
+> **Done.** They do.
+
+- **What the player sees.** In a conversation with the phone held sideways, two of the three answers are below the edge.
+- **Why it happens.** The page kept its desktop heading, gaps and letter sizes.
+- **Do this.** Below 460 px of height: a one-line heading, tighter boxes, and the hint beside the answer, not under it (`src/ui/story.css`).
+- **It is right when.** At 844 by 390 the question and every answer show without scrolling, in letters of at least 12 px.
+
+### [x] NEW-9. A season has nothing at stake
+
+> **Done.** 99 of 100 seasons have one. There are 294 scenes and 791 answers; it was 241 and 637.
+
+- **What the player sees.** Conversations happen, but nobody asks what you want from the year, so nothing can be won or lost in the story.
+- **Why it happens.** Scenes were picked one at a time from a list. No thread ran from the first race to the last.
+- **Do this.** Somebody asks for your target early. It comes back at half distance, when you may keep it or change it. At the end it is judged, and people remember. Add a low point after a bad run (`src/career/story/aim.ts`, `kept.ts`, `low.ts`).
+- **It is right when.** In a simulated career nearly every season has a target that is asked, looked at again and judged.
+
+### [x] NEW-10. People's pages never change
+
+> **Done.** All of it is there.
+
+- **What the player sees.** You read a person's page once and it says the same thing for ever.
+- **Why it happens.** The pages were written text with no link to what you had done.
+- **Do this.** Begin with what the person wants and whether it has happened. What they fear stays shut until they trust you. Then what you said to them this year, what is different because of you, and how they get on with the others.
+- **It is right when.** After a season with different answers, the same page reads differently.
+
+### [x] NEW-11. One person does all the talking
+
+> **Done.** They pass.
+
+- **What the player sees.** The same face comes back three weekends running, and now and then a scene disagrees with an earlier one.
+- **Why it happens.** No rule for taking turns, and facts were written into the scenes by hand.
+- **Do this.** People take turns, and shared facts are kept in one place (`src/career/story/facts.ts`).
+- **It is right when.** `npm run probe:people` and `npm run probe:story` pass.
+
+### [x] NEW-12. The car floats above the floor in the menus
+
+> **Done.** It does.
+
+- **What the player sees.** On the first screen the car hangs in the air.
+- **Why it happens.** Only the highest quality level cast a shadow there.
+- **Do this.** Paint a soft shadow under the floor and the tyres on the other levels.
+- **It is right when.** The car stands on the floor at every quality level.
+
+### [x] NEW-13. The pit crew hold eight-sided wheels, through their own bodies
+
+> **Done.** It does.
+
+- **What the player sees.** Spare wheels were blocks, drawn through the person holding them, and nobody had a shadow.
+- **Why it happens.** Too few sides on the wheel, and it was hung from the wrong point.
+- **Do this.** Round wheels, held in front, and a shadow under each person.
+- **It is right when.** It looks right on the Crew chief page and in the pit lane.
+
+### [x] NEW-14. The helmet button shows one helmet and you get another
+
+> **Done.** They match.
+
+- **What the player sees.** Quarters, Starburst and Bands were drawn one way on the button and another on the driver.
+- **Why it happens.** Two drawings of the same pattern.
+- **Do this.** Draw both from one place.
+- **It is right when.** Each button matches the driver.
+
+### [x] NEW-15. In a quick race you are somebody else
+
+> **Done.** It is.
+
+- **What the player sees.** You type a name and paint a helmet, then race as another driver.
+- **Why it happens.** Quick race always took a driver from the grid.
+- **Do this.** You are yourself until you pick someone. Every session says how long it takes.
+- **It is right when.** Your name is on the timing screen.
+
+### [x] NEW-16. The pit call, the gaps and the running order disagree
+
+> **Done.** They agree.
+
+- **What the player sees.** The engineer says it is too late for this lap, and then you stop this lap. The gap ahead is not the gap on the timing list beside it.
+- **Why it happens.** Three places measured the same thing in three ways.
+- **Do this.** One measure for all of them.
+- **It is right when.** Radio, gaps and list agree at any moment of a race.
+
+### [x] NEW-17. Ninth finishes further back than tenth
+
+> **Done.** It is.
+
+- **What the player sees.** On the results page the gaps are out of order.
+- **Why it happens.** After the flag they were worked out from distance, while the winner was slowing down.
+- **Do this.** Race time against race time, with penalties in.
+- **It is right when.** Every gap is larger than the one above it.
+
+### [x] NEW-18. Career pages state things that are not so
+
+> **Done.** Fixed on every page that was found.
+
+- **What the player sees.** Thirteenth and one point from promotion before anybody has raced, a teenager on a million dollars, a race number back to front.
+- **Why it happens.** Pages filled with a number whether or not it meant anything yet.
+- **Do this.** Say nothing until there is something to say, and check each number against its source.
+- **It is right when.** Every page of a new career is true before the first race.
+
+### [x] NEW-19. A race turns into single file by lap three
+
+> **Done.** Passes went from 80 to 179. Damaged cars 14 and 15, retirements 7 and 6.
+
+- **What the player sees.** After the first lap the cars drift apart. Nobody catches anybody, and in Formula 3 the last car is almost three kilometres back after ten laps.
+- **Why it happens.** In `src/ai/AIVehicleController.ts` a driver came off the throttle for a car two hundred metres ahead that was braking for its own corner, and slowed to its speed at once. Each car in the queue did it a little sooner than the one before.
+- **Do this.** Leave the brakes alone until most of them are needed for the car ahead. Match the speed that car had at this spot, not the speed it has now. A car that is slower than its corner allows is still something to brake for. Bring junior drivers in identical cars closer to each other.
+- **It is right when.** Over the same six Formula 1 races there are clearly more passes after the first lap, with no more damage and no more retirements.
+
+### [x] NEW-20. The steering help spins you
+
+> **Done.** All eleven circuits. Before, Monaco failed.
+
+- **What the player sees.** With the help switched on you lift off in a corner and go round backwards, with nobody near you.
+- **Why it happens.** The help in `src/physics/DriverAids.ts` held the front tyres at their best while the back was sliding, so it went on turning the car.
+- **Do this.** When the rear axle is past its best, steer into the slide.
+- **It is right when.** `npm run probe:firstcorner` passes: a held accelerator gets round the first lap on every circuit.
+
+### [x] NEW-21. The safety car costs some drivers a lap
+
+> **Done.** On the test race all 19 finish within 25 s. Three had been about 145 s down, and the safety car is in 90 s sooner.
+
+- **What the player sees.** You happen to be between the safety car and the leader. You sit there for minutes and finish a lap down.
+- **Why it happens.** The rule that lets those cars past was missing, and a car waved past was still held to the speed of the car it had been told to overtake.
+- **Do this.** Give the green light to the cars between the safety car and the leader, and let a waved car really go. The screen says which of the two it is.
+- **It is right when.** In a test race with the safety car out, everybody who was on the lead lap still is.
+
+### [x] NEW-22. Waiting at the lights ends your race
+
+> **Done.** It does.
+
+- **What the player sees.** You look at the start lights a little long. The first touch of the accelerator retires the car.
+- **Why it happens.** The time spent waiting counted as time spent stuck.
+- **Do this.** Start that clock again when the car first moves.
+- **It is right when.** `npm run probe:fairplay` passes.
+
+### [x] NEW-23. The marshals hold a car that is already driving away
+
+> **Done.** It does.
+
+- **What the player sees.** You brush the wall, pull away, and stand still for ten seconds while the whole field goes by.
+- **Why it happens.** Anybody who had covered less than four metres in 1.8 seconds was rescued, moving or not.
+- **Do this.** Leave a car alone once it is above walking pace.
+- **It is right when.** A beginner at Monaco loses a second or two to the wall, not twelve.
+
+### [x] NEW-24. Sitting in the garage keeps everybody else in
+
+> **Done.** They are.
+
+- **What the player sees.** In practice you read the screen for a minute and no other car comes out.
+- **Why it happens.** All the cars began in the middle of the pit lane and queued behind yours.
+- **Do this.** Begin every car in its own box, drive past one that has not left, and let a session start at once when the player presses the accelerator.
+- **It is right when.** With the player parked, the other nineteen are on the circuit.
+
+### [x] NEW-25. Your own team stops on the sand
+
+> **Done.** It does.
+
+- **What the player sees.** In My Team your car is serviced at the end of the pit wall, with no garage.
+- **Why it happens.** The row of garages had room for ten teams and yours is the eleventh.
+- **Do this.** Room for twenty-four cars, painted for the teams that are racing, with floors that follow the hill.
+- **It is right when.** `npm run probe:fieldsize` passes.
+
+### [x] NEW-26. A quick race counts in your career
+
+> **Done.** It does.
+
+- **What the player sees.** A quick race started from the menu carries the career's name and is scored as its next round. In a career, letting the finish shots run out scored the race twice.
+- **Why it happens.** The menu kept the last career open, and two things ended the same race in one frame.
+- **Do this.** Everything on the menu except Continue puts the career down first. A session is scored once.
+- **It is right when.** `npm run regress:exit` passes.
+
+### [x] NEW-27. The place at the flag is not the place you get
+
+> **Done.** It does.
+
+- **What the player sees.** The finish says tenth. The results say twenty-third.
+- **Why it happens.** A lapped car that crossed the line behind the winner was put ahead of everybody still racing.
+- **Do this.** One order, everywhere, from the same rule.
+- **It is right when.** `npm run probe:finish` passes.
+
+### [x] NEW-28. Photo mode and the finish shots ignore a gamepad
+
+> **Done.** They can.
+
+- **What the player sees.** The buttons change the camera behind the picture. The smoke keeps moving. One early press throws the finish away, and leaving takes it along to the menu.
+- **Why it happens.** Neither listened to a pad or knew about the pause menu.
+- **Do this.** A saves, B goes back, X hides the words. The world stands still while you take the picture. Nothing ends the finish shots in the first 0.8 seconds.
+- **It is right when.** Both can be used from start to end with a pad.
+
+### [x] NEW-29. A pad is told to press "Button 15"
+
+> **Done.** It does.
+
+- **What the player sees.** Prompts name buttons by number, and the page where you change them cannot be used with the pad at all.
+- **Why it happens.** No table of names, and no way for the pad to reach that page.
+- **Do this.** Names by the make of the pad, and a page a pad can walk through.
+- **It is right when.** `gamepadHarness.mjs` passes.
+
+### [x] NEW-30. Cars on the grass sink to the wheel nuts
+
+> **Done.** Red Bull Ring 173 to 9 wheels, Spa 374 to 5, Zandvoort 250 to 3. Left over: the inside of a few hairpins at Suzuka, COTA and Monaco, where the ground folds over itself.
+
+- **What the player sees.** Off the road on a corner that climbs, the wheels are five centimetres in the ground.
+- **Why it happens.** One flat strip nine metres wide was laid on ground that twists.
+- **Do this.** Cut the strip into narrow ones there (`src/render/TrackMesh.ts`).
+- **It is right when.** `npm run probe:wheelground` counts next to none.
+
+### [x] NEW-31. The career promises what it does not give
+
+> **Done.** It does.
+
+- **What the player sees.** An offer for a fifth season in a series you may only drive in for four. Sprint points that do not count. A pay rise that never comes. A story that stops half way.
+- **Why it happens.** The rule was written in several places, and the scenes did not ask any of them.
+- **Do this.** One place for each rule, and a check that works the sums out again by itself.
+- **It is right when.** `npm run probe:story` passes.
+
+### [x] NEW-32. The end of a season looks like the middle of one
+
+> **Done.** It does.
+
+- **What the player sees.** With every race run, the page still tells you to finish in the top two.
+- **Why it happens.** Nothing told the page the season was over.
+- **Do this.** Say where you finished and what that means, once, at the top.
+- **It is right when.** It does so in all three series.
+
+---
+
+## What would make it better next
+
+### [ ] NEXT-1. More passing
+
+The others follow and pass each other now, but `npm run probe:traffic` counts 1,019 passes over its test races and asks for 1,500.
+
+- **Start here.** `src/ai/AIVehicleController.ts`: how a driver chooses a side, how far back they commit to braking later, and how the car being passed defends.
+- **Do this.** Log every time a faster car is within a second at the end of a straight and does not try, and why. Then give brave drivers a dive to the inside from further back, and let it sometimes go wrong. Leave the rule for the car ahead (see NEW-19) as it is.
+- **Do not** lower the 1,500, and do not let more cars crash than do now.
+- **It is right when.** The count is above 1,500 and `npm run probe:stewards` still gives at most 1.5 penalties a race.
+
+### [ ] NEXT-2. A podium you stand on
+
+After a top-three finish you see a drawn page. The champagne moment deserves to be in the game's own world.
+
+- **Start here.** `src/ui/Podium.ts` for who stands where, `src/render/CrewFigure.ts` for people that can be posed, `src/render/Paddock.ts` for the building.
+- **Do this.** A podium in front of the pit building with three drivers in their race helmets, the trophies, the crowd, and a slow camera. The present page stays as the result underneath.
+- **It is right when.** It holds the frame rate of the race at every quality level, and works for any three of the twenty drivers and a My Team car.
+
+### [ ] NEXT-3. Two careers that begin differently
+
+When you make a driver you choose where they come from (karting, a late start, a mechanic, a sim racer). After that, two first seasons still share about a third of their conversations.
+
+- **Start here.** `src/career/Background.ts` for the four, `src/career/story/junior.ts`, `season.ts` and `everyday.ts` for the scenes, and `index.ts` for how one is picked.
+- **Do this.** Give each of the four its own first five scenes, its own worry, and its own person who doubts them. What was said there comes back once in Formula 2 and once in Formula 1.
+- **It is right when.** Two careers from different backgrounds share fewer than one in five conversations in the first season, and `npm run probe:story` passes.
+
+### [ ] NEXT-4. Race your own best lap
+
+In practice nothing on the road shows you where you lose time.
+
+- **Start here.** `src/race/Replay.ts` already stores a car's path cheaply.
+- **Do this.** Keep your best lap for each circuit and car, and draw it as a see-through car you cannot touch. A switch in Settings, on in practice and off in a race.
+- **It is right when.** The ghost crosses the line at your best time to within a hundredth of a second, touches nothing, and the race is the same with it on or off.
+
+### [ ] NEXT-5. Check it on real machines
+
+Everything here was measured without a graphics card, and nobody has listened to the sound.
+
+- **Do this.** Play five laps at Monaco and Spa on the computer you use and on a phone. Note the frame rate in Settings, anything that flickers, and any sound that is too loud, too quiet or wrong.
+- **It is right when.** There is a number for each circuit and device, and every fault has its own item here.
 
