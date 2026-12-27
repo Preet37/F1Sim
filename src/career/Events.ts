@@ -115,6 +115,9 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
   maxFinish: (v, f) => f.at > 0 && f.at <= v,
   minFinish: (v, f) => f.at >= v,
   finished: (v, f) => (f.at > 0) === v,
+  sprint: (v, f) => f.career.sprintToCome === v,
+  maxSprint: (v, f) => f.sprintAt > 0 && f.sprintAt <= v,
+  sprintOut: (v, f) => (f.result?.sprint?.retired.includes(f.s.playerDriverId) ?? false) === v,
   retired: (v, f) => (f.result?.retired.includes(f.s.playerDriverId) ?? false) === v,
   wet: (v, f) => (f.at > 0 && f.result!.wetRace) === v,
   teammateAhead: (v, f) => (f.at > 0 && f.mateAt > 0 && f.mateAt < f.at) === v,
@@ -616,7 +619,7 @@ const MOMENTS_KEPT = 90;
 
 function aboutTheRace(ev: CareerEvent): boolean {
   const w = ev.when;
-  return w.maxFinish !== undefined || w.retired === true || w.wet === true || w.first !== undefined
+  return w.maxFinish !== undefined || w.retired === true || w.maxSprint !== undefined || w.sprintOut === true || w.wet === true || w.first !== undefined
     || w.teammateAhead !== undefined || w.beatRival !== undefined
     || w.overExpected !== undefined || w.underExpected !== undefined;
 }

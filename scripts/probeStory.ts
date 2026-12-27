@@ -62,7 +62,7 @@ const HEARERS = new Set<string>([...SPEAKERS, 'rival', 'teammate']);
 const USUALLY: Record<string, string> = {
   principal: 'office', f1principal: 'office', backer: 'office', manager: 'paddock', journalist: 'press', mentor: 'kart',
 };
-const WORDS = new Set(['first', 'last', 'age', 'team', 'f1team', 'bigteam', 'boss', 'engineer', 'teammate',
+const WORDS = new Set(['first', 'last', 'sprint', 'age', 'team', 'f1team', 'bigteam', 'boss', 'engineer', 'teammate',
   'oldmate', 'rival', 'exrival', 'exmate', 'pos', 'posth', 'table', 'tableth', 'points', 'left', 'leftraces', 'wins', 'podiums',
   'dnfs', 'best', 'bestat', 'matescore', 'matescoreback', 'rivalscore', 'rivalscoreback', 'meetings',
   'rivalgap', 'leader', 'gap', 'winner', 'nextbest', 'circuit', 'country', 'year', 'nextyear', 'season',
@@ -289,6 +289,11 @@ function truthOf(career: Career, today: RoundResult | null): Truth {
   };
 }
 
+/** Place in the short race of the same weekend, 0 for not finishing it. */
+const sprintOf = (t: Truth): number => {
+  const s = t.today?.sprint;
+  return !s || s.retired.includes(t.me) || s.disqualified?.includes(t.me) ? 0 : s.order.indexOf(t.me) + 1;
+};
 const tail = (f: number[], n: number, ok: (p: number) => boolean): boolean => f.length >= n && f.slice(-n).every(ok);
 const inPoints = (p: number): boolean => p > 0 && p <= 10;
 
@@ -299,6 +304,9 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   maxFinish: (v: number, t) => t.at > 0 && t.at <= v,
   minFinish: (v: number, t) => t.at >= v,
   finished: (v: boolean, t) => (t.at > 0) === v,
+  sprint: (v: boolean, _t, c) => (c.tier !== 'F1' || c.round % 4 === 1) === v,
+  maxSprint: (v: number, t) => { const p = sprintOf(t); return p > 0 && p <= v; },
+  sprintOut: (v: boolean, t) => (t.today?.sprint?.retired.includes(t.me) ?? false) === v,
   retired: (v: boolean, t) => (t.today?.retired.includes(t.me) ?? false) === v,
   wet: (v: boolean, t) => (t.today?.wetRace ?? false) === v,
   teammateAhead: (v: boolean, t) => !v || (finishOf(t.today!, t.mate!) > 0 && finishOf(t.today!, t.mate!) < t.at),
@@ -361,7 +369,7 @@ function facts(career: Career, t: Truth): Record<string, string | undefined> {
   return {
     first: s.player.firstName, last: s.player.lastName, age: String(s.player.age),
     team: team(s.teamId), teammate: surname(t.mate), rival: surname(t.rival),
-    pos: String(t.at), table: String(t.myPlace), points: pts(mine),
+    pos: String(t.at), sprint: String(sprintOf(t)), table: String(t.myPlace), points: pts(mine),
     left: String(t.left), leftraces: many(t.left, 'race'),
     wins: many(t.finishes.filter((p) => p === 1).length, 'win'),
     podiums: many(t.finishes.filter((p) => p > 0 && p <= 3).length, 'podium'),

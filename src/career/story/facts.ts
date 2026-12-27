@@ -46,6 +46,8 @@ export interface StoryFacts {
   /** Never the teammate: that is a different story. */
   rival: { r: RivalryState; d: WorldDriver } | null;
   rivalAt: number;
+  /** Where the player came in the short race of the same weekend. 0 when they did not finish it, or there was none. */
+  sprintAt: number;
   rivalScore: [number, number];
   rivalGap: number;
   rivalAhead: boolean;
@@ -155,6 +157,8 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
   const ts = s.season.tiers[s.tier];
   const result = race ?? null;
   const at = result ? placeIn(result, me) : 0;
+  const sprintAt = result?.sprint && !result.sprint.retired.includes(me) && !result.sprint.disqualified?.includes(me)
+    ? result.sprint.order.indexOf(me) + 1 : 0;
 
   const table = sortedStandings(ts);
   const position = table.findIndex((e) => e.driverId === me) + 1;
@@ -201,6 +205,7 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
     engineer: n.flags['ines-away'] ? 'Joss' : 'Inés',
     teammate: mate?.lastName ?? '', oldmate: n.cast?.oldmate ?? '', rival: rd?.lastName ?? '',
     exrival: parted.rival?.name ?? '', exmate: parted.mate?.name ?? '',
+    sprint: sprintAt > 0 ? String(sprintAt) : '',
     pos: at > 0 ? String(at) : '', posth: at > 0 ? ordinal(at) : '',
     table: position > 0 ? String(position) : '', tableth: position > 0 ? ordinal(position) : '',
     points: figure(mine?.points ?? 0, 'point'),
@@ -240,7 +245,7 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
     expected: career.lastRace?.expected ?? (at || expectedFinish(s)),
     table: position, gap, me: mine, form,
     mate, mateAt: result ? placeIn(result, mate?.id) : 0, mateScore,
-    rival, rivalAt: result && rival ? placeIn(result, rival.d.id) : 0, rivalScore, rivalGap,
+    sprintAt, rival, rivalAt: result && rival ? placeIn(result, rival.d.id) : 0, rivalScore, rivalGap,
     rivalAhead: (theirs?.points ?? 0) > (mine?.points ?? 0),
     last, cons, lastCons: s.team?.lastPosition ?? 0,
     circuitId, bigteam, f1team, parted, words,

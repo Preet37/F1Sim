@@ -116,6 +116,12 @@ export interface When {
   beatRival?: boolean;
   /** Places better, or worse, than the car deserved. */
   overExpected?: number; underExpected?: number;
+  /** There is a short race in the weekend about to start. */
+  sprint?: boolean;
+  /** The player's place in today's short race: this or better. */
+  maxSprint?: number;
+  /** The player did not finish today's short race. */
+  sprintOut?: boolean;
   /** The first of its kind in this championship, and nothing better. */
   first?: 'points' | 'podium' | 'win';
 

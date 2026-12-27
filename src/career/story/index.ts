@@ -10,11 +10,12 @@ import { LADDER } from './ladder';
 import { MATE } from './mate';
 import { OWNER } from './owner';
 import { RIVAL } from './rival';
+import { SPRINT } from './sprint';
 import type { CareerEvent } from './types';
 import { WALT } from './walt';
 
 /** Every conversation in the game. The order only breaks ties. */
 export const SCENES: readonly CareerEvent[] = [
   ...LADDER, ...BOOKENDS, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
-  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...EVERYDAY,
+  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...EVERYDAY,
 ];
