@@ -36,7 +36,7 @@ import type { RaceEngine } from '../race/RaceEngine';
  * one of two cached colours into the shared instance colour buffer.
  */
 
-const CLEARANCE_M = 5.2;
+const CLEARANCE_M = 5.85;
 const POD_SPACING_M = 1.15;
 const LAMP_RADIUS_M = 0.135;
 

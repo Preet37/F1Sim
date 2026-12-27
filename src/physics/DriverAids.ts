@@ -28,7 +28,8 @@ export interface DriverAids {
    * 1: it sets how hard the front tyres work, up to their peak and not past it,
    *    and the wheels follow the direction of travel when nothing is asked —
    *    which is what the caster in a real steering rack does.
-   * 2: the same, with the gentlest response and extra damping.
+   * 2: the same, and it follows most of the road's own bend, so the keys place
+   *    the car across the road rather than balancing it. See `followRoad`.
    */
   steering: AidLevel;
   /** Traction control. 1 lets the rears slip a little, 2 does not. */
@@ -54,8 +55,8 @@ export const AID_PRESETS: Record<AidPresetId, AidPreset> = {
   rookie: {
     id: 'rookie',
     label: 'Rookie',
-    note: 'Traction control, anti-lock brakes and stability on. The steering keeps the '
-      + 'tyres working, the car brakes for you if you leave it too late, and a knock '
+    note: 'Traction control, anti-lock brakes and stability on. The steering follows '
+      + 'the road and the keys place you on it, the car brakes for you if you leave it too late, and a knock '
       + 'costs you less than half what it would.',
     aids: { steering: 2, traction: 2, abs: true, stability: true, braking: 1, damage: 0.45 },
   },
@@ -105,6 +106,7 @@ const BRAKE_SCAN_M = 330;
 export function applyDriverAids(
   aids: DriverAids, car: VehiclePhysics, c: VehicleControls,
   track: TrackSpline | null, s: number, state: AidState, dt: number,
+  road: RoadHold | null = null,
 ): void {
   const v = car.speedMs;
   const vx = car.forwardSpeedMs;
@@ -118,6 +120,8 @@ export function applyDriverAids(
     car.slipSteerBlend = 0;
     state.heldSlip = false;
   }
+  // The pit lane is a car and a half wide with a wall down it. The keys nudge.
+  if (aids.steering === 2 && road && road.lane !== null) c.steer *= 0.12;
   if (aids.steering > 0 && vx > LOW_SPEED_MS && !car.inReverse) {
     // The hands. A key is on or off; an arm is not, and at 280 km/h the same
     // movement is worth five times the force it is at 60. So the demand winds on
@@ -143,10 +147,11 @@ export function applyDriverAids(
     const shaped = aids.steering === 2 ? mag * (0.45 + 0.55 * mag) : mag * (0.75 + 0.25 * mag);
     // Force is what the driver is asking for; invert the tyre curve for the
     // slip angle that makes it, so the response is linear in cornering force.
-    const force = Math.min(shaped * share, 0.995);
-    const alpha = Math.min(slipForForce(force, car.spec.corneringStiffnessFront), peak);
+    let force = Math.min(shaped * share, 0.995) * (demand < 0 ? -1 : 1);
+    if (aids.steering === 2 && road) force = followRoad(car, road, s, demand, share, force);
+    const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
-    car.slipSteerRad = Math.sign(demand) * alpha;
+    car.slipSteerRad = Math.sign(force) * alpha;
     car.slipSteerBlend = clamp01((vx - LOW_SPEED_MS) / (FULL_SPEED_MS - LOW_SPEED_MS));
     state.heldSlip = true;
   }
@@ -186,6 +191,70 @@ export function applyDriverAids(
     // on it is unloaded, and a sharp lift is what starts half of all spins.
     if (urgency > 0) c.throttle *= 1 - 0.75 * urgency;
   }
+}
+
+/** Where the car is on the road, for the steering aid. */
+export interface RoadHold {
+  track: TrackSpline;
+  /** Metres left of the centreline. */
+  lateral: number;
+  /** Lateral the car is held at when nothing is asked, or null for wherever it is. */
+  lane: number | null;
+  /** Leave the edges alone: the driver is heading for the pits. */
+  free: boolean;
+}
+
+/** Share of the road's bend the aid steers by itself. The rest is the driver's. */
+const FOLLOW = 0.8;
+/** Sideways speed across the road at full lock, m/s. */
+const ACROSS_MS = 8.5;
+/** How briskly the heading is brought to what was asked, 1/s. */
+const HEADING_GAIN = 2.6;
+
+/**
+ * Steering help for two arrow keys.
+ *
+ * WHY. A key is on or off, and with nothing but force behind it every tap leaves
+ * the car pointing somewhere new until it is tapped back. Driven through the
+ * real key path by somebody with slow reactions (`scripts/play.mjs --driver
+ * clumsy`), the car left the road 45 times in one lap of Silverstone, eight of
+ * them on the first straight.
+ *
+ * So the demand is read as a direction across the road instead. Let go, and the
+ * car lines up with the road. It is still the tyres that turn it: too fast for
+ * the corner and it runs wide, exactly as it did.
+ *
+ * Returns the share of the front axle's peak to use, positive to the right.
+ */
+function followRoad(
+  car: VehiclePhysics, road: RoadHold, s: number, demand: number, share: number, raw: number,
+): number {
+  const { track, lateral } = road;
+  const v = Math.max(car.speedMs, 6);
+  // Positive is pointing left of the road.
+  let off = car.heading - track.headingAt(s + v * 0.12);
+  off = Math.atan2(Math.sin(off), Math.cos(off));
+  // Direction of travel, not of the nose: in a slide they differ. Positive is left in both.
+  const travel = off + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
+  // Half round or more, this is a recovery and the wheel is the driver's.
+  const trust = 1 - clamp01((Math.abs(off) - 0.7) / 0.5);
+  if (trust === 0) return raw;
+
+  let across = -demand * ACROSS_MS;
+  if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4);
+  else if (!road.free) {
+    // Never aimed off the road. A second ahead, and the kerbs are fair game.
+    const room = track.halfWidthAt(s + v * 0.5) - 0.9;
+    across = clamp(across, Math.min(6, -room - lateral), Math.max(-6, room - lateral));
+  }
+  const want = Math.atan2(across, v);
+  const bend = track.curvature[track.indexAt(s + v * 0.22)] * (road.lane !== null ? 1 : FOLLOW);
+  const accel = v * v * bend + v * HEADING_GAIN * (travel - want);
+
+  const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
+    * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
+  const help = clamp(accel / Math.max(grip, 1), -share, share);
+  return raw + (help - raw) * trust;
 }
 
 /**

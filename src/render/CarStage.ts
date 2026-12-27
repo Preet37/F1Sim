@@ -639,14 +639,14 @@ export class CarStage {
     const parts = [
       { g: shellGeo, m: shellMat },
       // Two long overhead softboxes, running the length of the car.
-      panel(4.0, 15, -3.2, 6.6, 0, Math.PI / 2, 0, 9.0),
-      panel(3.0, 15, 3.6, 6.6, 0, Math.PI / 2, 0, 5.2),
+      panel(2.2, 15, -3.2, 6.6, 0, Math.PI / 2, 0, 7.0),
+      panel(1.6, 15, 3.6, 6.6, 0, Math.PI / 2, 0, 4.0),
       // Tall side boxes: these are what draw the vertical highlight down the
       // leading edge of the front wing endplate and the sidepod shoulder.
-      panel(9, 7.5, -8.4, 2.6, 1.0, 0, Math.PI / 2, 3.4, this.streakColours[0]),
+      panel(9, 7.5, -8.4, 2.6, 1.0, 0, Math.PI / 2, 2.0, this.streakColours[0]),
       panel(9, 7.5, 8.4, 2.6, -1.0, 0, -Math.PI / 2, 1.5, this.streakColours[1]),
       // A cold kicker behind, for the rim.
-      panel(12, 4.5, 0, 3.0, -9.5, 0, 0, 2.2),
+      panel(12, 3.0, 0, 4.2, -9.5, 0, 0, 1.0),
       // The floor's own bounce, dim and warm.
       panel(16, 16, 0, -0.6, 0, -Math.PI / 2, 0, 0.20),
     ];
@@ -825,8 +825,9 @@ export class CarStage {
     // from the backdrop — without it the car's silhouette dissolves into the
     // dark half of the cyclorama. In the rain it is the strongest light in the
     // room, because a wet car IS its rim light.
-    const rim = new THREE.DirectionalLight(0xdcebff, wet ? 4.4 : 2.9);
-    rim.position.set(1.6, 2.0, -8.0);
+    const rim = new THREE.DirectionalLight(0xdcebff, wet ? 4.4 : 1.2);
+    // High: at grazing height it turned the black floor of the car white.
+    rim.position.set(1.6, 5.0, -7.0);
     this.scene.add(rim);
 
     this.scene.add(new THREE.HemisphereLight(0x8fa8cc, 0x14181e, wet ? 0.22 : 0.35));

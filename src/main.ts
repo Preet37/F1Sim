@@ -11,7 +11,7 @@ import {
   type SegmentEntrant,
 } from './race/Classification';
 import { CIRCUITS, getCircuit } from './data/tracks/circuits';
-import { TEAMS, getTeam, DRIVERS, type Driver, type Team } from './data/teams';
+import { TEAMS, getDriver, getTeam, DRIVERS, type Driver, type Team } from './data/teams';
 import { Renderer } from './render/Renderer';
 import {
   RESOLUTION_CHOICES, TIER_LABEL, normaliseTier,
@@ -103,6 +103,9 @@ import { buildMainMenu, MENU_ICONS, type MenuTile } from './ui/MainMenu';
 import { buildDriversScreen } from './ui/DriversScreen';
 import { buildSettingsScreen, type SettingsTab, type SettingsTabId } from './ui/SettingsScreen';
 import { applyIdentityColours, rigColours } from './ui/frontendKit';
+
+/** Whose car a quick race puts the player in: the teal one from the film. */
+const QUICK_SEAT = getDriver('j-lindqvist');
 
 /**
  * Application shell: screens, the game loop, and the wiring between the
@@ -239,7 +242,8 @@ class Game {
   private weekend: SessionConfig[] = [];
   private weekendIndex = 0;
   /** Circuit chosen for a one-off session outside career mode. */
-  private quickCircuitId = CIRCUITS[0].id;
+  // A daytime circuit first: Bahrain, round one, is a night race.
+  private quickCircuitId = 'silverstone';
 
   /**
    * The player's car setup, and the circuit it was chosen for.
@@ -525,7 +529,7 @@ class Game {
     const seedParam = Number(q.get('seed'));
     const config: SessionConfig = {
       kind, name, durationS, laps,
-      playerIndex: 0,
+      playerIndex: playerIndexIn(DRIVERS, QUICK_SEAT.id),
       standingStart: kind === 'race' && q.get('rolling') !== '1',
       // A deep link is used for headless verification and for jumping straight
       // into a session; honour the same garage-start rule as the menus, but let
@@ -1117,10 +1121,9 @@ class Game {
     applyIdentityColours(this.screenRoot, profile?.helmet ?? null);
 
     // WHICH CAR. With a career running it is the one in your garage; without
-    // one it is the machine at the front of the grid — the thing you are about
-    // to go and try to beat. Either way it stands in a rig of light built from
+    // one it is the car a quick race puts you in. Either way it stands in a rig of light built from
     // the helmet the player designed.
-    const showTeam = this.career ? getTeam(this.career.state.teamId) : PADDOCK_ORDER[0];
+    const showTeam = this.career ? getTeam(this.career.state.teamId) : getTeam(QUICK_SEAT.teamId);
     const showDriver = DRIVERS.find((d) => d.teamId === showTeam.id);
 
     const tiles: MenuTile[] = [];
@@ -2407,7 +2410,14 @@ class Game {
     // The sessions, as a board. A session has a length and a distance, and
     // those are the two figures you choose between — so they get columns
     // rather than being buried in a sentence on a card.
-    this.el('div', 'section-title', body, 'Choose a session');
+    const startShort = (): void => {
+      this.resetQualifying();
+      this.weekend = [this.sessionConfig('race', 'Short Race', circuit.id, 0, SHORT_RACE_LAPS)];
+      this.weekendIndex = 0;
+      void this.launchSession(circuit.id);
+    };
+    this.button('Race now', this.el('div', 'race-now', hero), startShort).classList.add('primary');
+    this.el('div', 'section-title', body, 'Or choose a session');
     const sessions = this.board(body, ['', 'Session', 'Runs for', 'Distance', '']);
     sessions.classList.add('tboard-sessions');
 
@@ -2503,7 +2513,7 @@ class Game {
 
   /** The team whose car the player is driving. */
   private playerTeam(): Team {
-    return getTeam(this.career ? this.career.state.teamId : DRIVERS[0].teamId);
+    return getTeam(this.career ? this.career.state.teamId : QUICK_SEAT.teamId);
   }
 
   /**
@@ -4117,7 +4127,7 @@ class Game {
    * `SessionConfig.playerIndex` is the index into the entry list of the car the
    * human drives, and every config in this file was built with it hard-coded to
    * zero. Outside a career that is right by construction: the quick-race field
-   * is the static grid and the player is `DRIVERS[0]`, entry zero.
+   * is the static grid and the player is `QUICK_SEAT`.
    *
    * Inside a career it was wrong, and it was the bug behind "I can change my
    * name on the front page, but that doesn't change anything else". A career
@@ -4137,12 +4147,12 @@ class Game {
    * rather than a copy of it.
    */
   private seatPlayer(config: SessionConfig, field: readonly Driver[] | undefined): void {
-    config.playerIndex = playerIndexIn(field, this.playerDriverId());
+    config.playerIndex = playerIndexIn(field ?? DRIVERS, this.playerDriverId());
   }
 
   /** The driver id the player is racing under, career or not. */
   private playerDriverId(): string {
-    return this.career ? this.career.playerAsDriver().id : DRIVERS[0].id;
+    return this.career ? this.career.playerAsDriver().id : QUICK_SEAT.id;
   }
 
   /**
@@ -4151,7 +4161,7 @@ class Game {
    * the strategy page will offer rather than a generic one.
    */
   private playerDriverRecord(): Driver {
-    return this.career ? this.career.playerAsDriver() : DRIVERS[0];
+    return this.career ? this.career.playerAsDriver() : QUICK_SEAT;
   }
 
   // =======================================================================

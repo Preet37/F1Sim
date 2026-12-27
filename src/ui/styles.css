@@ -1777,7 +1777,7 @@ canvas#view {
   font-weight: 850;
   font-stretch: 118%;
   letter-spacing: 0.03em;
-  color: var(--team, var(--ink));
+  color: color-mix(in srgb, var(--team, var(--ink)) 45%, white);
   text-transform: uppercase;
   min-width: 0;
   overflow: hidden;
@@ -1937,7 +1937,7 @@ canvas#view {
   font-stretch: 120%;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--team);
+  color: color-mix(in srgb, var(--team) 45%, white);
   line-height: 1.02;
   /* Never mid-word. A surname broken across two lines is worse than a smaller
      surname, and the scale above is what keeps it off the second line at all. */
@@ -2027,7 +2027,7 @@ canvas#view {
   position: relative;
 }
 .radio-turn + .radio-turn { margin-top: 5px; }
-.radio-turn.is-driver { color: var(--team); }
+.radio-turn.is-driver { color: color-mix(in srgb, var(--team) 45%, white); }
 .radio-turn.is-wall { color: #fff; }
 
 /* --- The answer -------------------------------------------------------
@@ -2298,6 +2298,8 @@ canvas#view {
 
 .hud-help {
   position: absolute;
+  /* Over the start lights: it is being read before anything has started. */
+  z-index: 7;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%) scale(0.96);
@@ -7029,3 +7031,15 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (max-height: 830px) {
   .circuit-hero-map { width: 112px; height: 112px; }
 }
+
+/* The one thing most people came to this screen for. */
+.race-now { display: flex; align-items: center; flex: 0 0 auto; margin-left: auto; }
+.race-now .btn { padding: 20px 38px; font-size: 17px; }
+@media (max-width: 760px) { .race-now { width: 100%; } .race-now .btn { width: 100%; } }
+/* A session row is a button, so it carries a button's arrow. */
+.tboard-sessions .trow::after {
+  content: '›'; position: absolute; right: 14px; font-size: 22px; line-height: 1; color: var(--ink-2);
+}
+.tboard-sessions .trow { position: relative; padding-right: 36px; }
+.tboard-sessions .tboard-head { padding-right: 36px; }
+.tboard-sessions .trow:hover::after, .tboard-sessions .trow:focus-visible::after { color: var(--sig-green); }

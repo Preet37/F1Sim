@@ -8,6 +8,7 @@ import {
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
 import { isPaddockGround } from './Paddock';
+import { byNeighbourhood } from './Neighbourhoods';
 import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
@@ -29,6 +30,7 @@ import {
 import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
+import { buildBackdrop, townBehind } from './Backdrop';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
 patchLightingChunks();
@@ -1223,6 +1225,15 @@ export function buildTrackMeshes(
   const grass: VergePatches | null = isStreet || track.def.scenery === 'desert'
     ? null : { left: [], right: [], colour: vergeColour };
   const stones: VergePatches | null = grass && { left: [], right: [], colour: runoffColour };
+  // Gravel belongs at corners. Down a straight the grass comes up to the road.
+  const byCorner = new Uint8Array(count);
+  if (grass) {
+    const reach = Math.ceil(110 / (track.length / count));
+    for (let i = 0; i < count; i++) {
+      if (Math.abs(track.curvature[i]) < 1 / 420) continue;
+      for (let k = -reach; k <= reach; k++) byCorner[(i + k + count) % count] = 1;
+    }
+  } else byCorner.fill(1);
   /** Tufts creep this far onto the gravel, and stones keep off the kerb. */
   const CREEP_M = 0.9;
   const KERB_CLEAR_M = 1.6;
@@ -1239,6 +1250,8 @@ export function buildTrackMeshes(
   // height — the skirt below the verge, the plane beyond it — asks this
   // instead. See `Terrain.ts` for why there is no constant any more.
   const terrain = new TerrainField(track, groundSamples(track, shoulders));
+  /** The drawn ground, once it is built. */
+  let groundAt = (x: number, z: number): number => terrain.heightAt(x, z);
 
   /** World position at (node, lateral, height). */
   const px = (i: number, lat: number) => track.px[i] + track.nx[i] * lat;
@@ -1842,7 +1855,9 @@ export function buildTrackMeshes(
           );
         };
 
-        strip(runoff, 0, 0, in0, in1, runoffColour);
+        const gravel = byCorner[a] === 1;
+        if (gravel) strip(runoff, 0, 0, in0, in1, runoffColour);
+        else strip(verge, 0, 0, in0, in1, vergeColour);
         if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, vergeColour);
         const scatter = (to: VergePatches, fromA: number, fromB: number, toA: number, toB: number): void => {
           (side > 0 ? to.left : to.right).push(
@@ -1850,7 +1865,8 @@ export function buildTrackMeshes(
             ...framePt(s1, side * (s1.hw + toB), Y_RUNOFF), ...framePt(s0, side * (s0.hw + toA), Y_RUNOFF));
         };
         if (grass && w0 > in0 && w1 > in1) scatter(grass, in0 - CREEP_M, in1 - CREEP_M, w0, w1);
-        if (stones && in0 > KERB_CLEAR_M && in1 > KERB_CLEAR_M) {
+        if (grass && !gravel && in0 > 1 && in1 > 1) scatter(grass, 0.5, 0.5, in0 - CREEP_M, in1 - CREEP_M);
+        if (stones && gravel && in0 > KERB_CLEAR_M && in1 > KERB_CLEAR_M) {
           scatter(stones, KERB_CLEAR_M, KERB_CLEAR_M, in0, in1);
         }
 
@@ -2640,7 +2656,9 @@ export function buildTrackMeshes(
   // its own edge as a hard horizon line, so it reaches beyond the fog's far
   // distance rather than beyond the track.
   {
-    const geo = buildTerrainMesh(track, terrain).geometry;
+    const ground = buildTerrainMesh(track, terrain);
+    const geo = ground.geometry;
+    groundAt = (x, z) => ground.sampleAt(x, z);
     const mat = new THREE.MeshStandardMaterial({
       color: groundColour(track.def.scenery), roughness: 0.95, metalness: 0,
     });
@@ -2669,12 +2687,19 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const dressing = buildSceneryInstances(track, quality, world.scenery);
+    const dressing = buildSceneryInstances(track, quality, [...world.scenery, ...townBehind(track, world)]);
     if (dressing) {
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
       materials.push(...dressing.materials);
       textures.push(...dressing.textures);
+    }
+    const backdrop = buildBackdrop(track, world, quality, groundAt, treeCutout);
+    if (backdrop) {
+      for (const m of backdrop.meshes) root.add(m);
+      geometries.push(...backdrop.geometries);
+      materials.push(...backdrop.materials);
+      textures.push(...backdrop.textures);
     }
   }
 
@@ -2920,20 +2945,25 @@ function buildSceneryInstances(
    */
   const buildingMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.1 });
   {
-    const facade = makeFacadeTexture();
+    const facade = scenery === 'street' && track.def.ambience === 'day'
+      ? makeTownhouseTexture() : makeFacadeTexture();
     textures.push(facade);
     buildingMat.onBeforeCompile = (shader) => {
       shader.uniforms.uFacade = { value: facade };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>',
-          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;')
+          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\nvarying float vCorner;')
         .replace('#include <begin_vertex>',
           '#include <begin_vertex>\n'
-          + 'vWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n'
-          + 'vWorldNrm = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);');
+          // In the building's own metres, from its own foot, so windows are
+          // level and square whichever way it faces.
+          + 'vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));\n'
+          + 'vWorldPos = (transformed + 0.5) * size;\n'
+          + 'vCorner = instanceMatrix[3].x;\n'
+          + 'vWorldNrm = objectNormal;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>',
-          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\n'
+          '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\nvarying float vCorner;\n'
           + 'uniform sampler2D uFacade;')
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
@@ -2944,7 +2974,8 @@ function buildSceneryInstances(
           vec2 fUv = an.y > max(an.x, an.z)
             ? vWorldPos.xz * 0.11
             : (an.x > an.z ? vec2(vWorldPos.z, vWorldPos.y) : vec2(vWorldPos.x, vWorldPos.y)) * 0.11;
-          vec4 fac = texture2D(uFacade, fUv);
+          fUv.x += floor(vCorner) * 0.25;
+          vec4 fac = an.y > 0.7 ? vec4(0.62, 0.6, 0.58, 1.0) : texture2D(uFacade, fUv);
           // Multiplied, so the instance's own colour still decides the
           // building's overall tone and the texture only ever removes light —
           // the same rule the road's grain follows.
@@ -2996,6 +3027,7 @@ function buildSceneryInstances(
   const colour = new THREE.Color();
   const up = new THREE.Vector3(0, 1, 0);
 
+  const roofs: SceneryItem[] = [];
   let treeN = 0;
   let standN = 0;
   let buildingN = 0;
@@ -3011,7 +3043,13 @@ function buildSceneryInstances(
       scale.set(item.spanX, item.height, item.spanZ);
       matrix.compose(pos, quat, scale);
       buildings.setMatrixAt(buildingN, matrix);
-      colour.setHSL(0.58 + item.h2 * 0.05, 0.06, 0.24 + item.h * 0.2);
+      if (scenery === 'street' && track.def.ambience === 'day') {
+        // Riviera plaster: cream, ochre, peach, rose, and some plain white.
+        const plaster = [0xf2e6cc, 0xe9cf9f, 0xefc3a0, 0xe6b3a0, 0xf4efe6, 0xdcc9b0, 0xf1dcb4];
+        colour.setHex(plaster[Math.floor(item.h2 * 6.99)]);
+        roofs.push(item);
+      } else if (scenery === 'street') colour.setHSL(0.09, 0.16, 0.42 + item.h * 0.3);
+      else colour.setHSL(0.58 + item.h2 * 0.05, 0.06, 0.24 + item.h * 0.2);
       buildings.setColorAt(buildingN, colour);
       buildingN++;
       continue;
@@ -3066,18 +3104,40 @@ function buildSceneryInstances(
 
   const meshes: THREE.InstancedMesh[] = [];
   if (treeN > 0) meshes.push(trees);
-  if (standN > 0) meshes.push(stands);
+  if (standN > 0) meshes.push(...byNeighbourhood(stands, 160));
   // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
   // grey field. A desert circuit has the paddock tower, the pit complex and the
   // hospitality blocks standing well above everything else, and the reference
   // frame is defined by them. Any scenery that placed a building gets to draw
   // it; the layout decides whether to place any.
   if (buildingN > 0) meshes.push(buildings);
+  const extraGeo: THREE.BufferGeometry[] = [];
+  const extraMat: THREE.Material[] = [];
+  if (roofs.length > 0) {
+    // A tiled hip roof with eaves on every house.
+    const hip = new THREE.ConeGeometry(Math.SQRT1_2 * 1.1, 1, 4, 1).toNonIndexed();
+    hip.rotateY(Math.PI / 4);
+    hip.translate(0, 0.5, 0);
+    hip.computeVertexNormals();
+    const tiles = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    const tops = new THREE.InstancedMesh(hip, tiles, roofs.length);
+    roofs.forEach((r, i) => {
+      quat.setFromAxisAngle(up, r.yaw);
+      pos.set(r.x, r.y + r.height, r.z);
+      scale.set(r.spanX, r.height > 34 ? 0.8 : 2.4 + r.h * 1.6, r.spanZ);
+      tops.setMatrixAt(i, matrix.compose(pos, quat, scale));
+      tops.setColorAt(i, colour.setHSL(0.035 + r.h * 0.02, 0.5, 0.36 + r.h2 * 0.1));
+    });
+    tops.frustumCulled = false;
+    meshes.push(tops);
+    extraGeo.push(hip);
+    extraMat.push(tiles);
+  }
 
   return {
     meshes,
-    geometries: [treeGeo, standGeo, buildingGeo],
-    materials: [treeMat, standMat, buildingMat],
+    geometries: [treeGeo, standGeo, buildingGeo, ...extraGeo],
+    materials: [treeMat, standMat, buildingMat, ...extraMat],
     textures,
   };
 }
@@ -3353,7 +3413,32 @@ function makeFoliageTexture(): THREE.Texture {
   // The same coverage-preserving chain the fence uses, and for the same reason:
   // a box filter dissolves a cutout as it minifies, so a stand of trees two
   // hundred metres away would fade out instead of merging into a mass.
-  const levels = coveragePreservingMips(new Uint8Array(src), S, FOLIAGE_ALPHA_TEST);
+  return cutoutTexture(new Uint8Array(src), S);
+}
+
+/** A drawn tree as a texture: right way up, with no dark fringe round its leaves. */
+function treeCutout(canvas: HTMLCanvasElement): THREE.Texture {
+  const S = canvas.width;
+  const src = canvas.getContext('2d')!.getImageData(0, 0, S, S).data;
+  const out = new Uint8Array(src.length);
+  const mean = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < src.length; i += 4) {
+    if (src[i + 3] > 200) { mean[0] += src[i]; mean[1] += src[i + 1]; mean[2] += src[i + 2]; n++; }
+  }
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4;
+      const solid = src[i + 3] > 0;
+      for (let k = 0; k < 3; k++) out[o + k] = solid ? src[i + k] : mean[k] / Math.max(1, n);
+      out[o + 3] = src[i + 3];
+    }
+  }
+  return cutoutTexture(out, S);
+}
+
+function cutoutTexture(base: Uint8Array, S: number): THREE.Texture {
+  const levels = coveragePreservingMips(base, S, FOLIAGE_ALPHA_TEST);
   const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -3398,6 +3483,57 @@ const FOLIAGE_ALPHA_TEST = 0.35;
  * Tiled at 0.11 cycles per metre by the projection above, so one tile is about
  * nine metres — three storeys. Drawn once for every building on the circuit.
  */
+/** Three storeys of a Riviera town house: shuttered windows, sills and balconies. */
+function makeTownhouseTexture(): THREE.Texture {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext('2d')!;
+  let seed = 11;
+  const rnd = (): number => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  g.fillStyle = '#f4f1ea';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(110,95,75,${0.015 + rnd() * 0.03})`;
+    g.beginPath();
+    g.ellipse(rnd() * S, rnd() * S, 8 + rnd() * 50, 12 + rnd() * 80, 0, 0, 6.283);
+    g.fill();
+  }
+  const storey = S / 3, bay = S / 4;
+  const shutters = ['#5f7f74', '#7d8f9c', '#8a6f55', '#6d8a6a'];
+  for (let f = 0; f < 3; f++) {
+    for (let c = 0; c < 4; c++) {
+      const x = c * bay + bay / 2, y = f * storey + 34, w = 40, h = 96;
+      const shut = rnd() < 0.18;
+      g.fillStyle = '#fffdf6'; g.fillRect(x - w / 2 - 6, y - 7, w + 12, h + 12);
+      const sky = g.createLinearGradient(0, y, 0, y + h);
+      sky.addColorStop(0, '#5d6f7f'); sky.addColorStop(1, '#232c35');
+      g.fillStyle = sky; g.fillRect(x - w / 2, y, w, h);
+      g.fillStyle = '#efeae0'; g.fillRect(x - 1.5, y, 3, h); g.fillRect(x - w / 2, y + 40, w, 3);
+      const sw = 19;
+      const leaves = shut ? [x - w / 2, x + 1] : [x - w / 2 - sw - 5, x + w / 2 + 5];
+      for (const lx of leaves) {
+        g.fillStyle = shutters[c]; g.fillRect(lx, y, shut ? w / 2 - 1 : sw, h);
+        g.fillStyle = 'rgba(0,0,0,0.22)';
+        for (let k = 4; k < h; k += 6) g.fillRect(lx + 2, y + k, (shut ? w / 2 : sw) - 5, 2);
+      }
+      if ((c + f) % 2 === 0) {
+        g.fillStyle = 'rgba(40,32,24,0.3)'; g.fillRect(x - 46, y + h + 6, 92, 9);
+        g.fillStyle = '#e6dfd2'; g.fillRect(x - 46, y + h, 92, 7);
+        g.fillStyle = '#2c2f33'; g.fillRect(x - 46, y + 58, 92, 3);
+        for (let k = -45; k < 46; k += 6) g.fillRect(x + k, y + 58, 1.6, h - 58);
+      }
+    }
+    g.fillStyle = 'rgba(70,58,44,0.35)'; g.fillRect(0, f * storey + 3, S, 3);
+    g.fillStyle = '#fffaf0'; g.fillRect(0, f * storey - 3, S, 6);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 function makeFacadeTexture(): THREE.Texture {
   const S = 512;
   const canvas = document.createElement('canvas');

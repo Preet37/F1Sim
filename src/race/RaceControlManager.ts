@@ -1245,6 +1245,9 @@ export class RaceControlManager {
         blockingTrack = !offTrack && severity !== null;
       } else if (offTrack) {
         if (car.physics.speedMs < STOPPED_SPEED_MS) severity = 'yellow';
+      } else if (car.waitingOnGrid) {
+        // Slow away. One yellow behind it, and the race goes on.
+        if (car.stuckTimer > STOPPED_ON_TRACK_FLAG_S) severity = 'yellow';
       } else if (car.stuckTimer > STOPPED_ON_TRACK_FLAG_S) {
         // A CAR STANDING ON THE RACING SURFACE. The comment at the top of this
         // method has always said a yellow is raised for a car "off the racing
@@ -1291,14 +1294,15 @@ export class RaceControlManager {
           this.log(
             blockingTrack
               ? 'Double waved yellow — ' + car.driver.code + ' stopped on track at ' + where
-              : 'Yellow flag — ' + car.driver.code + ' off at ' + where,
+              : car.waitingOnGrid ? 'Yellow flag — ' + car.driver.code + ' slow away'
+                : 'Yellow flag — ' + car.driver.code + ' off at ' + where,
             blockingTrack ? 'critical' : 'warning', sessionTime, car.index,
             {
               feed: 'either',
               notice: {
                 parties: [car.driver.code],
                 where: where.toUpperCase(),
-                offence: blockingTrack ? 'CAR STOPPED ON TRACK' : 'CAR OFF TRACK',
+                offence: blockingTrack ? 'CAR STOPPED ON TRACK' : car.waitingOnGrid ? 'SLOW AWAY' : 'CAR OFF TRACK',
                 status: blockingTrack ? 'DOUBLE WAVED YELLOW' : 'YELLOW FLAG',
               },
               team: { kind: 'off', corner: where, hit: '', heavy: severity !== 'yellow' },

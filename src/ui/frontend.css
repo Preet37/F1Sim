@@ -276,7 +276,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.idchip-line b { color: var(--me); font-weight: 700; }
+.idchip-line b { color: color-mix(in srgb, var(--me) 45%, white); font-weight: 700; }
 .idchip-line .sep { color: var(--line-2); margin: 0 0.42em; }
 
 /* --- The hero space ------------------------------------------------------
@@ -315,7 +315,7 @@
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--me);
+  color: color-mix(in srgb, var(--me) 45%, white);
   margin-bottom: 4px;
 }
 
@@ -439,7 +439,7 @@
     linear-gradient(100deg, var(--me-wash), transparent 58%),
     linear-gradient(180deg, rgba(28, 37, 48, 0.95), rgba(10, 14, 20, 0.95));
 }
-.mm-tiles .menu-item.lead .menu-fig { color: var(--me); }
+.mm-tiles .menu-item.lead .menu-fig { color: color-mix(in srgb, var(--me) 45%, white); }
 /* The base rule paints a lead item's name green, because green is this game's
    "go". On the front page that is one accent too many — the lit edge, the
    wash and the figure are already saying which tile this is, in the player's
@@ -591,7 +591,7 @@
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.2em;
-  color: var(--card-me, var(--ink));
+  color: color-mix(in srgb, var(--card-me, var(--ink)) 45%, white);
 }
 /* The portrait runs off the bottom of its own column, the way the bust is
    drawn to. The card clips it, which is what makes a rack of drivers read as
@@ -617,7 +617,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.3em;
-  color: var(--card-me, var(--ink-2));
+  color: color-mix(in srgb, var(--card-me, var(--ink-2)) 45%, white);
 }
 .drv-name {
   font-family: var(--font-display);
@@ -895,7 +895,7 @@
   text-align: right;
 }
 .opt-pip[aria-checked='true'] + .opt-state,
-.opt-state.on { color: var(--me); }
+.opt-state.on { color: color-mix(in srgb, var(--me) 45%, white); }
 
 /* The choice strip: two to four mutually exclusive values, side by side. Used
    where the options have names rather than a magnitude. */

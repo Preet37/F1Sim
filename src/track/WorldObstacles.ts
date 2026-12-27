@@ -814,7 +814,7 @@ export function buildSceneryLayout(track: TrackSpline, keepOut: KeepOutField): S
 
       // A grandstand on the straights, where a real circuit puts them, and as
       // close to the track as it can legitimately stand.
-      if (fast && h2 > 0.72) {
+      if (fast && h2 > 0.55) {
         const yaw = heading + (side > 0 ? 0 : Math.PI);
         const found = place(hw + barrier + 9, (lat) => {
           const p = anchor(lat);
