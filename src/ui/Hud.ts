@@ -1765,7 +1765,7 @@ export class Hud {
       // as it stands rather than being dropped.
       if (m.team) {
         if (!noteAllowed(m.team, state)) continue;
-        if (this.storyRadio && !STORY_NOTES.has(m.team.kind)) continue;
+        if (this.storyRadio && !saidInStory(m.team)) continue;
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
         this.pushAlert(player, said.line, '', said.tone);
       } else {
@@ -5385,6 +5385,8 @@ const STORY_NOTES: ReadonlySet<TeamNote['kind']> = new Set<TeamNote['kind']>([
   'call', 'reply', 'penalty', 'penalty-served', 'cede', 'serve-now', 'black-flag', 'stop-owed', 'box-missed',
   'pit-closed', 'pit-missed', 'pit-fast', 'rescue', 'failure', 'stranded',
 ]);
+/** A forecast that asks nothing of the driver is talk: the story has its own words for the sky. */
+const saidInStory = (n: TeamNote): boolean => STORY_NOTES.has(n.kind) && !(n.kind === 'call' && n.question === null);
 /** ...and which of the bigger moments still get the card. */
 const STORY_MOMENTS: ReadonlySet<RadioMoment['kind']> = new Set<RadioMoment['kind']>([
   'call', 'safety-car', 'vsc', 'neutral-ending', 'delta',
