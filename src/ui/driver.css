@@ -75,19 +75,16 @@
 .dd-tab {
   appearance: none;
   border: 0;
-  background: rgba(24, 30, 39, 0.9);
+  background: rgba(35, 44, 55, 0.9);
   color: var(--ink-2);
   font-family: var(--font-display);
   font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
+  font-weight: 700;
   padding: 9px 20px;
   cursor: pointer;
-  transform: skewX(-12deg);
   transition: background 120ms ease, color 120ms ease;
 }
-.dd-tab > span { display: block; transform: skewX(12deg); }
+.dd-tab > span { display: block; }
 .dd-tab:hover { color: var(--ink); background: rgba(38, 46, 58, 0.95); }
 .dd-tab:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 2px; }
 .dd-tab.on {
@@ -97,13 +94,12 @@
 .dd-tab.is-locked {
   color: var(--ink-3);
   cursor: not-allowed;
-  background: rgba(18, 22, 28, 0.75);
+  background: rgba(30, 37, 46, 0.75);
 }
 
 .dd-subtabs {
   background: linear-gradient(90deg, rgba(150, 18, 30, 0.55), rgba(90, 14, 22, 0.18));
   padding: 0 2px 0 0;
-  transform: skewX(-12deg);
   width: max-content;
   max-width: 100%;
 }
@@ -118,7 +114,7 @@
   padding: 7px 18px;
   cursor: pointer;
 }
-.dd-subtab > span { display: block; transform: skewX(12deg); }
+.dd-subtab > span { display: block; }
 .dd-subtab:hover { color: #fff; background: rgba(200, 30, 44, 0.35); }
 .dd-subtab:focus-visible { outline: 2px solid var(--sig-white); outline-offset: -2px; }
 .dd-subtab.on { background: var(--sig-red); color: #fff; font-weight: 700; }
@@ -167,11 +163,8 @@
   bottom: -2px;
   text-align: center;
   font-family: var(--font-display);
-  font-stretch: 112%;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ink-3);
 }
 
@@ -187,7 +180,7 @@
 .dd-panel {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: linear-gradient(180deg, rgba(24, 31, 41, 0.92), rgba(14, 19, 26, 0.92));
+  background: linear-gradient(180deg, rgba(35, 44, 57, 0.92), rgba(27, 34, 44, 0.92));
   box-shadow: var(--plate-lift);
   padding: 16px 18px;
 }
@@ -195,24 +188,22 @@
 
 .dd-panel-title {
   font-family: var(--font-display);
-  font-stretch: 118%;
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.02em;
-  text-transform: uppercase;
   color: var(--ink);
   text-align: center;
 }
 .dd-panel-sub {
   margin-top: 4px;
   text-align: center;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-2);
 }
 .dd-why {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--ink-3);
 }
@@ -240,16 +231,14 @@
 .dd-goal-title {
   margin-top: 2px;
   font-family: var(--font-display);
-  font-stretch: 112%;
   font-size: 21px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.01em;
-  text-transform: uppercase;
   color: var(--ink);
 }
 .dd-goal-note {
   margin-top: 10px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink-2);
 }
@@ -296,7 +285,7 @@
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: linear-gradient(180deg, rgba(52, 62, 76, 0.85), rgba(30, 37, 47, 0.85));
+  background: linear-gradient(180deg, rgba(52, 62, 76, 0.85), rgba(41, 49, 62, 0.85));
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 15px;
@@ -309,7 +298,7 @@
 .dd-rail-item:disabled {
   color: var(--ink-3);
   cursor: not-allowed;
-  background: rgba(22, 27, 34, 0.7);
+  background: rgba(34, 41, 51, 0.7);
 }
 
 /* ==========================================================================
@@ -323,35 +312,32 @@
 
 .dd-chart { margin-top: 12px; }
 .dd-chart svg { display: block; width: 100%; height: auto; }
-.dd-chart-grid { stroke: rgba(150, 180, 214, 0.16); stroke-width: 1; }
-.dd-chart-frame { fill: rgba(8, 11, 16, 0.55); stroke: rgba(150, 180, 214, 0.22); }
+.dd-chart-grid { stroke: rgba(214, 224, 236, 0.16); stroke-width: 1; }
+.dd-chart-frame { fill: rgba(22, 27, 36, 0.55); stroke: rgba(214, 224, 236, 0.22); }
 .dd-chart-line { fill: none; stroke: var(--sig-white); stroke-width: 2.2; stroke-linejoin: round; }
 .dd-chart-target { stroke: var(--sig-green); stroke-width: 2.4; stroke-dasharray: 12 8; }
 .dd-chart-retain { stroke: var(--sig-yellow); stroke-width: 2.4; stroke-dasharray: 12 8; }
 .dd-chart-rulelabel {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.12em;
   fill: var(--ink);
 }
 .dd-chart-tick {
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   fill: var(--ink-2);
 }
 .dd-chart-axis {
   font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-size: 13.5px;
+  font-weight: 700;
   fill: var(--ink);
-  text-transform: uppercase;
 }
 .dd-chart-empty {
   padding: 34px 12px;
   text-align: center;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-3);
 }
 
@@ -369,23 +355,20 @@
 .dd-chart-x-code {
   margin-top: 3px;
   font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  font-size: 13px;
   color: var(--ink-2);
 }
 .dd-chart-xlabel {
   margin-top: 8px;
   text-align: center;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--ink);
 }
 
 /* The five-attribute graph's legend. */
 .dd-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; justify-content: center; }
-.dd-legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.dd-legend-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .dd-legend-swatch { width: 16px; height: 3px; border-radius: 2px; background: var(--c, var(--ink-2)); }
 
 /* ==========================================================================
@@ -396,11 +379,9 @@
 .dd-acc-glyph { width: 46px; height: 46px; flex: none; }
 .dd-acc-name {
   font-family: var(--font-display);
-  font-stretch: 118%;
   font-size: 34px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.01em;
-  text-transform: uppercase;
   color: var(--ink);
   line-height: 1;
 }
@@ -409,7 +390,6 @@
   font-family: var(--font-data);
   font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.06em;
   color: var(--ink);
 }
 .dd-acc-note { margin-top: 4px; font-size: 14px; color: var(--ink-2); }
@@ -426,7 +406,7 @@
   margin-top: 3px;
   font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--sig-green);
 }
 .dd-acc-enhance-what i { font-style: normal; font-weight: 500; opacity: 0.82; }
@@ -446,7 +426,7 @@
   overflow: hidden;
   border: 1px solid rgba(90, 160, 220, 0.35);
   border-radius: 4px;
-  background: linear-gradient(180deg, rgba(20, 34, 50, 0.95), rgba(12, 20, 30, 0.95));
+  background: linear-gradient(180deg, rgba(20, 34, 50, 0.95), rgba(25, 35, 48, 0.95));
   padding: 0 0 12px;
   cursor: pointer;
   text-align: center;
@@ -473,10 +453,8 @@
 .dd-acc-card-name {
   position: relative;
   font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 700;
   padding: 0 8px;
   line-height: 1.25;
 }
@@ -484,14 +462,13 @@
   position: relative;
   margin-top: 8px;
   font-family: var(--font-data);
-  font-size: 12px;
-  letter-spacing: 0.1em;
+  font-size: 13px;
   color: var(--ink-2);
 }
 .dd-acc-card-fig {
   position: relative;
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink);
 }
 .dd-acc-card.done .dd-acc-card-tier { color: var(--sig-green); }
@@ -506,7 +483,7 @@
   gap: 4px;
   font-family: var(--font-display);
   font-size: 17px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .dd-rec-heads .mine { text-align: left; color: var(--ink); }
 .dd-rec-heads .theirs { text-align: right; color: var(--ink-2); }
@@ -552,10 +529,10 @@
   border: 1px solid var(--line-2);
   border-radius: 3px;
   padding: 3px 10px;
-  background: rgba(20, 26, 34, 0.85);
+  background: rgba(32, 40, 51, 0.85);
 }
 .dd-rec-chip b { font-family: var(--font-data); font-size: 15px; font-weight: 700; color: var(--ink); }
-.dd-rec-chip span { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--ink-2); }
+.dd-rec-chip span { font-size: 13.5px; font-weight: 700; color: var(--ink-2); }
 
 .dd-rec-bonus {
   margin: 14px auto 0;
@@ -565,7 +542,7 @@
   padding: 4px 18px;
   font-size: 14px;
   color: var(--ink);
-  background: rgba(28, 34, 44, 0.9);
+  background: rgba(39, 47, 59, 0.9);
 }
 
 /* The perk ladder. */
@@ -573,7 +550,7 @@
 .dd-perk-head {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
   padding: 0 4px 6px;
 }
@@ -586,7 +563,7 @@
   border-radius: 4px;
   padding: 6px 8px 6px 12px;
   margin-top: 5px;
-  background: rgba(18, 23, 30, 0.8);
+  background: rgba(30, 38, 48, 0.8);
   font-size: 14px;
   color: var(--ink-2);
 }
@@ -621,7 +598,7 @@
   display: flex;
   justify-content: space-between;
   gap: 28px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
   padding: 2px 0;
 }
@@ -639,16 +616,16 @@
   border: 1px solid var(--line);
   border-left: 3px solid var(--heat, var(--ink-3));
   border-radius: 6px;
-  background: rgba(18, 23, 30, 0.85);
+  background: rgba(30, 38, 48, 0.85);
   padding: 10px 14px;
   margin-top: 8px;
 }
 .dd-rival-name { font-size: 15px; font-weight: 700; color: var(--ink); }
-.dd-rival-note { margin-top: 2px; font-size: 12px; color: var(--ink-2); }
-.dd-rival-meter { margin-top: 6px; height: 4px; border-radius: 2px; background: rgba(150, 180, 214, 0.16); }
+.dd-rival-note { margin-top: 2px; font-size: 13px; color: var(--ink-2); }
+.dd-rival-meter { margin-top: 6px; height: 4px; border-radius: 2px; background: rgba(214, 224, 236, 0.16); }
 .dd-rival-meter span { display: block; height: 100%; border-radius: 2px; background: var(--heat, var(--ink-3)); }
 .dd-rival-h2h { font-family: var(--font-data); font-size: 15px; color: var(--ink); text-align: right; }
-.dd-rival-h2h i { display: block; font-style: normal; font-size: 11px; color: var(--ink-3); letter-spacing: 0.08em; }
+.dd-rival-h2h i { display: block; font-style: normal; font-size: 13.5px; color: var(--ink-3); }
 
 /* ==========================================================================
    THE COMPARISON — `87.png`
@@ -665,18 +642,16 @@
 .dd-cmp-card {
   border: 1px solid var(--edge, var(--line-2));
   border-radius: 8px;
-  background: linear-gradient(180deg, rgba(20, 26, 34, 0.95), rgba(12, 16, 22, 0.95));
+  background: linear-gradient(180deg, rgba(32, 40, 51, 0.95), rgba(25, 32, 41, 0.95));
   padding: 14px;
 }
 .dd-cmp-first { font-size: 15px; color: var(--ink-2); }
 .dd-cmp-last {
   font-family: var(--font-display);
-  font-stretch: 116%;
   font-size: 26px;
   overflow-wrap: anywhere;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.01em;
-  text-transform: uppercase;
   color: var(--ink);
   line-height: 1.05;
 }
@@ -695,7 +670,6 @@
   font-family: var(--font-ui);
   font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.1em;
   color: var(--ink-2);
   margin-left: 6px;
 }
@@ -707,14 +681,14 @@
   gap: 8px;
   border-radius: 3px;
   padding: 4px 8px;
-  background: rgba(30, 38, 48, 0.7);
+  background: rgba(41, 50, 63, 0.7);
 }
 .dd-cmp-attr.gain {
   background: linear-gradient(90deg, rgba(0, 170, 74, 0.42), rgba(0, 120, 52, 0.18));
 }
 .dd-cmp-attr-delta {
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--sig-green);
   min-width: 26px;
@@ -739,23 +713,22 @@
   font-weight: 700;
   color: var(--ink);
 }
-.dd-cmp-value span { font-family: var(--font-ui); font-size: 13px; font-weight: 600; color: var(--ink-2); margin-left: 6px; }
+.dd-cmp-value span { font-family: var(--font-ui); font-size: 14px; font-weight: 600; color: var(--ink-2); margin-left: 6px; }
 .dd-cmp-pair { display: flex; gap: 22px; margin-top: 10px; }
 .dd-cmp-pair-fig { font-family: var(--font-data); font-size: 19px; font-weight: 700; color: var(--ink); }
-.dd-cmp-pair-label { font-size: 12px; color: var(--ink-2); }
+.dd-cmp-pair-label { font-size: 13px; color: var(--ink-2); }
 
 /* The radar. `87.png` keeps it compact with the four bars under it inside the
    same panel; letting it take the full column width pushed every bar below the
    fold on a 1080-high frame. */
 .dd-radar { display: block; width: 100%; max-width: 300px; height: auto; margin: 0 auto; }
-.dd-radar-web { fill: none; stroke: rgba(150, 180, 214, 0.22); stroke-width: 1; }
+.dd-radar-web { fill: none; stroke: rgba(214, 224, 236, 0.22); stroke-width: 1; }
 .dd-radar-them { fill: none; stroke: var(--ink); stroke-width: 2; }
 .dd-radar-me { fill: none; stroke: var(--sig-red); stroke-width: 2.4; }
 .dd-radar-label {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.08em;
   fill: var(--ink);
 }
 
@@ -767,7 +740,7 @@
 .dd-bar-figs { font-family: var(--font-data); font-size: 17px; font-weight: 700; color: var(--ink); }
 .dd-bar-delta { font-family: var(--font-data); font-size: 14px; color: var(--sig-green); margin-left: 8px; }
 .dd-bar-delta.down { color: var(--sig-red); }
-.dd-bar-track { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(150, 180, 214, 0.14); overflow: hidden; }
+.dd-bar-track { margin-top: 5px; height: 5px; border-radius: 3px; background: rgba(214, 224, 236, 0.14); overflow: hidden; }
 .dd-bar-track i { display: block; height: 100%; background: var(--ink); }
 .dd-bar-track i.over { background: var(--sig-green); }
 
@@ -786,7 +759,7 @@
 .dm-table {
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: rgba(12, 16, 22, 0.86);
+  background: rgba(25, 32, 41, 0.86);
   overflow: hidden;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
@@ -808,7 +781,7 @@
 }
 .dm-head {
   border-bottom: 1px solid var(--line-2);
-  background: rgba(20, 26, 34, 0.9);
+  background: rgba(32, 40, 51, 0.9);
 }
 .dm-col {
   appearance: none;
@@ -818,10 +791,8 @@
   padding: 0;
   cursor: pointer;
   font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-2);
 }
 .dm-col:hover { color: var(--ink); }
@@ -831,7 +802,7 @@
 .dm-col.num { text-align: right; }
 
 .dm-row {
-  border-top: 1px solid rgba(150, 180, 214, 0.07);
+  border-top: 1px solid rgba(214, 224, 236, 0.07);
   cursor: pointer;
   background: none;
   color: var(--ink);
@@ -844,7 +815,7 @@
   border-right: 0;
   border-bottom: 0;
 }
-.dm-row:hover { background: rgba(150, 180, 214, 0.06); }
+.dm-row:hover { background: rgba(214, 224, 236, 0.06); }
 .dm-row:focus-visible { outline: 2px solid var(--sig-white); outline-offset: -2px; }
 /* The selected row is INVERTED in the reference — white plate, dark type — and
    it is the single loudest thing on the screen, which is right, because it is
@@ -858,7 +829,7 @@
 .dm-driver { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .dm-driver .natplate { width: 26px; flex: none; }
 .dm-driver-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dm-driver-name b { font-weight: 700; text-transform: uppercase; }
+.dm-driver-name b { font-weight: 700; }
 .dm-team { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dm-team-flash { width: 3px; height: 16px; border-radius: 1px; background: var(--team, var(--ink-3)); flex: none; }
 .dm-team-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -874,11 +845,11 @@
   width: 7px;
   height: 10px;
   transform: skewX(-18deg);
-  background: rgba(150, 180, 214, 0.18);
+  background: rgba(214, 224, 236, 0.18);
 }
 .dm-acclaim-bar i.on { background: var(--ink); }
-.dm-row.on .dm-acclaim-bar i { background: rgba(12, 16, 22, 0.2); }
-.dm-row.on .dm-acclaim-bar i.on { background: #0c1016; }
+.dm-row.on .dm-acclaim-bar i { background: rgba(25, 32, 41, 0.2); }
+.dm-row.on .dm-acclaim-bar i.on { background: #192029; }
 
 .dm-value { font-family: var(--font-data); font-size: 14px; text-align: right; color: var(--ink); }
 .dm-rating { font-family: var(--font-data); font-size: 16px; font-weight: 700; text-align: right; }
@@ -915,11 +886,11 @@
   .dm-head .dm-col:nth-child(2),
   .dm-row .dm-team { display: none; }
   .dm-acclaim-bar { display: none; }
-  .dm-col { font-size: 10px; letter-spacing: 0.06em; }
+  .dm-col { font-size: 13px; }
   .dm-head .dm-col:nth-child(3) { text-align: right; }
-  .dm-driver-name { font-size: 13px; }
+  .dm-driver-name { font-size: 14px; }
   .dm-value,
-  .dm-rating { font-size: 13px; }
+  .dm-rating { font-size: 14px; }
   .dm-table { max-height: min(52vh, 460px); }
   .dm-card .dd-cmp-last { font-size: 21px; }
 }
@@ -928,13 +899,13 @@
 .dm-card {
   border: 1px solid var(--line-2);
   border-radius: 8px;
-  background: linear-gradient(180deg, rgba(20, 26, 34, 0.95), rgba(11, 15, 20, 0.95));
+  background: linear-gradient(180deg, rgba(32, 40, 51, 0.95), rgba(24, 31, 39, 0.95));
   padding: 14px;
 }
 .dm-card .dd-figure { min-height: 260px; margin-top: 8px; }
 .dm-card .dd-figure .person-figure { max-height: 320px; }
 .dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.dm-reason { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.dm-reason { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
 .dm-reason.ok { color: var(--sig-green); }
 
 /* ==========================================================================
@@ -978,11 +949,8 @@
 .rv-title {
   text-align: center;
   font-family: var(--font-display);
-  font-stretch: 124%;
   font-size: 54px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 700;
   color: transparent;
   -webkit-text-stroke: 1.5px rgba(220, 232, 246, 0.55);
   line-height: 1;
@@ -1016,11 +984,10 @@
 .rv-overall-code {
   font-family: var(--font-display);
   font-size: 21px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-weight: 700;
   color: var(--ink);
 }
-.rv-overall-name { font-size: 13px; color: var(--ink-2); }
+.rv-overall-name { font-size: 14px; color: var(--ink-2); }
 
 .rv-rows { margin-top: 6px; }
 .rv-row {
@@ -1037,14 +1004,12 @@
 .rv-row > .rv-track { grid-column: 1 / -1; margin-top: 4px; }
 .rv-code {
   font-family: var(--font-display);
-  font-stretch: 112%;
   font-size: 25px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+  font-weight: 700;
   color: var(--ink);
   line-height: 1;
 }
-.rv-name { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.rv-name { font-size: 14px; color: var(--ink-2); margin-top: 2px; }
 .rv-mid { text-align: right; }
 .rv-delta {
   font-family: var(--font-data);
@@ -1054,9 +1019,9 @@
 }
 .rv-delta.none { color: var(--ink-2); }
 .rv-delta.down { color: var(--sig-red); }
-.rv-points { font-family: var(--font-data); font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.rv-points { font-family: var(--font-data); font-size: 14px; color: var(--ink-2); margin-top: 2px; }
 .rv-points b { color: var(--ink); font-weight: 700; }
-.rv-track { margin-top: 6px; height: 3px; border-radius: 2px; background: rgba(150, 180, 214, 0.16); overflow: hidden; }
+.rv-track { margin-top: 6px; height: 3px; border-radius: 2px; background: rgba(214, 224, 236, 0.16); overflow: hidden; }
 .rv-track i { display: block; height: 100%; background: var(--sig-green); }
 .rv-value {
   font-family: var(--font-data);

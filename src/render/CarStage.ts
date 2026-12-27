@@ -75,8 +75,8 @@ export type StageLook = 'hero' | 'flank' | 'nose' | 'wing' | 'low';
 const LOOKS: Record<StageLook, {
   yaw: number; pitch: number; dist: number; aim: number; fov: number;
 }> = {
-  // The launch photograph. Unchanged from what every menu in the game has used.
-  hero: { yaw: 0.326, pitch: 0.176, dist: 1.00, aim: -0.06, fov: 30 },
+  // The launch photograph.
+  hero: { yaw: 0.326, pitch: 0.150, dist: 0.88, aim: 0.18, fov: 30 },
   // Side on and low, the length of the car across the frame.
   flank: { yaw: 1.42, pitch: 0.055, dist: 0.80, aim: 0.30, fov: 34 },
   // Head on, from the height of the front wing. The shot that makes a car
@@ -93,6 +93,12 @@ const LOOKS: Record<StageLook, {
 const LOOK_EASE_S = 1.35;
 
 export interface CarStageOptions {
+  /**
+   * How far to one side and up the car stands, as fractions of the box, so that
+   * a picture can fill the screen with the interface beside the car. Read on
+   * every resize.
+   */
+  shift?: () => { x: number; y: number };
   /** Livery body colour, as a 24-bit RGB integer. */
   colour: number;
   /** Livery accent colour. */
@@ -181,6 +187,8 @@ export class CarStage {
   private halfHeight = 1.05;
   /** The host box's aspect. Kept so a look change can reframe without a resize. */
   private aspect = 1.6;
+  private viewAspect = 1.6;
+  private readonly shift: () => { x: number; y: number };
 
   private raf = 0;
   private lastT = 0;
@@ -228,6 +236,7 @@ export class CarStage {
   constructor(opts: CarStageOptions) {
     this.quality = opts.quality ?? 'high';
     this.still = opts.still ?? false;
+    this.shift = opts.shift ?? (() => ({ x: 0, y: 0 }));
     this.set = opts.set ?? 'showroom';
     this.streakColours = [...(opts.streaks ?? [])].slice(0, 6);
     this.look = opts.look ?? 'hero';
@@ -481,7 +490,11 @@ export class CarStage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     this.renderer.setSize(w, h, false);
 
-    this.aspect = w / h;
+    const shift = this.shift();
+    // The car is fitted to what is left of the box once it has moved over.
+    this.aspect = (w * (1 - 2 * Math.abs(shift.x))) / h;
+    this.camera.setViewOffset(w, h, -shift.x * w, shift.y * h, w, h);
+    this.viewAspect = w / h;
     // Framed against BOTH axes, and pulled back to whichever binds.
     //
     // Fitting the width alone was wrong in the two places it matters most: a
@@ -551,7 +564,7 @@ export class CarStage {
     // of the frame and the car in the top half of it. The tighter shots aim
     // higher, at the thing they are a shot OF.
     this.camera.lookAt(0, this.at.aim, 0);
-    this.camera.aspect = this.aspect;
+    this.camera.aspect = this.viewAspect;
     this.camera.fov = this.at.fov;
     this.camera.updateProjectionMatrix();
   }
@@ -682,7 +695,9 @@ export class CarStage {
     }
     for (const o of this.streakOwned) o.dispose();
     this.streakOwned.length = 0;
-    if (this.streakColours.length === 0) return;
+    // The titles have them. In the studio the colours only tint the softboxes, so
+    // they land in the paint and nothing stands behind the car but the wall.
+    if (this.streakColours.length === 0 || this.set !== 'wet') return;
 
     const wet = this.set === 'wet';
     const group = new THREE.Group();
@@ -862,10 +877,9 @@ export class CarStage {
       grad.addColorStop(0.66, '#070a10');
       grad.addColorStop(1.00, '#030507');
     } else {
-      grad.addColorStop(0.00, '#2b323d');
-      grad.addColorStop(0.28, '#1a2028');
-      grad.addColorStop(0.62, '#0d1116');
-      grad.addColorStop(1.00, '#05070a');
+      grad.addColorStop(0.00, '#6d7685');
+      grad.addColorStop(0.20, '#5b6472');
+      grad.addColorStop(1.00, '#39414d');
     }
     g.fillStyle = grad;
     g.fillRect(0, 0, size, size);
@@ -907,10 +921,13 @@ export class CarStage {
       mask.addColorStop(0.62, 'rgba(0,0,0,0.72)');
       mask.addColorStop(1.00, 'rgba(0,0,0,0.96)');
     } else {
-      mask.addColorStop(0.00, 'rgba(0,0,0,0.56)');
-      mask.addColorStop(0.22, 'rgba(0,0,0,0.62)');
-      mask.addColorStop(0.52, 'rgba(0,0,0,0.88)');
-      mask.addColorStop(1.00, 'rgba(0,0,0,1)');
+      // A studio has no horizon: the floor curves up into the wall. So it is
+      // solid where the reflection is, and gone well before its own edge.
+      mask.addColorStop(0.00, 'rgba(0,0,0,0.80)');
+      mask.addColorStop(0.17, 'rgba(0,0,0,0.84)');
+      mask.addColorStop(0.30, 'rgba(0,0,0,0.42)');
+      mask.addColorStop(0.46, 'rgba(0,0,0,0.10)');
+      mask.addColorStop(0.60, 'rgba(0,0,0,0)');
     }
     g.globalCompositeOperation = 'destination-in';
     g.fillStyle = mask;

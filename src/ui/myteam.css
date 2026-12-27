@@ -48,9 +48,7 @@
 }
 .capgauge-label {
   font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
 }
 .capgauge-value {
@@ -61,11 +59,11 @@
   color: var(--ink);
   transform: skewX(var(--lean));
 }
-.capgauge-of { font-size: 12.5px; color: var(--ink-3); }
+.capgauge-of { font-size: 13.5px; color: var(--ink-3); }
 .capgauge-cash {
   margin-left: auto;
   font-family: var(--font-data);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 .capgauge-cash b { color: var(--ink); font-weight: 700; }
@@ -77,15 +75,15 @@
   display: flex;
   height: 8px;
   gap: 2px;
-  background: rgba(150, 180, 214, 0.10);
+  background: rgba(214, 224, 236, 0.10);
 }
 .capgauge-bar span { display: block; min-width: 0; }
 .capgauge-bar .spent { background: var(--sig-white, #cdd6e2); }
-.capgauge-bar .free { background: rgba(150, 180, 214, 0.22); }
+.capgauge-bar .free { background: rgba(214, 224, 236, 0.22); }
 .capgauge-bar .over { background: var(--sig-red); }
 
 .capgauge-note {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-3);
   margin-top: 8px;
 }
@@ -117,9 +115,7 @@
 }
 .ledger-label {
   font-family: var(--font-data);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -136,7 +132,7 @@
 .ledger-cell.income .ledger-value { color: var(--sig-green); }
 .ledger-cell.cost .ledger-value { color: var(--ink); }
 .ledger-cell.capped { border-top: 2px solid var(--sig-white, #cdd6e2); }
-.ledger-note { font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.ledger-note { font-size: 13.5px; color: var(--ink-3); margin-top: 3px; }
 
 /* ==========================================================================
    THE DEPARTMENT PLATE
@@ -164,13 +160,11 @@
 .dept-head { display: flex; align-items: baseline; gap: 8px; }
 .dept-name {
   font-family: var(--font-display);
-  font-stretch: 118%;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-weight: 700;
   font-size: 15px;
   letter-spacing: 0.02em;
 }
-.dept-effect { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+.dept-effect { font-size: 13px; color: var(--ink-3); margin-top: 3px; }
 
 /* The facility, as a five-step ladder. A level is a countable thing, so it is
    counted rather than written as "3/5" — the shape reads before the digit. */
@@ -180,14 +174,12 @@
   display: block;
   width: 15px;
   height: 5px;
-  background: rgba(150, 180, 214, 0.18);
+  background: rgba(214, 224, 236, 0.18);
 }
 .dept-steps i.on { background: var(--sig-white, #cdd6e2); }
 .dept-facility-label {
   font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
@@ -200,9 +192,7 @@
 .dept-fig { min-width: 0; }
 .dept-fig-label {
   font-family: var(--font-data);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
 }
 .dept-fig-value {
@@ -212,7 +202,7 @@
   margin-top: 2px;
   transform: skewX(var(--lean));
 }
-.dept-meter { height: 4px; background: rgba(150, 180, 214, 0.16); margin-top: 5px; width: 62px; }
+.dept-meter { height: 4px; background: rgba(214, 224, 236, 0.16); margin-top: 5px; width: 62px; }
 .dept-meter span { display: block; height: 100%; background: var(--sig-white, #cdd6e2); }
 .dept-meter span.good { background: var(--sig-green); }
 .dept-meter span.warn { background: var(--sig-yellow); }
@@ -226,16 +216,16 @@
   border-top: 1px solid var(--line);
 }
 .dept-project-name {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink);
 }
 .dept-project-when {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 13.5px;
   color: var(--sig-yellow);
   margin-top: 3px;
 }
-.dept-project-idle { font-size: 12.5px; color: var(--ink-3); }
+.dept-project-idle { font-size: 13.5px; color: var(--ink-3); }
 
 .dept-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
 
@@ -247,12 +237,12 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  background: var(--carbon-3, #171c24);
+  background: var(--carbon-3, #232a35);
   border: 1px solid var(--line-2);
   border-radius: 5px;
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 12.5px;
+  font-size: 13.5px;
   text-align: left;
   padding: 7px 10px 8px;
   cursor: pointer;
@@ -265,14 +255,13 @@
 .mt-btn i {
   font-style: normal;
   font-family: var(--font-data);
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--ink-3);
-  letter-spacing: 0.04em;
 }
 .mt-btn.over i { color: var(--sig-yellow); }
 .mt-btn.small { flex: 0 0 auto; }
 
-.mt-reason { font-size: 12px; color: var(--sig-yellow); margin-top: 8px; min-height: 1.2em; }
+.mt-reason { font-size: 13px; color: var(--sig-yellow); margin-top: 8px; min-height: 1.2em; }
 .mt-reason.ok { color: var(--sig-green); }
 
 /* ==========================================================================
@@ -320,7 +309,7 @@
 .ps-family:hover { border-color: var(--line-2); background: var(--carbon-2); }
 .ps-family.on {
   border-color: var(--sig-white);
-  background: var(--carbon-3, #171c24);
+  background: var(--carbon-3, #232a35);
   color: var(--ink);
   box-shadow: 0 0 0 1px var(--sig-white) inset;
 }
@@ -335,9 +324,7 @@
 .ps-family-name {
   display: block;
   font-family: var(--font-data);
-  font-size: 9px;
-  letter-spacing: 0.10em;
-  text-transform: uppercase;
+  font-size: 13px;
   margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
@@ -377,7 +364,7 @@
 .trow.is-locked { opacity: 0.45; }
 .trow.is-locked .t-tag .tag { background: transparent; color: var(--ink-3); }
 
-.mt-why { font-size: 12px; color: var(--ink-3); margin: 4px 0 14px; }
+.mt-why { font-size: 13px; color: var(--ink-3); margin: 4px 0 14px; }
 
 /* ==========================================================================
    THE TEAM IDENTITY BLOCK — creation
@@ -400,20 +387,17 @@
 .mt-identity-text { min-width: 0; }
 .mt-identity-name {
   font-family: var(--font-display);
-  font-stretch: 118%;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-weight: 700;
   font-size: 19px;
   letter-spacing: 0.02em;
   overflow-wrap: anywhere;
 }
-.mt-identity-sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.mt-identity-sub { font-size: 13px; color: var(--ink-3); margin-top: 2px; }
 .mt-identity-code {
   margin-left: auto;
   font-family: var(--font-data);
   font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0.12em;
   color: var(--ink-2);
 }
 

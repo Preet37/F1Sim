@@ -12,7 +12,7 @@
   border-radius: 0;
   padding: 11px 14px;
   margin: 10px 0 4px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   font-weight: 600;
   border: 1px solid var(--hud-border);
@@ -25,11 +25,11 @@
   color: #ffd79a;
 }
 .ctrl-banner.live {
-  border-color: rgba(53, 208, 224, 0.45);
-  background: rgba(53, 208, 224, 0.1);
+  border-color: rgba(242, 246, 251, 0.45);
+  background: rgba(242, 246, 251, 0.1);
   color: #bfeef4;
 }
-.ctrl-banner b { color: var(--hud-text); font-weight: 800; }
+.ctrl-banner b { color: var(--hud-text); font-weight: 700; }
 
 .ctrl-list { display: flex; flex-direction: column; gap: 8px; }
 
@@ -39,7 +39,7 @@
   border-radius: 0;
   padding: 10px 13px;
 }
-.ctrl-row.active { border-color: var(--accent); background: rgba(53, 208, 224, 0.1); }
+.ctrl-row.active { border-color: var(--accent); background: rgba(242, 246, 251, 0.1); }
 
 .ctrl-row-head {
   display: flex;
@@ -49,34 +49,32 @@
 }
 .ctrl-name { font-size: 14px; font-weight: 700; min-width: 86px; }
 .ctrl-binding {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.09em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--accent);
-  background: rgba(53, 208, 224, 0.13);
+  background: rgba(242, 246, 251, 0.13);
   border-radius: 0;
   padding: 3px 8px;
   min-width: 72px;
   text-align: center;
 }
-.ctrl-binding.none { color: var(--hud-dim); background: rgba(150, 180, 214, 0.07); }
+.ctrl-binding.none { color: var(--hud-dim); background: rgba(214, 224, 236, 0.07); }
 .ctrl-binding.waiting { color: #06210f; background: var(--good); }
 .ctrl-spacer { flex: 1; }
 
 .ctrl-btn {
-  background: rgba(150, 180, 214, 0.11);
+  background: rgba(214, 224, 236, 0.11);
   color: var(--hud-text);
   border: 1px solid var(--hud-border);
   border-radius: 0;
   padding: 6px 11px;
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
   cursor: pointer;
   font-family: inherit;
   white-space: nowrap;
 }
-.ctrl-btn:hover { background: rgba(53, 208, 224, 0.2); border-color: rgba(53, 208, 224, 0.5); }
+.ctrl-btn:hover { background: rgba(242, 246, 251, 0.2); border-color: rgba(242, 246, 251, 0.5); }
 .ctrl-btn.on { background: var(--accent); color: #04161a; border-color: transparent; }
 .ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
@@ -118,9 +116,8 @@
 .ctrl-readout {
   display: flex;
   justify-content: space-between;
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.06em;
   color: var(--hud-dim);
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
@@ -134,7 +131,7 @@
   padding-top: 10px;
 }
 .ctrl-calib-step {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   font-weight: 600;
   color: #cfe9ee;
@@ -143,11 +140,10 @@
 .ctrl-calib-step b { color: var(--accent); }
 .ctrl-calib-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ctrl-calib-nums {
-  font-size: 10px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--hud-dim);
   font-weight: 700;
-  letter-spacing: 0.05em;
 }
 
 /* --- Button grid ------------------------------------------------------- */
@@ -160,7 +156,7 @@
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: rgba(150, 180, 214, 0.15);
+  background: rgba(214, 224, 236, 0.15);
   flex: 0 0 auto;
   border: 1px solid var(--hud-border);
 }
@@ -189,15 +185,15 @@
   align-items: baseline;
   gap: 8px;
 }
-.ctrl-slider-name { font-size: 13px; font-weight: 700; }
-.ctrl-slider-value { font-size: 11px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ctrl-slider-name { font-size: 14px; font-weight: 700; }
+.ctrl-slider-value { font-size: 13.5px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 .ctrl-slider-item input[type='range'] {
   width: 100%;
   margin-top: 7px;
   accent-color: var(--accent);
   height: 22px;
 }
-.ctrl-slider-note { font-size: 10px; color: var(--hud-dim); line-height: 1.45; margin-top: 4px; font-weight: 600; }
+.ctrl-slider-note { font-size: 13px; color: var(--hud-dim); line-height: 1.45; margin-top: 4px; font-weight: 600; }
 
 /* Pinned while the sliders scroll past it. The curve is the readout for every
    control in this section, and a readout you have to scroll away from the
@@ -217,13 +213,13 @@
 }
 .ctrl-plot svg { width: 100%; height: auto; display: block; }
 .ctrl-plot-caption {
-  font-size: 10px;
+  font-size: 13px;
   color: var(--hud-dim);
   margin-top: 7px;
   line-height: 1.45;
   font-weight: 600;
 }
-.ctrl-plot-grid { stroke: rgba(150, 180, 214, 0.13); stroke-width: 0.5; }
-.ctrl-plot-ref { stroke: rgba(150, 180, 214, 0.24); stroke-width: 0.6; stroke-dasharray: 2 2; }
+.ctrl-plot-grid { stroke: rgba(214, 224, 236, 0.13); stroke-width: 0.5; }
+.ctrl-plot-ref { stroke: rgba(214, 224, 236, 0.24); stroke-width: 0.6; stroke-dasharray: 2 2; }
 .ctrl-plot-curve { stroke: var(--accent); stroke-width: 1.8; fill: none; }
 .ctrl-plot-dot { fill: var(--good); }

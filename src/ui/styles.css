@@ -3514,6 +3514,26 @@ canvas#view {
    screen, and it is the reason this does not simply make everything loud. */
 
 .screen {
+  /* The menus' own surfaces and inks. The track is behind the HUD, so the HUD
+     stays dark; a menu has nothing behind it and does not have to be. */
+  --carbon-0: #12151b;
+  --carbon-1: #1a1f27;
+  --carbon-2: #232932;
+  --carbon-3: #2f3742;
+  --line: rgba(214, 224, 236, 0.12);
+  --line-2: rgba(214, 224, 236, 0.24);
+  --ink-2: #bac4d0;
+  --ink-3: #939fae;
+  --fill-white: rgba(242, 246, 251, 0.08);
+  --plate-lift: none;
+  --plate-lift-hi: none;
+  --card-r: 10px;
+  --lean: 0deg;
+  --act: #e0342b;
+  /* One typeface. Figures line up because they are tabular, not because they
+     are typewritten. */
+  --font-data: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -3522,34 +3542,14 @@ canvas#view {
   pointer-events: auto;
   overflow: hidden;
   color: var(--ink);
-  --pool: 0.045;
-  background:
-    /* The pool on the floor, thrown from low and centre. */
-    radial-gradient(128% 66% at 50% 106%, rgba(var(--key), var(--pool)) 0%,
-      rgba(var(--key), 0) 64%),
-    /* Cool bounce off the top of the cyclorama, so the two ends of the frame
-       are different temperatures. This is the whole trick. */
-    radial-gradient(86% 48% at 50% -6%, rgba(104, 146, 208, 0.085) 0%,
-      rgba(104, 146, 208, 0) 72%),
-    /* The horizon: where the backdrop meets the floor. */
-    linear-gradient(180deg, #040609 0%, #070a0f 40%, #0a0e15 63%, #06080c 100%),
-    var(--carbon-0);
+  background: linear-gradient(180deg, #1b2029 0%, #14181f 100%);
 }
 /* Screens that are a moment rather than a task. */
-.screen.lit { --pool: 0.13; }
+.screen.lit { --pool: 0; }
 
 /* The vignette. Painted over the page, under nothing, and inert to the
    pointer so it never eats a click. */
-.screen::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  /* Above the stage canvas, below the interface: the vignette is part of the
-     photograph, not something laid over the controls. */
-  z-index: 1;
-  background: radial-gradient(112% 78% at 50% 44%, rgba(0, 0, 0, 0) 42%,
-    rgba(0, 0, 0, 0.36) 82%, rgba(0, 0, 0, 0.62) 100%);
+.screen::after { content: none;
 }
 .screen.hidden { display: none; }
 
@@ -3578,23 +3578,18 @@ canvas#view {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 26px;
-  padding: 0 calc(18px + var(--safe-r)) 0 calc(18px + var(--safe-l));
+  height: 34px;
+  padding: 0 calc(24px + var(--safe-r)) 0 calc(24px + var(--safe-l));
   margin-top: var(--safe-t);
-  border-bottom: 1px solid var(--line);
-  background: var(--carbon-1);
-  font-family: var(--font-data);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-3);
   white-space: nowrap;
   overflow: hidden;
 }
-.statusrail-mark { color: var(--ink); letter-spacing: 0.2em; }
-.statusrail-mark b { font-weight: 700; color: var(--sig-green); }
-.statusrail-sep { color: var(--line-2); }
+.statusrail-mark { color: var(--ink); font-weight: 700; }
+.statusrail-mark b { font-weight: 700; color: var(--act); margin-left: 3px; }
+.statusrail-sep { color: var(--ink-3); opacity: 0.5; }
 .statusrail-where,
 .statusrail-state {
   min-width: 0;
@@ -3605,22 +3600,7 @@ canvas#view {
 .statusrail-state { color: var(--ink-2); }
 .statusrail-spacer { flex: 1 1 auto; }
 
-/* The live lamp. A monitor that is showing you something now says so. */
-.statusrail-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--sig-green);
-}
-.statusrail-live::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: livepulse 2s ease-in-out infinite;
-}
-@keyframes livepulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.statusrail-live { display: none; }
 
 /* --- Header ---------------------------------------------------------- */
 
@@ -3628,33 +3608,32 @@ canvas#view {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 14px;
-  padding: 14px calc(18px + var(--safe-r)) 12px calc(18px + var(--safe-l));
+  align-items: center;
+  gap: 16px;
+  padding: 10px calc(24px + var(--safe-r)) 16px calc(24px + var(--safe-l));
 }
 
 /* The way back. Same place on every screen, so leaving is never a hunt
    through a row of identical buttons. */
 .navback {
-  grid-row: 1 / span 2;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   padding: 0;
-  border: 1px solid var(--line-2);
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink-2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--carbon-3);
+  color: var(--ink);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  transition: background 0.14s ease;
 }
 .navback svg { width: 15px; height: 15px; display: block; }
-.navback:hover { color: var(--ink); border-color: var(--sig-white); background: var(--fill-white); }
-.navback:active { background: rgba(242, 246, 251, 0.2); }
-.navback-gap { width: 40px; height: 1px; }
+.navback:hover { background: #3f4958; }
+.navback:active { background: #4c5869; }
+.navback-gap { display: none; }
 
 .topbar-titles { min-width: 0; }
 
@@ -3662,20 +3641,14 @@ canvas#view {
    bracket, wide tracking, no fill. The sheared red flag it replaces was
    borrowed furniture. */
 .tab {
-  display: inline-block;
-  font-family: var(--font-data);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--ink-3);
   white-space: nowrap;
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tab::before { content: '['; margin-right: 6px; color: var(--line-2); }
-.tab::after { content: ']'; margin-left: 6px; color: var(--line-2); }
 
 /* The title, set in the monospace. Long circuit names naturally set narrower
    as they lengthen, which is a discipline a proportional face would not
@@ -3686,57 +3659,32 @@ canvas#view {
    as small as they can legibly go. */
 .page-title {
   font-family: var(--font-display);
-  font-size: clamp(28px, 5vw, 52px);
-  font-weight: 820;
-  font-stretch: 122%;
-  line-height: 0.94;
-  letter-spacing: -0.018em;
-  text-transform: uppercase;
-  margin: 7px 0 0;
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  margin: 1px 0 0;
   overflow-wrap: anywhere;
   color: var(--ink);
-  /* A hairline of the key light along the top of the letterforms, the way a
-     raised sign catches a lamp above it. One pixel, one time. */
-  text-shadow: 0 -1px 0 rgba(var(--key), 0.16), 0 12px 30px rgba(0, 0, 0, 0.55);
 }
-.page-title .acc { color: var(--sig-green); }
+.page-title .acc { color: inherit; }
 
 .page-sub {
   color: var(--ink-2);
-  font-family: var(--font-ui);
-  font-size: 12.5px;
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  margin-top: 7px;
-  max-width: 66ch;
-  line-height: 1.5;
+  font-size: 15px;
+  margin-top: 4px;
+  max-width: 72ch;
+  line-height: 1.45;
 }
 
 /* Right-hand slot: figures about the screen you are on, in a column whose
    decimal points line up with every other column on the page. */
-.topbar-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
-  text-align: right;
+.topbar-meta { display: flex; align-items: flex-end; gap: 26px; text-align: right;
 }
 .meta-item { min-width: 0; }
-.meta-label {
-  font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-3);
+.meta-label { font-size: 13px; font-weight: 500; color: var(--ink-3);
 }
-.meta-value {
-  font-family: var(--font-data);
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-  white-space: nowrap;
-  letter-spacing: -0.01em;
+.meta-value { font-size: 18px; font-weight: 700; color: var(--ink); white-space: nowrap;
 }
 
 /* --- The sector rule --------------------------------------------------
@@ -3750,19 +3698,15 @@ canvas#view {
 .sectorrule {
   flex: 0 0 auto;
   display: flex;
-  gap: 3px;
-  height: 3px;
-  margin: 0 calc(18px + var(--safe-r)) 0 calc(18px + var(--safe-l));
+  gap: 4px;
+  height: 4px;
+  margin: 0 calc(24px + var(--safe-r)) 0 calc(24px + var(--safe-l));
 }
-.sectorrule span {
-  display: block;
-  height: 100%;
-  background: var(--line-2);
-  transition: background 0.2s ease;
+.sectorrule span { display: block; height: 100%; border-radius: 2px; background: var(--carbon-3);
 }
 /* A segment that is done, live, or still to come. */
-.sectorrule span.done { background: var(--sig-green); }
-.sectorrule span.live { background: var(--sig-white); }
+.sectorrule span.done { background: var(--ink-2); }
+.sectorrule span.live { background: var(--act); }
 .sectorrule span.best { background: var(--sig-purple); }
 
 /* --- Body ------------------------------------------------------------ */
@@ -3773,7 +3717,7 @@ canvas#view {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 16px calc(18px + var(--safe-r)) 20px calc(18px + var(--safe-l));
+  padding: 18px calc(24px + var(--safe-r)) 28px calc(24px + var(--safe-l));
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
 }
@@ -3812,22 +3756,13 @@ canvas#view {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.2em;
-  color: var(--ink-3);
+  font-size: 18px;
   font-weight: 700;
-  margin: 26px 0 9px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
-  text-transform: uppercase;
+  color: var(--ink);
+  margin: 30px 0 12px;
 }
 .section-title:first-child { margin-top: 0; }
-.section-count {
-  margin-left: auto;
-  color: var(--ink-3);
-  letter-spacing: 0.14em;
-  font-weight: 500;
+.section-count { margin-left: auto; font-size: 14px; color: var(--ink-3); font-weight: 500;
 }
 
 /* --- Action bar ------------------------------------------------------ */
@@ -3836,16 +3771,11 @@ canvas#view {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 11px calc(18px + var(--safe-r)) calc(13px + var(--safe-b)) calc(18px + var(--safe-l));
+  padding: 14px calc(24px + var(--safe-r)) calc(16px + var(--safe-b)) calc(24px + var(--safe-l));
   border-top: 1px solid var(--line);
-  /* Translucent, so the pool of light on the floor of the hall carries on
-     behind the bar instead of being cut off by a solid strip. */
-  background: linear-gradient(180deg, rgba(9, 13, 18, 0.72), rgba(6, 9, 13, 0.93));
-  backdrop-filter: blur(14px) saturate(120%);
-  -webkit-backdrop-filter: blur(14px) saturate(120%);
-  box-shadow: 0 -1px 0 rgba(var(--key), 0.05) inset, 0 -18px 40px -20px rgba(0, 0, 0, 0.9);
+  background: var(--carbon-0);
 }
 .actionbar-spacer { flex: 1 1 auto; }
 .actionbar:empty { display: none; }
@@ -3866,22 +3796,21 @@ canvas#view {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 0;
-  padding: 11px 20px;
-  background: rgba(18, 24, 32, 0.5);
-  color: var(--ink-2);
-  font-family: var(--font-display);
-  font-size: 12.5px;
-  font-weight: 780;
-  font-stretch: 112%;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 10px 18px;
+  background: #2f3742;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
-.btn:hover { color: var(--ink); border-color: var(--sig-white); background: var(--fill-white); }
-.btn:active { background: rgba(242, 246, 251, 0.2); }
+.btn:hover { background: #3f4958; }
+.btn:active { background: #4c5869; }
 .btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* The committed action. Bigger than everything beside it, filled, and lit
@@ -3889,43 +3818,21 @@ canvas#view {
    its top edge and the glow it throws on the bar beneath are what make it
    read as a physical control rather than a coloured rectangle. There is only
    ever one of these on a screen. */
-.btn.primary {
-  padding: 14px 30px;
-  font-size: 13.5px;
-  letter-spacing: 0.14em;
-  border-color: var(--sig-green);
-  background: linear-gradient(180deg, #2bf485, var(--sig-green) 46%, #00b64f);
-  color: #04180c;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.5) inset,
-    0 -1px 0 rgba(0, 0, 0, 0.25) inset,
-    0 8px 26px -10px rgba(0, 217, 95, 0.7);
+.btn.primary { min-width: 150px; min-height: 50px; padding: 12px 28px; font-size: 17px; font-weight: 700; background: #e0342b; color: #fff;
 }
-.btn.primary:hover {
-  background: linear-gradient(180deg, #4dff9c, #16e772 46%, #04c85a);
-  border-color: #4dff9c;
-  color: #04180c;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.6) inset,
-    0 -1px 0 rgba(0, 0, 0, 0.25) inset,
-    0 10px 32px -8px rgba(0, 217, 95, 0.85);
+.btn.primary:hover { background: #f04a40;
 }
-.btn.primary:active {
-  background: linear-gradient(180deg, #00b64f, #00d95f);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) inset;
+.btn.primary:active { background: #c42a22;
 }
 
 /* `secondary` and `ghost` are the historical names for a quieter button. */
-.btn.secondary, .btn.ghost {
-  background: transparent;
-  border-color: var(--line);
-  color: var(--ink-3);
+.btn.secondary, .btn.ghost { background: transparent; border-color: rgba(214, 224, 236, 0.28); color: var(--ink);
 }
-.btn.secondary:hover, .btn.ghost:hover { color: var(--ink); border-color: var(--sig-white); background: var(--fill-white); }
+.btn.secondary:hover, .btn.ghost:hover { background: rgba(242, 246, 251, 0.08); border-color: var(--ink-2); }
 
 /* Leaving, abandoning, resetting: red, because red means stopped. */
-.btn.danger { border-color: rgba(255, 45, 60, 0.5); color: #ff8f97; }
-.btn.danger:hover { border-color: var(--sig-red); background: var(--fill-red); color: #ffd7da; }
+.btn.danger { background: transparent; border-color: rgba(255, 99, 99, 0.5); color: #ffb3b3; }
+.btn.danger:hover { background: rgba(255, 77, 79, 0.16); border-color: #ff7b7b; }
 
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
 
@@ -3959,13 +3866,9 @@ canvas#view {
 .tboard {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
   border-radius: var(--card-r);
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(19, 25, 33, 0.84), rgba(10, 14, 19, 0.84));
-  backdrop-filter: blur(16px) saturate(115%);
-  -webkit-backdrop-filter: blur(16px) saturate(115%);
-  box-shadow: var(--plate-lift);
+  background: var(--carbon-1);
 }
 
 /* The column header. Same grid as the rows beneath it, so the labels sit
@@ -3988,25 +3891,24 @@ canvas#view {
 }
 
 .tboard-head {
-  height: 28px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--ink-3);
-  background: var(--carbon-2);
   border-bottom: 1px solid var(--line);
+  background: var(--carbon-1);
   position: sticky;
   top: 0;
   z-index: 3;
 }
 
 .trow {
-  height: 46px;
-  font-size: 12.5px;
+  height: 52px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--ink-2);
-  border-bottom: 1px solid rgba(150, 180, 214, 0.06);
+  border: 0;
+  border-bottom: 1px solid var(--line);
   text-align: left;
   background: transparent;
   cursor: default;
@@ -4040,7 +3942,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .t-bar { width: 100%; height: 26px; border-radius: 2px; background: var(--line-2); }
 .t-pos {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--ink-3);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -4059,9 +3961,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .t-mark svg { display: block; width: 100%; height: 100%; }
 /* The short code, for the boards whose mark column is not a team. */
 .t-code {
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-2);
 }
 
@@ -4076,58 +3977,19 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 }
 /* The given name yields first. A surname identifies a driver and a given
    name decorates one, so a short column clips "Vik…" and never "HALVORS…". */
-.t-first {
-  font-family: var(--font-ui);
-  font-style: normal;
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--ink-3);
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.t-first { font-size: 15px; font-weight: 400; color: var(--ink-2); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
-.t-last {
-  font-family: var(--font-display);
-  font-size: 14.5px;
-  font-weight: 800;
-  font-stretch: 112%;
-  letter-spacing: 0.02em;
-  color: var(--ink);
-  flex: 0 0 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.t-last { font-size: 16px; font-weight: 700; color: var(--ink); flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis;
 }
 /* A row that is not about a person — a circuit, a session — keeps the same
    slot but not the broadcast capitals. */
-.t-last.plain {
-  font-family: var(--font-ui);
-  font-size: 13.5px;
-  font-weight: 600;
-  font-stretch: normal;
-  letter-spacing: 0.01em;
+.t-last.plain { font-size: 16px; font-weight: 600;
 }
-.t-team {
-  display: block;
-  font-family: var(--font-ui);
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--ink-3);
-  margin-top: 1px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.t-team { display: block; font-size: 13px; font-weight: 400; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* Figures. Right-aligned and tabular, so tenths sit under tenths. */
-.t-fig {
-  text-align: right;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  letter-spacing: -0.01em;
+.t-fig { text-align: right; font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap;
 }
 .t-fig.dim { color: var(--ink-3); font-weight: 500; }
 .t-fig.best { color: var(--sig-purple); }
@@ -4138,13 +4000,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
    exists, which is why this is dashes and not an empty cell. */
 .t-fig.none { color: var(--sig-grey); font-weight: 500; }
 
-.t-tag {
-  justify-self: end;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-  white-space: nowrap;
+.t-tag { justify-self: end; font-size: 13px; font-weight: 600; color: var(--ink-3); white-space: nowrap;
 }
 
 /* The compound disc, exactly as the tyre reads on the timing tower. */
@@ -4180,10 +4036,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .tcut-rule { flex: 1; height: 1px; background: rgba(0, 217, 95, 0.28); }
 .tcut-label {
   font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--sig-green);
   white-space: nowrap;
 }
@@ -4223,9 +4077,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .qstrip-name {
   font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 850;
-  font-stretch: 118%;
-  letter-spacing: 0.08em;
+  font-weight: 700;
   color: var(--ink-3);
   line-height: 1;
 }
@@ -4233,10 +4085,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .qstrip-seg.live .qstrip-name { color: var(--ink); }
 .qstrip-note {
   font-family: var(--font-data);
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--ink-3);
   margin-top: 6px;
 }
@@ -4256,20 +4106,19 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   --col-b: 152px;
   --col-c: 84px;
 }
-.tboard-sessions .t-name { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.tboard-sessions .t-name { font-size: 14.5px; font-weight: 600; color: var(--ink); }
 
 /* --- Tags ------------------------------------------------------------
    The two- to four-character tokens a timing screen is written in. */
 .tag {
   display: inline-block;
-  padding: 2px 6px 3px;
-  font-family: var(--font-data);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--ink-2);
-  border: 1px solid var(--line-2);
+  background: var(--carbon-3);
+  border: 1px solid transparent;
 }
 .tag.out    { color: var(--sig-red);    border-color: rgba(255, 45, 60, 0.45);  background: var(--fill-red); }
 .tag.go     { color: var(--sig-green);  border-color: rgba(0, 217, 95, 0.45);   background: var(--fill-green); }
@@ -4279,8 +4128,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .tag.none   { color: var(--sig-grey);   border-color: var(--line); }
 
 /* `pill` is the historical name; it is the same object. */
-.pill { display: inline-block; padding: 2px 6px 3px; font-family: var(--font-data); font-size: 9.5px;
-  font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+.pill { display: inline-block; padding: 2px 6px 3px; font-family: var(--font-data); font-size: 13px;
+  font-weight: 700;
   color: var(--ink-2); border: 1px solid var(--line-2); }
 .pill.bad { color: var(--sig-red); border-color: rgba(255, 45, 60, 0.45); background: var(--fill-red); }
 .pill.good { color: var(--sig-green); border-color: rgba(0, 217, 95, 0.45); background: var(--fill-green); }
@@ -4291,60 +4140,25 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
    what the game has. A wordmark the size of a building tells you nothing.
    ====================================================================== */
 
-.board-hero {
-  border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(21, 28, 37, 0.9), rgba(12, 17, 23, 0.88));
-  backdrop-filter: blur(18px) saturate(115%);
-  -webkit-backdrop-filter: blur(18px) saturate(115%);
-  box-shadow: var(--plate-lift-hi);
-  padding: 15px 18px 17px;
+.board-hero { border-radius: var(--card-r); background: var(--carbon-1); padding: 20px 22px;
 }
-.board-hero-label {
-  font-family: var(--font-data);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--ink-3);
+.board-hero-label { font-size: 14px; font-weight: 500; color: var(--ink-3);
 }
 /* The status line: the largest type on the page, and every token in it is
    read from the save rather than written by hand. */
-.board-hero-line {
-  font-family: var(--font-data);
-  font-size: clamp(21px, 3.2vw, 34px);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
-  margin-top: 8px;
-  color: var(--ink);
-  overflow-wrap: anywhere;
+.board-hero-line { font-size: clamp(22px, 2.8vw, 32px); font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; margin-top: 4px; overflow-wrap: anywhere;
 }
 .board-hero-line .sep { color: var(--line-2); margin: 0 0.32em; }
 .board-hero-line .go { color: var(--sig-green); }
 .board-hero-line .best { color: var(--sig-purple); }
 .board-hero-line .none { color: var(--sig-grey); }
-.board-hero-note {
-  font-family: var(--font-ui);
-  font-size: 12.5px;
-  color: var(--ink-2);
-  line-height: 1.5;
-  margin-top: 9px;
-  max-width: 62ch;
+.board-hero-note { font-size: 15px; color: var(--ink-2); line-height: 1.5; margin-top: 6px; max-width: 62ch;
 }
 
 /* The ways in. A row apiece, each carrying one real figure, because four
    entrances to a game are not a numbered sequence and 01/02/03 down the side
    of them is a graphic pretending to be information. */
-.menu-actions {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  border-top: 0;
-  background: linear-gradient(180deg, rgba(19, 25, 33, 0.86), rgba(11, 15, 21, 0.86));
-  backdrop-filter: blur(18px) saturate(115%);
-  -webkit-backdrop-filter: blur(18px) saturate(115%);
-  box-shadow: var(--plate-lift-hi);
+.menu-actions { display: flex; flex-direction: column; border-radius: var(--card-r); overflow: hidden; margin-top: 12px; background: var(--carbon-1);
 }
 .menu-item {
   display: grid;
@@ -4353,7 +4167,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   gap: 0 20px;
   padding: 13px 16px;
   border: 0;
-  border-bottom: 1px solid rgba(150, 180, 214, 0.07);
+  border-bottom: 1px solid rgba(214, 224, 236, 0.07);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -4362,21 +4176,19 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 .menu-item:last-child { border-bottom: 0; }
-.menu-item:hover { background: var(--fill-white); box-shadow: inset 3px 0 0 var(--sig-white); }
+.menu-item:hover { background: var(--carbon-2); }
 .menu-name {
   font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 800;
-  font-stretch: 118%;
+  font-weight: 700;
   letter-spacing: 0.02em;
-  text-transform: uppercase;
   line-height: 1.05;
 }
 .menu-desc {
   grid-row: 1;
   grid-column: 2;
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
   line-height: 1.4;
   min-width: 0;
@@ -4394,9 +4206,9 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 }
 /* Picking a career back up is the way in that matters, so it is the one on
    green — the same green as the primary action, meaning the same thing. */
-.menu-item.lead .menu-name { color: var(--sig-green); }
-.menu-item.lead .menu-fig { color: var(--sig-green); }
-.menu-item.lead:hover { box-shadow: inset 3px 0 0 var(--sig-green); background: var(--fill-green); }
+.menu-item.lead .menu-name { color: var(--ink); }
+.menu-item.lead .menu-fig { color: var(--ink-2); }
+.menu-item.lead:hover { background: var(--carbon-2); }
 
 /* --- Notice ----------------------------------------------------------
    Yellow, because a notice is a caution. */
@@ -4404,13 +4216,11 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  border: 1px solid rgba(255, 210, 31, 0.32);
-  border-left: 3px solid var(--sig-yellow);
-  background: var(--fill-yellow);
-  padding: 10px 13px;
-  font-family: var(--font-ui);
-  font-size: 12px;
-  color: #f7e6b0;
+  border-radius: var(--card-r);
+  background: rgba(255, 210, 31, 0.13);
+  padding: 12px 15px;
+  font-size: 15px;
+  color: #ffe99a;
   line-height: 1.5;
   margin-top: 14px;
 }
@@ -4424,28 +4234,26 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
    as a timing strip rather than as card furniture.
    ====================================================================== */
 
-.grid-circuits {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
-  gap: 0;
+.grid-circuits { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px;
 }
 
 .circuit-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(19, 25, 33, 0.82), rgba(10, 14, 19, 0.82));
-  box-shadow: 0 0 0 1px var(--line), var(--plate-lift);
-  border: 0;
-  border-radius: 0;
+  background: var(--carbon-1);
+  border: 2px solid transparent;
+  border-radius: var(--card-r);
   padding: 0;
   cursor: pointer;
   overflow: hidden;
-  transition: background 0.16s ease;
+  text-align: left;
+  color: var(--ink);
+  transition: background 0.16s ease, border-color 0.16s ease;
 }
 .circuit-card:hover { background: var(--carbon-2); }
 .circuit-card:hover, .circuit-card.selected { z-index: 1; }
-.circuit-card.selected { background: var(--carbon-2); box-shadow: 0 0 0 1px var(--line), inset 0 3px 0 var(--sig-white); }
+.circuit-card.selected { background: var(--carbon-2); border-color: var(--ink); }
 
 .cc-map {
   position: relative;
@@ -4456,9 +4264,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   top: 10px;
   right: 11px;
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.16em;
   color: var(--ink-3);
 }
 /* The round number, where a circuit sits on the calendar. Real ordinal
@@ -4468,14 +4275,13 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   top: 10px;
   left: 12px;
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
   color: var(--ink-3);
 }
 
 .circuit-art { width: 100%; height: auto; display: block; overflow: visible; }
-.ca-casing { fill: none; stroke: #05070a; stroke-linejoin: round; stroke-linecap: round; stroke-width: 8; }
+.ca-casing { fill: none; stroke: #13181f; stroke-linejoin: round; stroke-linecap: round; stroke-width: 8; }
 .ca-road { fill: none; stroke: #303c4a; stroke-linejoin: round; stroke-linecap: round; }
 .ca-trace {
   fill: none;
@@ -4508,16 +4314,14 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .cc-name {
   font-family: var(--font-display);
   font-size: 18px;
-  font-weight: 800;
-  font-stretch: 118%;
+  font-weight: 700;
   letter-spacing: -0.012em;
-  text-transform: uppercase;
   line-height: 1.02;
   color: var(--ink);
 }
 .cc-where {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 13.5px;
   color: var(--ink-3);
   margin-top: 4px;
   line-height: 1.35;
@@ -4535,15 +4339,13 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .cc-cell { min-width: 0; }
 .cc-cell-label {
   font-family: var(--font-data);
-  font-size: 8px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .cc-cell-value {
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink);
   margin-top: 3px;
@@ -4559,14 +4361,13 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .round-card,
 .circuit-hero {
   display: flex;
-  gap: 22px;
+  gap: 26px;
   align-items: center;
   flex-wrap: wrap;
-  border: 1px solid var(--line);
+  border-radius: var(--card-r);
   background: var(--carbon-1);
-  padding: 16px 18px;
+  padding: 20px 24px;
 }
-.round-card { box-shadow: inset 3px 0 0 var(--sig-white); }
 
 .round-map, .circuit-hero-map {
   flex: 0 0 auto;
@@ -4581,16 +4382,14 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 .round-name {
   font-family: var(--font-display);
   font-size: clamp(23px, 3.4vw, 34px);
-  font-weight: 820;
-  font-stretch: 120%;
-  text-transform: uppercase;
+  font-weight: 700;
   letter-spacing: -0.018em;
   line-height: 0.98;
   color: var(--ink);
 }
 .round-official {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
   margin-top: 7px;
 }
@@ -4610,46 +4409,24 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
    A strip of readouts, gapless and square, like a bank of instruments.
    ====================================================================== */
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
-  gap: 0;
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;
 }
-.stat {
-  background: linear-gradient(180deg, rgba(19, 25, 33, 0.82), rgba(10, 14, 19, 0.82));
-  box-shadow: 0 0 0 1px var(--line), var(--plate-lift);
-  border: 0;
-  border-radius: 0;
-  padding: 11px 13px 12px;
+.stat { background: var(--carbon-1); border: 0; border-radius: var(--card-r); padding: 14px 16px;
 }
-.stat-label {
-  font-family: var(--font-data);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-3);
+.stat-label { font-size: 14px; font-weight: 500; color: var(--ink-3);
 }
-.stat-value {
-  font-family: var(--font-data);
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.05;
-  margin-top: 5px;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
+.stat-value { font-size: 26px; font-weight: 700; line-height: 1.15; margin-top: 3px; letter-spacing: -0.015em; color: var(--ink);
 }
 .stat-meta {
   font-family: var(--font-data);
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--ink-3);
   margin-top: 4px;
 }
 /* The headline figure of the screen. Purple, because on every one of these
    screens the hero tile is the best thing you have done. */
 .stat.hero { background: var(--carbon-2); }
-.stat.hero .stat-value { color: var(--sig-purple); }
+.stat.hero .stat-value { color: var(--ink); }
 .stat.hero.good .stat-value { color: var(--sig-green); }
 .stat.hero.plain .stat-value { color: var(--ink); }
 .stat.plain .stat-value { color: var(--ink); }
@@ -4676,48 +4453,33 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
    everything else, and their state is a word, not a colour wash.
    ====================================================================== */
 
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 0;
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px;
 }
 
 .card {
   position: relative;
-  background: linear-gradient(180deg, rgba(19, 25, 33, 0.82), rgba(10, 14, 19, 0.82));
-  box-shadow: 0 0 0 1px var(--line), var(--plate-lift);
-  border: 0;
-  border-radius: 0;
-  padding: 12px 13px 13px;
+  background: var(--carbon-1);
+  border: 2px solid transparent;
+  border-radius: var(--card-r);
+  padding: 14px 16px;
   cursor: pointer;
-  overflow: hidden;
-  transition: background 0.14s ease, box-shadow 0.14s ease;
+  text-align: left;
+  color: var(--ink);
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 .card:hover { background: var(--carbon-2); }
 .card:active { background: var(--carbon-3); }
 /* Selected is white: this one, now. */
-.card:hover, .card.selected { z-index: 1; }
-.card.selected { background: var(--carbon-2); box-shadow: 0 0 0 1px var(--line), inset 3px 0 0 var(--sig-white); }
+.card:hover, .card.selected { z-index: auto; }
+.card.selected { background: var(--carbon-2); border-color: var(--ink); }
 
-.card-name {
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 800;
-  font-stretch: 116%;
-  letter-spacing: 0.015em;
-  text-transform: uppercase;
-  color: var(--ink);
+.card-name { font-size: 16px; font-weight: 600; color: var(--ink);
 }
-.card-meta {
-  font-family: var(--font-ui);
-  font-size: 11.5px;
-  color: var(--ink-2);
-  margin-top: 5px;
-  line-height: 1.45;
+.card-meta { font-size: 14px; color: var(--ink-2); margin-top: 4px; line-height: 1.4;
 }
 .card-stat {
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 13.5px;
   color: var(--ink-3);
   margin-top: 7px;
   font-weight: 700;
@@ -4728,10 +4490,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   float: right;
   margin: 0 0 2px 10px;
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .card.selected .card-state { color: var(--sig-white); }
@@ -4752,7 +4512,7 @@ table.standings {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-data);
-  font-size: 12.5px;
+  font-size: 13.5px;
   min-width: 520px;
 }
 table.standings th {
@@ -4760,9 +4520,7 @@ table.standings th {
   top: 0;
   text-align: left;
   font-family: var(--font-data);
-  font-size: 9px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   padding: 8px 10px;
   background: var(--carbon-2);
@@ -4772,17 +4530,17 @@ table.standings th {
 }
 table.standings td {
   padding: 8px 10px;
-  border-bottom: 1px solid rgba(150, 180, 214, 0.06);
+  border-bottom: 1px solid rgba(214, 224, 236, 0.06);
   white-space: nowrap;
   color: var(--ink-2);
 }
-table.standings tbody tr:hover { background: rgba(150, 180, 214, 0.05); }
+table.standings tbody tr:hover { background: rgba(214, 224, 236, 0.05); }
 table.standings tr.me { background: var(--fill-white); box-shadow: inset 3px 0 0 var(--sig-white); }
 table.standings tr.me td { color: var(--ink); font-weight: 700; }
 table.standings td.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.standings td.pos {
   font-family: var(--font-data);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--ink-3);
   width: 1%;
@@ -4823,32 +4581,26 @@ table.standings tr.me td.who { font-weight: 700; }
   padding: 16px 18px;
   margin-bottom: 18px;
   max-width: 74ch;
+  border-radius: 10px;
 }
 .event-speaker {
   font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   font-weight: 700;
   margin-bottom: 10px;
 }
 .choice {
-  position: relative;
+  display: block;
   background: var(--carbon-1);
-  border: 1px solid var(--line);
-  padding: 13px 16px;
-  margin-bottom: -1px;
+  border: 2px solid transparent;
+  border-radius: var(--card-r);
+  padding: 14px 16px;
+  margin-bottom: 10px;
   cursor: pointer;
-  max-width: 74ch;
-  transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 .choice:last-child { margin-bottom: 0; }
-.choice:hover {
-  background: var(--carbon-2);
-  box-shadow: inset 3px 0 0 var(--sig-white);
-  position: relative;
-  z-index: 1;
+.choice:hover { background: var(--carbon-2); border-color: var(--line-2);
 }
 .choice-text {
   font-family: var(--font-ui);
@@ -4859,11 +4611,10 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .choice-hint {
   font-family: var(--font-data);
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--ink-3);
   margin-top: 7px;
   line-height: 1.45;
-  letter-spacing: 0.04em;
 }
 
 /* ======================================================================
@@ -4872,24 +4623,17 @@ table.standings tr.me td.who { font-weight: 700; }
 
 .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field label {
-  font-family: var(--font-data);
-  font-size: 8.5px;
-  color: var(--ink-3);
-  letter-spacing: 0.18em;
-  font-weight: 700;
-  text-transform: uppercase;
+.field label { font-size: 14px; font-weight: 500; color: var(--ink-2);
 }
 .field input, .field select {
-  background: var(--carbon-0);
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 0;
+  border-radius: 8px;
+  background: var(--carbon-0);
   color: var(--ink);
-  padding: 11px 12px;
-  font-size: 14px;
-  font-family: var(--font-data);
-  min-width: 200px;
-  transition: border-color 0.14s ease;
+  font: 500 16px var(--font-ui);
 }
 .field input:focus, .field select:focus { outline: none; border-color: var(--sig-white); }
 
@@ -4905,14 +4649,14 @@ table.standings tr.me td.who { font-weight: 700; }
   align-items: center;
   gap: 12px;
   padding: 6px 0;
-  border-bottom: 1px solid rgba(150, 180, 214, 0.06);
+  border-bottom: 1px solid rgba(214, 224, 236, 0.06);
 }
 .keymap-key {
   flex: 0 0 auto;
   min-width: 82px;
   text-align: center;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--ink);
   background: transparent;
@@ -4920,7 +4664,7 @@ table.standings tr.me td.who { font-weight: 700; }
   border-radius: 0;
   padding: 3px 8px;
 }
-.keymap-what { font-family: var(--font-ui); font-size: 12px; color: var(--ink-2); }
+.keymap-what { font-family: var(--font-ui); font-size: 13px; color: var(--ink-2); }
 
 /* ======================================================================
    Loading
@@ -4950,7 +4694,7 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .loading-stage:empty { display: none; }
 .loading-art { width: 100%; height: 100%; display: block; overflow: visible; }
-.loading-art .ca-casing { stroke: #10161d; stroke-width: 6; }
+.loading-art .ca-casing { stroke: #1d252f; stroke-width: 6; }
 .loading-art .ca-draw {
   fill: none;
   stroke: var(--sig-white);
@@ -4972,9 +4716,7 @@ table.standings tr.me td.who { font-weight: 700; }
 
 .loading-text {
   font-family: var(--font-data);
-  font-size: 12px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-2);
   font-weight: 700;
   text-align: center;
@@ -5046,33 +4788,33 @@ table.standings tr.me td.who { font-weight: 700; }
    makes a knockout segment a knockout segment — so it gets small instead. */
 @media (max-height: 470px) {
   .trow { height: 38px; }
-  .t-last { font-size: 12.5px; }
-  .t-first { font-size: 10.5px; }
-  .t-team { font-size: 9.5px; }
+  .t-last { font-size: 13.5px; }
+  .t-first { font-size: 13px; }
+  .t-team { font-size: 13px; }
   .t-mark, .t-bar { height: 22px; }
   .t-mark { width: 22px; }
   .qstrip { gap: 7px; margin-bottom: 12px; }
   .qstrip-seg { padding: 6px 11px 7px; }
   .qstrip-name { font-size: 14px; }
-  .qstrip-note { font-size: 8px; letter-spacing: 0.1em; margin-top: 3px; }
+  .qstrip-note { font-size: 13px; margin-top: 3px; }
   .tcut { height: 21px; }
-  .tcut-label { font-size: 8px; }
+  .tcut-label { font-size: 13px; }
 }
 
 @media (max-width: 720px) {
   .topbar { gap: 10px; padding: 11px calc(14px + var(--safe-r)) 10px calc(14px + var(--safe-l)); }
   .topbar-meta { display: none; }
-  .statusrail { padding: 0 calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l)); font-size: 9px; letter-spacing: 0.12em; }
+  .statusrail { padding: 0 calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l)); font-size: 13px; }
   .statusrail-where, .statusrail-sep.s1 { display: none; }
   .sectorrule { margin: 0 calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l)); }
   .page-body { padding: 14px calc(14px + var(--safe-r)) 18px calc(14px + var(--safe-l)); }
   .actionbar { padding: 10px calc(14px + var(--safe-r)) calc(12px + var(--safe-b)) calc(14px + var(--safe-l)); gap: 6px; }
-  .page-sub { font-size: 11.5px; }
+  .page-sub { font-size: 13px; }
 
   .grid-circuits { grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); }
   .cc-name { font-size: 14px; }
-  .cc-cell-value { font-size: 10.5px; }
-  .cc-cell-label { font-size: 7px; letter-spacing: 0.1em; }
+  .cc-cell-value { font-size: 13px; }
+  .cc-cell-label { font-size: 13px; }
   .card-grid { grid-template-columns: repeat(auto-fit, minmax(146px, 1fr)); }
   .stat-grid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
   .stat-value { font-size: 21px; }
@@ -5081,7 +4823,7 @@ table.standings tr.me td.who { font-weight: 700; }
   .round-map, .circuit-hero-map { width: 104px; height: 104px; }
   .round-facts, .circuit-hero-facts { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 9px 12px; }
   .keymap { grid-template-columns: 1fr; }
-  .btn { padding: 10px 14px; font-size: 11.5px; letter-spacing: 0.1em; }
+  .btn { padding: 10px 14px; font-size: 13px; }
   .btn.primary { padding: 11px 18px; }
   .field input, .field select { min-width: 0; width: 100%; }
   .field { flex: 1 1 140px; }
@@ -5114,48 +4856,48 @@ table.standings tr.me td.who { font-weight: 700; }
   .tboard-sessions { --col-a: 60px; --col-b: 104px; --col-c: 0px; }
   .tboard-head, .trow { gap: 0 8px; padding: 0 9px; }
   .trow { height: 40px; }
-  .t-last { font-size: 12.5px; }
-  .t-first { font-size: 10.5px; }
-  .t-team { font-size: 9.5px; }
-  .t-pos { font-size: 12px; }
+  .t-last { font-size: 13.5px; }
+  .t-first { font-size: 13px; }
+  .t-team { font-size: 13px; }
+  .t-pos { font-size: 13px; }
   .t-mark, .t-bar { height: 22px; }
   .t-mark { width: 22px; }
   .qstrip { gap: 6px; margin-bottom: 14px; }
   .qstrip-seg { padding: 7px 10px 8px; }
   .qstrip-name { font-size: 15px; }
-  .qstrip-note { font-size: 8px; letter-spacing: 0.1em; margin-top: 4px; }
+  .qstrip-note { font-size: 13px; margin-top: 4px; }
   .tcut { height: 22px; padding: 0 9px; gap: 8px; }
-  .tcut-label { font-size: 8px; letter-spacing: 0.12em; }
-  .tboard-sessions .t-name { font-size: 12px; }
-  .trow { height: 32px; font-size: 11.5px; }
-  .t-name { font-size: 12px; }
+  .tcut-label { font-size: 13px; }
+  .tboard-sessions .t-name { font-size: 13px; }
+  .trow { height: 32px; font-size: 13px; }
+  .t-name { font-size: 13px; }
   .t-name small { display: none; }
-  .t-fig { font-size: 11.5px; }
-  .t-code { font-size: 10.5px; letter-spacing: 0.06em; }
+  .t-fig { font-size: 13px; }
+  .t-code { font-size: 13px; }
 
   .menu-item { grid-template-columns: minmax(0, 1fr) auto; padding: 11px 13px; gap: 3px 12px; }
   .menu-name { font-size: 14px; }
-  .menu-desc { grid-row: 2; grid-column: 1; font-size: 10.5px; }
-  .menu-fig { grid-row: 1; grid-column: 2; font-size: 13px; }
+  .menu-desc { grid-row: 2; grid-column: 1; font-size: 13px; }
+  .menu-fig { grid-row: 1; grid-column: 2; font-size: 14px; }
   .board-hero { padding: 13px 14px 15px; }
-  .board-hero-note { font-size: 11.5px; }
+  .board-hero-note { font-size: 13px; }
 }
 
 /* A landscape phone has almost no vertical room: the header collapses to a
    single line, the prose goes, and the entrance animation is dropped. */
 @media (max-height: 470px) {
-  .statusrail { height: 22px; font-size: 9px; }
+  .statusrail { height: 22px; font-size: 13px; }
   .topbar { padding-top: 8px; padding-bottom: 7px; gap: 10px; }
   .navback { width: 32px; height: 32px; flex-basis: 32px; }
   .navback-gap { width: 32px; }
   .navback svg { width: 12px; height: 12px; }
-  .tab { font-size: 9px; }
+  .tab { font-size: 13px; }
   .page-title { font-size: clamp(19px, 3.2vw, 26px); margin-top: 5px; }
   .page-sub { display: none; }
   .page-body { padding-top: 11px; padding-bottom: 11px; }
-  .section-title { margin: 16px 0 7px; font-size: 9.5px; padding-bottom: 5px; }
+  .section-title { margin: 16px 0 7px; font-size: 13px; padding-bottom: 5px; }
   .actionbar { padding-top: 8px; padding-bottom: calc(8px + var(--safe-b)); }
-  .btn { padding: 8px 14px; font-size: 11.5px; }
+  .btn { padding: 8px 14px; font-size: 13px; }
   .btn.primary { padding: 9px 18px; }
   .board-hero { padding: 11px 13px 12px; }
   .board-hero-line { font-size: clamp(17px, 3.2vw, 26px); }
@@ -5221,16 +4963,13 @@ table.standings tr.me td.who { font-weight: 700; }
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  text-transform: uppercase;
   line-height: 1.05;
   color: var(--ink);
 }
 .pad-engine {
   font-family: var(--font-data);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
+  font-size: 13px;
   color: var(--ink-3);
-  text-transform: uppercase;
   margin-top: 5px;
 }
 /* The three-letter code, on the team's own colour — the same token the
@@ -5238,9 +4977,8 @@ table.standings tr.me td.who { font-weight: 700; }
 .pad-code {
   flex: 0 0 auto;
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.14em;
   padding: 4px 9px;
   background: var(--team);
   color: #fff;
@@ -5261,10 +4999,8 @@ table.standings tr.me td.who { font-weight: 700; }
 .pad-metric { display: flex; align-items: center; gap: 9px; }
 .pad-metric-label {
   font-family: var(--font-data);
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--ink-3);
   width: 66px;
   flex: 0 0 66px;
@@ -5273,7 +5009,7 @@ table.standings tr.me td.who { font-weight: 700; }
 .pad-bar-fill { display: block; height: 100%; background: var(--team); }
 .pad-metric-value {
   font-family: var(--font-data);
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink-2);
   width: 46px;
@@ -5288,9 +5024,9 @@ table.standings tr.me td.who { font-weight: 700; }
   align-items: center;
   gap: 10px;
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   padding: 7px 0;
-  border-top: 1px solid rgba(150, 180, 214, 0.07);
+  border-top: 1px solid rgba(214, 224, 236, 0.07);
 }
 .pad-num {
   font-family: var(--font-data);
@@ -5303,9 +5039,8 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .pad-dcode {
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.12em;
   color: #fff;
   background: var(--team);
   padding: 2px 5px;
@@ -5314,14 +5049,14 @@ table.standings tr.me td.who { font-weight: 700; }
 .pad-dname {
   flex: 1;
   font-family: var(--font-ui);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--ink);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pad-nat { font-family: var(--font-ui); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.pad-nat { font-family: var(--font-ui); font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
 .pad-skill {
   font-family: var(--font-data);
   font-weight: 700;
@@ -5335,7 +5070,7 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (max-width: 720px) {
   .paddock-grid { grid-template-columns: 1fr; }
   .pad-bay { flex-basis: 58px; width: 58px; }
-  .pad-metric-label { width: 76px; flex-basis: 76px; font-size: 8.5px; letter-spacing: 0.06em; }
+  .pad-metric-label { width: 76px; flex-basis: 76px; font-size: 13px; }
   .pad-metric-value { width: 42px; }
   .pad-metric { gap: 7px; }
   .pad-team { font-size: 15px; }
@@ -5379,13 +5114,12 @@ table.standings tr.me td.who { font-weight: 700; }
 .map-sector-tick { stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.8; stroke-dasharray: 1.2 1.2; }
 
 /* Sector chips on the map itself: S1/S2/S3, placed off the racing surface. */
-.map-chip rect { fill: rgba(8, 11, 16, 0.85); stroke: rgba(255, 255, 255, 0.28); stroke-width: 0.5; }
+.map-chip rect { fill: rgba(22, 27, 36, 0.85); stroke: rgba(255, 255, 255, 0.28); stroke-width: 0.5; }
 .map-chip text {
   fill: var(--hud-dim);
-  font-size: 5.4px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   text-anchor: middle;
-  letter-spacing: 0.06em;
 }
 .map-chip.flag-yellow rect,
 .map-chip.flag-double-yellow rect { fill: var(--flag-yellow); stroke: #7a6200; }
@@ -5404,8 +5138,7 @@ table.standings tr.me td.who { font-weight: 700; }
   flex: 1;
   text-align: center;
   font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-weight: 700;
   padding: 3px 0;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
@@ -5435,7 +5168,7 @@ table.standings tr.me td.who { font-weight: 700; }
   padding: 20px;
   /* Barely tinted: the point of a pause menu over a race is that you can
      still see the race. A solid backdrop makes it a different screen. */
-  background: rgba(4, 6, 10, 0.55);
+  background: rgba(18, 23, 31, 0.55);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
 }
@@ -5452,11 +5185,10 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .pause-title {
   font-size: 28px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 700;
 }
-.pause-subtitle { font-size: 12px; color: var(--accent); font-weight: 700; letter-spacing: 0.06em; margin-top: 4px; }
-.pause-status { font-size: 11px; color: var(--hud-dim); font-weight: 600; margin-top: 8px; letter-spacing: 0.04em; }
+.pause-subtitle { font-size: 13px; color: var(--accent); font-weight: 700; margin-top: 4px; }
+.pause-status { font-size: 13.5px; color: var(--hud-dim); font-weight: 600; margin-top: 8px; }
 .pause-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .pause-buttons .btn {
   flex-direction: column;
@@ -5465,8 +5197,8 @@ table.standings tr.me td.who { font-weight: 700; }
   padding: 11px 15px;
   text-align: left;
 }
-.pause-btn-label { font-size: 14px; font-weight: 800; letter-spacing: 0.05em; }
-.pause-btn-meta { font-size: 10px; font-weight: 600; opacity: 0.72; letter-spacing: 0.04em; }
+.pause-btn-label { font-size: 14px; font-weight: 700; }
+.pause-btn-meta { font-size: 13px; font-weight: 600; opacity: 0.72; }
 .pause-help { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .pause-help-name { font-size: 14px; font-weight: 700; }
 .pause-help-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
@@ -5481,7 +5213,7 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .pause-help-choice:hover { color: var(--ink); border-color: var(--ink-2); }
 .pause-help-choice.on { background: var(--ink); border-color: var(--ink); color: #10141b; }
-.pause-help-note { margin-top: 8px; min-height: 2.8em; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.pause-help-note { margin-top: 8px; min-height: 2.8em; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
 .pause-help-more {
   margin-top: 4px;
   padding: 6px 0;
@@ -5505,14 +5237,12 @@ table.standings tr.me td.who { font-weight: 700; }
   justify-content: center;
   gap: 14px;
   padding: 24px;
-  background: #10141b;
+  background: #1d232d;
   color: #f2f6fb;
   text-align: center;
 }
 .fatal-what { font-size: 24px; font-weight: 700; }
 .fatal-detail { max-width: 56ch; font-size: 15px; line-height: 1.5; color: #b4c0ce; }
-.btn.danger { background: rgba(255, 77, 79, 0.16); color: #ffb9ba; }
-.btn.danger:hover { background: rgba(255, 77, 79, 0.26); }
 
 /* A phone held sideways.
 
@@ -5532,13 +5262,13 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (max-height: 560px) {
   .pause-overlay { padding: 10px; }
   .pause-card { padding: 14px 18px 12px; border-radius: 11px; }
-  .pause-title { font-size: 19px; letter-spacing: 0.10em; }
-  .pause-subtitle { font-size: 11px; margin-top: 2px; }
-  .pause-status { font-size: 10px; margin-top: 5px; }
+  .pause-title { font-size: 19px; }
+  .pause-subtitle { font-size: 13.5px; margin-top: 2px; }
+  .pause-status { font-size: 13px; margin-top: 5px; }
   .pause-buttons { margin-top: 10px; gap: 6px; }
   .pause-buttons .btn { padding: 7px 12px; }
-  .pause-btn-label { font-size: 12.5px; }
-  .pause-btn-meta { font-size: 9.5px; }
+  .pause-btn-label { font-size: 13.5px; }
+  .pause-btn-meta { font-size: 13px; }
 }
 
 /* ======================================================================
@@ -5585,17 +5315,14 @@ table.standings tr.me td.who { font-weight: 700; }
 .pitprompt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pitprompt-title {
   font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: 800;
-  font-stretch: 116%;
-  letter-spacing: 0.18em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--sig-yellow);
 }
 .pitprompt-wave {
   font-family: var(--font-display);
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
   border: 1px solid var(--card-line);
   border-radius: 5px;
@@ -5606,7 +5333,7 @@ table.standings tr.me td.who { font-weight: 700; }
 .pitprompt-wave:hover { color: var(--ink-2); border-color: rgba(255, 255, 255, 0.2); }
 
 .pitprompt-note {
-  font-size: 10.5px;
+  font-size: 13px;
   color: var(--ink-2);
   font-weight: 600;
   line-height: 1.32;
@@ -5650,29 +5377,26 @@ table.standings tr.me td.who { font-weight: 700; }
 .pitchip-code {
   font-family: var(--font-display);
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--chip);
   line-height: 1;
 }
 .pitchip-name {
-  font-size: 7.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.05em;
   color: var(--ink-2);
-  text-transform: uppercase;
 }
 /* Only drawn on a compound already run. The element is always built so the
    row never reflows when the rule state changes mid-race. */
-.pitchip-used { display: none; font-size: 7px; font-weight: 800; color: var(--sig-yellow); letter-spacing: 0.06em; }
+.pitchip-used { display: none; font-size: 13px; font-weight: 700; color: var(--sig-yellow); }
 .pitchip.is-used .pitchip-used { display: block; }
 
 /* --- The front wing --------------------------------------------------- */
 .pitprompt-noselabel {
   margin-top: 8px;
   font-family: var(--font-display);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
 }
 .pitprompt-nose { display: flex; gap: 5px; margin-top: 4px; }
@@ -5684,9 +5408,8 @@ table.standings tr.me td.who { font-weight: 700; }
   border-radius: 6px;
   color: var(--ink-2);
   font-family: var(--font-display);
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
+  font-size: 13px;
+  font-weight: 700;
   padding: 7px 2px;
   cursor: pointer;
   white-space: nowrap;
@@ -5708,7 +5431,7 @@ table.standings tr.me td.who { font-weight: 700; }
   border-radius: 6px;
   background: rgba(255, 45, 60, 0.14);
   border-left: 2px solid var(--sig-red);
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 650;
   line-height: 1.3;
   color: var(--ink);
@@ -5717,11 +5440,9 @@ table.standings tr.me td.who { font-weight: 700; }
 .pitprompt-status {
   margin-top: 8px;
   font-family: var(--font-data);
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.06em;
   color: var(--sig-yellow);
-  text-transform: uppercase;
 }
 
 /* --- The bindings ----------------------------------------------------
@@ -5742,7 +5463,7 @@ table.standings tr.me td.who { font-weight: 700; }
 .pithint { display: flex; align-items: center; gap: 4px; }
 .pithint-key {
   font-family: var(--font-data);
-  font-size: 8px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink);
   background: rgba(255, 255, 255, 0.09);
@@ -5752,13 +5473,12 @@ table.standings tr.me td.who { font-weight: 700; }
   line-height: 1;
   white-space: nowrap;
 }
-.pithint-what { font-size: 8px; font-weight: 700; letter-spacing: 0.06em; color: var(--ink-3); text-transform: uppercase; }
+.pithint-what { font-size: 13px; font-weight: 700; color: var(--ink-3); }
 .pitprompt-confirm {
   flex: 0 0 auto;
   font-family: var(--font-display);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: 13px;
+  font-weight: 700;
   color: #0b0f14;
   background: var(--sig-yellow);
   border-radius: 5px;
@@ -5780,18 +5500,18 @@ table.standings tr.me td.who { font-weight: 700; }
      the status line under it both already say what is being fitted. */
   .hud-notices.has-pit .pitprompt-note { display: none; }
   .pitprompt { padding: 6px 9px 7px; border-radius: 10px; }
-  .pitprompt-note { font-size: 9.5px; margin: 3px 0 5px; }
+  .pitprompt-note { font-size: 13px; margin: 3px 0 5px; }
   .pitchip { min-height: 36px; padding: 4px 2px 4px; }
-  .pitchip-code { font-size: 12px; }
-  .pitchip-name { font-size: 6.5px; }
+  .pitchip-code { font-size: 13px; }
+  .pitchip-name { font-size: 13px; }
   /* The wing controls keep their labels but lose a row of padding: they are
      still the second half of the decision and cannot be dropped. */
   .pitprompt-noselabel { margin-top: 5px; }
   .pitprompt-nose { margin-top: 3px; }
-  .pitnose { min-height: 22px; padding: 4px 2px; font-size: 8px; }
-  .pitprompt-status { margin-top: 5px; font-size: 9px; }
+  .pitnose { min-height: 22px; padding: 4px 2px; font-size: 13px; }
+  .pitprompt-status { margin-top: 5px; font-size: 13px; }
   .pitprompt-foot { margin-top: 5px; padding-top: 4px; }
-  .pitprompt-warn { margin-top: 5px; font-size: 9px; padding: 4px 6px; }
+  .pitprompt-warn { margin-top: 5px; font-size: 13px; padding: 4px 6px; }
 }
 
 /* ======================================================================
@@ -5799,9 +5519,8 @@ table.standings tr.me td.who { font-weight: 700; }
    ====================================================================== */
 .weekend-strip { display: flex; gap: 5px; flex-wrap: wrap; margin: -12px 0 20px; }
 .weekend-step {
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
+  font-size: 13px;
+  font-weight: 700;
   padding: 4px 9px;
   border-radius: 20px;
   border: 1px solid var(--hud-border);
@@ -5825,9 +5544,9 @@ table.standings tr.me td.who { font-weight: 700; }
 .tyre-chip:hover { background: rgba(255, 255, 255, 0.085); }
 .tyre-chip:active { transform: scale(0.985); }
 .tyre-chip.selected { border-color: var(--chip); background: color-mix(in srgb, var(--chip) 16%, transparent); }
-.tyre-chip-code { font-size: 22px; font-weight: 800; color: var(--chip); line-height: 1; }
-.tyre-chip-name { font-size: 13px; font-weight: 700; margin-top: 3px; }
-.tyre-chip-meta { font-size: 10px; color: var(--hud-dim); font-weight: 600; margin-top: 3px; letter-spacing: 0.04em; }
+.tyre-chip-code { font-size: 22px; font-weight: 700; color: var(--chip); line-height: 1; }
+.tyre-chip-name { font-size: 14px; font-weight: 700; margin-top: 3px; }
+.tyre-chip-meta { font-size: 13px; color: var(--hud-dim); font-weight: 600; margin-top: 3px; }
 
 /* Skip progress */
 .sim-bar {
@@ -5839,8 +5558,8 @@ table.standings tr.me td.who { font-weight: 700; }
   margin-top: 10px;
 }
 .sim-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.12s linear; }
-.sim-label { font-size: 34px; font-weight: 800; margin-top: 12px; letter-spacing: -0.02em; }
-.sim-detail { font-size: 11px; color: var(--hud-dim); font-weight: 600; letter-spacing: 0.04em; margin-top: 3px; }
+.sim-label { font-size: 34px; font-weight: 700; margin-top: 12px; letter-spacing: -0.02em; }
+.sim-detail { font-size: 13.5px; color: var(--hud-dim); font-weight: 600; margin-top: 3px; }
 
 /* The sheet no longer carries a width or an offset of its own — it is as wide
    as the rail, wherever the rail is. What is left to say at this breakpoint is
@@ -5885,7 +5604,7 @@ table.standings tr.me td.who { font-weight: 700; }
   transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.16, 0.9, 0.3, 1);
 }
 .retirebar.shown { opacity: 1; transform: translateY(0); }
-.retirebar .btn { min-height: 34px; padding: 0 14px; font-size: 11px; }
+.retirebar .btn { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
 
 /* The timing panel goes while the player is out. It occupies the corner the
    decision is now in, and everything on it reads zero. */
@@ -5893,7 +5612,7 @@ table.standings tr.me td.who { font-weight: 700; }
 
 @media (max-height: 470px) {
   .retirebar { top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); gap: 6px; }
-  .retirebar .btn { min-height: 28px; padding: 0 10px; font-size: 10px; }
+  .retirebar .btn { min-height: 28px; padding: 0 10px; font-size: 13px; }
 }
 
 /* === Retirement: the standing-session sheet ============================
@@ -5940,7 +5659,7 @@ table.standings tr.me td.who { font-weight: 700; }
   pointer-events: auto;
   border: 1px solid var(--line-2);
   border-radius: 6px;
-  background: linear-gradient(180deg, rgba(21, 27, 35, 0.97), rgba(9, 12, 17, 0.98));
+  background: linear-gradient(180deg, rgba(33, 41, 52, 0.97), rgba(23, 28, 36, 0.98));
   box-shadow: 0 18px 54px rgba(0, 0, 0, 0.62);
   color: var(--ink);
   text-align: left;
@@ -5962,9 +5681,7 @@ table.standings tr.me td.who { font-weight: 700; }
 
 .retire-tag {
   font-family: var(--font-data);
-  font-size: 11px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-size: 13.5px;
   color: var(--ink-3);
 }
 
@@ -5975,10 +5692,9 @@ table.standings tr.me td.who { font-weight: 700; }
   margin-top: 6px;
   font-family: var(--font-display);
   font-size: clamp(22px, 4.2vw, 28px);
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 0.95;
-  text-transform: uppercase;
   color: var(--race-red-hi);
 }
 /* A practice or qualifying session that ends in the barrier is not a
@@ -5990,7 +5706,7 @@ table.standings tr.me td.who { font-weight: 700; }
 
 .retire-lede {
   margin-top: 10px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink);
 }
@@ -5998,7 +5714,7 @@ table.standings tr.me td.who { font-weight: 700; }
 
 .retire-sub {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-2);
 }
@@ -6021,9 +5737,7 @@ table.standings tr.me td.who { font-weight: 700; }
 .retire-fact + .retire-fact { border-top: 1px solid var(--line); }
 .retire-fact-label {
   font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -6052,7 +5766,7 @@ table.standings tr.me td.who { font-weight: 700; }
 .retire-part { display: flex; align-items: center; gap: 10px; }
 .retire-part-name {
   flex: 0 0 128px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 .retire-part-bar {
@@ -6066,7 +5780,7 @@ table.standings tr.me td.who { font-weight: 700; }
 .retire-part-pct {
   flex: 0 0 40px;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 13.5px;
   text-align: right;
   color: var(--ink-3);
 }
@@ -6081,11 +5795,11 @@ table.standings tr.me td.who { font-weight: 700; }
   grid-template-columns: 1fr;
   gap: 6px;
 }
-.retire-actions .btn { width: 100%; min-height: 32px; font-size: 11.5px; }
+.retire-actions .btn { width: 100%; min-height: 32px; font-size: 13px; }
 
 .retire-hint {
   margin-top: 12px;
-  font-size: 11px;
+  font-size: 13.5px;
   line-height: 1.5;
   color: var(--ink-3);
 }
@@ -6139,8 +5853,8 @@ table.standings tr.me td.who { font-weight: 700; }
     radial-gradient(56% 46% at 50% 52%, rgba(154, 180, 216, 0.19) 0%,
       rgba(154, 180, 216, 0.055) 48%, rgba(154, 180, 216, 0) 74%),
     radial-gradient(44% 19% at 50% 76%, rgba(var(--key), 0.15) 0%, rgba(var(--key), 0) 72%),
-    linear-gradient(180deg, rgba(6, 9, 13, 0) 0%, rgba(21, 27, 36, 0.5) 50%,
-      rgba(10, 14, 19, 0.86) 79%, rgba(4, 6, 9, 1) 100%);
+    linear-gradient(180deg, rgba(20, 26, 33, 0) 0%, rgba(33, 41, 53, 0.5) 50%,
+      rgba(24, 30, 38, 0.86) 79%, rgba(18, 23, 30, 1) 100%);
 }
 .stage-canvas {
   position: relative;
@@ -6180,7 +5894,7 @@ table.standings tr.me td.who { font-weight: 700; }
   border: 1px solid var(--line);
   background:
     radial-gradient(60% 78% at 62% 34%, rgba(154, 180, 216, 0.13) 0%, rgba(154, 180, 216, 0) 72%),
-    linear-gradient(180deg, rgba(17, 22, 30, 0.9), rgba(7, 10, 14, 0.94));
+    linear-gradient(180deg, rgba(29, 37, 48, 0.9), rgba(21, 27, 34, 0.94));
   box-shadow: var(--plate-lift-hi);
   overflow: hidden;
   margin-bottom: 6px;
@@ -6198,34 +5912,20 @@ table.standings tr.me td.who { font-weight: 700; }
 .garagebay-line {
   margin: 8px 0 0 20px;
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .garagebay .stage-veil {
   background: linear-gradient(90deg,
-    rgba(4, 6, 9, 0.78) 0%, rgba(4, 6, 9, 0.34) 30%, rgba(4, 6, 9, 0) 58%);
+    rgba(18, 23, 30, 0.78) 0%, rgba(18, 23, 30, 0.34) 30%, rgba(18, 23, 30, 0) 58%);
 }
 
 /* One soft veil between the car and the interface, so text laid over the
    backdrop keeps its contrast without the whole picture being dimmed. It is a
    horizontal ramp on wide screens, because that is the direction the
    interface sits in. */
-.stage-veil {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    /* The floor dissolving into the page below it, so the reflection ends in
-       darkness rather than being cut off by whatever scrolls up past it. */
-    linear-gradient(180deg, rgba(4, 6, 9, 0) 62%, rgba(4, 6, 9, 0.55) 86%,
-      rgba(4, 6, 9, 0.95) 100%),
-    linear-gradient(90deg,
-      rgba(4, 6, 9, 0.9) 0%, rgba(4, 6, 9, 0.66) 24%,
-      rgba(4, 6, 9, 0.08) 50%, rgba(4, 6, 9, 0) 72%);
+.stage-veil { position: absolute; inset: 0; pointer-events: none; background: none;
 }
 
 /* ======================================================================
@@ -6249,8 +5949,8 @@ table.standings tr.me td.who { font-weight: 700; }
   padding: 9px 30px 10px 22px;
   transform: skewX(var(--lean));
   background: linear-gradient(90deg,
-    rgba(5, 7, 10, 0) 0%,
-    color-mix(in srgb, var(--team, #f2f6fb) 55%, #05070a) 24%,
+    rgba(19, 24, 31, 0) 0%,
+    color-mix(in srgb, var(--team, #f2f6fb) 55%, #13181f) 24%,
     var(--team, #f2f6fb) 100%);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.22) inset,
@@ -6268,23 +5968,20 @@ table.standings tr.me td.who { font-weight: 700; }
   width: 5px;
   background: rgba(255, 255, 255, 0.72);
 }
-.nameplate > * { transform: skewX(8deg); }
+.nameplate > * { transform: skewX(calc(-1 * var(--lean))); }
 
 .nameplate-rank {
   font-family: var(--font-data);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.7);
 }
 .nameplate-name {
   font-family: var(--font-display);
   font-size: clamp(22px, 3.6vw, 40px);
-  font-weight: 830;
-  font-stretch: 122%;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
-  text-transform: uppercase;
   color: #fff;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
@@ -6299,9 +5996,9 @@ table.standings tr.me td.who { font-weight: 700; }
    two, and the livery's hue survives the darkening. */
 .nameplate.on-light {
   background: linear-gradient(90deg,
-    rgba(5, 7, 10, 0) 0%,
-    color-mix(in srgb, var(--team, #f2f6fb) 34%, #05070a) 24%,
-    color-mix(in srgb, var(--team, #f2f6fb) 58%, #0b1017) 100%);
+    rgba(19, 24, 31, 0) 0%,
+    color-mix(in srgb, var(--team, #f2f6fb) 34%, #13181f) 24%,
+    color-mix(in srgb, var(--team, #f2f6fb) 58%, #18202a) 100%);
 }
 .nameplate.on-light::after { background: var(--team, #fff); }
 
@@ -6399,10 +6096,8 @@ table.standings tr.me td.who { font-weight: 700; }
 .showcase-head { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
 .showcase-engine {
   font-family: var(--font-data);
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .showcase-engine b { color: var(--sig-green); font-weight: 700; }
@@ -6415,19 +6110,18 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .showcase-panel {
   border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(21, 28, 37, 0.94), rgba(10, 14, 20, 0.94));
+  background: linear-gradient(180deg, rgba(33, 42, 53, 0.94), rgba(24, 30, 39, 0.94));
   backdrop-filter: blur(20px) saturate(120%);
   -webkit-backdrop-filter: blur(20px) saturate(120%);
   box-shadow: var(--plate-lift-hi);
   padding: 11px 13px 12px;
+  border-radius: 10px;
 }
 .showcase-panel h3 {
   margin: 0 0 9px;
   font-family: var(--font-data);
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -6446,15 +6140,14 @@ table.standings tr.me td.who { font-weight: 700; }
   min-width: 58px;
   border: 0;
   border-top: 3px solid var(--team, var(--line-2));
-  background: rgba(13, 18, 24, 0.72);
+  background: rgba(26, 33, 42, 0.72);
   padding: 7px 6px 8px;
   cursor: pointer;
   text-align: left;
   color: var(--ink-3);
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
   transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
   opacity: 0.7;
 }
@@ -6463,10 +6156,10 @@ table.standings tr.me td.who { font-weight: 700; }
   opacity: 1;
   color: var(--ink);
   background: linear-gradient(180deg,
-    color-mix(in srgb, var(--team, #f2f6fb) 26%, transparent), rgba(13, 18, 24, 0.8) 70%);
+    color-mix(in srgb, var(--team, #f2f6fb) 26%, transparent), rgba(26, 33, 42, 0.8) 70%);
 }
-.strip-rank { display: block; color: var(--ink-3); font-size: 9px; letter-spacing: 0.14em; }
-.strip-code { display: block; margin-top: 2px; font-size: 12px; }
+.strip-rank { display: block; color: var(--ink-3); font-size: 13px; }
+.strip-code { display: block; margin-top: 2px; font-size: 13px; }
 .strip-team.is-current .strip-rank { color: var(--ink-2); }
 
 /* A performance line: label, bar, figure. The bar reads a multiplier the
@@ -6481,16 +6174,14 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .perf-label {
   font-family: var(--font-data);
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .perf-track {
   position: relative;
   height: 5px;
-  background: rgba(150, 180, 214, 0.11);
+  background: rgba(214, 224, 236, 0.11);
   overflow: hidden;
 }
 .perf-fill {
@@ -6501,7 +6192,7 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .perf-value {
   font-family: var(--font-data);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 700;
   text-align: right;
   color: var(--ink-2);
@@ -6517,7 +6208,7 @@ table.standings tr.me td.who { font-weight: 700; }
   align-items: center;
   gap: 9px;
   padding: 7px 0;
-  border-bottom: 1px solid rgba(150, 180, 214, 0.07);
+  border-bottom: 1px solid rgba(214, 224, 236, 0.07);
 }
 .sc-driver:last-child { border-bottom: 0; }
 .sc-num {
@@ -6529,9 +6220,8 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .sc-code {
   font-family: var(--font-data);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
   text-align: center;
   padding: 2px 0 3px;
   color: #fff;
@@ -6539,15 +6229,14 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .sc-dname {
   font-family: var(--font-display);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 700;
-  font-stretch: 108%;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sc-nat { font-family: var(--font-ui); font-size: 10.5px; color: var(--ink-3); }
+.sc-nat { font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .sc-skill {
   font-family: var(--font-data);
   font-size: 14px;
@@ -6574,8 +6263,8 @@ table.standings tr.me td.who { font-weight: 700; }
   .stage.stage-full { inset: 0 0 auto 0; height: 30vh; }
   .stage-veil {
     background: linear-gradient(180deg,
-      rgba(4, 6, 9, 0) 0%, rgba(4, 6, 9, 0) 44%,
-      rgba(4, 6, 9, 0.7) 80%, rgba(4, 6, 9, 0.96) 100%);
+      rgba(18, 23, 30, 0) 0%, rgba(18, 23, 30, 0) 44%,
+      rgba(18, 23, 30, 0.7) 80%, rgba(18, 23, 30, 0.96) 100%);
   }
   .showcase { min-height: 0; --blade: 26px; }
   .showcase-head { margin-top: 0; }
@@ -6602,8 +6291,7 @@ table.standings tr.me td.who { font-weight: 700; }
   .garagebay .nameplate-name { font-size: 15px; }
   .garagebay-line {
     margin: 6px 0 0 14px;
-    font-size: 9px;
-    letter-spacing: 0.1em;
+    font-size: 13px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -6629,7 +6317,7 @@ table.standings tr.me td.who { font-weight: 700; }
   .garagebay { height: 132px; }
   .garagebay-info { bottom: 8px; }
   .garagebay .nameplate-name { font-size: 17px; }
-  .garagebay-line { margin-top: 5px; font-size: 9px; }
+  .garagebay-line { margin-top: 5px; font-size: 13px; }
   /* Vertical room is the scarce thing here, so the interface is compressed
      rather than allowed to push the identity off the top of a scroll. */
   .showcase { gap: 7px; min-height: 100%; --blade: 34px; }
@@ -6639,20 +6327,20 @@ table.standings tr.me td.who { font-weight: 700; }
   .showcase-panel { padding: 7px 10px 8px; }
   .showcase-panel h3 { margin-bottom: 5px; }
   .perf-row { padding: 1px 0; grid-template-columns: 66px minmax(0, 1fr) 48px; }
-  .perf-label { font-size: 9px; }
-  .perf-value { font-size: 11px; }
+  .perf-label { font-size: 13px; }
+  .perf-value { font-size: 13.5px; }
   .sc-driver { padding: 3px 0; grid-template-columns: 24px 38px minmax(0, 1fr) auto 26px; }
-  .sc-dname { font-size: 12px; }
-  .sc-num { font-size: 13px; }
-  .sc-skill { font-size: 12px; }
+  .sc-dname { font-size: 13px; }
+  .sc-num { font-size: 14px; }
+  .sc-skill { font-size: 13px; }
   .nameplate { padding: 5px 22px 6px 14px; }
   .showcase .nameplate-name { font-size: 21px; }
   .strip-team { padding: 5px 5px 6px; min-width: 50px; }
   .chev { width: 34px; }
   .stage-veil {
     background: linear-gradient(90deg,
-      rgba(4, 6, 9, 0.94) 0%, rgba(4, 6, 9, 0.76) 28%,
-      rgba(4, 6, 9, 0.16) 54%, rgba(4, 6, 9, 0) 74%);
+      rgba(18, 23, 30, 0.94) 0%, rgba(18, 23, 30, 0.76) 28%,
+      rgba(18, 23, 30, 0.16) 54%, rgba(18, 23, 30, 0) 74%);
   }
 }
 
@@ -6729,10 +6417,8 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .strat-who {
   font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
   margin-bottom: 6px;
 }
@@ -6749,14 +6435,12 @@ table.standings tr.me td.who { font-weight: 700; }
   padding: 12px 18px 13px;
   border-radius: var(--card-r);
   border: 1px solid var(--line-2);
-  background: rgba(10, 14, 20, 0.6);
+  background: rgba(24, 30, 39, 0.6);
 }
 .strat-weather-label {
   font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
   margin-bottom: 9px;
 }
@@ -6769,17 +6453,14 @@ table.standings tr.me td.who { font-weight: 700; }
 .strat-weather-word {
   font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 850;
-  font-stretch: 118%;
-  letter-spacing: 0.08em;
+  font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
 }
 .strat-weather-temps {
   font-family: var(--font-data);
-  font-size: 10.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.05em;
   color: var(--ink-2);
   margin-top: 4px;
   white-space: nowrap;
@@ -6812,22 +6493,20 @@ table.standings tr.me td.who { font-weight: 700; }
 .strat-driver { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; }
 .strat-driver-first {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   color: var(--ink-2);
 }
 .strat-driver-last {
   font-family: var(--font-display);
   font-size: 19px;
-  font-weight: 850;
-  font-stretch: 118%;
-  letter-spacing: 0.03em;
+  font-weight: 700;
   color: var(--ink);
 }
 .strat-carno {
   font-family: var(--font-data);
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--ink-3);
 }
 .strat-you {
@@ -6836,10 +6515,8 @@ table.standings tr.me td.who { font-weight: 700; }
   background: rgba(242, 246, 251, 0.12);
   border: 1px solid var(--line-2);
   font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink);
 }
 /* The team-mate's column is INFORMATION, and the whole column says so before
@@ -6854,10 +6531,8 @@ table.standings tr.me td.who { font-weight: 700; }
   border-radius: var(--pill-r);
   border: 1px solid var(--line-2);
   font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -6878,7 +6553,7 @@ table.standings tr.me td.who { font-weight: 700; }
    named, with the fact that this is the only place it is chosen. */
 .strat-grid-tyre {
   font-family: var(--font-ui);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   line-height: 1.4;
   color: var(--ink-2);
@@ -6889,10 +6564,8 @@ table.standings tr.me td.who { font-weight: 700; }
 
 .strat-label {
   font-family: var(--font-data);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
   margin-bottom: 4px;
 }
@@ -6900,7 +6573,7 @@ table.standings tr.me td.who { font-weight: 700; }
    than buried inside them. */
 .strat-life {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--ink-2);
   margin-bottom: 12px;
@@ -6950,20 +6623,16 @@ table.standings tr.me td.who { font-weight: 700; }
 .strat-card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .strat-card-label {
   font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 850;
-  font-stretch: 116%;
-  letter-spacing: 0.14em;
+  font-size: 13.5px;
+  font-weight: 700;
   color: var(--ink-2);
 }
 .strat-card.tone-go .strat-card-label { color: var(--sig-green); }
 .strat-card.tone-warn .strat-card-label { color: var(--sig-yellow); }
 .strat-card-stops {
   font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 850;
-  font-stretch: 116%;
-  letter-spacing: 0.1em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink);
 }
 
@@ -6988,20 +6657,18 @@ table.standings tr.me td.who { font-weight: 700; }
   justify-content: center;
   font-family: var(--font-data);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--compound, #fff);
 }
 .strat-leg-name {
   font-family: var(--font-display);
-  font-size: 9px;
-  font-weight: 800;
-  font-stretch: 114%;
-  letter-spacing: 0.08em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink);
 }
 .strat-leg-laps {
   font-family: var(--font-data);
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink-3);
   margin-top: 2px;
@@ -7009,35 +6676,31 @@ table.standings tr.me td.who { font-weight: 700; }
 .strat-window { flex: 1 1 auto; min-width: 62px; padding-top: 8px; text-align: center; }
 .strat-window-label {
   font-family: var(--font-data);
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-3);
   margin-bottom: 5px;
 }
 .strat-window-rule { height: 1px; background: var(--line-2); }
 .strat-window-laps {
   font-family: var(--font-data);
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ink-2);
   margin-top: 5px;
 }
 
 .strat-card-why {
   font-family: var(--font-ui);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 400;
   line-height: 1.4;
   color: var(--ink-2);
 }
 .strat-card-cost {
   font-family: var(--font-data);
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.05em;
   color: var(--ink-3);
   margin-top: 7px;
 }
@@ -7047,7 +6710,7 @@ table.standings tr.me td.who { font-weight: 700; }
   border-radius: 6px;
   background: var(--fill-yellow);
   font-family: var(--font-ui);
-  font-size: 11.5px;
+  font-size: 13px;
   font-weight: 500;
   color: #ffe9a3;
 }
@@ -7059,7 +6722,7 @@ table.standings tr.me td.who { font-weight: 700; }
      not a thing anyone can use. */
   .strat-cols { grid-template-columns: minmax(0, 1fr); }
   .strat-portrait { width: 52px; height: 52px; }
-  .strat-say { font-size: 13.5px; }
+  .strat-say { font-size: 14.5px; }
   .strat-col + .strat-col {
     border-left: 0;
     border-top: 1px solid var(--line);
@@ -7088,3 +6751,5 @@ table.standings tr.me td.who { font-weight: 700; }
 .tboard-sessions .trow { position: relative; padding-right: 36px; }
 .tboard-sessions .tboard-head { padding-right: 36px; }
 .tboard-sessions .trow:hover::after, .tboard-sessions .trow:focus-visible::after { color: var(--sig-green); }
+.screen button { font-family: inherit; font-variant-numeric: inherit;
+}

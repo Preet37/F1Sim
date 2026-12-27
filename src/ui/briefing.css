@@ -38,23 +38,19 @@
 .decision-text { padding: 11px 0; min-width: 0; }
 .decision-label {
   font-family: var(--font-display);
-  font-stretch: 116%;
-  font-weight: 800;
-  text-transform: uppercase;
-  font-size: 13.5px;
+  font-weight: 700;
+  font-size: 14.5px;
   letter-spacing: 0.02em;
 }
-.decision-why { font-size: 12.5px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
+.decision-why { font-size: 13.5px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
 .decision-go {
   margin-right: 12px;
-  background: var(--carbon-3, #171c24);
+  background: var(--carbon-3, #232a35);
   border: 1px solid var(--line-2);
   border-radius: 5px;
   color: var(--ink);
   font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
   padding: 8px 12px;
   cursor: pointer;
   white-space: nowrap;
@@ -63,7 +59,7 @@
 .decision-go:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 1px; }
 
 .decisions-clear {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--ink-3);
   border: 1px dashed var(--line-2);
   border-radius: 6px;
@@ -95,9 +91,7 @@
 .newsitem.mine { background: rgba(120, 220, 160, 0.045); }
 .newsitem-kind {
   font-family: var(--font-data);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   padding-top: 3px;
   white-space: nowrap;
@@ -109,14 +103,13 @@
 .newsitem-body { min-width: 0; }
 .newsitem-head {
   font-family: var(--font-display);
-  font-stretch: 114%;
   font-weight: 700;
   font-size: 14px;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-.newsitem.lead .newsitem-head { font-size: 19px; font-weight: 800; text-transform: uppercase; }
-.newsitem-detail { font-size: 12.5px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
+.newsitem.lead .newsitem-head { font-size: 19px; font-weight: 700; }
+.newsitem-detail { font-size: 13.5px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
 
 @media (max-width: 560px) {
   .newsitem { grid-template-columns: minmax(0, 1fr); gap: 2px; }

@@ -689,6 +689,13 @@ class Game {
         // quarter angle instead, and the render loop never starts.
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
         streaks: room?.streaks,
+        // Beside the menu on a wide screen, above it on a narrow one.
+        shift: () => {
+          const wide = window.innerWidth > 720;
+          if (mode === 'hero') return wide ? { x: 0.14, y: 0.02 } : { x: 0, y: 0.2 };
+          if (mode === 'full') return wide ? { x: 0.1, y: 0.1 } : { x: 0, y: 0 };
+          return { x: 0, y: 0 };
+        },
       });
       // `panel` stands the car inside a box on the page — a garage bay in the
       // flow of a dense screen. The other two hang it behind the whole screen.
@@ -818,6 +825,8 @@ class Game {
      * decorative one would be exactly the stripe this replaced.
      */
     rule?: { parts: number[]; at?: number; best?: boolean };
+    /** What this screen is, where its title changes while you are on it. */
+    key?: string;
   }): { body: HTMLElement; actions: HTMLElement } {
     // Clearing `innerHTML` would orphan the stage's canvas while its GL
     // context, its render loop and its resize observer all carried on. This is
@@ -826,7 +835,7 @@ class Game {
     this.disposeStage();
     this.paintShop?.dispose();
     this.paintShop = null;
-    this.keepPlace((opts.where ?? opts.tab ?? '') + '|' + (opts.title ?? ''));
+    this.keepPlace(opts.key ?? (opts.where ?? opts.tab ?? '') + '|' + (opts.title ?? ''));
     this.screenRoot.innerHTML = '';
     this.screenRoot.classList.remove('lit');
     // The front of house corrects three of this chassis's decisions — it does
@@ -2425,6 +2434,7 @@ class Game {
 
     const { body } = this.page({
       tab: quick && !this.career ? 'Quick Race' : 'Race Weekend',
+      key: 'session-select',
       where: circuit.name,
       title: circuit.name,
       sub: circuit.officialName + ' · ' + circuit.city + ', ' + circuit.country,
@@ -2438,10 +2448,28 @@ class Game {
       rule: this.circuitRule(circuit),
     });
 
+    // Where on the left, what on the right, and everything that only changes the
+    // details underneath.
+    const pick = this.el('div', 'qr', body);
+    const where = this.el('div', 'qr-where', pick);
+    const what = this.el('div', 'qr-what', pick);
+    const cards = this.el('div', 'grid-circuits', where);
+    for (const [i, c] of CIRCUITS.entries()) {
+      this.circuitCard(cards, c, {
+        selected: c.id === circuit.id,
+        round: i + 1,
+        index: i,
+        onClick: () => {
+          this.quickCircuitId = c.id;
+          this.showSessionSelect(quick);
+        },
+      });
+    }
+
     // The circuit itself, at the size it deserves: this is the decision the
     // screen is about, and the shape of the place tells you more about the
     // session ahead than any of the figures beside it.
-    const hero = this.el('div', 'circuit-hero', body);
+    const hero = this.el('div', 'circuit-hero', what);
     const map = this.el('div', 'circuit-hero-map', hero);
     map.innerHTML = circuitSvg(circuit, { weight: 4.4 });
     const facts = this.el('div', 'circuit-hero-facts', hero);
@@ -2468,8 +2496,8 @@ class Game {
       void this.launchSession(circuit.id);
     };
     this.button('Race now', this.el('div', 'race-now', hero), startShort).classList.add('primary');
-    this.el('div', 'section-title', body, 'Or choose a session');
-    const sessions = this.board(body, ['', 'Session', 'Runs for', 'Distance', '']);
+    this.el('div', 'section-title', what, 'Or choose a session');
+    const sessions = this.board(what, ['', 'Session', 'Runs for', 'Distance', '']);
     sessions.classList.add('tboard-sessions');
 
     const mins = (s: number) => Math.round(s / 60) + ' min';
@@ -2545,21 +2573,6 @@ class Game {
     // How long all of the above is, and the way to change it. Directly under
     // the board it governs, so the columns visibly move when it changes.
     this.weekendLengthControls(body, circuit.id, () => this.showSessionSelect(quick));
-
-    const elseHead = this.el('div', 'section-title', body, 'Race somewhere else');
-    this.el('span', 'section-count', elseHead, CIRCUITS.length + ' circuits');
-    const other = this.el('div', 'grid-circuits', body);
-    for (const [i, c] of CIRCUITS.entries()) {
-      this.circuitCard(other, c, {
-        selected: c.id === circuit.id,
-        round: i + 1,
-        index: i,
-        onClick: () => {
-          this.quickCircuitId = c.id;
-          this.showSessionSelect(quick);
-        },
-      });
-    }
   }
 
   /** The team whose car the player is driving. */

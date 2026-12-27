@@ -18,8 +18,7 @@
    of the interface uses — the name face for names, the figure face for data. */
 .fig-number {
   font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 112%;
+  font-weight: 700;
   font-size: 26px;
   letter-spacing: 0.02em;
 }
@@ -30,11 +29,8 @@
    a backdrop that competes with the panel is a backdrop nobody looked past. */
 .pc-wall-mark {
   font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 118%;
+  font-weight: 700;
   font-size: 15px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
   fill: rgba(226, 238, 255, 0.065);
 }
 
@@ -43,25 +39,19 @@
 .pc-round {
   font-family: var(--font-data);
   font-size: 15px;
-  letter-spacing: 0.20em;
-  text-transform: uppercase;
   fill: rgba(226, 238, 255, 0.30);
 }
 
 .pc-plate-name {
   font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 114%;
+  font-weight: 700;
   font-size: 21px;
-  letter-spacing: 0.03em;
   fill: #f2f6fb;
 }
 
 .pc-plate-team {
   font-family: var(--font-data);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13.5px;
   fill: rgba(226, 238, 255, 0.44);
 }
 
@@ -129,9 +119,7 @@
 
 .presser-ask-who {
   font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   margin-bottom: 5px;
 }
@@ -193,9 +181,7 @@
   gap: 5px 12px;
   margin-top: 7px;
   font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
@@ -215,16 +201,14 @@
 
 .presser-step {
   font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
 }
 
 @media (max-width: 720px) {
   .presser-room { aspect-ratio: 16 / 9; min-height: 150px; }
   .presser-q { font-size: 14px; }
-  .presser-answer { font-size: 13.5px; padding: 9px 12px; }
+  .presser-answer { font-size: 14.5px; padding: 9px 12px; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -259,9 +243,9 @@
   .presser-ask { grid-area: ask; padding: 8px 10px; gap: 10px; }
   .presser-answers { grid-area: answers; gap: 6px; }
   .presser-ask-face { width: 34px; }
-  .presser-q { font-size: 13px; line-height: 1.34; }
-  .presser-answer { font-size: 12.5px; padding: 7px 10px; }
-  .presser-cost { font-size: 9.5px; margin-top: 3px; }
+  .presser-q { font-size: 14px; line-height: 1.34; }
+  .presser-answer { font-size: 13.5px; padding: 7px 10px; }
+  .presser-cost { font-size: 13px; margin-top: 3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -295,7 +279,6 @@
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 700;
-  font-stretch: 112%;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -304,9 +287,7 @@
 
 .pcard-role {
   font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-3);
   margin-top: 3px;
 }
@@ -381,9 +362,7 @@
 
 .gar-name {
   font-family: var(--font-display);
-  font-weight: 800;
-  font-stretch: 118%;
+  font-weight: 700;
   font-size: 34px;
-  letter-spacing: 0.06em;
   fill: rgba(255, 255, 255, 0.20);
 }
