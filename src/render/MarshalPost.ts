@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { crewMaterial, standingCrew } from './CrewBody';
+import { CREW_BUILD_STOCK, CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, makeCrewJoints, poseCrew } from './CrewFigure';
 import { Model } from './Model';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildKeepOutField } from '../track/WorldObstacles';
 import type { FlagSignal, RaceControlManager } from '../race/RaceControlManager';
 import type { TrackSpline } from '../track/TrackSpline';
@@ -114,7 +117,7 @@ function ledAtlas(): THREE.DataTexture {
 }
 
 /** Points a material at one cell of the atlas per instance, blinking if asked. */
-function useCells(material: THREE.Material, clock: { value: number }, vertex = ''): void {
+function useCells(material: THREE.Material, clock: { value: number }, vertex = '', back = ''): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uClock = clock;
     shader.vertexShader = 'attribute vec2 aCell;\nuniform float uClock;\nvarying vec2 vCell;\n'
@@ -127,6 +130,8 @@ function useCells(material: THREE.Material, clock: { value: number }, vertex = '
         float on = vCell.y == 0.0 ? 1.0 : step(0.5, fract(uClock * 2.0 + (vCell.y > 1.5 ? 0.5 : 0.0)));
         vec2 at = vec2(vMapUv.x, (mix(0.0, floor(vCell.x + 0.5), on) + clamp(vMapUv.y, 0.01, 0.99)) / ${CELLS.length}.0);
         diffuseColor *= texture2D(map, at);
+        diffuseColor.rgb *= mix(0.05, 1.0, on);
+        ${back}
       `);
   };
 }
@@ -138,7 +143,7 @@ const POST_H = 3.4;
 const STAND_H = 1.15;
 const STAND_ASIDE_M = 1.6;
 
-/** Pole, platform and the marshal on it, in one piece. */
+/** Pole and platform, in one piece. */
 function postGeometry(): THREE.BufferGeometry {
   const m = new Model(6);
   m.box(0, 0, 0, 0.16, POST_H, 0.16, 0x2a2f38);
@@ -148,25 +153,29 @@ function postGeometry(): THREE.BufferGeometry {
     m.box(0, 0, 0, 1.3, STAND_H, 1.1, 0x4a515c);
     for (const x of [-0.62, 0.62]) m.box(x, STAND_H, 0, 0.05, 0.95, 1.05, 0xc9ced6);
     m.box(0, STAND_H + 0.9, 0.52, 1.28, 0.06, 0.05, 0xc9ced6);
-    m.box(-0.11, STAND_H, 0, 0.16, 0.82, 0.2, 0xd8641a);
-    m.box(0.11, STAND_H, 0, 0.16, 0.82, 0.2, 0xd8641a);
-    m.box(0, STAND_H + 0.8, 0, 0.46, 0.62, 0.27, 0xef7420);
-    m.box(0, STAND_H + 0.98, 0, 0.475, 0.07, 0.285, 0xe8ecef);
-    m.bar([-0.26, STAND_H + 1.36, 0], [-0.34, STAND_H + 0.86, 0.06], 0.12, 0xef7420);
-    m.bar([0.26, STAND_H + 1.36, 0], [0.46, STAND_H + 1.62, 0.18], 0.12, 0xef7420);
-    m.ball(0, STAND_H + 1.62, 0, 0.13, 0xc99a7a, 1.15);
-    m.ball(0, STAND_H + 1.69, -0.01, 0.145, 0xf0f2f4, 0.85);
   });
   return m.solidGeometry();
 }
 
-/** Where the flag is held, in the post's own frame. */
-const HAND = new THREE.Vector3(STAND_ASIDE_M + 0.46, STAND_H + 1.62, 0.18);
+/** One arm up with the flag and the other at the side. */
+const WAVING = { ...POSTURES.stand, armPitch: 1.32, asymArm: 2.4, elbowBend: 0.2, armSpread: 0.14 };
+/** The same in the other hand: the flag is always waved clear of the panels. */
+const waving = (hand: number) => ({ ...WAVING, asymArm: WAVING.asymArm * hand });
+/** Overalls every marshal in the world wears. */
+const OVERALLS = 0xef6a14;
 
 /** A stick and a cloth, which the shader swings and ripples. */
 function flagGeometry(): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(1.05, 0.78, 8, 3);
-  g.translate(0.55, 0.78, 0);
+  const cloth = new THREE.PlaneGeometry(1.0, 0.76, 8, 3);
+  cloth.translate(0.5, 0.82, 0);
+  const stick = new THREE.CylinderGeometry(0.014, 0.014, 1.36, 5);
+  stick.translate(0, 0.54, 0);
+  const shaded = ([[cloth, 1], [stick, 0.09]] as const).map(([g, shade]) => {
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(shade), 3));
+    return g;
+  });
+  const g = mergeGeometries(shaded);
+  for (const s of shaded) s.dispose();
   return g;
 }
 
@@ -186,6 +195,7 @@ export class MarshalPosts {
   private readonly panels: THREE.InstancedMesh;
   private readonly posts: THREE.InstancedMesh;
   private readonly flags: THREE.InstancedMesh;
+  private readonly marshals: THREE.InstancedMesh[] = [];
   private readonly atlas = ledAtlas();
   private readonly clock = { value: 0 };
   /** Which picture each panel shows, and how it blinks: 0 steady, 1 and 2 in turns. */
@@ -201,7 +211,7 @@ export class MarshalPosts {
 
   readonly count: number;
 
-  constructor(track: TrackSpline, sectorCount: number) {
+  constructor(track: TrackSpline, sectorCount: number, low = false) {
     this.count = sectorCount;
 
     const panelGeo = new THREE.PlaneGeometry(PANEL_W, PANEL_H);
@@ -214,14 +224,15 @@ export class MarshalPosts {
     flagGeo.setAttribute('aCell', this.flagCells);
 
     const panelMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false, map: this.atlas });
-    useCells(panelMat, this.clock);
+    // Lamps on one side of it and a plain sheet of metal on the other.
+    useCells(panelMat, this.clock, '', 'if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.012);');
     const flagMat = new THREE.MeshStandardMaterial({
-      side: THREE.DoubleSide, roughness: 0.9, map: this.atlas, emissive: 0xffffff, emissiveIntensity: 0.0,
+      side: THREE.DoubleSide, roughness: 0.9, vertexColors: true, map: this.atlas, emissive: 0xffffff, emissiveIntensity: 0.0,
     });
     // Waved in a figure of eight from the hand, the cloth trailing the stick.
     useCells(flagMat, this.clock, /* glsl */`
       float far = clamp(position.x, 0.0, 1.1);
-      float beat = uClock * 5.2 - far * 1.5;
+      float beat = uClock * 5.2 - far * 0.55;
       float swing = 0.95 * sin(beat), tip = 0.35 * sin(beat * 2.0);
       transformed.z += sin(position.x * 5.0 - uClock * 13.0) * 0.11 * far;
       transformed = vec3(
@@ -243,6 +254,22 @@ export class MarshalPosts {
     this.flags.visible = false;
     for (let i = 0; i < sectorCount; i++) this.flags.setColorAt(i, this.colour.setHex(0xffffff));
     this.root.add(this.panels, this.posts, this.flags);
+
+    const cloth = crewMaterial(null, 'staff');
+    this.materials.push(cloth);
+    const build = { ...CREW_BUILD_STOCK, accentSleeves: false };
+    const reach = [-1, 1].map((hand) => {
+      const people = standingCrew([{
+        posture: waving(hand), build, team: OVERALLS, at: new THREE.Matrix4(), detail: low ? CREW_DETAIL_LOW : CREW_DETAIL_HIGH,
+      }], 'staff');
+      this.geometries.push(people);
+      const mesh = new THREE.InstancedMesh(people, cloth, sectorCount);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      this.marshals.push(mesh);
+      this.root.add(mesh);
+      return poseCrew(waving(hand), makeCrewJoints(), build).hand[hand > 0 ? 1 : 0].clone();
+    });
 
     // The drivable world, so a post can be checked against the WHOLE lap rather
     // than against the piece of road it happens to be standing beside.
@@ -311,7 +338,13 @@ export class MarshalPosts {
       turned.setFromAxisAngle(up, heading + (outward > 0 ? Math.PI : 0));
       m.compose(pos, turned, scale);
       this.posts.setMatrixAt(i, m);
-      this.hands.push(m.clone().multiply(new THREE.Matrix4().setPosition(HAND)));
+
+      // On the platform, looking back at the cars the way the panels do.
+      const hand = outward > 0 ? 1 : 0;
+      const stood = new THREE.Matrix4().compose(new THREE.Vector3(STAND_ASIDE_M, STAND_H, 0).applyMatrix4(m), q, scale);
+      const who = this.marshals[hand];
+      who.setMatrixAt(who.count++, stood);
+      this.hands.push(new THREE.Matrix4().compose(reach[hand].clone().applyMatrix4(stood), turned, scale));
 
       for (let p = 0; p < 2; p++) {
         // Clear of the pole, on the driver's side of it.
@@ -324,6 +357,10 @@ export class MarshalPosts {
       this.setPanels(i, 'green');
     }
 
+    for (const who of this.marshals) {
+      who.visible = who.count > 0;
+      who.instanceMatrix.needsUpdate = true;
+    }
     this.posts.instanceMatrix.needsUpdate = true;
     this.panels.instanceMatrix.needsUpdate = true;
     if (this.panels.instanceColor) this.panels.instanceColor.needsUpdate = true;
@@ -393,5 +430,11 @@ export class MarshalPosts {
     this.panels.dispose();
     this.flags.dispose();
     this.posts.dispose();
+    for (const who of this.marshals) {
+      who.dispose();
+      const cloth = who.material as THREE.MeshStandardMaterial;
+      cloth.map?.dispose();
+      cloth.normalMap?.dispose();
+    }
   }
 }
