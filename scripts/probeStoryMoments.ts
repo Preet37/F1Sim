@@ -1,16 +1,23 @@
 /**
  * Do the eight moments of the story start as written, and can they be won?
  *
- *   npm run probe:storymoments                 the checks, and a short table
- *   RUNS=12 MOMENTS=3,5 npm run probe:storymoments -- table    only a table
+ *   npm run probe:storymoments                 the checks, and one race of each moment
+ *   RUNS=7 MOMENTS=3,5 PAIRS=0,1 npm run probe:storymoments -- table    how often the goals are met
+ *   npm run probe:storymoments -- laps         the times to beat, for src/story/lapTimes.ts
  *
- * Every moment is played by the computer in the real engine, so this takes two
- * or three minutes. Two processes at most.
+ * ON PAPER: every start is built and compared with the script; every goal is
+ * asked about races that were ended by hand, won, lost and crashed; every cue
+ * is given its reason, twice. IN PLAY: the computer drives the player's car
+ * through each moment in the real engine. Two processes at most, and two or
+ * three minutes on a quiet machine.
  */
 import { spawn } from 'node:child_process';
 import { CHAPTERS } from '../src/story/index';
 import type { AIDifficultyId } from '../src/ai/AIVehicleController';
-import { emptySave, runMoment, type Player } from './lib/momentRun';
+import { LAPS } from '../src/story/lapTimes';
+import { flyingLaps, lapTable } from './lib/flyingLaps';
+import { checkCues, checkGoals, checkSaid, checkSeason, checkStart, type Report } from './lib/momentChecks';
+import { boxDelayFor, emptySave, levelFor, runMoment, type Player } from './lib/momentRun';
 
 /** Who plays, and against what. The first pair is the one the moments are tuned for. */
 export const PAIRS: readonly { player: Player; rivals: AIDifficultyId }[] = [
@@ -20,44 +27,53 @@ export const PAIRS: readonly { player: Player; rivals: AIDifficultyId }[] = [
   { player: { name: 'casual', level: 30, boxAfterRainS: 30 }, rivals: 'medium' },
 ];
 
-interface Job { moment: number; pair: number; seed: number; gap?: number }
+interface Job { moment: number; pair: number; run: number; gap?: number }
 export interface Row extends Job {
   place: number | null; goal: boolean; extra: boolean[]; flags: string[]; points: number;
-  seconds: number; cues: string[]; penalty: number; out: string;
+  seconds: number; cues: { at: string; atS: number; id?: string }[]; penalty: number; out: string;
 }
 
 async function work(jobs: Job[]): Promise<void> {
   for (const job of jobs) {
     const m = CHAPTERS[job.moment - 1].moment;
     const { player, rivals } = PAIRS[job.pair];
-    const run = await runMoment(m, emptySave({ gap: job.gap ?? 11 }), rivals, job.seed, player);
+    const run = await runMoment(m, emptySave({ gap: job.gap ?? 11 }), rivals, 101 + job.run * 17, { ...player, level: levelFor(player, job.run), boxAfterRainS: boxDelayFor(player, job.run) });
     const d = run.director;
     const row: Row = {
       ...job, place: d.result?.place ?? null, goal: !!d.result?.goal, extra: d.result?.extra ?? [], flags: d.result?.flags ?? [],
       points: d.result?.points ?? 0, seconds: Math.round(run.engine.time),
-      cues: d.said.map((s) => Math.round(s.atS) + ' ' + Object.values(s.cue).join(' ')),
+      cues: d.said.map((s) => ({ ...s.cue, atS: Math.round(s.atS) })),
       penalty: d.car.penaltySeconds, out: d.car.retirementReason,
     };
     process.stdout.write(JSON.stringify(row) + '\n');
   }
 }
 
-/** Runs the jobs in at most two processes, and hands back what they printed. */
-function spread(jobs: Job[], onRow: (r: Row) => void): Promise<void> {
-  const waiting = jobs.slice();
+/** Starts this file again with other words, at most two at a time, and hands back what they printed. */
+function spread(calls: string[][], onLine: (line: string) => void): Promise<void> {
+  const waiting = calls.slice();
   const one = (): Promise<void> => new Promise((resolve, reject) => {
-    const job = waiting.shift();
-    if (!job) { resolve(); return; }
-    const p = spawn(process.execPath, [...process.execArgv, process.argv[1], 'work', JSON.stringify([job])], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const call = waiting.shift();
+    if (!call) { resolve(); return; }
+    const p = spawn(process.execPath, [...process.execArgv, process.argv[1], ...call], { stdio: ['ignore', 'pipe', 'inherit'] });
     let out = '';
     p.stdout.on('data', (d: Buffer) => { out += d.toString(); });
     p.on('close', (code) => {
-      if (code !== 0) { reject(new Error('worker ended with ' + code)); return; }
-      for (const line of out.split('\n')) if (line.startsWith('{')) onRow(JSON.parse(line) as Row);
+      if (code !== 0) { reject(new Error(call.join(' ') + ' ended with ' + code)); return; }
+      for (const line of out.split('\n')) if (line.startsWith('{')) onLine(line);
       one().then(resolve, reject);
     });
   });
-  return Promise.all([one(), one()]).then(() => undefined);
+  return Promise.all(process.env.PROCS === '1' ? [one()] : [one(), one()]).then(() => undefined);
+}
+
+async function play(jobs: Job[]): Promise<Row[]> {
+  const rows: Row[] = [];
+  await spread(jobs.map((j) => ['work', JSON.stringify([j])]), (line) => {
+    rows.push(JSON.parse(line) as Row);
+    if (process.env.VERBOSE) console.log(line);
+  });
+  return rows;
 }
 
 const share = (n: number, of: number): string => (of === 0 ? '-' : Math.round((100 * n) / of) + '%').padStart(5);
@@ -80,18 +96,67 @@ function table(rows: Row[]): void {
   }
 }
 
+interface Look { checks: number; failures: string[] }
+
+/** Everything about these moments that can be checked without a race. */
+function look(which: number[]): Look {
+  const failures: string[] = [];
+  let checks = 0;
+  const report: Report = (ok, what) => { checks++; if (!ok && !failures.includes(what)) failures.push(what); };
+  for (const i of which) {
+    const { moment } = CHAPTERS[i - 1];
+    checkStart(moment, report);
+    checkGoals(moment, report);
+    checkCues(moment, report);
+  }
+  if (which.includes(7)) {
+    // The table in lapTimes.ts was driven once. The cars and the drivers may have changed since.
+    const now = flyingLaps(50);
+    const off = Object.entries(LAPS).map(([code, t]) => (now[code] ?? 0) - t[2]);
+    report(off.every((d) => Math.abs(d) < 0.4), 'the times to beat are not what the cars do now: run `npm run probe:storymoments -- laps`');
+  }
+  return { checks, failures };
+}
+
 async function main(): Promise<void> {
   const [mode, arg] = process.argv.slice(2);
   if (mode === 'work') { await work(JSON.parse(arg) as Job[]); return; }
-  const runs = Number(process.env.RUNS ?? 6);
-  const which = (process.env.MOMENTS ?? '1,2,3,4,5,6,7,8').split(',').map(Number);
-  const pairs = (process.env.PAIRS ?? '0').split(',').map(Number);
-  const gap = process.env.GAP ? Number(process.env.GAP) : undefined;
-  const jobs: Job[] = [];
-  for (const moment of which) for (const pair of pairs) for (let s = 0; s < runs; s++) jobs.push({ moment, pair, seed: 101 + s * 17, gap });
-  const rows: Row[] = [];
-  await spread(jobs, (r) => { rows.push(r); if (process.env.VERBOSE) console.log(JSON.stringify(r)); });
+  if (mode === 'look') { console.log(JSON.stringify(look(arg.split(',').map(Number)))); return; }
+  if (mode === 'laps') {
+    for (const [code, t] of Object.entries(lapTable())) console.log('  ' + code + ': [' + t.map((x) => x.toFixed(2)).join(', ') + '],');
+    return;
+  }
+  const list = (s: string): number[] => s.split(',').map(Number);
+  const which = list(process.env.MOMENTS ?? '1,2,3,4,5,6,7,8');
+  if (mode === 'table') {
+    const gap = process.env.GAP ? Number(process.env.GAP) : undefined;
+    const jobs: Job[] = [];
+    for (const moment of which) for (const pair of list(process.env.PAIRS ?? '0')) for (let run = 0; run < Number(process.env.RUNS ?? 7); run++) jobs.push({ moment, pair, run, gap });
+    table(await play(jobs));
+    return;
+  }
+
+  const failures: string[] = [];
+  let checks = 0;
+  const report: Report = (ok, what) => { checks++; if (!ok) failures.push(what); };
+  console.log('The last race, after five seasons:');
+  for (const line of checkSeason(report)) console.log(line);
+  await spread(which.map((m) => ['look', String(m)]), (line) => {
+    const l = JSON.parse(line) as Look;
+    checks += l.checks;
+    failures.push(...l.failures);
+  });
+  const rows = await play(which.map((moment, i) => ({ moment, pair: 0, run: i % 7 })));
+  for (const r of rows) {
+    const { moment } = CHAPTERS[r.moment - 1];
+    checkSaid(moment, r.cues, report);
+    report(r.out !== 'Out of fuel', moment.id + ': the player runs out of fuel');
+    report(r.goal === r.flags.includes(moment.after.find((a) => a.when === 'goal')?.flag ?? '') || !moment.after.some((a) => a.when === 'goal'), moment.id + ': the goal and its flag do not agree');
+  }
   table(rows);
+  console.log('\n' + checks + ' checks, ' + failures.length + ' failed');
+  for (const f of failures) console.log('  FAIL ' + f);
+  if (failures.length > 0) process.exitCode = 1;
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; });
