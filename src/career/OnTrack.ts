@@ -49,18 +49,46 @@ export function prepareCars(engine: RaceEngine, playerId: string, ready: Ready):
   }
 }
 
+/** Metres between two cars already out on their first lap when the player leaves the garage. */
+const OUT_LAP_GAP_M = 150;
+
 /**
- * Lets the player out of the garages first, and holds everybody else until they
- * are clear. Cars are released in team order, so an owner's new team, last on
- * the list, stood still for over a minute of every practice and qualifying.
+ * The player drives out into an empty pit lane. Cars wait on the lane itself,
+ * which is one car wide, so everybody whose garage is nearer the exit stands in
+ * the way: a driver for the last team on the list held the accelerator behind
+ * them for over a minute of every practice and qualifying. Those cars have gone
+ * already and are on their out lap, and the ones behind wait until it is clear.
  */
 export function releaseFirst(engine: RaceEngine): void {
   const me = engine.playerCar;
-  if (!me || engine.config.kind === 'race' || me.releaseTimer <= 0) return;
-  const { exitS, speedLimitKph } = engine.track.def.pitLane;
-  const length = engine.track.length;
-  const clearS = 4 + ((exitS - me.pitBoxS + length) % length) / (speedLimitKph / 3.6);
-  for (const car of engine.cars) car.releaseTimer = car === me ? 0 : car.releaseTimer + clearS;
+  if (!me || engine.config.kind === 'race' || !me.inPitLane) return;
+  const { track } = engine;
+  const { exitS, speedLimitKph } = track.def.pitLane;
+  const length = track.length;
+  const on = (from: number, to: number): number => (to - from + length) % length;
+  const toExit = on(me.pitBoxS, exitS);
+  const clearS = 4 + toExit / (speedLimitKph / 3.6);
+
+  const gone = engine.cars
+    .filter((c) => c !== me && c.inPitLane && on(me.pitBoxS, c.pitBoxS) < toExit)
+    .sort((a, b) => on(me.pitBoxS, a.pitBoxS) - on(me.pitBoxS, b.pitBoxS));
+  const gap = Math.min(OUT_LAP_GAP_M, (length * 0.6) / Math.max(1, gone.length));
+  gone.forEach((car, i) => {
+    const s = (exitS + 200 + i * gap) % length;
+    const at = track.indexAt(s);
+    car.placeOnTrack(track, s, track.lineOffset[at], track.targetSpeed[at] * 0.7);
+    car.releaseTimer = 0;
+    car.inPitLane = false;
+    car.leftThePits = true;
+    car.pulledAwayFromBox = true;
+    car.servicedThisVisit = false;
+    car.ai?.onRejoinTrack();
+  });
+
+  for (const car of engine.cars) {
+    if (car === me) car.releaseTimer = 0;
+    else if (car.inPitLane) car.releaseTimer += clearS;
+  }
 }
 
 /** A car still getting away from the grid: short of the first corner, and not yet up to speed. */

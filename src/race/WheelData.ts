@@ -59,6 +59,8 @@ export function lapDeltaS(engine: RaceEngine, car: CarEntry): number | null {
 
 /** Laps of fuel left over at the flag, from what has really been burned so far. */
 export function fuelSpareLaps(engine: RaceEngine, car: CarEntry): number | null {
+  // Only a race has a distance to have fuel for. Practice said it was 27 laps short.
+  if (engine.config.kind !== 'race') return null;
   // `car.lap` is the lap the car is ON, so the laps behind it are one fewer.
   const laps = Math.max(0, car.lap - 1) + clamp01(car.s / engine.track.length);
   if (laps < 0.4 || engine.lapsRemaining <= 0) return null;

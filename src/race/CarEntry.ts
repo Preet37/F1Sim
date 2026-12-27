@@ -816,7 +816,9 @@ export class CarEntry {
 
     // Close out the final sector — of a lap. The dash from the grid to the Line
     // is not one, and showing it as S3 put a six-second sector on the board.
-    if (this.lap > 0 || this.onOutLap) {
+    // Nor is any part of an out lap: the run from the garage door to the Line was
+    // a fourteen-second S3 in purple that no sector of the session could beat.
+    if (this.lap > 0 && !this.onOutLap) {
       this.currentSectors[sectorCount - 1] = sessionTime - this.sectorStartTime;
     }
 
@@ -882,7 +884,7 @@ export class CarEntry {
     }
 
     const prev = this.currentSectorIndex;
-    if (prev >= 0 && prev < this.currentSectors.length) {
+    if (prev >= 0 && prev < this.currentSectors.length && !this.onOutLap) {
       this.currentSectors[prev] = sessionTime - this.sectorStartTime;
     }
     this.sectorStartTime = sessionTime;

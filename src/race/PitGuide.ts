@@ -16,6 +16,8 @@ export interface PitGuide {
   /** What to do about it, or what is being done for you. */
   sub: string;
   tone: 'live' | 'warn' | 'go';
+  /** Driving out at the start of a session: there is no stop to show the steps of. */
+  leaving?: boolean;
 }
 
 /** Comfortable braking for a driver stopping by hand, m/s2. */
@@ -62,8 +64,14 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
   }
 
   const limit = pit.speedLimitKph + ' km/h limit';
-  // Out of the garage at the start of a session. Not a stop.
-  if (!car.pulledAwayFromBox && !car.inPitBox && !car.pitRequested) return null;
+  // Out of the garage at the start of a session. Not a stop, but somebody sitting
+  // still in a pit lane for the first time does not know it is their move.
+  if (!car.leftThePits && !car.inPitBox && !car.pitRequested) {
+    const toExit = Math.max(0, loopDelta(car.s, pit.exitS, len));
+    return car.pulledAwayFromBox && car.physics.speedMs > 4
+      ? { step: 3, progress: 0, tone: 'live', leaving: true, title: 'Pit exit in ' + metres(toExit), sub: limit + ' until the line' }
+      : { step: 3, progress: 0, tone: 'go', leaving: true, title: 'Go', sub: 'Hold the accelerator to drive out' };
+  }
 
   if (car.inPitBox) {
     const v = engine.pitStopOf(car);
