@@ -126,10 +126,10 @@ async function main(): Promise<void> {
   // walk of this game from a fresh profile has to get past it first, and it is
   // one button.
   const firstRun = await page.evaluate(
-    `(document.body.textContent || '').includes('Start driving')`) as boolean;
+    `(document.body.textContent || '').includes('Continue')`) as boolean;
   if (firstRun) {
     console.log('  first run: taking the default helmet');
-    await clickText(page, 'Start driving');
+    await clickText(page, 'Continue');
     await new Promise((r) => setTimeout(r, 1500));
   }
 

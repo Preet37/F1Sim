@@ -131,7 +131,7 @@ async function main(): Promise<void> {
     // list of plausible warm-up labels including 'Continue' — which on the
     // current front page is the resume-career tile, i.e. a click that walks
     // into a career the sweep is not photographing. Named step, or nothing.
-    if (await clickText(page, 'Start driving')) await sleep(900);
+    if (await clickText(page, 'Continue')) await sleep(900);
 
     const shot = async (name: string) => {
       await sleep(700);

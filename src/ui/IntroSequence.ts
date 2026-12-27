@@ -213,6 +213,8 @@ export class IntroSequence {
       return;
     }
 
+    // The first line is up with the first picture, however long that takes to draw.
+    if (opts.beats[0]) { this.beatIndex = 0; this.showBeat(opts.beats[0]); }
     this.startedAt = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
@@ -227,7 +229,7 @@ export class IntroSequence {
     // a half late lands on the right one instead of running the sequence out.
     let want = -1;
     for (const [i, b] of this.opts.beats.entries()) if (t >= b.at) want = i;
-    if (want !== this.beatIndex && want >= 0) {
+    if (want > this.beatIndex) {
       this.beatIndex = want;
       this.showBeat(this.opts.beats[want]);
     }
