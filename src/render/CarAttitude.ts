@@ -65,14 +65,20 @@ export const CONTACT_POINTS: readonly (readonly [number, number])[] = (() => {
   return out;
 })();
 
-/** Roll, radians, that a car under lateral load is drawn at. */
+/**
+ * Roll, radians, of the body on its springs in a corner: away from the turn, so
+ * the outside sits lower. `lateralG` is positive in a left-hander.
+ *
+ * About a degree at five g. These cars are close to rigid, and what movement
+ * there is is all in the first couple of centimetres.
+ */
 export function corneringRoll(lateralG: number): number {
-  return Math.max(-0.06, Math.min(0.06, -lateralG * 0.016));
+  return Math.max(-0.02, Math.min(0.02, lateralG * 0.0042));
 }
 
-/** Pitch, radians, that a car under longitudinal load is drawn at. */
+/** Pitch, radians: the nose goes down under braking and comes up with power. */
 export function corneringPitch(longitudinalG: number): number {
-  return Math.max(-0.05, Math.min(0.05, longitudinalG * 0.012));
+  return Math.max(-0.011, Math.min(0.011, -longitudinalG * 0.0024));
 }
 
 /**

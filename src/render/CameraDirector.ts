@@ -5,7 +5,7 @@ import {
   EYE_PITCH, EYE_X, EYE_Y, EYE_Z,
 } from './CockpitMesh';
 import { bankedCarGroundY, roadPoseUnderCar } from './TrackMesh';
-import { newSurfacePose } from './CarAttitude';
+import { corneringPitch, corneringRoll, newSurfacePose } from './CarAttitude';
 import { nominalBarrierOffset, OBSTACLE_HEIGHT_M } from '../track/WorldObstacles';
 import type { CarEntry } from '../race/CarEntry';
 import type { TrackSpline } from '../track/TrackSpline';
@@ -452,8 +452,8 @@ export class CameraDirector {
     const surf = roadPoseUnderCar(
       track, car.renderS, car.renderLateral, heading, this.surfacePose,
     );
-    this.leanRoll = damp(this.leanRoll, clamp(-p.lateralG * 0.016, -0.06, 0.06), 8, dt);
-    this.leanPitch = damp(this.leanPitch, clamp(p.longitudinalG * 0.012, -0.05, 0.05), 8, dt);
+    this.leanRoll = damp(this.leanRoll, corneringRoll(p.lateralG), 8, dt);
+    this.leanPitch = damp(this.leanPitch, corneringPitch(p.longitudinalG), 8, dt);
     this.rigRoll = surf.roll + this.leanRoll;
     this.rigPitch = surf.pitch + this.leanPitch;
 
@@ -819,7 +819,7 @@ export class CameraDirector {
     // Driven by the physics' own vibration output, so it fires on kerbs and
     // lock-ups rather than being sprinkled on for effect.
     const targetShake = p.vibration
-      * (isOnboardMode(this.mode) || this.mode === 'bumper' ? 0.09 : 0.035);
+      * (isOnboardMode(this.mode) || this.mode === 'bumper' ? 0.018 : 0.007);
     this.shake = damp(this.shake, targetShake, 12, dt);
     if (this.shake > 0.0005) {
       this.shakePhase += dt * 55;

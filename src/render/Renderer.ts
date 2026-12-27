@@ -347,6 +347,9 @@ export class Renderer {
    */
   private leanRoll: number[] = [];
   private leanPitch: number[] = [];
+  private steerShown: number[] = [];
+  private readonly roadEuler = new THREE.Euler();
+  private readonly roadQuat = new THREE.Quaternion();
   /** Scratch for the road's attitude under the car currently being placed. */
   private readonly carSurfacePose = newSurfacePose();
   /**
@@ -1315,6 +1318,7 @@ export class Renderer {
     this.carVisuals.length = 0;
     this.leanRoll.length = 0;
     this.leanPitch.length = 0;
+    this.steerShown.length = 0;
   }
 
   /** Handles a viewport change. */
@@ -2327,6 +2331,14 @@ export class Renderer {
         surf.roll + this.leanRoll[i],
         'YXZ',
       );
+      // The body leans and the tyres do not. A wreck lies over as one piece.
+      if (car.retired) {
+        v.planted.quaternion.identity();
+      } else {
+        this.roadEuler.set(surf.pitch, car.renderHeading, surf.roll, 'YXZ');
+        v.planted.quaternion.copy(v.root.quaternion).invert()
+          .multiply(this.roadQuat.setFromEuler(this.roadEuler));
+      }
 
       // AND THE LEAN HAS TO STAND ON SOMETHING — issue #58, *"one the wheels
       // are in the ground not sure how thats possible"*. The rotation above is
@@ -2342,16 +2354,8 @@ export class Renderer {
       // it is what puts the tyres on the road — and a lift taken against the
       // horizontal would launch every car on a banked corner.
       //
-      // ONLY FOR A WRECK, and the omission is deliberate and unchanged by #71.
-      // A running car's roll and pitch model the BODY moving on its suspension
-      // while the tyres stay planted, and this rig cannot express that —
-      // `Renderer` places the whole visual at one height and nothing moves the
-      // body relative to the wheels (see `CarMesh.frontCornerForProbe`).
-      // Lifting the whole car under braking would draw it hopping off the road,
-      // which is a worse artefact than the one it fixes, and it is transient in
-      // a way a wreck's lean is not. The wreck's lean is a settled pose on a
-      // stationary car, and a stationary car stands on the ground. Recorded in
-      // PROJECT.md section 7.
+      // Only for a wreck. On a running car the lean is the body's alone and the
+      // wheels, which hang from `planted`, never leave the road plane.
       if (car.retired) {
         v.root.position.y += groundLift(
           v.root.rotation.x, v.root.rotation.y, v.root.rotation.z,
@@ -2383,7 +2387,10 @@ export class Renderer {
       v.rearLeftSpin.rotation.x += spin;
       v.rearRightSpin.rotation.x += spin;
 
-      const steer = car.appliedControls.steer * p.spec.maxSteerRad;
+      // Where the front wheels ARE, positive to the right, and not what was asked
+      // of them: at speed the car takes a few degrees of a full lock, and with
+      // the steering help on it turns with nothing asked at all.
+      const steer = this.steerShown[i] = damp(this.steerShown[i] ?? 0, -p.steerAngleRad, 28, dt);
       v.frontLeftSteer.rotation.y = -steer;
       v.frontRightSteer.rotation.y = -steer;
 

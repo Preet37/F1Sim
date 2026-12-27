@@ -47,7 +47,7 @@ export const EYE_Z = -0.62;
  * carry it. It used to be 7.8, which put the horizon at 30 — see EYE_Y for what
  * that does to the picture and why the eye had to move with it.
  */
-export const EYE_PITCH = 0.053;
+export const EYE_PITCH = 0.049;
 
 /**
  * The DRIVER'S OWN EYE, car-local. A different camera from `EYE_*` above.
@@ -280,7 +280,7 @@ export interface CockpitState {
  * a naive implementation does, makes the driver look like they are steering with
  * their fingertips.
  */
-export const RACK_RATIO = 3;
+export const RACK_RATIO = 5.5;
 
 export interface CockpitVisual {
   root: THREE.Group;

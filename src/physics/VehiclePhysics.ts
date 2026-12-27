@@ -676,6 +676,7 @@ export class VehiclePhysics {
   private boost = 0;
 
   private vibrationPhase = 0;
+  private vibrationLevel = 0;
 
   constructor(spec: VehicleSpec, startCompound: CompoundId = 'medium') {
     this.spec = spec;
@@ -1481,7 +1482,10 @@ export class VehiclePhysics {
     targetVib *= clamp01(speed / 20);
 
     this.vibrationPhase += dt * (this.surface === 'curb' ? 62 : 24);
-    this.vibration = damp(this.vibration, targetVib, 14, dt) * (0.65 + 0.35 * Math.sin(this.vibrationPhase));
+    // The oscillation is on what is felt, not on what is remembered: folded back
+    // into the running value it cut a kerb down to a fifth of itself.
+    this.vibrationLevel = damp(this.vibrationLevel, targetVib, 14, dt);
+    this.vibration = this.vibrationLevel * (0.65 + 0.35 * Math.sin(this.vibrationPhase));
   }
 
   // =========================================================================
@@ -1496,6 +1500,10 @@ export class VehiclePhysics {
         spec.idleRpm, spec.redlineRpm * 0.5);
       return;
     }
+
+    // Out of reverse into first. There is no automatic change that would do it:
+    // they go up one at a time, and only from near the limiter.
+    if (this.gear < 1) { this.gear = 1; this.shiftTimer = 0; }
 
     if (this.shiftTimer > 0) {
       this.shiftTimer -= dt;

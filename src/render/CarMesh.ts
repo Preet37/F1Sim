@@ -39,6 +39,12 @@ patchLightingChunks();
 
 export interface CarVisual {
   root: THREE.Group;
+  /**
+   * What stays on the road while the body moves on its springs: the four wheels
+   * and the shadow. A child of the root, turned back by the renderer by exactly
+   * the lean the root was given.
+   */
+  planted: THREE.Group;
   /** The bodywork's paint, for the renderer to hand reflections to. */
   paint: THREE.MeshPhysicalMaterial;
   /**
@@ -1410,7 +1416,9 @@ export function buildCar(
   // to decide whether any of it was visible.
   shadow.position.y = 0.026;
   shadow.renderOrder = -1;
-  root.add(shadow);
+  const planted = new THREE.Group();
+  root.add(planted);
+  planted.add(shadow);
 
   // The rear flap, on this team's axis. See `ACTUATION` for why the axis is a
   // per-team quantity in 2026 and was not one under the DRS rules.
@@ -1523,7 +1531,7 @@ export function buildCar(
     steer.add(disc);
     brakeGlow.push(disc);
 
-    root.add(steer);
+    planted.add(steer);
     return { steer, spin };
   };
 
@@ -1595,6 +1603,7 @@ export function buildCar(
       for (const d of brakeGlow) d.visible = near;
     },
     root,
+    planted,
     frontLeftSteer: fl.steer,
     frontRightSteer: fr.steer,
     rearLeftSteer: rl.steer,
