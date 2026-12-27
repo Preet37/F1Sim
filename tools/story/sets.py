@@ -237,7 +237,7 @@ def window(x0, x1, y, z0, z1, blind=.0):
 def office():
     """Ruth sits with her back to the window. The driver's chair is at y -.75."""
     box(0, 0, -.1, 5.6, 5.4, .1, tile('dirty_carpet', 2.2, (.42, .50, .60)), big=True)
-    wall = tile('painted_plaster_wall', 2.6, (.86, .84, .79)); panel = tile('oak_wood_planks', 1.8, (.62, .50, .42), .7)
+    wall = tile('painted_plaster_wall', 2.6, (.86, .84, .79)); panel = tile('oak_wood_planks', 1.8, (.50, .44, .38), .8)
     box(-2.75, 0, 0, .1, 5.4, 2.55, wall, big=True); box(2.75, 0, 0, .1, 5.4, 2.55, wall, big=True); box(0, -2.65, 0, 5.6, .1, 2.55, wall, big=True)
     # The window wall: panelled to the sill.
     box(0, 2.65, 0, 5.6, .1, .92, panel, big=True); box(0, 2.65, 2.22, 5.6, .1, .33, wall, big=True); box(-2.3, 2.65, .92, 1.0, .1, 1.3, wall, big=True); box(2.3, 2.65, .92, 1.0, .1, 1.3, wall, big=True)
@@ -246,13 +246,13 @@ def office():
     for sx in (-2.69, 2.69):
         box(sx, 0, 0, .02, 5.3, .10, paint((.80, .79, .76), .5), edge=0)
     # Her desk, and what is always on it.
-    d = tile('oak_wood_planks', 1.3, (.50, .34, .25), .45)
+    d = tile('oak_wood_planks', 1.3, (.27, .205, .155), .75)
     box(0, .72, .72, 1.75, .82, .042, d, edge=.008); box(-.78, .72, 0, .05, .72, .72, d); box(.78, .72, 0, .05, .72, .72, d); box(0, 1.02, .22, 1.5, .03, .5, d); box(.56, .72, .30, .40, .70, .42, d)
     for k in range(2):
         box(.56, .362, .32 + k * .2, .37, .02, .185, d); tube(.52, .345, .41 + k * .2, .010, .08, paint((.6, .45, .2), .3, 1), lie=1, sides=8)
     prop('desk_lamp_arm_01', -.62, .88, .762, 205, size=.62, tris=2600); prop('stationery_supplies', .66, 1.0, .762, 90, tris=900); prop('binder_notebook', .30, .92, .762, 8, tris=700, size=.6); prop('mantel_clock_01', .05, 1.02, .762, 180, tris=1600, size=.55)
     box(-.10, .62, .7625, .21, .297, .003, paint((.86, .85, .81), .8), 6, edge=0); box(-.115, .625, .7655, .21, .297, .003, paint((.88, .87, .84), .8), -9, edge=0); prop('tea_set_01', -.43, .62, .762, 30, tris=1500, size=.36)
-    prop('modern_arm_chair_01', 0, 1.62, 0, 180, tris=2600, cell=512, size=.92); prop('dining_chair_02', .02, -.98, 0, 0, tris=2200, cell=512)
+    prop('modern_arm_chair_01', 0, 1.68, 0, 0, tris=2600, cell=512, size=.92); prop('dining_chair_02', .02, -.98, 0, 180, tris=2200, cell=512)
     # The cabinet her father built for cups. It holds paper.
     box(-2.43, .55, 0, .46, 1.7, .78, d); box(-2.62, .55, .78, .06, 1.7, 1.36, d); box(-2.43, .55, 2.10, .46, 1.72, .04, d)
     for sy in (-.29, 1.38):
@@ -273,7 +273,7 @@ def office():
     prop('sofa_02', 2.25, .75, 0, -90, tris=1800, cell=512); prop('side_table_01', 2.42, -.55, 0, -90, tris=1000)
     tube(2.42, -.55, .55, .07, .20, paint((.12, .20, .22), .3), sides=16, top=.045); tube(2.42, -.55, .78, .16, .20, glow(WARM, 6, 1.6), sides=20, top=.11, ring=True)
     # The door, and its handle.
-    box(1.55, -2.585, 0, .92, .05, 2.06, tile('oak_wood_planks', 1.8, (.52, .42, .36), .7)); tube(1.18, -2.54, 1.0, .012, .12, paint(STEEL, .25, 1), lie=1, sides=8)
+    box(1.55, -2.585, 0, .92, .05, 2.06, tile('oak_wood_planks', 1.8, (.40, .34, .30), .8)); tube(1.18, -2.54, 1.0, .012, .12, paint(STEEL, .25, 1), lie=1, sides=8)
     prop('calathea_orbifolia_01', -2.2, 2.1, .0, 40, tris=2400, only=None, size=.55); box(-2.2, 2.1, 0, .32, .32, .30, paint((.62, .60, .56), .6))
     prop('drawer_cabinet', -1.2, -2.35, 0, 180, tris=2600, cell=512, size=.8)
     # Outside: the lorries, and the lights of the paddock coming on.
@@ -282,14 +282,14 @@ def office():
         box(-12 + i * 4.9, 11 + (i % 2) * 1.5, -1.0, 4.4, 3.4, 3.3 + (i % 3) * .3, paint(((.34, .35, .37), (.03, .07, .12), (.22, .07, .03), (.34, .35, .37), (.04, .11, .09), (.22, .22, .24))[i], .4))
         box(-12 + i * 4.9, 9.25 + (i % 2) * 1.5, 1.5, 4.4, .05, .12, paint(DARK, .3), edge=0); box(-12 + i * 4.9, 9.28 + (i % 2) * 1.5, -.9, 4.2, .05, .7, paint(DARK, .3), edge=0)
         for k in range(3):
-            box(-13.3 + i * 4.9 + k * 1.2, 9.27 + (i % 2) * 1.5, .5, .75, .03, .8, glow(WARM, .9, .8) if (i + k) % 3 else paint(DARK, .2), edge=0)
+            sheet(-13.3 + i * 4.9 + k * 1.2, 9.25 + (i % 2) * 1.5, .5, .75, .8, sign(200, 300, inside(i * 3 + k, False), lit=.8, rough=.1) if (i + k) % 3 else paint(DARK, .2)); box(-13.3 + i * 4.9 + k * 1.2, 9.28 + (i % 2) * 1.5, .46, .82, .03, .88, paint(DARK, .4), edge=0)
     for i in range(12):
         ball(-11 + i * 2, 7.4, 2.35 - .12 * math.sin(i * 1.1) ** 2, .05, glow(WARM, 40, 6), detail=1)
 
 
 def office_light(kind):
-    world('belfast_sunset', .85, 180); sun(12, 7, 1.4, (1, .55, .30), 3); lamp(0, 2.5, 1.7, 3.4, 1.0, 26, (1, .72, .52), at=(0, -.6, .9))
-    lamp(-.42, .62, 1.18, .16, .16, 7, (1, .74, .44), at=(-.1, .7, .7)); lamp(0, -.4, 2.5, 1.2, 1.2, 46, (1, .86, .70), key=True); lamp(2.42, -.55, 1.05, .2, .2, 7, WARM, at=(2.0, .2, .8))
+    world('belfast_sunset', .85, 180); sun(12, 7, 1.4, (1, .55, .30), 3); lamp(0, 2.5, 1.7, 3.4, 1.0, 22, (1, .76, .60), at=(0, -.6, .9))
+    lamp(-.42, .62, 1.18, .16, .16, 2.2, (1, .74, .44), at=(-.1, .7, .7)); lamp(0, -.4, 2.5, 1.2, 1.2, 62, (1, .90, .80), key=True); lamp(2.42, -.55, 1.05, .2, .2, 7, WARM, at=(2.0, .2, .8))
 
 
 # --- the paddock --------------------------------------------------------
