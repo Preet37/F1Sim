@@ -847,6 +847,9 @@ export class RaceEngine {
           car.eliminatedInPhase = (config.qualifyingPhase ?? 1) - 1;
         }
       }
+      // ...and stand below everybody who is running, from the first picture.
+      this.standings.sort((x, y) => Number(x.eliminated) - Number(y.eliminated));
+      this.standings.forEach((car, i) => { car.position = i + 1; });
     }
 
     // Art. B4.3.2 cars: entered, classified, and going nowhere. Marked here
