@@ -88,6 +88,7 @@ export class Person implements Actor {
     this.body.place('eyeL', out).add(this.body.place('eyeR', v0)).multiplyScalar(0.5);
     return this.object.localToWorld(out);
   }
+  thing(out: V): V | null { return this.held ? this.held.model.object.getWorldPosition(out) : null; }
   look(at: V | null): void { if (!at) { this.target = null; return; } if (!this.target || this.target.distanceTo(at) > 0.35) { this.dart.off = false; this.dart.at = this.t + 0.8; if (this.r() < 0.5) this.face.blink(); } this.target = (this.target ?? vec()).copy(at); }
   feel(mood: Mood): void { this.face.feel(mood); }
   mouth(shape: Mouth): void { this.face.mouth(shape); }
