@@ -180,6 +180,8 @@ const SURFACE_SHAKE: Record<WheelSurface, number> = {
 
 /** Battery charge from lifting off, as a share of the most it takes in braking. */
 const LIFT_HARVEST_SHARE = 0.4;
+/** Pedal at which the generator has let go. Above it the pedal is all engine, and grip can be shared out by it. */
+const LIFTED_PEDAL = 0.1;
 /** The same at full throttle in Harvest, where the engine drives the generator. */
 const FLAT_OUT_HARVEST_SHARE = 0.15;
 /** Most the generator may hold the car back while it does, N: about 0.1 g. */
@@ -1307,7 +1309,14 @@ export class VehiclePhysics {
       (p / Math.max(this.rpm * 0.10472, 1)) * gearRatioNow * spec.driveEfficiency / spec.tireRadiusM,
       (p * spec.driveEfficiency) / Math.max(absVx, 3),
     );
-    this.driveForceFullN = wheelForceFor(icePowerFull + deployFull);
+    const brake = clamp01(c.brake);
+    /** What the generator may take at this speed with the brake off, W. */
+    const harvestRoomW = !this.inReverse && brake < 0.05 && vx > 8
+      ? LIFT_HARVEST_FORCE_N * HARVEST_EFFICIENCY * vx : 0;
+    const flatOutHarvestW = c.ersMode !== 'harvest' || this.batteryJ >= spec.batteryCapacityJ ? 0
+      : Math.min(spec.maxHarvestW * ersModeNow.harvest * FLAT_OUT_HARVEST_SHARE, harvestRoomW);
+    this.driveForceFullN = wheelForceFor(icePowerFull + deployFull)
+      - flatOutHarvestW / HARVEST_EFFICIENCY / Math.max(vx, 8);
 
     if (this.inReverse) {
       const reverseForce = 5200 * clamp01(Math.max(throttle, c.brake));
@@ -1334,7 +1343,6 @@ export class VehiclePhysics {
     }
 
     // --- Longitudinal: brakes ---------------------------------------------
-    const brake = clamp01(c.brake);
     let brakeForceFront = 0;
     let brakeForceRear = 0;
     // While reversing, the brake pedal is what drives it (see above), so it must
@@ -1360,12 +1368,11 @@ export class VehiclePhysics {
     // Lifting off charges the battery too, less than braking does. The energy
     // comes out of the car, so it is felt as engine braking. In Harvest the
     // engine also turns the generator while it pulls, which costs top speed.
-    if (!this.inReverse && brake < 0.05 && vx > 8) {
-      const lift = (1 - throttle) * LIFT_HARVEST_SHARE
-        + (c.ersMode === 'harvest' ? throttle * FLAT_OUT_HARVEST_SHARE : 0);
+    if (harvestRoomW > 0) {
+      const lift = Math.max(0, 1 - throttle / LIFTED_PEDAL);
       const harvestW = Math.min(
-        spec.maxHarvestW * ersModeNow.harvest * lift,
-        LIFT_HARVEST_FORCE_N * HARVEST_EFFICIENCY * vx,
+        lift * Math.min(spec.maxHarvestW * ersModeNow.harvest * LIFT_HARVEST_SHARE, harvestRoomW)
+          + throttle * flatOutHarvestW,
         (spec.batteryCapacityJ - this.batteryJ) / dt,
       );
       if (harvestW > 1) {
