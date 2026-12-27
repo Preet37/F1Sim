@@ -365,6 +365,8 @@ def headset(shirt, fold):
         at, n, _, _ = both.find_nearest(Vector((s * .118, fold.p[:, 1].mean() - .074, .13))); n = unit(np.array(n) + [s * .25, .15, .55]); o = over(both, [np.array(at) + n * .020], .019)[0]; spots.append((o, n))
         parts += [lathe(o, n, shell, up_, 18, 1.16), lathe(o, n, pad, up_, 18, 1.16)]; kinds += [1, 2]
     (a, na), (b, nb) = spots; high = fold.p[:, 1].max(); yoke = [z + n * .010 + [0, .040, -.004] for z, n in spots]; path = smoothly([yoke[0], yoke[0] + [.004, .034, -.022], [-.086, high - .004, .012], [-.052, high + .004, -.044], [0, high + .006, -.062], [.052, high + .004, -.044], [.086, high - .004, .012], yoke[1] + [-.004, .034, -.022], yoke[1]], 25); path = over(both, path, .008)
+    for k in range(8):                                            # drawn straight over whatever pushed it out
+        path[1:-1] = path[1:-1] * .5 + (path[:-2] + path[2:]) * .25; path = over(both, path, .008) if k < 6 else path
     parts.append(tube(path, np.interp(np.linspace(-1, 1, 25) ** 2, [0, .5, .8, 1], [.0085, .0085, .0060, .0060]), up_, 7, flat=.62)); kinds.append(3)
     for o, n in spots:                                            # the fork that holds the cup
         parts.append(tube(smoothly([o + n * .010 + [0, .043, -.004], o + n * .017 + [0, .034, 0], o + n * .0205 + [0, .018, 0], o + n * .0205], 6), [.0042, .0044, .0050, .0056, .0062, .0040], up_, 6, flat=.8)); kinds.append(4)
