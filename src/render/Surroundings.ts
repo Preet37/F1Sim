@@ -12,6 +12,7 @@ import { Model } from './Model';
 import { hash } from './Relief';
 import { toWater } from './Backdrop';
 import type { Planting } from './Planting';
+import type { Town } from './Town';
 
 /**
  * Everything round a circuit that makes it that circuit: its skyline, its
@@ -32,7 +33,7 @@ interface Spot { x: number; z: number; r: number }
 
 export function buildSurroundings(
   track: TrackSpline, world: WorldModel, quality: 'low' | 'high', groundAt: (x: number, z: number) => number,
-  cutout: (canvas: HTMLCanvasElement) => THREE.Texture, planting: Planting | null = null,
+  cutout: (canvas: HTMLCanvasElement) => THREE.Texture, planting: Planting | null = null, town: Town | null = null,
 ): Surroundings {
   const look = lookOf(track.def.id);
   const night = track.def.ambience === 'night';
@@ -58,7 +59,7 @@ export function buildSurroundings(
     }
   };
   const site: Site = {
-    track, look, night, low: quality === 'low', groundAt, place,
+    track, look, night, town, low: quality === 'low', groundAt, place,
     reserve: (x, z, r) => { spots.push({ x, z, r }); },
     turning: (name, x, y, z, yaw, seconds, make) => {
       const model = new Model(quality === 'low' ? 8 : 14);
@@ -97,7 +98,7 @@ export function buildSurroundings(
   if (fronds) for (const m of palms(rows, world, quality, groundAt, fronds, planting)) root.add(m);
   if (track.def.scenery === 'street') {
     streetStands(track, world, quality, look, root, spots);
-    if (!night) balconies(track, world, quality, look, root, spots, groundAt);
+    if (!night && !town) balconies(track, world, quality, look, root, spots, groundAt);
   }
 
   return {

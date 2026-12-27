@@ -32,7 +32,8 @@ import { Vec2 } from '../core/MathUtils';
 import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from './Backdrop';
 import { Planting } from './Planting';
 import { Trees } from './Trees';
-import { treeSheet } from './WorldAssets';
+import { facadeSheet, treeSheet } from './WorldAssets';
+import { campus, gulf, riviera, Town } from './Town';
 import { hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
@@ -2837,13 +2838,14 @@ export function buildTrackMeshes(
   // sensation of speed than any amount of surface detail.
   {
     const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null);
-    const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting);
+    const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
+    const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
     const town = townBehind(track, world);
     // Nothing the circuit placed is drawn standing in the sea, or where a stand is.
     const items = [...world.scenery, ...town].filter((i) => i.kind === 'tree'
       || (toWater(look, i.x, i.z) < -12 && !around.taken(i.x, i.z, Math.max(i.spanX, i.spanZ) / 2)));
-    const dressing = buildSceneryInstances(track, quality, items, groundAt, planting);
+    const dressing = buildSceneryInstances(track, quality, items, groundAt, planting, world, houses);
     if (dressing) {
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
@@ -2859,6 +2861,13 @@ export function buildTrackMeshes(
       textures.push(...backdrop.textures);
     }
     surroundings = around;
+    if (houses && houses.count > 0) {
+      const built = houses.build(fronts!, track.def.ambience === 'night');
+      for (const m of built.meshes) root.add(m);
+      geometries.push(...built.meshes.map((m) => m.geometry));
+      materials.push(...built.materials);
+      textures.push(...built.textures);
+    }
     if (planting.plants.length > 0) {
       trees = new Trees(planting.plants, treeSheet, quality);
       root.add(trees.root);
@@ -3055,6 +3064,8 @@ function buildSceneryInstances(
   items: readonly SceneryItem[],
   groundAt: (x: number, z: number) => number,
   planting: Planting,
+  world: WorldModel,
+  houses: Town | null,
 ): {
   /** Trees that are conifers here, left for `buildBackdrop` to draw. */
   firs: PlacedTree[];
@@ -3275,6 +3286,24 @@ function buildSceneryInstances(
     buildingMat.customProgramCacheKey = () => 'facade';
   }
 
+  /** The same block as a house, on the level its terrace is laid at. */
+  const reach = new Distance(track);
+  const raise = (item: SceneryItem, foot: number, top: number): void => {
+    const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
+    let high = -Infinity;
+    for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const lx = (u * item.spanX) / 2, lz = (v * item.spanZ) / 2;
+      high = Math.max(high, groundAt(item.x + c * lx + sn * lz, item.z - sn * lx + c * lz));
+    }
+    const level = high + (high - foot - 0.3 < 1.1 ? 0.06 : 0.36), h = Math.max(6.5, top - level);
+    const d = reach.to(item.x, item.z, 150) - Math.max(item.spanX, item.spanZ) / 2;
+    houses!.raise({
+      x: item.x, z: item.z, yaw: item.yaw, w: item.spanX, d: item.spanZ, foot, level, h, a: item.h, b: item.h2, near: d < 62, shade: lampShade(item.x, item.z),
+      pave: world.keepOut.clearOfBox(item.x, item.z, c, sn, item.spanX / 2 + 1.7, item.spanZ / 2 + 1.7, 0.5),
+      design: scenery !== 'street' ? campus(item.h, item.h2) : night ? gulf(item.h, item.h2, h) : riviera(item.h, item.h2, h),
+    });
+  };
+
   const firs: PlacedTree[] = [];
   const isFir = (item: SceneryItem): boolean => !isDesert && hash(item.x, item.z, 8) < look.trees.conifer;
   let treeSlots = 0;
@@ -3331,6 +3360,10 @@ function buildSceneryInstances(
       // The box geometry is a unit cube centred on its origin, so it is lifted
       // by half its height to stand on the ground.
       const foot = footing(item), tall = item.height + Math.max(0, groundAt(item.x, item.z) - foot);
+      if (houses) {
+        raise(item, foot, foot + tall);
+        continue;
+      }
       pos.set(item.x, foot + tall * 0.5, item.z);
       scale.set(item.spanX, tall, item.spanZ);
       matrix.compose(pos, quat, scale);
@@ -3410,7 +3443,7 @@ function buildSceneryInstances(
   const extraGeo: THREE.BufferGeometry[] = [];
   const extraMat: THREE.Material[] = [];
   const shelves = scenery === 'street'
-    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade) : null;
+    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade, houses) : null;
   const plinths = buildPlinths(items.filter((i) => i.kind === 'grandstand'), groundAt, lampShade);
   if (plinths) {
     meshes.push(...plinths.meshes);
@@ -3418,9 +3451,11 @@ function buildSceneryInstances(
     extraMat.push(plinths.material);
   }
   if (shelves) {
-    meshes.push(...shelves.meshes);
-    extraGeo.push(shelves.geometry);
-    extraMat.push(shelves.material);
+    if (shelves.stone) {
+      meshes.push(...shelves.stone.meshes);
+      extraGeo.push(shelves.stone.geometry);
+      extraMat.push(shelves.stone.material);
+    }
     firs.push(...shelves.planting);
   }
   if (roofs.length > 0) {

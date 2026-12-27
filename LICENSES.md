@@ -76,6 +76,24 @@ light, colour and contrast are evened out by `tools/world/pack.py`.
 | `bush*` | Searsia Lucida | James Ray Cock, Jenelle van Heerden | <https://polyhaven.com/a/searsia_lucida> |
 | `palm*` | our own, made in `tools/world/palm.js` | | |
 
+House fronts (`public/assets/world/town/`): windows, shutters, balconies and shop fronts are our own,
+modelled block by block in `tools/world/facades.page.js`, given these surfaces, and lit by a
+sky of ninety directions. Each surface is evened out in colour so that the game can paint it.
+
+| Used for | Asset | Authors | Source |
+|---|---|---|---|
+| Plaster | Plastered Wall 04 | Rob Tuytel | <https://polyhaven.com/a/plastered_wall_04> |
+| Plaster | Painted Plaster Wall | Amal Kumar | <https://polyhaven.com/a/painted_plaster_wall> |
+| Render | Beige Wall 001 | Dimitrios Savva, Rico Cilliers | <https://polyhaven.com/a/beige_wall_001> |
+| Sills and surrounds | White Stucco | Amal Kumar | <https://polyhaven.com/a/white_stucco> |
+| Cut stone, metal | Concrete Wall 004 | Dario Barresi, Charlotte Baglioni | <https://polyhaven.com/a/concrete_wall_004> |
+| Concrete | Concrete Wall 007 | Dario Barresi, Rico Cilliers, Charlotte Baglioni | <https://polyhaven.com/a/concrete_wall_007> |
+| Shutters, doors, shop fronts | Wood Shutter | Dimitrios Savva | <https://polyhaven.com/a/wood_shutter> |
+| Shop front plinths | Marble 01 | Rob Tuytel | <https://polyhaven.com/a/marble_01> |
+| Roof tiles | Clay Roof Tiles 02 | Amal Kumar | <https://polyhaven.com/a/clay_roof_tiles_02> |
+| Flat roofs, terraces | Gravel Concrete | Dario Barresi, Charlotte Baglioni | <https://polyhaven.com/a/gravel_concrete> |
+| Terrace walls | Large Sandstone Blocks 01 | Rob Tuytel | <https://polyhaven.com/a/large_sandstone_blocks_01> |
+
 ## People
 
 Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the

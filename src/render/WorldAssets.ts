@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { download, loadTexture } from './PhotoMaterials';
 import { TREE_KINDS } from './Planting';
+import type { FacadeSheet } from './Town';
 import type { TreeKind, TreeSheet } from './Trees';
 
 /**
@@ -17,20 +18,81 @@ const root = (): string => `${(import.meta as unknown as { env?: { BASE_URL?: st
 const trees = new Map<TreeKind, Promise<TreeSheet | null>>();
 const ready = new Map<TreeKind, TreeSheet>();
 let builtLow: boolean | null = null;
+let fronts: { name: string; going: Promise<FacadeSheet | null>; sheet: FacadeSheet | null } | null = null;
+
+/** Which house fronts a circuit is built with. */
+const FRONTS: Record<string, string> = { jeddah: 'gulf', bahrain: 'gulf' };
 
 /** The scan of this kind of tree, if it has arrived. */
 export function treeSheet(kind: TreeKind): TreeSheet | null { return ready.get(kind) ?? null; }
 
+/** The house fronts of this circuit, if they have arrived. */
+export function facadeSheet(): FacadeSheet | null { return fronts?.sheet ?? null; }
+
 export async function prepareWorld(circuitId: string, low: boolean, anisotropy: number): Promise<void> {
-  if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); builtLow = low; }
+  if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); dropFronts(); builtLow = low; }
+  const name = FRONTS[circuitId] ?? 'riviera';
+  if (fronts?.name !== name) { dropFronts(); fronts = { name, going: fetchFronts(name, low, anisotropy), sheet: null }; }
+  const mine = fronts!, building = mine.going.then((s) => { if (fronts === mine) mine.sheet = s; });
   const want = new Set<TreeKind>(TREE_KINDS(circuitId));
   for (const k of [...trees.keys()]) if (!want.has(k)) drop(k);
-  await Promise.all([...want].map(async (kind) => {
+  await Promise.all([building, ...[...want].map(async (kind) => {
     let going = trees.get(kind);
     if (!going) { going = fetchTree(kind, low, anisotropy); trees.set(kind, going); }
     const sheet = await going;
     if (sheet && trees.get(kind) === going) ready.set(kind, sheet);
-  }));
+  })]);
+}
+
+function dropFronts(): void {
+  fronts?.sheet?.colour.dispose(); fronts?.sheet?.bump?.dispose();
+  fronts = null;
+}
+
+/** The pixels of a picture, at this width. */
+async function pixels(url: string, w: number, layers: number): Promise<Uint8ClampedArray | null> {
+  const blob = await download(url);
+  if (!blob) return null;
+  const image = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = w * layers;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return g.getImageData(0, 0, canvas.width, canvas.height).data;
+}
+
+async function fetchFronts(name: string, low: boolean, anisotropy: number): Promise<FacadeSheet | null> {
+  const at = `${root()}town/${name}`;
+  try {
+    const list = await download(`${at}.json`, 'application/json');
+    if (!list) return null;
+    const { size, bays } = JSON.parse(await list.text()) as { size: number; bays: string[] };
+    const w = low ? size / 2 : size, n = w * w * bays.length;
+    const [c, p] = await Promise.all([pixels(`${at}-colour.webp`, w, bays.length), pixels(`${at}-pack.webp`, w, bays.length)]);
+    if (!c || !p) return null;
+    const rgba = new Uint8Array(c.buffer, c.byteOffset, n * 4), bumps = low ? null : new Uint8Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      rgba[i * 4 + 3] = p[i * 4 + 2];
+      if (bumps) { bumps[i * 2] = p[i * 4]; bumps[i * 2 + 1] = p[i * 4 + 1]; }
+    }
+    const make = (data: Uint8Array<ArrayBuffer>, format: THREE.PixelFormat): THREE.DataArrayTexture => {
+      const t = new THREE.DataArrayTexture(data, w, w, bays.length);
+      t.format = format; t.type = THREE.UnsignedByteType;
+      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.generateMipmaps = true; t.unpackAlignment = 1; t.anisotropy = low ? 1 : Math.min(anisotropy, 8);
+      t.needsUpdate = true;
+      return t;
+    };
+    const colour = make(rgba as Uint8Array<ArrayBuffer>, THREE.RGBAFormat);
+    colour.colorSpace = THREE.SRGBColorSpace;
+    return { bays, colour, bump: bumps ? make(bumps, THREE.RGFormat) : null };
+  } catch {
+    return null;
+  }
 }
 
 function drop(kind: TreeKind): void {

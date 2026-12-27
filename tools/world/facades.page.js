@@ -81,6 +81,9 @@ const SETS = {
     glazed: (b) => { b.wall(smoothWall, [[0.12, 3.28, 0.1, 2.75]], 0.3); b.window([0.12, 3.28, 0.1, 2.72], 0.25, 3, 1, alu, 0.06); b.b(0, W, 2.78, H, -0.05, 0.1, concrete, 0.02).b(0, W, 0, 0.1, -0.05, 0.1, concrete, 0.02); b.drips.push([0, W, 2.78, 0.35]); },
     loggia: (b) => { b.wall(smoothWall, [[0.2, 3.2, 0.06, 2.72]], 0.42); b.b(0.2, 3.2, 0.06, 2.72, -0.5, -0.42, smoothWall, 0); b.window([0.45, 1.9, 0.1, 2.35], 0.4, 2, 1, white, 0.06).window([2.2, 2.95, 1.0, 2.35], 0.4, 1, 1, white, 0.06); for (let x = 0.24; x < 3.18; x += 0.12) b.b(x, x + 0.022, 0.08, 1.0, -0.03, -0.01, white, 0.004); b.b(0.2, 3.2, 1.0, 1.06, -0.05, 0.02, white, 0.01); },
     tiles: (b) => { b.b(0, W, 0, H, -0.2, 0, { ...M('clay_roof_tiles_02', 2.2, [0.74, 0.74, 0.74], PAINT, 0.9, 1.4), own: true }, 0); },
+    small: (b) => { const h = [1.35, 2.05, 1.5, 2.45]; b.wall(stucco, [h]).window(h, 0.16, 2, 1); b.b(1.25, 2.15, 1.4, 1.5, -0.1, 0.08, trim); b.drips.push([1.3, 2.1, 1.4, 0.9]);
+      b.b(0.42, 0.52, 0, H, 0.02, 0.12, metal, 0.04); for (const y of [0.5, 2.1]) b.b(0.38, 0.56, y, y + 0.05, 0, 0.14, metal); },
+    stone: (b) => { b.b(0, W, 0, H, -0.2, 0, { ...M('large_sandstone_blocks_01', 3.4, [0.76, 0.76, 0.76], PAINT, 0.62, 1.3), own: true }, 0); },
     deck: (b) => { b.b(0, W, 0, H, -0.2, 0, M('gravel_concrete', 2.2, [0.6, 0.58, 0.54], FIXED, 0.8), 0); },
   },
   /** Render, concrete and glass: the Gulf, and any modern building elsewhere. */
@@ -98,6 +101,7 @@ const SETS = {
     shop: (b) => { b.wall(render, [[0.14, 3.26, 0.02, 2.5]], 0.25); b.window([0.14, 2.2, 0.3, 2.5], 0.12, 2, 1, dark, 0.045).window([2.25, 3.26, 0.04, 2.5], 0.2, 1, 1, alu, 0.06); b.b(0.14, 2.2, 0.02, 0.3, -0.16, -0.05, M('marble_01', 1.2, [0.45, 0.44, 0.43]), 0.01); b.b(0.1, 3.3, 2.52, 3.05, -0.05, 0.16, M(null, 1, [0.5, 0.5, 0.48]), 0.02).b(0.3, 2.4, 2.64, 2.93, 0.15, 0.18, M(null, 1, [0.12, 0.35, 0.33]), 0.01); b.b(2.42, 2.46, 1.0, 1.5, -0.16, -0.1, alu, 0.01); },
     lobby: (b) => { b.b(0, W, 0, H, -0.6, -0.42, dark, 0); b.window([0, W, 0.02, 2.7], 0.38, 3, 1, alu, 0.05); b.b(-0.05, 0.3, 0, 2.72, -0.42, 0.02, ashlar, 0.03).b(3.1, 3.45, 0, 2.72, -0.42, 0.02, ashlar, 0.03); b.b(0, W, 2.7, H, -0.4, 0.05, ashlar, 0.02).b(0.0, W, 2.62, 2.74, -0.1, 0.4, metal, 0.02); },
     panels: (b) => { b.b(0, W, 0, H, -0.2, 0, M('concrete_wall_007', 3.4, [0.76, 0.76, 0.76], PAINT, 0.9), 0); for (const x of [0.01, W / 2]) b.b(x - 0.01, x + 0.01, 0, H, 0, 0.003, dark, 0); b.b(0, W, H - 0.02, H, 0, 0.003, dark, 0); for (const x of [0.25, 1.45, 1.95, 3.15]) for (const y of [0.4, 2.8]) b.b(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0, 0.002, dark, 0); b.drips.push([0, W, H - 0.02, 1.2]); },
+    stone: (b) => { b.b(0, W, 0, H, -0.2, 0, { ...M('large_sandstone_blocks_01', 3.4, [0.76, 0.76, 0.76], PAINT, 0.62, 1.3), own: true }, 0); },
     deck: (b) => { b.b(0, W, 0, H, -0.2, 0, M('gravel_concrete', 2.2, [0.68, 0.63, 0.54], FIXED, 0.8), 0); },
   },
 };
@@ -121,16 +125,16 @@ const VERT = `precision highp float; in vec3 position, normal; uniform mat4 view
 async function material(m) {
   const tex = m.name ? await picture(m.name, 'diff') : null, nor = m.name ? await picture(m.name, 'nor') : null;
   const mean = new THREE.Vector3(...(tex?.userData.mean ?? [1, 1, 1]));
-  // Roof tiles keep the reds and yellows they were photographed with.
-  if (m.own) mean.setScalar((mean.x + mean.y + mean.z) / 3);
   return new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-    uniforms: { map: { value: tex }, nor: { value: nor }, has: { value: tex ? 1 : 0 }, size: { value: m.size }, tone: { value: new THREE.Color(...m.tone) }, mean: { value: mean }, kind: { value: m.kind }, strong: { value: m.strong }, bump: { value: m.bump }, uShift: { value: new THREE.Vector3() } },
+    uniforms: { map: { value: tex }, nor: { value: nor }, has: { value: tex ? 1 : 0 }, own: { value: m.own ? 0.35 : 1 }, size: { value: new THREE.Vector2(W / Math.max(1, Math.round(W / m.size)), H / Math.max(1, Math.round(H / m.size))) }, tone: { value: new THREE.Color(...m.tone) }, mean: { value: mean }, kind: { value: m.kind }, strong: { value: m.strong }, bump: { value: m.bump }, uShift: { value: new THREE.Vector3() } },
     vertexShader: VERT,
-    fragmentShader: `precision highp float; in vec3 P, N; uniform sampler2D map, nor; uniform float has, size, kind, strong, bump; uniform vec3 tone, mean;
+    fragmentShader: `precision highp float; in vec3 P, N; uniform sampler2D map, nor; uniform float has, own, kind, strong, bump; uniform vec2 size; uniform vec3 tone, mean;
       layout(location = 0) out vec4 C; layout(location = 1) out vec4 Q; layout(location = 2) out vec4 W;
       void main() { vec3 n = normalize(N); vec2 u = abs(n.x) > 0.7 ? P.zy : abs(n.y) > 0.7 ? P.xz : P.xy; u /= size;
-        vec3 c = tone; if (has > 0.5) { vec3 t = texture(map, u).rgb; c = mix(vec3(1.0), t / mean, strong) * tone;
+        vec3 c = tone; if (has > 0.5) { vec3 t = texture(map, u).rgb;
+          // Roof tiles are taken as light and dark with a little of their hue: the game says what colour the roof is.
+          vec3 q = mix(vec3(dot(t, vec3(0.3, 0.6, 0.1)) / dot(mean, vec3(0.3, 0.6, 0.1))), t / mean, own); c = mix(vec3(1.0), q, strong) * tone;
           vec3 b = texture(nor, u).xyz * 2.0 - 1.0; if (n.z > 0.6) n = normalize(n + vec3(b.xy * bump, 0.0)); }
         C = vec4(c, 1.0); Q = vec4(n, kind); W = vec4(P, 1.0); }`,
   });
