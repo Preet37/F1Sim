@@ -202,7 +202,7 @@ class ScenePlay {
 
   private async cast(id: CastId): Promise<Actor | null> {
     const { team, helmet } = this.options;
-    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && this.flags.has('five'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.() };
+    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.() };
     try {
       return await loadActor(id, seat);
     } catch (err) {
