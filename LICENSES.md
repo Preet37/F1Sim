@@ -82,6 +82,9 @@ The places behind them (`public/assets/places/`) are our own, built and lit by
 
 ## Everything else
 
+The app icons (`public/icons/`: a road, a chequered line and a yellow sun) are our own drawing,
+made by `tools/icons/make.py`.
+
 No other image files are used by the game. Every other graphic in the game is generated at runtime:
 
 - Circuit outlines are traced from the same surveyed spline the physics drives on

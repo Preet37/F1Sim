@@ -1143,6 +1143,10 @@ export class Renderer {
       this.renderer.toneMappingExposure = EXPOSURE.day;
     }
 
+    Object.assign(this.dryLamps, {
+      sun: this.sun.intensity, rim: this.rim.intensity, fill: this.fill.intensity, hemi: this.hemi.intensity,
+    });
+
     // The probe has to agree with the light rig, or the reflection on a flank
     // says "midday" while the shading on it says "dusk" and the car reads as a
     // cut-out. Rebuilt only when the ambience or the weather actually changes.
@@ -1253,14 +1257,14 @@ export class Renderer {
       skyMat.uniforms.cloudAmount.value = night ? base * 0.3 : base;
       // A rain deck takes the sun with it and scatters what is left, or the wet
       // road throws back a white glare from a sun nobody can see.
-      if (this.ambience === 'day') {
-        const dim = clamp01(wet * 1.6);
-        this.sun.intensity = this.look.sun.power * (1 - 0.95 * dim);
-        // Lamps standing in for bounced light must not be mirrored in a puddle.
-        this.rim.intensity = 0.9 * (1 - 0.97 * dim);
-        this.fill.intensity = 0.55 * (1 - 0.95 * dim);
-        this.hemi.intensity = 0.75 * (1 + 1.6 * dim);
-      }
+      const dim = clamp01(wet * 1.6);
+      const dry = this.dryLamps;
+      const day = this.ambience === 'day';
+      if (this.ambience !== 'night') this.sun.intensity = dry.sun * (1 - 0.985 * dim);
+      // Lamps standing in for bounced light must not be mirrored in a puddle.
+      this.rim.intensity = dry.rim * (1 - 0.97 * dim);
+      this.fill.intensity = dry.fill * (1 - 0.95 * dim);
+      this.hemi.intensity = dry.hemi * (1 + (day ? 1.6 : 0.3) * dim);
       skyMat.uniforms.uRain.value = night ? 0 : clamp01(wet * 1.6) * 0.92;
     }
 
@@ -1739,6 +1743,9 @@ export class Renderer {
   private readonly fxSlots: FxCar[] = [];
   private readonly hidden: THREE.Object3D[] = [];
   private readonly paintList: THREE.MeshStandardMaterial[] = [];
+
+  /** The lamps as the time of day sets them, before any rain. */
+  private readonly dryLamps = { sun: 1, rim: 1, fill: 1, hemi: 1 };
 
   /** How big something on the ground is on the screen, by last frame's camera. */
   private pixelsAcross(metres: number, x: number, z: number): number {

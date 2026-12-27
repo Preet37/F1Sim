@@ -1871,9 +1871,17 @@ export function buildTrackMeshes(
           const out = side * (s0.hw + w0);
           groundTint(look, s0.x + s0.nx * out, s0.z + s0.nz * out, vergeColour);
         }
+        // Green all the way to the wall where a street kerb's mat covers what there
+        // is, and inside a hairpin, where this ground folds over itself on a climb
+        // and no height would keep it under the mat.
+        const wide = Math.max(w0, w1);
+        const matted = isStreet && (side > 0 ? track.isCurbLeft : track.isCurbRight)[a]
+          && (wide < KERB_OUTER_M + ASTROTURF_W_M + SHOULDER_CLEARANCE_M
+            || Math.abs(track.curvature[a]) * (s0.hw + wide + 2) > 1);
+        const ground = matted ? COLOUR.astroturf : vergeColour;
         if (gravel) strip(runoff, 0, 0, in0, in1, runoffColour);
-        else strip(verge, 0, 0, in0, in1, vergeColour);
-        if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, vergeColour);
+        else strip(verge, 0, 0, in0, in1, ground);
+        if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, ground);
         // Nothing grows on the pit lane, its apron or the paddock behind it.
         const lapS = track.dist[a];
         const inPits = side === pitGeom.sign && pitGeom.covers(lapS);

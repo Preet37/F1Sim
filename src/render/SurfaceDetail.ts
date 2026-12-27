@@ -1597,6 +1597,18 @@ export class SurfaceDetail {
             }
           }
         `)
+        // A dry road facing the sun goes silver, not sand-coloured, and it never
+        // hides the braking marks: the stock lobe has none of the grit's own shadow.
+        .replace('#include <lights_fragment_end>', /* glsl */`
+          #include <lights_fragment_end>
+          const vec3 DRY_LUMA = vec3(0.2126, 0.7152, 0.0722);
+          vec3 dryGlare = reflectedLight.directSpecular;
+          dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.42;
+          reflectedLight.directSpecular = mix(dryGlare, reflectedLight.directSpecular, wetAmount);
+          dryGlare = reflectedLight.indirectSpecular;
+          dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.38;
+          reflectedLight.indirectSpecular = mix(dryGlare, reflectedLight.indirectSpecular, wetAmount);
+        `)
         .replace('#include <opaque_fragment>', /* glsl */`
           #include <opaque_fragment>
           gl_FragColor.a = 1.0 - 0.5 * wetAmount * uAdvanced.y;
