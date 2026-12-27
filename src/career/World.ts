@@ -121,7 +121,7 @@ export const TIER_CAR: Record<TierId, TierCar> = {
     name: 'FIA Formula One World Championship', shortName: 'Formula 1',
     powerMult: 1, ersMult: 1, downforceMult: 1, dragMult: 1, mechanicalGripMult: 1,
     massMult: 1,
-    points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: true,
+    points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: false,
   },
 };
 
@@ -536,6 +536,8 @@ export function transfer(
   driver.teamId = toTeamId;
   driver.tier = toTier;
   driver.reserve = false;
+  const taken = new Set(world.tiers[toTier].drivers.filter((d) => !d.retired).map((d) => d.raceNumber));
+  while (taken.has(driver.raceNumber)) driver.raceNumber = driver.raceNumber >= 99 ? 2 : driver.raceNumber + 1;
   world.tiers[toTier].drivers.push(driver);
 }
 

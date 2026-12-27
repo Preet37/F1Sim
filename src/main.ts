@@ -35,14 +35,15 @@ import { currentLap, Hud } from './ui/Hud';
 import {
   cutLine, qualifyingStrip, splitName, timingBoard, timingRow, type TimingRowSpec,
 } from './ui/TimingRow';
-import { Career } from './career/Career';
+import { Career, type SeasonOutcome, type TeamSeasonReport } from './career/Career';
 import { TIER_CAR } from './career/World';
 import { REAL_ROSTER } from './data/roster';
-import {
-  sortedStandings,
-  type OffSeasonReport, type RoundResult, type SeasonSummary,
-} from './career/Season';
-import type { CareerEvent } from './career/Events';
+import { sortedStandings, type RoundResult } from './career/Season';
+import type { StoryMoment } from './career/Events';
+import { pressQuestions } from './career/PressRoom';
+import type { SeatOffer } from './career/Goals';
+import { money, buildStory, buildGoals, buildGoalResults, buildOffers, buildRival } from './ui/CareerStory';
+import { ask, tell } from './ui/Dialog';
 import { needsWorldRebuild } from './career/SaveCodec';
 import { playerIndexIn } from './career/Seat';
 import { buildCareerCreate, type CreatedIdentity } from './ui/CareerCreate';
@@ -1350,7 +1351,7 @@ class Game {
       // different situation from a corrupt file, and telling somebody their
       // career is gone when it is merely from tomorrow's build is the worst
       // possible version of this message.
-      alert(loadFailureMessage(result));
+      void tell('This career will not open', loadFailureMessage(result));
       return;
     }
     if (needsWorldRebuild(result.state)) {
@@ -1369,7 +1370,7 @@ class Game {
       rebuilt.state.history = result.state.history;
       rebuilt.syncPlayerIntoWorld();
       this.adoptCareer(rebuilt, careerId);
-      alert('This career was started before the Formula 3 and Formula 2 '
+      void tell('Career rebuilt', 'This career was started before the Formula 3 and Formula 2 '
         + 'championships existed. Your driver has been carried over; the '
         + 'season around them has been rebuilt.');
     } else {
@@ -1424,20 +1425,19 @@ class Game {
         const p = this.profiles.get(id);
         if (!p) return;
         const careers = p.careers.length;
-        const ok = confirm(
-          'Delete ' + p.firstName + ' ' + p.lastName
-          + (careers > 0
-            ? ' and ' + (careers === 1 ? 'their career' : 'all ' + careers + ' of their careers')
-            : '')
-          + '? This cannot be undone.');
-        if (!ok) return;
-        if (this.profiles.active?.id === id) {
-          this.dropCareer();
-          this.forgetWeekend();
-        }
-        this.profiles.remove(id);
-        if (this.profiles.active) this.showDrivers();
-        else this.showDriverCreate({ firstRun: true });
+        void ask('Delete ' + p.firstName + ' ' + p.lastName + '?',
+          (careers > 0
+            ? (careers === 1 ? 'Their career goes' : 'All ' + careers + ' of their careers go') + ' with them. '
+            : '') + 'This cannot be undone.', 'Delete').then((ok) => {
+          if (!ok) return;
+          if (this.profiles.active?.id === id) {
+            this.dropCareer();
+            this.forgetWeekend();
+          }
+          this.profiles.remove(id);
+          if (this.profiles.active) this.showDrivers();
+          else this.showDriverCreate({ firstRun: true });
+        });
       },
       onCreate: () => this.showDriverCreate({}),
       onOpenCareer: (profileId, careerId) => {
@@ -2091,14 +2091,67 @@ class Game {
       },
     });
 
-    // YOU, before your car.
-    //
-    // The hub used to open on a garage bay and six columns of figures, and a
-    // career about a person had no person anywhere in it — "there is no figure,
-    // there is no person, and there's no rendering happening of an actual
-    // person". The card is the same driver the create screen made and the same
-    // one that stands on the podium, so the protagonist is continuous across
-    // the mode instead of being a string in a page title.
+    // Your own car, in your own garage, across the top of the page.
+    const bay = this.el('div', 'garagebay', body);
+    const bayInfo = this.el('div', 'garagebay-info', bay);
+    const plate = this.el('div', 'nameplate', bayInfo);
+    plate.style.setProperty('--team', hexColour(team.colour));
+    plate.innerHTML =
+      '<span class="nameplate-rank">' + s.player.raceNumber + '</span>' +
+      '<span class="nameplate-name">' + escapeHtml(team.name) + '</span>';
+    // In Formula 1 the engine is a supply deal worth naming. In the junior
+    // formulae everybody has the same one.
+    this.el('div', 'garagebay-line', bayInfo,
+      s.tier === 'F1' ? team.engine + ' engine' : 'Every car in ' + TIER_CAR[s.tier].shortName + ' is the same');
+    this.mountStage('panel', {
+      colour: team.colour,
+      accent: team.accent,
+      number: s.player.raceNumber,
+      code: s.player.code,
+    }, bay);
+
+    // What is next, and what is wanted from it: the first thing on the page.
+    const circuit = getCircuit(career.currentCircuitId);
+    const resumable = this.resumableWeekend();
+    if (!career.seasonComplete) {
+      const top = this.el('div', 'hub-top', body);
+      const left = this.el('div', 'hub-next', top);
+      const head = this.el('div', 'section-title', left, 'Round ' + round + ' of ' + career.calendar.length);
+      if (resumable) {
+        const next = (s.weekendInProgress?.sessions[resumable.index] as SessionConfig | undefined)?.name;
+        this.el('span', 'section-count', head, (next ?? 'The next session') + ' is next');
+      }
+      const card = this.el('div', 'round-card', left);
+      this.el('div', 'round-map', card).innerHTML = circuitSvg(circuit);
+      const text = this.el('div', 'round-text', card);
+      this.el('div', 'round-name', text, circuit.name);
+      this.el('div', 'round-official', text, circuit.city + ', ' + circuit.country);
+      const facts = this.el('div', 'round-facts', text);
+      const fact = (label: string, value: string) => {
+        const f = this.el('div', 'round-fact', facts);
+        this.el('div', 'cc-cell-label', f, label);
+        this.el('div', 'cc-cell-value', f, value);
+      };
+      fact('Lap', (circuit.lengthM / 1000).toFixed(3) + ' km');
+      fact('Corners', String(circuit.corners?.length ?? 0));
+      fact('Pole', formatLapTime(circuit.referencePoleTimeS));
+      fact('Chance of rain', Math.round(circuit.rainChance * 100) + '%');
+
+      const right = this.el('div', 'hub-want', top);
+      this.el('div', 'section-title', right, career.myTeam ? 'Your targets' : 'What the team wants');
+      buildGoals(right, career.raceGoals());
+      buildRival(right, career);
+    }
+
+    // Then anything waiting for an answer, and what has just happened.
+    decisionList(body, career, {
+      hq: () => this.showTeamHQ(),
+      engine: () => this.showEngineDeal(),
+      market: () => this.showDriverMarket(),
+      prep: () => this.showPreparation(),
+    });
+    newsFeed(body, career, 5);
+
     driverCard(body, {
       helmet: playerHelmet(s),
       firstName: s.player.firstName,
@@ -2112,52 +2165,6 @@ class Game {
       note: TIER_CAR[s.tier].name + ' · ' + s.season.year
         + ' · round ' + round + ' of ' + career.calendar.length,
     });
-
-    // WHAT JUST HAPPENED, AND WHAT YOU ARE BEING ASKED TO DECIDE.
-    //
-    // Above the instruments, deliberately. The verdict on this mode was that it
-    // is not clear what is going on or what you are supposed to do, and the hub
-    // was the specific place that was true: it opened on six meters and a form
-    // table, and everything the simulation had just done — a part delivered, a
-    // championship position lost, a rival signed somebody, an idle factory —
-    // went unreported. Both blocks are generated from state that already
-    // exists; see `src/career/Newsroom.ts`.
-    decisionList(body, career, {
-      hq: () => this.showTeamHQ(),
-      engine: () => this.showEngineDeal(),
-      market: () => this.showDriverMarket(),
-      prep: () => this.showPreparation(),
-    });
-    newsFeed(body, career, 5);
-
-    // Your own car, in your own garage.
-    //
-    // A BAY on the page rather than a backdrop behind the whole screen: the
-    // hub is the densest page in the game — six figures, a form table, the
-    // next round and a setup summary — and a full-height car standing behind
-    // all of that is a collision, not a composition. Bounded, it is the one
-    // picture on a page of numbers.
-    const bay = this.el('div', 'garagebay', body);
-    const bayInfo = this.el('div', 'garagebay-info', bay);
-    const plate = this.el('div', 'nameplate', bayInfo);
-    plate.style.setProperty('--team', hexColour(team.colour));
-    plate.innerHTML =
-      '<span class="nameplate-rank">' + s.player.raceNumber + '</span>' +
-      '<span class="nameplate-name">' + escapeHtml(team.name) + '</span>';
-    // In Formula 1 the engine is a supply deal worth naming. In the junior
-    // formulae it is spec, so `team.engine` is already the championship's name
-    // and printing both gave "Formula 3 · Formula 3 · your car".
-    this.el('div', 'garagebay-line', bayInfo,
-      s.tier === 'F1'
-        ? team.engine + ' · ' + TIER_CAR[s.tier].shortName + ' · your car'
-        : TIER_CAR[s.tier].shortName + ' · spec chassis · your car');
-
-    this.mountStage('panel', {
-      colour: team.colour,
-      accent: team.accent,
-      number: s.player.raceNumber,
-      code: s.player.code,
-    }, bay);
 
     // --- Driver and team state -------------------------------------------
     const seasonHead = this.el('div', 'section-title', body, 'Season so far');
@@ -2282,12 +2289,13 @@ class Game {
       }
     }
 
-    // --- Next round -------------------------------------------------------
+    // --- The end of the season -------------------------------------------
     if (career.seasonComplete) {
       this.el('div', 'section-title', body, 'Season complete');
       this.el('div', 'notice', body,
-        'Every round has been run. Close the season to take your promotion, your ' +
-        'contract offers and next year’s calendar.');
+        career.myTeam
+          ? 'Every round has been run. End the season to see the prize money and start next year.'
+          : 'Every round has been run. End the season to see who wants you next year.');
 
       if (career.myTeam) {
         this.button('Team HQ', actions, () => this.showTeamHQ(), 'btn ghost');
@@ -2296,62 +2304,16 @@ class Game {
       this.button('Driver Market', actions, () => this.showDriverMarket(), 'btn ghost');
       this.button('Standings', actions, () => this.showStandings(), 'btn ghost');
       this.spacer(actions);
-      this.button('End Season', actions, () => {
-        const before = career.tier;
-        const outcome = career.endSeason();
-        this.profiles.saveCareer(this.careerId, career.state);
-        this.showOffSeason(before, outcome);
-      }, 'btn primary');
+      this.button('End Season', actions, () => this.showOffers(), 'btn primary');
       return;
     }
-
-    const circuit = getCircuit(career.currentCircuitId);
-    this.el('div', 'section-title', body, 'Round ' + round + ' — next up');
-
-    const round1 = this.el('div', 'round-card', body);
-    const art = this.el('div', 'round-map', round1);
-    art.innerHTML = circuitSvg(circuit);
-    const rtext = this.el('div', 'round-text', round1);
-    this.el('div', 'round-name', rtext, circuit.name);
-    this.el('div', 'round-official', rtext, circuit.officialName + ' · ' + circuit.city + ', ' + circuit.country);
-    const rfacts = this.el('div', 'round-facts', rtext);
-    const fact = (label: string, value: string) => {
-      const f = this.el('div', 'round-fact', rfacts);
-      this.el('div', 'cc-cell-label', f, label);
-      this.el('div', 'cc-cell-value', f, value);
-    };
-    fact('Distance', (circuit.lengthM / 1000).toFixed(3) + ' km × ' + circuit.raceLaps);
-    fact('Corners', String(circuit.corners?.length ?? 0));
-    fact('Pole', formatLapTime(circuit.referencePoleTimeS));
-    fact('Rain risk', Math.round(circuit.rainChance * 100) + '%');
 
     this.garageCard(body, circuit.id, () => this.showCareerHub());
     this.weekendLengthControls(body, circuit.id, () => this.showCareerHub());
 
-    // A weekend left part-way through. Offered before anything else, because a
-    // player who qualified on Saturday and came back on Sunday is looking for
-    // exactly one thing, and the alternative — starting the weekend again —
-    // would throw the grid they earned away.
-    const resumable = this.resumableWeekend();
-    if (resumable) {
-      const next = (this.career?.state.weekendInProgress?.sessions[resumable.index] as
-        SessionConfig | undefined)?.name ?? 'the next session';
-      this.el('div', 'notice', body,
-        'You are part-way through this weekend. ' + next + ' is next, and the '
-        + 'grid qualifying has built so far is still yours.');
-      this.button('Resume Weekend', actions, () => this.resumeWeekend(), 'btn ghost');
-    }
-
     if (career.myTeam) {
       this.button('Team HQ', actions, () => this.showTeamHQ(), 'btn ghost');
     }
-    // ISSUE #77's THREE SCREENS, ON THE HUB.
-    //
-    // Both buttons are on the hub for a driver career as well as a My Team
-    // one, because a driver's rating and what the paddock thinks they are
-    // worth is the whole subject of a driver career. The reveal hangs off
-    // Driver Details rather than the hub — it is a moment, not a destination —
-    // and `probe:smoke` reaches it through that route.
     this.button('Driver Details', actions, () => this.showDriverDetails(), 'btn ghost');
     this.button('Driver Market', actions, () => this.showDriverMarket(), 'btn ghost');
     this.button('Standings', actions, () => this.showStandings(), 'btn ghost');
@@ -2361,6 +2323,7 @@ class Game {
       this.showBriefing(circuit.id);
     }, 'btn ghost');
     this.button('Simulate Race', actions, () => {
+      this.forgetWeekend();
       const wet = Math.random() < circuit.rainChance;
       const result = career.simulatePlayerRound({ wet });
       career.recordPlayerRound(result);
@@ -2372,7 +2335,15 @@ class Game {
       this.showPodium(result, () => this.afterRace(result));
     }, 'btn ghost');
     this.spacer(actions);
-    this.button('Race Weekend', actions, () => this.startWeekend(circuit.id), 'btn primary');
+    // With a weekend half done, going on with it is the button. Starting again
+    // is there too, and says what it costs.
+    this.button('Race Weekend', actions, () => {
+      if (!resumable) { this.startWeekend(circuit.id); return; }
+      void ask('Start this weekend again?',
+        'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.',
+        'Start again').then((yes) => { if (yes) this.startWeekend(circuit.id); });
+    }, resumable ? 'btn ghost' : 'btn primary');
+    if (resumable) this.button('Resume Weekend', actions, () => this.resumeWeekend(), 'btn primary');
   }
 
   private showStandings(): void {
@@ -3101,7 +3072,7 @@ class Game {
                   } else {
                     const ok = await this.input.enableTilt();
                     s.tiltSteering = ok;
-                    if (!ok) alert('Device orientation is not available or was declined.');
+                    if (!ok) void tell('Tilt steering', 'This phone does not offer it, or the permission was refused.');
                   }
                   save(); repaint();
                 })();
@@ -3424,12 +3395,15 @@ class Game {
           const titles = k.button('btn', row, () => this.playIntro(() => this.showSettings(back)));
           titles.textContent = 'Play the opening titles';
           const wipe = k.button('btn danger', row, () => {
-            if (!confirm('Delete every driver and every career stored in this browser? '
-              + 'This cannot be undone.')) return;
-            this.profiles.removeAll();
-            this.dropCareer();
-            this.forgetWeekend();
-            this.showDriverCreate({ firstRun: true });
+            void ask('Erase everything?',
+              'Every driver and every career in this browser goes. This cannot be undone.',
+              'Erase everything').then((yes) => {
+              if (!yes) return;
+              this.profiles.removeAll();
+              this.dropCareer();
+              this.forgetWeekend();
+              this.showDriverCreate({ firstRun: true });
+            });
           });
           wipe.textContent = 'Erase everything';
 
@@ -5863,6 +5837,44 @@ class Game {
   }
 
   /**
+   * The end of the season: who wants you, and on what terms.
+   *
+   * An owner has no offers to read, they own the seat, so they go straight on.
+   */
+  private showOffers(): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    const before = career.tier;
+    const close = (accept?: SeatOffer): void => {
+      const outcome = career.endSeason({ accept });
+      this.profiles.saveCareer(this.careerId, career.state);
+      this.showOffSeason(before, outcome);
+    };
+    const offers = career.seatOffers();
+    if (offers.length === 0) { close(); return; }
+
+    this.setScreen('career-hub');
+    const pos = career.championshipPosition;
+    const up = offers.some((o) => o.tier !== before);
+    const { body } = this.page({
+      tab: career.state.season.year + ' season',
+      where: 'Contract offers',
+      title: 'Where next?',
+      sub: 'You finished P' + pos + ' in ' + TIER_CAR[before].shortName + '. '
+        + (up ? 'You have an offer from the championship above.'
+          : before === 'F1' ? 'Pick your seat for next season.'
+            : 'The top two move up. Pick your seat for another year.'),
+      back: () => this.showCareerHub(),
+    });
+    buildOffers(body, career, offers, (o) => {
+      const team = getTeam(o.teamId);
+      void ask(o.renewal ? 'Stay with ' + team.shortName + '?' : 'Sign for ' + team.shortName + '?',
+        'This closes the ' + career.state.season.year + ' season and starts the winter. You cannot go back.',
+        o.renewal ? 'Stay' : 'Sign').then((yes) => { if (yes) close(o); });
+    });
+  }
+
+  /**
    * The winter, as a sequence of beats rather than an alert box.
    *
    * This is the payoff for running three championships instead of one. The
@@ -5871,10 +5883,7 @@ class Game {
    * moved where. None of it is invented for the screen: every line is read from
    * the report the off-season actually produced.
    */
-  private showOffSeason(
-    fromTier: string,
-    outcome: { report: OffSeasonReport; summary: SeasonSummary; promoted: boolean },
-  ): void {
+  private showOffSeason(fromTier: string, outcome: SeasonOutcome): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
     this.setScreen('career-hub');
@@ -5887,7 +5896,7 @@ class Game {
     const { body, actions } = this.page({
       tab: summary.year + ' season',
       where: 'Off-season',
-      title: wonTitle ? 'Champion' : promoted ? 'Promoted' : 'Season over',
+      title: wonTitle ? (fromTier === 'F1' ? 'World Champion' : 'Champion') : promoted ? 'Promoted' : 'Season over',
       sub: 'P' + summary.playerPosition + ' in ' +
         TIER_CAR[fromTier as keyof typeof TIER_CAR].shortName +
         ' · ' + summary.playerPoints + ' points',
@@ -5895,14 +5904,15 @@ class Game {
     });
 
     // The player's own outcome, stated first and plainly.
-    const lead = this.el('div', 'notice', body);
-    lead.textContent = promoted
-      ? 'Top two. You move up to ' + TIER_CAR[career.tier].shortName + ' with ' +
-        career.teamNameOf(career.state.teamId) + ' next season.'
-      : career.state.endedReason
-        ? career.state.endedReason
-        : 'The top two moved up. You did not, so you stay in ' +
-          TIER_CAR[career.tier].shortName + ' for another year.';
+    const teamName = career.teamNameOf(career.state.teamId);
+    const next = TIER_CAR[career.tier].shortName;
+    this.el('div', 'notice', body, career.state.endedReason
+      ?? (career.myTeam
+        ? teamName + ' goes again in ' + career.state.season.year + '.'
+        : (promoted ? 'You move up to ' + next + ' with ' : outcome.moved ? 'You move to ' : 'You stay with ')
+          + teamName + ' for ' + career.state.season.year + '.'));
+
+    if (outcome.team) this.teamYearEnd(body, outcome.team);
 
     // Champions, all three tiers.
     this.el('div', 'section-title', body, 'Champions');
@@ -5974,6 +5984,30 @@ class Game {
     } else {
       this.button('Start ' + career.state.season.year, actions,
         () => this.showCareerHub(), 'btn primary');
+    }
+  }
+
+  /** An owner's year: what the season paid, what the board thought of it, and what it cost. */
+  private teamYearEnd(body: HTMLElement, r: TeamSeasonReport): void {
+    this.el('div', 'section-title', body, 'Your team');
+    const grid = this.el('div', 'stat-grid', body);
+    const card = (label: string, value: string, meta: string, cls = ''): void => {
+      const c = this.el('div', 'stat ' + cls, grid);
+      this.el('div', 'stat-label', c, label);
+      this.el('div', 'stat-value', c, value);
+      this.el('div', 'stat-meta', c, meta);
+    };
+    card('Constructors', 'P' + r.constructorPosition, 'where the team finished', 'hero');
+    card('Prize money', money(r.prizeUsd), 'paid into the bank');
+    const over = r.penalty.pointsDeducted > 0 || r.penalty.fineUsd > 0;
+    card('Cost cap', over ? 'Over' : 'Inside', over
+      ? 'fined ' + money(r.penalty.fineUsd) + (r.penalty.pointsDeducted > 0 ? ' and ' + r.penalty.pointsDeducted + ' points' : '')
+      : money(r.capSpentUsd) + ' spent on the car', over ? 'bad' : 'good');
+    card('In the bank', money(Math.max(0, r.closingCashUsd)), r.bailout
+      ? 'the board covered your debts. It will do that once.' : 'to start the new season with', r.bailout ? 'bad' : '');
+    if (r.objectives.length > 0) {
+      this.el('div', 'section-title', body, 'What the board asked for');
+      buildGoalResults(body, r.objectives.map((o) => ({ label: o.label, met: o.met, trust: 0 })));
     }
   }
 
@@ -6140,9 +6174,8 @@ class Game {
    *
    * The panel is who the regulations put on it — the top three — with the
    * player added when they are not among them, because a press conference the
-   * protagonist is not in is a cutscene. The questions are generated from what
-   * actually happened in the round rather than being a fixed script, so the
-   * room is asking about the race that was just run.
+   * protagonist is not in is a cutscene. The questions come from `PressRoom`,
+   * which picks them by what actually happened.
    *
    * AND THE ANSWERS LAND. Every effect printed on an answer card is applied
    * through `Career.applyPressEffects` the moment the answer is chosen — the
@@ -6165,8 +6198,6 @@ class Game {
     const myIndex = result.order.indexOf(me);
     const myPos = result.retired.includes(me) || myIndex < 0 ? 0 : myIndex + 1;
     const nameOf = this.driverName(career);
-    const winner = result.order[0];
-    const winnerName = winner ? nameOf(winner).last : 'the winner';
 
     const { body, actions } = this.page({
       tab: circuit.name + ' · Round ' + (result.round + 1),
@@ -6181,99 +6212,7 @@ class Game {
     const panelIds = result.order.slice(0, 3);
     if (myPos === 0 || myPos > 3) panelIds[2] = me;
 
-    const questions: PressQuestion[] = [];
-    if (myPos === 1) {
-      questions.push({
-        id: 'won',
-        text: 'You led that from the front. Was it as comfortable as it looked?',
-        answers: [
-          {
-            id: 'won-warm', tone: 'warm',
-            text: 'The car was in a window all weekend. That is the factory, not me.',
-            effects: [{ label: 'Chassis morale', value: 9 }],
-          },
-          {
-            id: 'won-cool', tone: 'cool',
-            text: 'It is never comfortable. You just do not show it on the radio.',
-          },
-          {
-            id: 'won-hot', tone: 'hot',
-            text: 'Nobody had anything for us. I would not read too much into the gap.',
-            effects: [{ label: 'Fan rating', value: -4 }],
-          },
-        ],
-      });
-    } else if (myPos > 0) {
-      questions.push({
-        id: 'placed',
-        text: 'P' + myPos + ', and ' + winnerName + ' took it. What was missing?',
-        answers: [
-          {
-            id: 'placed-warm', tone: 'warm',
-            text: 'They were quicker today. We take the points and go again.',
-            effects: [{ label: 'Team trust', value: 6 }],
-          },
-          {
-            id: 'placed-sharp', tone: 'sharp',
-            text: 'Pace was there. We lost it in the window we chose to stop in.',
-            // 'Team morale', not the 'Strategy morale' it used to claim: there
-            // is no strategy department to demoralise, and a card must never
-            // name a consequence the career cannot deliver. Hanging the pit
-            // wall out in public lands on everybody in the building anyway.
-            effects: [{ label: 'Team morale', value: -7 }],
-          },
-          {
-            id: 'placed-cool', tone: 'cool',
-            text: 'A tenth here and a tenth there. That is the whole of it.',
-          },
-        ],
-      });
-    } else {
-      questions.push({
-        id: 'out',
-        text: 'You did not see the flag. Talk us through it.',
-        answers: [
-          {
-            id: 'out-warm', tone: 'warm',
-            text: 'My mistake, and the crew had built me a good car. That hurts more.',
-            effects: [{ label: 'Chassis morale', value: 7 }, { label: 'Pressure', value: 5 }],
-          },
-          {
-            id: 'out-cool', tone: 'cool',
-            text: 'We will look at the data before I say anything I cannot support.',
-          },
-          {
-            id: 'out-hot', tone: 'hot',
-            text: 'Ask the car. I was a passenger from the moment it let go.',
-            effects: [{ label: 'Team trust', value: -9 }, { label: 'Fan rating', value: 5 }],
-          },
-        ],
-      });
-    }
-    questions.push({
-      id: 'season',
-      text: result.wetRace
-        ? 'That is the second wet race the championship has had. Does it suit this car?'
-        : 'Where does that leave you with ' + Math.max(
-          0, career.calendar.length - result.round - 1) + ' rounds still to run?',
-      answers: [
-        {
-          id: 'season-cool', tone: 'cool',
-          text: 'We are racing the calendar, not the weekend. Nothing changes.',
-        },
-        {
-          id: 'season-warm', tone: 'warm',
-          text: 'The people upstairs have given me a car that is getting better. '
-            + 'That is all I need.',
-          effects: [{ label: 'Factory morale', value: 8 }],
-        },
-        {
-          id: 'season-sharp', tone: 'sharp',
-          text: 'If we bring what we have been promised, we are in this.',
-          effects: [{ label: 'Pressure', value: 6 }],
-        },
-      ],
-    });
+    const questions: PressQuestion[] = pressQuestions(career, result);
 
     buildPressConference(body, {
       circuitName: circuit.name,
@@ -6318,19 +6257,16 @@ class Game {
     }, 'btn primary');
   }
 
-  /** After a race, offer a narrative event if one is eligible. */
+  /**
+   * On the way back from a race: what the weekend did to the ratings, how the
+   * team's targets went, and then whoever wants a word.
+   */
   private afterRace(result: RoundResult): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
 
     if (career.state.endedReason) { this.showCareerOver(); return; }
 
-    // THE RATINGS REVEAL, on the way back from the race — `86.png`.
-    //
-    // Between the podium and the paddock, which is where the reference puts it
-    // and where it belongs: the weekend has just moved five numbers and this
-    // is the screen that says by how much. It is shown once per weekend and
-    // then handed on, so nothing on the way to the hub is skipped.
     if (!this.ratingsShown && career.ratingsState.history.length > 0) {
       this.ratingsShown = true;
       this.showRatings(() => {
@@ -6342,60 +6278,27 @@ class Game {
     }
     this.ratingsShown = false;
 
-    const me = career.state.playerDriverId;
-    const myIndex = result.order.indexOf(me);
-    // Whether the teammate finished ahead is a real condition several events
-    // read, and it used to be hard-coded false — so every event that asked
-    // about the teammate was unreachable.
-    const mateId = career.grid().find(
-      (d) => d.teamId === career.state.teamId && d.id !== me)?.id;
-    const mateIndex = mateId ? result.order.indexOf(mateId) : -1;
-
-    const ev = career.drawEvent({
-      lastFinishPosition: myIndex >= 0 ? myIndex + 1 : undefined,
-      wetRace: result.wetRace,
-      teammateAhead: mateIndex >= 0 && myIndex >= 0 && mateIndex < myIndex,
-    });
-
-    if (ev) {
-      this.showEvent(ev);
-    } else {
-      this.showCareerHub();
-    }
+    const moment = career.storyMoment('post', result);
+    if (moment) this.showStory(moment, () => this.showCareerHub());
+    else this.showCareerHub();
   }
 
-  private showEvent(ev: CareerEvent): void {
+  /** A conversation in the paddock. `then` is where the player was going. */
+  private showStory(moment: StoryMoment, then: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
-
     this.setScreen('event');
-    const { body } = this.page({
-      tab: 'Paddock · ' + career.state.season.year,
-      where: 'Team radio',
-      title: ev.title,
+    const { body, actions } = this.page({
+      tab: TIER_CAR[career.tier].shortName + ' · ' + career.state.season.year,
+      where: 'Paddock',
+      title: moment.title,
     });
-
-    const prompt = this.el('div', 'event-prompt', body);
-    this.el('div', 'event-speaker', prompt, ev.speaker);
-    this.el('div', '', prompt, ev.promptText);
-
-    this.el('div', 'section-title', body, 'What do you say?');
-    ev.choices.forEach((choice, i) => {
-      const c = this.el('div', 'choice', body);
-      c.setAttribute('role', 'button');
-      c.tabIndex = 0;
-      this.el('div', 'choice-text', c, choice.choiceText);
-      if (choice.hint) this.el('div', 'choice-hint', c, choice.hint);
-      const answer = () => {
-        const messages = career.applyEventChoice(ev, i);
-        this.profiles.saveCareer(this.careerId, career.state);
-        if (messages.length > 0) alert(messages.join('\n\n'));
-        this.showCareerHub();
-      };
-      c.addEventListener('click', answer);
-      c.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); answer(); }
-      });
+    buildStory(body, moment, (i) => {
+      const out = career.answerStory(moment, i);
+      this.profiles.saveCareer(this.careerId, career.state);
+      this.spacer(actions);
+      this.button('Continue', actions, then, 'btn primary').focus();
+      return out;
     });
   }
 

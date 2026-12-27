@@ -15,11 +15,11 @@ import {
   generateFreeAgents, investInPitCrew, prizeMoneyFor, projectCostUsd,
   projectGain, projectRounds, qcFailureChance,
   type Ambition, type BreachPenalty, type DepartmentId, type Ledger,
-  type UpgradeProject,
+  teamObjectives, type TeamObjective, type UpgradeProject,
 } from './MyTeam';
 import {
   circuitFor, positionOf, recordRound, runOffSeason, seasonComplete,
-  settleGrid, simulateRound, sortedStandings, startSeason,
+  PROMOTIONS_PER_TIER, simulateRound, sortedStandings, startSeason,
   type OffSeasonReport, type RoundResult, type SeasonState, type SeasonSummary,
 } from './Season';
 import {
@@ -27,18 +27,22 @@ import {
   type CareerMode, type CareerState, type MyTeamState, type PlayerProfile,
 } from './CareerState';
 import {
-  CareerEventManager, type CareerEvent, type EventContext,
+  CareerEventManager, type EffectNote, type Phase, type StoryMoment,
 } from './Events';
 import {
   availableNumbers, defaultHelmet, uniqueDriverCode, type HelmetDesign,
 } from './Identity';
+import {
+  bestOffer, expectedFinish, mainRival, raceGoals, seatOffers, settleGoals, standingMove, teamsByPace,
+  type GoalResult, type RaceGoal, type SeatOffer, type StandingMove,
+} from './Goals';
 import {
   offSeasonStories, openDecisions, roundDebrief,
   type Decision, type Story,
 } from './Newsroom';
 import {
   ACCOLADES, HISTORY_LIMIT, RATING_KEYS, accoladeProgress, applyMove, buildMarket,
-  capsFor, emptyRatingsState, levelToPoints, moveForRound, newContractGoal,
+  buyoutUsd, capsFor, emptyRatingsState, levelToPoints, moveForRound, newContractGoal,
   ratingsFor, recognitionFor, recordRoundInRecord, recordSeasonInRecord, sortMarket,
   type AccoladeProgress, type ContractGoal, type DriverRatings, type MarketEntry,
   type MarketSort, type RatingKey, type RatingMove, type RatingsState,
@@ -62,6 +66,10 @@ export interface ProjectDelivery {
 export interface TeamSeasonReport {
   constructorPosition: number;
   prizeUsd: number;
+  /** What the sponsors asked for, and which of it they are paying for. */
+  objectives: (TeamObjective & { done: number; met: boolean })[];
+  /** The board covered the team's debts, and what that cost. */
+  bailout: boolean;
   capSpentUsd: number;
   penalty: BreachPenalty;
   closingCashUsd: number;
@@ -101,6 +109,20 @@ function fmtM(usd: number): string {
   return (usd / 1e6).toFixed(1);
 }
 
+/** What a brand new team's name is worth. Two suppliers will deal with it. */
+export const FOUNDING_REPUTATION = 20;
+
+/** Everything the end-of-season screens are told. */
+export interface SeasonOutcome {
+  report: OffSeasonReport;
+  summary: SeasonSummary;
+  promoted: boolean;
+  /** True when the player drives for a different team next season. */
+  moved: boolean;
+  team: TeamSeasonReport | null;
+  stories: Story[];
+}
+
 /**
  * The career, as one object the rest of the game talks to.
  *
@@ -118,31 +140,28 @@ function fmtM(usd: number): string {
  */
 export class Career {
   readonly state: CareerState;
-  private rng: Rng;
   /**
-   * The factory's own randomness, deliberately NOT `this.rng`.
+   * A stream of its own for every use of chance.
    *
-   * WHY A SECOND STREAM. `this.rng` is the world's: it runs the championship,
-   * the off-season and the narrative events. The quality-control roll in
-   * `startProject` used to draw from it, which meant that commissioning an
-   * upgrade advanced the world's stream — so two careers founded on the same
-   * seed, one developing and one idle, no longer raced the same championship.
-   * Every result after the first commission differed for a reason that had
-   * nothing to do with the car.
-   *
-   * That is not a tidiness argument. `probeMyTeam` invariant 7 compares a
-   * developing career against an idle one to prove that building the car is
-   * worth doing, and with the streams shared it was measuring RNG divergence:
-   * it PASSED with the upgrade block in `World.performanceOf` hard-disabled,
-   * i.e. with the factory completely disconnected from the car. See
-   * PROJECT.md §3.2.
+   * Each one is seeded from the career, the year, the round and what it is for,
+   * so nothing about it has to be saved: a reload in the middle of a season gets
+   * the same numbers it would have had, and the next round gets different ones.
+   * Keeping the uses apart also means commissioning an upgrade cannot change who
+   * wins the next race. `probeMyTeam` depends on that.
    */
-  private factoryRng: Rng;
+  chance(purpose: string, extra = 0): Rng {
+    let h = (this.state.seed ^ 0x2f6a1b3c) >>> 0;
+    const mix = (n: number): void => { h = Math.imul(h ^ (n >>> 0), 0x01000193) >>> 0; h ^= h >>> 13; };
+    mix(this.state.season.year ?? 0);
+    mix(this.state.season.tiers?.[this.state.tier]?.round ?? 0);
+    for (let i = 0; i < purpose.length; i++) mix(purpose.charCodeAt(i));
+    mix(extra);
+    mix(0x9e3779b9);
+    return new Rng(h);
+  }
 
   constructor(state: CareerState) {
     this.state = state;
-    this.rng = new Rng(state.seed ^ 0x2f6a1b3c);
-    this.factoryRng = new Rng(state.seed ^ 0x5be3c19d);
     installWorld(state.world);
   }
 
@@ -235,6 +254,7 @@ export class Career {
         rivalries: [],
         flags: {},
         firedEvents: [],
+        trust: 50,
       },
       team: null,
       prepSlotsLeft: 2,
@@ -399,7 +419,7 @@ export class Career {
       history: [],
       narrative: {
         fanRating: 12,
-        reputation: 20,
+        reputation: FOUNDING_REPUTATION,
         pressure: 22,
         // The three departments start with a morale each, because morale is
         // read by `projectCostUsd` and `qcFailureChance` from the first project
@@ -413,6 +433,7 @@ export class Career {
         rivalries: [],
         flags: {},
         firedEvents: [],
+        trust: 50,
       },
       team: myTeam,
       prepSlotsLeft: 2,
@@ -536,6 +557,14 @@ export class Career {
    * retroactively.
    */
   recordPlayerRound(result: RoundResult): ProjectDelivery[] {
+    // Judged against what was expected on Sunday morning, before this result is
+    // part of the season it is being compared with.
+    const goals = settleGoals(this.raceGoals(), result, this.state.playerDriverId);
+    const expected = expectedFinish(this.state);
+    const move = standingMove(
+      result, this.state.playerDriverId, expected, goals, this.state.tier);
+    if (result.order.includes(this.state.playerDriverId)) this.nudgeStanding(move);
+    this.lastRace = { goals, move, expected };
     // Captured BEFORE the round is folded in, because "up to P4" is a
     // comparison and there is nothing to compare against afterwards.
     const positionBefore = this.championshipPosition;
@@ -592,6 +621,19 @@ export class Career {
    */
   private recentStories: Story[] = [];
 
+  /** What the team asked for from the last race, and what the result did for the player. */
+  lastRace: { goals: GoalResult[]; move: StandingMove; expected: number } | null = null;
+
+  /** What the team wants from the next race. The same list the result is judged on. */
+  raceGoals(): RaceGoal[] { return raceGoals(this.state); }
+
+  /** Who this season is about, with the score between the two of you. */
+  rival(): { driver: WorldDriver; won: number; lost: number; heat: number } | null {
+    const r = mainRival(this.state);
+    const driver = r ? findDriver(this.state.world, r.driverId) : null;
+    return r && driver ? { driver, won: r.wonAgainst, lost: r.lostTo, heat: r.heat } : null;
+  }
+
   stories(): Story[] {
     if (this.recentStories.length > 0) return this.recentStories;
     return roundDebrief({
@@ -615,7 +657,8 @@ export class Career {
 
   /** Resolves the player's round on paper, for a race they chose to skip. */
   simulatePlayerRound(opts: { wet?: boolean } = {}): RoundResult {
-    return simulateRound(this.state.world, this.state.season, this.state.tier, this.rng, opts);
+    return simulateRound(
+      this.state.world, this.state.season, this.state.tier, this.chance('race'), opts);
   }
 
   /**
@@ -639,7 +682,8 @@ export class Career {
       while (this.state.season.tiers[tier].round < target
         && !seasonComplete(this.state.world, this.state.season, tier)) {
         recordRound(this.state.season, tier,
-          simulateRound(this.state.world, this.state.season, tier, this.rng));
+          simulateRound(this.state.world, this.state.season, tier,
+            this.chance('others-' + tier, this.state.season.tiers[tier].round)));
         if (++guard > 60) break;
       }
     }
@@ -662,47 +706,85 @@ export class Career {
    * own off-season runs — promotions, retirements, the market, development — and
    * only afterwards is the player placed, using the same rules.
    */
-  endSeason(): {
-    report: OffSeasonReport; summary: SeasonSummary; promoted: boolean;
-    team: TeamSeasonReport | null; stories: Story[];
-  } {
+  endSeason(opts: { accept?: SeatOffer } = {}): SeasonOutcome {
     const s = this.state;
+    const me = s.playerDriverId;
 
     // Finish anything outstanding, in every tier.
     for (const tier of TIER_ORDER) {
       let guard = 0;
       while (!seasonComplete(s.world, s.season, tier)) {
-        recordRound(s.season, tier, simulateRound(s.world, s.season, tier, this.rng));
+        const n = s.season.tiers[tier].round;
+        recordRound(s.season, tier,
+          simulateRound(s.world, s.season, tier, this.chance('rest-' + tier, n)));
         if (++guard > 60) break;
       }
     }
+
+    const myTable = sortedStandings(s.season.tiers[s.tier]);
+    const myPosition = myTable.findIndex((e) => e.driverId === me) + 1;
+    const myPoints = myTable.find((e) => e.driverId === me)?.points ?? 0;
+    const wasTier = s.tier;
+    const wasTeam = s.teamId;
+    // Asked for before the books close, while the season is still the one they
+    // are judging.
+    const offers = s.team ? [] : this.seatOffers();
 
     // The books close on the season that just ran, before the world moves on:
     // prize money is paid on the constructors' table as it finished, and the
     // cap audit deducts from that same table. Doing it after `runOffSeason`
     // would be auditing a championship that no longer exists.
-    const teamReport = this.settleTeamSeason();
+    const teamReport = this.settleTeamSeason(myPosition);
+    this.seasonHonours(myPosition);
 
-    const myTable = sortedStandings(s.season.tiers[s.tier]);
-    const myPosition = myTable.findIndex((e) => e.driverId === s.playerDriverId) + 1;
-    const myPoints = myTable.find((e) => e.driverId === s.playerDriverId)?.points ?? 0;
-    const wasTier = s.tier;
-
-    const report = runOffSeason(s.world, s.season, this.rng, {
-      playerDriverId: s.playerDriverId,
-    });
-
-    // --- The player goes through the same rules -----------------------------
-    const promoted = this.placePlayer(myPosition, report);
-
-    // The player has just moved, after the market closed. If they were promoted
-    // they took a seat out of the tier below with them, and somebody has to fill
-    // it — otherwise that championship runs a car short for a whole season, in
-    // exactly the years the player did well.
+    // --- The player's seat, before the market opens ---------------------------
+    //
+    // Chosen first and held through the winter, so the market fills round it.
+    // It used to be the other way about: every seat was filled and the player
+    // was given whatever was left, which was always the worst car on the grid,
+    // champion or not.
+    const seat = s.team || offers.length === 0
+      ? null
+      : opts.accept ?? bestOffer(offers, s);
+    const promoted = seat !== null && seat.tier !== wasTier;
+    const moved = seat !== null && seat.teamId !== wasTeam;
+    if (seat && moved) this.takeSeat(seat);
+    if (seat) {
+      const renewed = moved || s.contractYears <= 1;
+      s.contractYears = renewed ? seat.years : s.contractYears - 1;
+      s.salaryUsd = renewed ? seat.salaryUsd : s.salaryUsd;
+    }
     if (promoted) {
-      const extra = settleGrid(s.world, this.rng, s.playerDriverId);
-      report.rookies.push(...extra.rookies);
-      report.signings.push(...extra.signings);
+      s.seasonsInTier = 0;
+      this.nudgeStanding({ reputation: 10 });
+    } else s.seasonsInTier++;
+    // An owner's second driver never leaves because nobody asked them to stay.
+    this.keepTeammate();
+    this.syncPlayerIntoWorld();
+
+    const report = runOffSeason(s.world, s.season, this.chance('winter'), {
+      playerDriverId: me,
+    });
+    if (seat && promoted) {
+      report.promotions.push({
+        driverId: me, from: wasTier, to: seat.tier, toTeamId: seat.teamId,
+        championshipPosition: myPosition,
+      });
+    }
+
+    /**
+     * Four seasons in a junior tier without getting out of it and the seat goes.
+     *
+     * FOUR, NOT THREE. The first version of this was three, and `probe:save`
+     * showed what that actually meant: a career simulated with no training at
+     * all ended in Formula 3 in its third season, every time. A rookie starts
+     * below the field on purpose and three seasons is not enough runway to close
+     * that gap even playing well. It still has to bite, or the ladder has no
+     * stakes. Four seasons is roughly one wasted year of grace.
+     */
+    if (!s.team && s.tier !== 'F1' && !promoted && s.seasonsInTier >= 4) {
+      s.endedReason = `Dropped after ${s.seasonsInTier} seasons in ${TIER_CAR[s.tier].shortName} ` +
+        'without a promotion.';
     }
 
     const summary: SeasonSummary = {
@@ -713,7 +795,7 @@ export class Career {
       playerTier: wasTier,
       playerPosition: myPosition,
       playerPoints: myPoints,
-      playerTeamId: s.teamId,
+      playerTeamId: wasTeam,
       promoted,
     };
     s.history.push(summary);
@@ -722,12 +804,13 @@ export class Career {
     //
     // Two counters and one contract. `recordSeasonInRecord` is what makes the
     // `Championship Top 5` accolade a real count rather than a label, and the
-    // contract is either renewed against the new seat or ages by a year at the
-    // same one — which is what `Years with Team` on the recognition screen is.
+    // contract is either signed with the new seat or ages by a year at the same
+    // one, which is what `Years with Team` on the recognition screen is.
     const ratings = this.ratingsState;
     recordSeasonInRecord(ratings.record, myPosition);
-    if (promoted) {
+    if (moved) {
       this.resetContractGoal();
+      s.narrative.trust = 50;
     } else {
       ratings.contract.seasonsAtTeam++;
     }
@@ -739,103 +822,83 @@ export class Career {
 
     s.season = startSeason(s.world);
     s.prepSlotsLeft = 3;
-    // The team's own new year: ledger reset, unfinished projects written off,
-    // next season's fixed bill charged. After the world's off-season, because
-    // the wage bill depends on which driver the market left in the second car.
+    s.narrative.preContract = undefined;
+    s.narrative.pressure = clamp(s.narrative.pressure * 0.5 + 12, 0, 100);
+    this.refreshRivalries();
+    // The team's own new year: ledger reset and next season's fixed bill charged.
+    // After the world's off-season, because the wage bill depends on which driver
+    // the market left in the second car.
     this.rollTeamIntoNextSeason();
     installWorld(s.world);
     // The winter, as news. `runOffSeason` has always returned every promotion,
     // retirement and signing it made; until now they were rendered as a list of
     // ids on one screen and thrown away.
     this.recentStories = offSeasonStories(s, report);
-    return { report, summary, promoted, team: teamReport, stories: this.recentStories };
+    return { report, summary, promoted, moved, team: teamReport, stories: this.recentStories };
   }
 
   /**
-   * Puts the player in a seat for next season.
+   * The seats on the table for next season, best first within each championship.
    *
-   * THE SAME RULE AS EVERYBODY ELSE: top two in the championship go up. There is
-   * no reputation gate and no discretion, which is exactly what was wrong with
-   * the version this replaces — it promoted the player on
-   * `won || (position <= 3 && reputation > 40)` and never promoted anyone else
-   * at all.
-   *
-   * Which seat, though, is a market question, and the answer is the best team in
-   * the new tier that has a seat open. A champion arrives before a runner-up and
-   * therefore gets the better of what is available, without either being
-   * scripted.
+   * Only for a driver career, and only once the season has been run: this is
+   * what the end-of-season screen shows, and `endSeason` accepts one of them.
    */
-  private placePlayer(position: number, report: OffSeasonReport): boolean {
-    const s = this.state;
-    const above = s.tier === 'F3' ? 'F2' : s.tier === 'F2' ? 'F1' : null;
-    const goingUp = position > 0 && position <= 2 && above !== null;
-
-    if (goingUp && above) {
-      const seat = this.bestOpenSeat(above);
-      if (seat) {
-        this.moveSelfTo(above, seat);
-        s.seasonsInTier = 0;
-        s.contractYears = above === 'F1' ? 2 : 1;
-        report.promotions.push({
-          driverId: s.playerDriverId, from: s.history.length > 0 ? s.tier : s.tier,
-          to: above, toTeamId: seat, championshipPosition: position,
-        });
-        s.tier = above;
-        s.teamId = seat;
-        this.state.narrative.reputation = Math.min(100, this.state.narrative.reputation + 18);
-        return true;
-      }
-      // Promoted with nowhere to go. Real, and it stays in the same tier.
-    }
-
-    s.seasonsInTier++;
-    s.contractYears = Math.max(0, s.contractYears - 1);
-
-    /**
-     * Four seasons in a junior tier without getting out of it and the seat goes.
-     *
-     * FOUR, NOT THREE. The first version of this was three, and `probe:save`
-     * showed what that actually meant: a career simulated with no training at
-     * all ended in Formula 3 in its third season, every time. A rookie starts
-     * below the field on purpose — the premise is working your way up — and
-     * three seasons is not enough runway to close that gap even playing well.
-     *
-     * It still has to bite, or the ladder has no stakes and a player can sit in
-     * Formula 3 for fifteen years. Four seasons is roughly one wasted year of
-     * grace, which is the shape of the real thing.
-     */
-    if (s.tier !== 'F1' && s.seasonsInTier >= 4 && s.contractYears <= 0) {
-      s.endedReason = `Dropped after ${s.seasonsInTier} seasons in ${TIER_CAR[s.tier].shortName} ` +
-        'without a promotion.';
-    }
-    return false;
+  seatOffers(): SeatOffer[] {
+    if (this.state.team) return [];
+    const position = this.championshipPosition;
+    return seatOffers({
+      state: this.state,
+      ratings: this.ratings(),
+      championshipPosition: position,
+      promotedByRule: position > 0 && position <= PROMOTIONS_PER_TIER,
+      preContract: this.state.narrative.preContract ?? null,
+    });
   }
 
-  /** The best team in a tier with a seat going spare. */
-  private bestOpenSeat(tier: TierId): string | null {
-    const state = this.state.world.tiers[tier];
-    const ranked = state.teams.slice().sort((a, b) => {
-      const rate = (t: typeof a) =>
-        t.chassis.downforceMult + t.chassis.mechanicalGripMult - t.chassis.dragMult + t.form;
-      return rate(b) - rate(a);
-    });
-    for (const team of ranked) {
-      const held = state.drivers.filter(
-        (d) => d.teamId === team.id && !d.reserve && !d.retired).length;
-      if (held < 2) return team.id;
+  /** What a championship finish does for a name. */
+  private seasonHonours(position: number): void {
+    const weight = this.state.tier === 'F1' ? 1.6 : this.state.tier === 'F2' ? 1.2 : 1;
+    const by = position === 1 ? 8 : position === 2 ? 4 : position === 3 ? 2 : 0;
+    if (by > 0) this.nudgeStanding({ reputation: by * weight, fanRating: by * weight });
+  }
+
+  private nudgeStanding(by: Partial<StandingMove>): void {
+    const n = this.state.narrative;
+    n.reputation = clamp(n.reputation + (by.reputation ?? 0), 0, 100);
+    n.fanRating = clamp(n.fanRating + (by.fanRating ?? 0), 0, 100);
+    n.pressure = clamp(n.pressure + (by.pressure ?? 0), 0, 100);
+    // Trust fades: a good spring does not carry a bad autumn.
+    const trust = n.trust ?? 50;
+    n.trust = clamp((by.trust === undefined ? trust : 50 + (trust - 50) * 0.94) + (by.trust ?? 0), 0, 100);
+  }
+
+  /** Puts the player in the seat they chose. Whoever was slower in that team makes way. */
+  private takeSeat(seat: SeatOffer): void {
+    const s = this.state;
+    const holders = s.world.tiers[seat.tier].drivers
+      .filter((d) => d.teamId === seat.teamId && !d.reserve && !d.retired)
+      .sort((a, b) => a.skill - b.skill);
+    if (holders.length >= 2) {
+      holders[0].reserve = true;
+      holders[0].contractYears = 0;
     }
-    // Nothing open. Take the weakest team's weakest seat, displacing them to
-    // reserve — the same thing that happens to the driver the player replaced at
-    // the very start, and a real outcome for a champion nobody wanted.
-    const worst = ranked[ranked.length - 1];
-    const holder = state.drivers
-      .filter((d) => d.teamId === worst.id && !d.reserve && !d.retired)
-      .sort((a, b) => a.skill - b.skill)[0];
-    if (holder) {
-      holder.reserve = true;
-      return worst.id;
+    this.moveSelfTo(seat.tier, seat.teamId);
+    s.tier = seat.tier;
+    s.teamId = seat.teamId;
+    this.uniqueNumber();
+  }
+
+  /**
+   * Keeps the player's race number, unless somebody in the new championship is
+   * already on it.
+   */
+  private uniqueNumber(): void {
+    const s = this.state;
+    const taken = new Set(raceSeats(s.world, s.tier)
+      .filter((d) => d.id !== s.playerDriverId).map((d) => d.raceNumber));
+    if (taken.has(s.player.raceNumber)) {
+      s.player.raceNumber = availableNumbers(taken)[0] ?? s.player.raceNumber;
     }
-    return null;
   }
 
   /** Moves the player's world record into a new tier and team. */
@@ -987,21 +1050,66 @@ export class Career {
     const s = this.state;
     const mine = result.order.indexOf(s.playerDriverId);
     if (mine < 0) return;
+    const table = sortedStandings(s.season.tiers[s.tier]);
+    const at = table.findIndex((e) => e.driverId === s.playerDriverId);
 
+    // Somebody the player keeps meeting: next to them on the road and next to
+    // them in the championship. That is how a rivalry starts without anybody
+    // declaring one.
+    const near = new Set([table[at - 1], table[at + 1]]
+      .filter((e) => e && e.points > 0).map((e) => e.driverId));
+    for (const id of [result.order[mine - 1], result.order[mine + 1]]) {
+      if (id && near.has(id) && !s.narrative.rivalries.some((r) => r.driverId === id)) {
+        s.narrative.rivalries.push({
+          driverId: id, heat: 22, state: 'none', declared: false, wonAgainst: 0, lostTo: 0 });
+      }
+    }
     for (const r of s.narrative.rivalries) {
       const theirs = result.order.indexOf(r.driverId);
       if (theirs < 0) continue;
       if (theirs > mine) r.wonAgainst++; else r.lostTo++;
-
-      // Heat rises when they finish near each other and cools when they do not,
-      // so a rivalry is something that develops out of racing rather than being
-      // announced.
       const gap = Math.abs(theirs - mine);
-      r.heat = Math.max(0, Math.min(100, r.heat + (gap <= 2 ? 7 : -2)));
+      // Finishing next to somebody builds it; so does fighting them for the title.
+      const by = (gap <= 2 ? 7 : gap <= 5 ? 1 : -2) + (near.has(r.driverId) ? 3 : 0);
+      r.heat = clamp(r.heat + by, 0, 100);
       if (r.heat > 75) r.state = 'feud';
       else if (r.heat > 50) r.state = 'hostile';
       else if (r.heat > 25) r.state = 'cordial';
       else r.state = 'none';
+    }
+  }
+
+  /**
+   * A new season's rivalries.
+   *
+   * Anybody still on the same grid is carried over, a little cooler. The rest
+   * are replaced by the people this season will be about: the new teammate, and
+   * the drivers in cars like the player's own.
+   */
+  private refreshRivalries(): void {
+    const s = this.state;
+    const field = raceSeats(s.world, s.tier).filter((d) => d.id !== s.playerDriverId);
+    const here = new Set(field.map((d) => d.id));
+    s.narrative.rivalries = s.narrative.rivalries.filter((r) => here.has(r.driverId));
+    for (const r of s.narrative.rivalries) {
+      r.heat = Math.max(10, r.heat * 0.7);
+      r.wonAgainst = 0;
+      r.lostTo = 0;
+    }
+    const rng = this.chance('rivals');
+    const teams = teamsByPace(s.world, s.tier).map((t) => t.id);
+    const mine = teams.indexOf(s.teamId);
+    const closeness = (d: WorldDriver): number =>
+      Math.abs(teams.indexOf(d.teamId) - mine) + Math.abs(d.skill - s.player.skill) * 12;
+    const wanted = [
+      ...field.filter((d) => d.teamId === s.teamId),
+      ...field.filter((d) => d.teamId !== s.teamId).sort((a, b) => closeness(a) - closeness(b)).slice(0, 2),
+    ];
+    for (const d of wanted) {
+      if (s.narrative.rivalries.some((r) => r.driverId === d.id)) continue;
+      s.narrative.rivalries.push({
+        driverId: d.id, heat: rng.range(14, 30), state: 'none', declared: false, wonAgainst: 0, lostTo: 0,
+      });
     }
   }
 
@@ -1486,7 +1594,7 @@ export class Career {
       costUsd: quote.costUsd,
       roundsLeft: quote.rounds,
       gain: quote.gain,
-      willFailQc: this.factoryRng.chance(qcFailureChance(AMBITION[ambition], dept)),
+      willFailQc: this.chance('quality', t.nextProjectId).chance(qcFailureChance(AMBITION[ambition], dept)),
       startedRound: this.round,
     };
     t.projects.push(project);
@@ -1684,7 +1792,22 @@ export class Career {
         // exactly what a driver spends when they hang the team out in public.
         case 'Team trust':
           n.reputation = clamp(n.reputation + v, 0, 100);
+          n.trust = clamp((n.trust ?? 50) + v, 0, 100);
           break;
+        // The pool in `PressRoom` keeps the two apart: standing in the team is
+        // one thing and a name in the paddock is another.
+        case 'Trust':
+          if (this.state.team) this.nudgeEveryDepartment(v * 0.6);
+          else n.trust = clamp((n.trust ?? 50) + v, 0, 100);
+          break;
+        case 'Reputation':
+          n.reputation = clamp(n.reputation + v, 0, 100);
+          break;
+        case 'Rivalry': {
+          const r = mainRival(this.state);
+          if (r) r.heat = clamp(r.heat + v, 0, 100);
+          break;
+        }
         case 'Chassis morale':
           this.nudgeMorale('chassis', v);
           break;
@@ -1755,6 +1878,131 @@ export class Career {
     return { ok: true, reason: '' };
   }
 
+  /** The sponsors' targets for this season, with how far along each one is. */
+  teamObjectives(): (TeamObjective & { done: number; met: boolean })[] {
+    const t = this.state.team;
+    if (!t) return [];
+    const ts = this.state.season.tiers.F1;
+    const cars = raceSeats(this.state.world, 'F1').filter((d) => d.teamId === t.teamId).map((d) => d.id);
+    const scoring = TIER_CAR.F1.points.length;
+    let points = 0;
+    let finishes = 0;
+    for (const r of ts.results) {
+      const out = new Set([...r.retired, ...(r.disqualified ?? [])]);
+      if (cars.some((id) => !out.has(id) && r.order.indexOf(id) >= 0 && r.order.indexOf(id) < scoring)) points++;
+      if (cars.every((id) => r.order.includes(id) && !out.has(id))) finishes++;
+    }
+    const table = Object.entries(ts.constructorPoints).sort((a, b) => b[1] - a[1]);
+    const position = table.findIndex(([id]) => id === t.teamId) + 1;
+    return teamObjectives(table.length, t.lastPosition ?? null, this.state.history.length).map((o) => {
+      const done = o.id === 'position' ? position : o.id === 'points' ? points : finishes;
+      const met = o.id === 'position' ? this.seasonComplete && position <= o.target : done >= o.target;
+      return { ...o, done, met };
+    });
+  }
+
+  /** Another deal for the driver in the second car, at what they are worth now. */
+  renewTeammate(years = 2): { ok: boolean; reason: string } {
+    const t = this.state.team;
+    const mate = this.teammate();
+    if (!t || !mate) return { ok: false, reason: 'There is nobody in the second car.' };
+    if (mate.contractYears > 1) return { ok: false, reason: 'They have ' + mate.contractYears + ' seasons left on their deal.' };
+    mate.contractYears = years + 1;
+    mate.salaryUsd = Math.round(mate.salaryUsd * 1.08);
+    return { ok: true, reason: '' };
+  }
+
+  /** A longer deal with the engine supplier the team already has. */
+  renewPowerUnit(years = 3): { ok: boolean; reason: string } {
+    const t = this.state.team;
+    if (!t) return { ok: false, reason: 'Not a My Team career.' };
+    if (t.powerUnitYearsLeft > 1) {
+      return { ok: false, reason: `Your deal has ${t.powerUnitYearsLeft} seasons left.` };
+    }
+    t.powerUnitYearsLeft = years;
+    return { ok: true, reason: '' };
+  }
+
+  /**
+   * An owner's second driver stays on for a year when nobody has dealt with
+   * their contract, instead of being replaced by a stranger over the winter.
+   */
+  private keepTeammate(): void {
+    const mate = this.state.team ? this.teammate() : null;
+    if (mate && mate.contractYears <= 1) {
+      mate.contractYears = 2;
+      mate.salaryUsd = Math.round(mate.salaryUsd * 1.08);
+    }
+  }
+
+  /**
+   * What it takes to put somebody in the second car, and whether they will come.
+   *
+   * A driver with a seat has to be bought out of it, and the better they are the
+   * better the team they want: results and reputation are what get a yes.
+   */
+  signingTerms(driver: WorldDriver): {
+    ok: boolean; reason: string; buyoutUsd: number; salaryUsd: number; totalUsd: number;
+  } {
+    const t = this.state.team;
+    const seated = !driver.reserve && driver.teamId !== '' && driver.teamId !== t?.teamId;
+    const rounds = this.calendar.length;
+    const left = Math.max(0.25, (rounds - this.round) / Math.max(1, rounds));
+    const buyout = seated ? buyoutUsd(driver) : 0;
+    const salary = Math.round(driver.salaryUsd * left);
+    const terms = { buyoutUsd: buyout, salaryUsd: salary, totalUsd: buyout + salary };
+    if (!t) return { ok: false, reason: 'Not a My Team career.', ...terms };
+    if (driver.id === t.teammateDriverId) return { ok: false, reason: 'Already in your second car.', ...terms };
+    const teams = teamsByPace(this.state.world, 'F1');
+    const share = 1 - teams.findIndex((x) => x.id === t.teamId) / Math.max(1, teams.length - 1);
+    const pull = this.state.narrative.reputation * 0.35 + share * 40;
+    const need = (ratingsFor(driver).rtg - (seated ? 66 : 74)) * 1.7;
+    if (need > pull) {
+      return { ok: false, ...terms,
+        reason: driver.lastName + ' wants a faster car, or a team with a bigger name.' };
+    }
+    const check = this.canCommit(terms.totalUsd, { underCap: false });
+    return { ok: check.ok, reason: check.ok ? '' : check.reason, ...terms };
+  }
+
+  /** Finds somebody for a seat a rival team has just lost. */
+  private refillSeat(teamId: string): void {
+    const f1 = this.state.world.tiers.F1;
+    const held = f1.drivers.filter((d) => d.teamId === teamId && !d.reserve && !d.retired).length;
+    if (held >= 2) return;
+    const spare = f1.drivers
+      .filter((d) => d.reserve && !d.retired && d.id !== this.state.playerDriverId)
+      .sort((a, b) => b.skill - a.skill)[0];
+    const next = spare ?? generateFreeAgents(this.chance('stand-in'), 3, this.state.season.year)
+      .map((d) => ({ ...d, id: 'standin-' + this.state.season.year + '-' + this.round + '-' + d.id }))[0];
+    if (!spare) f1.drivers.push(next);
+    next.teamId = teamId;
+    next.reserve = false;
+    next.contractYears = 1;
+    this.giveNumber(next);
+    this.enterStandings(next);
+  }
+
+  /** A number nobody else on the grid is using. */
+  private giveNumber(driver: WorldDriver): void {
+    const taken = new Set(this.state.world.tiers[driver.tier].drivers
+      .filter((d) => !d.retired && d.id !== driver.id).map((d) => d.raceNumber));
+    if (taken.has(driver.raceNumber)) driver.raceNumber = availableNumbers(taken)[0] ?? driver.raceNumber;
+  }
+
+  /** From here on a driver's points count for the team they are now in. */
+  private enterStandings(driver: WorldDriver): void {
+    const ts = this.state.season.tiers[driver.tier];
+    const entry = ts.standings.find((e) => e.driverId === driver.id);
+    if (entry) entry.teamId = driver.teamId;
+    else {
+      ts.standings.push({
+        driverId: driver.id, teamId: driver.teamId, points: 0, wins: 0, podiums: 0,
+        poles: 0, fastestLaps: 0, dnfs: 0, bestFinish: 99,
+      });
+    }
+  }
+
   /**
    * Puts a new driver in the second car.
    *
@@ -1766,46 +2014,29 @@ export class Career {
   signTeammate(driver: WorldDriver, years = 2): { ok: boolean; reason: string } {
     const t = this.state.team;
     if (!t) return { ok: false, reason: 'Not a My Team career.' };
-    // The first year of a salary is payable now; it sits outside the cap.
-    const check = this.canCommit(driver.salaryUsd, { underCap: false });
-    if (!check.ok) return { ok: false, reason: check.reason };
+    const terms = this.signingTerms(driver);
+    if (!terms.ok) return { ok: false, reason: terms.reason };
 
     const f1 = this.state.world.tiers.F1;
     const current = this.teammate();
-    if (current) current.reserve = true;
+    if (current) { current.reserve = true; current.contractYears = 0; }
 
-    const taken = new Set(f1.drivers.filter((d) => !d.retired).map((d) => d.raceNumber));
-    taken.delete(driver.raceNumber);
-    const existing = findDriver(this.state.world, driver.id);
-    if (existing) {
-      transfer(this.state.world, driver.id, t.teamId, 'F1');
-      existing.contractYears = years;
-    } else {
-      f1.drivers.push({
-        ...driver,
-        tier: 'F1',
-        teamId: t.teamId,
-        reserve: false,
-        contractYears: years,
-        raceNumber: taken.has(driver.raceNumber)
-          ? (availableNumbers(taken)[0] ?? driver.raceNumber)
-          : driver.raceNumber,
-      });
+    let signed = findDriver(this.state.world, driver.id);
+    const from = signed && !signed.reserve && signed.tier === 'F1' ? signed.teamId : '';
+    if (signed) transfer(this.state.world, driver.id, t.teamId, 'F1');
+    else {
+      signed = { ...driver, tier: 'F1', teamId: t.teamId };
+      f1.drivers.push(signed);
     }
+    signed.reserve = false;
+    signed.contractYears = years;
+    this.giveNumber(signed);
+    this.enterStandings(signed);
+    if (from) this.refillSeat(from);
 
-    t.cashUsd -= driver.salaryUsd;
-    t.ledger.salariesUsd += driver.salaryUsd;
-    t.teammateDriverId = driver.id;
-
-    // A driver signed mid-season joins a championship already in progress, so
-    // they need a standings entry or their points have nowhere to go.
-    const ts = this.state.season.tiers.F1;
-    if (!ts.standings.some((e) => e.driverId === driver.id)) {
-      ts.standings.push({
-        driverId: driver.id, teamId: t.teamId, points: 0, wins: 0, podiums: 0,
-        poles: 0, fastestLaps: 0, dnfs: 0, bestFinish: 99,
-      });
-    }
+    t.cashUsd -= terms.totalUsd;
+    t.ledger.salariesUsd += terms.totalUsd;
+    t.teammateDriverId = signed.id;
     this.refreshGrid();
     return { ok: true, reason: '' };
   }
@@ -1877,16 +2108,24 @@ export class Career {
    * applied to the championship afterwards, which is how the real thing works
    * and is a good deal more painful than losing the money as well.
    */
-  private settleTeamSeason(): TeamSeasonReport | null {
+  private settleTeamSeason(driverPosition: number): TeamSeasonReport | null {
+    void driverPosition;
     const t = this.state.team;
     if (!t) return null;
-
     const ts = this.state.season.tiers.F1;
     const table = Object.entries(ts.constructorPoints).sort((a, b) => b[1] - a[1]);
     const position = Math.max(1, table.findIndex(([id]) => id === t.teamId) + 1);
+
     const prize = prizeMoneyFor(position);
     t.cashUsd += prize;
     t.ledger.prizeUsd = prize;
+
+    const objectives = this.teamObjectives().map((o) => ({ ...o }));
+    for (const o of objectives) {
+      if (!o.met) continue;
+      t.cashUsd += o.rewardUsd;
+      t.ledger.commercialUsd += o.rewardUsd;
+    }
 
     const spent = capSpent(t.ledger);
     const penalty = breachPenaltyFor(spent);
@@ -1903,8 +2142,23 @@ export class Career {
       t.pointsDeducted = 0;
     }
 
+    // A team in debt at the end of the year is the board's problem, once.
+    const bailout = t.cashUsd < 0;
+    if (bailout) {
+      t.bailouts = (t.bailouts ?? 0) + 1;
+      t.cashUsd = 6_000_000;
+      t.developmentBanRounds = Math.max(t.developmentBanRounds, 3);
+      this.nudgeStanding({ reputation: -6, pressure: 15 });
+      if (t.bailouts >= 2) {
+        this.state.endedReason = `${t.name} finished a second year in debt, and the board has sold the team.`;
+      }
+    } else t.bailouts = 0;
+
+    t.lastPosition = position;
     return {
       constructorPosition: position,
+      objectives,
+      bailout,
       prizeUsd: prize,
       capSpentUsd: spent,
       penalty,
@@ -1921,7 +2175,7 @@ export class Career {
     // Projects do not survive a regulation change. Anything unfinished at the
     // end of a season is written off, which is why a concept started in round
     // ten is a bad idea and why the screen says how many rounds are left.
-    t.projects = [];
+    // Unfinished work carries on over the winter.
     if (t.powerUnitYearsLeft > 0) t.powerUnitYearsLeft--;
     this.beginTeamSeason();
   }
@@ -1932,14 +2186,17 @@ export class Career {
 
   private readonly events = new CareerEventManager();
 
-  /** Picks an event for this moment, or null when nothing applies. */
-  drawEvent(ctx: EventContext): CareerEvent | null {
-    return this.events.pick(this, ctx, this.rng);
+  /** Somebody who wants a word, before a weekend or after a race. Usually nobody. */
+  storyMoment(phase: Phase, result?: RoundResult): StoryMoment | null {
+    return this.events.draw(this, phase, this.chance('story-' + phase), result);
   }
 
-  applyEventChoice(ev: CareerEvent, choiceIndex: number): string[] {
-    return this.events.applyChoice(this, ev, choiceIndex);
+  answerStory(moment: StoryMoment, choice: number): { reply: string; notes: EffectNote[] } {
+    return this.events.apply(this, moment, choice);
   }
+
+  /** Puts this career's cars back on the grid after something changed one of them. */
+  reinstall(): void { this.refreshGrid(); }
 
   // =======================================================================
   // Display helpers

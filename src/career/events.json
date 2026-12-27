@@ -1,337 +1,1508 @@
 {
-  "schemaVersion": 1,
-  "description": "Branching career events. Conditions gate when an event can fire; effects mutate career state. Authored as data so new storylines need no code.",
+  "schemaVersion": 2,
   "events": [
     {
-      "eventId": "mid-season-contract-drama",
-      "title": "Mid-Season Contract Drama",
-      "speaker": "Your Manager",
-      "category": "contract",
+      "id": "f3-arrival",
+      "title": "Your first day",
+      "speaker": "engineer",
+      "phase": "pre",
+      "once": "career",
       "weight": 10,
-      "conditions": {
-        "minRoundInSeason": 6,
-        "maxRoundInSeason": 14,
-        "tiers": ["F2", "F1"],
-        "minReputation": 25,
-        "onceEver": true
+      "chapter": true,
+      "when": {
+        "tiers": [
+          "F3"
+        ],
+        "maxRound": 1,
+        "mode": "driver"
       },
-      "promptText": "A rival team has made an approach. They are offering more money and a longer deal, but their car is slower than yours and the team is in turmoil. Your current team has not yet exercised its option on you for next season, and the paddock has noticed. Your engineer pulled you aside this morning and asked, straight out, whether you are staying.",
+      "text": "So you are the new one. I am Inés, I run your side of the garage. This is the slowest car in Formula 3 and everybody here knows it. The top two go up at the end of the year. Tell me how you want to do this.",
       "choices": [
         {
-          "choiceText": "Sign with the rival immediately. Take the money and the security.",
-          "hint": "Guaranteed seat, weaker car, current team feels betrayed",
-          "consequences": [
-            { "type": "teamMorale", "value": -30 },
-            { "type": "playerReputation", "value": -8 },
-            { "type": "money", "value": 2500000 },
-            { "type": "contractYears", "value": 2 },
-            { "type": "setRivalryState", "target": "teammate", "state": "hostile" },
-            { "type": "flag", "key": "signedRivalMidSeason", "value": true },
-            { "type": "radio", "text": "Word travels fast in this paddock. Your garage found out from a journalist." }
-          ]
+          "text": "Quietly. Bring it home, learn the car, and build.",
+          "hint": "Steadier driver",
+          "effects": {
+            "consistency": 0.01,
+            "pressure": -6
+          },
+          "reply": "Good. Finishing races is a skill most of this grid does not have yet."
         },
         {
-          "choiceText": "Stay loyal. Tell your team you are committed and ask them to match.",
-          "hint": "Team morale rises; the option is still theirs to exercise",
-          "consequences": [
-            { "type": "teamMorale", "value": 25 },
-            { "type": "playerReputation", "value": 6 },
-            { "type": "teamTrust", "value": 20 },
-            { "type": "flag", "key": "declaredLoyalty", "value": true },
-            { "type": "radio", "text": "The team principal heard. He did not say much, but he heard." }
-          ]
+          "text": "Loudly. I did not come here to make up the numbers.",
+          "hint": "More speed, more eyes on you",
+          "effects": {
+            "skill": 0.006,
+            "fans": 3,
+            "pressure": 8
+          },
+          "reply": "Then the first time you put it in the wall, do it while passing somebody."
         },
         {
-          "choiceText": "Say nothing publicly and let both teams bid against each other.",
-          "hint": "Higher ceiling, but the paddock reads silence as disloyalty",
-          "consequences": [
-            { "type": "teamMorale", "value": -12 },
-            { "type": "playerReputation", "value": 3 },
-            { "type": "money", "value": 1200000 },
-            { "type": "pressureLevel", "value": 15 },
-            { "type": "flag", "key": "playingTheMarket", "value": true },
-            { "type": "radio", "text": "Two team principals, one seat, and your name in every rumour column." }
-          ]
+          "text": "Show me the data. All of it.",
+          "hint": "Better on tyres",
+          "effects": {
+            "tyreManagement": 0.014,
+            "trust": 5
+          },
+          "reply": "There are nine folders. I will bring coffee."
         }
       ]
     },
     {
-      "eventId": "team-orders-hold-position",
-      "title": "Team Orders",
-      "speaker": "Race Engineer",
-      "category": "race",
-      "weight": 14,
-      "conditions": {
-        "tiers": ["F2", "F1"],
-        "requiresRaceResult": true,
-        "minFinishPosition": 1,
-        "maxFinishPosition": 4,
-        "teammateAhead": false
+      "id": "f2-arrival",
+      "title": "A bigger room",
+      "speaker": "principal",
+      "phase": "pre",
+      "once": "career",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "tiers": [
+          "F2"
+        ],
+        "maxRound": 1,
+        "mode": "driver"
       },
-      "promptText": "\"We need you to hold position behind your teammate for the rest of this race. He is on the alternate strategy and the team wants those points in that order. Confirm you copy.\"",
+      "text": "Welcome to {team}. Formula 2 is where most careers stop, so do not mistake getting here for getting anywhere. There are Formula 1 people at every round. They are not watching the leaders. They are watching for a reason to say no.",
       "choices": [
         {
-          "choiceText": "Copy that. Hold position.",
-          "hint": "Lose a place, gain the team's trust",
-          "consequences": [
-            { "type": "teamMorale", "value": 20 },
-            { "type": "teamTrust", "value": 25 },
-            { "type": "championshipPoints", "value": -3 },
-            { "type": "setRivalryState", "target": "teammate", "state": "cordial" }
-          ]
+          "text": "Then I will not give them one.",
+          "hint": "Steadier, calmer",
+          "effects": {
+            "consistency": 0.01,
+            "pressure": -4
+          },
+          "reply": "Boring. I like boring."
         },
         {
-          "choiceText": "Ignore it. Race him.",
-          "hint": "Keep the position and the points; the team will not forget",
-          "consequences": [
-            { "type": "teamMorale", "value": -28 },
-            { "type": "teamTrust", "value": -35 },
-            { "type": "playerReputation", "value": 5 },
-            { "type": "setRivalryState", "target": "teammate", "state": "hostile" },
-            { "type": "flag", "key": "ignoredTeamOrders", "value": true },
-            { "type": "radio", "text": "\"We will discuss this afterwards.\"" }
-          ]
+          "text": "I would rather give them a reason to say yes.",
+          "hint": "Bolder in a fight",
+          "effects": {
+            "racecraft": 0.01,
+            "fans": 2,
+            "pressure": 5
+          },
+          "reply": "Do it in the first six rounds, while they are still choosing."
         },
         {
-          "choiceText": "Ask them to swap you back if you lose time.",
-          "hint": "A negotiated compromise, if they honour it",
-          "consequences": [
-            { "type": "teamMorale", "value": 6 },
-            { "type": "teamTrust", "value": 8 },
-            { "type": "flag", "key": "negotiatedSwap", "value": true }
-          ]
+          "text": "What do you need from me?",
+          "hint": "The team warms to you",
+          "effects": {
+            "trust": 10
+          },
+          "reply": "Points in both halves of the season, and no surprises. Thank you for asking. Nobody asks."
         }
       ]
     },
     {
-      "eventId": "press-conference-rivalry",
-      "title": "Thursday Press Conference",
-      "speaker": "Journalist",
-      "category": "press",
-      "weight": 12,
-      "conditions": {
-        "minRivalryScore": 45,
-        "tiers": ["F3", "F2", "F1"]
+      "id": "f1-arrival",
+      "title": "Formula 1",
+      "speaker": "mentor",
+      "phase": "pre",
+      "once": "career",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "tiers": [
+          "F1"
+        ],
+        "maxRound": 1,
+        "mode": "driver"
       },
-      "promptText": "\"Last time out you and your rival made contact at the final corner. He has told us this morning that you, and I quote, 'do not know where the braking point is'. Do you have a response?\"",
+      "text": "I have got the television on and the whole karting club is round. Your name is on the screen. I sold you a second-hand chassis with a bent rail and told you it was straight. You won on it anyway. How are you?",
       "choices": [
         {
-          "choiceText": "\"He turned in on me. Look at the footage.\"",
-          "hint": "Escalates the rivalry; fans love it",
-          "consequences": [
-            { "type": "rivalryScore", "value": 20 },
-            { "type": "playerReputation", "value": 4 },
-            { "type": "pressureLevel", "value": 10 },
-            { "type": "setRivalryState", "target": "rival", "state": "feud" }
-          ]
+          "text": "Terrified.",
+          "hint": "Pressure drops",
+          "effects": {
+            "pressure": -14
+          },
+          "reply": "Good. The day it stops frightening you is the day to stop. Now go and be frightened quickly."
         },
         {
-          "choiceText": "\"It was a racing incident. I have moved on.\"",
-          "hint": "Defuses it; the paddock respects the maturity",
-          "consequences": [
-            { "type": "rivalryScore", "value": -12 },
-            { "type": "playerReputation", "value": 8 },
-            { "type": "teamMorale", "value": 8 },
-            { "type": "pressureLevel", "value": -8 }
-          ]
+          "text": "Ready.",
+          "hint": "A sharper first weekend",
+          "effects": {
+            "skill": 0.006,
+            "pressure": 4
+          },
+          "reply": "You have been ready since you were eleven. It was everybody else who needed convincing."
         },
         {
-          "choiceText": "\"I would rather talk about the car. We have found some pace.\"",
-          "hint": "Neutral, and it flatters the engineers",
-          "consequences": [
-            { "type": "teamMorale", "value": 14 },
-            { "type": "playerReputation", "value": 2 },
-            { "type": "teamTrust", "value": 6 }
-          ]
+          "text": "I knew that rail was bent.",
+          "hint": "The club loves it",
+          "effects": {
+            "fans": 5,
+            "pressure": -5
+          },
+          "reply": "Of course you did. That is why I sold it to you."
         }
       ]
     },
     {
-      "eventId": "academy-development-day",
-      "title": "Academy Development Day",
-      "speaker": "Academy Director",
-      "category": "development",
+      "id": "team-arrival",
+      "title": "Your name on the gate",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "career",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "mode": "myteam",
+        "maxRound": 1
+      },
+      "text": "Two hundred people came to work this morning because you said there would be a racing team here. The cars are slow, the bank is not bottomless, and the sponsors have written down what they want. Before anybody asks: what sort of team is this?",
+      "choices": [
+        {
+          "text": "One that builds. We spend on the factory first.",
+          "hint": "The factory likes hearing it",
+          "effects": {
+            "morale": 8
+          },
+          "reply": "I will tell them. It will be the first thing anybody has told them."
+        },
+        {
+          "text": "One that races. I want points this year.",
+          "hint": "Fans in, pressure up",
+          "effects": {
+            "fans": 6,
+            "pressure": 8
+          },
+          "reply": "Then let us hope the car has heard."
+        },
+        {
+          "text": "One that lasts. Nobody here gets hired and fired by the month.",
+          "hint": "Everybody settles",
+          "effects": {
+            "morale": 5,
+            "pressure": -6
+          },
+          "reply": "That is worth more than you would think. Good people notice."
+        }
+      ]
+    },
+    {
+      "id": "first-points",
+      "title": "On the board",
+      "speaker": "engineer",
+      "phase": "post",
+      "once": "tier",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "first": "points"
+      },
+      "text": "That is points. It says {points} next to your name and nobody can take it off again. I have been in this garage three years and I have never had to find out where we keep the good biscuits.",
+      "choices": [
+        {
+          "text": "That was the car. Tell them so.",
+          "hint": "The team hears you",
+          "effects": {
+            "trust": 7,
+            "morale": 4
+          },
+          "reply": "I will. They will pretend not to care."
+        },
+        {
+          "text": "One down.",
+          "hint": "You want more",
+          "effects": {
+            "skill": 0.004,
+            "pressure": 3
+          },
+          "reply": "I thought you might say that. Same again next time, then."
+        }
+      ]
+    },
+    {
+      "id": "first-podium",
+      "title": "The step up",
+      "speaker": "mentor",
+      "phase": "post",
+      "once": "tier",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "first": "podium"
+      },
+      "text": "Third step, second step, it does not matter. I have paused the television on it. You looked like you were trying to work out whose trophy it was. What did it feel like?",
+      "choices": [
+        {
+          "text": "Heavy. I nearly dropped it.",
+          "hint": "Everybody likes you a little more",
+          "effects": {
+            "fans": 5,
+            "pressure": -4
+          },
+          "reply": "Your mother has already sent that picture to eleven people."
+        },
+        {
+          "text": "Like I should have been one higher.",
+          "hint": "Hungrier",
+          "effects": {
+            "skill": 0.005,
+            "pressure": 5
+          },
+          "reply": "There it is. Do not ever lose that. But do enjoy one afternoon."
+        },
+        {
+          "text": "Like it was worth it.",
+          "hint": "Settled",
+          "effects": {
+            "consistency": 0.008,
+            "pressure": -8
+          },
+          "reply": "It was. All of it. Even the bent chassis."
+        }
+      ]
+    },
+    {
+      "id": "first-win",
+      "title": "You won",
+      "speaker": "mentor",
+      "phase": "post",
+      "once": "tier",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "first": "win"
+      },
+      "text": "I am not going to say anything clever. I have been sitting in the van for ten minutes. You did it. You actually did it. What happens now?",
+      "choices": [
+        {
+          "text": "We do it again.",
+          "hint": "The paddock takes note",
+          "effects": {
+            "reputation": 3,
+            "pressure": 5
+          },
+          "reply": "Then get off the phone and get some sleep."
+        },
+        {
+          "text": "I ring everyone who said no.",
+          "hint": "The fans love it",
+          "effects": {
+            "fans": 7,
+            "reputation": -1
+          },
+          "reply": "I have a list. It is a long list. Start at the top."
+        },
+        {
+          "text": "I say thank you. To you, first.",
+          "hint": "Calm, and grounded",
+          "effects": {
+            "consistency": 0.01,
+            "pressure": -10
+          },
+          "reply": "Do not. I will not be able to drive home."
+        }
+      ]
+    },
+    {
+      "id": "f1-call",
+      "title": "The call",
+      "speaker": "f1principal",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "tiers": [
+          "F2"
+        ],
+        "minRound": 7,
+        "maxPosition": 5,
+        "mode": "driver"
+      },
+      "text": "I run {f1team}. We have been watching you all season, and there will be a seat next year. I will be honest: it is not a quick car. But it is a Formula 1 car, and I am asking you before I ask anybody else.",
+      "choices": [
+        {
+          "text": "Yes. The seat is mine whatever happens now.",
+          "hint": "A guaranteed Formula 1 seat",
+          "effects": {
+            "preContract": 1,
+            "reputation": 4,
+            "pressure": -10
+          },
+          "reply": "Then it is done. Finish your season. Try to win it, and we will both look clever."
+        },
+        {
+          "text": "Ask me again when I am champion.",
+          "hint": "More respect, no safety net",
+          "effects": {
+            "reputation": 3,
+            "pressure": 10
+          },
+          "reply": "I respect that. I will be making other calls, you understand."
+        },
+        {
+          "text": "I need to think about it.",
+          "hint": "Nothing decided",
+          "effects": {
+            "pressure": 4
+          },
+          "reply": "Of course. The phone works in both directions."
+        }
+      ]
+    },
+    {
+      "id": "title-fight",
+      "title": "Two races in it",
+      "speaker": "engineer",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "maxPosition": 4,
+        "maxRoundsLeft": 3
+      },
+      "text": "I have done the sums so that you do not have to. {left} rounds left and you are P{table}. {rival} has done the same sums. I can give you the numbers over the radio on Sunday, or I can keep them to myself.",
+      "choices": [
+        {
+          "text": "Keep them to yourself.",
+          "hint": "Less pressure",
+          "effects": {
+            "pressure": -12
+          },
+          "reply": "Then you will get gaps and lap times and nothing else. Drive the car."
+        },
+        {
+          "text": "I want to know everything.",
+          "hint": "Sharper, and it weighs more",
+          "effects": {
+            "racecraft": 0.008,
+            "pressure": 6
+          },
+          "reply": "Every lap, then. Do not blame me for what you hear."
+        },
+        {
+          "text": "What would you do?",
+          "hint": "She has been waiting to be asked",
+          "effects": {
+            "trust": 8,
+            "consistency": 0.006
+          },
+          "reply": "I would win the race. The sums tend to look after themselves."
+        }
+      ]
+    },
+    {
+      "id": "contract-year",
+      "title": "The last year of your deal",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "mode": "driver",
+        "minRound": 5,
+        "contractUp": true,
+        "tiers": [
+          "F2",
+          "F1"
+        ]
+      },
+      "text": "Your contract is up at the end of the season, so from now on every weekend is an interview. {team} will make up their minds by the last few rounds, and so will everybody else. How do you want me to play it?",
+      "choices": [
+        {
+          "text": "Tell the team I want to stay.",
+          "hint": "The team trusts you more",
+          "effects": {
+            "trust": 14,
+            "reputation": -1
+          },
+          "reply": "That is a good message to send early. It costs us a little leverage. I think it is worth it."
+        },
+        {
+          "text": "Let it be known that I am listening.",
+          "hint": "Other teams look again",
+          "effects": {
+            "reputation": 3,
+            "trust": -10
+          },
+          "reply": "Then expect a cool breakfast or two. It will pass."
+        },
+        {
+          "text": "Say nothing. I will do it on the track.",
+          "hint": "Pressure on you, and you like it",
+          "effects": {
+            "skill": 0.005,
+            "pressure": 9
+          },
+          "reply": "My favourite kind of client. Terrible for my blood pressure."
+        }
+      ]
+    },
+    {
+      "id": "trust-low",
+      "title": "A quiet word",
+      "speaker": "principal",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "mode": "driver",
+        "minRound": 4,
+        "maxTrust": 28
+      },
+      "text": "Close the door. I am not enjoying this. We gave you targets and you have missed more of them than you have met. I am still on your side, but I am not the only one who has a say. I need a reason to keep defending you.",
+      "choices": [
+        {
+          "text": "The next three races. Judge me on those.",
+          "hint": "It is on you now",
+          "effects": {
+            "trust": 8,
+            "pressure": 14
+          },
+          "reply": "Three races. I will hold them off that long."
+        },
+        {
+          "text": "The car is not good enough and we both know it.",
+          "hint": "True, and it does not help",
+          "effects": {
+            "trust": -6,
+            "reputation": 1,
+            "pressure": -4
+          },
+          "reply": "It is the same car on both sides of the garage."
+        },
+        {
+          "text": "What am I doing wrong?",
+          "hint": "They work with you",
+          "effects": {
+            "trust": 12,
+            "racecraft": 0.006
+          },
+          "reply": "Thank you. Sit down. I have asked Inés for the traces."
+        }
+      ]
+    },
+    {
+      "id": "bank-red",
+      "title": "The bank has rung",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "chapter": true,
+      "when": {
+        "mode": "myteam",
+        "broke": true
+      },
+      "text": "We are overdrawn. If we are still overdrawn in the winter the board will cover it once, and they will want something for it. We can cut, we can sell a bit more of ourselves to sponsors, or we can carry on and hope for prize money.",
+      "choices": [
+        {
+          "text": "Sell more space on the car.",
+          "hint": "Money in, fans grumble",
+          "effects": {
+            "money": 5000000,
+            "fans": -5
+          },
+          "reply": "It will look like a bus. A solvent bus."
+        },
+        {
+          "text": "I will do the sponsor days myself.",
+          "hint": "Money in, less rest",
+          "effects": {
+            "money": 3000000,
+            "pressure": 10,
+            "fans": 2
+          },
+          "reply": "Three dinners and a shopping centre. I am sorry about the shopping centre."
+        },
+        {
+          "text": "We carry on.",
+          "hint": "No change",
+          "effects": {
+            "pressure": 6
+          },
+          "reply": "Then we had better score some points."
+        }
+      ]
+    },
+    {
+      "id": "rival-press",
+      "title": "{rival} has been talking",
+      "speaker": "journalist",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "minRivalry": 30,
+        "minRound": 2
+      },
+      "text": "{rival} was in here twenty minutes ago. The words were, and I am reading this off my notes, \"some people race, and some people just get in the way\". Everybody in the room knew who that was about. Do you want to answer it?",
+      "choices": [
+        {
+          "text": "Tell {rival} the results are published every Sunday.",
+          "hint": "The feud heats up",
+          "effects": {
+            "rivalry": 16,
+            "fans": 5,
+            "pressure": 5
+          },
+          "reply": "That is going on the front page. Thank you."
+        },
+        {
+          "text": "I have not heard it, and I do not need to.",
+          "hint": "It cools",
+          "effects": {
+            "rivalry": -10,
+            "reputation": 2,
+            "pressure": -4
+          },
+          "reply": "Very grown up. My editor will be heartbroken."
+        },
+        {
+          "text": "{rival} is quick. I will take it as a compliment.",
+          "hint": "The paddock smiles",
+          "effects": {
+            "rivalry": 4,
+            "fans": 3,
+            "reputation": 1
+          },
+          "reply": "That will annoy {rival} far more than an insult would. Was that the idea?"
+        }
+      ]
+    },
+    {
+      "id": "rival-lost",
+      "title": "{rival} waited for you",
+      "speaker": "rival",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "beatRival": false,
+        "minRivalry": 22
+      },
+      "text": "Hard luck today. I mean that. I looked in my mirrors for you all afternoon and there was nobody there.",
+      "choices": [
+        {
+          "text": "Next time you will not need the mirrors.",
+          "hint": "It is on",
+          "effects": {
+            "rivalry": 12,
+            "pressure": 4,
+            "fans": 3
+          },
+          "reply": "Good. It was getting dull out there."
+        },
+        {
+          "text": "You drove well. Enjoy it.",
+          "hint": "Respect, both ways",
+          "effects": {
+            "rivalry": -8,
+            "reputation": 2
+          },
+          "reply": "Huh. Thanks. See you at the next one."
+        },
+        {
+          "text": "Say nothing. Walk past.",
+          "hint": "You save it for the car",
+          "effects": {
+            "racecraft": 0.006,
+            "pressure": 3
+          },
+          "reply": "{rival} watches you go, and for once has nothing to add."
+        }
+      ]
+    },
+    {
+      "id": "rival-beaten",
+      "title": "{rival}, in the corridor",
+      "speaker": "rival",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "beatRival": true,
+        "minRivalry": 22
+      },
+      "text": "You got lucky with that. You know it, I know it. I had the pace.",
+      "choices": [
+        {
+          "text": "The finishing order disagrees.",
+          "hint": "The feud grows",
+          "effects": {
+            "rivalry": 12,
+            "fans": 4
+          },
+          "reply": "We will see. Same corner, next weekend, and I will not lift."
+        },
+        {
+          "text": "Maybe. It was a good fight.",
+          "hint": "It cools a little",
+          "effects": {
+            "rivalry": -8,
+            "reputation": 2
+          },
+          "reply": "It was, actually. Do not tell anyone I said that."
+        },
+        {
+          "text": "Luck is what happens when you brake later.",
+          "hint": "Everybody hears about it",
+          "effects": {
+            "rivalry": 8,
+            "fans": 3,
+            "aggression": 0.008
+          },
+          "reply": "{rival} laughs, which is worse than if there had been an argument."
+        }
+      ]
+    },
+    {
+      "id": "rival-swap",
+      "title": "A message from {rival}",
+      "speaker": "rival",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "minRivalry": 45,
+        "minRound": 4
+      },
+      "text": "Off the record. Nobody passes me into turn one and nobody passes you there either. We both keep taking each other out of the points. What if we leave each other room this weekend?",
+      "choices": [
+        {
+          "text": "Room, but no favours.",
+          "hint": "The feud cools",
+          "effects": {
+            "rivalry": -14,
+            "consistency": 0.006
+          },
+          "reply": "Deal. If you break it I will tell everybody."
+        },
+        {
+          "text": "No deal. I will see you at turn one.",
+          "hint": "It gets personal",
+          "effects": {
+            "rivalry": 14,
+            "aggression": 0.01,
+            "pressure": 3
+          },
+          "reply": "Had to ask. Had to ask."
+        },
+        {
+          "text": "Put that in writing.",
+          "hint": "The paddock would love it",
+          "effects": {
+            "rivalry": 4,
+            "fans": 2
+          },
+          "reply": "Very funny. Turn one, then."
+        }
+      ]
+    },
+    {
+      "id": "mate-setup",
+      "title": "{teammate} asks a favour",
+      "speaker": "teammate",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "minRound": 2
+      },
+      "text": "I cannot get the car to turn here. You were three tenths up in the simulator. Any chance I could see your setup?",
+      "choices": [
+        {
+          "text": "Here. Take the whole thing.",
+          "hint": "The team notices",
+          "effects": {
+            "trust": 8,
+            "rivalry": -3,
+            "morale": 3
+          },
+          "reply": "You are serious? Thank you. I will not forget that."
+        },
+        {
+          "text": "Take the front end. I am keeping the rest.",
+          "hint": "Fair",
+          "effects": {
+            "trust": 3
+          },
+          "reply": "Better than nothing. I will buy lunch."
+        },
+        {
+          "text": "Find your own three tenths.",
+          "hint": "You keep the edge",
+          "effects": {
+            "racecraft": 0.006,
+            "trust": -7
+          },
+          "reply": "Right. Good to know where we stand."
+        }
+      ]
+    },
+    {
+      "id": "mate-ahead",
+      "title": "The other side of the garage",
+      "speaker": "principal",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "teammateAhead": true
+      },
+      "text": "{teammate} finished ahead of you in the same car. That happens. What I want to know is whether you know why.",
+      "choices": [
+        {
+          "text": "Yes. I overworked the tyres early on.",
+          "hint": "You learn from it",
+          "effects": {
+            "tyreManagement": 0.012,
+            "trust": 4
+          },
+          "reply": "Then it will not happen the same way twice. That is all I ask."
+        },
+        {
+          "text": "The strategy was better on that side.",
+          "hint": "The pit wall does not enjoy that",
+          "effects": {
+            "trust": -6,
+            "pressure": -3
+          },
+          "reply": "I will ask them. I will also ask you again next weekend."
+        },
+        {
+          "text": "I will be in front next time.",
+          "hint": "A promise, and pressure",
+          "effects": {
+            "pressure": 8,
+            "skill": 0.004
+          },
+          "reply": "I will write it on the whiteboard."
+        }
+      ]
+    },
+    {
+      "id": "mate-orders",
+      "title": "Who goes first",
+      "speaker": "principal",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "minRound": 3
+      },
+      "text": "If the two of you are running nose to tail on Sunday, I do not want to be shouting on the radio. So we settle it now. The faster car on the day goes ahead, and the other one moves over. Agreed?",
+      "choices": [
+        {
+          "text": "Agreed.",
+          "hint": "The team relaxes",
+          "effects": {
+            "trust": 9
+          },
+          "reply": "Thank you. I will hold {teammate} to it as well."
+        },
+        {
+          "text": "Agreed, if it works both ways.",
+          "hint": "Fair to everybody",
+          "effects": {
+            "trust": 5,
+            "reputation": 1
+          },
+          "reply": "It does. That is the point of writing it down."
+        },
+        {
+          "text": "If I am in front, I am in front.",
+          "hint": "The fans approve",
+          "effects": {
+            "trust": -9,
+            "fans": 4,
+            "aggression": 0.006
+          },
+          "reply": "Then we will be having this conversation again on Sunday evening."
+        }
+      ]
+    },
+    {
+      "id": "academy-day",
+      "title": "One day of testing",
+      "speaker": "engineer",
+      "phase": "pre",
+      "once": "season",
       "weight": 16,
-      "conditions": {
-        "tiers": ["F3", "F2"],
-        "maxRoundInSeason": 8
+      "when": {
+        "tiers": [
+          "F3",
+          "F2"
+        ],
+        "maxRound": 6
       },
-      "promptText": "\"We have one day of running in the simulator and one day on a real test track. You cannot have both — the budget does not stretch. What do you want to work on?\"",
+      "text": "We have the test track for one day and the fuel for about two hundred kilometres. That is enough to work on one thing properly. What is it?",
       "choices": [
         {
-          "choiceText": "Qualifying pace. Single-lap commitment.",
-          "hint": "Raises raw pace",
-          "consequences": [
-            { "type": "skill", "value": 0.012 },
-            { "type": "radio", "text": "Two tenths in the last sector by the end of the day." }
-          ]
+          "text": "One-lap pace. New tyres, empty tank.",
+          "hint": "Faster",
+          "effects": {
+            "skill": 0.011
+          },
+          "reply": "Two tenths in the last sector by the end of the day. Your neck will hurt tomorrow."
         },
         {
-          "choiceText": "Tyre management over a long run.",
-          "hint": "Raises stint consistency",
-          "consequences": [
-            { "type": "tyreManagement", "value": 0.02 },
-            { "type": "consistency", "value": 0.008 }
-          ]
+          "text": "Long runs on old tyres.",
+          "hint": "Kinder on tyres, steadier",
+          "effects": {
+            "tyreManagement": 0.02,
+            "consistency": 0.006
+          },
+          "reply": "The last lap was quicker than the tenth. That is the whole trick."
         },
         {
-          "choiceText": "Wet-weather running.",
-          "hint": "Raises wet skill, which decides whole races",
-          "consequences": [
-            { "type": "wetSkill", "value": 0.028 }
-          ]
+          "text": "Wet running. Get the water bowser out.",
+          "hint": "Better in the rain",
+          "effects": {
+            "wetSkill": 0.028
+          },
+          "reply": "You spun four times before lunch and not once after it."
+        },
+        {
+          "text": "Race starts and side-by-side running.",
+          "hint": "Better in a fight",
+          "effects": {
+            "racecraft": 0.018
+          },
+          "reply": "I have asked two of the academy cars to be unreasonable."
         }
       ]
     },
     {
-      "eventId": "engineer-hire",
-      "title": "A New Race Engineer",
-      "speaker": "Team Principal",
-      "category": "staff",
-      "weight": 8,
-      "conditions": {
-        "tiers": ["F2", "F1"],
-        "minReputation": 40,
-        "onceEver": true
+      "id": "sim-night",
+      "title": "Late in the simulator",
+      "speaker": "engineer",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "minRound": 2
       },
-      "promptText": "\"We can bring in one senior engineer for you. There are three available and each of them would change how your weekend goes. Your call — you are the one who has to work with them.\"",
+      "text": "It is past ten and you are still in the simulator. You have found a line through the last sector that nobody else is using. It is quick, but only if you hit it perfectly every lap.",
       "choices": [
         {
-          "choiceText": "A strategist. Reads races, calls the right stop.",
-          "hint": "Better pit calls and safety-car reactions",
-          "consequences": [
-            { "type": "hireStaff", "role": "strategist", "quality": 0.8 },
-            { "type": "money", "value": -800000 }
-          ]
+          "text": "Keep going until I can.",
+          "hint": "Faster, and tired",
+          "effects": {
+            "skill": 0.007,
+            "pressure": 5
+          },
+          "reply": "Lap sixty-one was the good one. Go to bed."
         },
         {
-          "choiceText": "An aerodynamicist. Finds car performance.",
-          "hint": "Improves the car over the season",
-          "consequences": [
-            { "type": "hireStaff", "role": "aerodynamicist", "quality": 0.8 },
-            { "type": "carDevelopment", "value": 0.03 },
-            { "type": "money", "value": -1100000 }
-          ]
-        },
-        {
-          "choiceText": "A performance coach. Works on you.",
-          "hint": "Raises consistency and resilience under pressure",
-          "consequences": [
-            { "type": "hireStaff", "role": "coach", "quality": 0.8 },
-            { "type": "consistency", "value": 0.02 },
-            { "type": "pressureLevel", "value": -20 },
-            { "type": "money", "value": -600000 }
-          ]
+          "text": "Go home. Use the normal line.",
+          "hint": "Steadier",
+          "effects": {
+            "consistency": 0.01,
+            "pressure": -5
+          },
+          "reply": "The quickest line is the one you can do fifty times."
         }
       ]
     },
     {
-      "eventId": "sponsor-ultimatum",
-      "title": "Sponsor Ultimatum",
-      "speaker": "Commercial Director",
-      "category": "commercial",
-      "weight": 9,
-      "conditions": {
-        "tiers": ["F1"],
-        "maxChampionshipPosition": 20,
-        "minChampionshipPosition": 12,
-        "minRoundInSeason": 8
-      },
-      "promptText": "\"Our title sponsor is unhappy. They want a top-ten finish in the next two races or they are reviewing the deal. That is real money and real jobs. I am not telling you how to drive, but I am telling you what is at stake.\"",
+      "id": "injury",
+      "title": "A sore wrist",
+      "speaker": "engineer",
+      "phase": "pre",
+      "once": "season",
+      "weight": 6,
+      "when": {},
+      "text": "The kerb in practice gave your wrist a proper crack. The doctor says it is bruised, nothing more. I can put more help in the steering, and it will feel numb, or we leave it.",
       "choices": [
         {
-          "choiceText": "Promise them a result. Take risks.",
-          "hint": "Raises aggression and pressure; higher variance",
-          "consequences": [
-            { "type": "aggression", "value": 0.06 },
-            { "type": "pressureLevel", "value": 25 },
-            { "type": "flag", "key": "sponsorPromise", "value": true }
-          ]
+          "text": "Leave it. I need to feel the front.",
+          "hint": "Tough, and it hurts",
+          "effects": {
+            "racecraft": 0.006,
+            "pressure": 5
+          },
+          "reply": "Ice on the plane, ice at the hotel. No arguments."
         },
         {
-          "choiceText": "Tell them the truth: the car is not quick enough yet.",
-          "hint": "Honest, and the engineers hear about it",
-          "consequences": [
-            { "type": "teamMorale", "value": 12 },
-            { "type": "playerReputation", "value": -3 },
-            { "type": "money", "value": -500000 }
-          ]
+          "text": "Give me the help.",
+          "hint": "Easier on the body",
+          "effects": {
+            "consistency": 0.006,
+            "pressure": -4
+          },
+          "reply": "Done. Nobody has ever won a race by being in more pain."
         }
       ]
     },
     {
-      "eventId": "f1-seat-offer",
-      "title": "The Call",
-      "speaker": "F1 Team Principal",
-      "category": "promotion",
-      "weight": 100,
-      "conditions": {
-        "tiers": ["F2"],
-        "minChampionshipPosition": 1,
-        "maxChampionshipPosition": 3,
-        "minRoundInSeason": 12,
-        "onceEver": true
+      "id": "bad-run",
+      "title": "Three bad Sundays",
+      "speaker": "mentor",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "minPressure": 45
       },
-      "promptText": "\"We have been watching you all year. There is a seat for next season if you want it. I will be honest about what it is: it is not a front-running car, and you will be judged on very little running. But it is Formula 1, and there are twenty of these in the world.\"",
+      "text": "You have not rung for two weeks, which is how I know. Listen. You did not forget how to drive. When you were fourteen you had a run like this, and what fixed it was going round on your own with nobody timing you.",
       "choices": [
         {
-          "choiceText": "Take it. Whatever the car.",
-          "hint": "Promotion to F1 next season",
-          "consequences": [
-            { "type": "promoteToF1", "value": 1 },
-            { "type": "playerReputation", "value": 20 },
-            { "type": "contractYears", "value": 2 },
-            { "type": "radio", "text": "You are a Formula 1 driver." }
-          ]
+          "text": "Is the kart track still open?",
+          "hint": "Head cleared",
+          "effects": {
+            "pressure": -18,
+            "consistency": 0.006
+          },
+          "reply": "I have still got the key. Bring your own gloves."
         },
         {
-          "choiceText": "Wait a year. Win the F2 title first and get a better seat.",
-          "hint": "Higher ceiling, real risk of the seat going elsewhere",
-          "consequences": [
-            { "type": "playerReputation", "value": 5 },
-            { "type": "flag", "key": "declinedFirstF1Offer", "value": true },
-            { "type": "pressureLevel", "value": 20 },
-            { "type": "radio", "text": "He shook your hand and said he respected it. He also said he would not ask twice." }
-          ]
+          "text": "I do not have time to go backwards.",
+          "hint": "Stubborn",
+          "effects": {
+            "pressure": 4,
+            "skill": 0.004
+          },
+          "reply": "It was never backwards. But suit yourself."
         }
       ]
     },
     {
-      "eventId": "wet-race-gamble",
-      "title": "The Crossover Call",
-      "speaker": "Race Engineer",
-      "category": "race",
-      "weight": 13,
-      "conditions": {
-        "tiers": ["F3", "F2", "F1"],
-        "requiresWetRace": true
+      "id": "dnf-anger",
+      "title": "Broken down",
+      "speaker": "engineer",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "retired": true
       },
-      "promptText": "\"Radar says the rain stops in about six laps. You are on intermediates. We can box now for slicks and be slow for two laps but quick for the rest, or we stay out and hope the track dries under us. Everyone behind is watching what we do.\"",
+      "text": "I have got it on the screen. It let go eleven seconds before you parked it. There was nothing you could have done. The lads built that car, and they are standing out there trying not to look at you.",
       "choices": [
         {
-          "choiceText": "Box now. Commit to the slick.",
-          "hint": "High risk, high reward if the radar is right",
-          "consequences": [
-            { "type": "flag", "key": "gambledOnSlicks", "value": true },
-            { "type": "teamTrust", "value": 10 },
-            { "type": "pressureLevel", "value": 12 }
-          ]
+          "text": "Go out and shake every hand.",
+          "hint": "The garage is yours",
+          "effects": {
+            "trust": 10,
+            "morale": 8
+          },
+          "reply": "I have not seen a driver do that in a long time."
         },
         {
-          "choiceText": "Stay out. Wait for certainty.",
-          "hint": "Safe, and safe is usually third",
-          "consequences": [
-            { "type": "teamMorale", "value": 4 },
-            { "type": "consistency", "value": 0.004 }
-          ]
+          "text": "I need ten minutes on my own.",
+          "hint": "You come back calmer",
+          "effects": {
+            "pressure": -10
+          },
+          "reply": "Take twenty. I will keep the cameras away."
         },
         {
-          "choiceText": "Ask them to decide. That is their job.",
-          "hint": "Defers to the strategist's quality",
-          "consequences": [
-            { "type": "flag", "key": "deferredToPitWall", "value": true },
-            { "type": "teamTrust", "value": 5 }
-          ]
+          "text": "Find out why, and do not let it happen again.",
+          "hint": "They work harder, and quieter",
+          "effects": {
+            "reliability": 0.004,
+            "morale": -4
+          },
+          "reply": "Already started. You will have it in writing by Tuesday."
+        }
+      ]
+    },
+    {
+      "id": "wet-hero",
+      "title": "They are talking about the rain",
+      "speaker": "journalist",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "wet": true,
+        "maxFinish": 6
+      },
+      "text": "Half the field looked like they were driving on soap out there, and you did not. P{pos} in that. Where did you learn to drive in the wet?",
+      "choices": [
+        {
+          "text": "A car park, a hosepipe and a very patient man.",
+          "hint": "The fans love it",
+          "effects": {
+            "fans": 7,
+            "pressure": -3
+          },
+          "reply": "I am going to need his phone number."
+        },
+        {
+          "text": "The car was good. I just did not get in its way.",
+          "hint": "The team love it",
+          "effects": {
+            "trust": 6,
+            "morale": 4
+          },
+          "reply": "Modest. I will put it in anyway."
+        },
+        {
+          "text": "I like it when everybody else is guessing.",
+          "hint": "You believe it",
+          "effects": {
+            "wetSkill": 0.012,
+            "fans": 3
+          },
+          "reply": "And that is the headline."
+        }
+      ]
+    },
+    {
+      "id": "over-target",
+      "title": "Better than the car",
+      "speaker": "principal",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "overExpected": 4
+      },
+      "text": "I have just come from the strategy room. The computer had us finishing a good way behind where you finished. I told them the computer has never had to drive it. Enjoy tonight. Is there anything you want?",
+      "choices": [
+        {
+          "text": "More downforce.",
+          "hint": "The factory finds some",
+          "effects": {
+            "car": 0.004,
+            "morale": 3
+          },
+          "reply": "There is a floor in the tunnel that was meant for the summer. I will ask nicely."
+        },
+        {
+          "text": "A pay rise for the pit crew.",
+          "hint": "The crew will not forget it",
+          "effects": {
+            "trust": 8,
+            "morale": 6
+          },
+          "reply": "You will have to stop being so easy to manage. I will see what I can do."
+        },
+        {
+          "text": "To do it again.",
+          "hint": "You ride the wave",
+          "effects": {
+            "reputation": 2,
+            "pressure": 3
+          },
+          "reply": "That is free. I like that one."
+        }
+      ]
+    },
+    {
+      "id": "under-target",
+      "title": "That was not us",
+      "speaker": "principal",
+      "phase": "post",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "underExpected": 5
+      },
+      "text": "I am not going to raise my voice. We came here to finish well ahead of P{pos} and we did not. I would like to understand it before I read about it.",
+      "choices": [
+        {
+          "text": "I made two mistakes. They were mine.",
+          "hint": "Honest",
+          "effects": {
+            "trust": 5,
+            "pressure": 5,
+            "consistency": 0.004
+          },
+          "reply": "Thank you. That is harder to say than people think."
+        },
+        {
+          "text": "The balance went away and I could not get it back.",
+          "hint": "A fair point",
+          "effects": {
+            "tyreManagement": 0.008
+          },
+          "reply": "Then sit with Inés tonight and find out when. Exactly when."
+        },
+        {
+          "text": "Bad days happen.",
+          "hint": "They do",
+          "effects": {
+            "trust": -6,
+            "pressure": -6
+          },
+          "reply": "They do. Try to keep a gap between them."
+        }
+      ]
+    },
+    {
+      "id": "school-visit",
+      "title": "Thirty children and a helmet",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {},
+      "text": "There is a school ten minutes from the circuit. They have built a car out of cardboard and it has your number on it. It is an hour, on the one morning you were going to have off.",
+      "choices": [
+        {
+          "text": "Tell them I am coming. I will bring the real helmet.",
+          "hint": "The fans grow",
+          "effects": {
+            "fans": 7,
+            "pressure": -6
+          },
+          "reply": "They made you sit in it. The pictures are everywhere."
+        },
+        {
+          "text": "Send them signed caps. I need the hour.",
+          "hint": "You rest",
+          "effects": {
+            "fans": 1,
+            "pressure": -3
+          },
+          "reply": "I will write something nice to go with them."
+        }
+      ]
+    },
+    {
+      "id": "documentary",
+      "title": "Cameras in the garage",
+      "speaker": "journalist",
+      "phase": "pre",
+      "once": "tier",
+      "weight": 10,
+      "when": {
+        "minRound": 2,
+        "maxRound": 8
+      },
+      "text": "We are making a film about this championship and we would like to follow you for the season. We get to film the bad days too. That is the deal, and it is why it is worth watching.",
+      "choices": [
+        {
+          "text": "Film all of it.",
+          "hint": "Many more fans, and they see everything",
+          "effects": {
+            "fans": 10,
+            "pressure": 9
+          },
+          "reply": "You will forget we are there. Everybody does. That is when it gets good."
+        },
+        {
+          "text": "The good days only.",
+          "hint": "A few more fans",
+          "effects": {
+            "fans": 3,
+            "reputation": -1
+          },
+          "reply": "That is an advert. We can do an advert."
+        },
+        {
+          "text": "No cameras.",
+          "hint": "The garage is glad",
+          "effects": {
+            "trust": 5,
+            "pressure": -4
+          },
+          "reply": "I understand. I will ask {rival}."
+        }
+      ]
+    },
+    {
+      "id": "sponsor-dinner",
+      "title": "Dinner with a sponsor",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "tiers": [
+          "F2",
+          "F1"
+        ],
+        "mode": "driver"
+      },
+      "text": "The people whose name is on your chest would like to meet the person wearing it. It is a long dinner, the night before practice.",
+      "choices": [
+        {
+          "text": "I will be there, and I will be charming.",
+          "hint": "Reputation up, sleep down",
+          "effects": {
+            "reputation": 3,
+            "pressure": 6
+          },
+          "reply": "You told the bent chassis story. They want you at every dinner now."
+        },
+        {
+          "text": "I will be there for one hour.",
+          "hint": "A fair middle",
+          "effects": {
+            "reputation": 1
+          },
+          "reply": "One hour and four minutes. They were delighted."
+        },
+        {
+          "text": "I drive tomorrow. No.",
+          "hint": "Rested",
+          "effects": {
+            "pressure": -6,
+            "reputation": -2
+          },
+          "reply": "I will tell them you are ill. I will not say with what."
+        }
+      ]
+    },
+    {
+      "id": "fan-letter",
+      "title": "A letter",
+      "speaker": "mentor",
+      "phase": "pre",
+      "once": "career",
+      "weight": 10,
+      "when": {
+        "minRound": 3
+      },
+      "text": "Somebody has written to you care of the club, because it was the only address they could find. It is from a kid who has been racing for a year and has finished last every single time. Shall I read you the end? It says: \"when does it start working?\"",
+      "choices": [
+        {
+          "text": "Write back. Tell them about my first season.",
+          "hint": "It does you good too",
+          "effects": {
+            "pressure": -9,
+            "fans": 3
+          },
+          "reply": "Twelve races, twelve last places. I still have the photographs."
+        },
+        {
+          "text": "Invite them to a race.",
+          "hint": "The story gets around",
+          "effects": {
+            "fans": 6
+          },
+          "reply": "Their dad rang me. I could not understand a word, he was that pleased."
+        }
+      ]
+    },
+    {
+      "id": "rumour",
+      "title": "A rumour about your seat",
+      "speaker": "journalist",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "mode": "driver",
+        "maxTrust": 45,
+        "minRound": 5
+      },
+      "text": "I am hearing that your seat might not be safe. Two people have told me the same name. I would like to print something, and I would rather you had a say in it.",
+      "choices": [
+        {
+          "text": "Print the results next to it.",
+          "hint": "The story dies",
+          "effects": {
+            "reputation": 2,
+            "pressure": 3
+          },
+          "reply": "I can do that. They make a better story anyway."
+        },
+        {
+          "text": "Ask the team, not me.",
+          "hint": "The team deals with it",
+          "effects": {
+            "trust": 3
+          },
+          "reply": "I did. They said \"no comment\" very loudly."
+        },
+        {
+          "text": "Who told you?",
+          "hint": "It gets into your head",
+          "effects": {
+            "pressure": 10,
+            "racecraft": 0.006
+          },
+          "reply": "You know I cannot tell you that. But you have gone a funny colour."
+        }
+      ]
+    },
+    {
+      "id": "favourite",
+      "title": "They have made you favourite",
+      "speaker": "journalist",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "maxExpected": 2,
+        "minRound": 2
+      },
+      "text": "You are the favourite this weekend. Every paper, every channel. It has been a while since anybody said that about {team}. How does it sit?",
+      "choices": [
+        {
+          "text": "Comfortably.",
+          "hint": "Confidence, and a target on your back",
+          "effects": {
+            "reputation": 2,
+            "pressure": 7
+          },
+          "reply": "I will quote you, comma, comfortably, full stop."
+        },
+        {
+          "text": "Favourites have to finish first like everybody else.",
+          "hint": "It rolls off you",
+          "effects": {
+            "pressure": -4,
+            "consistency": 0.004
+          },
+          "reply": "That is annoyingly sensible."
+        },
+        {
+          "text": "Ask me on Sunday.",
+          "hint": "Nothing given away",
+          "effects": {
+            "fans": 1
+          },
+          "reply": "I will be at the front of the queue."
+        }
+      ]
+    },
+    {
+      "id": "team-poach",
+      "title": "Somebody is ringing your engineers",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "mode": "myteam",
+        "minRound": 3
+      },
+      "text": "Another team has offered three of our aerodynamics people more money than I thought existed. They have not said yes. They have not said no either.",
+      "choices": [
+        {
+          "text": "Match it.",
+          "hint": "It costs, and they stay happy",
+          "effects": {
+            "money": -1800000,
+            "morale": 8
+          },
+          "reply": "They cried, a bit. So did the accountant."
+        },
+        {
+          "text": "Talk to them myself. Show them the plan.",
+          "hint": "Cheaper, if they believe you",
+          "effects": {
+            "morale": 4,
+            "pressure": 4
+          },
+          "reply": "Two of them stayed for the plan. One stayed for the canteen. They stayed."
+        },
+        {
+          "text": "Let them go. I want people who want to be here.",
+          "hint": "A clean message",
+          "effects": {
+            "morale": -8,
+            "reputation": 2
+          },
+          "reply": "Two went. The rest are walking a bit taller. Or possibly looking at the door."
+        }
+      ]
+    },
+    {
+      "id": "team-wind",
+      "title": "The wind tunnel found something",
+      "speaker": "engineer",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "mode": "myteam",
+        "minRound": 3
+      },
+      "text": "This might be nothing. The model we were about to throw away is quicker than the one we kept. I can put a night shift on it and have a piece on the car for the weekend, or do it properly next month.",
+      "choices": [
+        {
+          "text": "Night shift. Put it on the car.",
+          "hint": "A small gain now, tired people",
+          "effects": {
+            "car": 0.005,
+            "morale": -5,
+            "money": -600000
+          },
+          "reply": "It is on. It is held together with hope and about nine hundred rivets."
+        },
+        {
+          "text": "Do it properly.",
+          "hint": "The team appreciates it",
+          "effects": {
+            "morale": 6
+          },
+          "reply": "Thank you. I was going to say that if you did not."
+        }
+      ]
+    },
+    {
+      "id": "team-open-day",
+      "title": "Open day",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "mode": "myteam"
+      },
+      "text": "The town wants to come and look at the factory. All of it. The whole town. We could open the doors for a day.",
+      "choices": [
+        {
+          "text": "Open everything except the wind tunnel.",
+          "hint": "Fans and morale up",
+          "effects": {
+            "fans": 8,
+            "morale": 5,
+            "money": -300000
+          },
+          "reply": "Four thousand people. One of them asked if the car was real."
+        },
+        {
+          "text": "After we have won something.",
+          "hint": "Back to work",
+          "effects": {
+            "pressure": 3
+          },
+          "reply": "I will tell them it will be soon. Will it be soon?"
+        }
+      ]
+    },
+    {
+      "id": "team-backer",
+      "title": "A new backer",
+      "speaker": "manager",
+      "phase": "pre",
+      "once": "season",
+      "weight": 10,
+      "when": {
+        "mode": "myteam",
+        "minRound": 4
+      },
+      "text": "A company nobody has heard of would like to give us a great deal of money for a very small sticker. I have looked into them. There is nothing wrong that I can find, which is not the same as nothing wrong.",
+      "choices": [
+        {
+          "text": "Take it.",
+          "hint": "Money, and some raised eyebrows",
+          "effects": {
+            "money": 6000000,
+            "reputation": -4
+          },
+          "reply": "It is in the bank. I have framed the sticker."
+        },
+        {
+          "text": "Turn it down.",
+          "hint": "The paddock respects it",
+          "effects": {
+            "reputation": 4
+          },
+          "reply": "I think that was right. I will think so every time I open the accounts."
+        },
+        {
+          "text": "Half the money, and they show us their books.",
+          "hint": "A careful middle",
+          "effects": {
+            "money": 2500000
+          },
+          "reply": "They agreed to half, and sent one very thin book."
         }
       ]
     }

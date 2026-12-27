@@ -490,9 +490,9 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
     out.push({
       label: `Spend ${state.prepSlotsLeft} preparation `
         + (state.prepSlotsLeft === 1 ? 'slot' : 'slots'),
-      why: 'Training moves a driver attribute the simulation reads. A factory '
-        + 'visit raises department morale, which cuts what the next upgrade costs '
-        + 'and how often it fails.',
+      why: state.team
+        ? 'Train, or visit the factory: happy people build cheaper parts and get fewer of them wrong.'
+        : 'Training makes you faster, steadier or better in the rain. It is yours to keep.',
       urgency: 'now',
       screen: 'prep',
     });
@@ -553,9 +553,10 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
     // constructors' points, so an expired contract is a championship problem
     // and not an administrative one.
     const mate = state.world.tiers.F1.drivers.find((d) => d.id === t.teammateDriverId);
-    if (mate && !mate.retired && mate.contractYears <= 0) {
+    if (mate && !mate.retired && (mate.contractYears <= 0 || (mate.contractYears === 1 && roundsLeft <= 5))) {
       out.push({
-        label: `${mate.firstName} ${mate.lastName} is out of contract`,
+        label: `${mate.firstName} ${mate.lastName} `
+          + (mate.contractYears <= 0 ? 'is out of contract' : 'has a contract that ends this season'),
         why: 'The second car scores constructors\u2019 points, and prize money is paid '
           + 'on where the team finishes rather than where you do. Re-sign them or '
           + 'find somebody quicker.',
@@ -568,8 +569,8 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
   if (state.tier !== 'F1' && !state.team) {
     out.push({
       label: 'Finish in the top two to go up',
-      why: 'That is the whole rule. Third is not a promotion, and four seasons in '
-        + 'the same championship without one costs you the seat.',
+      why: 'The top two are certain of a seat in the championship above. Finish third '
+        + 'to fifth and a team there might still call.',
       urgency: 'idle',
       screen: 'hub',
     });

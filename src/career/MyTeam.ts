@@ -109,7 +109,7 @@ export function commercialIncomePerRound(fanRating: number, rounds: number): num
  * against a deliberately rich team rather than expecting a new one to reach it.
  */
 export function commercialIncomeAnnualUsd(fanRating: number): number {
-  return Math.round(44_000_000 + clamp(fanRating, 0, 100) / 100 * 40_000_000);
+  return Math.round(56_000_000 + clamp(fanRating, 0, 100) / 100 * 44_000_000);
 }
 
 // ===========================================================================
@@ -209,7 +209,7 @@ export const AMBITION: Record<Ambition, AmbitionSpec> = {
   },
   concept: {
     name: 'Concept',
-    rounds: 7, costUsd: 26_000_000, gain: 0.0320, qcFailure: 0.22,
+    rounds: 7, costUsd: 26_000_000, gain: 0.0440, qcFailure: 0.22,
     note: 'A new idea. Large if it lands, and it often does not.',
   },
 };
@@ -668,4 +668,35 @@ export function upgradeSummary(up: TeamUpgrades | undefined): string {
   if (up.powertrain > 0.0005) parts.push(`+${(up.powertrain * 100).toFixed(1)}% power`);
   if (up.pitCrew > 0.0005) parts.push(`−${up.pitCrew.toFixed(2)}s stops`);
   return parts.length > 0 ? parts.join(' · ') : 'Nothing built yet.';
+}
+
+// ===========================================================================
+// What the sponsors want
+// ===========================================================================
+
+/** A season-long target with money on it. */
+export interface TeamObjective {
+  id: 'position' | 'points' | 'finish';
+  label: string;
+  target: number;
+  rewardUsd: number;
+}
+
+/**
+ * The three things the sponsors pay for this season.
+ *
+ * Set from where the team finished last time, so there is always one place
+ * further to go. They are what makes a back-row team worth investing in: prize
+ * money only pays for having been good already.
+ */
+export function teamObjectives(teams: number, lastPosition: number | null, year: number): TeamObjective[] {
+  const position = lastPosition === null ? Math.max(1, teams - 2) : Math.max(1, lastPosition - 1);
+  const races = Math.min(14, 3 + year * 2);
+  return [
+    { id: 'position', target: position, rewardUsd: 16_000_000,
+      label: position === 1 ? 'Win the constructors\u2019 championship'
+        : `Finish P${position} or better in the constructors\u2019 championship` },
+    { id: 'points', target: races, rewardUsd: 12_000_000, label: `Score points in ${races} races` },
+    { id: 'finish', target: 10, rewardUsd: 6_000_000, label: 'Bring both cars home in 10 races' },
+  ];
 }

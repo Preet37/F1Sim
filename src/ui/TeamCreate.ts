@@ -6,8 +6,7 @@ import {
 } from './LiveryEditor';
 import { money } from './TeamHQ';
 import { NATIONS } from '../career/Identity';
-import { FALLBACK_POWER_UNIT_ID } from '../data/roster';
-import { Career } from '../career/Career';
+import { Career, FOUNDING_REPUTATION } from '../career/Career';
 import {
   COST_CAP_USD, STARTING_BUDGET_USD, defaultDepartments, engineOffers,
   factoryAnnualCostUsd,
@@ -74,17 +73,15 @@ export function buildTeamCreate(
   // A brand-new constructor has nothing to its name, so reputation is the
   // starting 20 — which is exactly why the strongest manufacturers will not
   // talk to it yet and the newest programme will.
-  const offers = engineOffers('myteam', 2026, 20);
+  const offers = engineOffers('myteam', 2026, FOUNDING_REPUTATION);
 
   const state = {
     name: DEFAULT_NAME,
     shortName: 'Northgate',
     code: 'NGR',
     baseCountry: 'United Kingdom',
-    // The fallback id comes out of `src/data/roster/`, which is the swappable
-    // IP boundary PROJECT.md §3 asks be kept. Naming a real manufacturer here
-    // would put one outside it.
-    powerUnitId: offers.find((o) => o.available)?.unit.id ?? FALLBACK_POWER_UNIT_ID,
+    // Two suppliers will always deal with a new team, so there is always a first.
+    powerUnitId: offers.find((o) => o.available)!.unit.id,
     teammate: agents[0],
   };
 

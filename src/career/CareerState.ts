@@ -62,7 +62,7 @@ export const SAVE_VERSION = 2;
  *    `SaveCodec.backfill` says so by seeding `starts` from the seasons already
  *    in `history` rather than pretending to know how many podiums there were.
  */
-export const SAVE_MINOR = 6;
+export const SAVE_MINOR = 7;
 
 /** The player, as a driver. Mirrors `WorldDriver` because they are one. */
 export interface PlayerProfile {
@@ -129,6 +129,14 @@ export interface NarrativeState {
   flags: Record<string, boolean>;
   /** Event ids already fired, so `onceEver` works. */
   firedEvents: string[];
+  /** How far the team is behind the player, 0..100. Decides whether they renew. */
+  trust?: number;
+  /** Press questions already asked, oldest first. */
+  askedInPress?: string[];
+  /** The round the last conversation happened in. */
+  lastEventAt?: string;
+  /** A team that has promised the player a seat for next season. */
+  preContract?: string;
 }
 
 /**
@@ -185,6 +193,10 @@ export interface MyTeamState {
   developmentBanRounds: number;
   /** Constructors' points deducted this season by a cap penalty. */
   pointsDeducted: number;
+  /** Seasons in a row the board has had to cover the team's debts. */
+  bailouts?: number;
+  /** Where the team finished last season's constructors' championship. */
+  lastPosition?: number;
 }
 
 /**
@@ -234,6 +246,8 @@ export interface CareerState {
   tier: TierId;
   teamId: string;
   contractYears: number;
+  /** What the player is paid a year. Set when a contract is signed. */
+  salaryUsd?: number;
   /** Consecutive seasons in this tier without promotion. Drives the drop rule. */
   seasonsInTier: number;
   /** Set when the career has ended, with the reason. */
@@ -313,7 +327,7 @@ export function playerAsWorldDriver(state: CareerState): WorldDriver {
     experience: p.experience,
     age: p.age,
     contractYears: state.contractYears,
-    salaryUsd: 500_000,
+    salaryUsd: state.salaryUsd ?? 250_000,
     reserve: false,
   };
 }

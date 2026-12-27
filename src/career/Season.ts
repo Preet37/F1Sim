@@ -173,24 +173,26 @@ export function recordRound(
     if (excluded.has(id)) continue;
 
     const dnf = retired.has(id);
+    // Pole was won on Saturday and stays won, whatever happened on Sunday.
+    if (id === result.poleDriverId) entry.poles++;
     if (dnf) {
       entry.dnfs++;
+      if (id === result.fastestLapDriverId) entry.fastestLaps++;
       continue;
     }
 
     const pos = i + 1;
-    const pts = i < points.length ? points[i] : 0;
+    let pts = i < points.length ? points[i] : 0;
+    if (id === result.fastestLapDriverId) {
+      entry.fastestLaps++;
+      // Formula 2 and 3 still give a point for it, inside the top ten. Formula 1
+      // stopped after 2024.
+      if (TIER_CAR[tier].fastestLapPoint && pos <= 10) pts += 1;
+    }
     entry.points += pts;
     if (pos < entry.bestFinish) entry.bestFinish = pos;
     if (pos === 1) entry.wins++;
     if (pos <= 3) entry.podiums++;
-    if (id === result.poleDriverId) entry.poles++;
-    if (id === result.fastestLapDriverId) {
-      entry.fastestLaps++;
-      // A point for the fastest lap, only inside the top ten — the current rule.
-      if (TIER_CAR[tier].fastestLapPoint && pos <= 10) entry.points += 1;
-    }
-
     ts.constructorPoints[entry.teamId] = (ts.constructorPoints[entry.teamId] ?? 0) + pts;
   }
 
@@ -426,7 +428,7 @@ const ROOKIE_LAST = [
   'Brandt', 'Ferrante', 'Okafor', 'Lindholm', 'Duarte', 'Novikov', 'Kaur',
   'Marchand', 'Bergström', 'Oyelaran', 'Castellanos', 'Vermeulen', 'Ishikawa',
   'Molnár', 'Rasmussen', 'Sørheim', 'Delacroix', 'Ravenna', 'Halstead',
-  'Pinheiro', 'Aaltonen', 'Steiner', 'Варга', 'Quirós', 'Whitlock',
+  'Pinheiro', 'Aaltonen', 'Steiner', 'Varga', 'Quirós', 'Whitlock',
 ];
 const ROOKIE_NATIONS = [
   'Italy', 'France', 'United Kingdom', 'Spain', 'Germany', 'Netherlands',
@@ -458,6 +460,9 @@ export function generateRookie(
   // is what makes a future champion appear in a career the player is already
   // halfway through, which is the point of generating them at all.
   const centre = tier === 'F2' ? 0.72 : 0.66;
+  const taken = new Set(world.tiers[tier].drivers.filter((d) => !d.retired).map((d) => d.raceNumber));
+  let raceNumber = 40 + (index % 55);
+  while (taken.has(raceNumber)) raceNumber = raceNumber >= 99 ? 2 : raceNumber + 1;
   const talent = clamp01(rng.gaussian(centre, 0.055) + (rng.chance(0.08) ? 0.09 : 0));
 
   return {
@@ -468,7 +473,7 @@ export function generateRookie(
     // Codes can collide with a real driver's; the timing tower shows the team
     // colour beside it, and real championships have collisions too.
     code: last.slice(0, 3).toUpperCase().padEnd(3, 'X'),
-    raceNumber: 40 + (index % 55),
+    raceNumber,
     nationality: rng.pick(ROOKIE_NATIONS),
     teamId,
     skill: talent,
@@ -538,6 +543,8 @@ export function runOffSeason(
       const driverId = table[i].driverId;
       const driver = findDriver(world, driverId);
       if (!driver || driver.retired) continue;
+      // The player has already chosen a seat, or chosen to stay.
+      if (driverId === opts.playerDriverId) continue;
       promoted.add(driverId);
       // The seat is chosen after the tier above has emptied, so it is recorded
       // here and placed in step 4 with everybody else.

@@ -1,0 +1,89 @@
+/* ======================================================================
+   Career screens about people: a conversation, a contract, a target.
+   Colours and type come from the tokens in styles.css.
+   ====================================================================== */
+
+/* --- A conversation --- */
+.talk { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 28px; align-items: end; max-width: 1080px; margin: 0 auto; }
+.story-who { align-self: end; border-radius: var(--card-r); overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--team) 34%, var(--carbon-1)), var(--carbon-1)); }
+.story-art { height: clamp(220px, 44vh, 400px); display: flex; justify-content: center; overflow: hidden; padding-top: 18px; }
+.story-art > * { height: 118%; width: auto; max-width: none; }
+.story-plate { position: relative; padding: 12px 16px 14px; background: var(--carbon-0); border-top: 3px solid var(--team); }
+.story-name { font-family: var(--font-ui); font-size: 18px; font-weight: 700; color: var(--ink); }
+.story-role { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+.story-talk { display: flex; flex-direction: column; gap: 14px; align-self: center; }
+.story-line { font-family: var(--font-ui); font-size: 18px; line-height: 1.55; color: var(--ink); max-width: 62ch;
+  padding: 16px 20px; border-radius: 14px; background: var(--carbon-1); }
+.story-line.them { border-bottom-left-radius: 3px; align-self: flex-start; }
+.story-line.me { border-bottom-right-radius: 3px; align-self: flex-end; background: var(--carbon-3); font-size: 16px; }
+.story-choices { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.story-ask { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.choice.story-choice { width: 100%; text-align: left; margin: 0; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 4px; }
+.story-choice .choice-text { font-size: 16px; }
+.story-choice .choice-hint { margin: 0; color: var(--ink-3); }
+.story-choice:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+.story-effects { display: flex; flex-wrap: wrap; gap: 8px; }
+.story-effect { font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 99px; background: var(--carbon-2); color: var(--ink); }
+.story-effect.good { color: #7fe0a4; }
+.story-effect.bad { color: #ff9a8f; }
+
+/* --- Targets --- */
+.hub-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; margin-bottom: 8px; }
+.hub-next .round-card { height: calc(100% - 40px); margin: 0; }
+.goals { display: flex; flex-direction: column; gap: 8px; }
+.goal { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--card-r); background: var(--carbon-1); }
+.goal-mark { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink-3); display: grid; place-items: center; font-size: 13px; font-weight: 800; line-height: 1; }
+.goal-text { font-family: var(--font-ui); font-size: 16px; font-weight: 600; color: var(--ink); flex: 1; }
+.goal-out { font-size: 14px; color: var(--ink-2); }
+.goal.met .goal-mark { background: #2fa968; border-color: #2fa968; color: #06130c; }
+.goal.missed .goal-mark { background: transparent; border-color: #ff7a6d; color: #ff9a8f; }
+
+.rival { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 0 16px 0 0; border-radius: var(--card-r); overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--team) 40%, var(--carbon-1)), var(--carbon-1) 62%); }
+.rival-face { width: 84px; height: 84px; overflow: hidden; display: flex; justify-content: center; align-items: flex-start; flex: none; padding-top: 6px; }
+.rival-face > * { width: 104px; height: auto; flex: none; }
+.rival-text { flex: 1; min-width: 0; padding: 10px 0; }
+.rival-label { font-size: 13px; color: var(--ink-2); }
+.rival-name { font-family: var(--font-ui); font-size: 17px; font-weight: 700; color: var(--ink); }
+.rival-team { font-size: 13px; color: var(--ink-2); }
+.rival-score { text-align: right; }
+.rival-count { font-family: var(--font-data); font-size: 24px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+
+/* --- Offers --- */
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; align-items: stretch; }
+.offer { display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: var(--card-r);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--team) 26%, var(--carbon-1)), var(--carbon-1) 130px); border-top: 4px solid var(--team); }
+.offer-head { display: flex; align-items: center; gap: 10px; }
+.offer-tier { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.offer.up .offer-tier { color: #7fe0a4; }
+.offer-tag { font-size: 13px; padding: 2px 10px; border-radius: 99px; background: var(--carbon-3); color: var(--ink); }
+.offer-team { font-family: var(--font-ui); font-size: 21px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.offer-note, .offer-target { font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.offer-facts { display: flex; flex-direction: column; gap: 7px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.offer-fact { display: flex; justify-content: space-between; gap: 14px; font-size: 15px; }
+.offer-label { color: var(--ink-3); }
+.offer-value { color: var(--ink); font-weight: 600; text-align: right; }
+.offer-go { margin-top: auto; width: 100%; }
+
+/* --- Message boxes --- */
+.dialog-veil { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 20px; background: rgba(6, 8, 11, .72); }
+.dialog { width: min(460px, 100%); padding: 24px; border-radius: 14px; background: var(--carbon-1); box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }
+.dialog-title { font-family: var(--font-ui); font-size: 21px; font-weight: 700; color: var(--ink); }
+.dialog-text { margin: 10px 0 22px; font-size: 16px; line-height: 1.5; color: var(--ink-2); white-space: pre-line; }
+.dialog-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+
+@media (max-width: 820px) {
+  .talk { grid-template-columns: 1fr; gap: 14px; align-items: start; }
+  .story-who { display: flex; align-items: center; }
+  .story-art { width: 96px; height: 96px; padding-top: 6px; flex: none; }
+  .story-art > * { height: 190%; }
+  .story-plate { flex: 1; align-self: stretch; border-top: 0; border-left: 3px solid var(--team); display: flex; flex-direction: column; justify-content: center; }
+  .story-line { font-size: 16px; padding: 13px 16px; }
+  .hub-top { grid-template-columns: 1fr; gap: 12px; }
+  .hub-next .round-card { height: auto; }
+  .offers { grid-template-columns: 1fr; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .story-art { height: 150px; }
+}

@@ -45,7 +45,7 @@ export type LoadResult = { ok: true; state: CareerState; migratedFrom?: number }
 /** Top-level keys this build knows about. Anything else is preserved. */
 const KNOWN_KEYS = new Set<string>([
   'saveVersion', 'saveMinor', 'createdAt', 'seed', 'mode',
-  'player', 'playerDriverId', 'tier', 'teamId', 'contractYears',
+  'player', 'playerDriverId', 'tier', 'teamId', 'contractYears', 'salaryUsd',
   'seasonsInTier', 'endedReason',
   'world', 'season', 'history', 'narrative', 'team', 'prepSlotsLeft',
   'weekendInProgress', 'ratings',
@@ -257,6 +257,7 @@ function backfill(state: CareerState): void {
   n.rivalries ??= [];
   n.flags ??= {};
   n.firedEvents ??= [];
+  n.trust ??= 50;
 
   // THE MY TEAM BLOCK. `state.team ??= null` above only guarantees the block
   // exists or does not; it says nothing about what is inside it, and everything

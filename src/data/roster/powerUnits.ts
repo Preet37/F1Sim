@@ -101,7 +101,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     powerMult: 1.042, ersMult: 1.010, failureRate: 0.040,
     costPerSeasonUsd: 19_500_000,
     worksTeamId: 'ferrari', customerPenalty: 0.992,
-    minReputation: 35, customersFrom: 2026, developmentRate: 0.78,
+    minReputation: 18, customersFrom: 2026, developmentRate: 0.78,
   },
   {
     id: 'redbull-ford',
@@ -114,7 +114,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     powerMult: 0.996, ersMult: 1.035, failureRate: 0.062,
     costPerSeasonUsd: 16_000_000,
     worksTeamId: 'red-bull', customerPenalty: 0.998,
-    minReputation: 30, customersFrom: 2026, developmentRate: 0.92,
+    minReputation: 12, customersFrom: 2026, developmentRate: 0.92,
   },
   {
     id: 'honda-pu',
@@ -126,7 +126,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     costPerSeasonUsd: 17_500_000,
     // Honda's 2026 works relationship is with Aston Martin.
     worksTeamId: 'aston-martin', customerPenalty: 0.995,
-    minReputation: 40, customersFrom: 2026, developmentRate: 0.68,
+    minReputation: 34, customersFrom: 2026, developmentRate: 0.68,
   },
   {
     id: 'audi-pu',

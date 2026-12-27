@@ -231,6 +231,7 @@ for (let c = 0; c < CAREERS; c++) {
 
     checkEnvelope(career, where + ' end of season');
 
+    const unfinished = career.myTeam!.projects.map((p) => p.id);
     const report = career.endSeason();
     check(report.team !== null, `${where}: no team report from the off-season`);
     if (report.team) {
@@ -274,8 +275,10 @@ for (let c = 0; c < CAREERS; c++) {
     // The new season starts with a fresh cap and a charged bill.
     checkOnce(capSpent(career.myTeam!.ledger) > 0, 'no-opening-bill',
       `${where}: the next season's fixed bill was not charged`);
-    checkOnce(career.myTeam!.projects.length === 0, 'projects-carried',
-      `${where}: unfinished projects survived the off-season`);
+    // Work in hand is not thrown away in December: what was unfinished is still
+    // there, exactly as far along, and nothing else is.
+    checkOnce(JSON.stringify(career.myTeam!.projects.map((p) => p.id)) === JSON.stringify(unfinished), 'projects-carried',
+      `${where}: the factory's unfinished projects did not come through the off-season as they were`);
 
     checkGrid(career.world, where + ' (after the off-season)');
     check(career.grid().length === 24,
