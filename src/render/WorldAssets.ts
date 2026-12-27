@@ -48,6 +48,9 @@ export function hillSheet(): HillSheet | null { return hillsReady; }
 /** The people in the stands, if their pictures have arrived. */
 export function crowdSheet(): CrowdSheet | null { return crowdReady; }
 
+/** The same, fetched when it has not been asked for yet. */
+export async function wantCrowd(): Promise<CrowdSheet | null> { crowd ??= fetchCrowd(); return (crowdReady = await crowd); }
+
 export async function prepareWorld(circuitId: string, low: boolean, anisotropy: number): Promise<void> {
   if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); dropFronts(); dropLand(); builtLow = low; }
   const name = FRONTS[circuitId] ?? 'riviera';

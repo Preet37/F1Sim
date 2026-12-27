@@ -29,6 +29,7 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   paddock: [[2.0, -4.2, 1.75], [-0.7, 3.4, 1.35], 27],
   medical: [[2.2, -2.2, 1.6], [-1.4, 1.0, 0.95], 23],
   shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
+  podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
 };
 
 const up = new THREE.Vector3(0, 1, 0);

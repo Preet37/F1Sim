@@ -9,7 +9,7 @@
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */
@@ -26,7 +26,7 @@ export type Mood =
  *   react  somebody who is not speaking (`on`)
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
-export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'box' | 'pen';
+export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
 
 /**
  * Something remembered: an answer, or how a race went.
@@ -61,7 +61,7 @@ export interface Line {
 
 /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
 export interface Act {
-  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway';
+  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway' | 'lift' | 'wave' | 'spray';
   who: CastId;
   prop?: Prop;
   shot?: Shot;

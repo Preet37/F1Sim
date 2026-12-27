@@ -46,6 +46,13 @@ export class Air {
       this.crowd(late ? 0.007 : 0.020);
       this.hum(late ? 61 : 74, 0.004);
       if (!late) this.often([10, 24], () => this.passing(0.016));
+    } else if (set === 'podium') {
+      // Some thousands of people, right underneath, and an air horn or two among them.
+      this.bed(520, 0.4, 0.03, 0.12);
+      this.crowd(0.13);
+      this.crowd(0.06);
+      this.often([0.5, 2.2], () => this.cheer(0.05));
+      this.often([3, 8], () => this.horn(0.012));
     } else if (set === 'medical') {
       this.bed(260, 0.5, 0.026);
       this.hum(120, 0.0022);
@@ -108,6 +115,20 @@ export class Air {
     o.frequency.linearRampToValueAtTime(base * 1.15, t + long * 0.52);
     o.frequency.linearRampToValueAtTime(base * 1.9, t + long);
     this.swell(this.filter('bandpass', 540, 0.9, o), level, t, long, 0.45);
+  }
+
+  /** Part of a crowd, going up. */
+  private cheer(level: number): void {
+    const t = this.ctx.currentTime, long = 1.6 + Math.random() * 1.8, n = this.ctx.createBufferSource();
+    n.buffer = this.noise; n.loop = true; n.start(t, Math.random()); n.stop(t + long);
+    const f = this.filter('bandpass', 700, 1.1, n) as BiquadFilterNode;
+    f.frequency.setValueAtTime(620, t); f.frequency.linearRampToValueAtTime(1300 + Math.random() * 500, t + long * 0.35); f.frequency.linearRampToValueAtTime(760, t + long);
+    this.swell(f, level, t, long, 0.3);
+  }
+
+  private horn(level: number): void {
+    const t = this.ctx.currentTime, long = 0.5 + Math.random() * 0.9, hz = 420 + Math.random() * 90;
+    for (const k of [1, 1.26]) { const o = this.once('sawtooth', t, long); o.frequency.value = hz * k; this.swell(this.filter('bandpass', 1300, 0.9, o), level, t, long, 0.12); }
   }
 
   /** A wheel gun, at the far end of the pit lane. */

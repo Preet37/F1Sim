@@ -608,7 +608,7 @@ def podium():
     for i in range(9):
         x = -5.9 + i * 1.475; box(x, -2.70, 0, .05, .06, 1.06, trim)
     for i in range(3):
-        n = BRANDS[(i * 3 + 1) % 7]; sheet(-3.7 + i * 3.7, -2.775, -.56, 3.4, .56, sign(720, 118, lambda d, a, b, f, n=n: (d.rectangle((0, 0, a, b), n[1]), d.text((a / 2, b * .5), n[0], n[2], f(int(b * .74)), anchor='mm')), lit=.1))
+        n = BRANDS[(i * 3 + 1) % 7]; sheet(-3.7 + i * 3.7, -2.925, -.56, 3.5, .58, sign(720, 118, lambda d, a, b, f, n=n: (d.rectangle((0, 0, a, b), n[1]), d.text((a / 2, b * .5), n[0], n[2], f(int(b * .74)), anchor='mm')), lit=.1))
     # The tables that the cups wait on.
     for x in (-4.1, 4.1):
         box(x, 1.0, 0, .9, .5, .92, white); box(x, 1.0, .92, .98, .58, .03, dark)
@@ -625,7 +625,7 @@ def podium():
         box(sx * 5.95, 2.6, 0, .16, 4.2, 3.9, white, big=True)
     box(0, 5.6, 4.3, 172, 9, .5, dark, big=True); box(0, 1.08, 4.42, 172, .08, .10, glow(ICE, 3, 1.6), edge=0)
     for i in range(17):
-        box(-80 + i * 10, -3.36, g + .2, 6.4, .06, 3.6, paint((.02, .022, .026), .3)); box(-80 + i * 10, -3.33, g + 4.0, 9.4, .05, .7, paint(BRANDS[i % 7][1] and tuple((v / 255) ** 2.2 for v in BRANDS[i % 7][1]), .5))
+        box(-80 + i * 10, -4.62, g, 7.6, .06, 3.7, paint((.02, .022, .026), .3)); box(-80 + i * 10, -4.63, g + .1, 3.4, .06, 2.4, paint((.16, .17, .19), .5, .3)); box(-80 + i * 10, -4.64, g + 3.35, 7.2, .04, .10, glow(COOL, 9, 3), edge=0); box(-80 + i * 10, -4.62, g + 4.0, 9.4, .05, .7, paint(BRANDS[i % 7][1] and tuple((v / 255) ** 2.2 for v in BRANDS[i % 7][1]), .5))
     for row in range(14):
         box(0, -45 - row * 1.0, g, 150, 1.0, 1.6 + row * .62, paint((.30, .32, .35), .85), big=True)
     box(0, -54, g + 14.2, 154, 17, .3, white, big=True)

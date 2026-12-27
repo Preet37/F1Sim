@@ -190,7 +190,7 @@ export class Stage {
     for (const b of this.blobs) {
       const o = b.userData.under as THREE.Object3D;
       b.visible = o.visible;
-      b.position.set(o.position.x, 0.006, o.position.z);
+      b.position.set(o.position.x, o.position.y + 0.006, o.position.z);
     }
     this.lens.render(this.scene, cam, this.focus, f.stop, this.fade, this.time);
   }

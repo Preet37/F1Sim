@@ -126,7 +126,7 @@ const markOf = (m: number[]): Mark => ({ x: m[0], z: -m[1], facing: Math.PI - (m
 
 /** Somebody else who has to fit in, for the one scene with three people in it. */
 const THIRD: Record<SetId, number[]> = {
-  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 200], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135],
+  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 200], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180],
 };
 
 function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; group: Group }[] } {
@@ -162,7 +162,7 @@ export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRe
   const { meshes } = build(head, raw);
   const has = (k: Group['kind']): boolean => meshes.some((m) => m.group.kind === k);
   const tiles = [...new Set(meshes.flatMap((m) => (m.group.tile ? [m.group.tile.tex] : [])))];
-  const outside = id === 'garage' || id === 'paddock' || id === 'shed' || id === 'office';
+  const outside = id === 'garage' || id === 'paddock' || id === 'shed' || id === 'office' || id === 'podium';
 
   const [lm, small, aroundRaw, sky, propD, propN, propA, printed, ...tileMaps] = await Promise.all([
     picture(`${id}-${light}.webp`, false), bytes(`${base()}${id}-${light}.bin`), panorama(`${id}-${light}-around.webp`, 0.25),

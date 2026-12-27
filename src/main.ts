@@ -76,6 +76,7 @@ import { DrivingSchool } from './ui/DrivingSchool';
 import { MenuNav, pressable } from './ui/MenuNav';
 import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
+import { playPodium, type PodiumGuest } from './podium/PodiumScene';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
 import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
@@ -6613,9 +6614,17 @@ class Game {
     const engine = this.engine;
     if (!engine) { onContinue(); return; }
 
-    this.setScreen('results');
     const isRace = engine.config.kind === 'race';
     const player = engine.playerCar;
+    if (isRace && !engine.config.sprint && this.ceremonyFor !== engine && player && !player.retired && !player.disqualified && player.position <= 3) {
+      const mine = this.career ? playerHelmet(this.career.state) : player.driver.id === 'you' ? this.profiles.active?.helmet : undefined;
+      this.ceremony(engine, engine.standings.slice(0, 3).map((c) => ({
+        first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
+        number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
+      })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser));
+      return;
+    }
+    this.setScreen('results');
     const fastest = engine.fastestLap();
 
     const { body, actions } = this.page({
@@ -7082,6 +7091,20 @@ class Game {
     };
   }
 
+  /** The race the player has already stood on the steps for. */
+  private ceremonyFor: object | null = null;
+
+  /** The top three on the steps, and then `page`. Once for each race, and only when the player is up there. */
+  private ceremony(of: object, top: PodiumGuest[], circuit: { name: string; ambience?: string }, wet: boolean, page: () => void): void {
+    this.ceremonyFor = of;
+    this.setScreen('podium');
+    this.screenRoot.replaceChildren();
+    void playPodium(document.getElementById('app') as HTMLElement, {
+      top, place: circuit.name, sub: this.career ? TIER_CAR[this.career.tier].shortName + ' · Podium' : 'Podium',
+      light: circuit.ambience === 'night' ? 'night' : wet ? 'grey' : 'day', low: this.renderer.menuQuality === 'low',
+    }).catch((err) => console.warn('The podium cannot be staged', err)).then(page);
+  }
+
   /**
    * The rostrum for a round the career has just recorded.
    *
@@ -7091,7 +7114,6 @@ class Game {
   private showPodium(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
-    this.setScreen('podium');
 
     const s = career.state;
     const circuit = getCircuit(result.circuitId);
@@ -7100,6 +7122,17 @@ class Game {
     const myIndex = result.order.indexOf(me);
     const retired = result.retired.includes(me);
     const nameOf = this.driverName(career);
+    if (this.ceremonyFor !== result && !retired && myIndex >= 0 && myIndex < 3) {
+      this.ceremony(result, result.order.slice(0, 3).map((id) => {
+        const d = grid.find((g) => g.id === id), team = d ? getTeam(d.teamId) : getTeam(s.teamId), name = nameOf(id);
+        return {
+          first: name.first, last: name.last, team: team.shortName, colour: team.colour, accent: team.accent,
+          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id),
+        };
+      }), circuit, result.wetRace ?? false, () => this.showPodium(result, onContinue));
+      return;
+    }
+    this.setScreen('podium');
 
     const { body, actions } = this.page({
       tab: TIER_CAR[s.tier].shortName + ' · Round ' + (result.round + 1),
