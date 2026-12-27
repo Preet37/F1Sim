@@ -1,0 +1,80 @@
+import type { Chapter } from '../types';
+
+export const TWO: Chapter = {
+  id: 'two', title: 'The same car',
+  before: {
+    id: 'two-a', set: 'garage', light: 'day', caption: 'Austria. Sunday morning.',
+    there: ['ivan'],
+    beats: [
+      { who: 'ivan', text: 'You are sitting on my toolbox.', shot: 'wide', mood: 'plain' },
+      { who: 'you', text: 'Sorry. Is it special?', shot: 'over' },
+      { who: 'ivan', text: 'It is a box. But I have sat on it for ten years.', shot: 'close', mood: 'dry' },
+      { who: 'ivan', text: 'I am thirty-two. In this sport that is a ghost.', shot: 'close', mood: 'tired', wait: 0.4 },
+      { who: 'ivan', text: 'My daughter is seven. She thinks I am quick. I have not corrected her.', shot: 'over', mood: 'warm' },
+      { who: 'ivan', text: 'Do you know why they say teammate?', shot: 'close' },
+      { who: 'you', text: 'Because we are on the same team?', shot: 'you' },
+      { who: 'ivan', text: 'Because man in the same car who wants my job is too long.', shot: 'close', mood: 'dry' },
+      { who: 'you', text: 'I do not want your job.', shot: 'you' },
+      { who: 'ivan', text: 'Then you are in the wrong building.', shot: 'close', mood: 'amused', wait: 0.4 },
+      { act: 'enter', who: 'owen', shot: 'wide' },
+      { who: 'owen', text: 'If it is close at the end, Ivan stays in front. He has the experience.', shot: 'two', mood: 'plain' },
+      { who: 'ivan', text: 'He means that I complain the loudest.', shot: 'close', mood: 'dry' },
+      { ask: [
+        { say: 'If I am quicker, I am quicker.', sets: ['said-quicker'], then: [{ who: 'ivan', text: 'Good. Say it to my mirrors.', shot: 'close', mood: 'hard' }] },
+        { say: 'If you need me to hold, I will hold.', sets: ['said-hold'], then: [{ who: 'ivan', text: 'Everybody says this on a Sunday morning.', shot: 'close', mood: 'dry' }] },
+        { say: 'What does she like, your daughter?', sets: ['asked-mila'], then: [
+          { who: 'ivan', text: 'Trains. Do not laugh.', shot: 'close', mood: 'warm' },
+          { who: 'ivan', text: 'She says that they are never late, and nobody overtakes.', shot: 'over', mood: 'warm' } ] },
+      ] },
+      { who: 'ivan', text: 'Now get off my box.', shot: 'wide', mood: 'amused', wait: 0.5 },
+    ],
+  },
+  moment: {
+    id: 'two', circuit: 'redbullring', title: 'Hold position',
+    brief: 'Five laps to go. Ivan is ahead of you, and you are quicker.',
+    start: 'rolling', lap: 67, of: 71, place: 10, light: 'day',
+    near: [{ car: 'PET', gapS: -0.9, tyre: 'hard', ageLaps: 30 }, { car: 'MAR', gapS: -7.5 }, { car: 'SAN', gapS: 2.4, tyre: 'medium', ageLaps: 9 }, { car: 'HOF', gapS: 3.6, tyre: 'medium', ageLaps: 11 }],
+    tyre: { compound: 'medium', ageLaps: 14 },
+    goal: { kind: 'place', place: 10, label: 'Finish in the points: 10th or better' },
+    extra: [{ kind: 'behind', car: 'PET', label: 'Hold position behind Ivan' }, { kind: 'ahead', car: 'PET', label: 'Or pass him' }],
+    radio: [
+      { cue: { at: 'seconds', n: 6 }, lines: [{ who: 'owen', text: 'Five laps. You are tenth, Ivan is ninth. That is three points between you, and we have only got two.' }] },
+      { cue: { at: 'seconds', n: 34 }, lines: [
+        { who: 'owen', text: 'Nineteen, Ruth wants both cars home. Hold position.', mood: 'plain' },
+        { who: 'you', text: 'He is holding me up.', mood: 'urgent' },
+        { who: 'owen', text: 'I know. I have got eyes. Hold position.', mood: 'hard' } ] },
+      { cue: { at: 'lapsLeft', n: 3 }, lines: [{ who: 'owen', text: 'Santos is on fresher tyres behind you. He is coming.', mood: 'worried' }] },
+      { cue: { at: 'lapsLeft', n: 2, share: 0.3 }, only: { not: 'passed-PET' }, lines: [{ who: 'owen', text: 'It is your foot, Nineteen. I can only tell you what she said.', mood: 'quiet' }] },
+      { cue: { at: 'passed', car: 'PET' }, lines: [
+        { who: 'owen', text: 'Right. Well. That is done, then.', mood: 'dry' },
+        { who: 'ivan', text: 'Tell the child to look after the tyres.', mood: 'dry', wait: 1.2 } ] },
+      { cue: { at: 'passedBy', car: 'SAN' }, lines: [{ who: 'owen', text: 'Santos is through. Get in behind him. It is not finished.', mood: 'urgent' }] },
+      { cue: { at: 'lastLap' }, lines: [{ who: 'owen', text: 'Last lap. Both of you. Please.', mood: 'worried' }] },
+      { cue: { at: 'flag' }, lines: [{ who: 'owen', text: 'That is the flag. Come in, and look at nobody until you have had a drink of water.', mood: 'warm' }] },
+    ],
+    after: [{ flag: 'held-ivan', when: 'behindCar', car: 'PET' }, { flag: 'passed-ivan', when: 'aheadOfCar', car: 'PET' }, { flag: 'two-points', when: 'goal' }],
+  },
+  after: {
+    id: 'two-b', set: 'paddock', light: 'dusk', caption: 'Behind the garages. Seven o\'clock.',
+    there: ['ivan'],
+    beats: [
+      { who: 'ivan', text: 'Turn three. You lifted.', shot: 'wide', mood: 'plain', only: { has: 'held-ivan' } },
+      { who: 'you', text: 'Did I?', shot: 'you', only: { has: 'held-ivan' } },
+      { who: 'ivan', text: 'I have done this for ten years. I know what a lift sounds like.', shot: 'close', mood: 'warm', only: { has: 'held-ivan' } },
+      { who: 'ivan', text: 'Thank you. She will think that I am quick for one more week.', shot: 'over', mood: 'warm', wait: 0.7, only: { has: 'held-ivan' } },
+      { who: 'ivan', text: 'It was a good pass. I would have done it.', shot: 'wide', mood: 'quiet', only: { has: 'passed-ivan' } },
+      { who: 'ivan', text: 'I did do it. Nine years ago, to the man who taught me everything.', shot: 'close', mood: 'sad', wait: 0.6, only: { has: 'passed-ivan' } },
+      { who: 'you', text: 'What did he do?', shot: 'you', mood: 'quiet', only: { has: 'passed-ivan' } },
+      { who: 'ivan', text: 'He sends me a card every Christmas. There is only his name in it.', shot: 'close', mood: 'sad', only: { has: 'passed-ivan' } },
+      { ask: [
+        { say: 'I am sorry, Ivan.', sets: ['sorry-ivan'], then: [{ who: 'ivan', text: 'Do not be sorry. Be on time tomorrow.', shot: 'close', mood: 'dry' }] },
+        { say: 'You are still quick.', sets: ['kind-ivan'], then: [{ who: 'ivan', text: 'Ha. Tell the stopwatch. We have not spoken for some years.', shot: 'close', mood: 'amused' }] },
+        { say: 'Next time I will not wait.', sets: ['hard-ivan'], then: [{ who: 'ivan', text: 'Good. Next time I will not leave a gap.', shot: 'close', mood: 'hard' }] },
+      ] },
+      { act: 'enter', who: 'ruth', shot: 'wide' },
+      { who: 'ruth', text: 'Points. Actual points. I have had to look up how to spell it.', shot: 'two', mood: 'amused', only: { has: 'two-points' } },
+      { who: 'ruth', text: 'No points for you today. We will not get many more Sundays like that one to waste.', shot: 'two', mood: 'hard', only: { not: 'two-points' } },
+      { who: 'ruth', text: 'Monaco next. Do try not to break the harbour.', shot: 'close', mood: 'dry' },
+    ],
+  },
+};
