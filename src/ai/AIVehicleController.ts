@@ -487,10 +487,19 @@ interface DriverProfile {
   tyreAbuse: number;
 }
 
+/**
+ * A junior grid drives one car and a second and a half covers it. Carried on in
+ * a straight line the scale put three seconds a lap between the best and the
+ * worst Formula 3 driver, and a race was a procession by the third lap.
+ */
+const JUNIOR_KNEE = 0.75;
+const JUNIOR_SLOPE = 0.4;
+
 function profileFor(d: Driver, wetness: number, diff: AIDifficulty): DriverProfile {
   // Wet conditions shift the weighting from raw pace toward wet skill, which is
   // why the order shuffles in the rain rather than staying fixed.
-  const effSkill = lerp(d.skill, d.wetSkill, clamp01(wetness));
+  const raw = lerp(d.skill, d.wetSkill, clamp01(wetness));
+  const effSkill = raw < JUNIOR_KNEE ? JUNIOR_KNEE - (JUNIOR_KNEE - raw) * JUNIOR_SLOPE : raw;
   // Difficulty scales the driver's attributes, so the SPREAD between a good
   // driver and a poor one survives at every level — an easy field is still led
   // by the quick drivers, it is just slower and messier as a whole.
@@ -683,6 +692,12 @@ const BLOCKAGE_PAST_M = 2.35;
 const BLOCKAGE_PASS_MS = 24;
 /** Straight, in seconds, that is worth starting a move on. */
 const PASS_STRAIGHT_S = 2.2;
+/** The share of the brakes a car ahead has to need before anybody brakes for it. */
+const CAR_BRAKE_SHARE = 0.55;
+/** Closer than half of this there is no waiting, and past one and a half all of it, seconds. */
+const CAR_NEAR_S = 0.5;
+/** A car doing this much of what its piece of road allows is racing, not in trouble. */
+const USUAL_PACE_SHARE = 0.6;
 /** Closing speed at which the car ahead is simply in the way, m/s. */
 const QUICK_CLOSING_MS = 8;
 /** How many seconds of that closing speed out a driver starts to move over. */
@@ -735,6 +750,8 @@ export class AIVehicleController {
   private readonly rng: Rng;
 
   state: AIState = 'LINE_FOLLOWER';
+  /** On the brakes for the car in front. */
+  private brakingForCar = false;
   /** True once the car is close enough to its box to be stopping at it. */
   private boxCommitted = false;
   /** Coming in from a racing line on the far side of the road, and moving over for it. */
@@ -1980,8 +1997,14 @@ export class AIVehicleController {
         const deficit = 1 - clamp01(p.ahead.gapM / Math.max(desiredGapM, 1));
         const inFront = clamp01((HAZARD_CORRIDOR_M + 0.6 - Math.abs(p.ahead.lateral - lateral)) / 0.8);
         if (inFront > 0 && !isAlongside(p.ahead.gapM, p.ahead.lateral - lateral)) {
+          // Its speed when it was where we are: it is already braking for the
+          // corner we have yet to reach, and slowing as soon as it does opens the
+          // gap by a car's length at every corner, for every car in the queue.
+          const here = track.targetSpeed[track.indexAt(s)];
+          const there = track.targetSpeed[track.indexAt(s + p.ahead.gapM)];
+          const then = p.ahead.speedMs * clamp(here / Math.max(there, 1), 1, 2);
           targetSpeed = Math.min(targetSpeed,
-            p.ahead.speedMs - deficit * inFront * Math.min(FOLLOW_OPEN_MS, p.ahead.speedMs * 0.22)
+            then - deficit * inFront * Math.min(FOLLOW_OPEN_MS, p.ahead.speedMs * 0.22)
             + (1 - inFront) * 20);
         }
       }
@@ -2190,8 +2213,17 @@ export class AIVehicleController {
       const a = requiredDecelMs2(
         speed, hz.gapM, hz.speedMs, inLane ? PIT_STANDOFF_M : TRAFFIC_STANDOFF_M,
       );
-      if (a > aReq) aReq = a;
-    }
+      // And like a corner it counts for nothing until most of the brakes are
+      // needed for it. A car two hundred metres up the road and slowing for the
+      // next corner had the one behind off the throttle on the straight, and the
+      // one behind that sooner still: with three seconds of clear road a car
+      // lost seven tenths at a single corner. One that is slower than its corner
+      // asks for is another matter, and so is one right in front.
+      const usual = !inLane && hz.speedMs > this.speedTargetAt(car, s + hz.gapM, p) * USUAL_PACE_SHARE;
+      const patience = usual ? decelMid * CAR_BRAKE_SHARE * clamp01(hz.gapM / speed / CAR_NEAR_S - 0.5) : 0;
+      this.brakingForCar = a > (this.brakingForCar ? patience * 0.4 : patience);
+      if (this.brakingForCar && a > aReq) aReq = a;
+    } else this.brakingForCar = false;
 
     // --- Pedals ------------------------------------------------------------
     // Brake force needed once drag has done its share. Negative means coasting
