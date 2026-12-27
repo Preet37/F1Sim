@@ -90,6 +90,8 @@ for (const def of CIRCUITS) {
     const m = o as THREE.Mesh;
     if (!m.isMesh || (m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) return;
     if (!m.geometry.getAttribute('color')) return;
+    // The hills on the skyline go along with the camera and are never this near.
+    if (m.name === 'horizon') return;
     // Paint is a skin on the road, not something a tyre climbs.
     if ((m.material as THREE.Material).polygonOffsetFactor === -2) return;
     (isScenery(m) ? scenery : ground).push(new RoadTriangles(m));

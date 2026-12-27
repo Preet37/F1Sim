@@ -112,6 +112,10 @@ const VERGE_FALLBACK_M = 16;
 /** Where the ground beside the road is cut across, metres out: level, and beside banking. */
 const FLAT_CUTS_M: readonly number[] = [0];
 const BANKED_CUTS_M: readonly number[] = [0, 0.6, 1.185, 1.8, 2.5, 3.3, 4.2, 5.3, 6.8, 9.5];
+/** The widest of those near the mat. */
+const CUT_M = 0.9;
+/** One flat strip may be this far off the ground it stands for before it is cut, metres. */
+const WARP_MAX_M = 0.003;
 /** Most the ground beside the road may step in or out between nodes, metres. */
 export const SHOULDER_SLOPE_M = 0.6;
 /**
@@ -1566,6 +1570,15 @@ export function buildTrackMeshes(
     }
   };
 
+  /** How far a flat strip this wide between two stations is from the ground it stands for. */
+  const warpOf = (s0: ReturnType<typeof frameLerp>, s1: ReturnType<typeof frameLerp>, wide: number): number =>
+    0.5 * wide * Math.hypot(s1.nx - s0.nx, s1.nz - s0.nz)
+      * Math.abs(s1.elev - s0.elev) / Math.max(0.1, Math.hypot(s1.x - s0.x, s1.z - s0.z));
+
+  /** Whether the ground beside the road from node `a` to `b` is laid in narrow strips. */
+  const isCut = (a: number, b: number): boolean => track.banking[a] !== 0 || track.banking[b] !== 0
+    || warpOf(frameLerp(a, b, 0), frameLerp(a, b, 1), runoffW) / step > WARP_MAX_M;
+
   /** Sweeps the kerb section from node `a` to node `b` on one side. */
   const sweepKerb = (a: number, b: number, sign: 1 | -1): void => {
     const colourA = ((a / step) & 1) === 0 ? 0 : 1;
@@ -1623,10 +1636,10 @@ export function buildTrackMeshes(
       if (astro > 0.15) {
         // Where a corner climbs as it turns, the verge quad below is warped and
         // comes up through a mat laid flat on it. Lifted by as much as that warp.
-        const turn = Math.hypot(s1.nx - s0.nx, s1.nz - s0.nz) * (KERB_SUB / step);
-        const climb = Math.abs(s1.elev - s0.elev) / Math.max(0.1, Math.hypot(s1.x - s0.x, s1.z - s0.z));
-        const y = Y_ASTRO + Math.min(MAT_LIFT_MAX_M, 0.5 * Math.max(room0, room1) * turn * climb);
-        const mats = track.banking[a] !== 0 || track.banking[b] !== 0 ? 3 : 1;
+        const cut = isCut(a, b);
+        const y = Y_ASTRO + Math.min(MAT_LIFT_MAX_M,
+          warpOf(s0, s1, cut ? CUT_M : Math.max(room0, room1)) * (KERB_SUB / step));
+        const mats = cut ? 3 : 1;
         for (let m = 0; m < mats; m++) {
           const from = KERB_OUTER_M + astro * m / mats, to = KERB_OUTER_M + astro * (m + 1) / mats;
           const g0 = at(s0, from, y);
@@ -1900,7 +1913,8 @@ export function buildTrackMeshes(
         // Beside a banked road the camber runs out in a curve. One flat strip
         // across all of it buries the kerb on one side and leaves cars hanging
         // in the air on the other.
-        const banked = track.banking[a] !== 0 || track.banking[b] !== 0;
+        // Nor will one lie on a corner that climbs as it turns.
+        const banked = isCut(a, b);
         const cuts = banked ? BANKED_CUTS_M : FLAT_CUTS_M;
         for (let c = 0; c < cuts.length; c++) {
           const from = cuts[c], to = cuts[c + 1] ?? Infinity;
