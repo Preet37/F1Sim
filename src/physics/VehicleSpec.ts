@@ -435,6 +435,8 @@ export function specForTeam(perf: TeamPerformance, base: VehicleSpec = BASE_F1_S
     ...base,
     dryMassKg: base.dryMassKg * (perf.massMult ?? 1),
     icePowerW: base.icePowerW * perf.powerMult,
+    // Half the engine is half the fuel.
+    peakFuelBurnLps: base.peakFuelBurnLps * perf.powerMult,
     ersPowerW: base.ersPowerW * perf.ersMult,
     clBase: base.clBase * perf.downforceMult,
     cdBase: base.cdBase * perf.dragMult,

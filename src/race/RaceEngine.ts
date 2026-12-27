@@ -789,8 +789,8 @@ export class RaceEngine {
     // hundred kilos of ballast nobody asked for and a slower car than the
     // player is entitled to.
     const raceLaps = config.laps || def.raceLaps;
-    const fuelL = config.kind === 'race'
-      ? raceFuelLoadL(raceLaps, this.track.referenceLapTime, BASE_F1_SPEC.fuelCapacityL)
+    const fuelFor = (power: number): number => config.kind === 'race'
+      ? raceFuelLoadL(raceLaps, this.track.referenceLapTime, BASE_F1_SPEC.fuelCapacityL, power)
       : 40;
 
     for (let i = 0; i < field.length; i++) {
@@ -801,7 +801,7 @@ export class RaceEngine {
         i, d, team, this.track,
         i === config.playerIndex,
         config.seed + i * 7919,
-        fuelL, compound,
+        fuelFor(team.performance.powerMult), compound,
         config.aiDifficulty,
       );
       // Each car gets its own box. Slot order follows the entry list, which is

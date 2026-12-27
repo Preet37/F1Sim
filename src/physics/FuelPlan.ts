@@ -161,6 +161,12 @@ export const FUEL_FIXED_S = 240;
  * @param laps            race distance in laps, from the SESSION
  * @param referenceLapS   the solved reference lap time for this circuit
  * @param capacityL       the tank, `VehicleSpec.fuelCapacityL`
+ * @param power           this car's engine against a Formula 1 one. A smaller one
+ *                        burns less a second and is on the road for longer: lap
+ *                        time goes with the cube root of power, so the fuel for
+ *                        a race goes with what is left, the two-thirds power.
+ *                        Formula 3 has 0.49 of it, and laps Silverstone in 1.14
+ *                        times as long where this rule allows for 1.27.
  *
  * THE DISTANCE IS THE SESSION'S. The old formula used `def.raceLaps`
  * unconditionally, so a five-lap harness race and a quarter-distance career
@@ -173,9 +179,9 @@ export const FUEL_FIXED_S = 240;
  * kilos, which is what a real car starts a Grand Prix with. What covers the
  * shortfall is `fuelPaceScale`, exactly as it does in the real sport.
  */
-export function raceFuelLoadL(laps: number, referenceLapS: number, capacityL: number): number {
+export function raceFuelLoadL(laps: number, referenceLapS: number, capacityL: number, power = 1): number {
   const planS = laps * referenceLapS * RACE_PACE_VS_REFERENCE + FUEL_FIXED_S;
-  const planL = planS * RACE_BURN_L_PER_S * (1 + FUEL_RESERVE_SHARE);
+  const planL = planS * RACE_BURN_L_PER_S * (1 + FUEL_RESERVE_SHARE) * Math.pow(power, 2 / 3);
   return Math.min(capacityL, planL);
 }
 
