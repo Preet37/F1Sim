@@ -1,3 +1,4 @@
+import { releaseTyreTextures } from './TyreTexture';
 import * as THREE from 'three';
 import { clamp, clamp01, damp } from '../core/MathUtils';
 import {
@@ -1247,6 +1248,7 @@ export class Renderer {
   }
 
   unloadSession(): void {
+    releaseTyreTextures();
     if (this.racingLine) {
       this.scene.remove(this.racingLine.mesh);
       this.racingLine.dispose();

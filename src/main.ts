@@ -529,7 +529,7 @@ class Game {
     const seedParam = Number(q.get('seed'));
     const config: SessionConfig = {
       kind, name, durationS, laps,
-      playerIndex: 0,
+      playerIndex: playerIndexIn(DRIVERS, QUICK_SEAT.id),
       standingStart: kind === 'race' && q.get('rolling') !== '1',
       // A deep link is used for headless verification and for jumping straight
       // into a session; honour the same garage-start rule as the menus, but let

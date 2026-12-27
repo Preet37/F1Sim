@@ -930,6 +930,19 @@ export function sidewallMaterial(id: CompoundId): THREE.MeshStandardMaterial {
   return mat;
 }
 
+/**
+ * Hands the graphics card its memory back between sessions and keeps the
+ * paintwork: a compound the next race does not use is not held on to, and one
+ * it does use is uploaded again from the canvas already drawn.
+ */
+export function releaseTyreTextures(): void {
+  for (const t of cache.values()) {
+    t.map.dispose();
+    t.surface.dispose();
+  }
+  for (const t of bandTextures.values()) t.dispose();
+}
+
 export function disposeTyreCache(): void {
   for (const t of cache.values()) {
     t.map.dispose();
