@@ -10,7 +10,8 @@ import {
   aidPreset, DEFAULT_AID_PRESET, normaliseAidOverrides, type AidOverrides, type AidPresetId,
 } from '../physics/DriverAids';
 import { DEFAULT_STEERING_FEEL, steeringFeel } from '../input/SteeringFeel';
-import { DEFAULT_WEEKEND_OPTIONS, type WeekendOptions } from '../race/WeekendFormat';
+import type { WeekendOptions } from '../race/WeekendFormat';
+import { CAREER_WEEKEND } from './Weekend';
 import {
   DEFAULT_GRAPHICS, normaliseGraphics, normaliseTier,
   type GraphicsSettings, type QualityTier,
@@ -35,6 +36,8 @@ import {
  */
 
 const STORAGE_PREFIX = 'f1sim.career.';
+/** Two earlier copies of each career, newest first. */
+const BACKUP_SUFFIXES = ['.backup1', '.backup2'] as const;
 const INDEX_KEY = 'f1sim.saves';
 const SETTINGS_KEY = 'f1sim.settings';
 /**
@@ -42,6 +45,9 @@ const SETTINGS_KEY = 'f1sim.settings';
  * See `src/career/SaveCodec.ts` for what a version actually means here.
  */
 export { SAVE_VERSION as CURRENT_SAVE_VERSION } from './CareerState';
+
+/** A load that came from a backup says so, because the player has lost a little. */
+export type CareerLoad = LoadResult & { recovered?: true };
 
 export interface SaveSlotInfo {
   id: string;
@@ -128,6 +134,10 @@ export interface GameSettings {
    * finishes — see `Main.playIntro`.
    */
   introSeen: boolean;
+  /** The list of keys has been shown once. It is on H after that. */
+  helpSeen: boolean;
+  /** How big everything drawn over the race is. 1 is the designed size, 0 follows the screen. */
+  hudScale: number;
   /**
    * Speak the team radio out loud, using the browser's speech synthesiser.
    *
@@ -162,12 +172,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   racingLine: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,
+  helpSeen: false,
+  hudScale: 0,
   teamRadioVoice: false,
   // Copied rather than shared: DEFAULT_SETTINGS is spread into a live settings
   // object, and a shared `profiles` map would let one career's controller
   // configuration leak into the defaults every other one starts from.
   gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
-  weekend: { ...DEFAULT_WEEKEND_OPTIONS },
+  weekend: { ...CAREER_WEEKEND },
 };
 
 /** True when localStorage is usable. Probed once. */
@@ -223,7 +235,14 @@ function removeRaw(key: string): void {
   }
 }
 
+/** Where in the championship a career is. A backup is kept for each new place. */
+const placeOf = (state: CareerState): string =>
+  (state.season?.year ?? 0) + '/' + (state.season?.tiers?.[state.tier]?.round ?? 0);
+
 export class SaveManager {
+  /** Where each career was at its last save, so most saves skip reading it back. */
+  private readonly lastPlace = new Map<string, string>();
+
   /** True when saves are only in memory and will be lost on reload. */
   get isEphemeral(): boolean {
     return !hasStorage();
@@ -246,7 +265,17 @@ export class SaveManager {
 
   /** Writes a career and updates the index. Returns false if only in memory. */
   save(id: string, state: CareerState): boolean {
-    const ok = writeRaw(STORAGE_PREFIX + id, encode(state));
+    // Storage that was refused earlier may have been allowed since.
+    if (storageAvailable === false) storageAvailable = null;
+    this.keepBackup(id, state);
+    const text = encode(state);
+    let ok = writeRaw(STORAGE_PREFIX + id, text);
+    // The career itself matters more than its copies: give up the oldest first.
+    for (const suffix of [...BACKUP_SUFFIXES].reverse()) {
+      if (ok || !hasStorage()) break;
+      removeRaw(STORAGE_PREFIX + id + suffix);
+      ok = writeRaw(STORAGE_PREFIX + id, text);
+    }
 
     const info: SaveSlotInfo = {
       id,
@@ -265,15 +294,50 @@ export class SaveManager {
   }
 
   /**
+   * Keeps the last save of the round that has just been left.
+   *
+   * Only when the round changes: a copy per save would hold the same ten
+   * minutes twice. And only when that save opens, so damage never replaces a
+   * good backup.
+   */
+  private keepBackup(id: string, state: CareerState): void {
+    const place = placeOf(state);
+    if (this.lastPlace.get(id) === place) return;
+    this.lastPlace.set(id, place);
+    const key = STORAGE_PREFIX + id;
+    const last = readRaw(key);
+    const was = decode(last);
+    if (!last || !was.ok || placeOf(was.state) === place) return;
+    const older = readRaw(key + BACKUP_SUFFIXES[0]);
+    if (older) writeRaw(key + BACKUP_SUFFIXES[1], older);
+    writeRaw(key + BACKUP_SUFFIXES[0], last);
+  }
+
+  /**
    * Loads a career, with the reason attached when it cannot be loaded.
+   *
+   * A damaged save falls back to its newest backup that opens. One from a newer
+   * build does not: it is whole, and an older copy would throw progress away.
    *
    * The reason matters. "This save was written by a newer build" and "this file
    * is not a save at all" want completely different things said to the player,
    * and the previous version of this returned `null` for both — so the only
    * message the game could show was the unhelpful one.
    */
-  loadResult(id: string): LoadResult {
-    return decode(readRaw(STORAGE_PREFIX + id));
+  loadResult(id: string): CareerLoad {
+    const main = decode(readRaw(STORAGE_PREFIX + id));
+    if (main.ok || main.reason === 'from-the-future') return main;
+    const copy = this.loadBackup(id);
+    return copy ? { ok: true, state: copy, recovered: true } : main;
+  }
+
+  /** The newest backup that opens, or null. */
+  loadBackup(id: string): CareerState | null {
+    for (const suffix of BACKUP_SUFFIXES) {
+      const copy = decode(readRaw(STORAGE_PREFIX + id + suffix));
+      if (copy.ok) return copy.state;
+    }
+    return null;
   }
 
   /** Loads a career, or null. The convenience form, for callers with nothing to say. */
@@ -283,7 +347,9 @@ export class SaveManager {
   }
 
   deleteSave(id: string): void {
+    this.lastPlace.delete(id);
     removeRaw(STORAGE_PREFIX + id);
+    for (const suffix of BACKUP_SUFFIXES) removeRaw(STORAGE_PREFIX + id + suffix);
     this.writeIndex(this.listSaves().filter((s) => s.id !== id));
   }
 
@@ -332,7 +398,7 @@ export class SaveManager {
       // existed has no `weekend` key at all, and one written by a build with
       // fewer fields in it would leave the new ones undefined — which reaches
       // `raceLapsFor` as NaN and produces a race of NaN laps.
-      merged.weekend = { ...DEFAULT_WEEKEND_OPTIONS, ...(parsed.weekend ?? {}) };
+      merged.weekend = { ...CAREER_WEEKEND, ...(parsed.weekend ?? {}) };
       // And again for graphics, for the same reason and one more: this one
       // reaches `setPixelRatio`. A `resolution` of `null` or `NaN` from a save
       // written by hand or by a build that stored it differently produces a
@@ -348,7 +414,7 @@ export class SaveManager {
       return {
         ...DEFAULT_SETTINGS,
         gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
-        weekend: { ...DEFAULT_WEEKEND_OPTIONS },
+        weekend: { ...CAREER_WEEKEND },
         graphics: { ...DEFAULT_GRAPHICS },
       };
     }
@@ -363,9 +429,8 @@ export class SaveManager {
     return JSON.stringify(JSON.parse(encode(state)), null, 2);
   }
 
-  /** Imports a career from JSON text. */
-  importSave(text: string): CareerState | null {
-    const r = decode(text);
-    return r.ok ? r.state : null;
+  /** Reads a career from a file's text, with the reason when it is not one. */
+  importSave(text: string): LoadResult {
+    return decode(text);
   }
 }

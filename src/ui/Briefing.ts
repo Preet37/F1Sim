@@ -92,18 +92,17 @@ export function newsFeed(
   const ordered = stories.slice().sort((a, b) =>
     weight(a) - weight(b) || (a.mine === b.mine ? 0 : a.mine ? -1 : 1));
 
+  el('div', 'section-title', parent, 'News');
   const feed = el('div', 'news', parent);
   for (const s of ordered.slice(0, limit)) {
-    const item = el('div',
-      'newsitem k-' + s.kind + (s.mine ? ' mine' : '') + ' ' + s.weight, feed);
+    const item = el('div', 'newsitem k-' + s.kind + (s.mine ? ' mine' : ''), feed);
     el('div', 'newsitem-kind', item, KIND_LABEL[s.kind]);
-    const body = el('div', 'newsitem-body', item);
-    el('div', 'newsitem-head', body, s.headline);
-    if (s.detail) el('div', 'newsitem-detail', body, s.detail);
+    el('div', 'newsitem-head', item, s.headline);
+    if (s.detail) el('div', 'newsitem-detail', item, s.detail);
   }
 }
 
-/** The column on the left of every line. Six words at most, all of them nouns. */
+/** What sort of story it is. */
 const KIND_LABEL: Record<Story['kind'], string> = {
   result: 'Result',
   championship: 'Standings',

@@ -1,5 +1,6 @@
 import './setup.css';
 
+import { pressable } from './MenuNav';
 import { applySetup, specForTeam, baselineSetupFor, type CarSetup, type VehicleSpec } from '../physics/VehicleSpec';
 import { DRY_COMPOUNDS, WET_COMPOUNDS, getCompound, type CompoundId } from '../data/tires';
 import type { Team } from '../data/teams';
@@ -472,7 +473,7 @@ export function buildSetupScreen(parent: HTMLElement, opts: SetupScreenOptions):
           : c.wearRate > 1.2 ? 'Fastest, but the shortest stint'
           : c.wearRate < 0.8 ? 'Slowest, but it will run and run'
           : 'The compromise: quick enough, and it lasts');
-      card.addEventListener('click', () => { compound = id; changed(); });
+      pressable(card, () => { compound = id; changed(); });
       refresh.push(() => card.classList.toggle('selected', compound === id));
     }
   }
@@ -515,15 +516,19 @@ export function setupSummary(
   const modified = (Object.keys(base) as (keyof CarSetup)[])
     .some((k) => Math.abs(setup[k] - base[k]) > 1e-6);
 
+  const wing = setup.downforceLevel;
+  const idx = balanceIndex(spec, 200 / 3.6, mass);
   return {
-    headline:
-      (setup.downforceLevel * 100).toFixed(0) + '% wing · ' +
-      (topSpeedMs(spec) * 3.6).toFixed(0) + ' km/h · ' +
-      lateralG(spec, 250 / 3.6, mass).toFixed(2) + 'g at 250',
+    headline: (modified ? 'Your own setup' : 'Set up by your engineers') + ' for ' + track.name,
     detail:
-      getCompound(compound).name + ' tyres · brakes ' + (setup.brakeBias * 100).toFixed(0) +
-      '% front (' + brakingLimit(spec, 250 / 3.6, mass).axle + ') · ' +
-      balanceWord(balanceIndex(spec, 200 / 3.6, mass)),
+      'Tops out at ' + (topSpeedMs(spec) * 3.6).toFixed(0) + ' km/h. ' +
+      (wing < 0.35 ? 'Small wings: fast on the straights, less grip in corners. '
+        : wing > 0.65 ? 'Big wings: strong grip in corners, slower on the straights. '
+          : 'Middling wings: some of each, corner grip and straight-line speed. ') +
+      (idx > 2.5 ? 'The back slides easily.' : idx > 0.7 ? 'It turns in sharply.'
+        : idx < -2.5 ? 'It is stable, and slow to turn in.' : idx < -0.7 ? 'It is stable and predictable.'
+          : 'It is evenly balanced.') +
+      ' ' + getCompound(compound).name + ' tyres.',
     modified,
   };
 }

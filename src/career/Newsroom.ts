@@ -79,6 +79,23 @@ export interface Story {
   mine: boolean;
 }
 
+/**
+ * What the player did or said in a conversation that made the papers.
+ *
+ * Kept with the round it happened in, so it is news until the next race and
+ * then it is not. Latest first, and never more than two at once.
+ */
+export function storyNews(state: CareerState, round: number): Story[] {
+  return (state.narrative.news ?? [])
+    .filter((h) => h.year === state.season.year && h.round === round && h.tier === state.tier)
+    .slice(-2).reverse()
+    .map((h) => ({
+      kind: 'transfer', weight: 'story', mine: true,
+      headline: h.headline, ...(h.detail ? { detail: h.detail } : {}),
+      about: { driverIds: [state.playerDriverId], teamIds: [state.teamId] },
+    }));
+}
+
 // ===========================================================================
 // After a round
 // ===========================================================================

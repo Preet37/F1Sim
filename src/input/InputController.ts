@@ -324,6 +324,14 @@ export class InputController {
    */
   shiftUpPressed = false;
   shiftDownPressed = false;
+  /** True for as long as the player is looking over their shoulder. */
+  lookBackHeld = false;
+  /** Clicks of the brake balance knob asked for this frame, positive forwards. */
+  brakeBiasClicks = 0;
+  /** Full battery power for as long as the button is held. */
+  private overtakeHeld = false;
+  /** What the battery is being asked for this frame. */
+  get ersModeNow(): ErsMode { return this.overtakeHeld ? 'overtake' : this.ersMode; }
 
   /** Which source produced the most recent meaningful input. */
   lastSource: InputSource = 'keyboard';
@@ -384,6 +392,7 @@ export class InputController {
     this.targetBrake = 0;
     this.drsHeld = false;
     this.reverseHeld = false;
+    this.lookBackHeld = false;
   }
 
   /** Live joystick state, for the on-screen overlay to draw. */
@@ -593,6 +602,8 @@ export class InputController {
       // and it is kept below, but it was in no menu, on no screen and in no help
       // text, so in practice the mode was one-way.
       case 'g': this.toggleGearMode(); break;
+      case 'u': this.brakeBiasClicks--; break;
+      case 'i': this.brakeBiasClicks++; break;
       default: break;
     }
     // Manual gears on the number keys. A digit now says "manual, this gear"
@@ -635,6 +646,24 @@ export class InputController {
   toggleGearMode(): void {
     if (this.gearMode === 'manual') this.setGearMode('auto');
     else this.selectGear(this.gearRequest > 0 ? this.gearRequest : 1);
+  }
+
+  /**
+   * Brings the selector to the gear the car is really in. Call after the car
+   * has moved, and only once it has read the last request: doing it before
+   * published the old gear a frame later and took the change straight back.
+   */
+  followGearbox(gear: number, served: number): void {
+    if (this.gearMode !== 'manual' || served !== this.publishedGear) return;
+    if (this.gearRequest !== this.publishedGear) return;
+    this.gearRequest = Math.max(1, gear);
+  }
+  private publishedGear = 0;
+
+  /** Hands over a gear picked after this frame's `update`, which is the paddles. */
+  publishGear(out: VehicleControls): void {
+    out.gearRequest = this.gearRequest;
+    this.publishedGear = this.gearRequest;
   }
 
   private onKeyUp(e: KeyboardEvent): void {
@@ -796,6 +825,8 @@ export class InputController {
     let gamepadActive = false;
     let padDrs = false;
     let padReverse = false;
+    let padLookBack = false;
+    let padOvertake = false;
 
     const pad = this.gamepadSuspended ? null : this.gamepads.activePad();
     const profile = pad ? this.gamepads.profileFor(this.gamepadSettings) : null;
@@ -835,6 +866,14 @@ export class InputController {
           case 'pause': if (pressed) this.pausePressed = true; break;
           case 'shiftUp': if (pressed) this.shiftUpPressed = true; break;
           case 'shiftDown': if (pressed) this.shiftDownPressed = true; break;
+          case 'lookBack': padLookBack = now; break;
+          case 'overtake': padOvertake = now; break;
+          case 'autoGears': if (pressed) this.toggleGearMode(); break;
+          case 'biasFront': if (pressed) this.brakeBiasClicks++; break;
+          case 'biasRear': if (pressed) this.brakeBiasClicks--; break;
+          case 'reset': if (pressed) this.resetPressed = true; break;
+          case 'racingLine': if (pressed) this.racingLineToggled = true; break;
+          case 'help': if (pressed) this.helpToggled = true; break;
         }
       }
     } else {
@@ -859,6 +898,8 @@ export class InputController {
     const kb = this.keys;
     const kbDownArrow = kb.has('arrowdown');
     const kbDrs = kb.has('shift');
+    this.lookBackHeld = kb.has('v') || padLookBack;
+    this.overtakeHeld = kb.has('q') || padOvertake;
 
     // Reverse only once genuinely stopped, and only while Down is held.
     //
@@ -1030,12 +1071,13 @@ export class InputController {
     out.throttle = throttle;
     out.brake = brake;
     out.drsRequested = this.drsHeld;
-    out.ersMode = this.ersMode;
+    out.ersMode = this.ersModeNow;
     // 0 is "automatic", and it is published from the MODE rather than from the
     // number. Publishing the raw number is what made the old request a latch:
     // once written it was never unwritten, because nothing but a key press could
     // change it and the only key that could was undiscoverable.
     out.gearRequest = this.gearMode === 'manual' ? this.gearRequest : 0;
+    this.publishedGear = out.gearRequest;
     out.reverse = this.reverseHeld || this.reverseTouchHeld;
     // Reversing needs pedal input; Down alone should be enough to actually move.
     if (out.reverse && out.throttle < 0.35 && out.brake < 0.35) out.brake = 0.6;
@@ -1084,6 +1126,7 @@ export class InputController {
     this.pitRepairTogglePressed = false;
     this.pitConfirmPressed = false;
     this.answerPressed = null;
+    this.brakeBiasClicks = 0;
     this.shiftUpPressed = false;
     this.shiftDownPressed = false;
   }
@@ -1200,7 +1243,7 @@ function isTextEntry(target: EventTarget | null): boolean {
 
 const GAME_KEYS = new Set([
   'w', 'a', 's', 'd', 'b', 'h', ' ', 'c', 'p', 'e', 'l', 'shift', 'escape',
-  't', 'f', 'g', 'enter', 'backspace',
+  't', 'f', 'g', 'enter', 'backspace', 'v', 'q', 'u', 'i',
   'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
   '0', '1', '2', '3', '4', '5', '6', '7', '8',
 ]);

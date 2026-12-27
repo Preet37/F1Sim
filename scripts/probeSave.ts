@@ -33,6 +33,7 @@ import { clearGrid } from '../src/data/teams';
 import { Career } from '../src/career/Career';
 import { SAVE_VERSION, type CareerState } from '../src/career/CareerState';
 import { decode, encode, needsWorldRebuild } from '../src/career/SaveCodec';
+import { SaveManager } from '../src/career/SaveManager';
 import { recordRound, seasonComplete, simulateRound } from '../src/career/Season';
 
 const failures: string[] = [];
@@ -492,6 +493,50 @@ function roundTrips(state: CareerState, where: string): CareerState | null {
     check(odd.state.history !== undefined, 'backfill did not give a sparse save its history');
     check(odd.state.prepSlotsLeft !== undefined, 'backfill left a number undefined');
   }
+}
+
+// ---------------------------------------------------------------------------
+// 5. A damaged save goes back to the last good one
+// ---------------------------------------------------------------------------
+{
+  const store = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    },
+  };
+  const saves = new SaveManager();
+  const career = Career.create({
+    firstName: 'Back', lastName: 'Up', nationality: 'United Kingdom', raceNumber: 9, seed: 77,
+  });
+  const rounds: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    check(saves.save('b', career.state), 'a save to working storage reported failure');
+    rounds.push(career.round);
+    career.recordPlayerRound(career.simulatePlayerRound());
+  }
+  const main = [...store.keys()].find((k) => k.endsWith('.b'));
+  check(!!main, 'the career was not written');
+  if (main) {
+    store.set(main, store.get(main)!.slice(0, 500));
+    const back = saves.loadResult('b');
+    check(back.ok && back.recovered === true, 'a damaged save did not fall back to its backup');
+    if (back.ok) {
+      const at = new Career(back.state).round;
+      check(at === rounds[2], `the backup is from round ${at}, and round ${rounds[2]} was the last good one`);
+    }
+    // The newest backup damaged as well: the older one is still there.
+    store.set(main + '.backup1', '{');
+    const older = saves.loadResult('b');
+    check(older.ok && new Career(older.state).round === rounds[1], 'the second backup was not used');
+    // From a newer build is whole, not damaged: never silently replaced by an old copy.
+    store.set(main, encode(career.state).replace(/"saveVersion":\d+/, '"saveVersion":9999'));
+    const future = saves.loadResult('b');
+    check(!future.ok && future.reason === 'from-the-future', 'a newer save was replaced by a backup');
+  }
+  delete (globalThis as { window?: unknown }).window;
 }
 
 clearGrid();

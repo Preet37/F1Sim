@@ -559,9 +559,8 @@ async function main(): Promise<void> {
       `panel/frame ${(r.tower.width / r.viewport.w * 100).toFixed(1)}% ` +
       '(reference in situ: 14.0% in 73.png, 16.8% in 74.png)');
 
-    // THE FACE. `public/assets/fonts/` is gitignored and regenerated with
-    // `npx tsx scripts/fetchAssets.ts fonts`, so a build without it falls
-    // through to Archivo and draws a board that is merely not quite right. A
+    // THE FACE. A build without `public/assets/fonts/` falls through to
+    // Archivo and draws a board that is merely not quite right. A
     // probe that let that pass silently would be a probe that says the copy
     // landed when the type — half of what makes the reference look like the
     // reference — never arrived.

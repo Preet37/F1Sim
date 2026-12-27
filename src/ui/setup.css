@@ -93,7 +93,6 @@
   min-width: 60px;
   border-radius: 0;
   background: var(--line-2);
-  outline: none;
   touch-action: manipulation;
   cursor: pointer;
 }
@@ -252,46 +251,20 @@
 
 .garage-text { flex: 1 1 320px; min-width: 0; }
 
-.garage-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-  font-family: var(--font-data);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-3);
-}
-
-.garage-tag {
-  border: 1px solid var(--line-2);
-  padding: 2px 7px 3px;
-  font-size: 13px;
-  color: var(--ink-3);
-}
-/* A sheet the player has edited is no longer the engineers' baseline, and
-   that is a fact about the car, so it is marked in green. */
-.garage-tag.modified {
-  border-color: rgba(0, 217, 95, 0.45);
-  background: var(--fill-green);
-  color: var(--sig-green);
-}
-
 .garage-headline {
-  font-family: var(--font-data);
-  font-size: clamp(15px, 2.2vw, 20px);
+  font-family: var(--font-ui);
+  font-size: 18px;
   font-weight: 700;
-  margin-top: 8px;
-  letter-spacing: -0.02em;
   color: var(--ink);
 }
 
 .garage-detail {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 15px;
   color: var(--ink-2);
-  margin-top: 6px;
+  margin-top: 4px;
   line-height: 1.5;
+  max-width: 78ch;
 }
 
 .garage-action { flex: 0 0 auto; }

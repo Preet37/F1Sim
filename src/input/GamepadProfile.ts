@@ -57,11 +57,15 @@ export const AXIS_ROLES: readonly AxisRole[] = ['steer', 'throttle', 'brake', 'c
 /** Everything that can be put on a button. */
 export type ButtonAction =
   | 'shiftUp' | 'shiftDown' | 'drs' | 'ers' | 'pit' | 'camera' | 'pause' | 'reverse'
-  | 'pitTyre' | 'pitRepair' | 'pitConfirm';
+  | 'pitTyre' | 'pitRepair' | 'pitConfirm'
+  | 'lookBack' | 'overtake' | 'autoGears' | 'biasFront' | 'biasRear'
+  | 'reset' | 'racingLine' | 'help';
 
 export const BUTTON_ACTIONS: readonly ButtonAction[] = [
   'shiftUp', 'shiftDown', 'drs', 'ers', 'pit', 'camera', 'pause', 'reverse',
   'pitTyre', 'pitRepair', 'pitConfirm',
+  'lookBack', 'overtake', 'autoGears', 'biasFront', 'biasRear',
+  'reset', 'racingLine', 'help',
 ];
 
 export const BUTTON_LABELS: Record<ButtonAction, string> = {
@@ -79,6 +83,14 @@ export const BUTTON_LABELS: Record<ButtonAction, string> = {
   pitTyre: 'Pit: next tyre',
   pitRepair: 'Pit: front wing',
   pitConfirm: 'Pit: confirm',
+  lookBack: 'Look back (hold)',
+  overtake: 'Full battery power (hold)',
+  autoGears: 'Automatic gears on or off',
+  biasFront: 'Brakes: more front',
+  biasRear: 'Brakes: more rear',
+  reset: 'Put the car back on the track',
+  racingLine: 'Racing line on or off',
+  help: 'Show the controls',
 };
 
 /**
@@ -97,6 +109,29 @@ function padPitButtons(nButtons: number): Pick<
     pitTyre: nButtons > 15 ? btn(15) : unboundButton(),
     pitRepair: nButtons > 14 ? btn(14) : unboundButton(),
     pitConfirm: nButtons > 12 ? btn(12) : unboundButton(),
+  };
+}
+
+/** Everything added after the first profiles were saved. */
+type LaterAction = 'lookBack' | 'overtake' | 'autoGears' | 'biasFront' | 'biasRear'
+  | 'reset' | 'racingLine' | 'help';
+
+/**
+ * Where those land on a device nobody has configured. A pad has three buttons
+ * left; the paddles put it in manual gears, so the way back gets one of them.
+ */
+function laterButtons(cls: DeviceClass, nButtons: number): Record<LaterAction, ButtonRef> {
+  const at = (i: number): ButtonRef => (nButtons > i ? btn(i) : unboundButton());
+  const wheel = cls === 'wheel';
+  return {
+    lookBack: at(wheel ? 7 : 11),
+    overtake: wheel ? unboundButton() : at(10),
+    autoGears: at(wheel ? 23 : 13),
+    biasFront: wheel ? at(19) : unboundButton(),
+    biasRear: wheel ? at(20) : unboundButton(),
+    reset: unboundButton(),
+    racingLine: unboundButton(),
+    help: unboundButton(),
   };
 }
 
@@ -318,6 +353,7 @@ export function autoProfileFor(pad: GamepadLike): GamepadProfile {
         pitTyre: nButtons > 10 ? btn(10) : unboundButton(),
         pitRepair: nButtons > 11 ? btn(11) : unboundButton(),
         pitConfirm: nButtons > 6 ? btn(6) : unboundButton(),
+        ...laterButtons(cls, nButtons),
       },
       // A wheel has real travel and real self-centring, so it wants none of the
       // softening a thumbstick needs.
@@ -347,6 +383,7 @@ export function autoProfileFor(pad: GamepadLike): GamepadProfile {
       pause: nButtons > 9 ? btn(9) : unboundButton(),
       reverse: nButtons > 1 ? btn(1) : unboundButton(),
       ...padPitButtons(nButtons),
+      ...laterButtons(cls, nButtons),
     },
     // Linear and uncapped, which is exactly what the hard-coded gamepad path
     // did before this profile existed. A thumbstick usually wants a curve above
@@ -698,6 +735,18 @@ export function normaliseProfile(raw: unknown, fallbackId = 'controller'): Gamep
   for (const role of AXIS_ROLES) axes[role] = axis(rawAxes[role], unboundAxis());
   const buttons = {} as Record<ButtonAction, ButtonRef>;
   for (const action of BUTTON_ACTIONS) buttons[action] = button(rawButtons[action], unboundButton());
+  // A profile saved before some of these existed gets their usual buttons, as
+  // long as the player has not put something else there. The saved key ends in
+  // the device's button count.
+  const count = Number(/(\d+)b$/.exec(fallbackId)?.[1] ?? 0);
+  const later = laterButtons(cls, count);
+  for (const action of Object.keys(later) as LaterAction[]) {
+    const ref = later[action];
+    if (rawButtons[action] !== undefined || ref.kind === 'none') continue;
+    const taken = BUTTON_ACTIONS.some((a) => buttons[a].kind === 'button' && buttons[a].index === ref.index)
+      || AXIS_ROLES.some((r) => axes[r].kind === 'button' && axes[r].index === ref.index);
+    if (!taken) buttons[action] = ref;
+  }
 
   const t = (o.steer ?? {}) as Partial<SteerTuning>;
   return {

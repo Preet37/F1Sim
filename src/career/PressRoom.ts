@@ -42,6 +42,8 @@ interface Facts {
   fans: number;
   contractUp: boolean;
   trust: number;
+  /** Something the story has done, or a scene that has been played. */
+  story: (id: string) => boolean;
 }
 
 interface Asked {
@@ -49,6 +51,8 @@ interface Asked {
   /** About the race just run, or about everything else. */
   about: 'race' | 'season';
   when: (f: Facts) => boolean;
+  /** Only ever asked once. */
+  once?: true;
   text: string;
   answers: [Tone, string, ...Effect[]][];
 }
@@ -158,16 +162,16 @@ export const PRESS_QUESTIONS: readonly Asked[] = [
   // --- The rival --------------------------------------------------------------------
   { id: 'riv-ahead', about: 'race', when: (f) => f.rivalAhead === true && f.heat >= 25, text: '{rival} came out on top this time. Is this getting personal?',
     answers: [['warm', '{rival} makes me better. I would not swap that for anything.', R(-6), N(1)],
-      ['cool', 'It is a race. It has been personal since I was eight.', F(2)],
+      ['cool', 'It is a race. They are all personal.', F(2)],
       ['hot', 'It got personal at the second corner.', R(10), F(3)]] },
   { id: 'riv-behind', about: 'race', when: (f) => f.rivalAhead === false && f.heat >= 25 && f.pos > 0, text: 'You finished ahead of {rival}. Did you enjoy that more than you should have?',
     answers: [['warm', 'It was a good clean fight. We will both sleep.', R(-5), N(1)],
       ['cool', 'It is the same number of points whoever is behind you.', P(-2)],
       ['hot', 'I enjoyed it exactly as much as I should have.', R(9), F(4)]] },
-  { id: 'riv-quote', about: 'season', when: (f) => f.heat >= 45, text: '{rival} told us an hour ago that you leave the door open and then complain about the draught. Any reply?',
-    answers: [['warm', 'That is quite good. Tell {rival} I laughed.', R(-7), F(3)],
-      ['cool', 'I do not remember complaining.', P(-1)],
-      ['hot', 'Tell {rival} I am bringing a bigger door.', R(10), F(4)]] },
+  { id: 'riv-quote', about: 'season', when: (f) => f.heat >= 45, text: 'There is one camera now that does nothing but follow you and {rival}. Does it feel like a race inside the race?',
+    answers: [['warm', 'It does, and it is a good one. Tell {rival} I said so.', R(-7), F(3)],
+      ['cool', 'There are a lot of other cars out there. I look at all of them.', P(-1)],
+      ['hot', 'It does. I hope the camera can keep up.', R(10), F(4)]] },
   { id: 'riv-title', about: 'season', when: (f) => f.heat >= 35 && f.table <= 5, text: 'Does the championship go through {rival}?',
     answers: [['cool', 'It goes through whoever is in front of me on the day.', P(-2)],
       ['warm', 'Probably. And I hope it goes to the last race.', F(4), R(-2)],
@@ -206,6 +210,36 @@ export const PRESS_QUESTIONS: readonly Asked[] = [
     answers: [['warm', 'I ring people who knew me before any of this.', P(-6)],
       ['cool', 'I get back in the car.', P(-3)],
       ['hot', 'By leaving rooms like this one.', F(-2), P(-4), N(-1)]] },
+
+  // --- What the paddock has been talking about ----------------------------------------
+  { id: 'story-voice', about: 'season', once: true, when: (f) => f.story('ines-away') && f.story('joss-first'), text: 'There is a new voice on your radio. What do you miss about the old one?',
+    answers: [['warm', 'The gaps. She always knew when not to talk.', F(3), P(-2)],
+      ['cool', 'I would rather tell you what I like about the new one.', T(4)],
+      ['sharp', 'Being told that I was wrong before I had done it.', F(4)]] },
+  { id: 'story-back', about: 'season', once: true, when: (f) => f.story('ines-back'), text: 'Your engineer left you and then she came back. How does that work?',
+    answers: [['warm', 'She walked in and told me that I was turning in too early. So, very well.', T(4), F(3)],
+      ['cool', 'We had a race to get ready for.', P(-3)],
+      ['sharp', 'She missed the coffee. You have not tasted the coffee.', F(4)]] },
+  { id: 'story-club', about: 'season', once: true, when: (f) => f.story('club-saved'), text: 'There is a kart club that is still open, and people say that you had something to do with it. Why that one?',
+    answers: [['warm', 'It was the only one that let me in without asking who my father was.', F(6)],
+      ['cool', 'You should ask Walt. He did the work.', N(2)],
+      ['sharp', 'I still owe them for a fence.', F(4)]] },
+  { id: 'story-ada', about: 'season', once: true, when: (f) => f.story('junior-grid'), text: 'Ada Marsh says that you once saved her a chair. She will not tell us any more than that. Will you?',
+    answers: [['warm', 'It was only a chair. She did everything else.', F(5), N(1)],
+      ['cool', 'If she has not told you, then neither will I.', N(2)],
+      ['sharp', 'I would like it back now. She is getting quick.', F(4)]] },
+  { id: 'story-long', about: 'season', once: true, when: (f) => f.story('hanne-printed'), text: 'Everybody in this room has read nine thousand words about you. Is there anything left for us to ask?',
+    answers: [['warm', 'You could ask me how you are. Nobody ever does. How are you?', F(5)],
+      ['cool', 'You could ask about the race.', P(-3)],
+      ['sharp', 'She used all of the good questions. I am sorry.', F(3), N(1)]] },
+  { id: 'story-whole', about: 'season', once: true, when: (f) => f.owner && f.story('kept-whole'), text: 'We hear that somebody tried to buy your team, more than once. Why did you say no?',
+    answers: [['warm', 'There are two hundred people who would have had to hear it from me.', M(6)],
+      ['cool', 'It was not for sale. It still is not.', N(2)],
+      ['sharp', 'He measured the canteen.', M(4), F(3)]] },
+  { id: 'story-shares', about: 'season', once: true, when: (f) => f.owner && f.story('crew-owned'), text: 'The people who build your car now own a piece of it. Has anything changed?',
+    answers: [['warm', 'They turn the lights off. And they look at me differently when I hit something.', M(6), F(3)],
+      ['cool', 'Everybody reads the accounts now.', N(2)],
+      ['hot', 'Yes. Two hundred people want to win as much as I do.', M(5), P(2)]] },
 
   // --- Everything else -----------------------------------------------------------------
   { id: 'step-f2', about: 'season', when: (f) => f.tier === 'F3' && f.table <= 3 && f.round >= 3, text: 'The top two go up to Formula 2. Are you allowed to think about that yet?',
@@ -290,6 +324,7 @@ function facts(career: Career, result: RoundResult): Facts {
     heat: rival?.heat ?? 0, owner: s.mode === 'myteam', tier: s.tier,
     pressure: s.narrative.pressure, fans: s.narrative.fanRating,
     contractUp: s.contractYears <= 1, trust: s.narrative.trust ?? 50,
+    story: (id) => s.narrative.flags[id] === true || s.narrative.answers?.[id] !== undefined,
   };
 }
 
@@ -308,7 +343,8 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
   const asked = n.askedInPress ?? (n.askedInPress = []);
   const taken: Asked[] = [];
   const pick = (about: Asked['about'], more?: (q: Asked) => boolean): void => {
-    const pool = PRESS_QUESTIONS.filter((q) => q.about === about && !taken.includes(q) && q.when(f) && (!more || more(q)));
+    const pool = PRESS_QUESTIONS.filter((q) => q.about === about && !taken.includes(q)
+      && !(q.once && n.flags['asked-' + q.id]) && q.when(f) && (!more || more(q)));
     if (pool.length === 0) return;
     // The one that has been left longest, with a little chance among equals.
     const age = (q: Asked): number => asked.lastIndexOf(q.id);
@@ -319,7 +355,10 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
   pick('race');
   if (f.rivalAhead !== null && f.heat >= 45) pick('race', (q) => q.id.startsWith('riv-'));
   pick('season');
-  for (const q of taken) asked.push(q.id);
+  for (const q of taken) {
+    asked.push(q.id);
+    if (q.once) n.flags['asked-' + q.id] = true;
+  }
   if (asked.length > 60) asked.splice(0, asked.length - 60);
 
   const last = (id: string | undefined): string => (id ? findDriver(s.world, id)?.lastName : '') ?? '';

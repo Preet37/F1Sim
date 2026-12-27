@@ -309,6 +309,7 @@ const ADVICES = [
   'TYRES GONE',
   'SECOND COMPOUND REQUIRED',
   'TYRES WORN — PIT WINDOW OPEN',
+  'SAFETY CAR — CHEAP STOP',
 ];
 
 for (const advice of ADVICES) {

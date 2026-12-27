@@ -1,6 +1,7 @@
 import './controller.css';
 
 import type { InputController } from '../input/InputController';
+import { pressable } from './MenuNav';
 import {
   autoProfileFor, axisFromCapture, baselineOf, buttonFromCapture, buttonPressed,
   captureInput, describeAxis, describeButton, pedalTravel, pedalValue,
@@ -350,7 +351,7 @@ export function buildControllerScreen(
         d.cls === 'wheel' ? 'Racing wheel' : d.cls === 'standard' ? 'Standard gamepad' : 'Generic device');
       el('div', 'card-stat', card,
         d.axes + ' axes · ' + d.buttons + ' buttons · mapping ' + (d.mapping || 'non-standard'));
-      card.addEventListener('click', () => {
+      pressable(card, () => {
         pads.preferredSignature = d.signature;
         settings.activeSignature = d.signature;
         persist();

@@ -6,13 +6,7 @@ import {
   type StrategyOption,
 } from '../race/Strategy';
 import { teamMarkSvg, weatherGlyphSvg } from './Hud';
-// The principal is a PERSON, from `people/`, not the fixed pictogram that used
-// to live in `Hud.ts`. `Hud.principalOf` was keyed on the ten invented team ids
-// and career mode installs the real roster, so for every team the player will
-// ever drive for it fell through to the literal string "Pit wall" behind one
-// shared silhouette — issue #18. `principalDiscSvg` is signature-compatible
-// apart from also reading `team.id`, which this call site already has.
-import { principalDiscSvg } from './people/PrincipalCard';
+import { personPicture } from './people/Portrait';
 import { principalNameOf } from './people/Cast';
 
 /**
@@ -60,7 +54,7 @@ export function buildStrategyScreen(parent: HTMLElement, opts: StrategyScreenOpt
 
   const speaker = el('div', 'strat-speaker', head);
   const portrait = el('div', 'strat-portrait', speaker);
-  portrait.appendChild(principalDiscSvg(team, { headset: true }));
+  portrait.appendChild(personPicture('principal:' + team.id, { suit: team.colour, accent: team.accent, crop: 'face' }));
   const bubble = el('div', 'strat-bubble', speaker);
   el('div', 'strat-who', bubble, principalNameOf(team.id) + ' · Team principal');
   el('div', 'strat-say', bubble, principalLine(team, drivers, track, laps));

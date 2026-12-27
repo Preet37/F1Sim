@@ -161,7 +161,6 @@
 
 .idchip-art { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--carbon-3);
 }
-.idchip-art svg { width: 132%; height: auto; display: block; margin-top: 12%; }
 
 .idchip-text { min-width: 0; }
 .idchip-name { font-weight: 700; font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
