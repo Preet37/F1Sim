@@ -51,7 +51,7 @@ if (what === 'thin') {
     if (part.shapes) {
       out.shapes = {};
       for (const [name, range] of Object.entries(part.shapes)) {
-        const d = f32(range); out.shapes[name] = vert(place((o, t, f) => { for (let c = 0; c < 3; c++) o[t + c] = q(d[f * 3 + c] * K); }, Int16Array, 4), 8, count);
+        const d = f32(range); out.shapes[name] = vert(place((o, t, f) => { for (let c = 0; c < 3; c++) o[t + c] = to(q(d[f * 3 + c] * K), name === 'seat' ? 8 : 1); }, Int16Array, 4), 8, count);
       }
     }
     head.parts.push(out);

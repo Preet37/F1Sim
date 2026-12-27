@@ -28,6 +28,8 @@ export interface PersonOptions {
 export interface Skin {
   object: THREE.Object3D;
   morphs: { influences: number[]; at: Partial<Record<Shape, number>> }[];
+  /** What a coat does when its owner sits down. */
+  lap: { influences: number[]; at: number }[];
   /** For each eye: how far it has turned, and where its lids are. */
   gaze: THREE.Vector2[]; lids: THREE.Vector2[]; lidsAtRest: readonly THREE.Vector2[];
   props(p: Prop): PropModel;
@@ -166,7 +168,6 @@ export class Person implements Actor {
 
     const sat = this.sat.step(this.low === 'sit' ? 1 : 0, 4.2, dt), squat = this.squat.step(this.low === 'crouch' ? 1 : 0, 4.6, dt), low = Math.max(sat, squat);
     const c = Math.cos(this.place.yaw), s = Math.sin(this.place.yaw), ahead = (f: FootPose): number => (f.x - this.place.x) * s + (f.z - this.place.z) * c, stride = clamp((ahead(this.foot[0]) - ahead(this.foot[1])) / 0.62, -1.2, 1.2) * w;
-    if (sat > 0.001) for (const i of [0, 1] as const) { const f = this.foot[i], out = (i ? -1 : 1) * 0.035 * sat; f.x += c * out; f.z -= s * out; }
 
     // Standing: the weight goes from one leg to the other, never on a beat.
     if (t > this.weight.at) { this.weight.at = t + 3.5 + this.r() * 8; const side = Math.sign(this.weight.to) || 1; this.weight.to = this.r() < 0.72 ? -side * (0.45 + 0.55 * this.r()) : side * 0.2 * this.r(); }
@@ -174,7 +175,7 @@ export class Person implements Actor {
     const giggle = this.laugh.step(this.face.feeling === 'laugh' ? 1 : 0, 3, dt) * Math.max(0, Math.sin(t * 24)) * (0.55 + 0.45 * D[1].value(t, 0.6));
     const h = P.hip; h.x = lean * 0.042 + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low);
     h.roll = -lean * 0.050 + this.sway(stride, w) * 1.2; h.yaw = lean * 0.05 - stride * 0.11; h.pitch = 0.02 * w;
-    P.knees = 0.05 + 0.16 * sat + 0.12 * squat;
+    P.knees = 0.05 + 0.16 * sat + 0.12 * squat; for (const l of this.skin.lap) l.influences[l.at] = low;
     if (low > 0) {
       const down = B.hipHeight - (this.seat + 0.085), deep = B.hipHeight - 0.40; h.y = -down * sat - deep * squat * (1 - sat); h.z += -0.30 * ease(0, 0.75, sat) - 0.16 * squat; h.pitch += -0.12 * sat + 0.10 * squat + 0.55 * Math.sin(Math.PI * sat) * 0.5;
       if (squat > 0.001) { const f = this.foot[1], k = squat; f.x -= s * 0.24 * k; f.z -= c * 0.24 * k; f.tip = -0.75 * k; f.lift = B.ball * Math.sin(0.75 * k) - B.ankle * (1 - Math.cos(0.75 * k)); }

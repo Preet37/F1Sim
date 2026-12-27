@@ -15,7 +15,7 @@ export type { TeamLook } from './team';
 export { Person } from './person';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
-const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer']);
+export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer']);
 export const hasActor = (id: string): boolean => BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();
@@ -49,15 +49,15 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false }),
   };
-  const morphs: Skin['morphs'] = [], materials: THREE.Material[] = [];
+  const morphs: Skin['morphs'] = [], lap: Skin['lap'] = [], materials: THREE.Material[] = [];
   for (const [name, part] of figure.parts) {
     const m = make[name](), s = new THREE.SkinnedMesh(part.geometry, m); materials.push(m); s.name = name;
     s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear' || name === 'lid'; s.receiveShadow = name !== 'fur' && name !== 'mouth'; if (name === 'fur') s.renderOrder = 1;
-    if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
+    if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); if (part.shapes.includes('seat')) lap.push({ influences: s.morphTargetInfluences, at: part.shapes.indexOf('seat') }); else morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
     object.add(s);
   }
   return new Person(id as CastId, figure, {
-    object, morphs, gaze, lids, lidsAtRest,
+    object, morphs, lap, gaze, lids, lidsAtRest,
     props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); },
   }, body, options);

@@ -21,8 +21,8 @@ VERBOSE = 'PIECES' in os.environ
 
 
 class Piece:
-    def __init__(self, part, paint, tris, size=1., skin=0., grain=.004, lock=None, weave=1.):
-        self.part, self.paint, self.tris, self.size, self.skin, self.grain, self.lock, self.weave = part, paint, tris, size, skin, grain, lock, weave
+    def __init__(self, part, paint, tris, size=1., skin=0., grain=.004, lock=None, weave=1., hangs=False):
+        self.part, self.paint, self.tris, self.size, self.skin, self.grain, self.lock, self.weave, self.hangs = part, paint, tris, size, skin, grain, lock, weave, hangs
 
 
 def islands(part):
@@ -133,8 +133,8 @@ def dress(pieces, tree, tmp, thin, size=1024):
         nm, _ = relief(q, low, size, lift); s = nm[c.on][:, :2] + slope; s /= np.maximum(1, np.linalg.norm(s, axis=1) / .95)[:, None]
         dark = np.stack([c.ao ** .8, c.ao ** .95, c.ao], -1) if piece.skin else (c.ao ** .9)[:, None]
         colour[c.on] = stored(col * dark); bump[c.on] = np.c_[s * .5 + .5, np.broadcast_to(rough, len(col))]; on |= c.on
-        low.extra = np.tile([piece.skin, piece.weave, 1., 1.], (len(low.p), 1)); low.shapes = {}; low.name = 'wear'; parts.append(low)
-    COLOUR[:], ACCENT[:] = NAVY, ICE; team = spread(team, on); return parts[0].join(*parts[1:]), spread(colour, on), spread(bump, on), np.concatenate([team[..., 0], team[..., 1]]) if team.max() > 0 else None, prints
+        low.extra = np.tile([piece.skin, piece.weave, 1., 1.], (len(low.p), 1)); low.shapes = {k: d for k, d in low.shapes.items() if k == 'seat'}; low.name = 'wear'; parts.append(low)
+    COLOUR[:], ACCENT[:] = NAVY, ICE; team = spread(team, on); return parts[0].join(*parts[1:]), spread(colour, on), spread(bump, on), np.concatenate([team[..., 0], team[..., 1]]) if team.max() > 0 or prints else None, prints
 
 
 # --- painters ---------------------------------------------------------------
