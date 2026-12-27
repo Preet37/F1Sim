@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fine, matte } from './Finish';
+import { dull, fine, matte } from './Finish';
 import { hash } from './Relief';
 
 /**
@@ -570,8 +570,8 @@ function railMaterial(): { material: THREE.MeshStandardMaterial; map: THREE.Canv
   for (let i = 0; i < 3; i++) g.fillRect(i * 85 + 40, 2, 7, 126);
   const map = new THREE.CanvasTexture(canvas);
   map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4;
-  const material = new THREE.MeshStandardMaterial({
+  const material = dull(new THREE.MeshStandardMaterial({
     alphaMap: map, vertexColors: true, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.3, transparent: true, depthWrite: false,
-  });
+  }));
   return { material, map };
 }

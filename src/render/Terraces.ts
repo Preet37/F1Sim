@@ -5,6 +5,7 @@ import type { PlacedTree } from './Backdrop';
 import { byNeighbourhood } from './Neighbourhoods';
 import { Distance, hash } from './Relief';
 import type { Town } from './Town';
+import { matte } from './Finish';
 
 /**
  * Stone terraces under the houses of a hillside town.
@@ -141,7 +142,7 @@ function stonework(made: readonly Block[]): Stonework | null {
         vStone = (transformed + 0.5) * size + instanceMatrix[3].x;
         vTop = (0.5 - transformed.y) * size.y;
         vFace = objectNormal;`);
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = matte(shader.fragmentShader)
       .replace('#include <common>', '#include <common>\nvarying vec3 vStone; varying float vTop; varying vec3 vFace;')
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>

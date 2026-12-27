@@ -84,13 +84,13 @@ export function wear(mat: THREE.MeshStandardMaterial, quality: 'low' | 'high', o
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWearP, vWearN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWearP = position; vWearN = normal;');
-    s.fragmentShader = matte(s.fragmentShader, 'gGloss > 0.02 || roughnessFactor < 0.6')
+    s.fragmentShader = matte(s.fragmentShader, 'gGloss > 0.02 || (uFine > 0.5 && roughnessFactor < 0.6)')
       .replace('#include <common>', `#include <common>\nuniform sampler2D uWear; uniform vec4 uWet; uniform float uFine; varying vec3 vWearP, vWearN; float gGloss = 0.0, gRib = 0.0;${JOINT}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 wearN = normalize(vWearN);
         if (abs(wearN.y) > 0.7) {
           vec2 q = vWearP.xz; vec4 t = texture2D(uWear, q / 11.0), f = uFine > 0.5 ? texture2D(uWear, q.yx / 2.7) : vec4(0.5);
-          diffuseColor.rgb *= mix(0.8, 1.1, t.r) * mix(0.93, 1.05, f.b);
+          diffuseColor.rgb *= mix(0.72, 1.0, t.r) * mix(0.93, 1.05, f.b);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.6, 0.56), smoothstep(0.52, 0.8, t.a) * 0.45);
           ${ribs ? `float fine = 1.0 - smoothstep(0.1, 0.3, fwidth(q.y));
           gRib = sin(q.y * 6.2832 / 0.6) * fine * step(0.0, wearN.y);
@@ -131,7 +131,7 @@ export function wearAlong(mat: THREE.MeshStandardMaterial, quality: 'low' | 'hig
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aAlong; varying vec2 vAlong; varying vec3 vWearN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlong = aAlong; vWearN = normal;');
-    s.fragmentShader = matte(s.fragmentShader, 'gGloss > 0.02 || roughnessFactor < 0.6')
+    s.fragmentShader = matte(s.fragmentShader, 'gGloss > 0.02 || (uFine > 0.5 && roughnessFactor < 0.6)')
       .replace('#include <common>', `#include <common>\nuniform sampler2D uWear; uniform vec4 uWet; uniform float uFine; varying vec2 vAlong; varying vec3 vWearN; float gGloss = 0.0;${JOINT}`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         vec3 wearN = normalize(vWearN);

@@ -130,6 +130,8 @@ export function buildRanges(
   mat.customProgramCacheKey = () => 'ranges';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ranges';
+  // Behind everything, so last: what a house hides is never worked out.
+  mesh.renderOrder = 2;
   mesh.frustumCulled = false;
   mesh.onBeforeRender = (_r, _s, camera) => {
     const e = camera.matrixWorld.elements;

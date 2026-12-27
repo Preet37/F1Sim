@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dull } from './Finish';
 import { wear } from './Wear';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
@@ -53,7 +54,7 @@ export function buildSurroundings(
   if (horizon) root.add(horizon);
   for (const sheet of buildWater(look.water ?? [], night)) root.add(sheet);
 
-  const lit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 });
+  const lit = dull(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 }));
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   const place = (name: string, make: (m: Model) => void): void => {
     const model = new Model(quality === 'low' ? 8 : 16);
@@ -148,7 +149,7 @@ function palms(
     }
   }
   if (at.length === 0) return [];
-  const mat = new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9, vertexColors: true });
+  const mat = dull(new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9, vertexColors: true }));
   const mesh = new THREE.InstancedMesh(makePalmGeometry(quality), mat, at.length);
   const c = new THREE.Color();
   at.forEach((m, k) => { mesh.setMatrixAt(k, m); mesh.setColorAt(k, c.setHSL(0.2, 0.12, 0.62 + hash(k, 5, 5) * 0.14)); });
@@ -281,7 +282,7 @@ function balconies(
   // A flag over the rail, in the colours of the place.
   m.box(1.36, 0.05, -1.4, 0.03, 0.42, 1.7, look.stands.trim);
   m.box(1.36, 0.47, -1.4, 0.03, 0.42, 1.7, 0xf4f1ea);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const mat = dull(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   const [mesh] = m.build('balcony', mat, mat);
   const all = new THREE.InstancedMesh(mesh.geometry, mat, at.length);
   at.forEach((q, k) => all.setMatrixAt(k, q));

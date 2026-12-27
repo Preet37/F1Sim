@@ -2800,6 +2800,8 @@ export function buildTrackMeshes(
       mesh.receiveShadow = quality === 'high';
       // Named, so that a probe can tell the ground from what stands on it.
       mesh.name = GROUND_MESH_NAME;
+      // After what stands on it: from the road half of it is behind a house, a tree or a wall.
+      mesh.renderOrder = 1;
       root.add(mesh);
       geometries.push(tile);
     }

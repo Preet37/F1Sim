@@ -118,7 +118,7 @@ const clock = { value: 0 };
 const cell = (c: readonly number[]): string => `vec4(${c.map((v) => v.toFixed(1)).join(', ')})`;
 
 export function crowdMaterial(sheet: CrowdSheet, quality: 'low' | 'high', night: boolean): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setScalar(night ? 0.62 : 1), roughness: 1, metalness: 0, alphaTest: 0.5, alphaToCoverage: quality === 'high' });
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setScalar(night ? 0.6 : 0.88), roughness: 1, metalness: 0, alphaTest: 0.5, alphaToCoverage: quality === 'high' });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uFigures = { value: sheet.figures };
     s.uniforms.uTops = { value: sheet.tops };
