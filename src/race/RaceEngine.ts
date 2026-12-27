@@ -1,5 +1,5 @@
 import { applyDriverAids, createAidState, NO_AIDS, type AidState, type DriverAids, type RoadHold } from '../physics/DriverAids';
-import { Vec2, clamp, clamp01, damp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
+import { Vec2, clamp, clamp01, damp, lerp, loopDelta, Rng, wrapDistance, MS_TO_KPH } from '../core/MathUtils';
 import { PHYSICS_DT } from '../core/SimClock';
 import { TrackSpline } from '../track/TrackSpline';
 import { CarEntry } from './CarEntry';
@@ -435,6 +435,8 @@ const GRID_SIDE_OFFSET_M = 3.4;
 
 /** Distance behind a leader within which its wake is felt. */
 const WAKE_LENGTH_M = 30;
+/** How far back a tow is still worth having down a straight, m. */
+const TOW_LENGTH_M = 85;
 /** Peak downforce loss in the wake. */
 const MAX_DIRTY_AIR_LOSS = 0.4;
 /** Peak drag reduction from a tow. */
@@ -1075,6 +1077,7 @@ export class RaceEngine {
       // chooses it, so it is drawn rather than fixed.
       this.startSequenceS = 5 + 0.4 + this.rng.next() * 2.2;
       this.startLights = this.startSequenceS;
+      this.drawStarts();
       this.started = false;
       return;
     }
@@ -1485,6 +1488,7 @@ export class RaceEngine {
       this.startLights -= dt;
       if (this.startLights <= 0) {
         this.started = true;
+        this.lightsOutAt = this.time;
         this.raceControl.log('Lights out and away we go', 'info', this.time);
       }
     }
@@ -1561,9 +1565,12 @@ export class RaceEngine {
         applyDriverAids(
           this.playerAids, car.physics, car.appliedControls,
           car.inPitLane ? null : this.track, car.s, this.playerAidState, dt,
-          this.roadHoldFor(car),
+          this.roadHoldFor(car), car.inPitLane ? null : car.perception.hazard,
         );
       } else {
+        const since = this.time - this.lightsOutAt;
+        if (since < car.reactionS) { car.appliedControls.throttle = 0; car.appliedControls.brake = 1; }
+        else if (since < 6 && car.physics.speedMs < 45) car.appliedControls.throttle *= car.launchShare;
         this.applyCedeInstruction(car, car.appliedControls);
       }
       car.physics.drsAvailable = this.isDrsAllowed(car);
@@ -1690,7 +1697,7 @@ export class RaceEngine {
       if (other === car || other.retired || other.inPitLane) continue;
       const gap = loopDelta(car.s, other.s, this.track.length);
       // Only cars ahead, within the wake length.
-      if (gap <= 0.5 || gap > WAKE_LENGTH_M) continue;
+      if (gap <= 0.5 || gap > TOW_LENGTH_M) continue;
       if (gap < closestGap) {
         closestGap = gap;
         // A car offset to one side leaves cleaner air alongside it, so the
@@ -1712,7 +1719,8 @@ export class RaceEngine {
     const strength = proximity * lateralAlignment * this.track.def.dirtyAirSensitivity;
 
     const dfTarget = 1 - MAX_DIRTY_AIR_LOSS * strength;
-    const dragTarget = 1 - MAX_SLIPSTREAM_GAIN * proximity * lateralAlignment;
+    const tow = clamp01(1 - closestGap / TOW_LENGTH_M);
+    const dragTarget = 1 - MAX_SLIPSTREAM_GAIN * tow * lateralAlignment;
 
     car.physics.dirtyAirDownforceMult = damp(car.physics.dirtyAirDownforceMult, dfTarget, 8, PHYSICS_DT);
     car.physics.slipstreamDragMult = damp(car.physics.slipstreamDragMult, dragTarget, 8, PHYSICS_DT);
@@ -3298,6 +3306,19 @@ export class RaceEngine {
     if (toEntry > PIT_ENTRY_SCAN_M && toEntry < len * 0.5) return false;
     if (toEntry >= len * 0.5) return false;
     return pitEntryRoomNeededM(pit, car.physics.speedMs) > Math.max(toEntry, 0) + PIT_ENTRY_RESCUE_M;
+  }
+
+  /** When the lights went out. Long ago, for a session that had none. */
+  private lightsOutAt = -1e9;
+
+  /** No two drivers get off the line alike, and once in a while one makes a mess of it. */
+  private drawStarts(): void {
+    const rng = new Rng(this.config.seed ^ 0x51a7);
+    for (const car of this.cars) {
+      const steady = car.driver.consistency;
+      car.reactionS = 0.14 + rng.next() * lerp(0.3, 0.12, steady);
+      car.launchShare = rng.next() < 0.05 ? 0.72 : lerp(0.86, 1, rng.next() * 0.6 + steady * 0.4);
+    }
   }
 
   private roadHoldFor(car: CarEntry): RoadHold {

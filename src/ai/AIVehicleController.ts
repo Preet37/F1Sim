@@ -627,6 +627,8 @@ const CORNER_CAP: CarCapability = {
   mu: 1, cl: 1, cd: 1, massKg: 1, maxBrakeForceN: 1, maxSpeedMs: 100,
 };
 
+/** How long a missed braking point is felt for, s. */
+const MISS_LASTS_S = 2.4;
 /** Clear air this driver keeps to a car alongside, bodywork to bodywork, m. */
 const LANE_ROOM_M = 0.9;
 /** How far ahead a driver reads two cars drifting together, s. */
@@ -737,6 +739,11 @@ export class AIVehicleController {
   private launchLateral = 0;
   private slipCommand = 0;
   private planTimer = 0;
+  /** How many times this driver has missed a braking point. */
+  mistakes = 0;
+  /** A missed braking point being paid for: seconds left, and metres late. */
+  private missS = 0;
+  private missLateM = 0;
   private plannedDecel = 0;
   private brakingForCorner = false;
 
@@ -1995,6 +2002,11 @@ export class AIVehicleController {
     // the car has, and from then on for exactly what it needs. Braking for the
     // demand itself, at whatever fraction it happened to be, meant lifting two
     // hundred metres early for every corner on the calendar.
+    if (this.missS > 0) {
+      this.missS -= dt;
+      // By now the driver knows. What is left is making what they can of the corner.
+      if (this.missS < MISS_LASTS_S * 0.5) this.missLateM = 0;
+    }
     this.planTimer -= dt;
     if (this.planTimer <= 0) {
       this.planTimer = PLAN_INTERVAL;
@@ -2141,20 +2153,9 @@ export class AIVehicleController {
       else this.boxCommitted = false;
     }
 
-    // Mistakes: occasionally a driver genuinely gets it wrong. Rare, brief, and
-    // scaled by consistency, so the low-consistency drivers are the ones who
-    // throw it away — which is what makes them feel different to race against.
-    // At the old rate the least consistent driver threw in a mistake every
-    // fifteen seconds, which is not a mistake, it is a disability. Once per
-    // couple of laps is what "occasionally" means. The magnitude is speed-scaled
-    // for the same reason the wander is.
-    if (this.rng.next() < prof.errorScale * dt * 0.35) {
-      c.brake = Math.min(1, c.brake + 0.2);
-      const bite = 0.3 * clamp(22 / speed, 0.1, 1);
-      car.slipSteerRad += this.rng.range(-bite, bite) * 0.06;
-    }
+    // Late on the brakes, and standing on them: the fronts lock and the car slides on.
+    if (this.missS > MISS_LASTS_S * 0.45 && c.brake > 0.3) c.brake = Math.min(1, c.brake * 1.35);
 
-    // --- DRS ---------------------------------------------------------------
     c.drsRequested = car.drsAvailable && c.brake < 0.02 && speed > 25;
 
     // --- ERS ---------------------------------------------------------------
@@ -2210,6 +2211,22 @@ export class AIVehicleController {
   }
 
   /**
+   * Does this driver get this braking point wrong?
+   *
+   * Once in every handful of laps for a steady one, more for a scrappy one, and a
+   * good deal more with somebody in the mirrors. Asked once a corner, and never
+   * where the cost would be somebody else's race.
+   */
+  private missesBraking(speed: number, p: AIPerception): boolean {
+    if (speed < 40 || p.neutralised || p.yellowLevel > 0 || p.pitThisLap || p.blueFlag) return false;
+    if (p.alongsideLeft || p.alongsideRight || (p.ahead !== null && p.ahead.gapM < 30)) return false;
+    let odds = this.profile.errorScale * 0.9;
+    if (p.behind !== null && p.behind.gapS < 0.8) odds *= 2.5;
+    if (p.wetness > 0.1) odds *= 1.6;
+    return this.rng.next() < odds;
+  }
+
+  /**
    * Finds the most demanding stop in view, and decides whether it has started.
    *
    * Measured as a SHARE of what the car has at the mean speed of each stop —
@@ -2243,14 +2260,20 @@ export class AIVehicleController {
       }
       if (vAhead >= speed) continue;
       const a = (speed * speed - vAhead * vAhead)
-        / (2 * Math.max(d - lead - lost, d * 0.4, 3) * reach);
+        / (2 * Math.max(d - lead - lost + this.missLateM, d * 0.4, 3) * reach);
       const have = this.track.brakingDecelForCar((speed + vAhead) * 0.5, cap) * BRAKING_YIELD;
       const u = a / have;
       if (u > share) { share = u; decel = a; }
     }
     this.plannedDecel = decel;
     if (this.brakingForCorner) this.brakingForCorner = share > 0.30;
-    else this.brakingForCorner = share > BRAKE_TRIGGER_SHARE;
+    else if (share > BRAKE_TRIGGER_SHARE) {
+      if (this.missS <= 0 && this.missesBraking(speed, p)) {
+        this.mistakes++;
+        this.missS = MISS_LASTS_S;
+        this.missLateM = this.rng.range(3, 7) * (this.runoffCaution < 1 ? 0.6 : 1);
+      } else this.brakingForCorner = true;
+    }
   }
 
   /**

@@ -1,3 +1,4 @@
+import { requiredDecelMs2, TRAFFIC_STANDOFF_M } from '../ai/TrafficAwareness';
 import { clamp, clamp01 } from '../core/MathUtils';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { VehicleControls, VehiclePhysics } from './VehiclePhysics';
@@ -135,6 +136,8 @@ export function applyDriverAids(
   aids: DriverAids, car: VehiclePhysics, c: VehicleControls,
   track: TrackSpline | null, s: number, state: AidState, dt: number,
   road: RoadHold | null = null,
+  /** The car in front that this one would drive into, if there is one. */
+  inWay: { gapM: number; speedMs: number } | null = null,
 ): void {
   const v = car.speedMs;
   const vx = car.forwardSpeedMs;
@@ -190,8 +193,10 @@ export function applyDriverAids(
 
   // --- Braking aid ---------------------------------------------------------
   const onRoad = car.surface === 'track' || car.surface === 'curb' || car.surface === 'pitlane';
-  if (aids.braking > 0 && track && onRoad && !car.inReverse && v > 12) {
-    const need = brakingNeed(car, track, s, aids.braking === 2 ? 0.86 : 0.97);
+  const forCar = aids.braking > 0 && track && inWay !== null && !car.inReverse && v > 3
+    ? trafficNeed(car, track, inWay) : 0;
+  if (aids.braking > 0 && track && onRoad && !car.inReverse && (v > 12 || forCar > 0)) {
+    const need = Math.max(forCar, v > 12 ? brakingNeed(car, track, s, aids.braking === 2 ? 0.86 : 0.97) : 0);
     // Slew the pedal: an aid that stamps reads as a fault.
     state.brake += clamp(need - state.brake, -6 * dt, 7 * dt);
     if (state.brake > 0.04 && state.brake > c.brake) {
@@ -360,6 +365,25 @@ function brakingNeed(car: VehiclePhysics, track: TrackSpline, s: number, commitm
   // Nothing at all until the stop is nearly at the limit; that is what makes it
   // a net under the driver instead of a hand on the pedal.
   return worst < 0.88 ? 0 : clamp01((worst - 0.80) / 0.18);
+}
+
+/**
+ * Pedal needed now not to run into the car in front, 0 when there is no need.
+ *
+ * The same sum as a corner, with their speed and the gap in place of the apex's.
+ */
+function trafficNeed(car: VehiclePhysics, track: TrackSpline, them: { gapM: number; speedMs: number }): number {
+  const v = car.speedMs;
+  const room = them.gapM - (v - them.speedMs) * 0.2;
+  const decel = requiredDecelMs2(v, room, them.speedMs, TRAFFIC_STANDOFF_M);
+  if (decel === 0) return 0;
+  CAP.mu = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip) * car.surfaceGripNow;
+  CAP.cl = car.spec.clBase * car.dirtyAirDownforceMult;
+  CAP.cd = car.spec.cdBase;
+  CAP.massKg = car.totalMassKg;
+  CAP.maxBrakeForceN = car.spec.maxBrakeForceN;
+  const worst = decel / Math.max(track.brakingDecelForCar((v + them.speedMs) * 0.5, CAP) * 0.92, 1);
+  return worst < 0.6 ? 0 : clamp01((worst - 0.5) / 0.4);
 }
 
 /**

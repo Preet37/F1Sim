@@ -422,6 +422,10 @@ export class CarEntry {
    * the pit exit into a pile-up, and a real session trickles them out anyway.
    */
   releaseTimer = 0;
+  /** Seconds between the lights going out and this driver letting the clutch go. */
+  reactionS = 0;
+  /** How much of the grip they find off the line, 1 being all of it. */
+  launchShare = 1;
   /**
    * True once this car has been knocked out of qualifying. An eliminated car
    * keeps its lap time and its grid slot but takes no part in later segments.
