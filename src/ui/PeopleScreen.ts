@@ -299,6 +299,8 @@ function characterPage(page: HTMLElement, opts: PersonOptions, c: CharacterView)
   const cols = el('div', 'pf-cols wide-left', page);
   const first = c.name.split(' ')[0];
   const left = el('div', 'pf-stack', cols);
+  // What moves comes first. Who they were before all this can wait.
+  innerLife(left, c);
   if (c.bio.length > 0) {
     const about = card(left, 'About ' + first);
     for (const p of c.bio) el('p', 'pf-text', about, p);
@@ -307,7 +309,6 @@ function characterPage(page: HTMLElement, opts: PersonOptions, c: CharacterView)
         : `There are ${c.untold} more things about ${first}, for somebody who knows them better.`);
     }
   }
-  innerLife(left, c);
   tiesCard(left, opts, c, first);
   const right = el('div', 'pf-stack', cols);
   if (c.told) {
