@@ -3131,7 +3131,7 @@ class Game {
       where: 'Settings',
       title: 'Settings',
       sub: 'Every change here is saved and applied the moment you make it.',
-      back: () => (back ? back() : this.career ? this.showCareerHub() : this.showMenu()),
+      back: () => (back ? back() : this.showMenu()),
     });
     this.screenRoot.classList.add('frontdoor');
     applyIdentityColours(this.screenRoot, this.profiles.active?.helmet ?? null);
@@ -3648,12 +3648,18 @@ class Game {
           k.choice(panel, {
             name: 'Race distance',
             value: w.raceDistance,
-            options: RACE_DISTANCES.filter((d) => d.id !== 'custom').map((d) => ({
-              id: d.id,
-              label: d.label,
-              note: d.blurb + ' ' + raceLapsFor(c.raceLaps, { ...w, raceDistance: d.id })
-                + ' laps at ' + c.name + '.',
-            })),
+            // Counted off the real plan, like the line at the foot of the page: a
+            // Formula 3 race is not half a Grand Prix and has no stop in it.
+            options: RACE_DISTANCES.filter((d) => d.id !== 'custom').map((d) => {
+              const { laps } = weekendPlan(this.career?.tier ?? 'F1', this.gridSize(),
+                { ...w, raceDistance: d.id }, c, this.career?.sprintToCome).at(-1)!;
+              return {
+                id: d.id,
+                label: d.label,
+                note: laps + ' laps at ' + c.name + (carriesSecondCompoundRule(laps, c.raceLaps)
+                  ? ', with a stop for tyres.' : ', with no stop for tyres.'),
+              };
+            }),
             onChange: (v) => { w.raceDistance = v; save(); repaint(); },
           });
           k.choice(panel, {
@@ -3780,7 +3786,7 @@ class Game {
 
     this.spacer(actions);
     this.button('Done', actions,
-      () => (back ? back() : this.career ? this.showCareerHub() : this.showMenu()),
+      () => (back ? back() : this.showMenu()),
       'btn primary');
   }
   /**
