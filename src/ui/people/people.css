@@ -106,6 +106,12 @@
   .presser-ask-face { width: 60px; height: 60px; }
   .presser-answer { padding: 13px 15px; font-size: 15px; }
 }
+/* A laptop: the answers are what you came to press, so the room gives them the
+   height. They were half under the bottom bar. */
+@media (min-width: 701px) and (min-height: 521px) and (max-height: 820px) {
+  .pc-stage { height: 26vh; }
+  .presser-ask-face { width: 72px; height: 72px; }
+}
 /* A phone held sideways: the room on the left, the conversation beside it, or
    the answers would be below the fold. */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 660px) {
@@ -116,9 +122,15 @@
   .presser-answers { grid-area: answers; grid-template-columns: 1fr; gap: 6px; }
   .pc-stage { height: 200px; }
   .pc-mic { transform: rotate(-20deg) scale(.5); left: 66%; }
+  .pc-round { display: none; }
+  .pc-plate { padding: 4px 7px 5px; }
+  .pc-plate-name { font-size: 13px; }
+  .pc-plate-team { font-size: 12px; }
   .presser-ask-face { width: 48px; height: 48px; }
   .presser-q { font-size: 15px; }
-  .presser-answer { font-size: 14px; padding: 8px 12px; gap: 6px; }
+  /* What it changes goes beside the words, or the third answer is off the screen. */
+  .presser-answer { flex-direction: row; align-items: center; font-size: 14px; padding: 7px 12px; gap: 10px; }
+  .presser-cost { flex: none; }
 }
 
 /* ---------------------------------------------------------------------------

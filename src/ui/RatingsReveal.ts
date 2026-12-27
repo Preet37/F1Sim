@@ -34,9 +34,14 @@ export function buildRatingsReveal(parent: HTMLElement, spec: RevealSpec): HTMLE
   const text = el('div', 'rv-top-text', top);
   el('div', 'rv-top-name', text, 'Overall rating');
   const moved = spec.previous ? spec.now.rtg - spec.previous.rtg : 0;
-  el('div', 'rv-top-note', text, !spec.previous ? (spec.notes.length > 0 ? 'Where you stand today.' : 'This is where you start.')
-    : moved > 0 ? `Up ${moved} since you last looked.`
-      : moved < 0 ? `Down ${-moved} since you last looked.` : 'No change since you last looked.');
+  // Why comes first. At the foot of the card it was under the button on a laptop,
+  // and it is the one line that says what the weekend did.
+  if (spec.previous || spec.notes.length === 0) {
+    el('div', 'rv-top-note', text, !spec.previous ? 'This is where you start.'
+      : moved > 0 ? `Up ${moved} since you last looked.`
+        : moved < 0 ? `Down ${-moved} since you last looked.` : 'No change since you last looked.');
+  }
+  for (const n of spec.notes) el('p', 'pf-text rv-note', text, n);
 
   const rows = el('div', 'rv-rows', box);
   ORDER.forEach((k, i) => {
@@ -55,7 +60,6 @@ export function buildRatingsReveal(parent: HTMLElement, spec: RevealSpec): HTMLE
       cap.title = 'The best you could become: ' + spec.caps[k];
     }
   });
-  el('p', 'pf-small rv-key', box, 'The mark on each bar is the best you could become. Experience only takes races.');
-  for (const n of spec.notes) el('p', 'pf-text rv-note', box, n);
+  el('p', 'pf-small rv-key', box, 'The mark is the best you could become. One race is often less than a point, so it can take a few to show.');
   return wrap;
 }

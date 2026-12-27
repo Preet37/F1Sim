@@ -162,7 +162,7 @@ export function pressRoom(spec: PressConferenceSpec): HTMLElement {
 
   const wall = div('pc-wall', stage);
   const series = spec.seriesName || spec.tierName;
-  for (let row = 0; row < 7; row++) div('pc-wall-row', wall, Array(12).fill(series).join('   ·   '));
+  for (let row = 0; row < 7; row++) div('pc-wall-row', wall, Array(36).fill(series).join('   ·   '));
   if (spec.round) div('pc-round', stage, spec.round);
 
   const seats = div('pc-seats', stage);
@@ -306,6 +306,8 @@ export function buildPressConference(
           spec.onAnswer?.(q, a, index);
           index += 1;
           render();
+          // The button that had the focus has gone, and a pad was left with nothing.
+          answers.querySelector('button')?.focus({ preventScroll: true });
           if (index >= spec.questions.length) spec.onDone?.();
         });
       }

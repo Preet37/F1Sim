@@ -7112,16 +7112,23 @@ class Game {
       onAnswer: (_q, a) => {
         if (a.effects) career.applyPressEffects(a.effects);
       },
+      onDone: () => {
+        leave.textContent = 'Continue';
+        leave.className = 'btn primary';
+        leave.focus({ preventScroll: true });
+      },
     });
 
     this.spacer(actions);
-    this.button('Continue', actions, () => {
+    // Not 'Continue' until there is nothing left to answer: the one red button
+    // on the page threw the questions away.
+    const leave = this.button('Skip the questions', actions, () => {
       // Persisted HERE rather than trusting the next screen to do it: the
       // effects mutated the career during the scene, and the podium/ratings
       // path this hands on to saves at its own moments, not this one's.
       this.saveCareer();
       onContinue();
-    }, 'btn primary');
+    }, 'btn ghost');
   }
 
   /**
