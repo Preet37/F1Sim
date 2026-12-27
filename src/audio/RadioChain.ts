@@ -171,7 +171,7 @@ export const LIMIT_ATTACK_S = 0.002;
 export const LIMIT_RELEASE_S = 0.09;
 
 /** Output trim. */
-export const OUTPUT_LEVEL = 0.85;
+export const OUTPUT_LEVEL = 1;
 
 /**
  * How hard the voice is pushed into the saturator. The recordings average -20 dB below

@@ -11,7 +11,7 @@ import type { Playing, Take, VoiceBank } from './VoiceBank';
  */
 
 /** How far the race is turned down under the commentary. Less than under the radio. */
-const DUCK = 0.34;
+const DUCK = 0.46;
 /** Between one voice and the other answering. */
 const TURN_S = 0.16;
 

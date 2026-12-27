@@ -26,7 +26,7 @@ import { clamp, clamp01 } from '../core/MathUtils';
 export type RadioSpeaker = 'engineer' | 'driver';
 
 /** How far the engine and the crowd are turned down while somebody is talking. */
-const DUCK: Readonly<Record<RadioSpeaker, number>> = { engineer: 0.62, driver: 0.55 };
+const DUCK: Readonly<Record<RadioSpeaker, number>> = { engineer: 0.68, driver: 0.64 };
 
 /**
  * How fast a line goes by when there is no recording to go by: letters a second, and what
@@ -205,7 +205,8 @@ export class TeamRadio {
     const priority = opts.priority ?? 0;
     const said = opts.said;
     const voiced = opts.voiced !== false;
-    const parts = said && voiced && this.enabled ? said.parts : null;
+    // A line nobody has recorded is only words. It does not open an empty channel either.
+    const parts = said && voiced && this.enabled && said.parts.every((p) => this.bank?.has(p.clip)) ? said.parts : null;
     const transmission: RadioTransmission = {
       id: this.nextId++,
       text: clean,
