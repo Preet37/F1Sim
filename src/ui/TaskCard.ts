@@ -46,6 +46,7 @@ export class TaskCard<T extends object> {
   private spokeAt = 0;
   private lastWords = '';
   private lastShort = '';
+  private placedAt = -1e9;
   private readonly title: HTMLElement;
   private readonly text: HTMLElement;
   private readonly count: HTMLElement;
@@ -71,8 +72,17 @@ export class TaskCard<T extends object> {
     opts.parent.appendChild(this.root);
   }
 
+  /** Under whatever the pit guide or race control has up at the top. */
+  private place(now: number): void {
+    if (now - this.placedAt < 250) return;
+    this.placedAt = now;
+    const strip = this.opts.parent.querySelector('.hud-controls')?.getBoundingClientRect();
+    this.root.style.setProperty('--under', (strip && strip.height > 0 ? Math.round(strip.bottom + 10) : 0) + 'px');
+  }
+
   /** Once a frame while the session is on screen. */
   update(input: T, now: number): void {
+    this.place(now);
     if (this.at < 0) this.at = 0;
     const task = this.opts.tasks[this.at];
     if (!task) return;

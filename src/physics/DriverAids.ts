@@ -1,7 +1,7 @@
 import { requiredDecelMs2, TRAFFIC_STANDOFF_M } from '../ai/TrafficAwareness';
 import { clamp, clamp01 } from '../core/MathUtils';
 import type { TrackSpline } from '../track/TrackSpline';
-import type { VehicleControls, VehiclePhysics } from './VehiclePhysics';
+import { steerRackLimit, type VehicleControls, type VehiclePhysics } from './VehiclePhysics';
 
 /**
  * The player's driving aids, applied at physics rate.
@@ -122,6 +122,8 @@ const FORMULA_C = 1.42;
 /** Below this the slip-angle picture is meaningless and the wheel is a wheel. */
 const LOW_SPEED_MS = 4;
 const FULL_SPEED_MS = 11;
+/** Below this the car is as good as standing, and turning the wheel does nothing. */
+const CRAWL_MS = 0.5;
 
 /** Metres ahead the braking aid looks. Longer than any stop on the calendar. */
 const BRAKE_SCAN_M = 330;
@@ -190,6 +192,11 @@ export function applyDriverAids(
   }
 
   if (car.slipSteerBlend === 0) state.steer = clamp(c.steer, -1, 1);
+  // Slow, the slip command fades and what is left is the wheel itself. Somebody
+  // who has let go of it still expects to be taken round the hairpin.
+  if (aids.steering === 2 && road && !led && !car.inReverse && vx > CRAWL_MS && car.slipSteerBlend < 1) {
+    c.steer = turnWheel(car, road, s, clamp(c.steer, -1, 1));
+  }
 
   // --- Braking aid ---------------------------------------------------------
   const onRoad = car.surface === 'track' || car.surface === 'curb' || car.surface === 'pitlane';
@@ -273,16 +280,41 @@ const HEADING_GAIN = 2.6;
 function followRoad(
   car: VehiclePhysics, road: RoadHold, s: number, demand: number, share: number, raw: number,
 ): number {
-  const { track, lateral } = road;
-  const v = Math.max(car.speedMs, 6);
-  // Positive is pointing left of the road.
-  let off = car.heading - track.headingAt(s + v * 0.12);
-  off = Math.atan2(Math.sin(off), Math.cos(off));
-  // Direction of travel, not of the nose: in a slide they differ. Positive is left in both.
-  const travel = off + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
+  const trust = trustIn(car, road, s);
   // Half round or more, this is a recovery and the wheel is the driver's.
-  const trust = 1 - clamp01((Math.abs(off) - 0.7) / 0.5);
   if (trust === 0) return raw;
+  const v = Math.max(car.speedMs, 6);
+  const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
+    * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
+  const help = clamp(turnWanted(car, road, s, demand, v) / Math.max(grip, 1), -share, share);
+  return raw + (help - raw) * trust;
+}
+
+/** The same help as a wheel angle, for speeds where the tyres hardly slip. */
+function turnWheel(car: VehiclePhysics, road: RoadHold, s: number, raw: number): number {
+  const v = Math.max(car.speedMs, 6);
+  const bend = turnWanted(car, road, s, raw, v) / (v * v);
+  const lock = car.spec.maxSteerRad * steerRackLimit(car.speedMs);
+  const help = clamp(Math.atan(bend * car.spec.wheelbaseM) / lock, -1, 1);
+  // Whoever is turning the wheel gets the wheel: this is where cars are manoeuvred.
+  return raw + (help - raw) * trustIn(car, road, s) * (1 - Math.abs(raw));
+}
+
+/** How far the nose is off the line of the road, radians, positive to the left. */
+function offRoad(car: VehiclePhysics, road: RoadHold, s: number): number {
+  const off = car.heading - road.track.headingAt(s + Math.max(car.speedMs, 6) * 0.12);
+  return Math.atan2(Math.sin(off), Math.cos(off));
+}
+
+function trustIn(car: VehiclePhysics, road: RoadHold, s: number): number {
+  return 1 - clamp01((Math.abs(offRoad(car, road, s)) - 0.7) / 0.5);
+}
+
+/** Sideways acceleration that takes the car where it was asked to go, positive to the right. */
+function turnWanted(car: VehiclePhysics, road: RoadHold, s: number, demand: number, v: number): number {
+  const { track, lateral } = road;
+  // Direction of travel, not of the nose: in a slide they differ. Positive is left in both.
+  const travel = offRoad(car, road, s) + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
 
   let across = -demand * ACROSS_MS;
   if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4);
@@ -297,12 +329,7 @@ function followRoad(
   // twenty-metre corner it is a ten-metre one.
   if (road.lane === null) bend *= FOLLOW;
   else bend /= Math.max(1 + bend * lateral, 0.3);
-  const accel = v * v * bend + v * HEADING_GAIN * (travel - want);
-
-  const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
-    * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
-  const help = clamp(accel / Math.max(grip, 1), -share, share);
-  return raw + (help - raw) * trust;
+  return v * v * bend + v * HEADING_GAIN * (travel - want);
 }
 
 /**

@@ -16,6 +16,7 @@ export interface PauseMenuInfo {
   status: string;
   /** Second goes left this weekend, or null when they are not counted. */
   restartsLeft: number | null;
+  kind: 'practice' | 'qualifying' | 'race';
   /** True when leaving keeps the weekend, so the session can be run later. */
   keeps: boolean;
   /** The driving-help quick choice, so nobody has to leave the race to find it. */
@@ -135,8 +136,11 @@ export class PauseMenu {
         actions.onRetire, 'btn secondary danger');
     }
     if (info.keeps) {
-      add('Save and leave', 'You run this session again when you come back. '
-        + (again ? 'That uses one restart' : 'Everything before it is kept'),
+      const race = info.kind === 'race';
+      add('Save and leave', again === null ? 'Everything you have done is kept'
+        : again === 0 ? 'You have no restarts left, so ' + (race ? 'the rest is worked out from where you are'
+          : 'this session is run without you')
+          : 'Your place is kept. Coming back to ' + (race ? 'race' : 'drive') + ' it again uses one restart',
         actions.onQuit, 'btn secondary');
     } else {
       add('Leave', 'Nothing from this session is kept', actions.onQuit, 'btn secondary danger');

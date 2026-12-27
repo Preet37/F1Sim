@@ -75,6 +75,8 @@ export interface SessionConfig {
   mandatoryStop?: boolean;
   /** The sky for this session. Left out, the circuit's own climate decides. */
   conditions?: 'forecast' | 'dry' | 'wet';
+  /** The shorter race of a sprint weekend. The career decides what that means; the engine just runs a race. */
+  sprint?: 'drive' | 'paper';
   kind: SessionKind;
   /** Display name: FP1, Q2, Grand Prix. */
   name: string;

@@ -1,5 +1,5 @@
 .school {
-  position: absolute; z-index: 8; left: 50%; top: calc(84px + var(--safe-t, 0px)); transform: translateX(-50%);
+  position: absolute; z-index: 8; left: 50%; top: max(var(--under, 0px), calc(84px + var(--safe-t, 0px))); transform: translateX(-50%);
   width: min(560px, calc(100vw - 32px)); padding: 16px 20px 18px; border-radius: 12px;
   background: rgba(14, 18, 25, 0.9); color: #fff; font-family: var(--font-ui); transition: background 200ms ease;
 }
@@ -17,10 +17,16 @@
 .is-small .school-text { font-size: 16px; font-variant-numeric: tabular-nums; }
 .school-actions { display: flex; gap: 10px; margin-top: 14px; }
 @media (max-height: 480px) {
-  .school { top: calc(8px + var(--safe-t, 0px)); width: min(400px, 46vw); padding: 10px 14px 12px; }
+  .school { top: max(var(--under, 0px), calc(8px + var(--safe-t, 0px))); width: max(250px, min(400px, calc(100vw - 500px))); padding: 10px 14px 12px; }
   .school-title { font-size: 17px; }
   .school-text { font-size: 14px; }
-  .school.is-small { padding: 6px 12px; }
+  .school.is-small { max-width: max(250px, calc(100vw - 500px)); padding: 6px 12px; }
   .is-small .school-title, .is-small .school-text { font-size: 14px; }
+}
+/* On an upright phone the timing takes the top, and the buttons the right. */
+@media (max-width: 620px) and (orientation: portrait) {
+  .school { left: 10px; top: max(var(--under, 0px), calc(338px + var(--safe-t, 0px))); transform: none; width: calc(100vw - 92px); padding: 12px 14px 14px; }
+  .school.is-small { max-width: calc(100vw - 92px); flex-wrap: wrap; gap: 0 10px; }
+  .in-school .school { top: max(var(--under, 0px), calc(284px + var(--safe-t, 0px))); }
 }
 .in-school .hud-tower, .in-school .hud-gaps { display: none !important; }
