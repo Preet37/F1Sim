@@ -184,7 +184,9 @@ type Screen =
   | 'driver-create';
 
 /** The build, as the front page prints it. */
-const VERSION = 'v0.1.0';
+declare const __BUILD__: string | undefined;
+/** Shown on the menu, so an old copy in another tab can be told apart from this one. */
+const VERSION = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 
 /** Laps in the quick-race screen's first row: long enough to race, short enough to finish. */
 const SHORT_RACE_LAPS = 5;

@@ -2,7 +2,7 @@
  * Plays the weather and the crowd in the real game and reads what was asked of
  * each layer, then records a few seconds of it both dry and wet.
  *
- *   node scripts/probeSound.mjs --url http://localhost:5173 [--out dir]
+ *   node scripts/probeSound.mjs --url http://localhost:5190 [--out dir]
  *
  * Fails if rain is silent, a wet road squeals like a dry one, a camera beside
  * the track hears the driver's wind, the crowd is as loud in the country as
@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const url = arg('url', 'http://localhost:5173');
+const url = arg('url', 'http://localhost:5190');
 const out = arg('out', '');
 if (out) mkdirSync(out, { recursive: true });
 const chrome = process.env.CHROME_PATH

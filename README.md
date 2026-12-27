@@ -7,7 +7,7 @@ world championship.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5190
 npm run validate     # tracks, physics and race simulation
 ```
 

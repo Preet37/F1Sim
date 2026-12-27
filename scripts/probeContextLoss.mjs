@@ -1,7 +1,7 @@
 /**
  * Takes the graphics card away in the middle of a race and gives it back.
  *
- *   node scripts/probeContextLoss.mjs --url http://localhost:5173 [--out dir]
+ *   node scripts/probeContextLoss.mjs --url http://localhost:5190 [--out dir]
  *
  * Fails if the race runs on without a picture, if nothing says what happened,
  * or if the picture that returns is not the one that went.
@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const url = arg('url', 'http://localhost:5173'), out = arg('out', ''), quality = arg('quality', 'low');
+const url = arg('url', 'http://localhost:5190'), out = arg('out', ''), quality = arg('quality', 'low');
 if (out) mkdirSync(out, { recursive: true });
 const chrome = process.env.CHROME_PATH
   ?? ['/opt/pw-browsers/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome'].find((p) => existsSync(p));

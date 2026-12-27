@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { createReadStream, readdirSync, existsSync, statSync } from 'node:fs';
 import { resolve, posix, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -119,10 +120,21 @@ function brandManifest(): Plugin {
   };
 }
 
+/** Which copy of the game this is: the day of its last change, and which change. */
+function buildName(): string {
+  const sha = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7);
+  try {
+    return execSync('git log -1 --format="%cd · %h" --date=format:"%-d %b %H:%M"', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch { return sha ?? 'dev'; }
+}
+
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(buildName()) },
   plugins: [brandManifest()],
-  server: { host: true, port: 5173 },
+  // Not Vite's own 5173: another copy of the game is often still running there,
+  // and this one would then start next to it while the old page stays open.
+  server: { host: true, port: 5190 },
   build: {
     // Top-level await, which loads the car's shape: Safari 15, Chrome 89.
     target: 'es2022',

@@ -2,7 +2,7 @@
  * End-to-end controller verification against a synthetic gamepad.
  *
  *   npm run dev            # in another terminal
- *   node scripts/gamepadHarness.mjs [--url http://localhost:5173] [--shots DIR]
+ *   node scripts/gamepadHarness.mjs [--url http://localhost:5190] [--shots DIR]
  *
  * WHY THIS EXISTS
  *
@@ -52,7 +52,7 @@ const argOf = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 
-const URL_BASE = argOf('url', process.env.F1_URL ?? 'http://localhost:5173');
+const URL_BASE = argOf('url', process.env.F1_URL ?? 'http://localhost:5190');
 const SHOT_DIR = argOf('shots', join(process.cwd(), 'artifacts', 'gamepad'));
 
 let failures = 0;

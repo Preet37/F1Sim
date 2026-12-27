@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Full-simulation Formula 1 career game. WebGL/TypeScript, runs on desktop browsers and iOS Safari.",
   "scripts": {
-    "dev": "vite --host",
+    "dev": "vite --host --open",
     "build": "npm run check:conflicts && tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json && vite build",
     "preview": "vite preview --host",
     "typecheck": "npm run check:conflicts && tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",

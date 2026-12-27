@@ -34,7 +34,7 @@ desktop browsers and iOS Safari. No server — everything is client-side, persis
 browser storage.
 
 **Repo:** `~/Desktop/f1` — GitHub `Preet37/F1Sim`, branch `main`.
-**Dev server:** `npm run dev` → http://localhost:5173/
+**Dev server:** `npm run dev` → http://localhost:5190/
 
 ### The goal, in the user's words
 
