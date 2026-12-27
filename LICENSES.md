@@ -77,6 +77,93 @@ The places behind them (`public/assets/places/`) are our own, built and lit by
   packed in the npm package `ara3d-data` 1.4.0
 - **Licence:** CC0 1.0 (public domain) — <https://creativecommons.org/publicdomain/zero/1.0/>
 
+## The places in the story
+
+Built and lit by `tools/story/`, which writes `public/assets/story/sets/`: the rooms are our own
+shapes, and these scans are used in them, simplified and packed into shared pictures. All are from
+Poly Haven under CC0, the same terms as the skies above.
+
+| What | Kind | Author | Source |
+|---|---|---|---|
+| Autumn Field | sky and surroundings | Sergej Majboroda | <https://polyhaven.com/a/autumn_field> |
+| Belfast Sunset | sky and surroundings | Greg Zaal, Dimitrios Savva | <https://polyhaven.com/a/belfast_sunset> |
+| Farmland Overcast | sky and surroundings | Grzegorz Wronkowski | <https://polyhaven.com/a/farmland_overcast> |
+| Simon's Town Harbour | sky and surroundings | Greg Zaal, Rico Cilliers | <https://polyhaven.com/a/simons_town_harbour> |
+| Straw Rolls Field 01 | sky and surroundings | Sergej Majboroda | <https://polyhaven.com/a/straw_rolls_field_01> |
+| Venice Sunset | sky and surroundings | Greg Zaal | <https://polyhaven.com/a/venice_sunset> |
+| Asphalt 02 | surface | Rob Tuytel | <https://polyhaven.com/a/asphalt_02> |
+| Asphalt Pit Lane | surface | Dimitrios Savva | <https://polyhaven.com/a/asphalt_pit_lane> |
+| Clean Asphalt | surface | Dimitrios Savva | <https://polyhaven.com/a/clean_asphalt> |
+| Dirty Carpet | surface | Rohit Seervi | <https://polyhaven.com/a/dirty_carpet> |
+| Garage Floor | surface | Jenelle van Heerden | <https://polyhaven.com/a/garage_floor> |
+| Hangar Concrete Floor | surface | Dimitrios Savva | <https://polyhaven.com/a/hangar_concrete_floor> |
+| Herringbone Concrete Tile | surface | Charlotte Baglioni | <https://polyhaven.com/a/herringbone_concrete_tile> |
+| Leafy Grass | surface | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
+| Oak Wood Planks | surface | Dimitrios Savva | <https://polyhaven.com/a/oak_wood_planks> |
+| Old Linoleum Flooring 01 | surface | Charlotte Baglioni | <https://polyhaven.com/a/old_linoleum_flooring_01> |
+| Painted Plaster Wall | surface | Amal Kumar | <https://polyhaven.com/a/painted_plaster_wall> |
+| Wood Planks Grey | surface | Rob Tuytel | <https://polyhaven.com/a/wood_planks_grey> |
+| Worn Corrugated Iron | surface | Jenelle van Heerden, Dimitrios Savva | <https://polyhaven.com/a/worn_corrugated_iron> |
+| Adjustable Wrench | model | Mateusz Sadek | <https://polyhaven.com/a/adjustable_wrench> |
+| Bench Vice 01 | model | Yann Kervran, Antanas Kep | <https://polyhaven.com/a/bench_vice_01> |
+| Binder Notebook | model | DaDrood | <https://polyhaven.com/a/binder_notebook> |
+| Calathea Orbifolia 01 | model | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/calathea_orbifolia_01> |
+| Can Rusted | model | Rahul Chaudhary | <https://polyhaven.com/a/can_rusted> |
+| Cardboard Box 01 | model | Rahul Chaudhary | <https://polyhaven.com/a/cardboard_box_01> |
+| Cassette Player | model | Oday Abuzaeed | <https://polyhaven.com/a/cassette_player> |
+| Clipboard | model | ProgrammerOnCoffee | <https://polyhaven.com/a/clipboard> |
+| Coffee Cart 01 | model | Joe Seabuhr | <https://polyhaven.com/a/CoffeeCart_01> |
+| Combination Wrench | model | BKS | <https://polyhaven.com/a/combination_wrench> |
+| Desk Lamp Arm 01 | model | Yann Kervran, Kuutti Siitonen | <https://polyhaven.com/a/desk_lamp_arm_01> |
+| Dining Chair 02 | model | James Ray Cock | <https://polyhaven.com/a/dining_chair_02> |
+| Drawer Cabinet | model | Ulan Cabanilla | <https://polyhaven.com/a/drawer_cabinet> |
+| Drill 01 | model | Fernando Quinn | <https://polyhaven.com/a/Drill_01> |
+| Garden Gloves 01 | model | Satyaki Mandal | <https://polyhaven.com/a/garden_gloves_01> |
+| Hanging Industrial Lamp | model | Kuutti Siitonen | <https://polyhaven.com/a/hanging_industrial_lamp> |
+| Industrial Plastic Container | model | Galo Benivegna | <https://polyhaven.com/a/industrial_pastic_container> |
+| Industrial Storage Cart | model | Jule Bielitz | <https://polyhaven.com/a/industrial_storage_cart> |
+| Korean Fire Extinguisher 01 | model | UM JOORIN | <https://polyhaven.com/a/korean_fire_extinguisher_01> |
+| Mantel Clock 01 | model | Yann Kervran, Rico Cilliers | <https://polyhaven.com/a/mantel_clock_01> |
+| Medical Box | model | Ulan Cabanilla | <https://polyhaven.com/a/medical_box> |
+| Medical Tape | model | Miroslav Turura | <https://polyhaven.com/a/medical_tape> |
+| Metal Jerrycan | model | Sean Buckley | <https://polyhaven.com/a/metal_jerrycan> |
+| Metal Stool 01 | model | Ulan Cabanilla | <https://polyhaven.com/a/metal_stool_01> |
+| Metal Stool 02 | model | Ulan Cabanilla | <https://polyhaven.com/a/metal_stool_02> |
+| Metal Toolbox | model | Mateusz Sadek | <https://polyhaven.com/a/metal_toolbox> |
+| Metal Trash Can | model | GurJas Studios | <https://polyhaven.com/a/metal_trash_can> |
+| Modern Arm Chair 01 | model | Vibrant Nordic | <https://polyhaven.com/a/modern_arm_chair_01> |
+| Oil Tin | model | Niklas | <https://polyhaven.com/a/oil_tin> |
+| Old Tyre | model | MP | <https://polyhaven.com/a/old_tyre> |
+| Outdoor Table Chair Set 01 | model | James Ray Cock | <https://polyhaven.com/a/outdoor_table_chair_set_01> |
+| Painted Wooden Bench | model | Kirill Sannikov | <https://polyhaven.com/a/painted_wooden_bench> |
+| Painted Wooden Cabinet | model | Kirill Sannikov | <https://polyhaven.com/a/painted_wooden_cabinet> |
+| Painted Wooden Chair 01 | model | Kuutti Siitonen | <https://polyhaven.com/a/painted_wooden_chair_01> |
+| Plastic Crate 01 | model | PierreB3D | <https://polyhaven.com/a/plastic_crate_01> |
+| Plastic Monobloc Chair 01 | model | Kuutti Siitonen | <https://polyhaven.com/a/plastic_monobloc_chair_01> |
+| Portable Generator | model | James Ray Cock | <https://polyhaven.com/a/portable_generator> |
+| Potted Plant 04 | model | James Ray Cock | <https://polyhaven.com/a/potted_plant_04> |
+| Screwdrivers 02 | model | BKS | <https://polyhaven.com/a/screwdrivers_02> |
+| Shrub 03 | model | Rico Cilliers | <https://polyhaven.com/a/shrub_03> |
+| Side Table 01 | model | James Ray Cock | <https://polyhaven.com/a/side_table_01> |
+| Side Table Tall 01 | model | James Ray Cock | <https://polyhaven.com/a/side_table_tall_01> |
+| Small Oil Can 01 | model | Raven van de Werken | <https://polyhaven.com/a/small_oil_can_01> |
+| Sofa 02 | model | Kirill Sannikov | <https://polyhaven.com/a/sofa_02> |
+| Spray Paint Bottles | model | James Ray Cock | <https://polyhaven.com/a/spray_paint_bottles> |
+| Standing Chalkboard 01 | model | ParzivalCG | <https://polyhaven.com/a/standing_chalkboard_01> |
+| Stationery Supplies | model | Mateusz Sadek | <https://polyhaven.com/a/stationery_supplies> |
+| Steel Frame Shelves 01 | model | James Ray Cock | <https://polyhaven.com/a/steel_frame_shelves_01> |
+| Tea Set 01 | model | James Ray Cock, Rico Cilliers, Jurita Burger | <https://polyhaven.com/a/tea_set_01> |
+| Tire Pump | model | Garrison Gager | <https://polyhaven.com/a/tire_pump> |
+| Tool Cart | model | Savva Zakharov | <https://polyhaven.com/a/tool_cart> |
+| Vintage Crutches 01 | model | James Ray Cock | <https://polyhaven.com/a/vintage_crutches_01> |
+| Vintage Electric Kettle | model | SV Garip | <https://polyhaven.com/a/vintage_electric_kettle> |
+| Wall Clock | model | PierreB3D | <https://polyhaven.com/a/wall_clock> |
+| Wheelchair 01 | model | Garreth Dean | <https://polyhaven.com/a/wheelchair_01> |
+| Wooden Broom | model | Balen | <https://polyhaven.com/a/wooden_broom> |
+| Wooden Crate 01 | model | James Ray Cock | <https://polyhaven.com/a/wooden_crate_01> |
+| Wooden Ladder | model | Miroslav Turura | <https://polyhaven.com/a/wooden_ladder> |
+| Wooden Stool 01 | model | Kuutti Siitonen | <https://polyhaven.com/a/wooden_stool_01> |
+
 ## Everything else
 
 The app icons (`public/icons/`: a road, a chequered line and a yellow sun) are our own drawing,

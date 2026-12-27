@@ -10,6 +10,7 @@ import { loadActor } from './people';
 import { allowed, plainScenes } from './plainScene';
 import { Air } from './scene/Air';
 import { Room } from './scene/Room';
+import { Score } from './scene/Score';
 import { Shots, type Framing } from './scene/Shots';
 import { Stage } from './scene/Stage';
 import { loadPlace, type Place } from './sets';
@@ -69,6 +70,7 @@ class ScenePlay {
   private shots!: Shots;
   private car: CarVisual | null = null;
   private air: Air | null = null;
+  private score: Score | null = null;
   private readonly people = new Map<CastId, Person>();
   private readonly given: Flag[] = [];
   private readonly voices = new Map<Line, Promise<Spoken | null>>();
@@ -338,7 +340,11 @@ class ScenePlay {
     this.frame = requestAnimationFrame(this.loop);
     this.root.classList.add('is-on');
     const sound = this.options.sound?.();
-    if (sound) this.air = new Air(sound.ctx, sound.out, this.scene.set, this.scene.light);
+    if (sound) {
+      this.air = new Air(sound.ctx, sound.out, this.scene.set, this.scene.light);
+      this.score = new Score(sound.ctx, sound.out);
+      void this.score.ready();
+    }
     await this.wait(2.2);
     this.caption.classList.add('is-gone');
     await this.play(this.scene.beats);
@@ -348,6 +354,7 @@ class ScenePlay {
     this.fadeS = 0.7;
     this.root.classList.add('is-off');
     this.air?.fade(0.8);
+    this.score?.fade(2.4);
     await this.wait(0.9);
     return this.given;
   }
@@ -369,6 +376,8 @@ class ScenePlay {
     if (this.skipping) return;
     const p = this.people.get(l.who);
     if (l.who !== 'you') this.listener = l.who;
+    // The tune is for the letters, and for what is hard to say.
+    if (l.prop === 'letter' || (l.wait && l.wait >= 0.5 && (l.mood === 'quiet' || l.mood === 'sad' || l.mood === 'warm'))) this.score?.play();
     if (l.wait) { this.words.replaceChildren(); await this.wait(l.wait); if (this.skipping) return; }
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);
@@ -500,6 +509,7 @@ class ScenePlay {
     for (const p of this.people.values()) p.actor.dispose();
     this.car?.dispose();
     this.air?.stop();
+    this.score?.stop();
     this.stage?.dispose();
     this.root.remove();
   }
