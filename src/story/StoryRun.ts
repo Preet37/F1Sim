@@ -119,7 +119,9 @@ export class StoryRun {
     this.stopVoice?.();
     this.spec.freeze();
     const { result } = d;
-    this.show.result(d.goals, result, d.car.retired ? d.car.retirementReason || 'Accident' : '', {
+    const out = d.car.retired ? d.car.retirementReason || 'Accident'
+      : d.moment.start === 'lap' && d.car.bestLapTime <= 0 ? 'No time that counts' : '';
+    this.show.result(d.goals, result, out, {
       next: () => this.spec.onDone(result),
       again: () => this.spec.onAgain(),
     });

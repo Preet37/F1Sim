@@ -3339,6 +3339,7 @@ class Game {
               // mid-weekend sees it immediately instead of wondering whether
               // it took.
               for (const car of this.engine?.cars ?? []) car.ai?.setDifficulty(level);
+              this.storyRun?.director?.setLevel(level);
               save();
             },
           });
