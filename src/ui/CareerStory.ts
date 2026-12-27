@@ -5,6 +5,7 @@ import { mainRival, teamsByPace, type GoalResult, type RaceGoal, type SeatOffer 
 import { findDriver, TIER_CAR } from '../career/World';
 import { getDriver, getTeam } from '../data/teams';
 import { el } from './frontendKit';
+import { fullName, principalFor } from './people/Cast';
 import { driverPicture, personPicture } from './people/Portrait';
 import { helmetForDriver } from '../career/Identity';
 
@@ -21,7 +22,7 @@ export const money = (usd: number): string =>
     : '$' + Math.round(usd / 1000) + 'k';
 
 /** Where it happens. A scene may say; otherwise people are found where they work. */
-function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> {
+export function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> {
   if (moment.place) return moment.place;
   switch (moment.speaker.id) {
     case 'principal': case 'f1principal': case 'backer': return 'office';
@@ -32,6 +33,11 @@ function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> {
     default: return moment.phase === 'post' ? 'pitwall' : 'garage';
   }
 }
+
+/** What to call each place at the top of the page. */
+export const PLACE_NAME: Record<NonNullable<StoryMoment['place']>, string> = {
+  garage: 'Garage', paddock: 'Paddock', office: 'Office', pitwall: 'Pit lane', press: 'Press room', kart: 'Kart track',
+};
 
 /**
  * A conversation: who, what they said, and what you say back.
@@ -156,11 +162,20 @@ export function buildOffers(
     const card = el('div', 'offer' + (o.tier !== career.tier ? ' up' : ''), grid);
     card.style.setProperty('--team', hex(team.colour));
 
-    const head = el('div', 'offer-head', card);
+    // Whoever runs the team makes the offer. If that is the player, nobody does.
+    const boss = career.myTeam && o.teamId === career.state.teamId ? null : principalFor(o.teamId);
+    const top = el('div', 'offer-top', card);
+    const head = el('div', 'offer-head', top);
     el('span', 'offer-tier', head, TIER_CAR[o.tier].shortName);
     if (o.renewal) el('span', 'offer-tag', head, 'Your team');
-    el('div', 'offer-team', card, team.name);
-    el('div', 'offer-note', card, o.note);
+    el('div', 'offer-team', top, team.name);
+    if (boss) {
+      el('div', 'offer-boss', top, fullName(boss));
+      el('div', 'offer-post', top, 'Team principal');
+      const art = el('div', 'offer-art', top);
+      art.appendChild(personPicture(boss.portrait, { suit: team.colour, accent: team.accent }));
+    }
+    el('blockquote', 'offer-note', card, o.note + ' ' + o.target);
 
     const facts = el('div', 'offer-facts', card);
     const fact = (label: string, value: string): void => {
@@ -177,7 +192,6 @@ export function buildOffers(
       .filter((d) => d.teamId === o.teamId && !d.reserve && !d.retired && d.id !== career.state.playerDriverId)
       .sort((a, b) => a.raceNumber - b.raceNumber)[0];
     if (mate) fact('Teammate', getDriver(mate.id).firstName + ' ' + mate.lastName);
-    el('div', 'offer-target', card, o.target);
 
     const b = document.createElement('button');
     b.type = 'button';

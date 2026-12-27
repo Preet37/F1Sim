@@ -251,6 +251,13 @@ export function aquaplaneFraction(
  */
 const AQUAPLANE_FLOOR = 0.30;
 
+/** Brake demand over the grip limit at which the wheel is fully stopped. */
+const FLAT_SPOT_FULL_EXCESS = 0.45;
+/** Metres of sliding on one patch that take a flat spot most of the way. */
+const FLAT_SPOT_DEPTH_M = 45;
+/** Grip a fully flat-spotted axle never gets back, as a share. */
+const FLAT_SPOT_GRIP_LOSS = 0.04;
+
 export class TireState {
   compound: TireCompound;
 
@@ -260,6 +267,17 @@ export class TireState {
   tempC = 80;
   /** Surface condition, 1.0 = clean. Lock-ups and graining reduce it. */
   surface = 1;
+  /**
+   * How deep the worst flat spot on this set is, 0..1. Only `fit` clears it.
+   *
+   * Separate from `surface`, which is graining and heals as the tyre cleans up.
+   * Rubber ground off one patch does not grow back, so the car shakes until the
+   * tyres are changed, which is the price of a locked wheel.
+   */
+  flatSpotDepth = 0;
+  /** What this driver and car do to the wear and the grip of any set. Set per session. */
+  wearScale = 1;
+  gripScale = 1;
   /** Laps completed on this set, used for warm-up. */
   lapsOnSet = 0;
   /** Distance covered on this set, metres. */
@@ -302,6 +320,7 @@ export class TireState {
     this.compound = getCompound(compound);
     this.wear = 1;
     this.surface = 1;
+    this.flatSpotDepth = 0;
     this.lapsOnSet = 0;
     this.distanceOnSet = 0;
     this.tempC = blanketTempC;
@@ -371,7 +390,7 @@ export class TireState {
     const overheat = Math.max(0, this.tempC - c.optimalTempMaxC);
     const thermalWearMult = 1 + overheat * overheat * 0.0016;
     const wearPerSecond =
-      slipPower * c.wearRate * abrasion * thermalWearMult * 7.4e-6;
+      slipPower * c.wearRate * abrasion * thermalWearMult * this.wearScale * 7.4e-6;
     this.wear = Math.max(0, this.wear - wearPerSecond * dt);
 
     // --- Surface condition -------------------------------------------------
@@ -406,9 +425,11 @@ export class TireState {
     const c = this.compound;
     return (
       c.peakGrip *
+      this.gripScale *
       this.thermalFactor() *
       this.wearFactor() *
       this.surface *
+      (1 - FLAT_SPOT_GRIP_LOSS * this.flatSpotDepth) *
       this.wetFactor(wetness) *
       this.warmupFactor() *
       // Aquaplaning multiplies rather than replaces. A tyre that is half
@@ -474,8 +495,12 @@ export class TireState {
    * of its grip; it does not become ice. Letting it approach zero turned a
    * lock-up into an unrecoverable death spiral.
    */
-  flatSpot(excess: number, dt: number): void {
+  flatSpot(excess: number, dt: number, speedMs = 0): void {
     const rate = clamp(excess, 0, 1.5);
+    // Depth goes with the distance the patch was dragged along the road, and
+    // each further metre digs less because the flat is already wider.
+    const draggedM = speedMs * dt * clamp01(rate / FLAT_SPOT_FULL_EXCESS);
+    this.flatSpotDepth += (1 - this.flatSpotDepth) * (1 - Math.exp(-draggedM / FLAT_SPOT_DEPTH_M));
     this.surface = Math.max(0.68, this.surface - rate * 0.09 * dt);
     this.wear = Math.max(0, this.wear - rate * 0.004 * dt);
     this.tempC += rate * 30 * dt;

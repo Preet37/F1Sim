@@ -1,593 +1,472 @@
 import './career.css';
 import './myteam.css';
-import { escapeHtml, timingBoard, timingRow } from './TimingRow';
-import { hex } from './LiveryEditor';
+import { newsFeed, type BriefingRoutes } from './Briefing';
+import { barColour, btn, card, el, face, hexOf, jobName, meter, nth, pips, races, readyFor, secs, usd } from './teamKit';
+import { jobLength, paintFactory, paintUpgrades, type UpgradesView } from './TeamUpgrades';
+import { paintMoney } from './TeamMoney';
+import { carLadder, engineersPick, outlook } from '../career/Advice';
 import type { Career } from '../career/Career';
-import {
-  AMBITION, COST_CAP_USD, DEPARTMENT_EFFECT, DEPARTMENT_IDS, DEPARTMENT_NAME,
-  MAX_FACILITY_LEVEL, PIT_CREW_STEP_S, PIT_CREW_STEP_USD, breachSeverity,
-  capSpent, facilityUpgradeCostUsd, ledgerExpenditure, ledgerIncome,
-  upgradeSummary,
-  type Ambition, type DepartmentId,
-} from '../career/MyTeam';
-import { drawMark } from '../render/LiveryDesign';
-import { decisionList, newsFeed, type BriefingRoutes } from './Briefing';
+import { TYPICAL_LAP, averageLapWorth, lapGainS, lapWorth } from '../career/CarPace';
+import { AMBITION, COST_CAP_USD, DEPARTMENT_IDS, DEPARTMENT_NAME, engineBreakFeeUsd } from '../career/MyTeam';
 import { performanceOf } from '../career/World';
+import { playerHelmet } from '../career/CareerState';
+import { helmetForDriver } from '../career/Identity';
+import { getCircuit } from '../data/tracks/circuits';
+import { ask } from './Dialog';
 
 /**
- * THE FACTORY, THE BOOKS AND THE TWO CONTRACTS.
+ * TEAM HQ: where an owner runs the team between races.
  *
- * ---------------------------------------------------------------------------
- * THE ONE IDEA ON THIS SCREEN
- * ---------------------------------------------------------------------------
+ * The first page answers four questions without scrolling: how fast is the car,
+ * how much money is there, what is being built, and what should I do now. The
+ * other pages are where each of those is acted on.
  *
- * Every screen in this game carries the sector rule under its header: three
- * segments whose widths are the real proportions of something — a circuit's
- * sector splits, a season's rounds. It is the house device for "here is a
- * quantity, and here is how much of it is behind you".
- *
- * My Team's version of that fact is money, and specifically the COST CAP, which
- * is the only constraint in the mode that cannot be got round by winning. So the
- * cap gauge is the same instrument reading a different quantity, in the same
- * place, on every screen where something can be committed — and on none where
- * nothing can. The paint shop does not have one, because paint is free and a
- * gauge there would be decoration.
- *
- * ---------------------------------------------------------------------------
- * WHY EVERY BUTTON CARRIES ITS OWN PRICE
- * ---------------------------------------------------------------------------
- *
- * A button that opens a dialog to tell you what it costs is a button you press
- * to find out. Every commission here states its price, its duration in ROUNDS —
- * not weeks, because rounds are the clock this career runs on — and its chance
- * of failing quality control, before it is pressed. The quality-control figure
- * in particular is not hidden behind a hint: it is the number department morale
- * exists to move, and a mechanic the player cannot see is a mechanic they will
- * experience as the game cheating.
+ * The page is built once and repainted in place. Rebuilding it on every press
+ * would lose the reader's place and drop the 3D car.
  */
 
-export interface TeamScreenOptions {
+type ToUpgrades = (department?: UpgradesView['department'], efficiency?: boolean) => void;
+
+export type HqTab = 'overview' | 'upgrades' | 'factory' | 'money' | 'contracts';
+
+const TABS: readonly [HqTab, string][] = [
+  ['overview', 'Overview'], ['upgrades', 'Upgrades'], ['factory', 'Factory'],
+  ['money', 'Money'], ['contracts', 'Contracts'],
+];
+
+/** Kept while the game is open, so coming back from another screen returns to the same page. */
+const place: { tab: HqTab; view: UpgradesView; careerSeed: number } = {
+  tab: 'overview', view: { department: 'aero', efficiency: false }, careerSeed: -1,
+};
+
+export interface TeamHQOptions {
   career: Career;
   /** Called after anything that changes the save, so the caller can persist. */
   onChange: () => void;
+  routes: BriefingRoutes & { standings?: () => void };
+  /** Stands the team's car in a box. The caller owns the 3D stage. */
+  mountCar: (host: HTMLElement) => void;
+  onDriver?: (driverId: string) => void;
+  tab?: HqTab;
 }
 
-/**
- * Mounts the whole factory screen, and repaints it IN PLACE.
- *
- * ---------------------------------------------------------------------------
- * WHY THIS EXISTS AND WHY IT IS NOT `showTeamHQ()` CALLING ITSELF
- * ---------------------------------------------------------------------------
- *
- * The first version of this screen handled every button by rebuilding the whole
- * page — `page()` clears `screenRoot.innerHTML` and constructs it again — so
- * commissioning a project made the screen flash white, throw away the scroll
- * position and drop the player back at the top of a page they were halfway
- * down. Doing that on the busiest screen in the mode, on every single press,
- * IS the "jittery" complaint, and it was self-inflicted.
- *
- * So the screen is built once with stable containers, and a change repaints
- * only the containers whose contents can have changed, inside the existing
- * scroll box. The scroll position is then restored explicitly, because
- * commissioning a project genuinely changes the height of the plate above the
- * one you are looking at and the browser has no way to know what you were
- * reading.
- */
-export function mountTeamHQ(
-  body: HTMLElement, opts: TeamScreenOptions & { routes: BriefingRoutes },
-): { refresh(): void } {
+export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh(): void } {
   const { career } = opts;
+  if (place.careerSeed !== career.state.seed) {
+    place.careerSeed = career.state.seed;
+    place.tab = 'overview';
+    place.view = { department: 'aero', efficiency: false };
+  }
+  if (opts.tab) place.tab = opts.tab;
 
-  const decisionsHost = el('div', '', body);
-  const identityHost = el('div', '', body);
-  const gaugeHost = el('div', '', body);
-  el('div', 'section-title', body, 'The factory');
-  const factoryHost = el('div', '', body);
-  el('div', 'section-title', body, 'The books');
-  const ledgerHost = el('div', '', body);
-  el('div', 'section-title', body, 'The paddock');
-  const newsHost = el('div', '', body);
+  const root = el('div', 'tm', body);
+  const bar = el('div', 'tm-tabs', root);
+  bar.setAttribute('role', 'tablist');
+  const pages = {} as Record<HqTab, HTMLElement>;
+  const tabs = {} as Record<HqTab, HTMLButtonElement>;
 
-  /** The page's own scroll box. `page()` puts the body inside it. */
-  const scroller = (): HTMLElement | null => {
-    let n: HTMLElement | null = body;
-    while (n) {
-      if (n.scrollHeight > n.clientHeight + 1) return n;
-      n = n.parentElement;
+  const show = (tab: HqTab): void => {
+    place.tab = tab;
+    for (const [id] of TABS) {
+      const on = id === tab;
+      tabs[id].classList.toggle('on', on);
+      tabs[id].setAttribute('aria-selected', String(on));
+      tabs[id].tabIndex = on ? 0 : -1;
+      pages[id].hidden = !on;
     }
-    return null;
+    paint();
+    if (body.scrollTop > 0) body.scrollTop = 0;
   };
+  TABS.forEach(([id, label], i) => {
+    const b = btn(bar, label, 'tm-tab', () => {
+      // Straight to a department that can take work, not one that is busy.
+      const busy = (d: string): boolean => !!career.myTeam?.projects.some((p) => p.department === d);
+      if (id === 'upgrades' && busy(place.view.department)) {
+        const free = engineersPick(career)?.department ?? DEPARTMENT_IDS.find((d) => !busy(d));
+        if (free) place.view = { department: free, efficiency: false };
+      }
+      show(id);
+    });
+    b.setAttribute('role', 'tab');
+    b.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (step === 0) return;
+      e.preventDefault();
+      const [to] = TABS[(i + step + TABS.length) % TABS.length];
+      show(to);
+      tabs[to].focus();
+    });
+    tabs[id] = b;
+    const page = el('div', 'tm-page tm-page-' + id, root);
+    page.setAttribute('role', 'tabpanel');
+    pages[id] = page;
+  });
 
-  const paint = (inner: { career: Career; onChange: () => void }): void => {
-    decisionsHost.innerHTML = '';
-    decisionList(decisionsHost, career, opts.routes);
-    identityHost.innerHTML = '';
-    teamIdentity(identityHost, career);
-    gaugeHost.innerHTML = '';
-    capGauge(gaugeHost, career);
-    factoryHost.innerHTML = '';
-    factoryFloor(factoryHost, inner);
-    ledgerHost.innerHTML = '';
-    ledgerStrip(ledgerHost, career);
-    newsHost.innerHTML = '';
-    newsFeed(newsHost, career, 6);
-  };
+  // The car is mounted once: a second GL context per repaint would run the
+  // browser out of them.
+  const over = el('div', 'tm-over', pages.overview);
+  const nextHost = el('div', 'tm-at-next', over);
+  const bay = el('div', 'tm-bay tm-at-car', over);
+  const jobsHost = el('div', 'tm-at-jobs', over);
+  const ladderHost = el('div', 'tm-at-ladder', over);
+  const moneyHost = el('div', 'tm-at-money', over);
+  const driversHost = el('div', 'tm-at-drivers', over);
+  const newsHost = el('div', 'tm-at-news', over);
+  opts.mountCar(bay);
+  const plate = el('div', 'tm-plate', bay);
 
   const refresh = (): void => {
-    const box = scroller();
-    const at = box?.scrollTop ?? 0;
+    const top = body.scrollTop;
+    const focused = [...root.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     opts.onChange();
-    paint({ career, onChange: refresh });
-    if (box) box.scrollTop = at;
+    paint();
+    body.scrollTop = top;
+    if (focused >= 0) root.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
+  };
+  const toUpgrades: ToUpgrades = (department, efficiency = false) => {
+    if (department) place.view = { department, efficiency };
+    show('upgrades');
   };
 
-  paint({ career, onChange: refresh });
+  function paint(): void {
+    const page = pages[place.tab];
+    if (place.tab !== 'overview') page.innerHTML = '';
+    switch (place.tab) {
+      case 'overview':
+        paintNext(nextHost, opts, toUpgrades, show);
+        paintPlate(plate, career);
+        paintJobs(jobsHost, career, toUpgrades);
+        paintLadder(ladderHost, career);
+        paintPurse(moneyHost, career, () => show('money'));
+        paintDrivers(driversHost, career, opts.onDriver);
+        newsHost.innerHTML = '';
+        if (career.stories().length > 0) {
+          newsFeed(card(newsHost, 'News from the paddock'), career, 5);
+        }
+        break;
+      case 'upgrades': paintUpgrades(page, career, place.view, refresh, paint); break;
+      case 'factory': paintFactory(page, career, refresh); break;
+      case 'money': paintMoney(page, career); break;
+      case 'contracts': paintContracts(page, opts, refresh); break;
+    }
+  }
+
+  show(place.tab);
   return { refresh };
 }
 
 // ===========================================================================
-// The cost cap gauge
+// The one thing to do next
 // ===========================================================================
 
-/**
- * The signature instrument. Committed, remaining, and — only if it exists —
- * the overspend.
- *
- * The bar's segments are the real dollar proportions. When a career is inside
- * the cap there is no red anywhere on this screen, which is the entire reason
- * the red means something on the day it appears.
- */
-export function capGauge(parent: HTMLElement, career: Career): HTMLElement {
-  const t = career.myTeam;
-  const g = el('div', 'capgauge', parent);
-  if (!t) return g;
+interface Step { title: string; why: string; button: string; go: () => void; tone?: 'bad' }
 
-  const committed = career.capCommittedUsd();
-  const headroom = career.capHeadroomUsd();
-  const over = Math.max(0, -headroom);
-  const severity = breachSeverity(committed);
-
-  const head = el('div', 'capgauge-head', g);
-  el('div', 'capgauge-label', head, 'Cost cap');
-  el('div', 'capgauge-value', head, '$' + money(Math.min(committed, COST_CAP_USD)));
-  el('div', 'capgauge-of', head, 'of $' + money(COST_CAP_USD) + ' committed');
-  const cash = el('div', 'capgauge-cash' + (t.cashUsd < 0 ? ' broke' : ''), head);
-  cash.innerHTML = 'In the bank <b>$' + escapeHtml(money(t.cashUsd)) + '</b>';
-
-  const bar = el('div', 'capgauge-bar', g);
-  const total = Math.max(COST_CAP_USD, committed);
-  const seg = (cls: string, value: number) => {
-    if (value <= 0) return;
-    const s = el('span', cls, bar);
-    s.style.flex = String(value / total);
-  };
-  seg('spent', Math.min(committed, COST_CAP_USD));
-  seg('free', Math.max(0, headroom));
-  seg('over', over);
-
-  const note = el('div',
-    'capgauge-note' + (severity === 'major' ? ' bad' : severity === 'minor' ? ' warn' : ''), g);
-  if (severity === 'none') {
-    note.textContent = '$' + money(headroom) + ' left to commit this season. '
-      + 'Salaries and the engine deal sit outside the cap.';
-  } else {
-    note.textContent = '$' + money(over) + ' past the cap. '
-      + 'The audit runs at the end of the season.';
-  }
-  return g;
-}
-
-// ===========================================================================
-// The ledger
-// ===========================================================================
-
-export function ledgerStrip(parent: HTMLElement, career: Career): void {
-  const t = career.myTeam;
-  if (!t) return;
-  const l = t.ledger;
-  const strip = el('div', 'ledger', parent);
-
-  const cell = (
-    label: string, value: number, kind: 'income' | 'cost', capped: boolean, note: string,
-  ) => {
-    const c = el('div', 'ledger-cell ' + kind + (capped ? ' capped' : ''), strip);
-    el('div', 'ledger-label', c, label);
-    el('div', 'ledger-value', c, (kind === 'income' ? '+$' : '−$') + money(value));
-    el('div', 'ledger-note', c, note);
-  };
-
-  cell('Prize money', l.prizeUsd, 'income', false, 'paid at the end of the season');
-  cell('Commercial', l.commercialUsd, 'income', false, 'grows with your fan rating');
-  cell('Development', l.developmentUsd, 'cost', true, 'under the cap');
-  cell('Staff', l.staffUsd, 'cost', true, 'under the cap');
-  cell('Facilities', l.facilityUsd, 'cost', true, 'under the cap');
-  cell('Salaries', l.salariesUsd, 'cost', false, 'outside the cap');
-  cell('Engine', l.engineUsd, 'cost', false, 'outside the cap');
-
-  const net = ledgerIncome(l) - ledgerExpenditure(l);
-  el('div', 'mt-why', parent,
-    `This season: $${money(ledgerIncome(l))} in, $${money(ledgerExpenditure(l))} out, `
-    + `${net >= 0 ? 'a surplus' : 'a shortfall'} of $${money(Math.abs(net))}. `
-    + `$${money(capSpent(l))} of it counts against the cap.`);
-}
-
-// ===========================================================================
-// The factory
-// ===========================================================================
-
-/**
- * The three departments.
- *
- * Each plate answers the four questions that decide whether to commission
- * anything here: how good is the building, how many people are in it, how do
- * they feel, and are they already busy. Morale is on a meter rather than as a
- * bare number because a figure out of a hundred needs its scale, and it is
- * banded green/yellow/red like every other health figure in the game.
- */
-export function factoryFloor(parent: HTMLElement, opts: TeamScreenOptions): void {
-  const { career } = opts;
-  const t = career.myTeam;
-  const team = career.myTeamRecord();
-  if (!t || !team) return;
-
-  const grid = el('div', 'depts', parent);
-  for (const id of DEPARTMENT_IDS) departmentPlate(grid, id, opts);
-
-  // --- The pit crew --------------------------------------------------------
-  //
-  // Not a department and not a project: it is people, and it is bought in
-  // steps. It lands on `pitCrewTimeS`, which `PitStop.ts` uses as the stationary
-  // time and `Strategy.ts` already prices when it works out how many stops to
-  // make — so six hundredths is a real decision about race strategy and not a
-  // statistic.
-  const crew = el('div', 'dept', grid);
-  crew.style.setProperty('--dept', 'var(--sig-white, #cdd6e2)');
-  const crewHead = el('div', 'dept-head', crew);
-  el('div', 'dept-name', crewHead, 'Pit crew');
-  el('div', 'dept-effect', crew, 'Stationary time, which decides how many stops you can afford');
-  const figs = el('div', 'dept-figs', crew);
-  // The figure the physics will actually use, read back through the same
-  // function `CarEntry` reads it through — not the stored constant.
-  fig(figs, 'Stop', performanceOf(team).pitCrewTimeS.toFixed(2) + 's');
-  fig(figs, 'Trained off', (team.upgrades?.pitCrew ?? 0).toFixed(2) + 's');
-  const crewActions = el('div', 'dept-actions', crew);
-  const crewReason = el('div', 'mt-reason', crew);
-  actionButton(crewActions, {
-    label: 'Train the crew',
-    price: '$' + money(PIT_CREW_STEP_USD) + ' · −' + PIT_CREW_STEP_S.toFixed(2) + 's',
-    check: career.canCommit(PIT_CREW_STEP_USD, { underCap: true }),
-    onClick: () => commit(
-      (o) => career.investInPitCrew(o), crewReason, 'The crew is quicker.', opts.onChange),
-  });
-}
-
-function departmentPlate(
-  parent: HTMLElement, id: DepartmentId, opts: TeamScreenOptions,
-): void {
-  const { career } = opts;
+/** The most useful thing the owner can do right now. Always exactly one. */
+function nextStep(
+  opts: TeamHQOptions, toUpgrades: ToUpgrades, show: (t: HqTab) => void,
+): Step {
+  const { career, routes } = opts;
   const t = career.myTeam!;
-  const dept = t.departments[id];
-  const project = t.projects.find((p) => p.department === id);
+  const mate = career.teammate();
+  const left = career.calendar.length - career.round;
 
-  const plate = el('div', 'dept', parent);
-  plate.style.setProperty('--dept', DEPARTMENT_COLOUR[id]);
-
-  const head = el('div', 'dept-head', plate);
-  el('div', 'dept-name', head, DEPARTMENT_NAME[id]);
-  el('div', 'dept-effect', plate, DEPARTMENT_EFFECT[id]);
-
-  // The facility, counted rather than written as a fraction.
-  const fac = el('div', 'dept-facility', plate);
-  const steps = el('div', 'dept-steps', fac);
-  for (let i = 1; i <= MAX_FACILITY_LEVEL; i++) {
-    el('i', i <= dept.level ? 'on' : '', steps);
+  if (career.seasonComplete) {
+    return { title: 'The season is over', why: 'Go back and end the season to collect your prize money.',
+      button: 'Continue', go: () => routes.hub?.() };
   }
-  el('div', 'dept-facility-label', fac, 'Facility ' + dept.level);
-
-  const figs = el('div', 'dept-figs', plate);
-  fig(figs, 'Staff', String(dept.staff));
-  fig(figs, 'Morale', String(Math.round(dept.morale)), dept.morale);
-
-  // What they are building.
-  const projectBox = el('div', 'dept-project', plate);
-  if (project) {
-    el('div', 'dept-project-name', projectBox,
-      AMBITION[project.ambition].name + (project.efficiency ? ' · efficiency' : ''));
-    el('div', 'dept-project-when', projectBox,
-      project.roundsLeft === 1
-        ? 'Delivers after the next round'
-        : 'Delivers in ' + project.roundsLeft + ' rounds');
-  } else {
-    el('div', 'dept-project-idle', projectBox, 'Idle. Nothing in the wind tunnel.');
+  if (t.cashUsd < 0) {
+    return { title: 'The team is out of money', tone: 'bad',
+      why: 'If it is still in debt after the last race, the board steps in. Twice, and they sell the team.',
+      button: 'See the money', go: () => show('money') };
   }
-
-  const actions = el('div', 'dept-actions', plate);
-  const reason = el('div', 'mt-reason', plate);
-
-  if (project) {
-    actionButton(actions, {
-      label: 'Cancel',
-      price: 'half of $' + money(project.costUsd) + ' back · no cap back',
-      check: { ok: true, overCap: false, reason: '' },
-      onClick: () => { career.cancelProject(project.id); opts.onChange(); },
-    });
-  } else {
-    for (const ambition of ['refinement', 'development', 'concept'] as Ambition[]) {
-      const quote = career.quoteProject(id, ambition, false);
-      actionButton(actions, {
-        label: AMBITION[ambition].name,
-        price: '$' + money(quote.costUsd) + ' · ' + quote.rounds + ' rnd · '
-          + Math.round(quote.qcFailure * 100) + '% fail',
-        check: career.canCommit(quote.costUsd, { underCap: true }),
-        title: AMBITION[ambition].note + ' Delivers about +'
-          + (quote.gain * 100).toFixed(1) + '% if it passes.',
-        onClick: () => commit(
-          (o) => career.startProject(id, ambition, false, o),
-          reason, 'Commissioned.', opts.onChange),
-      });
-    }
-    if (id === 'aero') {
-      // The one place the player says which side of the aero trade they want.
-      const quote = career.quoteProject('aero', 'development', true);
-      actionButton(actions, {
-        label: 'Efficiency',
-        price: '$' + money(quote.costUsd) + ' · ' + quote.rounds + ' rnd · drag',
-        check: career.canCommit(quote.costUsd, { underCap: true }),
-        title: 'Takes drag off the car without adding downforce. Worth more at '
-          + 'Monza than at Monaco, and it costs more because it is harder to find.',
-        onClick: () => commit(
-          (o) => career.startProject('aero', 'development', true, o),
-          reason, 'Commissioned.', opts.onChange),
-      });
-    }
+  const pick = engineersPick(career);
+  if (pick) {
+    const q = career.quoteProject(pick.department, pick.ambition, pick.efficiency);
+    const free = DEPARTMENT_IDS.filter((d) => !t.projects.some((p) => p.department === d));
+    return {
+      title: free.length === 3 ? 'Nobody is working on the car'
+        : DEPARTMENT_NAME[pick.department] + ' has nothing to do',
+      why: 'Your engineers suggest ' + article(AMBITION[pick.ambition].name.toLowerCase()) + ': '
+        + secs(q.lapS) + ' faster a lap for ' + usd(q.costUsd) + '.',
+      button: 'Choose an upgrade', go: () => {
+        toUpgrades(pick.department, pick.efficiency);
+      },
+    };
   }
+  if (mate && (mate.contractYears <= 0 || (mate.contractYears === 1 && left <= 5))) {
+    return { title: mate.firstName + ' ' + mate.lastName + ' needs a new contract',
+      why: 'Their deal ends with the season. Keep them, or find somebody quicker.',
+      button: 'See contracts', go: () => show('contracts') };
+  }
+  if (t.powerUnitYearsLeft <= 1 && left <= 5) {
+    return { title: 'Your engine deal is running out',
+      why: 'Renew it, or change supplier for next season.',
+      button: 'See contracts', go: () => show('contracts') };
+  }
+  if (career.state.prepSlotsLeft > 0) {
+    const n = career.state.prepSlotsLeft;
+    return { title: 'You have ' + n + ' free ' + (n === 1 ? 'day' : 'days') + ' before the race',
+      why: 'Train, practise in the simulator, or visit the factory.',
+      button: 'Plan your days', go: () => routes.prep?.() };
+  }
+  if (t.developmentBanRounds > 0) {
+    return { title: 'No upgrades for ' + races(t.developmentBanRounds),
+      why: 'It is the penalty for last season’s spending. Everything else is ready.',
+      button: 'Go racing', go: () => routes.hub?.() };
+  }
+  const waiting = t.projects.length === 0;
+  return { title: waiting ? 'Nothing more you can afford today' : 'The factory is busy',
+    why: waiting ? 'The sponsors pay after every race.'
+      : 'Everything that can be started has been. The next thing to do is race.',
+    button: 'Go racing', go: () => routes.hub?.() };
+}
 
-  const more = el('div', 'dept-actions', plate);
-  actionButton(more, {
-    label: '+10 staff',
-    price: 'wages, under the cap',
-    check: { ok: true, overCap: false, reason: '' },
-    small: true,
-    onClick: () => commit(
-      (o) => career.changeStaff(id, 10, o), reason, 'Ten more people.', opts.onChange),
+const article = (name: string): string => (/^[aeiou]/.test(name) ? 'an ' : 'a ') + name;
+
+function paintNext(
+  host: HTMLElement, opts: TeamHQOptions,
+  toUpgrades: ToUpgrades, show: (t: HqTab) => void,
+): void {
+  host.innerHTML = '';
+  const s = nextStep(opts, toUpgrades, show);
+  const c = el('section', 'tm-next' + (s.tone ? ' ' + s.tone : ''), host);
+  c.style.setProperty('--team', hexOf(opts.career.myTeam!.colour));
+  const words = el('div', 'tm-next-words', c);
+  el('div', 'tm-next-label', words, 'Do this next');
+  el('h2', 'tm-next-title', words, s.title);
+  el('p', 'tm-next-why', words, s.why);
+  btn(c, s.button, 'btn primary', s.go);
+}
+
+// ===========================================================================
+// The overview's cards
+// ===========================================================================
+
+function paintPlate(host: HTMLElement, career: Career): void {
+  const t = career.myTeam!;
+  host.innerHTML = '';
+  host.style.setProperty('--team', hexOf(t.colour));
+  host.style.setProperty('--team-2', hexOf(t.accent));
+  el('div', 'tm-plate-name', host, t.name);
+  const at = career.constructorPosition;
+  const pts = career.season.tiers.F1.constructorPoints[t.teamId] ?? 0;
+  el('div', 'tm-plate-sub', host, career.round === 0 ? 'Before the first race'
+    : nth(at) + ' in the championship, ' + pts + (pts === 1 ? ' point' : ' points'));
+}
+
+/** Every car in the championship by speed, with the owner's marked. */
+function paintLadder(host: HTMLElement, career: Career): void {
+  host.innerHTML = '';
+  const t = career.myTeam!;
+  const rows = carLadder(career, averageLapWorth(career.circuitsLeft()));
+  const at = rows.findIndex((r) => r.id === t.teamId);
+  const c = card(host, 'How fast is your car?', 'tm-ladder', nth(at + 1) + ' of ' + rows.length);
+  el('p', 'tm-text', c, 'Seconds a lap behind the fastest car.');
+  const list = el('ol', 'tm-rungs', c);
+  const widest = Math.max(1, rows[rows.length - 1].gapS);
+  rows.forEach((r, i) => {
+    const me = r.id === t.teamId;
+    const row = el('li', 'tm-rung' + (me ? ' me' : ''), list);
+    row.style.setProperty('--team', barColour(r.colour));
+    el('span', 'tm-rung-pos', row, String(i + 1));
+    el('span', 'tm-rung-name', row, me ? r.name + ' (you)' : r.name);
+    const track = el('span', 'tm-rung-track', row);
+    // Longest is fastest: the bar is the car's speed, not its deficit.
+    el('i', '', track).style.width = 100 - r.gapS / widest * 82 + '%';
+    el('span', 'tm-rung-gap', row, i === 0 ? 'Fastest' : '+' + r.gapS.toFixed(1) + ' s');
   });
-  actionButton(more, {
-    label: '−10 staff',
-    price: 'and they will feel it',
-    check: { ok: true, overCap: false, reason: '' },
-    small: true,
-    onClick: () => commit(
-      (o) => career.changeStaff(id, -10, o), reason,
-      'Ten people let go. Morale is down.', opts.onChange),
-  });
-  if (dept.level < MAX_FACILITY_LEVEL) {
-    const cost = facilityUpgradeCostUsd(dept.level);
-    actionButton(more, {
-      label: 'Build level ' + (dept.level + 1),
-      price: '$' + money(cost),
-      check: career.canCommit(cost, { underCap: true }),
-      small: true,
-      title: 'A better facility makes projects quicker and less likely to fail '
-        + 'quality control, and the department will be pleased about it.',
-      onClick: () => commit(
-        (o) => career.upgradeFacility(id, o), reason, 'Ground broken.', opts.onChange),
-    });
+  if (!career.seasonComplete) {
+    const id = career.currentCircuitId;
+    const there = carLadder(career, lapWorth(id)).findIndex((r) => r.id === t.teamId) + 1;
+    el('p', 'tm-text', c, there === at + 1
+      ? getCircuit(id).name + ' is next. Your car should be about the same there.'
+      : getCircuit(id).name + ' is next. It ' + (there < at + 1 ? 'suits' : 'does not suit')
+        + ' your car: ' + nth(there) + ' fastest there.');
   }
 }
 
-/** One colour per department, so the plates are told apart before being read. */
-const DEPARTMENT_COLOUR: Record<DepartmentId, string> = {
-  aero: 'var(--sig-purple, #b18cf0)',
-  chassis: 'var(--sig-green, #4fd48a)',
-  powertrain: 'var(--sig-yellow, #f2c14e)',
-};
+function paintJobs(
+  host: HTMLElement, career: Career, toUpgrades: ToUpgrades,
+): void {
+  host.innerHTML = '';
+  const t = career.myTeam!;
+  const c = card(host, 'In the factory', '', t.projects.length + ' of 3 busy');
+  for (const id of DEPARTMENT_IDS) {
+    const p = t.projects.find((x) => x.department === id);
+    const row = btn(c, '', 'tm-job' + (p ? '' : ' idle'), () => toUpgrades(id));
+    const words = el('span', 'tm-job-words', row);
+    el('span', 'tm-job-dept', words, DEPARTMENT_NAME[id]);
+    el('span', 'tm-job-name', words, p ? jobName(p)
+      : t.developmentBanRounds > 0 ? 'Not allowed to build' : 'Nothing to do');
+    if (p) {
+      const when = el('span', 'tm-job-when', row);
+      const ready = readyFor(career, p.roundsLeft);
+      el('span', '', when, ready === 'next season' ? 'Ready next season'
+        : 'Ready for ' + ready + ', in ' + races(p.roundsLeft));
+      const total = jobLength(career, p.startedRound, p.roundsLeft);
+      pips(when, total - p.roundsLeft, total);
+    } else el('span', 'tm-job-go', row, t.developmentBanRounds > 0 ? '' : 'Choose');
+  }
+}
+
+function paintPurse(host: HTMLElement, career: Career, open: () => void): void {
+  host.innerHTML = '';
+  const t = career.myTeam!;
+  const o = outlook(career);
+  const c = card(host, 'Money');
+  const row = el('div', 'tm-purse', c);
+  const big = el('div', 'tm-purse-main', row);
+  el('div', 'tm-purse-value' + (t.cashUsd < 0 ? ' bad' : ''), big, usd(t.cashUsd));
+  el('div', 'tm-line-note', big, 'in the bank');
+  const spare = o.yearEndUsd - o.nextSeasonUsd;
+  const next = el('div', 'tm-purse-main', row);
+  el('div', 'tm-purse-value' + (spare < 0 ? ' bad' : ''), next, usd(spare));
+  el('div', 'tm-line-note', next, 'left after next year’s bills');
+  const used = career.capCommittedUsd();
+  const lim = el('div', 'tm-purse-limit', c);
+  const top = el('div', 'tm-line-top', lim);
+  el('span', '', top, 'Spending limit');
+  el('b', '', top, usd(Math.max(0, COST_CAP_USD - used)) + ' left');
+  meter(lim, used / COST_CAP_USD, used > COST_CAP_USD ? 'bad' : '');
+  btn(c, 'Open the books', 'btn ghost tm-more', open);
+}
+
+function paintDrivers(host: HTMLElement, career: Career, onDriver?: (id: string) => void): void {
+  host.innerHTML = '';
+  const t = career.myTeam!;
+  const c = card(host, 'Your drivers');
+  const table = career.season.tiers.F1.standings.slice().sort((a, b) => b.points - a.points);
+  const mate = career.teammate();
+  const row = (id: string, name: string, role: string, helmet = helmetForDriver(id)): void => {
+    const e = table.find((x) => x.driverId === id);
+    const r = btn(c, '', 'tm-driver', () => onDriver?.(id), name);
+    r.disabled = !onDriver;
+    face(r, helmet, t.colour, t.accent);
+    const words = el('span', 'tm-job-words', r);
+    el('span', 'tm-job-name', words, name);
+    el('span', 'tm-job-dept', words, role);
+    const score = el('span', 'tm-driver-score', r);
+    el('b', '', score, String(e?.points ?? 0));
+    el('span', '', score, e?.points === 1 ? 'point' : 'points');
+  };
+  const me = career.state.player;
+  row(career.state.playerDriverId, me.firstName + ' ' + me.lastName, 'You', playerHelmet(career.state));
+  if (mate) row(mate.id, mate.firstName + ' ' + mate.lastName, 'Your teammate');
+}
+
+// ===========================================================================
+// Contracts: the second driver and the engine
+// ===========================================================================
+
+function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => void): void {
+  const { career, routes } = opts;
+  const t = career.myTeam!;
+  const team = career.myTeamRecord()!;
+  const cols = el('div', 'tm-two', host);
+
+  const mate = career.teammate();
+  const d = card(cols, 'Your teammate');
+  if (mate) {
+    const head = el('div', 'tm-person', d);
+    face(head, helmetForDriver(mate.id), t.colour, t.accent);
+    const words = el('div', 'tm-job-words', head);
+    el('div', 'tm-person-name', words, mate.firstName + ' ' + mate.lastName);
+    el('div', 'tm-job-dept', words, mate.nationality + ', ' + mate.age);
+    const facts = el('div', 'tm-facts', d);
+    fact(facts, 'Contract', seasons(mate.contractYears));
+    fact(facts, 'Pay', usd(mate.salaryUsd) + ' a year');
+    const e = career.season.tiers.F1.standings.find((x) => x.driverId === mate.id);
+    fact(facts, 'This season', (e?.points ?? 0) + ' points');
+  }
+  const said = el('div', 'tm-said', d);
+  const row = el('div', 'tm-step', d);
+  if (mate && mate.contractYears <= 1) {
+    btn(row, 'Offer two more years', 'btn', () => {
+      const r = career.renewTeammate(2);
+      if (r.ok) refresh(); else said.textContent = r.reason;
+    });
+  }
+  if (routes.market) btn(row, 'Look for another driver', 'btn ghost', routes.market);
+
+  const e = card(cols, 'Your engine');
+  const mine = career.engineOffers().find((x) => x.unit.id === t.powerUnitId);
+  if (mine) {
+    el('div', 'tm-person-name', e, mine.unit.shortName);
+    const facts = el('div', 'tm-facts', e);
+    fact(facts, 'Contract', seasons(t.powerUnitYearsLeft));
+    fact(facts, 'Price', mine.costUsd > 0 ? usd(mine.costUsd) + ' a year' : 'Free');
+    fact(facts, 'Breakdowns', oneInRaces(performanceOf(team).failureRate));
+  }
+  const heard = el('div', 'tm-said', e);
+  const buttons = el('div', 'tm-step', e);
+  if (t.powerUnitYearsLeft <= 1) {
+    btn(buttons, 'Renew for three years', 'btn', () => {
+      const r = career.renewPowerUnit(3);
+      if (r.ok) refresh(); else heard.textContent = r.reason;
+    });
+  }
+  if (routes.engine) btn(buttons, 'Compare engines', 'btn ghost', routes.engine);
+}
+
+const seasons = (n: number): string => n <= 0 ? 'Ended' : n === 1 ? 'Ends this season' : n + ' seasons';
+const oneInRaces = (rate: number): string => 'About 1 race in ' + Math.max(2, Math.round(1 / Math.max(0.005, rate)));
+
+function fact(host: HTMLElement, label: string, value: string): void {
+  const f = el('div', 'tm-fact', host);
+  el('span', '', f, label);
+  el('b', '', f, value);
+}
 
 // ===========================================================================
 // The engine deal
 // ===========================================================================
 
-/**
- * Five suppliers, ranked on the numbers that reach the car.
- *
- * A ranked order, so it is `timingBoard` and not a grid of cards — the ranking
- * IS the information. Power and deployment are shown as percentages of the
- * reference car because that is literally what they are: `powerMult` multiplies
- * `icePowerW` and `ersMult` multiplies `ersPowerW` in `specForTeam`, and the
- * difference between the top and bottom of this list is worth about three
- * tenths of a second a lap.
- */
-export function engineDeal(parent: HTMLElement, opts: TeamScreenOptions): void {
+/** The suppliers side by side: what each does to a lap, what it costs, how often it breaks. */
+export function engineDeal(host: HTMLElement, opts: { career: Career; onChange: () => void }): void {
   const { career } = opts;
-  const t = career.myTeam;
-  if (!t) return;
-
-  el('div', 'mt-why', parent,
-    'Power and deployment multiply the spec the physics integrates, and the '
-    + 'failure rate is the chance per race of not finishing. A manufacturer will '
-    + 'not talk to a team whose reputation is too low, and some do not supply '
-    + 'customers at all yet.');
-
-  const board = timingBoard(parent, ['Supplier', 'Manufacturer', 'Power', 'Deploy', '']);
-  const offers = career.engineOffers().slice()
-    .sort((a, b) => (b.powerMult + b.ersMult) - (a.powerMult + a.ersMult));
-  const reason = el('div', 'mt-reason', parent);
-
-  for (const [i, o] of offers.entries()) {
-    const current = o.unit.id === t.powerUnitId;
-    const row = timingRow(board, {
-      pos: String(i + 1),
-      code: o.unit.shortName.slice(0, 3).toUpperCase(),
-      name: o.unit.shortName,
-      last: o.unit.shortName.toUpperCase(),
-      note: o.reason
-        + (o.costUsd > 0 ? ' · $' + money(o.costUsd) + ' a season' : ' · no fee')
-        + ' · ' + (o.failureRate * 100).toFixed(1) + '% chance of a failure per race',
-      figs: [
-        { text: pct(o.powerMult), cls: o.powerMult >= 1.02 ? 'best' : '' },
-        { text: pct(o.ersMult), cls: o.ersMult >= 1.03 ? 'best' : '' },
-      ],
-      // SIX CHARACTERS AT THE OUTSIDE. The tag cell in `timingRow` is sized for
-      // a status word — P, DNF, PIT — and an eight-character string in it runs
-      // straight under the figure column beside it.
-      tag: current
-        ? { text: 'YOURS', cls: 'green' }
-        : !o.available
-          ? { text: 'LOCKED' }
-          : { text: o.costUsd > 0 ? '$' + Math.round(o.costUsd / 1e6) + 'M' : 'WORKS' },
-      index: i,
-      onClick: current || !o.available ? undefined : () => {
-        const r = career.signPowerUnit(o.unit.id);
-        reason.textContent = r.ok
-          ? `Signed with ${o.unit.shortName}. It is in the car from the next session.`
-          : r.reason;
-        reason.classList.toggle('ok', r.ok);
-        if (r.ok) opts.onChange();
-      },
-    });
-    if (current) row.classList.add('is-current');
-    if (!o.available) row.classList.add('is-locked');
-  }
-}
-
-// ===========================================================================
-// The driver market — MOVED, not copied
-// ===========================================================================
-//
-// This file used to hold a `driverMarket` of its own: twelve `timingRow`s with
-// a column headed "Pace" printing `skill * 100`. Three things were wrong with
-// it and only the third mattered.
-//
-//   · It is not `reference/target/88.png`, which is what issue #77 asks for.
-//   · `skill * 100` is not a rating. It was one of the four sites
-//     `probe:ratings` §6 found where a screen invented its own figure out of a
-//     raw driver attribute, and no two of the four agreed with each other.
-//   · Building the reference's table BESIDE it would have left the game with
-//     two driver markets disagreeing about what a driver is worth, which is
-//     `TIER_INFO.carPace` and the pit panel's four derivations of one fact in
-//     a third place.
-//
-// So there is one market now — `src/ui/DriverMarketScreen.ts`, reading
-// `Career.market()` — and it does both jobs: a driver career opens it to see
-// where they stand, a My Team career opens the same screen and signs the
-// second car from it. `probe:smoke`'s required route for `Driver market` now
-// names the screen id `driver-market` rather than `team-hq`.
-
-// ===========================================================================
-// The identity block
-// ===========================================================================
-
-/** The team's name, mark and colours, as one plate. Used at the top of the HQ. */
-export function teamIdentity(parent: HTMLElement, career: Career): void {
   const t = career.myTeam;
   const team = career.myTeamRecord();
   if (!t || !team) return;
+  const now = lapGainS(performanceOf(team), TYPICAL_LAP);
+  const offers = career.engineOffers().map((o) => ({
+    ...o,
+    lapS: lapGainS(performanceOf({ ...team, powerUnitId: o.unit.id }), TYPICAL_LAP) - now,
+    fails: performanceOf({ ...team, powerUnitId: o.unit.id }).failureRate,
+  })).sort((a, b) => b.lapS - a.lapS);
+  const current = offers.find((o) => o.unit.id === t.powerUnitId);
+  const fee = current && t.powerUnitYearsLeft > 0 ? engineBreakFeeUsd(current.unit, t.powerUnitYearsLeft) : 0;
 
-  const block = el('div', 'mt-identity', parent);
-  block.style.setProperty('--team', hex(t.colour));
-
-  const markHost = el('div', 'mt-identity-mark', block);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 76;
-  markHost.appendChild(canvas);
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    if (t.liveryMark >= 0) {
-      drawMark(ctx, 38, 38, 72, t.liveryMark, hex(t.colour), hex(t.accent));
-    } else {
-      ctx.fillStyle = hex(t.colour);
-      ctx.beginPath();
-      ctx.arc(38, 38, 36, 0, Math.PI * 2);
-      ctx.fill();
+  const said = el('div', 'tm-said', host);
+  said.setAttribute('role', 'status');
+  const grid = el('div', 'tm-engines', host);
+  for (const o of offers) {
+    const mine = o === current;
+    const c = el('section', 'tm-option' + (mine ? ' mine' : ''), grid);
+    const top = el('div', 'tm-option-top', c);
+    el('div', 'tm-option-name', top, o.unit.shortName);
+    if (mine) el('span', 'tm-tag', top, 'Your engine');
+    const gain = el('div', 'tm-option-gain' + (o.lapS < -0.005 ? ' slower' : ''), c);
+    if (mine) el('b', '', gain, 'What you have now');
+    else {
+      el('b', '', gain, secs(o.lapS));
+      el('span', '', gain, o.lapS >= 0 ? 'faster a lap' : 'slower a lap');
     }
+    const facts = el('div', 'tm-facts', c);
+    fact(facts, 'Price', o.costUsd > 0 ? usd(o.costUsd) + ' a year' : 'Free');
+    fact(facts, 'Breakdowns', oneInRaces(o.fails));
+    if (mine) fact(facts, 'Contract', seasons(t.powerUnitYearsLeft));
+    if (!o.available) el('div', 'tm-warn', c, o.reason + '.');
+    if (mine) continue;
+    const go = btn(c, 'Sign', 'btn tm-start', () => {
+      const sign = (): void => {
+        const r = career.signPowerUnit(o.unit.id);
+        if (r.ok) opts.onChange(); else said.textContent = r.reason;
+      };
+      void ask('Change to ' + o.unit.shortName + ' engines?',
+        (fee > 0 ? 'Ending the deal you have costs ' + usd(fee) + '. ' : '')
+        + 'The new deal is for three years, and the engine is in the car from the next session.',
+        'Sign').then((yes) => { if (yes) sign(); });
+    }, 'Sign ' + o.unit.shortName);
+    go.disabled = !o.available || fee > t.cashUsd;
   }
-
-  const text = el('div', 'mt-identity-text', block);
-  el('div', 'mt-identity-name', text, t.name);
-  el('div', 'mt-identity-sub', text,
-    t.baseCountry + ' · ' + upgradeSummary(team.upgrades));
-  el('div', 'mt-identity-code', block, t.code);
-}
-
-// ===========================================================================
-// Small builders
-// ===========================================================================
-
-function el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  parent.appendChild(e);
-  return e;
-}
-
-function fig(parent: HTMLElement, label: string, value: string, meter?: number): void {
-  const f = el('div', 'dept-fig', parent);
-  el('div', 'dept-fig-label', f, label);
-  el('div', 'dept-fig-value', f, value);
-  if (meter !== undefined) {
-    const m = el('div', 'dept-meter', f);
-    const s = el('span', meter >= 60 ? 'good' : meter >= 30 ? 'warn' : 'bad', m);
-    s.style.width = Math.max(0, Math.min(100, meter)) + '%';
-  }
-}
-
-interface ActionSpec {
-  label: string;
-  price: string;
-  check: { ok: boolean; overCap: boolean; reason: string };
-  onClick: () => void;
-  title?: string;
-  small?: boolean;
-}
-
-/**
- * Runs a commitment, and asks before breaking the cost cap.
- *
- * THE CONFIRMATION NAMES THE PENALTY. A dialog that says "are you sure?" is a
- * dialog people click through; one that says "40 constructors' points and no
- * development for the first three rounds of next season" is a decision. The
- * career refuses an over-cap commitment outright unless `allowBreach` is
- * passed, so this is the only route past it and there is no way to breach the
- * cap by accident.
- */
-function commit(
-  run: (opts: { allowBreach?: boolean }) => { ok: boolean; reason: string; needsConfirmation?: boolean },
-  reason: HTMLElement, success: string, onChange: () => void,
-): void {
-  let r = run({});
-  if (!r.ok && r.needsConfirmation) {
-    if (!confirm(r.reason + '\n\nCommit anyway?')) {
-      reason.textContent = 'Left inside the cap.';
-      reason.classList.remove('ok');
-      return;
-    }
-    r = run({ allowBreach: true });
-  }
-  reason.textContent = r.ok ? success : r.reason;
-  reason.classList.toggle('ok', r.ok);
-  if (r.ok) onChange();
-}
-
-function actionButton(parent: HTMLElement, spec: ActionSpec): HTMLElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'mt-btn' + (spec.check.overCap ? ' over' : '') + (spec.small ? ' small' : '');
-  b.disabled = !spec.check.ok;
-  if (spec.title) b.title = spec.title;
-  else if (!spec.check.ok) b.title = spec.check.reason;
-  b.innerHTML = '<b>' + escapeHtml(spec.label) + '</b>'
-    + '<i>' + escapeHtml(spec.check.overCap ? 'OVER THE CAP · ' + spec.price : spec.price) + '</i>';
-  b.addEventListener('click', spec.onClick);
-  parent.appendChild(b);
-  return b;
-}
-
-/** Dollars as millions to one decimal, which is the only unit this mode uses. */
-export function money(usd: number): string {
-  const m = usd / 1e6;
-  return (m < 0 ? '−' : '') + Math.abs(m).toFixed(1) + 'M';
-}
-
-function pct(mult: number): string {
-  return (mult * 100).toFixed(1) + '%';
 }

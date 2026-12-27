@@ -209,18 +209,20 @@ export interface TeamUpgrades {
  * WHY THERE HAS TO BE A CEILING. Upgrades accumulate and nothing else in this
  * model takes them away within a season, so an uncapped term is a career that
  * ends with a car three seconds a lap faster than the grid — which is not a
- * reward, it is the end of the game. These are the widths of the real thing:
- * 16% of downforce is roughly the gap between the best and worst car on a
- * modern grid, and it takes several seasons of maximum spend to reach.
+ * reward, it is the end of the game.
+ *
+ * EVERY CEILING IS WORTH ABOUT THE SAME LAP TIME, 1.4 seconds on an average
+ * circuit (see `CarPace.ts`). One per cent of grip is worth more than three of
+ * downforce, so equal percentages would make the chassis the only answer.
  *
  * `probe:myteam` develops fifty upgrades and asserts the multipliers are still
  * inside a sane envelope afterwards, which is what these numbers are for.
  */
 export const UPGRADE_LIMIT: TeamUpgrades = {
-  aero: 0.16,
+  aero: 0.18,
   aeroEfficiency: 0.10,
-  chassis: 0.12,
-  powertrain: 0.09,
+  chassis: 0.054,
+  powertrain: 0.088,
   pitCrew: 0.60,
 };
 
@@ -416,11 +418,11 @@ export function performanceOf(team: WorldTeam): TeamPerformance {
   if (up) {
     base.downforceMult *= 1 + up.aero;
     // Downforce is not free. A wing that makes more load makes more drag, and
-    // the ratio here — about half a per cent of drag per per cent of load — is
-    // the one a real development curve shows. Efficiency work buys it back.
-    base.dragMult *= 1 + up.aero * 0.55 - up.aeroEfficiency;
+    // the ratio here is what is left after a team has cleaned the new part up.
+    // Efficiency work buys the rest back.
+    base.dragMult *= 1 + up.aero * 0.30 - up.aeroEfficiency;
     base.mechanicalGripMult *= 1 + up.chassis;
-    base.tireWearMult *= 1 - up.chassis * 0.8;
+    base.tireWearMult *= 1 - up.chassis * 1.8;
     base.powerMult *= 1 + up.powertrain;
     base.ersMult *= 1 + up.powertrain;
     // A floor rather than a subtraction to zero: no car ever finishes every

@@ -7,6 +7,7 @@ import type {
 } from './MyTeam';
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
+import type { SeasonTables } from './DriverRecords';
 
 /**
  * Everything a career is, in one serialisable object.
@@ -137,6 +138,65 @@ export interface NarrativeState {
   lastEventAt?: string;
   /** A team that has promised the player a seat for next season. */
   preContract?: string;
+  /** Who the player was before this. Ids from `Background.ts`; absent on older careers. */
+  origin?: string;
+  drivingStyle?: string;
+  temperament?: string;
+
+  // The story's memory. Every field is optional and is created the first time
+  // something is written to it, so a career from before it loads unchanged.
+
+  /** How people feel about the player, 0..100, by character id. 50 when missing. */
+  bonds?: Record<string, number>;
+  /** Every answer given: the scene, then which answer and when. */
+  answers?: Record<string, [choice: number, clock: number]>;
+  /** Where each story has got to. */
+  arcs?: Record<string, ArcState>;
+  /** What the player and somebody else went through together, oldest first. */
+  moments?: StoryMemory[];
+  /** Names a story has settled on: a team, somebody who has left. */
+  cast?: Record<string, string>;
+  /** Headlines the story made, latest last. */
+  news?: StoryHeadline[];
+  /** A seat promised in the championship the player is in. */
+  seatPromise?: string;
+  /** The seasons whose first and last scenes have been seen. */
+  openedYear?: number;
+  closedYear?: number;
+  /** When somebody last wanted a word, and when a long story last moved. */
+  lastTalkAt?: number;
+  lastArcAt?: number;
+  /** Who it was, so the same person does not do all the talking. */
+  lastVoice?: string;
+}
+
+/** Where a story is. It is always at exactly one scene. */
+export interface ArcState {
+  /** The last scene played, and what the player said to it. */
+  last: string;
+  choice: number;
+  /** When, on the career's own clock. */
+  at: number;
+  /** The year it began. */
+  began: number;
+  scenes: number;
+  /** What the player did, in a line, for the next scene to remind them of. */
+  note?: string;
+  /** The rival or teammate it is about, for when they are not on the grid any more. */
+  name?: string;
+  done?: boolean;
+}
+
+export interface StoryMemory {
+  /** Who the player was talking to. */
+  who: string;
+  year: number; round: number; text: string;
+  /** The rival or the teammate it was about, who does not do any of the talking. */
+  about?: string;
+}
+
+export interface StoryHeadline {
+  year: number; round: number; tier: string; headline: string; detail?: string;
 }
 
 /**
@@ -229,6 +289,12 @@ export interface WeekendProgress {
   qualifyingSurvivors: string[];
   /** Barred from the rest of qualifying under Art. B4.3.2. */
   qualifyingBarred: string[];
+  /** The car setup, which is locked once qualifying has started. */
+  setup?: unknown;
+  /** Sessions started again this weekend. A career allows two. */
+  restarts?: number;
+  /** The player set a lap time in practice, so the engineers know the circuit. */
+  learned?: boolean;
 }
 
 export interface CareerState {
@@ -256,6 +322,10 @@ export interface CareerState {
   world: CareerWorld;
   season: SeasonState;
   history: SeasonSummary[];
+  /** Every finished championship table, so any driver has a record. See `DriverRecords.ts`. */
+  tables?: SeasonTables[];
+  /** Races against the player in finished seasons: [player ahead, other ahead]. */
+  headToHead?: Record<string, [number, number]>;
   narrative: NarrativeState;
   team: MyTeamState | null;
 

@@ -123,14 +123,14 @@ export const DEPARTMENT_IDS: readonly DepartmentId[] = ['aero', 'chassis', 'powe
 export const DEPARTMENT_NAME: Record<DepartmentId, string> = {
   aero: 'Aerodynamics',
   chassis: 'Chassis',
-  powertrain: 'Powertrain',
+  powertrain: 'Engine',
 };
 
 /** What each department buys, in the player's words and in the car's. */
 export const DEPARTMENT_EFFECT: Record<DepartmentId, string> = {
-  aero: 'Downforce, and the drag that comes with it',
-  chassis: 'Mechanical grip and tyre life',
-  powertrain: 'Power, deployment and reliability',
+  aero: 'Faster through quick corners',
+  chassis: 'More grip in slow corners, and tyres that last',
+  powertrain: 'Faster on the straights, and fewer breakdowns',
 };
 
 export interface DepartmentState {
@@ -140,6 +140,8 @@ export interface DepartmentState {
   staff: number;
   /** 0..100. Decides what a project costs and whether it passes QC. */
   morale: number;
+  /** Small updates since the last bigger job. Each one finds less than the last. */
+  smallSteps?: number;
 }
 
 export const MIN_STAFF = 40;
@@ -185,34 +187,33 @@ export interface AmbitionSpec {
 }
 
 /**
- * The three ambitions.
+ * The three sizes of job.
  *
- * The interesting property is that they are NOT a straight line: a concept
- * project is nearly five times the price of a refinement for five times the
- * gain, but it takes three and a half times as long and fails quality control
- * five times as often. So the expected value per dollar is roughly flat and the
- * real choice is about RISK AND TIME — whether the season in front of you can
- * afford seven rounds of nothing, and whether your factory is in a state to be
- * trusted with something ambitious. That is a decision. A dominant option would
- * not have been.
+ * Per dollar they are close, on purpose. A small update is safe and soon, and
+ * worth less every time it is repeated. A new concept finds the most, but it
+ * holds a department for most of a season, it is late, and one in six comes to
+ * nothing. Which is right depends on the money, the calendar and the nerve.
  */
 export const AMBITION: Record<Ambition, AmbitionSpec> = {
   refinement: {
-    name: 'Refinement',
-    rounds: 2, costUsd: 5_500_000, gain: 0.0065, qcFailure: 0.04,
-    note: 'Small, quick, and it almost always works.',
+    name: 'Small update',
+    rounds: 2, costUsd: 5_500_000, gain: 0.0062, qcFailure: 0.04,
+    note: 'Quick and safe. Finds less each time you repeat it.',
   },
   development: {
-    name: 'Development',
+    name: 'Upgrade package',
     rounds: 4, costUsd: 13_000_000, gain: 0.0150, qcFailure: 0.10,
-    note: 'The standard package. Half a season of the factory.',
+    note: 'A proper step forward, in time for this season.',
   },
   concept: {
-    name: 'Concept',
-    rounds: 7, costUsd: 26_000_000, gain: 0.0440, qcFailure: 0.22,
-    note: 'A new idea. Large if it lands, and it often does not.',
+    name: 'New concept',
+    rounds: 7, costUsd: 26_000_000, gain: 0.0360, qcFailure: 0.22,
+    note: 'The biggest step, but slow, and it can come to nothing.',
   },
 };
+
+/** Smallest first, the order they are offered in. */
+export const AMBITION_IDS: readonly Ambition[] = ['refinement', 'development', 'concept'];
 
 export interface UpgradeProject {
   id: string;
@@ -282,19 +283,63 @@ export function projectRounds(spec: AmbitionSpec, dept: DepartmentState): number
 }
 
 /**
- * What a project delivers if it passes.
+ * What one job is worth in each department's own unit.
  *
- * Headcount scales it and the facility scales it, which is what makes staffing
- * and building a decision rather than a display. Both are deliberately
- * sub-linear: doubling a department does not double its output, because the
- * real constraint on a design office has never been how many people are in it.
+ * One per cent of grip is worth two and a half times as much lap time as one per
+ * cent of downforce, so the same job has to move them by different amounts or
+ * the chassis would be the only department worth paying for.
+ */
+const GAIN_SCALE: Record<DepartmentId, number> = { aero: 1.95, chassis: 0.62, powertrain: 1.25 };
+const EFFICIENCY_GAIN_SCALE = 2.30;
+
+/** People. A hundred is a full department; half of that does half the work. */
+export function staffFactor(staff: number): number {
+  const n = clamp(staff, MIN_STAFF, MAX_STAFF);
+  if (n <= 100) return 0.40 + 0.60 * n / 100;
+  return n <= 200 ? 1 + (n - 100) * 0.0035 : 1.35 + (n - 200) * 0.0015;
+}
+
+/** What a building adds to every job done in it, by level. */
+export const facilityFactor = (level: number): number =>
+  0.70 + 0.15 * clamp(level, 1, MAX_FACILITY_LEVEL);
+
+/** Which part of the car a job works on. */
+export function upgradeKey(department: DepartmentId, efficiency: boolean): keyof TeamUpgrades {
+  return department === 'aero' && efficiency ? 'aeroEfficiency' : department;
+}
+
+/**
+ * How much is left to find, 1 for a fresh area and 0.35 at the limit.
+ *
+ * The easy gains go first. This is what stops a team pouring everything into one
+ * department: the next step there is always smaller than the last.
+ */
+export function roomLeft(
+  department: DepartmentId, efficiency: boolean, up: TeamUpgrades | undefined,
+): number {
+  const key = upgradeKey(department, efficiency);
+  return 1 - 0.65 * clamp01((up?.[key] ?? 0) / UPGRADE_LIMIT[key]);
+}
+
+/** What the third small update in a row is worth against the first. */
+export function smallStepFactor(smallSteps: number): number {
+  return Math.max(0.5, Math.pow(0.88, Math.max(0, smallSteps)));
+}
+
+/**
+ * What a project will add if it works.
+ *
+ * Better buildings and more people find more. Work already done in the same
+ * area, and small updates repeated one after another, find less.
  */
 export function projectGain(
-  spec: AmbitionSpec, dept: DepartmentState,
+  spec: AmbitionSpec, dept: DepartmentState, department: DepartmentId,
+  efficiency = false, up?: TeamUpgrades,
 ): number {
-  const staffFactor = 0.72 + 0.55 * Math.sqrt(clamp(dept.staff, MIN_STAFF, MAX_STAFF) / MAX_STAFF);
-  const facilityFactor = 0.70 + 0.15 * clamp(dept.level, 1, MAX_FACILITY_LEVEL);
-  return spec.gain * staffFactor * facilityFactor;
+  const scale = efficiency ? EFFICIENCY_GAIN_SCALE : GAIN_SCALE[department];
+  const repeat = spec === AMBITION.refinement ? smallStepFactor(dept.smallSteps ?? 0) : 1;
+  return spec.gain * scale * staffFactor(dept.staff) * facilityFactor(dept.level)
+    * roomLeft(department, efficiency, up) * repeat;
 }
 
 /**
@@ -307,27 +352,14 @@ export function projectGain(
  */
 export function applyUpgrade(team: WorldTeam, project: UpgradeProject): void {
   const up = team.upgrades ?? (team.upgrades = emptyUpgrades());
-  const cap = UPGRADE_LIMIT;
-  switch (project.department) {
-    case 'aero':
-      if (project.efficiency) {
-        up.aeroEfficiency = Math.min(cap.aeroEfficiency, up.aeroEfficiency + project.gain);
-      } else {
-        up.aero = Math.min(cap.aero, up.aero + project.gain);
-      }
-      break;
-    case 'chassis':
-      up.chassis = Math.min(cap.chassis, up.chassis + project.gain);
-      break;
-    case 'powertrain':
-      up.powertrain = Math.min(cap.powertrain, up.powertrain + project.gain);
-      break;
-  }
+  const key = upgradeKey(project.department, project.efficiency);
+  // A car from an older save can already be past today's limit. It keeps that.
+  up[key] = Math.max(up[key], Math.min(UPGRADE_LIMIT[key], up[key] + project.gain));
 }
 
 /** The pit crew is bought directly rather than as a project: people, not parts. */
-export const PIT_CREW_STEP_S = 0.06;
-export const PIT_CREW_STEP_USD = 2_600_000;
+export const PIT_CREW_STEP_S = 0.10;
+export const PIT_CREW_STEP_USD = 1_500_000;
 
 export function investInPitCrew(team: WorldTeam): boolean {
   const up = team.upgrades ?? (team.upgrades = emptyUpgrades());
@@ -379,10 +411,10 @@ export function engineOffers(
 
     if (!works && season < unit.customersFrom) {
       available = false;
-      reason = `Works entries only until ${unit.customersFrom}`;
+      reason = `Supplies only its own team until ${unit.customersFrom}`;
     } else if (!works && reputation < unit.minReputation) {
       available = false;
-      reason = `Needs ${unit.minReputation} reputation; you have ${Math.round(reputation)}`;
+      reason = `Needs a reputation of ${unit.minReputation}. You have ${Math.round(reputation)}`;
     }
 
     return {
@@ -621,15 +653,14 @@ export function breachPenaltyFor(spentUsd: number): BreachPenalty {
  *
  * AT THE BACK, AND IT HAS TO BE. The premise is building an empire from the
  * ground up, and a first-year team that is competitive on arrival deletes the
- * entire arc. These numbers put the car roughly where the slowest entry on the
- * grid is — about a second and a half a lap off — which is a long way from
- * hopeless and a long way from good. Every tenth of it back is something the
- * player commissioned.
+ * entire arc. These numbers put the car last, a little under a second a lap
+ * behind the slowest established team and about four behind the best. A good
+ * first year catches the back of the field; the middle takes three or four.
  */
 export const NEW_TEAM_CHASSIS: WorldTeam['chassis'] = {
-  downforceMult: 0.948,
-  dragMult: 1.030,
-  mechanicalGripMult: 0.965,
+  downforceMult: 0.955,
+  dragMult: 1.022,
+  mechanicalGripMult: 0.971,
   tireWearMult: 1.070,
   failureRate: 0.055,
   pitCrewTimeS: 2.85,
@@ -695,7 +726,7 @@ export function teamObjectives(teams: number, lastPosition: number | null, year:
   return [
     { id: 'position', target: position, rewardUsd: 16_000_000,
       label: position === 1 ? 'Win the constructors\u2019 championship'
-        : `Finish P${position} or better in the constructors\u2019 championship` },
+        : `Finish ${position}${['th', 'st', 'nd', 'rd'][position] ?? 'th'} or better in the constructors\u2019 championship` },
     { id: 'points', target: races, rewardUsd: 12_000_000, label: `Score points in ${races} races` },
     { id: 'finish', target: 10, rewardUsd: 6_000_000, label: 'Bring both cars home in 10 races' },
   ];

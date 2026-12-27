@@ -1,5 +1,7 @@
 import { clamp01, Rng } from '../core/MathUtils';
 import { TIER_ORDER, tierAbove, type TierId } from '../data/roster';
+import { getCircuit } from '../data/tracks/circuits';
+import { QUALIFYING_LUCK_S, RACE_LUCK_S, racePaceS } from './CarPace';
 import {
   TIER_CAR, ageDrivers, expireContracts, findDriver, findTeam, performanceOf,
   raceSeats,
@@ -66,6 +68,8 @@ export interface RoundResult {
    */
   disqualified?: string[];
   poleDriverId: string;
+  /** Starting order, when it is known. Pole first. */
+  grid?: string[];
   fastestLapDriverId: string;
   wetRace: boolean;
   /** True when the player drove this one rather than it being simulated. */
@@ -216,6 +220,47 @@ export function sortedStandings(ts: TierSeason): StandingsEntry[] {
     || a.driverId.localeCompare(b.driverId));
 }
 
+/**
+ * The grid when there is no qualifying: championship order, and before the
+ * first race, the quickest cars and drivers first.
+ */
+export function championshipGrid(world: CareerWorld, season: SeasonState, tier: TierId): string[] {
+  const ts = season.tiers[tier];
+  const seats = raceSeats(world, tier);
+  const place = new Map(sortedStandings(ts).map((e, i) => [e.driverId, i]));
+  const pace = (d: (typeof seats)[number]): number => {
+    const team = findTeam(world, d.teamId);
+    return team ? racePaceS(performanceOf(team), d, {}) : -99;
+  };
+  return seats.map((d) => ({ id: d.id, at: ts.round > 0 ? place.get(d.id) ?? 99 : 0, pace: pace(d) }))
+    .sort((a, b) => a.at - b.at || b.pace - a.pace)
+    .map((x) => x.id);
+}
+
+export interface ConstructorEntry {
+  teamId: string; points: number; wins: number; podiums: number; bestFinish: number;
+}
+
+/**
+ * The constructors' championship, in order. The same countback as the drivers':
+ * points, then wins, then podiums, then the best finish either car has had.
+ */
+export function sortedConstructors(ts: TierSeason): ConstructorEntry[] {
+  const table = new Map<string, ConstructorEntry>();
+  for (const [teamId, points] of Object.entries(ts.constructorPoints)) {
+    table.set(teamId, { teamId, points, wins: 0, podiums: 0, bestFinish: 99 });
+  }
+  for (const e of ts.standings) {
+    const t = table.get(e.teamId);
+    if (!t) continue;
+    t.wins += e.wins;
+    t.podiums += e.podiums;
+    t.bestFinish = Math.min(t.bestFinish, e.bestFinish);
+  }
+  return [...table.values()].sort((a, b) =>
+    b.points - a.points || b.wins - a.wins || b.podiums - a.podiums || a.bestFinish - b.bestFinish);
+}
+
 export function positionOf(ts: TierSeason, driverId: string): number {
   return sortedStandings(ts).findIndex((e) => e.driverId === driverId) + 1;
 }
@@ -225,68 +270,72 @@ export function positionOf(ts: TierSeason, driverId: string): number {
 // ===========================================================================
 
 /**
+ * How much starting at the front is worth, first place against last, in seconds
+ * a lap. Most where nobody can pass.
+ */
+function gridWorthS(circuitId: string): number {
+  const dirtyAir = getCircuit(circuitId).dirtyAirSensitivity;
+  return 0.25 + 0.75 * dirtyAir * dirtyAir;
+}
+
+/**
  * Resolves a round on paper.
  *
- * Used for the two championships the player is not in, and for any round they
- * choose to skip. It reads `performanceOf` — the same record the physics turns
- * into a spec — so a car that is fast in a driven race is fast here too, and the
- * two cannot drift apart as the career changes the cars.
+ * The one paper simulator: the two championships the player is not in, the rest
+ * of a season, and any round the player chooses to skip. Car and driver are in
+ * seconds a lap, on numbers fitted to what the race engine does with the same
+ * cars (see `CarPace.ts`), so a skipped race and a driven one agree about who is
+ * quick.
  *
- * The weighting between car and driver is the one real results show: the car
- * matters more, but not so much more that a great driver in a poor car never
- * beats a poor driver in a good one.
+ * It is a weekend, not only a race. Qualifying is decided first and sets the
+ * grid, and the grid is part of the race: pole goes to whoever was fastest on
+ * Saturday, not to whoever won.
  */
 export function simulateRound(
   world: CareerWorld, season: SeasonState, tier: TierId, rng: Rng,
-  opts: { wet?: boolean } = {},
+  opts: { wet?: boolean; grid?: readonly string[]; readyS?: { id: string; s: number } } = {},
 ): RoundResult {
   const ts = season.tiers[tier];
   const circuitId = circuitFor(world, season, tier);
-  const wet = opts.wet ?? rng.chance(0.16);
-  const seats = raceSeats(world, tier);
+  const wet = opts.wet ?? rng.chance(getCircuit(circuitId).rainChance);
 
-  interface Runner { id: string; teamId: string; score: number; quali: number }
+  interface Runner {
+    id: string; pace: number; quali: number; score: number; failure: number;
+  }
   const runners: Runner[] = [];
-
-  for (const d of seats) {
+  for (const d of raceSeats(world, tier)) {
     const team = findTeam(world, d.teamId);
     if (!team) continue;
     const p = performanceOf(team);
-
-    // A car's overall pace: the three multipliers that decide lap time, less a
-    // penalty for drag, which is a cost rather than a benefit.
-    const carPace = (p.powerMult + p.downforceMult + p.mechanicalGripMult) / 3
-      - (p.dragMult - 1) * 0.15;
-
-    const driverPace = wet
-      ? d.wetSkill * 0.7 + d.skill * 0.3
-      : d.skill;
-
-    const base = carPace * 0.60 + driverPace * 0.36 + d.tyreManagement * 0.04;
-
-    // Qualifying is a single lap: less tyre management, more raw pace, and a
-    // smaller random component than a race distance has.
-    const quali = carPace * 0.62 + d.skill * 0.38 + rng.gaussian(0, 0.020);
-
-    // Consistency narrows the race-day spread. An inconsistent driver is not
-    // slower on average, they are less predictable — which over a season costs
-    // them, because the downside is a retirement and the upside is only a place.
-    const spread = 0.040 * (1.4 - d.consistency * 0.6);
-    runners.push({ id: d.id, teamId: d.teamId, score: base + rng.gaussian(0, spread), quali });
+    // A driver who spent a day in the simulator is that much quicker here.
+    const ready = opts.readyS?.id === d.id ? opts.readyS.s : 0;
+    const pace = racePaceS(p, d, { circuitId, wet }) + ready;
+    // Consistency narrows the spread. An inconsistent driver is not slower on
+    // average, only harder to predict.
+    const steady = 1.4 - d.consistency * 0.6;
+    // The team's own failure rate, and mistakes, which the rain brings out.
+    const errorRate = (1 - d.consistency) * (wet ? 0.075 : 0.030);
+    runners.push({
+      id: d.id, pace,
+      quali: racePaceS(p, d, { circuitId }) + ready + rng.gaussian(0, QUALIFYING_LUCK_S * steady),
+      score: 0, failure: p.failureRate + errorRate,
+    });
   }
 
-  // Retirements: the team's own failure rate, plus a driver-error term that
-  // rises in the wet and falls with consistency.
+  // A grid from a qualifying that was really driven is used as it stands.
+  const given = new Map((opts.grid ?? []).map((id, i) => [id, i]));
+  const grid = runners.slice().sort((a, b) =>
+    (given.get(a.id) ?? 99) - (given.get(b.id) ?? 99) || b.quali - a.quali);
+
+  const worth = gridWorthS(circuitId);
+  const last = Math.max(1, grid.length - 1);
   const finishers: Runner[] = [];
   const retirements: Runner[] = [];
-  for (const r of runners) {
-    const team = findTeam(world, r.teamId);
-    const mech = team ? performanceOf(team).failureRate : 0.04;
-    const driver = findDriver(world, r.id);
-    const errorRate = driver
-      ? (1 - driver.consistency) * (wet ? 0.075 : 0.030)
-      : 0.03;
-    if (rng.chance(mech + errorRate)) retirements.push(r);
+  for (const [i, r] of grid.entries()) {
+    const d = findDriver(world, r.id);
+    const steady = 1.4 - (d?.consistency ?? 0.7) * 0.6;
+    r.score = r.pace + worth * (0.5 - i / last) + rng.gaussian(0, RACE_LUCK_S * steady);
+    if (rng.chance(r.failure)) retirements.push(r);
     else finishers.push(r);
   }
 
@@ -295,11 +344,7 @@ export function simulateRound(
   // running, which is what a real classification does.
   retirements.sort((a, b) => b.score - a.score);
 
-  const order = [...finishers.map((r) => r.id), ...retirements.map((r) => r.id)];
-
-  const byQuali = runners.slice().sort((a, b) => b.quali - a.quali);
-  const pole = byQuali.length > 0 ? byQuali[0].id : '';
-
+  const pole = grid[0]?.id ?? '';
   // The fastest lap is usually set by one of the quick cars, and often by
   // someone on a free stop late in the race — so it is drawn from the top few
   // finishers rather than always being the winner.
@@ -309,9 +354,10 @@ export function simulateRound(
   return {
     round: ts.round,
     circuitId,
-    order,
+    order: [...finishers, ...retirements].map((r) => r.id),
     retired: retirements.map((r) => r.id),
     poleDriverId: pole,
+    grid: grid.map((r) => r.id),
     fastestLapDriverId: fastest,
     wetRace: wet,
     driven: false,
@@ -526,9 +572,8 @@ export function runOffSeason(
     if (table.length > 0) {
       report.champions.push({ tier, driverId: table[0].driverId, teamId: table[0].teamId });
     }
-    const teams = Object.entries(season.tiers[tier].constructorPoints)
-      .sort((a, b) => b[1] - a[1]);
-    if (teams.length > 0) report.constructorChampions.push({ tier, teamId: teams[0][0] });
+    const teams = sortedConstructors(season.tiers[tier]);
+    if (teams.length > 0) report.constructorChampions.push({ tier, teamId: teams[0].teamId });
   }
 
   // --- 2. Promotions, bottom up -----------------------------------------

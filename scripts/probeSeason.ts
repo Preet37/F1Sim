@@ -41,10 +41,13 @@ import {
   type CareerWorld,
 } from '../src/career/World';
 import {
-  PROMOTIONS_PER_TIER, recordRound, runOffSeason, simulateRound,
+  PROMOTIONS_PER_TIER, championshipGrid, recordRound, runOffSeason, simulateRound,
   seasonComplete, sortedStandings, startSeason,
   type SeasonState,
 } from '../src/career/Season';
+import {
+  CAREER_WEEKEND, WEEKEND_PRESETS, qualifyingCuts, weekendMinutes, weekendPlan,
+} from '../src/career/Weekend';
 import { CIRCUITS } from '../src/data/tracks/circuits';
 import { Career } from '../src/career/Career';
 
@@ -399,6 +402,47 @@ for (let career = 0; career < CAREERS; career++) {
 
   console.log(`champion vs field: skill ${champSkill.toFixed(3)} / ${restSkill.toFixed(3)}, ` +
     `car ${champCar.toFixed(4)} / ${restCar.toFixed(4)}`);
+}
+
+// ---------------------------------------------------------------------------
+// The rules of a weekend: who is knocked out, and who starts where
+// ---------------------------------------------------------------------------
+{
+  for (const [cars, q2, q3] of [[20, 15, 10], [22, 16, 10], [24, 17, 10]]) {
+    const cut = qualifyingCuts(cars);
+    check(cut[0] === q2 && cut[1] === q3, `${cars} cars: Q2 should have ${q2} and Q3 ${q3}, got ${cut}`);
+  }
+  const circuit = { raceLaps: 60, referencePoleTimeS: 85 };
+  const full = { ...CAREER_WEEKEND, ...WEEKEND_PRESETS[2].set };
+  const names = (tier: 'F1' | 'F2' | 'F3', o: typeof full) =>
+    weekendPlan(tier, 22, o, circuit).map((s) => s.kind).join(' ');
+  check(names('F1', full) === 'practice practice practice qualifying qualifying qualifying race',
+    `a full Formula 1 weekend is "${names('F1', full)}"`);
+  check(names('F3', full) === 'practice qualifying race', `a full Formula 3 weekend is "${names('F3', full)}"`);
+  const quick = weekendPlan('F1', 22, CAREER_WEEKEND, circuit);
+  check(weekendMinutes(quick, circuit.referencePoleTimeS) <= 40,
+    `the default weekend takes ${weekendMinutes(quick, circuit.referencePoleTimeS)} minutes`);
+  for (const tier of TIER_ORDER) {
+    for (const p of WEEKEND_PRESETS) {
+      const race = weekendPlan(tier, 22, { ...full, ...p.set }, { raceLaps: 44, referencePoleTimeS: 105 }).at(-1)!;
+      check(race.kind === 'race' && race.laps >= 5, `${tier} ${p.id}: a race of ${race.laps} laps`);
+    }
+  }
+
+  // "Start from the championship order" starts from the championship order.
+  const rng = new Rng(4242);
+  const world = createWorld(4242);
+  const season = startSeason(world);
+  for (let i = 0; i < 4; i++) recordRound(season, 'F1', simulateRound(world, season, 'F1', rng));
+  const table = sortedStandings(season.tiers.F1).map((e) => e.driverId);
+  const grid = championshipGrid(world, season, 'F1');
+  const both = table.filter((id) => grid.includes(id));
+  check(both.join() === grid.filter((id) => table.includes(id)).join(),
+    'the championship grid is not in championship order');
+  // A simulated race has a pole-sitter, and it is the car at the front of its grid.
+  const r = simulateRound(world, season, 'F1', rng);
+  check(!!r.grid && r.grid.length === r.order.length && r.grid[0] === r.poleDriverId,
+    'a simulated race has no grid, or its pole-sitter did not start first');
 }
 
 // ---------------------------------------------------------------------------

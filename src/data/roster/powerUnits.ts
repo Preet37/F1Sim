@@ -88,7 +88,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     // best deployment, and the reliability of a programme that has been at this
     // since 2014.
     powerMult: 1.030, ersMult: 1.045, failureRate: 0.022,
-    costPerSeasonUsd: 21_000_000,
+    costPerSeasonUsd: 31_000_000,
     worksTeamId: 'mercedes', customerPenalty: 0.994,
     minReputation: 45, customersFrom: 2026, developmentRate: 0.72,
   },
@@ -99,7 +99,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     // Highest peak power on the grid and it costs them: a hotter, thirstier unit
     // that fails more often. Historically the accurate shape of this engine.
     powerMult: 1.042, ersMult: 1.010, failureRate: 0.040,
-    costPerSeasonUsd: 19_500_000,
+    costPerSeasonUsd: 34_000_000,
     worksTeamId: 'ferrari', customerPenalty: 0.992,
     minReputation: 18, customersFrom: 2026, developmentRate: 0.78,
   },
@@ -123,7 +123,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     // The reliability benchmark, with a modest peak. A team that finishes every
     // race with this unit will out-score a faster one that does not.
     powerMult: 1.008, ersMult: 1.020, failureRate: 0.018,
-    costPerSeasonUsd: 17_500_000,
+    costPerSeasonUsd: 20_000_000,
     // Honda's 2026 works relationship is with Aston Martin.
     worksTeamId: 'aston-martin', customerPenalty: 0.995,
     minReputation: 34, customersFrom: 2026, developmentRate: 0.68,
@@ -136,7 +136,7 @@ export const POWER_UNITS: readonly PowerUnit[] = [
     // interesting one for a career: the best available customer deal changes
     // when Audi opens its doors, and the player has to be ready for it.
     powerMult: 0.988, ersMult: 1.008, failureRate: 0.055,
-    costPerSeasonUsd: 15_000_000,
+    costPerSeasonUsd: 13_000_000,
     worksTeamId: 'audi', customerPenalty: 0.996,
     minReputation: 55, customersFrom: 2029, developmentRate: 0.88,
   },

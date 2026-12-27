@@ -2,9 +2,9 @@ import { Rng, clamp, clamp01 } from '../core/MathUtils';
 import { getTeam, type Driver } from '../data/teams';
 import { REAL_ROSTER, TIER_ORDER, type TierId } from '../data/roster';
 import {
-  TIER_CAR, createWorld, emptyUpgrades, findDriver, findTeam, installWorld, raceSeats,
-  toDriver, transfer,
-  type CareerWorld, type WorldDriver, type WorldTeam,
+  TIER_CAR, UPGRADE_LIMIT, createWorld, emptyUpgrades, findDriver, findTeam, installWorld,
+  performanceOf, raceSeats, toDriver, transfer,
+  type CareerWorld, type TeamUpgrades, type WorldDriver, type WorldTeam,
 } from './World';
 import {
   AMBITION, COST_CAP_USD, DEPARTMENT_IDS, MAX_FACILITY_LEVEL, MAX_STAFF,
@@ -15,11 +15,13 @@ import {
   generateFreeAgents, investInPitCrew, prizeMoneyFor, projectCostUsd,
   projectGain, projectRounds, qcFailureChance,
   type Ambition, type BreachPenalty, type DepartmentId, type Ledger,
-  teamObjectives, type TeamObjective, type UpgradeProject,
+  teamObjectives, upgradeKey, type TeamObjective, type UpgradeProject,
 } from './MyTeam';
+import { averageLapWorth, lapGainS } from './CarPace';
+import { simulatorGainS } from './OnTrack';
 import {
   circuitFor, positionOf, recordRound, runOffSeason, seasonComplete,
-  PROMOTIONS_PER_TIER, simulateRound, sortedStandings, startSeason,
+  PROMOTIONS_PER_TIER, simulateRound, sortedConstructors, sortedStandings, startSeason,
   type OffSeasonReport, type RoundResult, type SeasonState, type SeasonSummary,
 } from './Season';
 import {
@@ -27,8 +29,9 @@ import {
   type CareerMode, type CareerState, type MyTeamState, type PlayerProfile,
 } from './CareerState';
 import {
-  CareerEventManager, type EffectNote, type Phase, type StoryMoment,
+  CareerEventManager, type EffectNote, type Phase, type SeasonEnd, type StoryMoment,
 } from './Events';
+import { placeIn } from './story/facts';
 import {
   availableNumbers, defaultHelmet, uniqueDriverCode, type HelmetDesign,
 } from './Identity';
@@ -37,15 +40,18 @@ import {
   type GoalResult, type RaceGoal, type SeatOffer, type StandingMove,
 } from './Goals';
 import {
-  offSeasonStories, openDecisions, roundDebrief,
+  offSeasonStories, openDecisions, roundDebrief, storyNews,
   type Decision, type Story,
 } from './Newsroom';
+import { applyBackground, type BackgroundChoice } from './Background';
+import { archiveSeason, bestResults, milestonesOf, noteRound, noteSeason } from './DriverRecords';
 import {
-  ACCOLADES, HISTORY_LIMIT, RATING_KEYS, accoladeProgress, applyMove, buildMarket,
+  ACCOLADES, HISTORY_LIMIT, RATING_KEYS, RECOGNITION_PERKS, accoladeProgress, accoladeReward,
+  accoladeRewardText, applyMove, buildMarket,
   buyoutUsd, capsFor, emptyRatingsState, levelToPoints, moveForRound, newContractGoal,
   ratingsFor, recognitionFor, recordRoundInRecord, recordSeasonInRecord, sortMarket,
   type AccoladeProgress, type ContractGoal, type DriverRatings, type MarketEntry,
-  type MarketSort, type RatingKey, type RatingMove, type RatingsState,
+  type MarketSort, type PerkId, type RatingKey, type RatingMove, type RatingsState,
   type RecognitionSplit,
 } from './DriverRatings';
 
@@ -123,6 +129,9 @@ export interface SeasonOutcome {
   stories: Story[];
 }
 
+/** What a day of training adds to a rating. The closer to the top, the less. */
+export const trainingGain = (rating: number): number => 0.004 + (1 - rating) * 0.012;
+
 /**
  * The career, as one object the rest of the game talks to.
  *
@@ -187,6 +196,8 @@ export class Career {
     helmet?: HelmetDesign;
     mode?: CareerMode;
     seed?: number;
+    /** Who they were before this. Left out, they are the rookie they always were. */
+    background?: BackgroundChoice;
   }): Career {
     const seed = opts.seed ?? Math.floor(Date.now() % 2147483647);
     const world = createWorld(seed, REAL_ROSTER);
@@ -263,6 +274,8 @@ export class Career {
       ratings: emptyRatingsState(0, world.season),
     };
 
+    applyBackground(state.player, state.narrative, opts.background);
+
     // Take a seat by displacing the weakest driver at that team, who becomes a
     // reserve rather than disappearing.
     const seatHolders = f3.drivers.filter((d) => d.teamId === startTeam.id && !d.reserve);
@@ -301,6 +314,7 @@ export class Career {
     raceNumber?: number;
     helmet?: HelmetDesign;
     seed?: number;
+    background?: BackgroundChoice;
     team: {
       name: string;
       shortName: string;
@@ -440,6 +454,8 @@ export class Career {
       ratings: emptyRatingsState(0, world.season),
     };
 
+    applyBackground(state.player, state.narrative, opts.background);
+
     // The second car, signed into the world as a real entrant.
     const mate: WorldDriver = {
       ...opts.teammate,
@@ -563,6 +579,8 @@ export class Career {
     const expected = expectedFinish(this.state);
     const move = standingMove(
       result, this.state.playerDriverId, expected, goals, this.state.tier);
+    if (move.pressure > 0 && this.hasPerk('backing')) move.pressure *= 0.75;
+    if (move.trust < 0 && this.hasPerk('patience')) move.trust *= 2 / 3;
     if (result.order.includes(this.state.playerDriverId)) this.nudgeStanding(move);
     this.lastRace = { goals, move, expected };
     // Captured BEFORE the round is folded in, because "up to P4" is a
@@ -576,6 +594,7 @@ export class Career {
     this.updateRivalries(result);
     // THE RATINGS MOVE HERE, and only here. See `applyRoundToRatings`.
     this.applyRoundToRatings(result, this.standing().points - pointsBefore);
+    delete this.state.narrative.flags.simulatorPrepared;
     this.state.prepSlotsLeft = this.prepSlotsForNextRound();
     // The factory runs on the same clock as the championship.
     const deliveries = this.advanceFactory();
@@ -635,8 +654,10 @@ export class Career {
   }
 
   stories(): Story[] {
-    if (this.recentStories.length > 0) return this.recentStories;
-    return roundDebrief({
+    // What the player said that ended up in the paper, until the next race.
+    const said = storyNews(this.state, this.round);
+    if (this.recentStories.length > 0) return [...said, ...this.recentStories];
+    return [...said, ...roundDebrief({
       state: this.state,
       // A synthetic round with nobody in it: `roundDebrief` reports only what it
       // can find, so an empty order produces the standings and paddock lines and
@@ -647,7 +668,7 @@ export class Career {
       },
       deliveries: [],
       positionBefore: 0,
-    });
+    })];
   }
 
   /** What the player is actually being asked to decide, most urgent first. */
@@ -656,9 +677,17 @@ export class Career {
   }
 
   /** Resolves the player's round on paper, for a race they chose to skip. */
-  simulatePlayerRound(opts: { wet?: boolean } = {}): RoundResult {
-    return simulateRound(
-      this.state.world, this.state.season, this.state.tier, this.chance('race'), opts);
+  simulatePlayerRound(opts: { wet?: boolean; grid?: readonly string[] } = {}): RoundResult {
+    return simulateRound(this.state.world, this.state.season, this.state.tier, this.chance('race'), {
+      ...opts,
+      readyS: this.simulatorReady
+        ? { id: this.state.playerDriverId, s: simulatorGainS(this.currentCircuitId) } : undefined,
+    });
+  }
+
+  /** True when the player has practised the next circuit in the simulator. */
+  get simulatorReady(): boolean {
+    return this.state.narrative.flags.simulatorPrepared === true;
   }
 
   /**
@@ -691,7 +720,14 @@ export class Career {
 
   /** Two slots between rounds, three when the calendar leaves a longer gap. */
   private prepSlotsForNextRound(): number {
-    return this.round % 3 === 0 ? 3 : 2;
+    const extra = this.round % 2 === 0 && this.hasPerk('slot') ? 1 : 0;
+    return (this.round % 3 === 0 ? 3 : 2) + extra;
+  }
+
+  /** Whether the team thinks enough of the player for this. See `RECOGNITION_PERKS`. */
+  hasPerk(id: PerkId): boolean {
+    const at = RECOGNITION_PERKS.find((p) => p.id === id)?.at ?? Infinity;
+    return (this.recognition()?.mine ?? 0) >= at;
   }
 
   // =======================================================================
@@ -721,11 +757,18 @@ export class Career {
       }
     }
 
+    archiveSeason(s);
     const myTable = sortedStandings(s.season.tiers[s.tier]);
     const myPosition = myTable.findIndex((e) => e.driverId === me) + 1;
     const myPoints = myTable.find((e) => e.driverId === me)?.points ?? 0;
     const wasTier = s.tier;
     const wasTeam = s.teamId;
+    const lastMate = this.teammate();
+    const ending: SeasonEnd = {
+      tier: wasTier, teamId: wasTeam, trust: s.narrative.trust ?? 50,
+      mateId: lastMate?.id, mateName: lastMate?.lastName,
+      form: s.season.tiers[wasTier].results.map((r) => placeIn(r, me)),
+    };
     // Asked for before the books close, while the season is still the one they
     // are judging.
     const offers = s.team ? [] : this.seatOffers();
@@ -807,7 +850,18 @@ export class Career {
     // contract is either signed with the new seat or ages by a year at the same
     // one, which is what `Years with Team` on the recognition screen is.
     const ratings = this.ratingsState;
+    ratings.bestResults = bestResults(s);
+    ratings.milestones ??= milestonesOf(s);
+    noteSeason(ratings.milestones, {
+      year: summary.year, tier: wasTier, champion: myPosition === 1,
+      promotedTo: promoted ? s.tier : undefined,
+    });
+    const before = { ...ratings.record };
     recordSeasonInRecord(ratings.record, myPosition);
+    const reward = accoladeReward(before, ratings.record);
+    const me2 = this.playerRaw();
+    applyMove(me2, { delta: reward.delta }, s.seed);
+    this.takeAttributes(me2);
     if (moved) {
       this.resetContractGoal();
       s.narrative.trust = 50;
@@ -830,6 +884,7 @@ export class Career {
     // the market left in the second car.
     this.rollTeamIntoNextSeason();
     installWorld(s.world);
+    this.events.newSeason(this, ending);
     // The winter, as news. `runOffSeason` has always returned every promotion,
     // retirement and signing it made; until now they were rendered as a list of
     // ids on one screen and thrown away.
@@ -846,13 +901,31 @@ export class Career {
   seatOffers(): SeatOffer[] {
     if (this.state.team) return [];
     const position = this.championshipPosition;
-    return seatOffers({
+    const offers = seatOffers({
       state: this.state,
       ratings: this.ratings(),
       championshipPosition: position,
       promotedByRule: position > 0 && position <= PROMOTIONS_PER_TIER,
       preContract: this.state.narrative.preContract ?? null,
     });
+    const promised = this.promisedSeat(offers);
+    return promised ? [...offers, promised] : offers;
+  }
+
+  /** A seat somebody in the story found for the player, unless it was coming anyway. */
+  private promisedSeat(offers: readonly SeatOffer[]): SeatOffer | null {
+    const s = this.state;
+    const teamId = s.narrative.seatPromise;
+    const teams = teamsByPace(s.world, s.tier);
+    const rank = teams.findIndex((t) => t.id === teamId);
+    if (!teamId || rank < 0 || teamId === s.teamId || offers.some((o) => o.teamId === teamId)) return null;
+    const pay = offers.filter((o) => o.tier === s.tier).reduce((a, o) => Math.max(a, o.salaryUsd), s.salaryUsd ?? 0);
+    return {
+      teamId, tier: s.tier, renewal: false, years: s.tier === 'F1' ? 2 : 1, salaryUsd: pay,
+      role: 'Equal terms',
+      target: rank < teams.length / 3 ? 'I expect podiums, and not only one.' : 'I want points most weekends.',
+      note: 'I said the seat was yours. It still is.',
+    };
   }
 
   /** What a championship finish does for a name. */
@@ -969,10 +1042,12 @@ export class Career {
    * which decides what an upgrade costs, and a media day moves fan rating which
    * decides which sponsors will talk.
    */
-  spendPrepSlot(kind: 'train' | 'simulator' | 'media' | 'factory' | 'sponsor',
+  spendPrepSlot(kind: 'train' | 'simulator' | 'media' | 'factory' | 'sponsor' | 'rest',
     attribute?: keyof PlayerProfile): boolean {
     const s = this.state;
     if (s.prepSlotsLeft <= 0) return false;
+    // A second day on the same circuit teaches nothing new.
+    if (kind === 'simulator' && this.simulatorReady) return false;
     s.prepSlotsLeft--;
 
     switch (kind) {
@@ -981,8 +1056,7 @@ export class Career {
         const v = s.player[key];
         if (typeof v === 'number') {
           // Diminishing returns: the closer to the ceiling, the less a week buys.
-          const headroom = 1 - v;
-          (s.player[key] as number) = clamp01(v + 0.004 + headroom * 0.012);
+          (s.player[key] as number) = clamp01(v + trainingGain(v));
         }
         break;
       }
@@ -1002,11 +1076,17 @@ export class Career {
        * not.
        */
       case 'media':
-        s.narrative.fanRating = Math.min(100, s.narrative.fanRating + 4);
+        this.nudgeStanding({ fanRating: 4, reputation: s.team ? 0 : 1 });
         this.nudgeEveryDepartment(-2);
         break;
       case 'factory':
         this.nudgeEveryDepartment(5);
+        // For a hired driver it is the people who decide on the next contract.
+        if (!s.team) this.nudgeStanding({ trust: 3 });
+        break;
+      // Pressure comes off consistency, so a quiet day is worth something too.
+      case 'rest':
+        this.nudgeStanding({ pressure: -8 });
         break;
       case 'sponsor':
         if (s.team) {
@@ -1166,8 +1246,13 @@ export class Career {
   ratings(): DriverRatings {
     return ratingsFor(this.playerRaw(), {
       pressure: this.state.narrative.pressure,
-      starts: this.ratingsState.record.starts,
+      starts: this.experienceStarts(),
     });
+  }
+
+  /** Races that count towards experience: the ones started, and any an accolade added. */
+  private experienceStarts(): number {
+    return this.ratingsState.record.starts + (this.ratingsState.extraStarts ?? 0);
   }
 
   /** Anybody's ratings, right now. The one entry point for the AI's numbers. */
@@ -1216,7 +1301,12 @@ export class Career {
     const r = this.ratingsState;
     if (result.order.indexOf(s.playerDriverId) < 0) return;
 
+    r.milestones ??= milestonesOf(s);
+    noteRound(r.milestones, s, result, r.record);
+    const was = { ...r.record };
     recordRoundInRecord(r.record, result, s.playerDriverId, pointsScored);
+    const reward = accoladeReward(was, r.record);
+    r.extraStarts = (r.extraStarts ?? 0) + reward.starts;
 
     const me = this.playerRaw();
     const mate = this.teammate();
@@ -1228,8 +1318,10 @@ export class Career {
       result,
       teammateId: mate?.id,
       pressure: s.narrative.pressure,
-      starts: r.record.starts,
+      starts: this.experienceStarts(),
+      bonus: reward.delta,
     });
+    for (const a of reward.earned) move.notes.push(a.name + ': ' + accoladeRewardText(a) + '.');
 
     // The move lands on the PROFILE, which is authoritative, and is then
     // mirrored into the world by `syncPlayerIntoWorld`. Writing it to the world
@@ -1238,10 +1330,7 @@ export class Career {
     // slots), a mirror nothing consulted.
     const before: WorldDriver = { ...me };
     applyMove(before, move, s.seed);
-    for (const key of ['skill', 'racecraft', 'consistency', 'tyreManagement',
-      'wetSkill', 'aggression'] as const) {
-      s.player[key] = before[key];
-    }
+    this.takeAttributes(before);
     this.syncPlayerIntoWorld();
 
     r.history.push(move.sample);
@@ -1249,6 +1338,13 @@ export class Career {
       r.history.splice(0, r.history.length - HISTORY_LIMIT);
     }
     this.lastRatingMove = move;
+  }
+
+  private takeAttributes(from: WorldDriver): void {
+    for (const key of ['skill', 'racecraft', 'consistency', 'tyreManagement',
+      'wetSkill', 'aggression'] as const) {
+      this.state.player[key] = from[key];
+    }
   }
 
   /** What the last weekend did, for the debrief and the reveal screen. */
@@ -1346,7 +1442,7 @@ export class Career {
       world: this.state.world,
       tier: this.state.tier,
       playerDriverId: this.state.playerDriverId,
-      playerStarts: this.ratingsState.record.starts,
+      playerStarts: this.experienceStarts(),
       pressure: this.state.narrative.pressure,
       seed: this.state.seed,
       teamName: (id) => this.teamNameOf(id),
@@ -1358,6 +1454,12 @@ export class Career {
   // =======================================================================
 
   get myTeam(): MyTeamState | null { return this.state.team; }
+
+  /** Where the player's team is in the constructors' championship. */
+  get constructorPosition(): number {
+    return sortedConstructors(this.state.season.tiers[this.state.tier])
+      .findIndex((e) => e.teamId === this.state.teamId) + 1;
+  }
 
   /** The player's own constructor, as the world holds it. */
   myTeamRecord(): WorldTeam | null {
@@ -1528,24 +1630,55 @@ export class Career {
     // years rather than offering the same eight people for a decade.
     const fresh = generateFreeAgents(
       new Rng((this.state.seed ^ 0x63a1d7f5) + this.state.season.year * 7919),
-      6, this.state.season.year);
-    return [...seatless, ...fresh].sort((a, b) => b.skill - a.skill);
+      6, this.state.season.year)
+      // The pool a new team picks from uses the same numbered ids. Sharing them made
+      // whoever is number one here pass for the driver already in the second car.
+      .map((d) => ({ ...d, id: d.id.replace('agent-', 'free-') }));
+    const names = new Set(TIER_ORDER.flatMap((tier) => world.tiers[tier].drivers)
+      .map((d) => d.firstName + ' ' + d.lastName));
+    const unknown = fresh.filter((d) => !names.has(d.firstName + ' ' + d.lastName));
+    return [...seatless, ...unknown].sort((a, b) => b.skill - a.skill);
   }
 
-  /** What a project would cost and deliver, before it is commissioned. */
+  /** The circuits still to come this season, or all of them once it is over. */
+  circuitsLeft(): readonly string[] {
+    const left = this.calendar.slice(this.round);
+    return left.length > 0 ? left : this.calendar;
+  }
+
+  /**
+   * What a project would cost and deliver, before it is commissioned.
+   *
+   * `lapS` is seconds a lap, averaged over the races that are left, worked out by
+   * putting the finished part on this car.
+   */
   quoteProject(department: DepartmentId, ambition: Ambition, efficiency = false): {
-    costUsd: number; rounds: number; gain: number; qcFailure: number;
+    costUsd: number; rounds: number; gain: number; qcFailure: number; lapS: number;
   } {
     const t = this.state.team;
+    const team = this.myTeamRecord();
     const spec = AMBITION[ambition];
     const dept = t?.departments[department]
       ?? { level: 1, staff: MIN_STAFF, morale: 50 };
+    const gain = projectGain(spec, dept, department, efficiency, team?.upgrades);
     return {
       costUsd: projectCostUsd(spec, department, dept.morale, efficiency),
       rounds: projectRounds(spec, dept),
-      gain: projectGain(spec, dept),
+      gain,
       qcFailure: qcFailureChance(spec, dept),
+      lapS: this.lapGainOf(upgradeKey(department, efficiency), gain),
     };
+  }
+
+  /** Seconds a lap this car would find from a gain in one area, over the races left. */
+  lapGainOf(key: keyof TeamUpgrades, gain: number): number {
+    const team = this.myTeamRecord();
+    if (!team) return 0;
+    const now = team.upgrades ?? emptyUpgrades();
+    const worth = averageLapWorth(this.circuitsLeft());
+    const then = Math.max(now[key], Math.min(UPGRADE_LIMIT[key], now[key] + gain));
+    return lapGainS(performanceOf({ ...team, upgrades: { ...now, [key]: then } }), worth)
+      - lapGainS(performanceOf(team), worth);
   }
 
   /**
@@ -1597,6 +1730,7 @@ export class Career {
       willFailQc: this.chance('quality', t.nextProjectId).chance(qcFailureChance(AMBITION[ambition], dept)),
       startedRound: this.round,
     };
+    dept.smallSteps = ambition === 'refinement' ? (dept.smallSteps ?? 0) + 1 : 0;
     t.projects.push(project);
     t.cashUsd -= quote.costUsd;
     t.ledger.developmentUsd += quote.costUsd;
@@ -1892,9 +2026,8 @@ export class Career {
       if (cars.some((id) => !out.has(id) && r.order.indexOf(id) >= 0 && r.order.indexOf(id) < scoring)) points++;
       if (cars.every((id) => r.order.includes(id) && !out.has(id))) finishes++;
     }
-    const table = Object.entries(ts.constructorPoints).sort((a, b) => b[1] - a[1]);
-    const position = table.findIndex(([id]) => id === t.teamId) + 1;
-    return teamObjectives(table.length, t.lastPosition ?? null, this.state.history.length).map((o) => {
+    const position = this.constructorPosition;
+    return teamObjectives(this.state.world.tiers.F1.teams.length, t.lastPosition ?? null, this.state.history.length).map((o) => {
       const done = o.id === 'position' ? position : o.id === 'points' ? points : finishes;
       const met = o.id === 'position' ? this.seasonComplete && position <= o.target : done >= o.target;
       return { ...o, done, met };
@@ -2113,8 +2246,7 @@ export class Career {
     const t = this.state.team;
     if (!t) return null;
     const ts = this.state.season.tiers.F1;
-    const table = Object.entries(ts.constructorPoints).sort((a, b) => b[1] - a[1]);
-    const position = Math.max(1, table.findIndex(([id]) => id === t.teamId) + 1);
+    const position = Math.max(1, this.constructorPosition);
 
     const prize = prizeMoneyFor(position);
     t.cashUsd += prize;

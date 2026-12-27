@@ -1,4 +1,5 @@
 import { clamp } from '../core/MathUtils';
+import { paceOf, racePaceS } from './CarPace';
 import type { TierId } from '../data/roster';
 import type { CareerState, RivalryState } from './CareerState';
 import type { DriverRatings } from './DriverRatings';
@@ -16,9 +17,8 @@ import {
  */
 
 /** How good a car is, on one scale. The paper simulation uses the same terms. */
-export function carPace(team: WorldTeam): number {
-  const p = performanceOf(team);
-  return (p.powerMult + p.downforceMult + p.mechanicalGripMult) / 3 - (p.dragMult - 1) * 0.15;
+export function carPace(team: WorldTeam, circuitId?: string): number {
+  return paceOf(performanceOf(team), circuitId);
 }
 
 /** Teams of a championship, best car first. */
@@ -42,7 +42,11 @@ export function expectedFinish(state: CareerState): number {
     // The car says most of it. A newcomer in a fast one is still expected near the front.
     const skill = me ? state.player.skill * 0.4 + typical * 0.6 : d.skill;
     const care = me ? state.player.tyreManagement : d.tyreManagement;
-    return { id: d.id, score: (team ? carPace(team) : 0) * 0.6 + skill * 0.36 + care * 0.04 };
+    return {
+      id: d.id,
+      score: team
+        ? racePaceS(performanceOf(team), { skill, wetSkill: skill, tyreManagement: care }) : -99,
+    };
   }).sort((a, b) => b.score - a.score);
   const onPaper = Math.max(1, scored.findIndex((x) => x.id === state.playerDriverId) + 1);
 
@@ -180,9 +184,9 @@ export interface SeatOffer {
   salaryUsd: number;
   /** 'number one', 'equal terms' or 'second car'. */
   role: string;
-  /** What they expect, in a sentence. */
+  /** What they expect, as their team principal puts it. */
   target: string;
-  /** Why they are calling. */
+  /** Why they are calling, in the same voice. */
   note: string;
   /** True for the team the player drives for now. */
   renewal: boolean;
@@ -214,10 +218,10 @@ function asking(tier: TierId, rank: number, teams: number): number {
 
 function targetFor(tier: TierId, rank: number, teams: number): string {
   const place = Math.max(1, Math.round((rank + 0.5) * 2));
-  if (rank === 0) return 'They expect a title fight.';
-  if (place <= 6) return 'They expect regular podiums.';
-  if (rank < teams * 0.7) return 'They expect points most weekends.';
-  return tier === 'F1' ? 'They want you to drag this car into the points.' : 'They want to see progress.';
+  if (rank === 0) return 'I expect to fight for the title.';
+  if (place <= 6) return 'I expect podiums, and not only one.';
+  if (rank < teams * 0.7) return 'I want points most weekends.';
+  return tier === 'F1' ? 'This car does not belong in the points. I want you to put it there.' : 'Get better every month and you will not hear a word from me.';
 }
 
 /** Yearly pay for a seat: what the driver is worth, by how much the team can find. */
@@ -272,14 +276,14 @@ export function seatOffers(opts: {
     teams.forEach((t, i) => {
       if (t.isPlayerTeam) return;
       if (t.id === opts.preContract) {
-        add(above, t.id, i, teams.length, 'They promised you this seat during the season.');
+        add(above, t.id, i, teams.length, 'I said the seat was yours. It still is.');
       } else if (position <= 5 && position > 0 && wanted >= asking(above, i, teams.length)) {
-        add(above, t.id, i, teams.length, position === 1 ? 'They want the champion.' : 'They have watched you all year.');
+        add(above, t.id, i, teams.length, position === 1 ? 'You won the championship. I would like you to do it again, up here.' : 'I have been watching you all year.');
       }
     });
     if (opts.promotedByRule && !offers.some((o) => o.tier === above)) {
       const last = teams.length - 1;
-      add(above, teams[last].id, last, teams.length, 'The top two go up, and this is the seat that is free.');
+      add(above, teams[last].id, last, teams.length, 'The top two go up, and I have a seat free.');
     }
     offers.sort((a, b) => teams.findIndex((t) => t.id === a.teamId) - teams.findIndex((t) => t.id === b.teamId));
     offers.splice(4);
@@ -292,7 +296,7 @@ export function seatOffers(opts: {
   const pleased = trust >= 38 && (!goal || opts.ratings.rtg >= goal.retainRtg);
   if (!contractUp || pleased) {
     add(state.tier, state.teamId, mine, teams.length,
-      contractUp ? 'They want you to stay.' : 'You are under contract for next season.');
+      contractUp ? 'I would like you to stay.' : 'You have a contract with me for next season.');
   }
   const movers: number[] = [];
   teams.forEach((t, i) => {
@@ -303,12 +307,12 @@ export function seatOffers(opts: {
   });
   for (const i of movers.slice(0, above ? 2 : 3)) {
     add(state.tier, teams[i].id, i, teams.length,
-      contractUp ? (i < mine ? 'A faster car than the one you have.' : 'They would build the team around you.')
-        : 'They will buy out your contract.');
+      contractUp ? (i < mine ? 'My car is faster than the one you have.' : 'I would build this team around you.')
+        : 'I will buy out your contract.');
   }
   if (offers.length === 0) {
     const last = teams[teams.length - 1].id === state.teamId ? teams.length - 2 : teams.length - 1;
-    add(state.tier, teams[last].id, last, teams.length, 'It is the only call that came.');
+    add(state.tier, teams[last].id, last, teams.length, 'Nobody else called. I did.');
   }
   return offers;
 }

@@ -155,6 +155,7 @@ async function main(): Promise<void> {
     await shot('01-driver');
     if (!await step('driver', 'Next: the team')) { await page.close(); await context.close(); continue; }
     await shot('02-found');
+    if (!await step('name', 'Next: colours')) { await page.close(); await context.close(); continue; }
     // Try a family and a colour, so the shot is not the default design.
     await page.evaluate(() => {
       const fams = [...document.querySelectorAll('.ps-family')];
@@ -162,7 +163,18 @@ async function main(): Promise<void> {
     });
     await sleep(900);
     await shot('03-found-split');
-    if (!await step('found', 'Enter the championship')) { await page.close(); await context.close(); continue; }
+    let founded = true;
+    for (const next of ['Next: engine', 'Next: teammate', 'Next: check', 'Enter the championship', 'Quick']) {
+      founded = founded && await step('found', next);
+    }
+    if (!founded) { await page.close(); await context.close(); continue; }
+    // Somebody may be waiting at the gate: any answer, then on to the hub.
+    const met = await page.evaluate(() => {
+      if ((window as unknown as { __game: { screen: string } }).__game.screen !== 'event') return false;
+      document.querySelector<HTMLElement>('.page-body button')?.click();
+      return true;
+    });
+    if (met) { await sleep(600); await step('opening', 'Continue'); }
     await shot('04-hub');
 
     // ---------------------------------------------------------------------
@@ -219,7 +231,7 @@ async function main(): Promise<void> {
     if (await step('engine', 'Back to the factory')) {
       // The preparation screen, reached the way a player reaches it: from the
       // decision the briefing puts at the top of the page.
-      if (await step('hq', 'Prepare')) await shot('09-prep');
+      if (await step('hq', 'Back to the hub') && await step('hub', 'Prepare')) await shot('09-prep');
       if (await step('prep', 'Back to the hub')) { /* back on the hub */ }
       if (await step('hub', 'Team HQ')) { /* and into the factory again */ }
     }

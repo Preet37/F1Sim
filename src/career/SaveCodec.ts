@@ -48,7 +48,7 @@ const KNOWN_KEYS = new Set<string>([
   'player', 'playerDriverId', 'tier', 'teamId', 'contractYears', 'salaryUsd',
   'seasonsInTier', 'endedReason',
   'world', 'season', 'history', 'narrative', 'team', 'prepSlotsLeft',
-  'weekendInProgress', 'ratings',
+  'weekendInProgress', 'ratings', 'tables', 'headToHead',
   'unknown',
 ]);
 
@@ -258,6 +258,14 @@ function backfill(state: CareerState): void {
   n.flags ??= {};
   n.firedEvents ??= [];
   n.trust ??= 50;
+  // Added later, and all of them optional. Anything that is not what it should be is
+  // dropped: a screen has something to say about a missing one and not about a number.
+  for (const key of ['origin', 'drivingStyle', 'temperament'] as const) {
+    if (n[key] !== undefined && typeof n[key] !== 'string') delete n[key];
+  }
+  if (state.tables !== undefined && !Array.isArray(state.tables)) delete state.tables;
+  if (state.headToHead !== undefined
+    && (typeof state.headToHead !== 'object' || state.headToHead === null)) delete state.headToHead;
 
   // THE MY TEAM BLOCK. `state.team ??= null` above only guarantees the block
   // exists or does not; it says nothing about what is inside it, and everything
@@ -348,6 +356,10 @@ function backfillRatings(state: CareerState): void {
   if (r.record.starts === 0 && seasons > 0) {
     r.record.starts = seasons * 20;
   }
+
+  if (r.milestones !== undefined && !Array.isArray(r.milestones)) delete r.milestones;
+  if (r.bestResults !== undefined && !Array.isArray(r.bestResults)) delete r.bestResults;
+  if (r.extraStarts !== undefined && typeof r.extraStarts !== 'number') delete r.extraStarts;
 
   r.recognition ??= { academyChoice: false, meetings: 0 };
   r.recognition.academyChoice ??= false;
