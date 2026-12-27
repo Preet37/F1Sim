@@ -1115,6 +1115,14 @@ export function drivingProfile(d: RatableDriver, field: readonly RatableDriver[]
   };
 }
 
+/** Where a driver comes in a field at each part of the job, 1 for the best. Equals share a place. */
+export function traitPlaces(d: RatableDriver, field: readonly RatableDriver[]): { label: string; place: number }[] {
+  return TRAITS.map((k) => ({
+    label: TRAIT_WORDS[k].label,
+    place: 1 + field.filter((x) => x[k] > d[k] + 1e-9).length,
+  }));
+}
+
 // ===========================================================================
 // Bookkeeping helpers the career calls
 // ===========================================================================

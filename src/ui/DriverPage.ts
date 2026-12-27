@@ -1,7 +1,7 @@
-import { ratingsFor } from '../career/DriverRatings';
+import { ratingsFor, traitPlaces } from '../career/DriverRatings';
 import { helmetForDriver } from '../career/Identity';
 import { DRIVER_PAGES, DRIVER_STORIES } from '../data/gridStories';
-import { DRIVERS, getTeam, type Driver } from '../data/teams';
+import { DRIVERS, getTeam } from '../data/teams';
 import { button, el } from './frontendKit';
 import { driverPicture } from './people/Portrait';
 import { teamLight } from './PeopleScreen';
@@ -11,16 +11,6 @@ import { card, framed, hero, meter, ordinal, plural } from './profileKit';
  * One of the twenty invented drivers: who they are, what they are good at, and
  * how to race them. Career drivers have real names and a different page.
  */
-
-/** What the AI drives with, in the words of somebody watching. */
-const ABILITIES: { label: string; of: (d: Driver) => number }[] = [
-  { label: 'Speed', of: (d) => d.skill },
-  { label: 'Wheel to wheel', of: (d) => d.racecraft },
-  { label: 'Few mistakes', of: (d) => d.consistency },
-  { label: 'Rain', of: (d) => d.wetSkill },
-  { label: 'Looking after tyres', of: (d) => d.tyreManagement },
-  { label: 'Attacking', of: (d) => d.aggression },
-];
 
 export function buildDriverPage(body: HTMLElement, opts: { id: string; onDriver: (id: string) => void }): void {
   const d = DRIVERS.find((x) => x.id === opts.id)!;
@@ -69,12 +59,11 @@ export function buildDriverPage(body: HTMLElement, opts: { id: string; onDriver:
   el('p', 'pf-text dp-beat', beat, words.beat);
   const good = card(right, 'What ' + d.firstName + ' is good at', 'Against the other nineteen drivers.');
   const list = el('div', 'dp-abilities', good);
-  for (const a of ABILITIES) {
-    const at = 1 + DRIVERS.filter((x) => a.of(x) > a.of(d) + 1e-9).length;
+  for (const { label, place } of traitPlaces(d, DRIVERS)) {
     meter(list, {
-      label: a.label, value: 100 * (DRIVERS.length + 1 - at) / DRIVERS.length,
-      word: at === 1 ? 'The best' : ordinal(at),
-      tone: at <= 5 ? 'good' : at >= 15 ? 'bad' : 'mid',
+      label, value: 100 * (DRIVERS.length + 1 - place) / DRIVERS.length,
+      word: place === 1 ? 'The best' : ordinal(place),
+      tone: place <= 5 ? 'good' : place >= 15 ? 'bad' : 'mid',
     });
   }
 }
