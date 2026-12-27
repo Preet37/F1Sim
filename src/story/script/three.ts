@@ -36,7 +36,7 @@ export const THREE: Chapter = {
     id: 'three', circuit: 'monaco', title: 'Nine and a half metres',
     brief: 'Rory is behind you on new tyres. Yours are forty laps old. Five laps.',
     start: 'rolling', lap: 74, of: 78, place: 8, light: 'day',
-    near: [{ car: 'WHI', gapS: 1.6, tyre: 'soft', ageLaps: 5, level: -21 }, { car: 'DUB', gapS: -9 }, { car: 'LAR', gapS: 7 }],
+    near: [{ car: 'WHI', gapS: 1.6, tyre: 'soft', ageLaps: 5, level: -23 }, { car: 'DUB', gapS: -9 }, { car: 'LAR', gapS: 7 }],
     tyre: { compound: 'hard', ageLaps: 40 },
     goal: { kind: 'ahead', car: 'WHI', label: 'Keep Rory behind you' },
     extra: [{ kind: 'place', place: 10, label: 'Finish in the points' }, { kind: 'clean', label: 'Do not hit anything', walls: true }],
