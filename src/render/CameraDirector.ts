@@ -86,7 +86,7 @@ const NEAR_DRIVER = 0.12;
 const FOV: Record<CameraMode, { base: number; gain: number }> = {
   // ~63 degrees across at 16:9, opening to ~71. A normal lens: the car keeps a
   // believable size and straight things stay straight.
-  chase: { base: 39, gain: 6 },
+  chase: { base: 44, gain: 8 },
   // Narrower than it was, and deliberately.
   //
   // A wide lens used to be the way to get road into the cockpit shot. From the
@@ -575,8 +575,10 @@ export class CameraDirector {
         //    rear wing, the road runs away underneath rather than out in front,
         //    and the car sits ON the picture instead of in the middle of it.
         const fast = clamp01(this.smoothSpeed / 90);
-        let dist = lerp(5.2, 6.4, fast);
-        const height = lerp(1.50, 1.76, fast);
+        let dist = lerp(7.0, 8.2, fast);
+        // High enough to see the road over the rear wing. Lower than this the
+        // wing and the rear tyres hide the next corner.
+        const height = lerp(2.30, 2.55, fast);
 
         // Longitudinal g closes and opens the gap.
         //
@@ -606,9 +608,9 @@ export class CameraDirector {
         // the horizon. This pair puts the car around two thirds down and the
         // horizon around a third from the top, which is the broadcast framing.
         this.lookTarget.set(
-          car.renderX + sinR * 5.6,
-          carY + 0.80,
-          car.renderZ + cosR * 5.6,
+          car.renderX + sinR * 7.0,
+          carY + 0.95,
+          car.renderZ + cosR * 7.0,
         );
         this.applySmoothed(dt, 9, 11, this.anchor);
         // Bank into the corner.

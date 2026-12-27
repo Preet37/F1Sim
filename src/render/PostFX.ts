@@ -326,6 +326,10 @@ const BLOOM_PREFILTER_SHADER = {
       // Soft knee. A hard cutoff makes the boundary of a bloomed region a
       // visible edge that crawls as brightness drifts across the threshold.
       float lum = max(c.r, max(c.g, c.b));
+      // The sun in a curved panel is hundreds of times white. Unbounded, one
+      // such pixel becomes a white star that hides the car.
+      c *= min(1.0, 4.5 / max(lum, 1e-4));
+      lum = min(lum, 4.5);
       float knee = uThreshold * 0.5;
       float soft = clamp((lum - uThreshold + knee) / (2.0 * knee), 0.0, 1.0);
       float w = max(lum - uThreshold, soft * soft * knee) / max(lum, 1e-4);
@@ -1345,8 +1349,8 @@ export class PostFX {
     // A cut is not a movement.
     if (cam.position.distanceTo(this.prevEye) > 25) this.cut = true;
     (u.uPrevClip.value as THREE.Matrix4).copy(this.prevClip);
-    // The shutter is open for a hundredth of a second whatever the frame rate.
-    u.uShutter.value = this.cut || dt < 1e-4 ? 0 : Math.min(1, 0.01 / dt);
+    // The shutter is open for six thousandths of a second whatever the frame rate.
+    u.uShutter.value = this.cut || dt < 1e-4 ? 0 : Math.min(1, 0.006 / dt);
 
     let n = 0;
     let plumes = 0;

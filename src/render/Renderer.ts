@@ -138,7 +138,7 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  * RAISED TO 0.4 when the captures moved into the repository, with a softer
  * `GRADES.day`: 0.333 left the inside of the car and shaded tarmac black.
  */
-const EXPOSURE = { day: 0.4, dusk: 0.37, night: 1.7 };
+const EXPOSURE = { day: 0.56, dusk: 0.37, night: 1.7 };
 
 /**
  * The same, under the generated sky.
@@ -992,21 +992,26 @@ export class Renderer {
       // window onto space, it is the near side of a lit atmosphere. Every
       // broadcast frame of Bahrain and Jeddah shows the same thing.
       //
-      // The hexes below are SOLVED, not picked. `Color(hex)` decodes as sRGB
+      // SUPERSEDED. That is what a broadcast camera shows from above the lights,
+      // and from behind a car it read as murk: a brown fog, not a night. The sky
+      // is dark again, with the glow of the place kept along the horizon, and
+      // the road stays as bright as it was.
+      //
+      // The old hexes were SOLVED, not picked. `Color(hex)` decodes as sRGB
       // into the linear working space, the dome shader writes it, ACES maps it
       // at `EXPOSURE.night` and `OutputPass` encodes back to sRGB — so the hex
       // is not the colour on screen and the difference is nearly a factor of
       // three. `scratch`-side, `toScene()` from `scripts/lib/gradeModel.ts`
       // inverts that whole chain on the measured sRGB targets above and returns
       // these three values.
-      setSky(0x4c4b4c, 0x535251, 0x5c5b56);
+      setSky(0x070b18, 0x131a2c, 0x33343c);
       // The cloud deck goes with it. A near-black cloud colour against a mid
       // grey sky would draw the deck as holes punched in the sky, which is the
       // inverse of what thin cloud over a lit city does.
-      setClouds(0x6a6a6c, 0x45444a, 0xbfae95, overcast * 0.3);
+      setClouds(0x2b2f3c, 0x10131d, 0x6a5f50, overcast * 0.3);
       // Fog matched to the horizon band rather than to the old navy, so that
       // distance fades into the sky it is actually in front of.
-      fogColour = 0x3d3b38;
+      fogColour = 0x1e2027;
       // Floodlights, not moonlight. A circuit under lights is genuinely BRIGHT
       // at track level — the reference footage has asphalt sitting at a solid
       // mid grey — and it is the sky that is black, not the road. The previous
