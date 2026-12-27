@@ -33,7 +33,7 @@ export const EIGHT: Chapter = {
     id: 'eight', circuit: 'jeddah', title: 'Eighth is alive',
     brief: 'Four laps of the last race. Sixty-one jobs, and one car.',
     start: 'rolling', lap: 47, of: 50, place: 9, light: 'night',
-    near: [{ car: 'WHI', gapS: -6.4, tyre: 'medium', ageLaps: 24, level: -26 }, { car: 'VAS', gapS: -4.9, tyre: 'hard', ageLaps: 26, level: -30 }, { car: 'TAN', gapS: -3.6, tyre: 'medium', ageLaps: 24, level: -30 }, { car: 'LIN', gapS: -2.4, tyre: 'hard', ageLaps: 27, level: -36 }, { car: 'MBE', gapS: -1.2, tyre: 'hard', ageLaps: 27, level: -36 }, { car: 'NOV', gapS: 2.2, level: -10 }],
+    near: [{ car: 'WHI', gapS: -6.0, tyre: 'medium', ageLaps: 24, level: -42 }, { car: 'VAS', gapS: -4.8, tyre: 'hard', ageLaps: 26, level: -40 }, { car: 'TAN', gapS: -3.7, tyre: 'medium', ageLaps: 24, level: -35 }, { car: 'LIN', gapS: -2.5, tyre: 'hard', ageLaps: 27, level: -40 }, { car: 'MBE', gapS: -1.3, tyre: 'hard', ageLaps: 27, level: -40 }, { car: 'NOV', gapS: 2.2, level: -10 }],
     tyre: { compound: 'soft', ageLaps: 5 },
     goal: { kind: 'need', label: 'Finish {need} or better' },
     extra: [{ kind: 'ahead', car: 'WHI', label: 'Finish ahead of Rory' }, { kind: 'place', place: 3, label: 'Finish on the podium' }],

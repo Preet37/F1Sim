@@ -112,6 +112,7 @@ export class StoryMode {
     });
     const list = el('div', 'story-list', body);
     CHAPTERS.forEach((c, i) => this.card(list, c, i));
+    list.querySelector('.is-next')?.scrollIntoView({ block: 'nearest' });
 
     const settings = button('btn ghost', actions, () => host.settings(() => this.open()));
     settings.textContent = 'Settings';
