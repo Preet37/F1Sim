@@ -1896,7 +1896,7 @@ export class RaceControlManager {
    * classified ahead of it would mean waiting for it to make up a lap under the
    * safety car, which is the opposite of what is about to be asked of it.
    *
-   * The tolerance is 2.5x the stated gap rather than 1x because the gap rule is
+   * The tolerance is 1.6x the stated gap rather than 1x because the gap rule is
    * a target the drivers close onto, not a tripwire — a queue whose cars are
    * each within a couple of car lengths of the limit IS formed up, and demanding
    * that all twenty simultaneously sit inside it is a condition a real safety
@@ -1915,7 +1915,7 @@ export class RaceControlManager {
     const toSafetyCar = loopDelta(leader.s, this.scS, this.track.length);
     if (toSafetyCar < 0 || toSafetyCar > this.maxQueueGapM * 3) return false;
 
-    const tolerance = this.maxQueueGapM * 2.5;
+    const tolerance = this.maxQueueGapM * 1.6;
     let total = 0;
     let pairs = 0;
     for (let i = 1; i < running.length; i++) {
