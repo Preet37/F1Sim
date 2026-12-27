@@ -941,7 +941,13 @@ export class AIVehicleController {
       // has to be SAID, every tick. Leaving `targetLateral` at whatever it last
       // was pins the car to one absolute offset while the racing line moves
       // across the road under it, which put cars on the grass on their in-lap.
-      else this.targetLateral = this.lineAtNode(track.indexAt(s));
+      else {
+        // Only as far over as the entry asks for, and only for the last stretch.
+        const pitSide = Math.sign(track.def.pitLane.lateralOffsetM || 1);
+        const line = this.lineAtNode(track.indexAt(s));
+        const near = loopDelta(s, track.def.pitLane.entryS, track.length) < 220;
+        this.targetLateral = near ? pitSide * Math.max(line * pitSide, -0.25 * halfWidth) : line;
+      }
       return;
     }
     if (p.pitThisLap) {

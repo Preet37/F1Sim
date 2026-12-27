@@ -536,6 +536,10 @@ export class CarEntry {
    * speed. While this is positive the car holds the pit side of the track.
    */
   blendRemainingM = 0;
+  /** The stop was called with the entry already behind the car: next time round. */
+  pitCalledPastEntry = false;
+  /** The stop was called to serve a drive-through, and not for tyres. */
+  pitCallForPenalty = false;
   /**
    * Per-component condition. Every part feeds a real term in the vehicle spec,
    * so what the damage panel shows is what the physics is running.

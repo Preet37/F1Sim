@@ -148,9 +148,11 @@ export function applyDriverAids(
     car.slipSteerBlend = 0;
     state.heldSlip = false;
   }
-  // The pit lane is a car and a half wide with a wall down it. The keys nudge.
-  if (aids.steering === 2 && road && road.lane !== null) c.steer *= 0.12;
-  if (aids.steering > 0 && vx > LOW_SPEED_MS && !car.inReverse) {
+  // Into the pits and back out is the pit aid's, whoever is steering otherwise.
+  const led = road !== null && road.lane !== null && aids.pit;
+  const follow = aids.steering === 2 || led;
+  if (led || (road?.walled && follow)) c.steer *= road!.walled ? 0.12 : 0.25;
+  if ((aids.steering > 0 || led) && vx > LOW_SPEED_MS && !car.inReverse) {
     // The hands. A key is on or off; an arm is not, and at 280 km/h the same
     // movement is worth five times the force it is at 60. So the demand winds on
     // at a rate that falls with speed and comes off faster than it went on —
@@ -176,7 +178,7 @@ export function applyDriverAids(
     // Force is what the driver is asking for; invert the tyre curve for the
     // slip angle that makes it, so the response is linear in cornering force.
     let force = Math.min(shaped * share, 0.995) * (demand < 0 ? -1 : 1);
-    if (aids.steering === 2 && road) force = followRoad(car, road, s, demand, share, force);
+    if (follow && road) force = followRoad(car, road, s, demand, share, force);
     const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
     car.slipSteerRad = Math.sign(force) * alpha;
@@ -187,7 +189,7 @@ export function applyDriverAids(
   if (car.slipSteerBlend === 0) state.steer = clamp(c.steer, -1, 1);
 
   // --- Braking aid ---------------------------------------------------------
-  const onRoad = car.surface === 'track' || car.surface === 'curb';
+  const onRoad = car.surface === 'track' || car.surface === 'curb' || car.surface === 'pitlane';
   if (aids.braking > 0 && track && onRoad && !car.inReverse && v > 12) {
     const need = brakingNeed(car, track, s, aids.braking === 2 ? 0.86 : 0.97);
     // Slew the pedal: an aid that stamps reads as a fault.
@@ -201,17 +203,22 @@ export function applyDriverAids(
     state.brake = 0;
   }
 
+  if (led && !road!.walled && v > road!.capMs) {
+    c.throttle = 0;
+    c.brake = Math.max(c.brake, clamp((v - road!.capMs) * 0.14, 0, 0.8));
+  }
+
   // --- Anti-lock -----------------------------------------------------------
   if (aids.abs && c.brake > 0) c.brake = Math.min(c.brake, car.brakeLimitFraction * 0.97);
 
   // --- Traction control ----------------------------------------------------
-  if (aids.traction > 0 && c.throttle > 0 && !car.inReverse) {
-    c.throttle = Math.min(c.throttle, car.tractionLimitFraction * (aids.traction === 2 ? 0.95 : 1.12));
+  if ((aids.traction > 0 || led) && c.throttle > 0 && !car.inReverse) {
+    c.throttle = Math.min(c.throttle, car.tractionLimitFraction * (aids.traction === 2 || led ? 0.95 : 1.12));
   }
 
   // --- Stability -----------------------------------------------------------
   car.stabilityAid = 0;
-  if (aids.stability && vx > 3) {
+  if ((aids.stability || led) && vx > 3) {
     const slide = Math.abs(Math.atan2(car.localVelY, Math.max(vx, 1)));
     const urgency = clamp01((slide - 0.055) / 0.16);
     car.stabilityAid = urgency;
@@ -228,6 +235,10 @@ export interface RoadHold {
   lateral: number;
   /** Lateral the car is held at when nothing is asked, or null for wherever it is. */
   lane: number | null;
+  /** A lane with a wall down it, where the keys only nudge. */
+  walled: boolean;
+  /** Fastest the road ahead can be taken on that lane, m/s. Only read while led. */
+  capMs: number;
   /** Leave the edges alone: the driver is heading for the pits. */
   free: boolean;
 }
@@ -276,7 +287,11 @@ function followRoad(
     across = clamp(across, Math.min(6, -room - lateral), Math.max(-6, room - lateral));
   }
   const want = Math.atan2(across, v);
-  const bend = track.curvature[track.indexAt(s + v * 0.22)] * (road.lane !== null ? 1 : FOLLOW);
+  let bend = track.curvature[track.indexAt(s + v * 0.22)];
+  // Off to one side of the road the bend is a different size: ten metres inside a
+  // twenty-metre corner it is a ten-metre one.
+  if (road.lane === null) bend *= FOLLOW;
+  else bend /= Math.max(1 + bend * lateral, 0.3);
   const accel = v * v * bend + v * HEADING_GAIN * (travel - want);
 
   const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)

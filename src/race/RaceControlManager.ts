@@ -1108,7 +1108,7 @@ export class RaceControlManager {
       if (car.retired) continue;
       if (car.holdUntilLine) holding = true;
       this.checkTrackLimits(car, i, sessionTime, isRace);
-      this.checkPitLaneSpeed(car, i, sessionTime);
+      this.checkPitLaneSpeed(car, i, sessionTime, isRace);
       this.checkNeutralisationDelta(car, i, dt, sessionTime);
     }
     // Art. 55.8 / B5.13.2c, folded once per step so `endingPhase` — which the
@@ -2368,7 +2368,8 @@ export class RaceControlManager {
    * step, which would issue 120 penalties a second.
    */
   private checkTrackLimits(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
-    if (car.inPitLane) return;
+    // The road out of the pits runs outside the white line all the way to the merge.
+    if (car.inPitLane || car.blendRemainingM > 0) return;
 
     const halfWidth = this.track.halfWidthAt(car.s);
     this.measureContactSpan(car);
@@ -2534,7 +2535,7 @@ export class RaceControlManager {
    * A car genuinely travelling too fast down the lane is unaffected — that speed
    * IS its forward speed.
    */
-  private checkPitLaneSpeed(car: CarEntry, index: number, sessionTime: number): void {
+  private checkPitLaneSpeed(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
     if (!car.inPitLane) {
       car.pitSpeedingFlagged = false;
       return;
@@ -2544,6 +2545,18 @@ export class RaceControlManager {
     const limit = this.track.def.pitLane.speedLimitKph + PIT_SPEED_TOLERANCE_KPH;
     if (alongLaneKph > limit && !car.pitSpeedingFlagged) {
       car.pitSpeedingFlagged = true;
+      if (!isRace) {
+        // A fine for the team outside the race, and never a wasted visit.
+        this.log(
+          car.driver.code + ' — too fast in the pit lane, the team is fined',
+          'warning', sessionTime, index,
+          { notice: {
+            parties: [car.driver.code], where: 'PIT LANE',
+            offence: 'SPEEDING IN THE PIT LANE', status: 'FINE',
+          } },
+        );
+        return;
+      }
       car.penalties.push({
         kind: 'drive-through',
         reason: 'Speeding in the pit lane (' + alongLaneKph.toFixed(1) + ' km/h)',

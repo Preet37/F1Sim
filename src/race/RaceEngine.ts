@@ -28,7 +28,7 @@ import {
 } from '../ai/TrafficAwareness';
 import { RECOVERY_CRANE_OFFROAD_M } from './Recovery';
 import {
-  pitLaneGeometry, PIT_GARAGE_PARK_INSET_M, type PitLaneGeometry,
+  pitLaneGeometry, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, type PitLaneGeometry,
 } from '../track/PitGeometry';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import { buildWorldModel, type Obstacle, type WorldModel } from '../track/WorldObstacles';
@@ -495,6 +495,8 @@ interface PitBoxState {
   offMarksM: number;
   /** True once this visit's box has been driven past without stopping. */
   missedBox: boolean;
+  /** What the crew is fitting, settled the moment the car stops. Null between stops. */
+  fitting: CompoundId | null;
   /**
    * The pit request standing on this car was made by the PIT WALL, not by the
    * driver. Only a call the wall made is a call the wall may take back.
@@ -683,7 +685,7 @@ export class RaceEngine {
    */
   playerAids: DriverAids = NO_AIDS;
   readonly playerAidState: AidState = createAidState();
-  private readonly playerRoadHold: RoadHold = { track: null as unknown as TrackSpline, lateral: 0, lane: null, free: false };
+  private readonly playerRoadHold: RoadHold = { track: null as unknown as TrackSpline, lateral: 0, lane: null, walled: false, capMs: Infinity, free: false };
 
   readonly playerControls: VehicleControls = {
     throttle: 0, brake: 0, steer: 0,
@@ -759,6 +761,7 @@ export class RaceEngine {
         holdS: 0,
         offMarksM: 0,
         missedBox: false,
+        fitting: null,
         wallCalledIn: false,
         lastStationaryS: 0,
         progress: makePitStopProgress(),
@@ -1059,8 +1062,12 @@ export class RaceEngine {
         const row = Math.floor(i / 2);
         const side = i % 2 === 0 ? 1 : -1;
         // Grid slots run backwards from the line.
-        const s = wrapDistance(startS - 12 - row * GRID_ROW_SPACING_M, this.track.length);
+        const back = 12 + row * GRID_ROW_SPACING_M;
+        const s = wrapDistance(startS - back, this.track.length);
         car.placeOnTrack(this.track, s, side * GRID_SIDE_OFFSET_M, 0);
+        // Everybody races to the same line, so distance is counted from the line.
+        // Counted from each car's own slot, the last row led into the first corner.
+        car.totalDistance = -back;
         car.gridDistance = car.totalDistance;
         car.lap = 0;
       }
@@ -2129,6 +2136,15 @@ export class RaceEngine {
     this.onSolidImpact(car, severity, -bnx, -bnz, OBSTACLE_NAMES[all[bestIndex].kind]);
   }
 
+  /** On the paved road into or out of the pit lane, outside the circuit's own edge. */
+  private onPitRoad(s: number, lat: number, halfWidth: number): boolean {
+    const g = this.pitGeom;
+    if (lat * g.sign <= 0 || !g.covers(s)) return false;
+    const { inner, outer } = g.edgesAt(g.u(s), halfWidth);
+    const mag = Math.abs(lat);
+    return outer - inner > 0.5 && mag >= inner - 0.8 && mag <= outer + 0.8;
+  }
+
   /** Determines what surface the car is on from its lateral offset. */
   private updateSurface(car: CarEntry): void {
     const idx = this.track.indexAt(car.s);
@@ -2141,6 +2157,9 @@ export class RaceEngine {
       surface = 'pitlane';
     } else if (absLat <= halfWidth - 0.4) {
       surface = 'track';
+    } else if (this.onPitRoad(car.s, lat, halfWidth)) {
+      // The roads in and out are drawn as tarmac and are tarmac.
+      surface = 'pitlane';
     } else if (absLat <= halfWidth + 1.1) {
       // Kerbing only exists where the track has it.
       // Lateral is positive-LEFT, so a positive offset is the left-hand side.
@@ -2815,7 +2834,14 @@ export class RaceEngine {
    */
   requestPit(car: CarEntry, on: boolean): void {
     car.pitRequested = on;
-    if (on) return;
+    if (on) {
+      const past = loopDelta(this.track.def.pitLane.entryS, car.s, this.track.length);
+      car.pitCalledPastEntry = !car.inPitLane && past >= 0 && past < 60;
+      car.pitCallForPenalty = car.pendingServePenalty()?.kind === 'drive-through';
+      return;
+    }
+    car.pitCallForPenalty = false;
+    car.pitCalledPastEntry = false;
 
     // WAVING A STOP OFF HAS TO REACH THE PIT WALL, or it does not happen.
     //
@@ -2855,7 +2881,18 @@ export class RaceEngine {
     if (pen !== null) {
       return pen.kind === 'drive-through' ? 'DRIVE-THROUGH TO SERVE' : 'PENALTY TO SERVE';
     }
-    if (car.damage.worst().health < 0.7) return 'DAMAGE — PIT FOR REPAIRS';
+
+    // What can end the race comes first, and damage only if the crew can mend it.
+    const totalLaps = this.config.laps || this.track.def.raceLaps;
+    const lapsLeft = totalLaps - car.lap;
+    const wear = car.physics.rearTires.wear;
+    if (this.config.kind === 'race') {
+      if (this.secondCompoundApplies && !this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
+        const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
+        if (dryUsed.size < 2) return 'SECOND COMPOUND REQUIRED';
+      }
+      if (wear < 0.24) return 'TYRES GONE';
+    }
 
     // The crossover, from the shared model rather than from a pair of
     // thresholds written here. The reason is the same one the strategy file
@@ -2866,6 +2903,9 @@ export class RaceEngine {
       return onSlicks ? 'RAIN — WET TYRES' : 'TRACK DRY — SLICKS';
     }
 
+    const { frontWingL, frontWingR, sidepodL, sidepodR } = car.damage.health;
+    if (Math.min(frontWingL, frontWingR, sidepodL, sidepodR) < 0.7) return 'DAMAGE — PIT FOR REPAIRS';
+
     // Practice and qualifying are not races, and past the crossover above the
     // reasons to come in are not race reasons — there is no strategy to serve
     // and no mandatory second compound. They are still real stops with real
@@ -2873,19 +2913,7 @@ export class RaceEngine {
     // FP2 comes in for a new one and goes back out, which is most of what a
     // practice session IS, and the panel that offers that choice is raised by
     // `pitDecisionPending` in every session kind.
-    if (this.config.kind !== 'race') {
-      return car.physics.rearTires.wear < 0.5 ? 'TYRES SCRUBBED — BOX FOR A NEW SET' : null;
-    }
-
-    const wear = car.physics.rearTires.wear;
-    if (wear < 0.24) return 'TYRES GONE';
-
-    const totalLaps = this.config.laps || this.track.def.raceLaps;
-    const lapsLeft = totalLaps - car.lap;
-    if (this.secondCompoundApplies && !this.weather.hasRained && lapsLeft <= MANDATORY_COMPOUND_MARGIN_LAPS) {
-      const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
-      if (dryUsed.size < 2) return 'SECOND COMPOUND REQUIRED';
-    }
+    if (this.config.kind !== 'race') return wear < 0.5 ? 'TYRES SCRUBBED — BOX FOR A NEW SET' : null;
     if (wear < TYRE_PIT_WINDOW) return 'TYRES WORN — PIT WINDOW OPEN';
     return null;
   }
@@ -2965,7 +2993,10 @@ export class RaceEngine {
    */
   pitDecisionPending(car: CarEntry): boolean {
     if (car.retired || car.finished || car.disqualified) return false;
-    if (car.pitTransitOnly) return false;
+    if (car.pitTransitOnly || car.pendingServePenalty()?.kind === 'drive-through') return false;
+    // Settled the moment the wheels stop turning, and not open again until the
+    // driver calls for another.
+    if (car.inPitBox || (car.inPitLane && car.servicedThisVisit)) return false;
     // Either the driver has called for a stop, or they are already in the lane
     // on their way to one. The second half matters because a stop can begin
     // without the button: a penalty served in the box, or a lane entry that
@@ -3216,17 +3247,81 @@ export class RaceEngine {
     }
   }
 
+  /** Where in the pit lane this car belongs: its own box, or the fast lane. */
+  private pitLaneTargetLat(car: CarEntry): number {
+    const stopping = !car.servicedThisVisit && !car.pitTransitOnly && !this.pitBox[car.index].missedBox;
+    const pullingIn = stopping && loopDelta(car.s, car.pitBoxS, this.track.length) < PIT_BOX_PULL_IN_M;
+    return pullingIn || car.inPitBox || !car.pulledAwayFromBox
+      ? this.pitWorkingLat : this.track.def.pitLane.lateralOffsetM;
+  }
+
+  /** Magnitude of the line back onto the circuit: the middle of the exit road, then the edge of the track. */
+  private pitExitLat(s: number, half: number): number {
+    const u = this.pitGeom.u(s);
+    const { inner, outer } = this.pitGeom.edgesAt(u, half);
+    const t = clamp((u - this.pitGeom.exitU - 25) / 90, 0, 1);
+    return (inner + outer) * 0.5 * (1 - t) + half * 0.6 * t;
+  }
+
+  /**
+   * How fast the way in or the way back out can be driven, off the racing line and
+   * on whatever tyres there are. The exit road often runs straight into the first
+   * corner, and inside it.
+   */
+  private pitRoadCapMs(car: CarEntry, exit: boolean): number {
+    const { track } = this;
+    let cap = Infinity;
+    for (let d = 0; d <= 110; d += 5) {
+      const s = wrapDistance(car.s + d, track.length);
+      const half = track.halfWidthAt(s);
+      const lat = this.pitGeom.sign * (exit ? this.pitExitLat(s, half) : half * 0.55);
+      const tighter = Math.sqrt(Math.max(1 + track.curvature[track.indexAt(s)] * lat, 0.25));
+      const there = corneringSpeedLimitMs(track, car.physics, s) * Math.min(tighter, 1) * 0.86;
+      cap = Math.min(cap, Math.sqrt(there * there + 2 * 11 * d));
+    }
+    return cap;
+  }
+
+  /**
+   * Can the call the driver has made be answered this lap?
+   *
+   * The same sum the entry braking makes. A stop called inside the braking
+   * distance, or after the line has gone by, waits for the next time round — and
+   * the screen has to say so rather than promise this one.
+   */
+  pitCallTooLate(car: CarEntry): boolean {
+    if (car.inPitLane) return false;
+    const pit = this.track.def.pitLane;
+    const len = this.track.length;
+    if (car.pitEntryMissed || car.pitCalledPastEntry) return true;
+    const toEntry = loopDelta(car.s, pit.entryS, len);
+    if (toEntry > PIT_ENTRY_SCAN_M && toEntry < len * 0.5) return false;
+    if (toEntry >= len * 0.5) return false;
+    return pitEntryRoomNeededM(pit, car.physics.speedMs) > Math.max(toEntry, 0) + PIT_ENTRY_RESCUE_M;
+  }
+
   private roadHoldFor(car: CarEntry): RoadHold {
     const h = this.playerRoadHold;
     h.track = this.track;
     h.lateral = car.lateral;
-    h.lane = car.inPitLane ? this.track.def.pitLane.lateralOffsetM : null;
-    if (h.lane === null && this.playerAids.pit && car.perception.pitThisLap) {
-      // Over to the pit side in good time: the entry only takes a car that is there.
-      const pit = this.track.def.pitLane;
-      const toEntry = loopDelta(car.s, pit.entryS, this.track.length);
-      if (toEntry >= 0 && toEntry < PIT_SIDE_FROM_M) {
-        h.lane = Math.sign(pit.lateralOffsetM) * this.track.halfWidthAt(car.s) * 0.55;
+    h.walled = car.inPitLane;
+    h.capMs = Infinity;
+    h.lane = car.inPitLane ? this.pitLaneTargetLat(car) : null;
+    const pit = this.track.def.pitLane;
+    const side = this.pitGeom.sign;
+    // Steering away from the pits is the driver saying no.
+    if (h.lane === null && this.playerAids.pit && car.appliedControls.steer * side < 0.6) {
+      const half = this.track.halfWidthAt(car.s);
+      if (car.blendRemainingM > PIT_EXIT_BLEND_M - PIT_EXIT_MERGE_M) {
+        h.lane = side * this.pitExitLat(car.s, half);
+        h.capMs = this.pitRoadCapMs(car, true);
+      } else if (car.perception.pitThisLap) {
+        // Over to the pit side in good time: the entry only takes a car that is there.
+        const toEntry = loopDelta(car.s, pit.entryS, this.track.length);
+        if (toEntry >= 0 && toEntry < PIT_SIDE_FROM_M) {
+          h.lane = side * half * 0.55;
+          h.capMs = this.pitRoadCapMs(car, false);
+        }
       }
     }
     h.free = car.perception.pitThisLap;
@@ -3389,8 +3484,9 @@ export class RaceEngine {
     // A car is in the pit lane only if it entered deliberately and is offset
     // toward the pit wall.
     if (!car.inPitLane) {
+      if (!geometricallyInLane) car.pitCalledPastEntry = false;
       const wantsPit = car.isPlayer
-        ? car.perception.pitThisLap
+        ? car.perception.pitThisLap && !car.pitCalledPastEntry
         : car.ai!.state === 'PIT_APPROACH';
 
       // Is the driver ALLOWED in? Under a neutralisation the lane stays open
@@ -3548,6 +3644,10 @@ export class RaceEngine {
         // ...and the pit wall's own latch with it, or it would keep
         // re-requesting a stop that has already happened.
         this.pitWalls[car.index]?.onServed();
+      } else if (car.pitTransitOnly && car.pitCallForPenalty) {
+        // Called in to serve the penalty and nothing else. It has been served.
+        car.pitRequested = false;
+        car.pitCallForPenalty = false;
       } else if (car.isPlayer && car.pitRequested) {
         this.raceControl.log(
           car.pitTransitOnly
@@ -3609,9 +3709,6 @@ export class RaceEngine {
     // left it stopped in the middle of the road with its box, its crew and its
     // marker four metres away to the side: "it says my box is 0m away but where,
     // I don't see shit" is precisely that, and it was right.
-    const workingLat = this.pitWorkingLat;
-    const headingForBox = !car.servicedThisVisit && !car.pitTransitOnly;
-    const pullingIn = headingForBox && loopDelta(car.s, car.pitBoxS, len) < PIT_BOX_PULL_IN_M;
     // ...and a car that has not pulled away from its box yet is still IN it.
     //
     // Issue #83, and this is the half that makes the placement stick. A session
@@ -3635,8 +3732,7 @@ export class RaceEngine {
          car.appliedControls.throttle > PIT_BOX_PULL_AWAY_THROTTLE)) {
       car.pulledAwayFromBox = true;
     }
-    const targetLat =
-      pullingIn || car.inPitBox || !car.pulledAwayFromBox ? workingLat : pit.lateralOffsetM;
+    const targetLat = this.pitLaneTargetLat(car);
 
     // Moved at a rate a car can actually change lane at, rather than at whatever
     // rate closes the gap. The correction used to be proportional and unbounded:
@@ -3740,6 +3836,8 @@ export class RaceEngine {
       box.elapsedS = 0;
       box.holdS = 0;
       box.offMarksM = offMarks;
+      // Decided on arrival, like the wing: the men are standing there holding them.
+      box.fitting = this.compoundForStint(car);
 
       // A damaged nose costs real time to change: the crew has to remove the
       // old assembly and fit a new one, and that is why a driver with a broken
@@ -3849,6 +3947,7 @@ export class RaceEngine {
         // The lap out of the garage is an out-lap and must not be timed.
         car.onOutLap = true;
         const compound = this.compoundForStint(car);
+        box.fitting = null;
         car.serviceInBox(compound, 0, this.weather.trackTempC + 40);
 
         // The crew replaces the nose and the bodywork they can reach. Floor,
@@ -3899,6 +3998,9 @@ export class RaceEngine {
    * Live, not a copy: the renderer calls this every frame for the car it is
    * drawing a crew around, and the returned object is the engine's own state.
    */
+  /** Driven past its own box on this visit. It goes round again. */
+  pitBoxMissed(car: CarEntry): boolean { return this.pitBox[car.index].missedBox; }
+
   pitStopOf(car: CarEntry): PitStopView {
     const box = this.pitBox[car.index];
     // Written into the car's own view object rather than returned as a fresh
@@ -3959,6 +4061,7 @@ export class RaceEngine {
     // including when it is a mistake. The pit screen states the mandatory
     // second-compound position and the weather in plain terms before the choice
     // is made; overriding it here would make the screen a suggestion box.
+    if (car.inPitBox && this.pitBox[car.index].fitting) return this.pitBox[car.index].fitting!;
     if (!ignoreDriverRequest && car.pitCompoundRequest) return car.pitCompoundRequest;
 
     // Weather first: the right tyre for the conditions beats any plan. Solved
@@ -3966,6 +4069,11 @@ export class RaceEngine {
     // constants, so the crew fits what the strategist recommended.
     const wetChoice = wetCompoundFor(this.weather.wetness, this.weather.trackTempC);
     if (wetChoice) return wetChoice;
+
+    // No plan outside a race. The fast tyre to qualify on, and more of the same to practise on.
+    if (this.config.kind !== 'race') {
+      return this.config.kind === 'practice' && !isWetCompound(car.compound) ? car.compound : 'soft';
+    }
 
     const planned = car.plan[Math.min(car.pitStops + 1, car.plan.length - 1)];
     let choice: CompoundId = planned ? planned.compound : 'hard';
