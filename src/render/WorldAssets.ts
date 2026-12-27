@@ -4,6 +4,7 @@ import { TREE_KINDS } from './Planting';
 import { landLayers, type LandSheet } from './Country';
 import type { HillSheet } from './Ranges';
 import type { FacadeSheet } from './Town';
+import type { CrowdSheet } from './Crowd';
 import { lookOf } from '../data/tracks/looks';
 import type { TreeKind, TreeSheet } from './Trees';
 
@@ -27,6 +28,8 @@ let land: { name: string; going: Promise<LandSheet | null>; sheet: LandSheet | n
 
 let hills: Promise<HillSheet | null> | null = null, hillsReady: HillSheet | null = null;
 
+let crowd: Promise<CrowdSheet | null> | null = null, crowdReady: CrowdSheet | null = null;
+
 /** Which house fronts a circuit is built with. */
 const FRONTS: Record<string, string> = { jeddah: 'gulf', bahrain: 'gulf' };
 
@@ -42,6 +45,9 @@ export function landSheet(): LandSheet | null { return land?.sheet ?? null; }
 /** The square of mountains, if this circuit has any on its horizon and it has arrived. */
 export function hillSheet(): HillSheet | null { return hillsReady; }
 
+/** The people in the stands, if their pictures have arrived. */
+export function crowdSheet(): CrowdSheet | null { return crowdReady; }
+
 export async function prepareWorld(circuitId: string, low: boolean, anisotropy: number): Promise<void> {
   if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); dropFronts(); dropLand(); builtLow = low; }
   const name = FRONTS[circuitId] ?? 'riviera';
@@ -55,7 +61,9 @@ export async function prepareWorld(circuitId: string, low: boolean, anisotropy: 
   // Small, and used by nine circuits out of eleven: once here, it stays.
   if (lookOf(circuitId).skyline.some((l) => l.kind === 'ridge')) hills ??= fetchHills();
   const rising = hills?.then((s) => { hillsReady = s; });
-  await Promise.all([building, laying, rising, ...[...want].map(async (kind) => {
+  crowd ??= fetchCrowd();
+  const coming = crowd.then((s) => { crowdReady = s; });
+  await Promise.all([building, laying, rising, coming, ...[...want].map(async (kind) => {
     let going = trees.get(kind);
     if (!going) { going = fetchTree(kind, low, anisotropy); trees.set(kind, going); }
     const sheet = await going;
@@ -66,6 +74,13 @@ export async function prepareWorld(circuitId: string, low: boolean, anisotropy: 
 function dropFronts(): void {
   fronts?.sheet?.colour.dispose(); fronts?.sheet?.bump?.dispose();
   fronts = null;
+}
+
+async function fetchCrowd(): Promise<CrowdSheet | null> {
+  const [figures, tops] = await Promise.all([loadTexture(`${root()}people/crowd.webp`, true, 1), loadTexture(`${root()}people/tops.webp`, false, 1)]);
+  if (!figures || !tops) { figures?.dispose(); tops?.dispose(); return null; }
+  for (const t of [figures, tops]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return { figures, tops };
 }
 
 async function fetchHills(): Promise<HillSheet | null> {

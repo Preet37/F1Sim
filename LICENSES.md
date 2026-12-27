@@ -123,6 +123,7 @@ are our own, made in that code. Every face is invented; none is meant to be a re
 |---|---|
 | Pit crew and engineers on the track | `src/render/crew/` |
 | Portraits in the menus | `public/assets/people/` |
+| Everybody in the stands, on the balconies and along the fences (`tools/world/people.py`) | `public/assets/world/people/` |
 
 The places behind them (`public/assets/places/`) are our own, built and lit by
 `tools/people/places.py` from plain shapes.

@@ -150,7 +150,7 @@ interface Pen {
 }
 
 /** Somewhere people could stand and look down on the road: middle, facing, width. */
-export interface Ledge { x: number; y: number; z: number; yaw: number; wide: number }
+export interface Ledge { x: number; y: number; z: number; fx: number; fz: number; wide: number }
 
 export class Town {
   readonly ledges: Ledge[] = [];
@@ -304,7 +304,7 @@ export class Town {
             railing(i, out + deep - 0.03, a0, a1, by, D.balconies === 'iron' ? 0 : 1);
             end(j, a1 - 0.02, rails(), by, by + 1.02); end(l, a0 + 0.02, rails(), by, by + 1.02);
           }
-          if (f < 4) { const m = on(i, out + deep * 0.6, (a0 + a1) / 2, by); this.ledges.push({ x: m[0], y: by, z: m[2], yaw: p.yaw + (i * Math.PI) / 2, wide: a1 - a0 - 0.4 }); }
+          if (f < 5) { const m = on(i, out + deep * 0.6, (a0 + a1) / 2, by), o = on(i, out + deep * 0.6 + 1, (a0 + a1) / 2, by); this.ledges.push({ x: m[0], y: by, z: m[2], fx: o[0] - m[0], fz: o[2] - m[2], wide: a1 - a0 - 0.4 }); }
           q = q1;
         }
       }

@@ -39,7 +39,7 @@ CAST = [
     she(old=.4, weight=.55, race=AF, skin='middleage_african_female', tone=1.3, hair='bob01', colour='jet', wear='female_casualsuit02', sit='knees', stand='arms'),
     he(old=.25, weight=.5, race=AF, skin='young_african_male', tone=1.35, hair='short01', cap=1, colour='jet', wear='male_casualsuit05', sit='clap', stand='fist'),
     he(old=.75, weight=.6, skin='old_caucasian_male', hair='short01', colour='silver', wear='male_casualsuit03', sit='knees', stand='down'),
-    she(old=.15, weight=.4, race=AS, skin='young_asian_female', hair='ponytail01', cap=1, colour='jet', wear='female_sportsuit01', sit='phone', stand='wave'),
+    she(old=.15, weight=.4, race=AS, skin='young_asian_female', hair='ponytail01', cap=1, colour='jet', wear='female_casualsuit01', sit='phone', stand='wave'),
     he(old=.3, weight=.6, skin='young_caucasian_male2', tone=.75, hair='short04', colour='jet', wear='male_casualsuit01', sit='folded', stand='arms'),
     she(old=.6, weight=.6, skin='middleage_caucasian_female', hair='bob02', colour='ginger', wear='female_casualsuit02', sit='knees', stand='clap'),
     he(old=.4, weight=.55, skin='middleage_caucasian_male', hair='short02', cap=1, colour='blond', wear='male_casualsuit02', sit='clap', stand='fist'),
@@ -148,12 +148,12 @@ def build(spec, sitting, seed):
     r = tr.nodes.new('ShaderNodeMapRange'); r.inputs['From Max'].default_value = .3; r.inputs['To Min'].default_value = .5; r.inputs['To Max'].default_value = 1.8; tr.links.new(grey.outputs[0], r.inputs[0])
     c = tr.nodes.new('ShaderNodeRGB'); c.outputs[0].default_value = (*HAIR[spec['colour']], 1)
     tr.links.new(times(tr, c.outputs[0], r.outputs[0]), pr.inputs['Base Color']); tr.links.new(im.outputs['Alpha'], pr.inputs['Alpha'])
-    worn('hair', 'hair_' + spec['hair'], m)
+    if not (spec.get('cap') and spec['hair'].startswith('short')):          # short hair is all under the cap
+        worn('hair', 'hair_' + spec['hair'], m)
     m, tr, pr = nodes('eye'); im = image(tr, 'eyes_brown'); tr.links.new(im.outputs[0], pr.inputs['Base Color']); tr.links.new(im.outputs['Alpha'], pr.inputs['Alpha']); worn('eye', 'eyes_high-poly', m)
     clothes(v, M, spec['wear'])
     k = CATALOG['shoes'][seed % len(CATALOG['shoes'])]
-    if True:
-        m, tr, pr = nodes('shoe'); tr.links.new(image(tr, k['material']['diffuse'].rsplit('.', 1)[0]).outputs[0], pr.inputs['Base Color']); worn('shoe', k['file'].split('/')[1][:-5], m)
+    m, tr, pr = nodes('shoe'); tr.links.new(image(tr, k['material']['diffuse'].rsplit('.', 1)[0]).outputs[0], pr.inputs['Base Color']); worn('shoe', k['file'].split('/')[1][:-5], m)
     if spec.get('cap'):
         c, head = cap(v, w)
         bpy.data.objects.remove(head); q = verts(c) * 10; q = (np.c_[q, np.ones(len(q))] @ np.array(M[NAMES.index('head')]).T)[:, :3] * .1
@@ -193,8 +193,6 @@ def shoot(S, name, size, low, yaw):
         if o.type == 'MESH':
             was[o] = o.data.materials[0]
             kind = o.name.split('.')[0]
-            if kind == 'hair':
-                p = was[o].node_tree.nodes['Principled BSDF']; keep = p.inputs['Base Color'].links[0].from_socket; col = tuple(p.inputs['Emission Color'].default_value)
             o.data.materials[0] = MASK(kind)
     S.cycles.samples = 6; S.view_settings.view_transform = 'Raw'; S.render.filepath = str(OUT / f'{name}-mask.png'); bpy.ops.render.render(write_still=True)
     S.view_settings.view_transform = 'Standard'

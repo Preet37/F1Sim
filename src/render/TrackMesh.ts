@@ -8,7 +8,7 @@ import {
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
 import { byNeighbourhood } from './Neighbourhoods';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
@@ -26,13 +26,15 @@ import {
   TerrainField, buildTerrainMesh, groundTint, GROUND_SAMPLE_STRIDE, GROUND_MESH_NAME,
   type GroundSamples,
 } from './Terrain';
-import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
+import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
 import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
 import { Planting } from './Planting';
 import { Trees } from './Trees';
-import { facadeSheet, landSheet, treeSheet } from './WorldAssets';
+import { crowdSheet, facadeSheet, landSheet, treeSheet } from './WorldAssets';
+import { alongTheFence, crowdGeometry, crowdMaterial, fill, onBalconies, scattered, seated } from './Crowd';
+import { paddockYard } from './Paddock';
 import { landMaterial, layLand } from './Country';
 import { campus, gulf, riviera, Town } from './Town';
 import { Distance, hash, smooth } from './Relief';
@@ -2841,7 +2843,7 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, paddockYard(track));
     const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
     const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
@@ -2871,6 +2873,24 @@ export function buildTrackMeshes(
       geometries.push(...built.meshes.map((m) => m.geometry));
       materials.push(...built.materials);
       textures.push(...built.textures);
+    }
+    const watching = crowdSheet();
+    if (watching) {
+      const near = new Distance(track), yard = paddockYard(track), fans = look.stands.fans;
+      const people = onBalconies(houses?.ledges ?? [], (x, z) => near.to(x, z, 120), quality, fans);
+      if (quality !== 'low' && track.def.scenery !== 'street') {
+        const built = items.filter((i) => i.kind !== 'tree').map(footprintOf);
+        const free = (x: number, z: number): boolean => !yard(x, z) && toWater(look, x, z) < -4 && !around.taken(x, z, 1)
+          && world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
+          && !built.some((f) => Math.abs((x - f.x) * f.cos - (z - f.z) * f.sin) < f.halfX + 1.5 && Math.abs((x - f.x) * f.sin + (z - f.z) * f.cos) < f.halfZ + 1.5);
+        people.push(...alongTheFence(track, world.barrierOffsets, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
+      }
+      if (people.length > 0) {
+        const mat = crowdMaterial(watching, quality, track.def.ambience === 'night'), all = scattered(people, mat);
+        for (const m of all) root.add(m);
+        geometries.push(...all.map((m) => m.geometry));
+        materials.push(mat);
+      }
     }
     if (planting.plants.length > 0) {
       trees = new Trees(planting.plants, treeSheet, quality);
@@ -3138,10 +3158,8 @@ function buildSceneryInstances(
   // and each still has seats, steelwork and several hundred people in it.
   // Two sorts, with a roof and without, a neighbourhood of each at a time.
   const standSpec = grandstandPreset('trackside', quality, 11, look.stands);
-  const standGeos = [
-    buildGrandstandGeometry(standSpec),
-    buildGrandstandGeometry({ ...standSpec, roof: false, seed: 23 }),
-  ];
+  const watching = crowdSheet(), standSpecs = [standSpec, { ...standSpec, roof: false, seed: 23 }];
+  const standGeos = standSpecs.map((o) => buildGrandstandGeometry(o, !watching));
   const roofed = (item: SceneryItem): boolean =>
     hash(Math.floor(item.x / STAND_SQUARE_M), Math.floor(item.z / STAND_SQUARE_M), 9) < look.stands.roofed;
 
@@ -3440,7 +3458,19 @@ function buildSceneryInstances(
   }
 
   const meshes: THREE.InstancedMesh[] = [];
+  const extraGeo: THREE.BufferGeometry[] = [];
+  const extraMat: THREE.Material[] = [];
   if (treeN > 0) meshes.push(...byNeighbourhood(trees, 500));
+  if (watching && standN.some((n) => n > 0)) {
+    const mat = crowdMaterial(watching, quality, track.def.ambience === 'night');
+    extraMat.push(mat);
+    stands.forEach((m, k) => {
+      if (standN[k] === 0) return;
+      const people = crowdGeometry(seated(standSpecs[k], FRONT_ROW_M, quality));
+      extraGeo.push(people);
+      meshes.push(...fill(m, people, mat, STAND_SQUARE_M));
+    });
+  }
   stands.forEach((m, k) => { if (standN[k] > 0) meshes.push(...byNeighbourhood(m, STAND_SQUARE_M)); });
   // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
   // grey field. A desert circuit has the paddock tower, the pit complex and the
@@ -3448,8 +3478,6 @@ function buildSceneryInstances(
   // frame is defined by them. Any scenery that placed a building gets to draw
   // it; the layout decides whether to place any.
   if (buildingN > 0) meshes.push(...byNeighbourhood(buildings, 320));
-  const extraGeo: THREE.BufferGeometry[] = [];
-  const extraMat: THREE.Material[] = [];
   const shelves = scenery === 'street'
     ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade, houses) : null;
   const plinths = buildPlinths(items.filter((i) => i.kind === 'grandstand'), groundAt, lampShade);

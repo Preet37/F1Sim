@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { crowdGeometry, crowdMaterial, fill, seated } from './Crowd';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { byNeighbourhood } from './Neighbourhoods';
 import { buildHorizon, FOLLOW } from './Horizon';
 import { buildRanges } from './Ranges';
-import { hillSheet } from './WorldAssets';
+import { crowdSheet, hillSheet } from './WorldAssets';
 import { buildWater } from './Water';
 import { LANDMARKS, PALM_AVENUES, PALM_ROWS, type Site } from './Landmarks';
 import { drawFrond, makePalmGeometry } from './Palms';
@@ -220,7 +221,8 @@ function streetStands(
   }
   if (at.length === 0) return;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 });
-  const stand = new THREE.InstancedMesh(buildGrandstandGeometry(spec), mat, at.length);
+  const watching = crowdSheet();
+  const stand = new THREE.InstancedMesh(buildGrandstandGeometry(spec, !watching), mat, at.length);
   // What it stands on, down past the lowest ground behind the wall.
   const base = new THREE.BoxGeometry(depth + 0.2, 7, WIDTH);
   base.translate(depth / 2, -3.45, 0);
@@ -230,6 +232,7 @@ function streetStands(
   stand.castShadow = plinth.castShadow = true;
   stand.receiveShadow = plinth.receiveShadow = true;
   stand.name = plinth.name = 'street-stand';
+  if (watching) root.add(...fill(stand, crowdGeometry(seated(spec, FRONT_ROW_M, quality)), crowdMaterial(watching, quality, track.def.ambience === 'night'), 200));
   root.add(...byNeighbourhood(stand, 200), ...byNeighbourhood(plinth, 200));
 }
 
