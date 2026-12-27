@@ -240,7 +240,7 @@ def principal(v, w, M, spec):
             u, t = (np.abs(c.x) - .118), c.y + .055 - .25 * (np.abs(c.x) - .118); h = h + .0016 * ahead * (c.x * s > 0) * smooth(.072, .070, np.abs(u)) * smooth(.024, .022, np.abs(t))
         c.imprint('badge', (.098, sh[1] - .098), .024); return col, np.zeros((len(c.p), 2)), .90, h
     lines = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri), whole); neck = at_joint(v, M, 'neck01____head')
-    return [Piece(coat, wool, 4300, size=.8, lock=edges(coat), grain=.005), Piece(shirt, cotton(sh, lambda: ACCENT * .62 + .16, lambda: COLOUR * 1.1), 620, size=1.1), Piece(legs, flannel(J, [.020, .021, .025]), 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True),
+    return [Piece(coat, wool, 4300, size=.8, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, cotton(sh, lambda: ACCENT * .62 + .16, lambda: COLOUR * 1.1), 620, size=1.1), Piece(legs, flannel(J, [.020, .021, .025]), 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True),
             glasses(lines, np.array([0, sh[1] + .045, neck[2] + .035]), sh[1] - .125, (.105, .045, .020), (.16, .014, .016))]
 
 
@@ -268,7 +268,7 @@ def writer(v, w, M, spec):
     def twill(c):
         arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); col = np.tile(spec.get('suit', [.021, .022, .026]), (len(c.p), 1)) * (1 + .16 * c.cloud(700, 2))[:, None]; col, h = buttoned(c, col, creases(c, J, None, .8), ahead, .010, (.175, .103), [.010, .009, .009]); badge_on(c, spec, sh); u, t = np.abs(c.x) - .112, c.y - .055 - .2 * (np.abs(c.x) - .112)
         h = h + .0018 * ahead * smooth(.062, .060, np.abs(u)) * smooth(.020, .018, np.abs(t)); return col, np.stack([0 * u, .05 * np.sin((c.y + c.x) * 3000)], -1), .88, h
-    worn = [Piece(coat, twill, 4100, size=.9, lock=edges(coat), grain=.005), Piece(shirt, cotton(sh, lambda: np.array([.62, .62, .60])), 620, size=1.1), Piece(legs, flannel(J, [.014, .020, .036] if 'suit' not in spec else spec['suit'], 0., .8, .88), 1000, size=.5), hands(v, w, M, spec, 1.70), shoes('shoes01', v, w, M, ((.040, .024, .016), 0.), .36, even=True)]
+    worn = [Piece(coat, twill, 4100, size=.9, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, cotton(sh, lambda: np.array([.62, .62, .60])), 620, size=1.1), Piece(legs, flannel(J, [.014, .020, .036] if 'suit' not in spec else spec['suit'], 0., .8, .88), 1000, size=.5), hands(v, w, M, spec, 1.70), shoes('shoes01', v, w, M, ((.040, .024, .016), 0.), .36, even=True)]
     if 'suit' in spec:
         return [*worn, *([spectacles(v, w, M, spec)] if 'glasses' in spec else [])]
     hip = tree_of((coat.p, coat.tri)); at = Vector((.135, .062, .5)); hit = hip.ray_cast(at, Vector((0, 0, -1))); z = hit[0][2]; n = hit[1]; note = booklet(np.array([.135, .072, z + .0015]), math.atan2(n[0], n[2]), (.082, .070, .013), [.20, .018, .016], [.012, .012, .012])
@@ -288,14 +288,14 @@ def open_shirt(v, w, M, sh, body_, lining):
         if z[2] > .0:
             hit = lining.ray_cast(Vector((z[0], z[1], .6)), Vector((0, 0, -1)))[0]
             if hit and -.03 < z[2] - hit[2] < .03:
-                s.p[i, 2] = max(z[2], hit[2] + .0035) if collar[i] else min(z[2], hit[2] - .004) if abs(z[0]) > .02 else z[2]
+                s.p[i, 2] = max(z[2], hit[2] + .0035) if collar[i] else min(z[2], hit[2] - .0075) if abs(z[0]) > .02 else z[2]
     s.n = welded_normals(s); return s
 
 
 def agent(v, w, M, spec):
     """A charcoal suit, a pale shirt with the top button undone, and very nice shoes."""
     q, lab = ready('outfit_male_elegantsuit01', v, w, M); b = trunk(v, w, M); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; whole = posed_body(v, w, M); body_ = tree_of(whole)
-    coat = patches(q, lab, lambda n, lo, hi, uv: n > 800 and lo[1] > -.2 and hi[0] - lo[0] > .1 and not (.34 < uv[0] < .5 and uv[1] < .19)); cuffs = patches(q, lab, lambda n, lo, hi, uv: 60 < n < 200 and hi[1] < .10 and .32 < uv[0] < .40); legs = patches(q, lab, lambda n, lo, hi, uv: lo[1] < -.5)
+    coat = patches(q, lab, lambda n, lo, hi, uv: n > 800 and lo[1] > -.2 and hi[0] - lo[0] > .1 and not (.34 < uv[0] < .5 and uv[1] < .19)); cuffs = patches(q, lab, lambda n, lo, hi, uv: 50 < n < 200 and hi[1] < J['wrist'][1] + .06 and .32 < uv[0] < .40); legs = patches(q, lab, lambda n, lo, hi, uv: lo[1] < -.5)
     m = (arm_share(coat) < .3) & (coat.p[:, 1] < sh[1] - .10); coat.p[m] = over(b, coat.p[m], .008); coat.n = welded_normals(coat); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); lining = tree_of((coat.p, coat.tri)); tie = spec.get('tie'); shirt = patches(q, lab, lambda n, lo, hi, uv: lo[1] > .3 and .32 < uv[0] < .5 and n > 100) if tie else open_shirt(v, w, M, sh, body_, lining); shirt.n = welded_normals(shirt)
     im = grey('outfit_male_elegantsuit01.jpg')
     def suit(c):
@@ -306,7 +306,7 @@ def agent(v, w, M, spec):
     def silk(c):
         x = np.abs(c.x); drop = sh[1] + .055 - c.y; wide = np.where(drop < .035, .0165 - .10 * drop.clip(0), .0125 + .085 * (drop - .035)); on = smooth(wide + .0010, wide - .0004, x) * (c.y < sh[1] + .085) * (c.n[:, 2] > .1) * (c.ouv[:, 0] > .365); a, b_, r_ = poplin(c)[:3]
         return mix_in(a, on, COLOUR * .9 + .008), b_ + np.stack([0 * x, .10 * np.sin((c.x + c.y) * 2400) * on], -1), np.where(on > .5, .45, r_), .0012 * on
-    return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005), Piece(shirt, silk if tie else poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, spec.get('suit', [.030, .031, .035]), 1.2, .5, .80), 1000, size=.45), hands(v, w, M, spec, 1.80, None if tie else (sh[1] - .06, sh[1] + .060)), *([spectacles(v, w, M, spec)] if 'glasses' in spec else []), shoes('shoes03', v, w, M, ((.115, .042, .016), 0.), .20, even=True)]
+    return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, silk if tie else poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, spec.get('suit', [.030, .031, .035]), 1.2, .5, .80), 1000, size=.45), hands(v, w, M, spec, 1.80, None if tie else (sh[1] - .06, sh[1] + .060)), *([spectacles(v, w, M, spec)] if 'glasses' in spec else []), shoes('shoes03', v, w, M, ((.115, .042, .016), 0.), .20, even=True)]
 
 
 def lanyard(tree, under, sh, low, strap, ground, words, up_y, size=(.062, .088)):
@@ -340,7 +340,7 @@ def veteran(v, w, M, spec):
     def cord(c):
         turn = limb(c.p, c.x, J['upperleg01'], J['lowerleg01'], J['foot'])[0]; return np.tile([.060, .044, .030], (len(c.p), 1)) * (1 + .12 * c.cloud(200, 2) + .10 * np.sin(turn * 90))[:, None], np.stack([.10 * np.cos(turn * 90), 0 * turn], -1), .92, creases(c, J, None, .9)
     all_ = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)); under = tree_of((shirt.p, shirt.tri), posed_body(v, w, M)); keep = choose(legs, legs.p[:, 1] < .17)
-    return [Piece(coat, canvas, 4300, size=.95, lock=edges(coat), grain=.005), Piece(shirt, striped, 800, size=1.1), Piece(keep, cord, 900, size=.45), lanyard(all_, under, sh, sh[1] - .235, [.02, .10, .30], [.02, .10, .30], [('GUEST', .040, .72), ('PADDOCK', .036, -.70)], sh[1] + .035), hands(v, w, M, spec, 1.80, (sh[1] - .14, sh[1] + .060)), shoes('shoes01', v, w, M, ((.050, .026, .014), 0.), .46, even=True)]
+    return [Piece(coat, canvas, 4300, size=.95, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, striped, 800, size=1.1), Piece(keep, cord, 900, size=.45), lanyard(all_, under, sh, sh[1] - .235, [.02, .10, .30], [.02, .10, .30], [('GUEST', .040, .72), ('PADDOCK', .036, -.70)], sh[1] + .035), hands(v, w, M, spec, 1.80, (sh[1] - .14, sh[1] + .060)), shoes('shoes01', v, w, M, ((.050, .026, .014), 0.), .46, even=True)]
 
 
 def limp(path, wide, thick, w, sides=10):
@@ -472,7 +472,7 @@ def fleece(v, w, M, spec):
     def neckband(c):
         edge = c.ouv[:, 1] / c.ouv[:, 1].max(); col = np.tile(COLOUR * .62, (len(c.p), 1)); ahead = (c.n[:, 2] > .1) & (np.abs(c.x) < .0030); return mix_in(mix_in(col, edge > .62, ACCENT * .5), ahead, ACCENT * .55), np.stack([0 * edge, .06 * np.sin(c.ouv[:, 1] * 2600)], -1), .84
     (front, l1), (rest, l2) = carve(q, lambda a, n: (np.abs(a[:, 0] - .072) < .042) & (np.abs(a[:, 1] - sh[1] + .064) < .034) & (n[:, 2] > .15))
-    front.ouv = front.p[:, :2].copy(); return [Piece(rest, shell, 3600, size=1., lock=l2 | edges(rest), grain=.005), Piece(front, shell, 640, size=2.4, lock=l1), Piece(stand, neckband, 0, size=1.), Piece(legs, flannel(J, [.026, .027, .032], 0., .8, .88), 1200, size=.5), hands(v, w, M, spec, 1.80), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), *([spectacles(v, w, M, spec)] if 'glasses' in spec else [])]
+    front.ouv = front.p[:, :2].copy(); return [Piece(rest, shell, 3600, size=1., lock=l2 | edges(rest), grain=.005, hangs=True), Piece(front, shell, 640, size=2.4, lock=l1), Piece(stand, neckband, 0, size=1.), Piece(legs, flannel(J, [.026, .027, .032], 0., .8, .88), 1200, size=.5), hands(v, w, M, spec, 1.80), shoes('shoes04', v, w, M, ((.6, .6, .62), 0.)), *([spectacles(v, w, M, spec)] if 'glasses' in spec else [])]
 
 
 def patron(v, w, M, spec):
@@ -481,7 +481,7 @@ def patron(v, w, M, spec):
     def wool(c):
         arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); col = np.tile([.072, .014, .036], (len(c.p), 1)) * (1 + .12 * c.cloud(500, 2) + .05 * c.cloud(40, 3))[:, None]; col, h = buttoned(c, col, creases(c, J, None, .55), ahead, .010, (.170, .070, -.030), [.30, .19, .06])
         d = np.hypot(c.x - pin[0], c.y - pin[1]); ray = .0125 + .0030 * np.cos(np.arctan2(c.y - pin[1], c.x - pin[0]) * 8); on = ahead * smooth(ray + .0005, ray - .0005, d); return mix_in(col, on, np.array([.42, .27, .08])), np.zeros((len(c.p), 2)), np.where(on > .5, .35, .90), h + .0025 * on * smooth(ray, 0, d)
-    return [Piece(coat, wool, 4600, size=.85, lock=edges(coat), grain=.005), Piece(shirt, cotton(sh, lambda: np.array([.66, .58, .44])), 700, size=1.1), Piece(legs, flannel(J, [.020, .019, .024]), 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True), spectacles(v, w, M, spec)]
+    return [Piece(coat, wool, 4600, size=.85, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, cotton(sh, lambda: np.array([.66, .58, .44])), 700, size=1.1), Piece(legs, flannel(J, [.020, .019, .024]), 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True), spectacles(v, w, M, spec)]
 
 
 OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran, 'engineer': engineer, 'mechanic': mechanic, 'fleece': fleece, 'patron': patron, 'staff': staff}

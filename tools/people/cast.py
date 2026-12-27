@@ -10,6 +10,7 @@ from figure import *
 from hair import *
 from tiles import BROWS
 from outfits import *
+from seat import seat
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CA, AF, AS = {'caucasian': 1.}, {'african': 1.}, {'asian': 1.}
@@ -171,12 +172,12 @@ CAST.update({
     'williams': boss('female', 56, dict(head_round=.4, nose_point_up=.45, mouth_dimples_in=.5, nose_scale_vert_decr=.25, mouth_angles_up=.6, both_eye_scale_incr=.15), old=.16, weight=.46, skin='young_caucasian_female', wear='staff', complexion=(.55, .34, .25),
                      eyes='green', eye_sat=.6, brow='001', brow_rgb=(.070, .036, .022), brow_a=.8, lash=.85, **falling(dict(rgb=(.066, .029, .016), light=(.19, .095, .052)), bob(.012), level(-.185, .026, rise=0.), .22, .008), lines=.12, flush=1.2),
     'racing-bulls': boss('male', 57, dict(chin_prominent_incr=.35, nose_width2_incr=.3, head_square=.4), race=mix(caucasian=.7, african=.3), old=.14, muscle=.55, weight=.50, skin='young_caucasian_male2', wear='agent', suit=(.018, .022, .034), complexion=(.36, .205, .135),
-                         eyes='brownlight', eye_tone=.42, eye_sat=.8, brow='010', brow_rgb=(.018, .014, .012), brow_a=.9, **{**shaved(JET, .0045), 'scalp': .85}, beard=.85, beard_rgb=(.026, .020, .018), whiskers=dict(count=1300, long=.013, lip=.7, rgb=(.014, .011, .010), light=(.060, .045, .036)), lines=.25),
+                         eyes='brownlight', eye_tone=.42, eye_sat=.8, brow='010', brow_rgb=(.018, .014, .012), brow_a=.9, **{**shaved(JET, .0062), 'scalp': .78, 'scalp_even': .55}, beard=.85, beard_rgb=(.026, .020, .018), whiskers=dict(count=1300, long=.013, lip=.7, rgb=(.014, .011, .010), light=(.060, .045, .036)), lines=.25),
     'audi': boss('female', 58, dict(head_diamond=.5, nose_scale_horiz_decr=.3, chin_height_decr=.25, mouth_upperlip_volume_incr=.3, both_eye_scale_incr=.15), old=.28, weight=.42, skin='young_caucasian_female', wear='writer', suit=(.018, .019, .022), complexion=(.57, .365, .275),
                  eyes='ice', eye_tone=.8, brow='001', brow_rgb=(.18, .125, .075), brow_a=.75, lash=.8, hair=dict(comb=pulled((0, .062, -.158), lift=.08), rgb=(.27, .185, .095), light=(.54, .41, .24), tone=two_tone(.3), fall=.03, cling=.8, puff=.003, tail=dict(at=(0, .062, -.158), knot=.034, count=150, wide=.014), layers=layers(
                      (330, .0150, 5, .0006, .70, .04, 1.), (240, .0120, 5, .0020, 1., .06, 1.)), edging=dict(count=300, long=.028, mess=.3)), gloss=1.4, hair_rgb=(.21, .145, .078), lines=.2, glasses=dict(wide=.0245, tall=.0235, square=2., thick=.0010, rgb=(.020, .018, .018))),
     'alpine': boss('male', 59, dict(head_oval=.45, nose_width3_incr=.2, both_cheek_bones_incr=.4), race=mix(african=.5, caucasian=.5), old=.22, weight=.46, skin='young_african_male', wear='fleece', complexion=(.200, .096, .056),
-                   eyes='brownlight', eye_tone=.45, eye_sat=.8, brow='004', brow_rgb=(.012, .010, .009), brow_a=.95, **{**short(JET, .05, top=.070, side=.026, back=.030, forward=.8, across=.8, lift=.75), 'gloss': 1.5}, beard=.55, beard_rgb=(.020, .015, .013), lines=.2),
+                   eyes='brownlight', eye_tone=.45, eye_sat=.8, brow='004', brow_rgb=(.012, .010, .009), brow_a=.95, **{**short(JET, .05, top=.034, side=.013, back=.015, forward=.6, across=.9, lift=.80), 'gloss': .8}, beard=.55, beard_rgb=(.020, .015, .013), lines=.2),
     'haas': boss('male', 60, dict(head_square=.7, head_fat_incr=.45, nose_volume_incr=.35, neck_double_incr=.4, chin_width_incr=.4), old=.60, weight=.78, skin='middleage_caucasian_male', wear='staff', complexion=(.52, .295, .210),
                  eyes='grey', brow='010', brow_rgb=(.19, .135, .085), brow_a=.9, **shaved(SAND, .011), beard=.18, beard_rgb=(.26, .19, .12), whiskers=dict(count=620, long=.017, beard=0., lip=1., rgb=(.19, .13, .075), light=(.44, .33, .20)), lines=.7, flush=1.7),
     'cadillac': boss('female', 61, dict(head_invertedtriangular=.35, nose_width2_incr=.3, mouth_lowerlip_volume_incr=.35, both_cheek_bones_incr=.5, both_eye_scale_incr=.12), race=mix(african=.45, caucasian=.55), old=.32, weight=.48, skin='middleage_african_female', wear='writer', suit=(.050, .012, .020), complexion=(.225, .104, .062),
@@ -264,6 +265,7 @@ def build(who, out, quick):
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
     full = skinp; skinp = thin(full, 4200 if spec.get('light') else 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
+    rim = edges(skinp) & (skinp.p[:, 1] < at[BONE['neck'], 1]); skinp.p[rim] -= .0045 * skinp.n[rim]      # the neck goes in under the chest
     small = spec.get('light'); keep(colour, f'{out}/{who}-head.webp', 80 if small else 88); keep(bumps, f'{out}/{who}-head-n.webp', 78 if small else 74, small and (512, 512))
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
@@ -285,11 +287,15 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
         pieces = OUTFIT[spec['wear']](v, w, M, spec); small = spec.get('light')
         for q in pieces:
             q.tris = int(q.tris * (.62 if small else 1.))
+        for q in pieces:
+            if q.hangs:
+                seat(q.part, [z.part for z in pieces if not z.hangs and z.part.w[:, [BONE['thighL'], BONE['thighR']]].sum(1).mean() > .3], at)
         tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_, team, prints = dress(pieces, tree, tmp, thin); parts.append(worn)
         keep(colour, f'{out}/{who}-wear.webp', 78 if small else 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86, small and (512, 512)); tinted = {}
         if team is not None:
             keep(team, f'{out}/{who}-wear-m.webp', 90, small and (512, 1024)); tinted = dict(team=dict(top=TOP, prints=prints))
     spec['meta'] = dict(**(tinted if bare in (None, False) else {}), eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
+    low = min(low, parts[-1].p[:, 1].min())                       # on their soles, not on the feet in them
     for q in parts:
         q.p = q.p - [0, low, 0]
     at[:, 1] -= low
