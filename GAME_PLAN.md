@@ -4,15 +4,15 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**147 problems found. 26 done, 121 to go.**
+**147 problems found. 86 done, 61 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
-| What you asked for yourself | 11 | 8 |
-| Pit stops and strategy | 28 | 0 |
-| Driving, controls, physics and the other drivers | 27 | 1 |
-| Career, story, My Team and the people | 28 | 0 |
-| Menus and the screen while you drive | 25 | 9 |
+| What you asked for yourself | 11 | 9 |
+| Pit stops and strategy | 28 | 19 |
+| Driving, controls, physics and the other drivers | 27 | 10 |
+| Career, story, My Team and the people | 28 | 16 |
+| Menus and the screen while you drive | 25 | 24 |
 | Sound, scenery, weather and speed | 28 | 8 |
 
 ## How to use a prompt
@@ -52,7 +52,9 @@ Before you say it is finished
 
 ## What you asked for yourself
 
-### [ ] ASK-1. The people in the menus do not look like people
+### [x] ASK-1. The people in the menus do not look like people
+
+> **Done.** Thirty-seven people and the drivers, rendered from real human bodies, faces, hair and clothes, in the team's colours. Drivers stay in the helmet they race in. The drawn figures are gone.
 
 - **What the player sees.** My Team, driver details, the garage, the podium and the press room are filled with flat paper dolls: one brown line for a mouth, mitten hands, hair like a helmet, narrow shoulders.
 - **Why it happens.** They are drawn in code as SVG shapes (`src/ui/people/Face.ts`, `Body.ts`, `Figure.ts`, `PrincipalCard.ts`, `src/ui/DriverPortrait.ts`). That style cannot reach a human face however carefully it is tuned.
@@ -131,7 +133,7 @@ Before you say it is finished
 
 ### [x] ASK-11. The whole interface looks bad
 
-> **Done.** New look for every menu. The screen while you drive is still to come.
+> **Done.** New look for every menu. The screen while you drive followed.
 
 - **What the player sees.** Neon on black, tiny spaced-out typewriter capitals, slanted boxes, glowing outlines.
 - **Do this.** One typeface at readable sizes, sentence case, graphite surfaces that can be told apart, one red for the button that moves you on, white for what is selected, real switches. The front page is a list beside a big car. Quick Race shows the circuits first.
@@ -141,7 +143,9 @@ Before you say it is finished
 
 ## Pit stops and strategy
 
-### [ ] PIT-1. Racer (and Pro) are refused the pit entry at 5 of 11 circuits, though Racer promises "pit stops are still made for you"
+### [x] PIT-1. Racer (and Pro) are refused the pit entry at 5 of 11 circuits, though Racer promises "pit stops are still made for you"
+
+> **Done.** The aid makes the stop at every circuit, on every level it is offered at. `probe:pitaid` drives all eleven.
 
 - **What the player sees.** Calls the stop, follows the racing line, the car slows for the entry, then "missed the pit entry — round again".
 - **Measured.** Refused at Bahrain, Monaco, Red Bull Ring, Zandvoort and COTA. Rookie got in 11/11.
@@ -150,7 +154,9 @@ Before you say it is finished
 - **Do this.** When `aids.pit` is on and a stop is called, steer to the pit side over the last 260 m whatever the steering level, and let a firm opposite input cancel. For Pro, show an arrow: "PIT ENTRY 350 m · KEEP RIGHT". No UI file reads `entryS` today.
 - **It is right when.** Add a Racer case to `probe:pitaid` with a driver that follows the racing line. Needs 11/11.
 
-### [ ] PIT-2. While the pit sheet is open, every radio message is discarded and the big pit cue is hidden
+### [x] PIT-2. While the pit sheet is open, every radio message is discarded and the big pit cue is hidden
+
+> **Done.** A message waits until the tyre is chosen, and the big instruction stays up.
 
 - **What the player sees.** From pressing L until the lane exit, no "Box this lap", missed-entry, too-fast, good-stop, penalty, rain or safety-car call. YOUR BOX 80m / IN THE BOX / PIT EXIT never shows.
 - **Why it happens.** `raiseCard` returns if `pitSheetOpen` (src/ui/Hud.ts 2536); `maxAlerts` returns 0 (src/ui/Hud.ts 1800); `setPitSheetOpen` clears the card (src/ui/Hud.ts 1825); styles.css ~5775 `.hud-notices.has-pit .hud-pit-cue { display:none !important }`. The sheet stays open for all of `pitRequested` (src/race/RaceEngine.ts 2966-2974). What is left is a 9.5px status line.
@@ -158,7 +164,9 @@ Before you say it is finished
 - **Do this.** After CONFIRM, or 6 s without input, collapse the sheet to one line ("HARD · no wing · T to change"). Always show the big cue. Queue safety, penalty and pit messages instead of dropping them.
 - **It is right when.** With the sheet open, log a `pit-missed` note and assert the card renders.
 
-### [ ] PIT-3. After the stop, the panel says "BOX AHEAD · hard" for about 23 s
+### [x] PIT-3. After the stop, the panel says "BOX AHEAD · hard" for about 23 s
+
+> **Done.** The panel closes once the stop is done.
 
 - **What the player sees.** Tyres are on, the car is driving away, and the game says the box is still ahead.
 - **Measured.** 31.4 s STATIONARY, 33.8 s "BOX AHEAD · hard", closed only at 56.9 s.
@@ -167,14 +175,18 @@ Before you say it is finished
 - **Do this.** Return false when `car.inPitLane && car.servicedThisVisit`, and clear the request at release. Then show "GO GO GO", then "PIT EXIT 420 m · LIMITER ON".
 - **It is right when.** The sheet closes within 0.1 s of release.
 
-### [ ] PIT-4. In the box, the panel names the old tyre
+### [x] PIT-4. In the box, the panel names the old tyre
+
+> **Done.** It names the set going on.
 
 - **Measured.** "STATIONARY · medium going on" while hards were being fitted.
 - **Why it happens.** Src/race/PitStop.ts 164-166 uses `car.compound`, which is still the old set, instead of `fitting`, which is already passed in.
 - **Do this.** Use `fitting`.
 - **It is right when.** For each compound, the status in the box names the requested one.
 
-### [ ] PIT-5. The pit exit has no road: the car is dropped on grass
+### [x] PIT-5. The pit exit has no road: the car is dropped on grass
+
+> **Done.** The exit lane runs back to the road.
 
 - **What the player sees.** Leaves at about 78 km/h and slides across grass and run-off to get back on track.
 - **Measured.**
@@ -186,7 +198,9 @@ Before you say it is finished
 - **Do this.** Treat the pit side as `pitlane` surface for the 260 m blend, tapering back to the track edge. Keep `h.lane` at the pit-side edge of the track in the blend for aided drivers. No track-limits strikes while `blendRemainingM > 0`. Draw matching asphalt.
 - **It is right when.** All 11 exits with 0 s grass, 0 strikes, health 1.00.
 
-### [ ] PIT-6. Every strategy number uses a pit loss 2-4 times too small
+### [x] PIT-6. Every strategy number uses a pit loss 2-4 times too small
+
+> **Done.** Plans use what a stop costs at that circuit. `probe:pitloss` measures it.
 
 - **What the player sees.** The strategy screen and wall say a stop costs about 11 s. The player loses 20-43 s and drops far more places than expected.
 - **Measured.**
@@ -217,7 +231,9 @@ Before you say it is finished
 - **Do this.** Start the AI's move across at least 250 m out, or relax the test to "can cross at 3.5 m/s before `entryOpenU`".
 - **It is right when.** 0 misses in that race.
 
-### [ ] PIT-8. "How do I pit? How do I confirm?" The prompts never name the key
+### [x] PIT-8. "How do I pit? How do I confirm?" The prompts never name the key
+
+> **Done.** Every prompt names the key or the button on the pad that is plugged in.
 
 - `pitCueText` says "PRESS PIT" (src/ui/Hud.ts 4313-4314, also 4144/4148). The key is L.
 - The sheet's hint row lists tyre, wing and stay out but not confirm, though `hints.confirm` is available (src/ui/PitStopPrompt.ts 225-231). The button just says CONFIRM (src/ui/PitStopPrompt.ts 92 area).
@@ -226,33 +242,43 @@ Before you say it is finished
 - **Do this.** "PRESS L TO PIT" from the live binding, and the key on the HUD PIT button and CONFIRM. CONFIRM collapses the sheet and the engineer says "Copy, hards, box this lap". First-ever stop: one card, "The car drives the stop. You choose the tyres." Help should match the device in use.
 - **It is right when.** Remap the key or use a pad and check the text changes.
 
-### [ ] PIT-9. A call that is already too late still says "BOX THIS LAP"
+### [x] PIT-9. A call that is already too late still says "BOX THIS LAP"
+
+> **Done.** A late call says next lap.
 
 - **Measured.** At Silverstone, calls from 80 m or closer fail; at Monza and Monaco, 250 m or closer. The sheet still said "BOX THIS LAP" after the car had passed the entry.
 - **Why it happens.** `pitStatus` never checks reachability (src/race/PitStop.ts 163-174). src/race/RaceEngine.ts 3301 silently gives up. The radio message is lost (problem 2).
 - **Do this.** Export the src/race/RaceEngine.ts 3301 test and show "TOO LATE — BOX NEXT LAP".
 
-### [ ] PIT-10. Pressing PIT just after the entry line pulls you in and gives a drive-through
+### [x] PIT-10. Pressing PIT just after the entry line pulls you in and gives a drive-through
+
+> **Done.** A call after the entry line is for the next lap.
 
 - **Measured.** Called 30 m past the line at 95 km/h → in, one penalty.
 - **Why it happens.** Entry stays open for 40 m (src/race/RaceEngine.ts 3460), but the braking assist and limiter are off once `toEntry < 0` (src/race/RaceEngine.ts 3291). Speed is judged on the first step (src/race/RaceControlManager.ts 2537-2560).
 - **Do this.** Refuse a call made after the line, or allow a 1.5 s grace period with the limiter on.
 
-### [ ] PIT-11. With no aid (Pro), one brake mistake costs a lap and the HUD misleads
+### [x] PIT-11. With no aid (Pro), one brake mistake costs a lap and the HUD misleads
+
+> **Done.** With every aid off the panel counts down to the box and says when it was missed.
 
 - **Measured.** The usable braking window is about 12-15 m, about 0.6 s at 78 km/h. Pro braking at 8 m ran 11.7 m long, no stop.
 - The status flips to "BOX AHEAD" 3.2 m past the marks (src/race/RaceEngine.ts 2476, src/race/PitStop.ts 171, src/ui/Hud.ts 1424), though the crew accepts up to 7.5 m (`PIT_BOX_REACH_M`, src/race/RaceEngine.ts 3711).
 - After a miss the car stays in the working lane through the other boxes for about 620 m, because `headingForBox` ignores `missedBox` (src/race/RaceEngine.ts 3613-3614). It passes through parked cars: contact skips them (src/race/RaceEngine.ts 4057-4060).
 - **Do this.** Show "BRAKE NOW" and a distance bar, then "STOP — 4 m LONG", then "MISSED — BOX AGAIN NEXT LAP". Add `!box.missedBox` to `headingForBox`. Allow a short reverse if the lane is clear.
 
-### [ ] PIT-12. Rookie parks about 12 degrees crooked
+### [x] PIT-12. Rookie parks about 12 degrees crooked
+
+> **Done.** The car stands square on its marks.
 
 - **Measured.** Yaw 12.2-12.8 degrees at all 11. Racer 0.0.
 - **Why it happens.** `roadHoldFor` aims at the fast lane (src/race/RaceEngine.ts 3223) while `updatePitLane` pulls the car to `workingLat` (src/race/RaceEngine.ts 3639). The two fight.
 - **Do this.** Use one shared target lateral.
 - **It is right when.** Yaw under 2 degrees in `probe:pitaid`.
 
-### [ ] PIT-13. A drive-through offers tyres you will not get, then drags you in again
+### [x] PIT-13. A drive-through offers tyres you will not get, then drags you in again
+
+> **Done.** A drive-through offers no tyres and only happens once.
 
 - **Measured.** The sheet offers tyres until the entry, then the car drives straight through, then "you are still due in for tyres. Box again next lap."
 - **Why it happens.** `pitTransitOnly` is set only at the entry line (src/race/RaceEngine.ts 3485). The request survives the transit (src/race/RaceEngine.ts 3541-3555).
@@ -263,12 +289,16 @@ Before you say it is finished
 - Code: `convertUnservedPenalties` just adds 20 s at the flag (src/race/RaceControlManager.ts 2638-2665). There is no deadline or countdown. With real losses of 20-43 s, ignoring it is often faster.
 - **Do this.** "SERVE WITHIN 3 LAPS" countdown on the HUD, then a black flag.
 
-### [ ] PIT-15. Damage warning hides everything else, including the disqualification one
+### [x] PIT-15. Damage warning hides everything else, including the disqualification one
+
+> **Done.** The warnings take turns, the worst first.
 
 - Code: `pitAdvice` returns "DAMAGE" for any part under 0.7 before it checks rain, TYRES GONE or SECOND COMPOUND REQUIRED (src/race/RaceEngine.ts 2858). The crew only repairs the wing and sidepods, so a damaged floor or suspension keeps the message up after the stop.
 - **Do this.** Count only repairable parts. Order: penalty, second compound, tyres gone, rain, damage, worn.
 
-### [ ] PIT-16. Pit wall YES/NO cannot be answered from the keyboard or a pad
+### [x] PIT-16. Pit wall YES/NO cannot be answered from the keyboard or a pad
+
+> **Done.** Y and N, or the pad.
 
 - Code: only the two on-screen buttons are wired (src/ui/Hud.ts 380-384). No binding in src/input/InputController.ts (558-590) or GamepadProfile.ts. The offer expires after 55 s.
 - **Do this.** Bind Y/N and two pad buttons, and print them on the card.
@@ -278,28 +308,38 @@ Before you say it is finished
 - Code: the AI pulls stops forward (src/race/RaceEngine.ts 3067-3073), but `pitAdvice` has no such branch (src/race/RaceEngine.ts 2851-2891). Wall calls are weather only. Nothing predicts the rejoin position, and `baseStopS` is computed but never shown.
 - **Do this.** "SAFETY CAR — CHEAP STOP, saves ~15 s", and on the sheet "Rejoin about P9, 3 s behind NOR". Needs problem 6 fixed first.
 
-### [ ] PIT-18. Practice and qualifying default to hard tyres
+### [x] PIT-18. Practice and qualifying default to hard tyres
+
+> **Done.** Softs.
 
 - Run/code: with no plan, `compoundForStint` falls back to `'hard'` (src/race/RaceEngine.ts 3970-3971). The note counts race laps ("15 laps left").
 - **Do this.** Soft in qualifying, the current compound in practice, no laps line.
 
-### [ ] PIT-19. Tyres can be swapped at the last instant of the stop
+### [x] PIT-19. Tyres can be swapped at the last instant of the stop
+
+> **Done.** The choice closes when the car stops.
 
 - Code: the wing choice is latched on arrival (src/race/RaceEngine.ts 3758) but the tyre is read at release (src/race/RaceEngine.ts 3851). T during the stop changes what is fitted with no time cost.
 - **Do this.** Latch both on arrival, then grey out the sheet.
 
-### [ ] PIT-20. Holds are not explained
+### [x] PIT-20. Holds are not explained
+
+> **Done.** The screen says what the car is waiting for.
 
 - Code: being held for traffic, serving 5/10 s, or frozen at a red pit-exit light (src/race/RaceEngine.ts 3499-3505) shows only a running timer or nothing. `pitExitHold` is written and never read by the UI.
 - **Measured.** A 5 s penalty made a 7.6 s stop with no reason given.
 - **Do this.** "SERVING 5s PENALTY — 3.2", "HELD — TRAFFIC", "RED LIGHT — WAIT".
 
-### [ ] PIT-21. No release or limiter sound
+### [x] PIT-21. No release or limiter sound
+
+> **Done.** Both can be heard.
 
 - Code: only wheel guns and the jack play. `playLimiterBeep` (src/audio/AudioEngine.ts:671) has no caller.
 - **Do this.** Beep on limiter on/off, a lane hum, a release tone with "GO".
 
-### [ ] PIT-22. Pit speeding in practice/qualifying gives a drive-through (already in docs/QA_FINDINGS.md, A9)
+### [x] PIT-22. Pit speeding in practice/qualifying gives a drive-through (already in docs/QA_FINDINGS.md, A9)
+
+> **Done.** A fine in practice and qualifying, as in the real rules.
 
 - **Measured.** The next visit is a transit, so no tyres can be fitted. `checkPitLaneSpeed` is called with no race check (src/race/RaceControlManager.ts 1111).
 - **Do this.** A fine or reprimand outside races.
@@ -334,7 +374,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 
 ## Driving, controls, physics and the other drivers
 
-### [ ] DRV-1. Race position is wrong on the opening lap: P20 shows as P1 at turn one
+### [x] DRV-1. Race position is wrong on the opening lap: P20 shows as P1 at turn one
+
+> **Done.** Places count from the grid.
 
 - **What the player sees.** Started last at Monza with throttle held. The tower said P1 while the real leader was 65 m ahead. The same false P1 appeared at Bahrain and Spa. In an AI-only Monza race, 12 of 20 shown positions differed from road order at t=40 s. It mostly settled after lap 1.
 - **Why it happens.** Every car starts with `totalDistance = 0` whatever its slot (src/race/RaceEngine.ts ~1058-1066; `placeOnTrack` sets `lastS`, src/race/CarEntry.ts:677). `ordersBefore` (RaceEngine.ts:2604) ranks on that distance, so the back row gets 72 m of free credit. Gaps (2526, 2543) are wrong by the same amount, all race. The give-position-back check (3106-3110) and the safety-car passing check (RaceControlManager.ts:2054) use it too.
@@ -360,14 +402,18 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
   - Grey out speed-sensitive steering when it has no effect.
 - **It is right when.** With everything off, `appliedControls` equals raw input for a whole lap, including pit entry and safety car.
 
-### [ ] DRV-3. The in-car wheel and front tyres do not show the real steering
+### [x] DRV-3. The in-car wheel and front tyres do not show the real steering
+
+> **Done.** Wheel and front tyres turn by the true angle.
 
 - **What the player sees.** On Rookie with no key pressed, the wheel stays dead straight while the car turns. At Silverstone the front wheels were really at 5.3 degrees at 198 km/h and the drawn wheel was at 0. On full key at 300 km/h the opposite happens: 24 degrees of tyre and 72 degrees of rim are drawn when the car uses about 4.5. AI cars over-rotate too.
 - **Why it happens.** Src/render/Renderer.ts:2381 uses `appliedControls.steer * maxSteerRad`. The real angle is `physics.steerAngleRad` (src/physics/VehiclePhysics.ts:1088). The rim multiplies by `RACK_RATIO = 3` (src/render/CockpitMesh.ts:283, 1458), so it can never pass 72 degrees.
 - **Do this.** Drive tyres and rim from `-p.steerAngleRad`, interpolated between physics steps with about 40 ms smoothing. Use about 7:1 for the rim, so a hairpin is 150-170 degrees and 300 km/h is about 30. Check hands and arms at 170 degrees.
 - **It is right when.** Hands-off Rookie lap; rim angle must track yaw rate with the right sign, and show opposite lock in a slide.
 
-### [ ] DRV-4. Car body leans and pitches the wrong way and pushes tyres into the road
+### [x] DRV-4. Car body leans and pitches the wrong way and pushes tyres into the road
+
+> **Done.** The body leans the right way on wheels that stay flat.
 
 - **What the player sees.** The nose rises under braking and dips under power, and the car leans into corners like a motorbike. This is probably part of "wheels in the ground".
 - **Measured.** braking at 4 g puts the front axle 86 mm up and the rear axle 86 mm down. A 3 g left turn puts the inside at 0.8 m from centre 38 mm down.
@@ -375,7 +421,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Flip both signs. Lean only the body and leave the four wheels on the road plane. Limit to about 1 degree roll and 0.7 degree pitch. Have the camera call the shared functions.
 - **It is right when.** Nose down on braking, outside down in corners, no tyre contact point more than 5 mm below the road on every circuit.
 
-### [ ] DRV-5. Rolling forward after reverse leaves the car in gear -1
+### [x] DRV-5. Rolling forward after reverse leaves the car in gear -1
+
+> **Done.** First gear, as soon as it rolls forward.
 
 - After 2 s of reverse and then throttle, it stayed in -1 for 4.5 s up to 109 km/h on the limiter, then went 0, 1, 2. By code the HUD prints "-1" and "0" (src/ui/Hud.ts:1192).
 - **Why it happens.** VehiclePhysics.ts:1185 sets -1 and nothing resets it. `updateGearbox` (1491) only steps up by one near the limiter.
@@ -388,7 +436,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Add a chequered phase. Close the pit exit at zero, let every lap already started finish, end when all cars are done, and show "FINAL LAP".
 - **It is right when.** Cross the line with 2 s left; the lap counts.
 
-### [ ] DRV-7. AI mistakes last 8 ms, so nobody sees one
+### [x] DRV-7. AI mistakes last 8 ms, so nobody sees one
+
+> **Done.** A mistake is a missed braking point you can see and use. `probe:opponents` counts them.
 
 - src/ai/AIVehicleController.ts:2145-2149 adds a little brake for one physics step, and controls are rebuilt on the next. The difficulty screen promises mistakes "you can use" (main.ts ~2851).
 - **Do this.** Timed mistakes: brake 5-15 m late, lock-up for 0.3-0.8 s, run 1-3 m wide, slow exit. Raise the odds with a car within 0.7 s, worn tyres, rain and low consistency.
@@ -400,7 +450,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Compute torque from the contact point relative to each car's centre, divide by yaw inertia, add sideways friction, and refresh local velocity afterwards.
 - **It is right when.** The same hit at four headings gives identical results in the car's own frame.
 
-### [ ] DRV-9. Throttle plus the braking net drives into the pack at turn one
+### [x] DRV-9. Throttle plus the braking net drives into the pack at turn one
+
+> **Done.** Automatic braking sees the car in front. `probe:firstcorner`.
 
 - In both starts I traced (Monza, Bahrain) the Rookie car hit someone in the first braking zone. It also made contact in my Silverstone run.
 - **Why it happens.** `brakingNeed` is given only the track and position, not other cars (DriverAids.ts, braking aid block, ~line 190).
@@ -415,7 +467,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** One shared surface map for mesh and physics, sampled at each wheel. Gravel drag around 1 g. Pull the car sideways when only one side is off.
 - **It is right when.** Per-wheel surface matches the drawn material at 500 points per circuit.
 
-### [ ] DRV-11. Slipstream and dirty air only exist within 30 m
+### [x] DRV-11. Slipstream and dirty air only exist within 30 m
+
+> **Done.** The tow reaches much further back and fades with distance.
 
 - RaceEngine.ts:437, 1686, 1704. That is 0.36 s at 300 km/h, so a car 0.5-1 s behind gets no tow and no dirty air.
 - **Do this.** Tow fades out by about 100 m; dirty air is strongest under 0.5 s and gone by about 1.5 s; show a small "TOW" cue.
@@ -428,7 +482,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** At minimum, free use in zones in practice and qualifying. Better: straight-line mode for everyone in zones, plus an extra-energy Overtake button when within 1 s, renamed everywhere.
 - **It is right when.** Solo lap opens in every zone; race use follows the chosen rule.
 
-### [ ] DRV-13. Race starts have no skill in them
+### [x] DRV-13. Race starts have no skill in them
+
+> **Done.** Every driver has their own reaction and their own launch, and so do you.
 
 - All 20 cars launched within 0.025 s. The player can hold full throttle before lights-out with no penalty (`holdOnGrid`, RaceEngine.ts:1646). There is no reaction or jump-start code.
 - **Do this.**
@@ -445,7 +501,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Allow a pass anywhere there is room when closing speed is above about 8 m/s or the car ahead is damaged or limping.
 - **It is right when.** Player at 60% pace; ten cars get by within a lap without contact.
 
-### [ ] DRV-15. Kerb and lock-up vibration is mostly cancelled
+### [x] DRV-15. Kerb and lock-up vibration is mostly cancelled
+
+> **Done.** Kerbs and locked tyres shake the pad.
 
 - Kerb target is 0.85; measured mean 0.17, peak 0.34. It feeds gamepad rumble and camera shake.
 - **Why it happens.** VehiclePhysics.ts:1484 multiplies the stored value by the oscillation every step.
@@ -517,28 +575,36 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 
 ## Career, story, My Team and the people
 
-### [ ] CAR-1. Reloading makes every race come out the same
+### [x] CAR-1. Reloading makes every race come out the same
+
+> **Done.** A race is different every time, and the same again only when it is meant to be.
 
 - **What the player sees.** Play one round per visit and the same drivers win and retire each time. Six simulated rounds with a reload before each gave the same top 3, the same two retirements and the same P6 every time. Without reloads, all six differed.
 - **Why it happens.** `Career.ts:142-147` restarts `rng` and `factoryRng` from the seed on every load and never saves their position. The other two championships, events and upgrade quality checks use the same streams.
 - **Do this.** Derive a fresh stream per use from `hash(seed, year, round, tier, purpose)`, or save the stream state in `CareerState`.
 - **It is right when.** Simulate a season with and without a save/load between rounds. Results must match each other and vary by round.
 
-### [ ] CAR-2. My Team's engine choice is fake: every supplier is locked
+### [x] CAR-2. My Team's engine choice is fake: every supplier is locked
+
+> **Done.** Suppliers have a price and a term, and can be changed.
 
 - **What the player sees.** All five rows say LOCKED on the founding screen, then you get Mercedes, the most expensive unit.
 - **Why it happens.** Founding reputation is 20 (`Career.ts:402`, `TeamCreate.ts:~73`), but the lowest `minReputation` is 30 (`powerUnits.ts`). The fallback is `POWER_UNITS[0]`. `createMyTeam` never checks it.
 - **Do this.** Drop two suppliers to 15-20, make `createMyTeam` reject unavailable units, and remove the silent fallback.
 - **It is right when.** At least two offers are available at reputation 20.
 
-### [ ] CAR-3. You can buy Verstappen for one salary and his points still go to Red Bull
+### [x] CAR-3. You can buy Verstappen for one salary and his points still go to Red Bull
+
+> **Done.** A signing costs what it should, and the points follow the driver.
 
 - After round 3, `signTeammate` accepted him. Red Bull dropped to 1 car and the field to 23. He scored 17 points over four rounds; my constructor total stayed 0.
 - **Why it happens.** `Career.ts:1766-1811` checks only cash. It ignores the displayed buyout, contract, reputation and willingness, and never refills the rival's seat. An existing standings entry keeps its old `teamId`, which `Season.ts:~194` credits.
 - **Do this.** Charge the buyout, pro-rate the salary, and add an acceptance rule (team rank, reputation, contract). Credit constructor points by the driver's team at that round, and refill the seat from reserves or F2.
 - **It is right when.** Repeat the script. Expect 24 cars and points under `myteam`.
 
-### [ ] CAR-4. My Team's economy is a trap
+### [x] CAR-4. My Team's economy is a trap
+
+> **Done.** A team can live on its results. One bailout.
 
 - Four simulated seasons per strategy, seed 4242, always commissioning whatever was affordable:
 
@@ -555,7 +621,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Add season objectives with sponsor bonuses, raise the backmarker's income by $25-35M or cut fixed costs, and add a board or loan ultimatum when cash is negative.
 - **It is right when.** A competent simulated owner should reach midfield by season 3-4 without going broke.
 
-### [ ] CAR-5. A champion can never leave the worst team
+### [x] CAR-5. A champion can never leave the worst team
+
+> **Done.** Every team that wants you makes an offer, and you choose.
 
 - Three seeds, with the player forced to win every race: F3's worst team, then F2's worst, then Cadillac. Three straight F1 titles later, still Cadillac, with 0 contract years left and no offers.
 - **Why it happens.** **
@@ -565,12 +633,16 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Do this.** Add an off-season offers step before `fillSeats`. Give 1-4 offers based on championship position, rating against `retainRtg`/`targetRtg`, and reputation, with salary, length and a target. An expired contract must force a choice.
 - **It is right when.** An F2 champion should get at least one midfield F1 offer.
 
-### [ ] CAR-6. Winning does not raise reputation or fans
+### [x] CAR-6. Winning does not raise reputation or fans
+
+> **Done.** Slowly, so it means something years later.
 
 - Reputation stayed at 46 through three F1 titles. In My Team it stayed at 20 for four seasons, so better engines never unlock through results.
 - **Do this.** In `recordPlayerRound`, move reputation, fans and pressure by result against expectation, with a title bonus.
 
-### [ ] CAR-7. The hub's main button silently deletes your qualifying result
+### [x] CAR-7. The hub's main button silently deletes your qualifying result
+
+> **Done.** It asks first, and going on with the weekend is the button.
 
 - "Race Weekend" (`main.ts:2312`) resets a saved weekend with no warning, while Resume is a faint secondary button (`main.ts:2279`). "Practice Only" and "Simulate Race" also discard it (`main.ts:2295-2310`).
 - **Do this.** Make Resume the primary button when a weekend is saved, and confirm before discarding.
@@ -587,13 +659,17 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - Nothing happens at expiry. In a test run the teammate was replaced without asking after year 2, because `fillSeats` includes your team (`Season.ts:412-418`).
 - **Do this.** Add renew actions with price and length, and never auto-fill the player's seat without a prompt.
 
-### [ ] CAR-10. Event choices that do nothing
+### [x] CAR-10. Event choices that do nothing
+
+> **Done.** The old choices are gone. Every scene in the story does what it says, and `probe:story` fails on one that does not.
 
 - `Events.ts:155-238` ignores `promoteToF1`, `teamTrust`, `hireStaff` and `carDevelopment`. The F2 choice "Take it… Promotion to F1 next season" does nothing.
 - Morale changes update a copy the factory never reads.
 - **Do this.** Implement each one, and fail a test on any consequence key without a handler.
 
-### [ ] CAR-11. Events arrive at the wrong time
+### [x] CAR-11. Events arrive at the wrong time
+
+> **Done.** Scenes know whether they come before or after a race, and the answer shows on the page.
 
 - "Box now, commit to the slick" and "hold position" appear after the race (`main.ts:~6190`), and replies use a browser `alert()` (`main.ts:6221`).
 - **Do this.** Tag events pre-race, in-race radio or post-race. Show results in the page.
@@ -614,7 +690,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 
 - "2 Simultaneous Upgrades" and "R&D Rush" (`DriverRatings.ts:786-794`) are only drawn. One project per department is still enforced (`Career.ts:1470`).
 
-### [ ] CAR-15. Press conferences repeat and mostly change nothing
+### [x] CAR-15. Press conferences repeat and mostly change nothing
+
+> **Done.** Fifty-three questions that know what happened in the race, and each answer says what it changes.
 
 - The same scripted questions every race (`main.ts:6013-6105`), including a hard-coded "second wet race the championship has had" (line 6085) and "You led that from the front" for any win.
 - **Do this.** A pool of 40+ questions with conditions (pole, first win, crash, teammate, rival, streak), with effects routed to values that matter.
@@ -649,7 +727,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - History shows your new team for the season you just finished at the old one [RAN] (`Career.ts:696-718`).
 - "Career over" can be bypassed with Back or a reload.
 
-### [ ] CAR-20. Upgrade types are unbalanced
+### [x] CAR-20. Upgrade types are unbalanced
+
+> **Done.** Each upgrade is worth its money somewhere.
 
 - At aero level 2, gain per $M is 0.00114 for Refinement, 0.00106 for Development and 0.00102 for Concept. Refinement also has the lowest risk (3% against 17%) and finishes in 2 rounds instead of 8. Unfinished work is wiped at season end (`Career.ts:1924`).
 - **Do this.** Raise the Concept gain to about 0.045, make repeated refinements in one area give less, and carry unfinished work over at 60%.
@@ -664,15 +744,21 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - Three practices, full qualifying and 100% distance for a new F3 rookie (`WeekendFormat.ts:122-129`), and practice gives no reward.
 - **Do this.** Ask at career start (Quick / Medium / Full) and default to 25% distance with one practice. Add practice programmes (track learning, tyre, qualifying pace) that pay development and setup knowledge.
 
-### [ ] CAR-23. Duplicate race numbers
+### [x] CAR-23. Duplicate race numbers
+
+> **Done.** One number, one driver.
 
 - My Team grids had 2 duplicates after season 1 and 5 by season 4. Rookies get `40+(index%55)` (`Season.ts:471`), which can match yours. One rookie surname is Cyrillic, "Варга" (`Season.ts:429`).
 
-### [ ] CAR-24. Rivalries fade out after F3
+### [x] CAR-24. Rivalries fade out after F3
+
+> **Done.** Every season has a rival, picked from who you race.
 
 - They are seeded only at creation (`Career.ts:964-984`). Declaring one changes only a label.
 
-### [ ] CAR-25. Random traits that do not belong together
+### [x] CAR-25. Random traits that do not belong together
+
+> **Done.** Gone with the drawn faces. Drivers wear a helmet; everybody else was made one by one.
 
 - `Look.ts:397-406` picks skin, hair colour and hair style independently and evenly. About half of the darkest-skinned drivers therefore get auburn, ginger, sand or blond hair. This applies to real names too: `presser-after.png` shows Norris with dark skin and long straight blond hair.
 - `spread()` (`Look.ts:297`) deliberately favours extreme head shapes.
@@ -682,12 +768,16 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
   - Use `centred()` for head shape.
   - Show real drivers helmet-on by default, or give them hand-authored looks in `src/data/roster/`. Drawing real people's likenesses is a decision for the owner.
 
-### [ ] CAR-26. Bug: every "stubble" driver gets a solid moustache
+### [x] CAR-26. Bug: every "stubble" driver gets a solid moustache
+
+> **Done.** Gone with the drawn faces.
 
 - `Face.ts:638` replaces `'0.92'`, but the moustache uses `opacity="0.86"` (line 621), so the fade never happens. One in five drivers is affected.
 - **Do this.** Pass opacity as a parameter.
 
-### [ ] CAR-27. Doll-like faces and bodies
+### [x] CAR-27. Doll-like faces and bodies
+
+> **Done.** See ASK-1.
 
 - **Eyes:** every iris is the same brown. The "white" is skin-coloured at 62% (`Face.ts:563-568`), so eyes look dull.
 - **Mouth:** one brown line, with no lips and no expressions. Race winners frown on the podium.
@@ -726,7 +816,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Why it happens.** `showControllerSetup()` returns with `this.showSettings()` and no `back` (main.ts:3337, 3347). `onDevicesChanged` (479) and `onQualityChange` (411) drop it too, so plugging in a pad while in Settings does the same.
 - **Do this.** Store `this.settingsBack` as a field, and clear it only when the player leaves Settings.
 
-### [ ] UI-3. No gamepad navigation in any menu
+### [x] UI-3. No gamepad navigation in any menu
+
+> **Done.** Arrow keys, D-pad or stick, on every screen. A presses, B goes back, the shoulder buttons change tab.
 
 - **Why it happens.** The loop only calls `input.update` while racing (main.ts:6249-6265). The only pad handling outside it is on the Controller page and the intro skip.
 - **Do this.** A `MenuNav` module that polls pads whenever `!racing || paused`. D-pad/stick moves spatial focus over `button, input, select, [tabindex]`; A clicks, B presses `.navback`, LB/RB change tabs.
@@ -743,7 +835,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
   - Store a `DriverAids` object. `applyAids` (4630-4638) already accepts one.
   - Show a small "AUTO BRAKE" lamp on the HUD while it acts, and rename the tab "Assists".
 
-### [ ] UI-5. ERS label is unreadable jargon
+### [x] UI-5. ERS label is unreadable jargon
+
+> **Done.** "Battery", and four plain words for what it is doing.
 
 - **What the player sees.** "ERS (P)", "ERS (H)".
 - **Why it happens.** Hud.ts:1229-1230 prints one letter. "(B)" even matches the brake key. "ERS" is repeated beside the bar (612). No definition of ERS or DRS exists anywhere in the UI.
@@ -753,14 +847,18 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
   - On change, show for 2 s, e.g. "Attack: more power, drains the battery".
   - Remove the duplicate label. Add a "What the display means" page to Settings and Pause.
 
-### [ ] UI-6. Pit instructions never say which key
+### [x] UI-6. Pit instructions never say which key
+
+> **Done.** See PIT-8.
 
 - **What the player sees.** "PRESS PIT". On keyboard the key is L, and the PIT button (Hud.ts:686) shows no key.
 - **Why it happens.** `pitCueText` (4313-4315) and `pitCall` (4144, 4148) are hard-coded.
 - **Do this.** Pass the binding from `pitBindingHints` (InputController.ts:1200): "PRESS L TO PIT", the bound pad button, or "TAP PIT". Put the keycap on the button.
 - The chip is also hidden on landscape phones (styles.css:2887).
 
-### [ ] UI-7. Pit sheet text is 7-10px, and CONFIRM does nothing
+### [x] UI-7. Pit sheet text is 7-10px, and CONFIRM does nothing
+
+> **Done.** Readable, and it folds up when you confirm.
 
 - **Why it happens.**
   - `.pitchip-name` 7.5px, used 7px, wing label and hints 8px, STAY OUT 8.5px in ink-3, CONFIRM 9px (styles.css:5541-5730).
@@ -775,7 +873,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Why it happens.** Every toggle, slider and selected choice uses `--me`, the helmet colour (frontend.css:884-885, 918-923, 958-970). Jet is 1.04:1 and Midnight 1.17:1 on the panel. `defaultHelmet` picks any of 16 colours at random (Identity.ts:344), so 1 in 8 default helmets hits this. Signal red also reads as "stopped".
 - **Do this.** In `applyIdentityColours`, derive `--me-ui` by lightening in OKLCH until it is ≥4.5:1. Use it for all controls, and add a non-colour cue (tick or knob position).
 
-### [ ] UI-9. Weekend, tyre and device choices are mouse/touch only
+### [x] UI-9. Weekend, tyre and device choices are mouse/touch only
+
+> **Done.** All of them can be reached and pressed without a mouse.
 
 - **Why it happens.** Plain divs with a click listener, no `tabIndex` or role: `.card` at main.ts:3456, 3496, 3509, 3525, 3538; `.tyre-chip` at 3944; SetupScreen.ts:459; ControllerScreen.ts:349.
 - **Do this.** The kit `ChoiceCard` (button, `aria-pressed`).
@@ -787,12 +887,16 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Why it happens.** `repaint = () => this.showSettings(back)` clears `innerHTML`, and the `rise` animations (styles.css:3791-3795) run again. Session select does the same after each weekend card (3440-3445). Nothing in main.ts restores scroll or focus; only TeamHQ.ts:118-121 restores scroll.
 - **Do this.** When the same screen repaints, save and restore `.page-body`/`.set-panel` scrollTop and the focused control's `data-key`, and add a `no-anim` class.
 
-### [ ] UI-11. Touch players have invisible DRS and ERS controls
+### [x] UI-11. Touch players have invisible DRS and ERS controls
+
+> **Done.** Buttons you can see.
 
 - **Why it happens.** `TOUCH_ZONES.drs` and `.ers` (InputController.ts:240-241) are live, but Hud.ts:725-731 draws only brake, throttle and reverse. A stray tap in the upper right silently changes ERS mode. The help card lists keyboard keys only (696-722), and Backspace rescue has no touch equivalent.
 - **Do this.** Draw DRS and BATTERY pads at those zones, show device-specific help, and add "Put car back on track" to Pause.
 
-### [ ] UI-12. Controls card covers the start, every session
+### [x] UI-12. Controls card covers the start, every session
+
+> **Done.** Shown the first time anybody drives. After that it is on H.
 
 - **Why it happens.** Shown at session start (main.ts:4614-4616) for 6.5 s (6272), centred, z-index 7 above the lights at z-index 6. It is about 547px tall. In a 650px-high window it overlaps the lights. On a 390px-high phone it needs about 428px but gets 358px, and `pointer-events: none` prevents scrolling, so the last rows are cut.
 - **Do this.** Show it once on a pre-race card with a "Got it" button. After that, use contextual hints. H reopens it.
@@ -812,17 +916,23 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 
 - **Do this.** The token change in (c). Ghost buttons use `--ink` with `--line-2`.
 
-### [ ] UI-14. HUD text is 7-11px with no size option
+### [x] UI-14. HUD text is 7-11px with no size option
+
+> **Done.** Bigger text, five sizes in Settings, and it grows with the screen by itself.
 
 - **Why it happens.** Fixed px. Sector names 8.5 (1082) and 7 on phones (2656), damage 8.5 (2608), ERS label and DRS 10. Large screens only widen the tower (3208-3212). `user-scalable=no` in index.html blocks zoom.
 - **Do this.** A `--hud-scale` variable and a Settings slider (80-160%), defaulting up with viewport height, with a 12px floor on desktop.
 
-### [ ] UI-15. "Start driving" does not start driving
+### [x] UI-15. "Start driving" does not start driving
+
+> **Done.** It does.
 
 It opens the main menu (main.ts:~1478-1484). Then "Start Career", the highlighted tile, asks for the same name and helmet again (1494-1590). Path to the first lap: titles → driver form → menu → career form → hub → briefing → grid.
 - **Do this.** Rename it "Continue", or after a first run offer three cards: **Quick race (5 laps)**, **Learn the controls**, **Start a career**. Skip the career form when a profile exists, showing just "Sign as X" with an Edit link.
 
-### [ ] UI-16. No tutorial
+### [x] UI-16. No tutorial
+
+> **Done.** Driving School: ten steps on the track, and each waits until you have done it.
 
 Nothing teaches braking, DRS, battery or pitting.
 - **Do this.** A guided one-lap practice with six prompts that each wait for the action, ending with a pit stop.
@@ -846,16 +956,22 @@ unless aids are Pro (main.ts:4636-4637).
 Below a 44px target, no hover state, and clicking the label does nothing (frontend.css:864-886, frontendKit.ts:92-106).
 - **Do this.** A 48×28 switch, with the whole row clickable.
 
-### [ ] UI-20. Setup sliders have no focus ring
+### [x] UI-20. Setup sliders have no focus ring
+
+> **Done.** It has one.
 
 `outline: none` (setup.css:97) overrides the global `:focus-visible`. `.pitchip` and `.pitnose` have no hover state.
 
-### [ ] UI-21. Escape does nothing on menu screens
+### [x] UI-21. Escape does nothing on menu screens
+
+> **Done.** Back, on every screen.
 
 Input is disabled outside sessions and there is no other handler.
 - **Do this.** Escape triggers the current `back`. The Paddock arrow-key listener (main.ts:2718) is on `.page`, so it only works after something inside has focus; move it to `window`.
 
-### [ ] UI-22. Two control lists disagree
+### [x] UI-22. Two control lists disagree
+
+> **Done.** One list, used by both.
 
 Settings lists 11 keys (main.ts:2975-2987) and help lists 17. Settings omits gears, G, T, F, Enter and Backspace. Neither mentions A/D, or that S brakes.
 - **Do this.** One shared `BINDINGS` table.
@@ -867,12 +983,16 @@ Settings lists 11 keys (main.ts:2975-2987) and help lists 17. Settings omits gea
 A pulsing green "Live" on every page including Settings (main.ts:892), `[ MAIN MENU ]` brackets, the status rail repeating the title, and developer text in notes ("Measured by probe:steeringfeel… 7.67m against 0.12m", main.ts:2900-2904).
 - **Do this.** Delete these and rewrite the notes in player language.
 
-### [ ] UI-24. Ultra-wide
+### [x] UI-24. Ultra-wide
+
+> **Done.** The display keeps to the middle of a very wide screen.
 
 Menus are capped at 1500px (3566), which is fine. The HUD is pinned to the screen edges, so on 3440px the tower and speed are over 2900px apart.
 - **Do this.** Inset the HUD to `max(10px, (100vw - 177.78vh) / 2)`, with a "HUD width" setting.
 
-### [ ] UI-25. Browser `alert`/`confirm` boxes
+### [x] UI-25. Browser `alert`/`confirm` boxes
+
+> **Done.** The game asks in its own windows.
 
 at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look foreign and don't work with a pad.
 - **Do this.** One kit dialog. Update any probe that auto-accepts dialogs.

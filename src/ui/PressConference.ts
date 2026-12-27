@@ -284,8 +284,9 @@ export function buildPressConference(
         for (const e of a.effects) {
           const chip = document.createElement('span');
           if (e.value !== undefined) {
-            chip.className = e.value >= 0 ? 'up' : 'down';
-            chip.textContent = (e.value >= 0 ? '+' : '') + e.value + ' ' + e.label;
+            // Less pressure is good news. Everything else is better when there is more of it.
+            chip.className = (e.value >= 0) === (e.label !== 'Pressure') ? 'up' : 'down';
+            chip.textContent = (e.label === 'Fan rating' ? 'Fans' : e.label) + (e.value >= 0 ? ' up' : ' down') + (Math.abs(e.value) >= 6 ? ' a lot' : '');
           } else {
             chip.textContent = e.label;
           }

@@ -32,7 +32,6 @@ import { join } from 'node:path';
 async function loadPlaywright() {
   const candidates = [
     'playwright',
-    '/private/tmp/claude-501/-Users-preet-Desktop-f1/1e5db780-c1b1-4760-b053-e947a98720fb/scratchpad/node_modules/playwright/index.mjs',
   ];
   for (const c of candidates) {
     try {

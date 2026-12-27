@@ -99,6 +99,7 @@
 
 @media (max-width: 700px) {
   .pc-stage { height: 220px; }
+  .pc-mic { transform: rotate(-20deg) scale(.5); left: 66%; }
   .pc-plate { padding: 5px 8px 6px; }
   .pc-plate-name { font-size: 14px; }
   .presser-ask { align-items: flex-start; gap: 12px; }
@@ -114,6 +115,7 @@
   .presser-ask { grid-area: ask; gap: 10px; }
   .presser-answers { grid-area: answers; grid-template-columns: 1fr; gap: 6px; }
   .pc-stage { height: 200px; }
+  .pc-mic { transform: rotate(-20deg) scale(.5); left: 66%; }
   .presser-ask-face { width: 48px; height: 48px; }
   .presser-q { font-size: 15px; }
   .presser-answer { font-size: 14px; padding: 8px 12px; gap: 6px; }
