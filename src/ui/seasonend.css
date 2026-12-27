@@ -46,4 +46,4 @@
 @media (max-width: 980px) { .se-top { grid-template-columns: minmax(0, 1fr); } .se-champs { grid-template-columns: minmax(0, 1fr); gap: 8px; } .se-champ { min-height: 130px; grid-template-columns: 30% minmax(0, 1fr); } }
 @media (max-width: 560px) { .se-text { padding: 18px 16px; } .se-numbers { gap: 8px 18px; } .se-mine, .se-next { min-height: 260px; } .se-line { font-size: 16px; } }
 .se-last { margin-bottom: 18px; }
-.se-last + .pf-card, .pf-card + .pf-card { margin-top: 14px; }
+.se-top ~ .pf-card, .se-last ~ .pf-card { margin-top: 14px; }
