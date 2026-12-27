@@ -827,6 +827,7 @@ export class RaceEngine {
       });
       this.cars.push(car);
       this.standings.push(car);
+      car.position = this.standings.length;
       this.pitWalls.push(new PitWall());
       for (let n = 0; n < NEIGHBOUR_SLOTS; n++) this.neighbourPool.push(createNeighbour());
     }

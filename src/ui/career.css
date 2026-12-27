@@ -496,7 +496,7 @@
 .who-name { margin: 0; font-size: 23px; font-weight: 700; line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
 .who-nat { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; line-height: 1.3; color: var(--ink-2); }
 .who-nat .natplate { flex: none; width: 42px; }
-.who-stats { display: grid; grid-template-columns: repeat(5, 1fr); padding: 16px 20px; background: var(--card-2); }
+.who-stats { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 0 10px; padding: 16px 20px; background: var(--card-2); }
 .who-stats div { display: flex; flex-direction: column; font-size: 14px; color: var(--ink-2); }
 .who-stats b { font-size: 21px; line-height: 1.2; color: var(--ink); }
 .who-stats .none b { color: var(--ink-3); font-weight: 600; }
