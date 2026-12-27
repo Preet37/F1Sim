@@ -273,129 +273,9 @@
 }
 
 
-/* ==========================================================================
-   THE DRIVERS SCREEN — switching, making and deleting a driver
-   ==========================================================================
-
-   This is what "log out" means in a game with no server, and the screen says
-   so in those words rather than implying an account that does not exist. */
-
-.drv-note {
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--ink-3);
-  max-width: 62ch;
-  margin-bottom: 16px;
-}
-.drv-note b { color: var(--ink-2); font-weight: 700; }
-
-/* A rack, not a stretched row. `auto-fill` with a 1fr maximum turns two
-   drivers on a wide monitor into two cards a third of a metre across; capped,
-   they stay card-sized and the rack fills from the left the way a shelf does. */
-.drv-rack {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(326px, 380px));
-  justify-content: start;
-  gap: 12px;
-}
-
-.drv-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 14px;
-  /* Top, not centre. The card's height is set by the stats and the buttons,
-     and a portrait vertically centred in it floats away from the name it
-     belongs to. */
-  align-items: start;
-  padding: 14px 14px 14px 12px;
-  border: 1px solid var(--line);
-  background:
-    radial-gradient(70% 130% at 8% 0%, var(--card-wash, transparent), transparent 64%),
-    linear-gradient(180deg, var(--carbon-2), var(--carbon-1));
-  box-shadow: var(--plate-lift);
-  cursor: pointer;
-  text-align: left;
-  color: var(--ink);
-  width: 100%;
-  transition: border-color 140ms ease, transform 140ms ease;
-  border-radius: 10px;
-}
-.drv-card:hover { transform: translateY(-2px); border-color: var(--line-2); }
-.drv-card:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 2px; }
-.drv-card.on { border-color: var(--card-me, var(--sig-white)); }
-.drv-card.on::after {
-  content: 'PLAYING';
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  font-family: var(--font-data);
-  font-size: 13px;
-  font-weight: 700;
-  color: color-mix(in srgb, var(--card-me, var(--ink)) 45%, white);
-}
-/* The portrait runs off the bottom of its own column, the way the bust is
-   drawn to. The card clips it, which is what makes a rack of drivers read as
-   people standing in slots rather than as avatars in boxes. */
-.drv-art {
-  align-self: end;
-  position: relative;
-  height: 108px;
-}
-.drv-art svg {
-  display: block;
-  position: absolute;
-  left: -14%;
-  bottom: -14px;
-  width: 128%;
-  height: auto;
-}
-/* Two actions on one line. Left to the base button size they stack, which
-   makes every card in the rack forty pixels taller than it needs to be. */
+/* The drivers screen itself is `.who-` in career.css. These two are shared. */
 .drv-actions .btn { padding: 7px 12px; font-size: 13.5px; }
-.drv-code {
-  font-family: var(--font-data);
-  font-size: 13px;
-  font-weight: 700;
-  color: color-mix(in srgb, var(--card-me, var(--ink-2)) 45%, white);
-}
-.drv-name {
-  font-family: var(--font-display);
-  line-height: 1.04;
-  margin-top: 3px;
-  overflow-wrap: anywhere;
-}
-.drv-name i { display: block; font-style: normal; font-weight: 400; font-size: 14px; color: var(--ink-2); }
-.drv-name b { display: block; font-weight: 700; font-size: 21px; }
-
-.drv-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid var(--line);
-}
-.drv-stat { min-width: 0; }
-.drv-stat-label {
-  font-family: var(--font-data);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-3);
-}
-.drv-stat-value {
-  font-family: var(--font-data);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.1;
-  margin-top: 1px;
-}
-.drv-stat.none .drv-stat-value { color: var(--sig-grey); }
-
 .drv-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-
-/* The new-driver slot: the same footprint, drawn as an opening rather than as
-   a card, so a rack of one driver still reads as a rack. */
 .drv-new { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 150px; border: 1px dashed var(--line-2); border-radius: 10px; background: none; color: var(--ink); cursor: pointer; padding: 18px; font-weight: 600; font-size: 16px;
 }
 .drv-new:hover { border-color: var(--ink-2); background: var(--fill-white); }
@@ -410,33 +290,6 @@
   color: var(--ink-3);
   max-width: 30ch;
   text-align: center;
-}
-
-/* The careers inside one driver. */
-.drv-careers { display: grid; gap: 6px; margin-top: 12px; }
-.drv-career {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  background: var(--carbon-1);
-  font-family: var(--font-data);
-  font-size: 13.5px;
-  color: var(--ink-2);
-  cursor: pointer;
-  width: 100%;
-  text-align: left;
-  border-radius: 10px;
-}
-.drv-career:hover { border-color: var(--line-2); color: var(--ink); }
-.drv-career:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 1px; }
-.drv-career b { color: var(--ink); font-weight: 700; }
-.drv-career .grow { flex: 1 1 auto; }
-
-@media (prefers-reduced-motion: reduce) {
-  .drv-card { transition: none; }
-  .drv-card:hover { transform: none; }
 }
 
 /* ==========================================================================
