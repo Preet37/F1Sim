@@ -356,7 +356,7 @@ export class PitStopStage {
    * A pit box is not a showroom. It is outdoors, under a gantry, beside a
    * building, and the thing a real car reflects there is the sky. So this
    * takes the Poly Haven CC0 HDRI the race already uses — the same file, the
-   * same `assets/hdri/` directory, via the same loader — because it is the
+   * same `assets/sky/` directory, via the same loader — because it is the
    * right image and because it is already on disk.
    *
    * FALLBACK, and it is not the black it was. `RoomEnvironment` is three's own

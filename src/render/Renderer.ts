@@ -1188,7 +1188,7 @@ export class Renderer {
     // that assignment happens in a promise callback and this line has already
     // run by then; the dome below hides itself when the capture wins.
     //
-    // With no `public/assets/hdri/` on the machine the capture never arrives,
+    // With no `public/assets/sky/` on the machine the capture never arrives,
     // this stays null, and the generated dome is the background exactly as it
     // was before any of this — which is the guarantee `probe:env` holds.
     this.scene.background = null;

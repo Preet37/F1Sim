@@ -45,15 +45,14 @@ cockpit-out-low/
 # regenerate the rest with `npx tsx scripts/fetchAssets.ts`
 public/assets/*
 !public/assets/LICENSES.md
-!public/assets/hdri/
-public/assets/hdri/night/
-public/assets/hdri/sunset/
 !public/assets/materials/
+public/assets/materials/*/
+public/assets/materials/manifest.json
+!public/assets/materials/packed/
 !public/assets/people/
 !public/assets/places/
 !public/assets/fonts/
 !public/assets/sky/
-public/assets/materials/carbon/
 
 # THIRD-PARTY ARTWORK. Issue #36.
 #
