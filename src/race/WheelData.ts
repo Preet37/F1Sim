@@ -1,3 +1,4 @@
+import { ghostOf } from './GhostLap';
 import type { ErsMode } from '../physics/VehiclePhysics';
 import type { TireState } from '../physics/TireModel';
 import { clamp01 } from '../core/MathUtils';
@@ -58,6 +59,9 @@ export function tyreHeat(tyre: TireState): TyreHeat {
 
 /** The lap in progress against the driver's best, seconds, or null with no best to go by. */
 export function lapDeltaS(engine: RaceEngine, car: CarEntry): number | null {
+  // Against a lap that was written down, place by place, there is nothing to guess.
+  const gap = ghostOf.get(car)?.gap();
+  if (gap != null) return gap;
   if (car.bestLapTime <= 0 || car.lap <= 0) return null;
   return car.currentLapTime(engine.time) - clamp01(car.s / engine.track.length) * car.bestLapTime;
 }

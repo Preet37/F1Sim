@@ -1130,6 +1130,8 @@ canvas#view {
   background: rgba(255, 255, 255, 0.4);
 }
 .hud-deltafill { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.timing-deltarow { display: flex; align-items: baseline; gap: 7px; }
+.hud-ghost { font-size: 12px; font-weight: 600; color: #a9dcff; }
 .hud-deltafill.good { background: var(--good); }
 .hud-deltafill.bad { background: var(--bad); }
 

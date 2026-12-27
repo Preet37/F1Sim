@@ -43,6 +43,8 @@ import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
 import { VergeField } from './VergeField';
 import { prepareWorld } from './WorldAssets';
+import type { GhostPose } from '../race/GhostLap';
+import { GhostCar } from './GhostCar';
 import { PlanarReflection } from './PlanarReflection';
 import { CarShadows } from './CarShadows';
 import { recallFrame, rememberFrame } from './FrameMemory';
@@ -1387,6 +1389,9 @@ export class Renderer {
       this.floodlights.dispose();
       this.floodlights = null;
     }
+    this.ghost = null;
+    this.ghostCar?.dispose();
+    this.ghostCar = null;
     this.carShadows?.dispose();
     this.carShadows = null;
     if (this.safetyCar) {
@@ -1661,6 +1666,7 @@ export class Renderer {
     this.drainImpacts(engine);
     this.drainDebris(engine);
     this.syncCars(sceneDt, engine, focusCar);
+    this.syncGhost(sceneDt, engine, focusCar);
     this.wreckage?.advance(sceneDt);
     this.director.update(dt, focusCar, engine.track, engine.world);
 
@@ -2155,6 +2161,20 @@ export class Renderer {
       hub.rotation.z = -side * collapse * 0.42;
       hub.rotation.x = collapse * 0.10;
     }
+  }
+
+  /** Your best lap, where it is now. Null when there is nobody to race. */
+  ghost: GhostPose | null = null;
+  private ghostCar: GhostCar | null = null;
+
+  private syncGhost(dt: number, engine: RaceEngine, focusCar: CarEntry): void {
+    if (!this.ghost && !this.ghostCar) return;
+    if (!this.ghostCar) {
+      const ambience = engine.track.def.ambience;
+      this.ghostCar = new GhostCar(this.features.detail === 'low', ambience === 'night' ? 0.55 : 1.5);
+      this.scene.add(this.ghostCar.root);
+    }
+    this.ghostCar.update(engine.track, this.ghost, { x: focusCar.renderX, z: focusCar.renderZ }, dt);
   }
 
   /** Copies simulation state onto the visuals. */

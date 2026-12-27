@@ -27,6 +27,7 @@ import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } 
 import { FinishSequence } from './render/FinishSequence';
 import { PhotoMode } from './render/PhotoMode';
 import { Replay } from './race/Replay';
+import { GhostRun, loadGhost, saveGhost, type GhostPose } from './race/GhostLap';
 import { ReplayScreen } from './ui/ReplayScreen';
 import { applySafeColours, FOV_RANGE, loadComfort, saveComfort, type ComfortLevels } from './render/Comfort';
 import { photoProgress, photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
@@ -3306,6 +3307,12 @@ class Game {
               save(); repaint();
             },
           });
+          k.toggle(panel, {
+            name: 'Ghost of your best lap',
+            note: 'A glass car that drives your best lap at this circuit. In practice and qualifying. You cannot hit it.',
+            value: s.ghostCar,
+            onChange: (v) => { s.ghostCar = v; save(); repaint(); },
+          });
         },
       },
       {
@@ -5365,6 +5372,7 @@ class Game {
       this.replayScreen = null;
       this.renderer.watching = false;
       this.replay = new Replay(this.engine);
+      this.ghost = this.openGhost(this.engine);
       this.spectating = false;
       this.retiredAt = 0;
       // The rubbered-in racing line, rasterised from this circuit's spline into
@@ -6441,6 +6449,18 @@ class Game {
 
   /** The last half minute of whatever is being driven. */
   private replay: Replay | null = null;
+  private ghost: GhostRun | null = null;
+  private readonly ghostPose: GhostPose = { s: 0, lateral: 0, slip: 0, steer: 0 };
+
+  /** In practice it is the best lap you have ever done here in this kind of car. In a race, the best of the race. */
+  private openGhost(engine: RaceEngine): GhostRun | null {
+    const car = engine.playerCar;
+    if (!car || this.storyRun || engine.config.school) return null;
+    const circuit = engine.track.def.id, tier = this.career?.tier ?? 'F1', kept = loadGhost(circuit, tier);
+    return new GhostRun(engine, car, engine.config.kind === 'race' ? null : kept, (lap) => {
+      if (!kept || lap.time < kept.time) saveGhost(circuit, tier, lap);
+    });
+  }
   private replayScreen: ReplayScreen | null = null;
 
   private get canReplay(): boolean {
@@ -7510,6 +7530,7 @@ class Game {
         if (!this.finish) run?.before(engine.playerControls);
         engine.step();
         run?.after();
+        this.ghost?.after();
         if (engine.over) break;
       }
       run?.frame(now);
@@ -7543,6 +7564,9 @@ class Game {
       // of steps, the field advances in a 2-2-3-2-3 stagger — visible as jitter
       // on every car except the player's, whose camera staggers with it. See
       // `Renderer.updateRenderPoses`.
+      this.renderer.ghost = focus === player && this.settings.ghostCar && engine.config.kind !== 'race'
+        ? this.ghost?.pose(this.ghostPose, (1 - this.clock.interpolationAlpha) / 120) ?? null : null;
+      this.hud.ghost = !!this.renderer.ghost;
       this.renderer.render(
         this.clock.frameDt, this.clock.interpolationAlpha, engine, focus, this.clock.paused);
 

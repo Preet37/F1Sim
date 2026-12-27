@@ -154,6 +154,9 @@ export class Hud {
   private leds: HTMLElement[] = [];
   private deltaBar!: HTMLElement;
   private deltaFill!: HTMLElement;
+  /** Says that the gap is to the glass car out on the road. */
+  private ghostTime!: HTMLElement;
+  ghost = false;
   private helpOverlay!: HTMLElement;
   private teamStripe!: HTMLElement;
 
@@ -1009,7 +1012,9 @@ export class Hud {
     // A signed bar for the delta. A number alone tells you the size of the gap;
     // a bar growing left or right of centre tells you instantly which side of
     // your best lap you are on, without reading anything.
-    this.delta = this.el('timing-delta', panel, '');
+    const deltaRow = this.el('timing-deltarow', panel);
+    this.delta = this.el('timing-delta', deltaRow, '');
+    this.ghostTime = this.el('hud-ghost', deltaRow, '');
     this.deltaBar = this.el('hud-deltabar', panel);
     this.deltaFill = this.el('hud-deltafill', this.deltaBar);
   }
@@ -1323,6 +1328,8 @@ export class Hud {
       setText(this.delta, '');
       setStyle(this.deltaBar, 'opacity', '0');
     }
+
+    setText(this.ghostTime, this.ghost ? 'to your ghost' : '');
 
     this.updateTiming(engine, player);
     this.updateDamage(player);

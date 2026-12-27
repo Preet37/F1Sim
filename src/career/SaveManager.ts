@@ -98,6 +98,8 @@ export interface GameSettings {
   manualGears: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
+  /** Your best lap driving along with you, in practice and qualifying. */
+  ghostCar: boolean;
   /**
    * How hard the AI field is to race against.
    *
@@ -175,6 +177,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   graphics: { ...DEFAULT_GRAPHICS },
   manualGears: false,
   racingLine: true,
+  ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,
   quickDriver: '',
