@@ -1,0 +1,115 @@
+import { clamp, ease, glide, wrap } from './motion';
+
+/**
+ * Where the feet go. A walk is planned whole when it is asked for: how the
+ * body moves along the floor, and for each foot when it leaves the floor and
+ * where it comes down. A foot that is down does not move.
+ */
+
+export interface Place { x: number; z: number; yaw: number }
+interface Swing { foot: 0 | 1; from: number; to: number; at: Place; size: number }
+
+export interface Trip {
+  seconds: number;
+  swings: Swing[];
+  /** Where the body is at a time. */
+  body(t: number): Place;
+  start: [Place, Place];
+}
+
+/** How a foot is held: its place, how high the ankle has come, and how it is tipped. */
+export interface FootPose extends Place { lift: number; tip: number; down: boolean }
+
+const STANCE = 0.095, STRIDE = 0.072, TOE_OUT = 0.13;
+
+export function beside(p: Place, foot: 0 | 1, wide = STANCE): Place {
+  const s = foot === 0 ? 1 : -1;
+  return { x: p.x + Math.cos(p.yaw) * wide * s, z: p.z - Math.sin(p.yaw) * wide * s, yaw: p.yaw + TOE_OUT * s };
+}
+
+export function turnTrip(from: Place, to: Place, feet: [Place, Place], pace = 1): Trip {
+  const by = wrap(to.yaw - from.yaw), far = Math.hypot(to.x - from.x, to.z - from.z);
+  const pairs = Math.max(1, Math.ceil(Math.max(Math.abs(by) / 1.15, far / 0.4))), one = 0.34 / pace, gap = 0.05 / pace;
+  const swings: Swing[] = [];
+  const lead: 0 | 1 = by >= 0 ? 0 : 1;
+  let t = 0.06;
+  for (let k = 1; k <= pairs; k++) {
+    const u = k / pairs, at = { x: from.x + (to.x - from.x) * u, z: from.z + (to.z - from.z) * u, yaw: from.yaw + by * u };
+    for (const foot of [lead, (1 - lead) as 0 | 1]) { swings.push({ foot, from: t, to: t + one, at: beside(at, foot), size: 0.25 }); t += one + gap; }
+  }
+  const seconds = t + 0.1;
+  return {
+    seconds, swings, start: feet,
+    body: (s) => { const u = glide(s / (seconds - 0.1)); return { x: from.x + (to.x - from.x) * u, z: from.z + (to.z - from.z) * u, yaw: from.yaw + by * u }; },
+  };
+}
+
+export function walkTrip(from: Place, to: Place, feet: [Place, Place], speed: number, tall: number): Trip {
+  const D = Math.hypot(to.x - from.x, to.z - from.z), way = Math.atan2(to.x - from.x, to.z - from.z);
+  const d0 = wrap(from.yaw - way), d1 = wrap(to.yaw - way);
+  const n = Math.max(1, Math.round(D / ((0.36 + 0.26 * speed) * tall))), L = D / n;
+  // Speed up, hold, slow down. A table turns distance back into time.
+  const up = 0.5, off = 0.62, v = Math.min(speed, D / ((up + off) / 2 + 0.05)), hold = Math.max(0, D / v - (up + off) / 2), T = up + hold + off;
+  const ramp = (x: number): number => x * x * x - x * x * x * x / 2;                  // what smoothstep covers
+  const along = (t: number): number => {
+    if (t <= 0) return 0;
+    if (t < up) return v * up * ramp(t / up);
+    if (t < up + hold) return v * (up / 2 + t - up);
+    return D - v * off * ramp(clamp((T - t) / off, 0, 1));
+  };
+  const when = (s: number): number => { let a = 0, b = T; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (along(m) < s) a = m; else b = m; } return (a + b) / 2; };
+  const turn = Math.min(0.75, D / 2), heading = (s: number): number => way + d0 * (1 - ease(0, turn, s)) + d1 * ease(D - turn, D, s);
+  const at = (s: number): Place => ({ x: from.x + Math.sin(way) * s, z: from.z + Math.cos(way) * s, yaw: heading(s) });
+  const first: 0 | 1 = d0 > 0 ? 1 : 0, both = 0.13, swings: Swing[] = [];
+  for (let k = 1; k <= n + 1; k++) {
+    const foot = (k % 2 === 1 ? first : 1 - first) as 0 | 1, s = Math.min(k * L, D);
+    const lift = k === 1 ? 0 : k === 2 ? 0.5 * L * (1 + both) : (k - 2) * L + 0.5 * L * (1 + both), drop = k === n + 1 ? D : s - 0.5 * L * (1 + both);
+    const a = k === 1 ? 0.10 : when(Math.min(lift, D)), b = k === n + 1 ? T + 0.04 : when(drop);
+    swings.push({ foot, from: a, to: Math.max(b, a + 0.24), at: beside(at(s), foot, k > n - 1 ? STANCE : STRIDE), size: clamp((L / 0.7) * (0.55 + 0.45 * v / 1.25), 0.2, 1.15) * (k === n + 1 ? 0.35 : 1) });
+  }
+  return { seconds: T + 0.12, swings, start: feet, body: (t) => at(along(t)) };
+}
+
+export function chain(a: Trip, next: (feet: [Place, Place]) => Trip): Trip {
+  const b = next(feetAfter(a)), gap = Math.max(0, a.seconds - 0.12);
+  return {
+    seconds: gap + b.seconds, start: a.start,
+    swings: [...a.swings, ...b.swings.map((s) => ({ ...s, from: s.from + gap, to: s.to + gap }))],
+    body: (t) => t < gap ? a.body(t) : b.body(t - gap),
+  };
+}
+
+export function feetAfter(trip: Trip): [Place, Place] {
+  const out: [Place, Place] = [trip.start[0], trip.start[1]];
+  for (const s of trip.swings) out[s.foot] = s.at;
+  return out;
+}
+
+const STRIKE = 0.34, PUSH = -0.62;
+
+/** A foot in the middle of a trip. `heel` and `ball` are how far behind and ahead of the ankle it touches the floor, `ankle` how high the ankle sits. */
+export function footAt(trip: Trip, foot: 0 | 1, t: number, heel: number, ball: number, ankle: number, out: FootPose): FootPose {
+  let last = trip.start[foot], landed = -9, size = 0, next: Swing | null = null;
+  for (const s of trip.swings) {
+    if (s.foot !== foot) continue;
+    if (t >= s.to) { last = s.at; landed = s.to; size = s.size; } else { next = s; break; }
+  }
+  // Tipped about the heel or about the ball, the ankle moves; the floor point does not.
+  const ankleOf = (p: Place, tip: number, o: FootPose): void => {
+    const pivot = tip > 0 ? -heel : ball, y = ankle, z = -pivot, c = Math.cos(tip), s = Math.sin(tip);
+    const fwd = pivot + z * c - y * s - 0, up = z * s + y * c;
+    o.x = p.x + Math.sin(p.yaw) * fwd; o.z = p.z + Math.cos(p.yaw) * fwd; o.yaw = p.yaw; o.lift = up - ankle; o.tip = tip;
+  };
+  if (next && t > next.from) {
+    const u = (t - next.from) / (next.to - next.from), a = { ...out }, b = { ...out };
+    ankleOf(last, PUSH * next.size, a); ankleOf(next.at, STRIKE * next.size, b);
+    const go = ease(0, 1, u) * 0.85 + u * 0.15;
+    out.x = a.x + (b.x - a.x) * go; out.z = a.z + (b.z - a.z) * go; out.yaw = a.yaw + wrap(b.yaw - a.yaw) * glide(u);
+    out.lift = a.lift + (b.lift - a.lift) * ease(0, 1, u) + Math.sin(Math.PI * Math.min(1, u * 1.08)) * (0.022 + 0.030 * next.size) * (u < 0.93 ? 1 : (1 - u) / 0.07);
+    out.tip = PUSH * next.size * (1 - ease(0.05, 0.62, u)) + STRIKE * next.size * ease(0.45, 0.95, u); out.down = false;
+    return out;
+  }
+  const strike = STRIKE * size * (1 - ease(0, 0.13, t - landed)), push = next ? PUSH * next.size * ease(-0.24, 0, t - next.from) : 0;
+  ankleOf(last, strike > 0.001 ? strike : push, out); out.down = true;
+  return out;
+}

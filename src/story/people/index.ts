@@ -1,0 +1,52 @@
+import * as THREE from 'three';
+import type { Actor } from '../contracts';
+import type { CastId } from '../types';
+import { Body } from './body';
+import { loadFigure, loadPicture, type Figure } from './figure';
+import { SHAPES, type Shape } from './moods';
+import { Person, type PersonOptions, type Skin } from './person';
+import { makeProp } from './props';
+import { eyeMaterial, furMaterial, hairMaterial, mouthMaterial, personMaterial } from './skin';
+
+export type { PersonOptions } from './person';
+export { Person } from './person';
+
+const figures = new Map<string, Promise<Figure>>();
+/** A figure, kept: the same person in the next scene costs nothing. */
+export function figureOf(id: string): Promise<Figure> {
+  let f = figures.get(id);
+  if (!f) { f = loadFigure(id); f.catch(() => figures.delete(id)); figures.set(id, f); }
+  return f;
+}
+
+/** Fetches somebody ahead of the scene they are in. */
+export async function preloadActor(id: CastId): Promise<void> { await Promise.all([figureOf(id), pictures(id)]); }
+
+const pictures = (id: CastId): Promise<THREE.Texture[]> => Promise.all([
+  loadPicture(id + '-head.webp', true), loadPicture(id + '-head-n.webp', false), loadPicture(id + '-eye.webp', true), loadPicture(id + '-wear.webp', true), loadPicture(id + '-wear-n.webp', false),
+  loadPicture('pores.webp', false, true), loadPicture('weave.webp', false, true), loadPicture('fur.webp', false), loadPicture('hair.webp', false),
+]);
+
+export async function loadActor(id: CastId, options: PersonOptions = {}): Promise<Actor> {
+  const [figure, [head, headN, eye, wear, wearN, pores, weave, fur, hair]] = await Promise.all([figureOf(id), pictures(id)]);
+  const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
+  const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0001); }) };
+  const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone());
+  const make: Record<string, () => THREE.Material> = {
+    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 9, fineAmount: 0.12, skin: true }); m.userData.uniforms = { eyeballs: balls }; return m; },
+    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.gloss ?? 1),
+    wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false }),
+  };
+  const morphs: Skin['morphs'] = [], materials: THREE.Material[] = [];
+  for (const [name, part] of figure.parts) {
+    const m = make[name](), s = new THREE.SkinnedMesh(part.geometry, m); materials.push(m); s.name = name;
+    s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear'; s.receiveShadow = name !== 'fur'; if (name === 'fur') s.renderOrder = 1;
+    if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
+    object.add(s);
+  }
+  return new Person(id, figure, {
+    object, morphs, gaze, lids, lidsAtRest,
+    props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
+    dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); },
+  }, body, options);
+}
