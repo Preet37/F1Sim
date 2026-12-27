@@ -131,6 +131,11 @@ export class StoryMode {
       else void this.replay(i);
     });
     card.disabled = !open;
+    const still = document.createElement('img');
+    still.className = 'story-chapter-still'; still.alt = ''; still.width = 480; still.height = 270;
+    still.src = ((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/') + 'assets/story/cards/' + c.id + '.webp';
+    still.onerror = () => { still.style.visibility = 'hidden'; };
+    card.append(still);
     el('span', 'story-chapter-n', card, String(i + 1));
     const text = el('span', 'story-chapter-text', card);
     el('span', 'story-chapter-title', text, c.title);
