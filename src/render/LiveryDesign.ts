@@ -75,7 +75,33 @@ export interface LiveryDesign {
   mark: number;
   /** Sponsor names, largest first. Empty falls back to the house set. */
   sponsors?: readonly string[];
+  /** The dark half of a two-tone scheme. Left out, it is mixed from the body colour. */
+  deep?: number;
 }
+
+/**
+ * The two cars from the film, painted as they are painted in it
+ * (`film/src/livery.py`). Keyed by body colour and accent, like every design.
+ *
+ * Names in order: sidepod and wings, engine cover, chassis, lower flank,
+ * endplate, and the one written in the line's colour.
+ */
+export const FILM_LIVERIES: readonly { colour: number; accent: number; design: LiveryDesign }[] = [
+  {
+    colour: 0x009282, accent: 0xcee03c,
+    design: {
+      family: 'bolt', trim: 0xecf2f0, finish: 'gloss', mark: -1, deep: 0x0c141b,
+      sponsors: ['OSTRAVIA', 'KYROS', 'NORDVAL', 'TARNWICK', 'CASSIEL', 'HELIONIX'],
+    },
+  },
+  {
+    colour: 0xec5406, accent: 0x3c96ff,
+    design: {
+      family: 'bolt', trim: 0xf0f0ec, finish: 'gloss', mark: -1, deep: 0x14151a,
+      sponsors: ['BRAVANTE', 'KYROS', 'HELIONIX', 'OSTRAVIA', 'NORDVAL', 'LUMEN'],
+    },
+  },
+];
 
 /**
  * What a car with no design gets.

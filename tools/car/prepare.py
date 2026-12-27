@@ -114,7 +114,7 @@ def place_flap(T):
 def slim(T): T = T.copy(); y = T[..., 1]; T[..., 1] = np.sign(y) * np.minimum(np.abs(y), .996 + (np.abs(y) - .996).clip(0) * 0); return T
 emit('frontWing', 'front wing element 1', 'carbon', get('FW0')); emit('frontWing', 'foot', 'carbon', slim(get('FWFoot'))); sides('frontWing', 'front endplate', get('FWEnd'), True)
 for n, bucket, o in (('FW1', 'frontWing', 0), ('FW2', 'frontFlap', 1), ('FW3', 'frontFlap', 1)):
-    up, dn = cut(get(n), lambda Q: Q[:, 5] - .05); name = f'front wing element {int(n[2]) + 1}'; emit(bucket, name, 'top', up, 'top') if n != 'FW3' else emit(bucket, name, 'accent', up); emit(bucket, name, 'carbon', dn)
+    up, dn = cut(get(n), lambda Q: Q[:, 5] - .05); name = f'front wing element {int(n[2]) + 1}'; emit(bucket, name, 'top', up, 'top') if n != 'FW3' else emit(bucket, name, 'carbon', up); emit(bucket, name, 'carbon', dn)
 def wing(name, T, bucket, y0): up, dn = cut(T, lambda Q: Q[:, 5]); x0 = T[..., 0].max(); emit(bucket, name, 'rearWing', up, np.stack([up[..., 1], y0 + x0 - up[..., 0]], -1)); emit(bucket, name, 'carbon', dn)
 wing('rear main plane', drop_main(get('RWMain')), 'rearWing', 0.); wing('DRS flap', place_flap(get('RWFlap')), 'flap', .31)
 sides('rearWing', 'rear endplate', get('RWEnd'), True); emit('rearWing', 'beam wing', 'carbon', get('Beam')); emit('rearWing', 'swan neck', 'carbon', bend_swan(get('Swan')))

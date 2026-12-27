@@ -84,7 +84,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     id: 'meridian', name: 'Meridian GP', shortName: 'Meridian', code: 'MER',
-    colour: 0x00b3a4, accent: 0x1a1a1a, engine: 'Meridian Hybrid',
+    colour: 0x009282, accent: 0xcee03c, engine: 'Meridian Hybrid',
     performance: {
       powerMult: 1.02, downforceMult: 1.04, dragMult: 0.985,
       mechanicalGripMult: 1.02, tireWearMult: 0.97,
@@ -94,7 +94,7 @@ export const TEAMS: readonly Team[] = [
   },
   {
     id: 'albion', name: 'Albion Motorsport', shortName: 'Albion', code: 'ALB',
-    colour: 0xf07d1a, accent: 0x101820, engine: 'Meridian Hybrid',
+    colour: 0xec5406, accent: 0x3c96ff, engine: 'Meridian Hybrid',
     performance: {
       powerMult: 1.01, downforceMult: 1.025, dragMult: 0.99,
       mechanicalGripMult: 1.015, tireWearMult: 0.99,
@@ -174,7 +174,7 @@ export const DRIVERS: readonly Driver[] = [
   },
   {
     id: 'm-okonkwo', firstName: 'Malik', lastName: 'Okonkwo', code: 'OKO',
-    raceNumber: 11, nationality: 'Nigeria', teamId: 'apex',
+    raceNumber: 44, nationality: 'Nigeria', teamId: 'apex',
     skill: 0.9, aggression: 0.74, consistency: 0.89, tyreManagement: 0.92,
     wetSkill: 0.86, racecraft: 0.87, experience: 6, age: 27,
   },
@@ -196,7 +196,7 @@ export const DRIVERS: readonly Driver[] = [
   // Meridian GP
   {
     id: 'j-lindqvist', firstName: 'Johan', lastName: 'Lindqvist', code: 'LIN',
-    raceNumber: 44, nationality: 'Sweden', teamId: 'meridian',
+    raceNumber: 11, nationality: 'Sweden', teamId: 'meridian',
     skill: 0.95, aggression: 0.71, consistency: 0.96, tyreManagement: 0.95,
     wetSkill: 0.96, racecraft: 0.95, experience: 15, age: 36,
   },
@@ -210,7 +210,7 @@ export const DRIVERS: readonly Driver[] = [
   // Albion Motorsport
   {
     id: 'r-whitfield', firstName: 'Rory', lastName: 'Whitfield', code: 'WHI',
-    raceNumber: 4, nationality: 'United Kingdom', teamId: 'albion',
+    raceNumber: 22, nationality: 'United Kingdom', teamId: 'albion',
     skill: 0.93, aggression: 0.85, consistency: 0.88, tyreManagement: 0.86,
     wetSkill: 0.89, racecraft: 0.93, experience: 5, age: 24,
   },

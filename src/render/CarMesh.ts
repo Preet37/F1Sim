@@ -861,8 +861,23 @@ const geometryCache = new Map<CarLevel, CachedGeometry>();
 function bucket(level: CarLevel, name: Bucket, x = 0, y = 0, z = 0): THREE.BufferGeometry {
   const g = carBucket(level, name);
   if (x || y || z) g.translate(x, y, z);
+  if (name === 'core') liftDiffuser(g);
   addDetailUV(g);
   return g;
+}
+
+/**
+ * The diffuser's fences as modelled run down to the road, and from behind they
+ * read as spikes hanging off the car. Behind the rear axle the floor sweeps up.
+ */
+function liftDiffuser(g: THREE.BufferGeometry): void {
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (y >= 0.16) continue;
+    const back = Math.min(1, Math.max(0, (-1.6 - p.getZ(i)) / 0.4));
+    if (back > 0) p.setY(i, y + (0.16 - y) * 0.9 * back);
+  }
 }
 
 /** The other side of the car: mirrored about x, and turned the right way out again. */

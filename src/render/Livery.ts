@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  DEFAULT_LIVERY_DESIGN, drawMark,
+  DEFAULT_LIVERY_DESIGN, FILM_LIVERIES, drawMark,
   type LiveryDesign, type LiveryFamilyId, type LiveryFinish,
 } from './LiveryDesign';
 import {
@@ -84,6 +84,7 @@ export interface LiverySpec {
  * car looks itself up, finds nothing, and paints as it always has.
  */
 const designs = new Map<string, LiveryDesign>();
+const filmDesigns = new Map(FILM_LIVERIES.map((f) => [designKey(f.colour, f.accent), f.design]));
 
 /** Bumped on every registration, so a repaint cannot be served from the cache. */
 let designEpoch = 0;
@@ -109,7 +110,8 @@ export function clearLiveryDesigns(): void {
 
 /** The design a car in these colours will be painted in. Never null. */
 export function liveryDesignFor(colour: number, accent: number): LiveryDesign {
-  return designs.get(designKey(colour, accent)) ?? DEFAULT_LIVERY_DESIGN;
+  const key = designKey(colour, accent);
+  return designs.get(key) ?? filmDesigns.get(key) ?? DEFAULT_LIVERY_DESIGN;
 }
 
 export interface LiveryTextures {
@@ -989,9 +991,9 @@ const both = (draw: (s: 1 | -1) => void): void => { draw(1); draw(-1); };
 
 /** The bolt's edge: low along the nose and the pod, then up over the engine cover. */
 const BOLT_EDGE: Line = [
-  [3.2, 0.10], [1.55, 0.345], [0.95, 0.365], [0.10, 0.395], [-0.36, 0.47], [-0.70, 0.63], [-0.96, 0.82], [-1.12, 1.12],
+  [3.2, 0.10], [1.55, 0.36], [0.95, 0.375], [0.10, 0.405], [-0.55, 0.475], [-0.86, 0.585], [-1.10, 0.75], [-1.28, 1.12],
 ];
-const BOLT_DECK: Line = [[-0.18, 0.95], [-0.34, 0.62], [-0.52, 0.42], [-0.84, 0.24], [-1.02, 0]];
+const BOLT_DECK: Line = [[-0.30, 0.95], [-0.46, 0.62], [-0.70, 0.42], [-1.02, 0.24], [-1.20, 0]];
 
 const FAMILIES: Record<LiveryFamilyId, FamilyPainter> = {
   /** BOLT: colour above, dark below, one line sweeping from the nose up over the engine cover. */
@@ -1109,9 +1111,10 @@ function paintCar(
   d: LiveryDesign, brand: BrandOverrides,
 ): void {
   const light = luminance(spec.colour) > 0.45;
-  const deep = luminance(spec.accent) < 0.16
+  // Near-black with a breath of the body colour in it, as on the film's cars.
+  const deep = d.deep ?? (luminance(spec.accent) < 0.16
     ? shade(spec.accent, -0.2)
-    : shade(spec.colour, light ? -0.90 : -0.82);
+    : shade(spec.colour, light ? -0.93 : -0.88));
   // The default trim is a hardware grey, which between two dark fields is no line at all.
   const trim = d.trim === DEFAULT_LIVERY_DESIGN.trim ? 0xeef1f4 : d.trim;
   const c: Paints = {
@@ -1120,7 +1123,8 @@ function paintCar(
   const onDeep = readable(deep);
   const num = String(spec.number);
   const names = sponsorSet(d);
-  const sponsor = (i: number): string => names[(spec.number + i) % names.length];
+  // Six places in order of size. A team's own names go where the team put them.
+  const sponsor = (i: number): string => (d.sponsors ? names[i % names.length] : names[(spec.number + i * 3) % names.length]);
   // Only the default is guaranteed to put a number on a plain ground.
   const outline = d.family === 'bolt' ? undefined : light ? '#f4f7fa' : '#0b0e13';
   const tailInk = d.family === 'bolt' ? onDeep : c.ink;
@@ -1136,21 +1140,24 @@ function paintCar(
       }
       if (brand.livery) return;
 
-      // The title sponsor has the sidepod: the one place a trackside camera reads.
-      if (!brand.sponsor) v.text(0.27, 0.478, sponsor(2), { heightM: 0.088, colour: c.ink, weight: 900, slant: 0.16, maxM: 0.66, outline });
+      // Sizes and places are the film car's. The title sponsor has the sidepod:
+      // the one place a trackside camera reads.
+      const low = d.family === 'bolt' ? onDeep : '#e8ecf0';
+      if (!brand.sponsor) v.text(0.33, 0.502, sponsor(0), { heightM: 0.118, colour: c.ink, weight: 900, slant: 0.18, maxM: 1.02, outline });
       // Engine cover.
-      v.text(-0.66, 0.845, spec.code, { heightM: 0.085, colour: c.ink, weight: 900, slant: 0.14, maxM: 0.5, outline });
-      v.text(-1.44, 0.745, num, { heightM: 0.085, colour: tailInk, weight: 900, slant: 0.16, outline });
+      v.text(-0.40, 0.835, sponsor(1), { heightM: 0.085, colour: c.ink, weight: 900, slant: 0.14, maxM: 0.50, outline });
+      v.text(-1.42, 0.762, num, { heightM: 0.090, colour: tailInk, weight: 900, slant: 0.16, outline });
       // Lower flank, cockpit side, chassis, nose.
-      v.text(-0.62, 0.275, sponsor(5), { heightM: 0.050, colour: d.family === 'bolt' ? onDeep : '#e8ecf0', weight: 700, maxM: 0.62 });
-      v.text(0.62, 0.685, sponsor(8), { heightM: 0.024, colour: c.ink, weight: 700, maxM: 0.36 });
-      v.text(1.42, 0.495, sponsor(1), { heightM: 0.044, colour: c.ink, weight: 800, maxM: 0.42 });
-      v.text(2.10, 0.385, spec.code, { heightM: 0.040, colour: c.ink, weight: 800, maxM: 0.34 });
+      v.text(-0.62, 0.262, sponsor(3), { heightM: 0.060, colour: low, weight: 800, maxM: 0.62 });
+      v.text(0.62, 0.690, sponsor(4), { heightM: 0.026, colour: c.ink, weight: 700, maxM: 0.36 });
+      v.text(0.75, 0.300, sponsor(5), { heightM: 0.040, colour: d.family === 'bolt' ? css(flash) : low, weight: 800, maxM: 0.42 });
+      v.text(1.42, 0.505, sponsor(2), { heightM: 0.052, colour: c.ink, weight: 800, maxM: 0.42 });
+      v.text(1.98, 0.400, spec.code, { heightM: 0.040, colour: c.ink, weight: 800, maxM: 0.34 });
       // Endplates.
-      v.text(2.53, 0.265, num, { heightM: 0.075, colour: c.ink, weight: 900, slant: 0.16, outline });
-      v.text(2.60, 0.115, sponsor(4), { heightM: 0.036, colour: d.family === 'bolt' ? onDeep : '#e8ecf0', weight: 800, maxM: 0.34 });
-      v.text(-2.23, 0.720, sponsor(1), { heightM: 0.050, colour: tailInk, weight: 800, maxM: 0.38 });
-      v.text(-2.23, 0.565, sponsor(6), { heightM: 0.034, colour: d.family === 'bolt' ? css(flash) : tailInk, weight: 700, maxM: 0.34 });
+      v.text(2.53, 0.255, num, { heightM: 0.090, colour: c.ink, weight: 900, slant: 0.16, outline });
+      v.text(2.58, 0.122, sponsor(4), { heightM: 0.050, colour: low, weight: 800, maxM: 0.34 });
+      v.text(-2.21, 0.800, sponsor(2), { heightM: 0.060, colour: tailInk, weight: 800, maxM: 0.40 });
+      v.text(-2.21, 0.580, sponsor(5), { heightM: 0.034, colour: d.family === 'bolt' ? css(flash) : tailInk, weight: 700, maxM: 0.34 });
       if (d.mark >= 0 && !brand.badge) v.mark(1.02, 0.545, d.mark, 0.10, css(shade(spec.colour, light ? -0.55 : 0.18)), c.accent);
 
       // Painted-in occlusion under the pod, where nothing but the road lights it.
@@ -1174,13 +1181,13 @@ function paintCar(
     if (brand.livery) return;
     // Read from behind, the way the chase camera and the car following see it.
     const noseInk = d.family === 'bolt' ? onDeep : c.ink;
-    top.text(2.20, 0, num, { heightM: 0.125, colour: noseInk, weight: 900, turn: up, outline });
+    top.text(2.22, 0, num, { heightM: 0.150, colour: noseInk, weight: 900, turn: up, outline });
     top.text(1.86, 0, spec.code, { heightM: 0.034, colour: noseInk, weight: 800, maxM: 0.19, turn: up });
-    top.text(1.66, 0, sponsor(0), { heightM: 0.028, colour: noseInk, weight: 700, maxM: 0.24, turn: up });
-    top.text(2.70, 0, sponsor(3), { heightM: 0.024, colour: c.ink, weight: 700, maxM: 0.14, turn: up });
+    top.text(1.68, 0, sponsor(2), { heightM: 0.028, colour: noseInk, weight: 700, maxM: 0.24, turn: up });
+    top.text(2.72, 0, sponsor(0), { heightM: 0.024, colour: c.ink, weight: 700, maxM: 0.14, turn: up });
     both((s) => {
-      top.text(2.64, 0.54 * s, sponsor(2), { heightM: 0.075, colour: c.ink, weight: 900, maxM: 0.62, turn: up });
-      top.text(0.30, 0.35 * s, sponsor(7), { heightM: 0.044, colour: c.ink, weight: 800, maxM: 0.24, turn: up });
+      top.text(2.62, 0.54 * s, sponsor(0), { heightM: 0.085, colour: c.ink, weight: 900, maxM: 0.62, turn: up });
+      top.text(0.30, 0.35 * s, sponsor(1), { heightM: 0.044, colour: c.ink, weight: 800, maxM: 0.24, turn: up });
     });
     if (d.mark >= 0 && !brand.badge) top.mark(1.32, 0, d.mark, 0.16, css(shade(spec.colour, light ? -0.55 : 0.18)), c.accent);
   });
@@ -1189,9 +1196,9 @@ function paintCar(
   wing.clip(() => {
     // Main plane, then the flap behind it.
     wing.fill(c.deep);
-    wing.box(-0.5, 0.5, 0, 0.30, c.main);
-    wing.text(0, 0.150, sponsor(2), { heightM: 0.090, colour: c.ink, weight: 900, slant: 0.16, maxM: 0.80 });
-    wing.text(0, 0.395, sponsor(1), { heightM: 0.060, colour: onDeep, weight: 900, maxM: 0.62 });
+    if (d.family !== 'bolt') wing.box(-0.5, 0.5, 0, 0.30, c.main);
+    wing.text(0, 0.150, sponsor(0), { heightM: 0.105, colour: d.family === 'bolt' ? onDeep : c.ink, weight: 900, slant: 0.16, maxM: 0.80 });
+    wing.text(0, 0.395, sponsor(2), { heightM: 0.062, colour: onDeep, weight: 900, maxM: 0.62 });
   });
 
   // Artwork dropped into `public/brand/<team>/`. A replacement livery is a whole
