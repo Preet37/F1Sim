@@ -241,6 +241,8 @@ export class Weather {
    * this through a channel that adds error rather than being handed it.
    */
   private next: WeatherEvent | null = null;
+  /** The next change is the last one: a staged sky does what it was told and stays there. */
+  private staged = false;
   private targetRain = 0;
   private rampRate = 0.02;
   /** How many cars are circulating, for the drying model. */
@@ -343,7 +345,7 @@ export class Weather {
       this.rampRate = 1 / Math.max(this.next.rampS, 1);
       // The next change is committed the moment this one lands, so there is
       // always something for the forecast to be uncertain about.
-      this.next = {
+      this.next = this.staged ? null : {
         atS: this.timeS + this.rng.range(EVENT_LEAD_MIN_S, EVENT_LEAD_MAX_S),
         intensity: 0, rampS: 0,
       };
@@ -440,6 +442,16 @@ export class Weather {
   settle(sky: 'dry' | 'wet'): void {
     if (sky === 'wet') this.forceRain(0.62, true);
     else { this.targetRain = 0; this.rainRate = 0; this.next = null; }
+  }
+
+  /**
+   * Rain at a set time, and then no more changes. For a race whose story needs
+   * it. The pit wall sees it coming through the ordinary forecast.
+   */
+  rainAt(inS: number, intensity: number, rampS: number): void {
+    this.targetRain = 0;
+    this.next = { atS: this.timeS + inS, intensity, rampS };
+    this.staged = true;
   }
 
   /**

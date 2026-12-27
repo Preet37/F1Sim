@@ -93,7 +93,7 @@ export interface Scene {
 
 /** What starts a line on the radio during a race. */
 export type Cue =
-  | { at: 'grid' | 'lights' | 'firstCorner' | 'firstPass' | 'halfway' | 'lastLap' | 'flag' | 'contact' | 'lockup' | 'offTrack' | 'box' | 'stopped' | 'released' | 'rain' | 'pointsLost' }
+  | { at: 'grid' | 'lights' | 'firstCorner' | 'firstPass' | 'halfway' | 'lastLap' | 'flag' | 'contact' | 'lockup' | 'offTrack' | 'box' | 'stopped' | 'released' | 'rain' | 'pointsLost' | 'wall' }
   /** This many seconds after the moment begins. */
   | { at: 'seconds'; n: number }
   /** When this many laps are left, a share of the way round. */
@@ -110,7 +110,8 @@ export type Goal =
   | { kind: 'need'; label: string }
   | { kind: 'ahead'; car: string; label: string }
   | { kind: 'behind'; car: string; label: string }
-  | { kind: 'clean'; label: string }
+  /** Hit no other car; with `walls`, no wall either. On a flying lap: a lap that counts, first time. */
+  | { kind: 'clean'; label: string; walls?: true }
   | { kind: 'boxBefore'; car: string; label: string }
   | { kind: 'gridPlace'; place: number; label: string };
 
@@ -126,7 +127,9 @@ export interface Moment {
   lap: number; of: number;
   place: number;
   /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. */
-  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number }[];
+  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number; level?: number }[];
+  /** Everybody else drives this much above (or below) the chosen difficulty, on its 0 to 100 scale. `level` is for one car. */
+  rivals?: number;
   tyre?: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number };
   light?: Light;
   /** Seconds until it rains, when it does. */

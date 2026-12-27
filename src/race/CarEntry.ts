@@ -566,6 +566,9 @@ export class CarEntry {
   slowS = 0;
 
   // --- Stopping for good ---------------------------------------------------
+  /** Controls that are used instead of the driver's own: an accident that has to happen. */
+  staged: VehicleControls | null = null;
+
   /**
    * What has broken, once something has. The car has no power and is looking for
    * somewhere to stop; it retires when it does.

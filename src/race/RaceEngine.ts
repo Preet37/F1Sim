@@ -73,6 +73,8 @@ export interface SessionConfig {
    * decides — see `RaceEngine.secondCompoundApplies`.
    */
   mandatoryStop?: boolean;
+  /** Nothing breaks by itself. For a short race where a failure would be bad luck and nothing else. */
+  noBreakdowns?: boolean;
   /** The sky for this session. Left out, the circuit's own climate decides. */
   conditions?: 'forecast' | 'dry' | 'wet';
   /** The shorter race of a sprint weekend. The career decides what that means; the engine just runs a race. */
@@ -657,6 +659,8 @@ export class RaceEngine {
   time = 0;
   /** True once the session has finished. */
   over = false;
+  /** The session does not end while this is set: somebody is still being shown it. */
+  holdOpen = false;
   /** Countdown before a standing start releases the cars. */
   startLights = 0;
   /** Length of the whole light sequence, hold included. */
@@ -687,6 +691,9 @@ export class RaceEngine {
    * reference so nothing here keeps a car alive past a session.
    */
   readonly impacts: { carIndex: number; severity: number }[] = [];
+
+  /** Told about every touch between two cars, as it happens. */
+  onContact: ((a: CarEntry, b: CarEntry, severity: number) => void) | null = null;
 
   /**
    * The carbon lying on the circuit, and the marshals coming for it.
@@ -1601,6 +1608,7 @@ export class RaceEngine {
       } else {
         car.ai!.onConditionsChanged(wetness);
         controls = car.ai!.update(dt, car.physics, car.s, car.lateral, car.perception);
+        if (car.staged) controls = car.staged;
       }
 
       // Before the lights go out nobody moves.
@@ -4473,6 +4481,7 @@ export class RaceEngine {
         // know whether it is still in the right place. Two gates on the same
         // quantity in two files is how one of them goes stale unnoticed.
         this.raceControl.reportContact(a, b, severity, this.time);
+        this.onContact?.(a, b, severity);
 
         if (severity > 0.35) {
           // Work out which face of each car was struck. The contact normal
@@ -5144,7 +5153,7 @@ export class RaceEngine {
    * quarter-distance race and what the number in the roster claims.
    */
   private checkReliability(car: CarEntry, dt: number): void {
-    if (this.config.kind !== 'race') return;
+    if (this.config.kind !== 'race' || this.config.noBreakdowns) return;
     // A car that has taken the chequered flag has finished the race and is
     // classified on it. What the power unit does on the slowing-down lap is a
     // problem for the mechanics, not a DNF — the result was earned at the Line
@@ -5256,7 +5265,7 @@ export class RaceEngine {
   private raceFinishedAt = 0;
 
   private finishSession(): void {
-    if (this.over) return;
+    if (this.over || this.holdOpen) return;
     this.over = true;
     for (const car of this.cars) {
       if (!car.finished && !car.retired) {

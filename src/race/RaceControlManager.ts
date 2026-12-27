@@ -1393,6 +1393,9 @@ export class RaceControlManager {
     this.activeIncidents = incidents;
   }
 
+  /** The most race control may do about an accident. Flags always come out. */
+  mostSevere: 'safety-car' | 'vsc' | 'none' = 'safety-car';
+
   /** Number of cars currently causing a yellow. Drives SC/VSC decisions. */
   activeIncidents = 0;
 
@@ -1447,7 +1450,7 @@ export class RaceControlManager {
       return;
     }
 
-    if (this.activeIncidents === 0) return;
+    if (this.activeIncidents === 0 || this.mostSevere === 'none') return;
 
     // A stranded car in a fast place is more dangerous than one in a
     // gravel trap, so the response escalates with where the incident is.
@@ -1475,7 +1478,7 @@ export class RaceControlManager {
     // not a safety car — and treating them as one meant a field that crashes
     // often spent a third of the race behind a safety car that the regulations
     // would never have deployed.
-    if (dangerous || this.activeIncidents >= 3) {
+    if (this.mostSevere !== 'vsc' && (dangerous || this.activeIncidents >= 3)) {
       this.deploySafetyCar(cars, sessionTime);
     } else {
       this.deployVirtualSafetyCar(cars, sessionTime);

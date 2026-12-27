@@ -13,7 +13,7 @@ import type {
 } from '../race/RaceControlManager';
 import { TrackMap } from './TrackMap';
 import {
-  TeamRadio, type RadioEvent, type RadioSpeaker, type RadioTurnSpec,
+  estimateSpeechMs, TeamRadio, type RadioEvent, type RadioSpeaker, type RadioTurnSpec,
 } from '../audio/TeamRadio';
 
 /**
@@ -1741,6 +1741,7 @@ export class Hud {
       // as it stands rather than being dropped.
       if (m.team) {
         if (!noteAllowed(m.team, state)) continue;
+        if (this.storyRadio && !STORY_NOTES.has(m.team.kind)) continue;
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
         this.pushAlert(player, said.line, '', said.tone);
       } else {
@@ -2553,6 +2554,7 @@ export class Hud {
     if (this.lastEngine && !momentAllowed(moment, driverState(this.lastEngine, player))) {
       return;
     }
+    if (this.storyRadio && !STORY_MOMENTS.has(moment.kind)) return;
     const asking = moment.kind === 'call' && moment.question.length > 0;
     if (asking && moment.kind === 'call') {
       setText(this.radioAsk, moment.question);
@@ -2569,7 +2571,60 @@ export class Hud {
 
   /** Who is on the other end of the radio. In a career it is somebody you know. */
   setEngineer(name: string | null): void {
-    setText(this.radioTitle, name ? name + ' · Radio' : 'Radio');
+    this.engineerTitle = name ? name + ' · Radio' : 'Radio';
+    setText(this.radioTitle, this.engineerTitle);
+  }
+  private engineerTitle = 'Radio';
+
+  // --- The story ---------------------------------------------------------
+  //
+  // In the story the people in it have the radio. Gaps, places and tyres are
+  // not read out over them: what the driver has to act on still is, but between
+  // two lines and not on top of one.
+
+  private storyRadio = false;
+  /** The line of the story that is on the card now. */
+  private storyLineOn: { id: number; over: () => void } | null = null;
+  private afterStoryLine: (() => void) | null = null;
+
+  setStoryRadio(on: boolean): void {
+    this.storyRadio = on;
+    this.afterStoryLine = null;
+    this.storyLineOn?.over();
+  }
+
+  /**
+   * Somebody in the story says this, on the same card and under their own name.
+   * Resolves when it has been said. `lengthMs` is for a line there is a
+   * recording of: it is typed at that pace, and the computer's voice stays out.
+   * `noRoom` is called when the card does not fit, which on a phone held
+   * sideways is always.
+   */
+  async storyLine(
+    player: CarEntry, who: { name: string; driver: boolean }, line: string, noRoom: () => void, lengthMs?: number,
+  ): Promise<void> {
+    // A stop being chosen, a question or a flag has the card first, for a while.
+    for (let i = 0; i < 60 && (this.pitSheetOpen || this.radioAsking || this.radioPending.size > 0); i++) await pause(100);
+    if (!this.storyRadio) return;
+    const ms = lengthMs ?? estimateSpeechMs(line);
+    if (this.pitSheetOpen) { noRoom(); await pause(ms); return; }
+    this.raiseCard(player, [{ who: who.driver ? 'driver' : 'wall', line }], 'info', false,
+      { name: who.name, title: 'Radio', lengthMs });
+    if (this.radioCard.style.display === 'none') noRoom();
+    const id = [...this.radioRowOf.keys()][0];
+    if (id === undefined) { await pause(ms); return; }
+    await new Promise<void>((resolve) => {
+      const late = window.setTimeout(() => this.storyLineOn?.over(), ms * 1.5 + 5000);
+      const on = { id, over: (): void => {
+        if (this.storyLineOn === on) this.storyLineOn = null;
+        window.clearTimeout(late);
+        resolve();
+      } };
+      this.storyLineOn = on;
+    });
+    const next = this.afterStoryLine;
+    this.afterStoryLine = null;
+    next?.();
   }
 
   /**
@@ -2589,8 +2644,13 @@ export class Hud {
    */
   private raiseCard(
     player: CarEntry, ex: RadioTurn[], tone: AlertTone, asking: boolean,
+    as?: { name: string; title: string; lengthMs?: number },
   ): void {
     if (ex.length === 0) return;
+    if (this.storyLineOn && !as) {
+      this.afterStoryLine = () => this.raiseCard(player, ex, tone, asking);
+      return;
+    }
     if (this.pitSheetOpen) {
       // Not over the decision. Said as soon as it has been made.
       if (!asking) this.heldCard = { at: performance.now(), raise: () => this.raiseCard(player, ex, tone, asking) };
@@ -2617,7 +2677,8 @@ export class Hud {
     this.radioCard.style.setProperty(
       '--team', '#' + player.team.colour.toString(16).padStart(6, '0'),
     );
-    setText(this.radioDriver, player.driver.lastName);
+    setText(this.radioDriver, as?.name ?? player.driver.lastName);
+    setText(this.radioTitle, as?.title ?? this.engineerTitle);
     setClass(this.radioCard, 'hud-radiocard tone-' + tone);
 
     this.radioLive = true;
@@ -2629,7 +2690,7 @@ export class Hud {
       setStyle(this.radioChoice, 'display', 'none');
     }
 
-    this.typeExchange(ex);
+    this.typeExchange(ex, as?.lengthMs);
 
     this.radioCard.classList.remove('leaving');
     this.radioCard.classList.add('entering');
@@ -2769,7 +2830,7 @@ export class Hud {
    *
    * `Hud.update` never touches any of this.
    */
-  private typeExchange(ex: RadioTurn[]): void {
+  private typeExchange(ex: RadioTurn[], recordedMs?: number): void {
     const rows = this.radioTurnRows;
     const shown = ex.slice(0, rows.length);
     for (const [i, row] of rows.entries()) {
@@ -2801,8 +2862,8 @@ export class Hud {
     // it, nothing says it — see `RadioSpeakOptions.voiced`, and the player's
     // own reasoning: "you don't need to be saying what the driver says".
     const ids = this.radio.speakExchange(
-      shown.map(radioTurnSpec),
-      { priority: 0, tag: 'hud-card' },
+      shown.map(radioTurnSpec).map((t) => (recordedMs === undefined ? t : { ...t, voiced: false })),
+      { priority: 0, tag: 'hud-card', lengthMs: recordedMs },
     );
     this.radioRowOf.clear();
     this.radioPending.clear();
@@ -2839,6 +2900,7 @@ export class Hud {
    * with no `boundary` events, or a turn cut off by something more urgent.
    */
   private onRadioEvent(ev: RadioEvent): void {
+    if (ev.type === 'end' && this.storyLineOn?.id === ev.transmission.id) this.storyLineOn.over();
     const row = this.radioRowOf.get(ev.transmission.id);
     if (row === undefined) return;
     const el = this.radioTurnRows[row];
@@ -5205,6 +5267,18 @@ export function pitReason(engine: RaceEngine, player: CarEntry): PitReason {
   if (player.physics.rearTires.wear < 0.45) return 'tyres';
   return 'strategy';
 }
+
+const pause = (ms: number): Promise<void> => new Promise((r) => { window.setTimeout(r, ms); });
+
+/** What the team still says in the story: about the stop, and about what the stewards want done. */
+const STORY_NOTES: ReadonlySet<TeamNote['kind']> = new Set<TeamNote['kind']>([
+  'call', 'reply', 'penalty', 'penalty-served', 'cede', 'serve-now', 'black-flag', 'stop-owed', 'box-missed',
+  'pit-closed', 'pit-missed', 'pit-fast', 'rescue', 'failure', 'stranded',
+]);
+/** ...and which of the bigger moments still get the card. */
+const STORY_MOMENTS: ReadonlySet<RadioMoment['kind']> = new Set<RadioMoment['kind']>([
+  'call', 'safety-car', 'vsc', 'neutral-ending', 'delta',
+]);
 
 export interface RadioTurn {
   who: 'driver' | 'wall';
