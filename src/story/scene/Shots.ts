@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import type { Place } from '../sets';
+import type { SetId } from '../types';
+import type { Room } from './Room';
+
+/**
+ * Where the camera goes.
+ *
+ * A shot is asked for by what it is of. This finds a place to stand that has a
+ * clear view, on the same side of the two people talking for as long as there is
+ * room there, because a cut across that line turns everybody round.
+ */
+
+export interface Framing {
+  eye: THREE.Vector3; aim: THREE.Vector3;
+  /** Vertical angle of view, in degrees, for a picture 1.78 wide. */
+  fov: number;
+  /** What is sharp. */
+  focus: THREE.Vector3;
+  stop: number;
+  /** Metres the camera creeps forward in ten seconds. */
+  creep: number;
+}
+
+/** The room as a whole: eye and aim in the set's units (x right, y away, z up), and the lens in millimetres. */
+const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
+  garage: [[-4.0, -4.3, 1.75], [0.6, 1.6, 1.15], 26],
+  office: [[2.3, -2.2, 1.6], [-0.9, 1.0, 1.0], 23],
+  paddock: [[2.0, -4.2, 1.75], [-0.7, 3.4, 1.35], 27],
+  medical: [[2.2, -2.2, 1.6], [-1.4, 1.0, 0.95], 23],
+  shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
+};
+
+const up = new THREE.Vector3(0, 1, 0);
+const fovOf = (lens: number): number => (2 * Math.atan(10.1 / lens) * 180) / Math.PI;
+
+export interface Who { eyes: THREE.Vector3; }
+
+export class Shots {
+  /** Which side of the line the camera keeps to. */
+  private side = 1;
+
+  constructor(private readonly place: Place, private readonly room: Room) {}
+
+  /** Chooses the side with the most room, before the scene begins. */
+  settle(driver: THREE.Vector3, other: THREE.Vector3): void {
+    const score = (side: number): number => {
+      let n = 0;
+      for (const [at, to] of [[driver, other], [other, driver]] as const) {
+        for (const turn of [18, 26, 34, 60, 90]) if (this.clear(this.swing(at, to, turn * side * (at === driver ? 1 : -1), 1.3), to)) n++;
+      }
+      return n;
+    };
+    this.side = score(1) >= score(-1) ? 1 : -1;
+  }
+
+  private clear(eye: THREE.Vector3, to: THREE.Vector3): boolean {
+    return this.room.fits(eye) && this.room.sees(eye, to);
+  }
+
+  /** From `to`, look back at where `from` is, turn by some degrees, and go that far. */
+  private swing(from: THREE.Vector3, to: THREE.Vector3, turn: number, far: number, rise = 0): THREE.Vector3 {
+    const d = from.clone().sub(to).setY(0).normalize().applyAxisAngle(up, (turn * Math.PI) / 180);
+    return to.clone().addScaledVector(d, far).add(new THREE.Vector3(0, rise, 0));
+  }
+
+  /** The first of these with a clear view, with nobody standing in the way. */
+  private pick(from: THREE.Vector3, to: THREE.Vector3, turns: number[], fars: number[], rise: number, others: readonly THREE.Vector3[]): THREE.Vector3 {
+    let best: THREE.Vector3 | null = null, least = Infinity;
+    for (const far of fars) {
+      for (const turn of turns) {
+        const eye = this.swing(from, to, turn, far, rise);
+        let cost = this.clear(eye, to) ? 0 : 10;
+        for (const o of others) cost += this.blocks(o, eye, to) ? 4 : 0;
+        cost += turns.indexOf(turn) * 0.4 + fars.indexOf(far) * 0.5;
+        if (cost < least) { least = cost; best = eye; }
+      }
+    }
+    return best!;
+  }
+
+  private blocks(o: THREE.Vector3, eye: THREE.Vector3, to: THREE.Vector3): boolean {
+    const ax = to.x - eye.x, az = to.z - eye.z, len = ax * ax + az * az;
+    const t = ((o.x - eye.x) * ax + (o.z - eye.z) * az) / len;
+    if (t < -0.15 || t > 0.86) return false;
+    return Math.hypot(eye.x + ax * t - o.x, eye.z + az * t - o.z) < 0.42;
+  }
+
+  wide(): Framing {
+    const [e, a, lens] = WIDE[this.place.id];
+    const eye = new THREE.Vector3(e[0], e[2], -e[1]), aim = new THREE.Vector3(a[0], a[2], -a[1]);
+    const m = this.place.marks.a;
+    return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 4, creep: 0.35 };
+  }
+
+  /** The face of `who`, from near where `to` is. */
+  close(who: THREE.Vector3, to: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean, tight = false): Framing {
+    const s = this.side * (fromDriver ? 1 : -1);
+    const eye = this.pick(to, who, [22, 30, 14, 40, 6, -16, -28, 55].map((t) => t * s), tight ? [0.95, 1.15] : [1.25, 1.05, 1.45], -0.02, others);
+    // The face sits to one side, looking into the empty part of the picture.
+    const right = who.clone().sub(eye).cross(up).normalize();
+    const looks = Math.sign(right.dot(to.clone().sub(who))) || 1;
+    const aim = who.clone().addScaledVector(right, looks * 0.085).add(new THREE.Vector3(0, -0.055, 0));
+    return { eye, aim, fov: tight ? 19 : 22, focus: who, stop: 2, creep: 0.09 };
+  }
+
+  /** Past one person, at the other. */
+  over(who: THREE.Vector3, past: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean): Framing {
+    const s = this.side * (fromDriver ? 1 : -1), far = who.distanceTo(past);
+    const eye = this.pick(past, who, [13, 17, 21, -13, -17, 26].map((t) => t * s), [far + 0.75, far + 0.55, far + 0.35, far - 0.3], 0.10, others);
+    const right = who.clone().sub(eye).cross(up).normalize(), looks = Math.sign(right.dot(past.clone().sub(who))) || 1;
+    return { eye, aim: who.clone().addScaledVector(right, looks * 0.16).add(new THREE.Vector3(0, -0.12, 0)), fov: 21, focus: who, stop: 2.4, creep: 0.12 };
+  }
+
+  /** Two people, from the side. */
+  two(a: THREE.Vector3, b: THREE.Vector3, others: readonly THREE.Vector3[]): Framing {
+    const mid = a.clone().add(b).multiplyScalar(0.5), far = a.distanceTo(b);
+    const eye = this.pick(b, mid, [78, 66, 92, 54, -78, -62, 40].map((t) => t * this.side), [far * 0.9 + 1.3, far * 0.8 + 0.9, far * 0.7 + 0.6], -0.05, others);
+    return { eye, aim: mid.clone().add(new THREE.Vector3(0, -0.22, 0)), fov: 27, focus: a.clone().lerp(b, 0.4), stop: 2.8, creep: 0.2 };
+  }
+
+  /** A thing in somebody's hands. */
+  insert(thing: THREE.Vector3, holder: THREE.Vector3, to: THREE.Vector3): Framing {
+    const eye = this.pick(to, thing, [16, -16, 34, -34, 60].map((t) => t * this.side), [0.62, 0.52], 0.26, []);
+    void holder;
+    return { eye, aim: thing.clone(), fov: 24, focus: thing, stop: 2.8, creep: 0.05 };
+  }
+}

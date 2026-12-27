@@ -111,6 +111,7 @@ import { HeadlessSession } from './race/SessionSimulator';
 import { aiLevelMark, aiLevelOf } from './ai/AIVehicleController';
 import { PauseMenu } from './ui/PauseMenu';
 import { STORY_TITLE } from './story/index';
+import { stagedScenes } from './story/ScenePlayer';
 import { StoryMode } from './story/StoryMode';
 import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
@@ -5437,6 +5438,8 @@ class Game {
     page: (opts) => this.page({ ...opts, tab: 'Story' }),
     settings: (back) => this.showSettings(back),
     menu: () => { this.story.leave(); this.showMenu(); },
+  }, {
+    playScene: stagedScenes(document.getElementById('app') as HTMLElement, { low: () => this.renderer.menuQuality === 'low' }),
   });
 
   /** Somewhere to learn: an empty circuit, no clock, nothing at stake. */
