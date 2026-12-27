@@ -1,0 +1,256 @@
+/**
+ * The shape of a conversation.
+ *
+ * Every scene is data. `When` and `Effects` are closed lists, and `Events.ts`
+ * has one handler for each key, so a condition or a promise that nothing
+ * implements does not compile.
+ */
+
+/**
+ * When in a season a conversation belongs.
+ *
+ *   opening  before the first race of a season
+ *   pre      on the way to a race weekend
+ *   post     after a race
+ *   closing  after the last race, before next year's seat is settled
+ */
+export type Phase = 'opening' | 'pre' | 'post' | 'closing';
+
+/**
+ * Everybody who can talk. The rival and the teammate are not here on purpose:
+ * on most grids they are real people, and nobody puts words in their mouths.
+ */
+export type SpeakerId =
+  // With the player from the first day to the last.
+  | 'engineer' | 'mentor' | 'manager' | 'journalist'
+  // Whoever has the job this season.
+  | 'principal' | 'f1principal'
+  // Made-up people who come into some careers and not others.
+  | 'standin' | 'mechanic' | 'designer' | 'backer';
+
+/** The two who are only ever talked about. What the player does still matters to them. */
+export type SilentId = 'rival' | 'teammate';
+
+/** Where a conversation happens, for the picture behind it. */
+export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart'] as const;
+export type Place = (typeof PLACES)[number];
+
+/** Effects an answer can have. Numbers are the size; 0..1 for a driver's own skills, points for the rest. */
+export interface Effects {
+  skill?: number; aggression?: number; consistency?: number;
+  tyreManagement?: number; wetSkill?: number; racecraft?: number;
+  fans?: number; reputation?: number; pressure?: number; trust?: number;
+  morale?: number; rivalry?: number;
+  /** My Team only. A driver has no bank account in this game. */
+  money?: number;
+  /** A driver's yearly pay, as a share of it. Driver careers only. */
+  pay?: number;
+  /** More years on the contract. Driver careers only. */
+  years?: number;
+  /** Downforce found for the car, for whoever the player drives for. */
+  car?: number;
+  /** Mechanical grip. */
+  grip?: number;
+  /** Seconds off a pit stop. */
+  pit?: number;
+  /** Taken off the car's chance of breaking down. */
+  reliability?: number;
+  /** A promised Formula 1 seat. */
+  preContract?: number;
+  /** A promised seat at another team in the same championship. */
+  seat?: number;
+  /** 1 makes the rival official, 0 makes peace. */
+  declared?: number;
+  /** The teammate really does get quicker. */
+  mateSkill?: number;
+  /** Preparation slots, given or taken. */
+  prep?: number;
+  /** How the person speaking feels about the player afterwards. */
+  bond?: number;
+}
+
+export interface EventChoice {
+  text: string;
+  hint?: string;
+  effects: Effects;
+  reply: string;
+  /** What is remembered: said back to the player later, and on the person's page. */
+  memory?: string;
+  /** Somebody else who hears about it. */
+  others?: Partial<Record<SpeakerId | SilentId, number>>;
+  flag?: string;
+  clear?: string;
+  /** A headline it makes. */
+  news?: { headline: string; detail?: string };
+}
+
+export interface When {
+  mode?: 'driver' | 'myteam';
+  tiers?: string[];
+  /** The round about to be run, or the one that has just been run. */
+  minRound?: number; maxRound?: number;
+  /** Races still to come. Zero after the last one. */
+  minLeft?: number; maxLeft?: number;
+  /** Place in the championship: this or better, this or worse. */
+  maxPosition?: number; minPosition?: number;
+  minRivalry?: number; maxRivalry?: number;
+  minPressure?: number;
+  minTrust?: number; maxTrust?: number;
+  minFans?: number;
+  contractUp?: boolean;
+  broke?: boolean;
+  minCash?: number;
+  /** Expected to finish here or better this weekend. */
+  maxExpected?: number;
+  /** The weekend's circuit. */
+  circuit?: string;
+  /** The race is in the player's own country. */
+  home?: boolean;
+
+  // The race that has just been run.
+  maxFinish?: number; minFinish?: number;
+  finished?: boolean;
+  retired?: boolean;
+  wet?: boolean;
+  teammateAhead?: boolean;
+  beatRival?: boolean;
+  /** Places better, or worse, than the car deserved. */
+  overExpected?: number; underExpected?: number;
+  /** The first of its kind in this championship, and nothing better. */
+  first?: 'points' | 'podium' | 'win';
+
+  // The season so far.
+  /** The race before this one was not finished. */
+  retiredLast?: boolean;
+  /** This many races in a row with a win, in the points, or with nothing. */
+  winRun?: number; pointsRun?: number; dryRun?: number;
+  minWins?: number; maxWins?: number;
+  minPodiums?: number; maxPodiums?: number;
+  minDnfs?: number;
+  /** Races ahead of the teammate this season, minus races behind. */
+  minMateLead?: number; maxMateLead?: number;
+  /** Races both finished or one did, against the rival, this season. */
+  minMeetings?: number;
+  /** Points between the player and the rival, either way. */
+  maxRivalGap?: number;
+  aheadOfRival?: boolean;
+
+  // The career.
+  /** 1 is the first season of the career. */
+  minSeason?: number; maxSeason?: number;
+  minAge?: number;
+  /** Won a race at any time. */
+  hasWon?: boolean;
+  /** Podiums and wins in the whole career, today's included. */
+  minCareerPodiums?: number; maxCareerPodiums?: number; maxCareerWins?: number;
+  /** The championship can still be won, or lost. */
+  titleAlive?: boolean;
+  /** Championships won before this season's is settled. */
+  minTitles?: number; maxTitles?: number;
+  /** Last season's championship place. */
+  lastMax?: number; lastMin?: number;
+  /** Last season's team is not this season's. */
+  newTeam?: boolean;
+  /** First season in this championship, or not. */
+  newTier?: boolean;
+  /** The teammate of last season has gone. */
+  mateGone?: boolean;
+  /** Where the player's own team stands, or finished. */
+  minCons?: number; maxCons?: number;
+  lastConsMax?: number; lastConsMin?: number;
+
+  /** Who they were before this, by the ids in `Background.ts`. Older careers count as karting. */
+  origin?: readonly string[];
+  temperament?: readonly string[];
+  style?: readonly string[];
+
+  // The story so far.
+  flag?: string | string[];
+  notFlag?: string | string[];
+  /**
+   * The scene before this one, and which answers lead here (`true` is any).
+   *
+   * Inside an arc it has to be the arc's LAST scene, so an arc is always in
+   * exactly one place. Outside one it only has to have happened.
+   */
+  after?: Record<string, readonly number[] | true>;
+  /** Races since then. A winter is worth forty. */
+  delay?: number;
+  /** Not in the same season as the scene before it. */
+  laterSeason?: boolean;
+  /** An answer given at any time. */
+  chose?: Record<string, readonly number[]>;
+  /** With the person speaking, 0..100. */
+  minBond?: number; maxBond?: number;
+  /** The person speaking has never talked to the player before. */
+  stranger?: boolean;
+  /** With the teammate, 0..100. */
+  minMateBond?: number; maxMateBond?: number;
+  /** Whoever the unfinished rivalry was with now drives for the player's team. */
+  exRivalIsMate?: boolean;
+  /** The player now drives for the team in the story. */
+  atBigteam?: boolean;
+  /** The team in the story races in the player's championship. */
+  bigteamHere?: boolean;
+}
+
+export interface CareerEvent {
+  id: string;
+  title: string;
+  speaker: SpeakerId;
+  phase: Phase;
+  /** Only when it is not where this person usually talks. */
+  place?: Place;
+  /**
+   * How often it can come up. `person` is once for each teammate or rival.
+   * Left out it is `career` in an arc and `season` anywhere else.
+   */
+  once?: 'career' | 'tier' | 'season' | 'person';
+  weight?: number;
+  /** A moment in the story: it always happens, the first time it can. */
+  chapter?: boolean;
+  /** Which arc it is a scene of. See `ARCS`. */
+  arc?: ArcId;
+  /** The arc is over after this scene: always, or only on these answers. */
+  ends?: true | readonly number[];
+  /**
+   * How a story about a rival or a teammate ends when that driver is not the
+   * rival or the teammate any more. Follows from any scene of it.
+   */
+  parting?: true;
+  /** Whoever is doing the engineer's job can say it, when she is not here. */
+  anyEngineer?: boolean;
+  /** She can say it from somewhere else. */
+  fromAway?: boolean;
+  /** Words worked out now that later scenes have to agree with. */
+  keep?: 'bigteam';
+  when: When;
+  /** An owner is the team principal, so somebody else has to bring them this. */
+  asOwner?: { speaker?: SpeakerId; text?: string };
+  /** The first of these that is true is said before `text`. */
+  recall?: { when: When; text: string }[];
+  text: string;
+  choices: EventChoice[];
+}
+
+/** Every story that runs over more than one conversation. */
+export const ARCS = {
+  ines: 'The other offer',
+  walt: 'The lease',
+  kid: 'Last every time',
+  rival: 'You again',
+  mate: 'The same car',
+  hanne: 'The long read',
+  dominic: 'Page nineteen',
+  slump: 'Four metres early',
+  crew: 'The coffee machine',
+  junior: 'The next one',
+  hire: 'The drawing',
+  backer: 'More than a sticker',
+  buyout: 'The envelope',
+} as const;
+
+export type ArcId = keyof typeof ARCS;
+
+/** Arcs about whoever the teammate or the rival is, so a new person can start one. */
+export const PERSON_ARCS: readonly ArcId[] = ['rival', 'mate'];

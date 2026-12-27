@@ -1,0 +1,213 @@
+import type { CareerEvent } from './types';
+
+/**
+ * You again. A rivalry that starts with a score and ends with a handshake, a
+ * last race or another year of it.
+ *
+ * The rival is often somebody real, so they never say a word and nobody repeats
+ * one. It is told by the people around the two of you, through what goes back
+ * and forth between two garages: pens, walls, pictures, coffee. Both drivers
+ * come out of it well.
+ */
+export const RIVAL: CareerEvent[] = [
+  {
+    id: 'rival-notice', arc: 'rival', title: 'The same name again', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    when: { minRivalry: 26, minMeetings: 2, minRound: 3, minLeft: 2 },
+    text: 'I have noticed something. When I look for you on the screen, I always find {rival} first. You two keep ending up in the same bit of road. I have started keeping a score. It is {rivalscore} this season, your number first. Is it all right if I put it on the wall?',
+    choices: [
+      { text: 'Put it where I can see it from the car.', hint: 'It is official now',
+        effects: { declared: 1, rivalry: 5, racecraft: 0.006 }, memory: 'Your engineer started keeping score between you and {rival}. You wanted it where you could see it.',
+        reply: 'It is on the wall opposite your seat. I have used the big numbers.' },
+      { text: 'Put it up. And find out what {rival} does better than me.', hint: 'You start to study',
+        effects: { declared: 1, racecraft: 0.009, bond: 4 }, memory: 'Your engineer started keeping score between you and {rival}. You asked what they did better.',
+        reply: 'Late on the brakes, early on the power, and never in a hurry. I made a list of what you do better too. It is about the same length.' },
+      { text: 'Fine, but I am not going to look at it.', hint: 'You look at it every day',
+        effects: { declared: 1, pressure: -3 }, memory: 'Your engineer started keeping score between you and {rival}. You said you would not look.',
+        reply: 'Of course not. I have put it next to the biscuits. You will never see it there.' },
+    ],
+  },
+  {
+    id: 'rival-hello-won', arc: 'rival', title: 'The green pen', speaker: 'mechanic', phase: 'post', place: 'garage',
+    when: { after: { 'rival-notice': true }, delay: 1, beatRival: true, minLeft: 1 },
+    text: 'I went next door to borrow a jack. {rival}\'s garage has a wall as well, with your name on it. They do the score in green. It was not a good day for the green pen. Somebody had put the lid back on it and sat down. And when you both came in, there was a wave from the other car. A small one, with just the glove. I thought you should know that it was for you.',
+    choices: [
+      { text: 'Wave back. I had to work for that one.', hint: 'Respect, both ways',
+        effects: { rivalry: -4, reputation: 2 }, others: { rival: 9 }, memory: 'You beat {rival}, and found out that they had a wall with your name on it. You waved back.',
+        reply: 'You did it with your glove on, and you hit the lamp. They all saw. Everybody over there is much happier now.' },
+      { text: 'Send them a bigger pen.', hint: 'The fans hear about it',
+        effects: { rivalry: 8, fans: 5 }, others: { rival: 2 }, memory: 'You beat {rival}, and sent their garage a bigger pen.',
+        reply: 'I took it round. It is the size of a broom. They have not written anything with it yet. They are looking for a bigger wall.' },
+    ],
+  },
+  {
+    id: 'rival-hello-lost', arc: 'rival', title: 'Somebody else\'s wall', speaker: 'engineer', anyEngineer: true, phase: 'post', place: 'garage',
+    when: { after: { 'rival-notice': true }, delay: 1, beatRival: false, minLeft: 1 },
+    text: 'It is {rivalscore} on the wall now. I went for a walk to think about it, and I walked past {rival}\'s garage, and they have got a wall too. Your name, and a score, in green. It has a good day on it now. All of them were standing there looking at it. Then they saw me. Nobody knew what to do, so we all nodded. I think that was hello.',
+    choices: [
+      { text: 'Then I will go and nod. I am having the next one.', hint: 'You mean both halves',
+        effects: { rivalry: 3, racecraft: 0.004 }, others: { rival: 8 }, memory: '{rival} beat you, and you found out that they had a wall with your name on it. You went over to nod.',
+        reply: 'That was a very long nod. {rival} gave you one back, exactly the same size. Now the mechanics are doing it to each other, and I do not know how we stop.' },
+      { text: 'Do you think they would show me how it was done?', hint: 'You learn something',
+        effects: { racecraft: 0.009, rivalry: -3 }, others: { rival: 7 }, memory: '{rival} beat you, and you went next door to see how it was done. There was a ring drawn round your left mirror.',
+        reply: 'They had it on the screen before you had sat down. You look in the left mirror first. Every time. There was a ring drawn round it. Now everybody will have to find something else.' },
+      { text: 'We can all nod when the season is over.', hint: 'It stays hot',
+        effects: { rivalry: 9, pressure: 3 }, others: { rival: -5 }, memory: '{rival} beat you, and their garage nodded at yours. You said that it could wait until the season was over.',
+        reply: 'All right. I came back the other way, so that nobody could start again. It took eleven minutes. This is a very big paddock.' },
+    ],
+  },
+  {
+    id: 'rival-hello-press', arc: 'rival', title: 'Two walls', speaker: 'journalist', phase: 'pre',
+    when: { after: { 'rival-notice': true }, delay: 3, minMeetings: 1 },
+    text: 'Did you know that {rival} has a wall too? With your name on it, and a score. I have seen both of them. They do not agree. Yours has {rivalscore}. Theirs has one race with no number at all, only a small drawing of a puddle. I would like to do a piece on the walls. Are you in?',
+    choices: [
+      { text: 'I am in. Photograph them side by side.', hint: 'The fans choose sides',
+        effects: { fans: 7, rivalry: 5, bond: 3 }, memory: 'You and {rival} both had a wall with a score on it. She photographed the two of them.',
+        news: { headline: 'The two walls of {tier}', detail: '{first} {last} and {rival} have both been keeping score. The scores do not match.' },
+        reply: 'I already have. I only asked to be polite.' },
+      { text: 'What puddle?', hint: 'You will be thinking about it all week',
+        effects: { rivalry: 7, fans: 3, pressure: 2 }, memory: 'You and {rival} both had a wall with a score on it. Theirs had a puddle where a number should have been.',
+        reply: 'That is going to be the headline. "What puddle?" It is perfect.' },
+      { text: 'Tell them that I will allow the puddle.', hint: 'It goes down well next door',
+        effects: { rivalry: -6, reputation: 2 }, others: { rival: 10 }, memory: 'You and {rival} both had a wall with a score on it. You let them have the puddle.',
+        reply: 'I passed it on. By lunch the puddle had gone. Somebody had rubbed it out so hard that the paint came off, and they have given you half a point.' },
+    ],
+  },
+  {
+    id: 'rival-touch', arc: 'rival', title: 'Two marks on the tyre', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    when: { after: { 'rival-hello-won': true, 'rival-hello-lost': true, 'rival-hello-press': true } },
+    text: 'You and {rival} touched in testing on Tuesday. I have been through all the pictures. It was nobody\'s fault. You were both going for the same metre of road, and there was only one of it. There is a black mark on your front tyre and there is one on their sidepod. The whole paddock is waiting to see who is cross. Who is cross?',
+    choices: [
+      { text: 'Nobody. I will go over there now.', hint: 'You take the first step',
+        effects: { rivalry: -8, reputation: 3 }, others: { rival: 10 }, memory: 'You and {rival} touched in testing. You walked over to their garage first.',
+        reply: 'Take the picture with you. It is quite a good picture.' },
+      { text: 'I will leave the same gap next time. None.', hint: 'It gets serious',
+        effects: { rivalry: 12, aggression: 0.008, fans: 3 }, others: { rival: -8 }, memory: 'You and {rival} touched in testing. You said you would leave the same gap next time.',
+        reply: 'I am going to order some more front wings.' },
+      { text: 'Say nothing to anybody.', hint: 'People fill in the silence',
+        effects: { pressure: 4, rivalry: 5, consistency: 0.004 }, memory: 'You and {rival} touched in testing, and you said nothing about it.',
+        reply: 'All right. But they are going to write it for you. They have already started.' },
+    ],
+  },
+  {
+    id: 'rival-coffee', arc: 'rival', title: 'The same metre of road', speaker: 'mechanic', phase: 'pre',
+    when: { after: { 'rival-touch': [0] }, delay: 1 },
+    text: 'There is a coffee on your front wing. It is from the good machine, the one next door. Under the cup there is the picture from Tuesday, and somebody has drawn a line round the metre of road that you both wanted. It is a very careful line. {rival} is outside, pretending to look at a tyre. It is our tyre. I think that you are meant to go out there.',
+    choices: [
+      { text: 'Bring a pen. Whoever is ahead at the board gets the corner.', hint: 'A rule between the two of you',
+        effects: { rivalry: -8, racecraft: 0.009 }, others: { rival: 10 }, memory: 'You had a coffee with {rival} and drew a rule on the picture: whoever is ahead at the board gets the corner.',
+        reply: 'It is on the picture now, with a tick from each of you. There is one copy for our wall and one for theirs. If you are both ahead, the mechanics decide. We have bought a flag.' },
+      { text: 'Loser buys dinner at the end of the season.', hint: 'Now there is something to race for',
+        effects: { rivalry: 5, fans: 4 }, others: { rival: 12 }, memory: 'You had a coffee with {rival} and bet a dinner on the season.',
+        reply: 'I saw the handshake. A menu came round ten minutes later. I do not know how they had one ready. The cheap page has been torn out.' },
+      { text: 'Drink the coffee. Change nothing. I like it like this.', hint: 'So does everybody watching',
+        effects: { rivalry: 7, skill: 0.005 }, others: { rival: 6 }, memory: 'You had a coffee with {rival}, and the two of you changed nothing at all.',
+        reply: 'You both drank it, and you both looked at the picture, and you both shrugged at the same moment. I have never seen anything like it. Then they came and took the good cup back.' },
+    ],
+  },
+  {
+    id: 'rival-cold', arc: 'rival', title: 'Five minutes with the race director', speaker: 'principal', phase: 'pre',
+    asOwner: { speaker: 'manager' },
+    when: { after: { 'rival-touch': [1, 2] }, delay: 1 },
+    text: 'The race director wants five minutes with you and {rival}. Nobody is in trouble. They have two quick drivers who are always in the same place, and they would like to have two quick drivers at the end of the season as well. You will both sit down, and somebody will have to speak first.',
+    choices: [
+      { text: 'I will. "I will always leave a car\'s width."', hint: 'It cools, and it is remembered',
+        effects: { rivalry: -12, reputation: 3, consistency: 0.006 }, others: { rival: 9 }, memory: 'The race director sat you down with {rival}. You spoke first, and promised a car\'s width.',
+        reply: 'There was a nod from the other chair before you had got to the end of it. The race director looked at the clock. It had taken forty seconds.' },
+      { text: 'I will say that I race hard and I race fair.', hint: 'True, and it changes nothing',
+        effects: { rivalry: 6, fans: 4, racecraft: 0.006 }, memory: 'The race director sat you down with {rival}. You said that you raced hard and you raced fair.',
+        reply: '{rival} nodded, and you nodded, and the race director nodded, and that was the end of the meeting. The biscuits were very good, I am told.' },
+      { text: 'I will let {rival} go first.', hint: 'You listen',
+        effects: { rivalry: -4, pressure: -5 }, others: { rival: 4 }, memory: 'The race director sat you down with {rival}. You waited for somebody else to start.',
+        reply: 'Everybody in there was waiting for somebody else to do it. You all sat there for a full minute. Then the whole room laughed.' },
+    ],
+  },
+  {
+    id: 'rival-final', arc: 'rival', title: 'All that is left', speaker: 'journalist', phase: 'pre', chapter: true, place: 'pitwall',
+    when: { after: { 'rival-coffee': true, 'rival-cold': true }, delay: 1, minLeft: 1, maxLeft: 2, maxRivalGap: 40 },
+    text: '{leftraces} left, and {rival} is {rivalgap} away from you. Nobody else on the grid is as close to anybody as you two are to each other. I have moved my chair, so that I can see both garages without turning my head. They get the paper next door as well, you know. What do you want them to read in it tomorrow morning?',
+    choices: [
+      { text: '"May the better driver win. I think I know who that is."', hint: 'The whole paddock grins',
+        effects: { rivalry: 6, fans: 7, pressure: 4 }, memory: 'With the season almost over, you put a message in the paper for {rival}.',
+        reply: 'It was on their wall before the ink was dry. Somebody has drawn a crown next to it. They have not drawn whose head it goes on.' },
+      { text: '"Thank you. You made me quicker."', hint: 'It is true, and nobody expected it',
+        effects: { rivalry: -8, reputation: 4, consistency: 0.006 }, others: { rival: 12 }, memory: 'With the season almost over, you thanked {rival} in the paper for making you quicker.',
+        reply: 'I had to read that twice before I believed it. I went round there at lunch. There is a hole in their paper, very neatly cut, exactly where you were.' },
+      { text: 'Leave the page blank. We will write it on Sunday.', hint: 'You save it for the track',
+        effects: { racecraft: 0.008, pressure: 6 }, memory: 'With the season almost over, you told her to leave the page blank until Sunday.',
+        reply: 'You two are going to give my editor a heart attack.' },
+    ],
+  },
+  {
+    id: 'rival-settled-up', arc: 'rival', title: 'The wall comes down', speaker: 'engineer', anyEngineer: true, phase: 'post', chapter: true, ends: true, place: 'garage',
+    when: { after: { 'rival-final': true }, delay: 0, maxLeft: 0, aheadOfRival: true },
+    recall: [
+      { when: { chose: { 'rival-coffee': [1] } }, text: 'There is a table booked for two tonight. It is a very expensive place. It was booked months ago, by somebody who thought that you would be paying.' },
+    ],
+    text: 'You finished in front. I went to rub out the score, and I could not get near it, because all of {rival}\'s mechanics were in here looking at it. They had brought their own cloth. We did our wall together, and then we went and did theirs. It is very quiet in here now. {rival} is at the door, with one glove off.',
+    choices: [
+      { text: 'Shake hands. Same again next year. Same corner.', hint: 'It never quite ends',
+        effects: { rivalry: 4, fans: 6 }, others: { rival: 12 }, memory: 'You finished the season ahead of {rival}. You shook hands on another year of it.',
+        news: { headline: '{last} finishes ahead of {rival}, and nobody has put the pens away', detail: 'The two walls have been wiped clean. For now.' },
+        reply: 'That was a long handshake. I do not think that either of you wanted to be the one to let go first. I have kept the pen.' },
+      { text: 'Say thank you. I would not have found those tenths alone.', hint: 'You are friends now',
+        effects: { declared: 0, reputation: 4, pressure: -10 }, others: { rival: 20 }, memory: 'You finished the season ahead of {rival}, and you said thank you for the last two tenths.',
+        news: { headline: '{last} and {rival} shake hands', detail: 'The closest fight of the season ended with a very long handshake.' },
+        reply: 'You went for a walk, the two of you, and you were gone for an hour. You came back with the wrong gloves.' },
+    ],
+  },
+  {
+    id: 'rival-settled-down', arc: 'rival', title: 'One more line on their wall', speaker: 'mechanic', phase: 'post', chapter: true, ends: true, place: 'garage',
+    when: { after: { 'rival-final': true }, delay: 0, maxLeft: 0, aheadOfRival: false },
+    recall: [
+      { when: { chose: { 'rival-coffee': [1] } }, text: 'There is a menu under your helmet. It is from a place where they bring you things on a cushion. I think that you are paying.' },
+    ],
+    text: '{rival} finished in front. I went round there with a box of biscuits, because that is what you do. I thought that they would be dancing. They were all standing at the wall, looking at the races that you won. One of the mechanics told me that it was the best season they have ever had. Nobody over there goes home early, he says, when your car is in the mirror. I thought that somebody ought to tell you.',
+    choices: [
+      { text: 'Next year I will be in front of the mirror.', hint: 'You have a reason to work all winter',
+        effects: { skill: 0.008, rivalry: 5 }, others: { rival: 8 }, memory: 'You finished the season behind {rival}. Their mechanics had never had a better one, and it was because of you.',
+        news: { headline: '{rival} wins the private battle with {last}', detail: 'It was the closest fight of the season, and both cars are quicker for it.' },
+        reply: 'I passed it on. Their lights are still on. They were going to have a week off.' },
+      { text: 'That is the best thing I have heard all year.', hint: 'You are friends now',
+        effects: { declared: 0, reputation: 3, pressure: -12 }, others: { rival: 20 }, memory: 'You finished the season behind {rival}, and ended it as friends.',
+        news: { headline: '{last} and {rival} shake hands', detail: 'The closest fight of the season ended with a very long handshake.' },
+        reply: 'Then we need to say nicer things to you. Come on. There are two cars to push back to the trucks. {rival} is already pushing one of them. It is yours.' },
+    ],
+  },
+  {
+    id: 'rival-winter', arc: 'rival', title: 'The wall is still there', speaker: 'journalist', phase: 'pre', ends: true,
+    when: {
+      after: { 'rival-coffee': true, 'rival-cold': true, 'rival-final': true },
+      delay: 0, laterSeason: true,
+    },
+    text: 'I went back to both of last year\'s garages this morning, yours and {rival}\'s. New paint everywhere, new cars, new signs. And in each of them, in a corner, somebody has very carefully painted round the old score. Your name in theirs, and {rival} in yours. A whole winter, and nobody wanted to be the one to rub it out. What happens to it now?',
+    choices: [
+      { text: 'Start it again from nothing. Nil, nil.', hint: 'Another year of it',
+        effects: { rivalry: 10, fans: 5, racecraft: 0.006 }, others: { rival: 5 }, memory: 'A winter passed, and nobody had wiped the score between you and {rival}. You started again from nil.',
+        reply: 'I went next door to tell them, and theirs was already back to nil. Two green noughts, and the paint was still wet. It was a little bit creepy.' },
+      { text: 'Rub it out. We know who we are.', hint: 'Peace, and it is a real one',
+        effects: { declared: 0, reputation: 4, pressure: -8 }, others: { rival: 16 }, memory: 'A winter passed, and nobody had wiped the score between you and {rival}. You wiped yours first.',
+        reply: 'I watched {rival} do theirs, ten minutes later. They took a photograph of it first. So did you. I saw you.' },
+    ],
+  },
+  {
+    id: 'rival-gone', arc: 'rival', title: 'The old score', speaker: 'journalist', phase: 'pre', chapter: true, parting: true, ends: true,
+    when: { minRound: 2 },
+    recall: [
+      { when: { exRivalIsMate: true }, text: 'I have a story that I did not expect to write. {exrival} drives for your team now, and walks past that wall every morning. The score is still on it.' },
+      { when: { newTeam: true }, text: 'I was in your old garage this morning. The new people are painting it. They had done three walls, and they had stopped in front of the last one, because it had a score on it. You and {exrival}.' },
+      { when: {}, text: 'They moved the biscuit cupboard in your garage this morning, and your old score was behind it. You and {exrival}. There was also a biscuit. I would not eat it.' },
+    ],
+    text: 'Nobody ever added it up. It is a different year and a different fight, so it is not going to get any longer. They would like to know what to do with it, and they sent me to ask, because nobody else wanted to.',
+    choices: [
+      { text: 'Take a photograph. Make sure that {exrival} gets one.', hint: 'It ends well',
+        effects: { reputation: 2, pressure: -4 }, others: { rival: 10 }, memory: 'The old score between you and {exrival} turned up again. You sent over a photograph of it.',
+        reply: 'I sent it before lunch, and a photograph came back. It is another wall. It has your name on it, and somebody has painted all the way round it.' },
+      { text: 'Paint over it. We had our turn.', hint: 'You make room for the next one',
+        effects: { pressure: -8, consistency: 0.004 }, memory: 'The old score between you and {exrival} turned up again. You had it painted over.',
+        reply: 'Two coats of white. You can still see it when the sun is low. I went back to check.' },
+      { text: 'Cut it out. It is coming home with me.', hint: 'The fans love it',
+        effects: { fans: 5, bond: 3 }, memory: 'The old score between you and {exrival} turned up again. You took that piece of the wall home.',
+        reply: 'You do know that it is a wall? All right. It is in the back of my car. My car does not go up hills any more.' },
+    ],
+  },
+];

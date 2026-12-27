@@ -1,81 +1,47 @@
 import { clamp, clamp01, Rng } from '../core/MathUtils';
-import eventData from './events.json';
+import { fullName, personFor, principalFor } from '../ui/people/Cast';
 import type { Career } from './Career';
-import { expectedFinish, mainRival, teamsByPace } from './Goals';
+import type { ArcState, NarrativeState } from './CareerState';
+import { expectedFinish } from './Goals';
 import type { RoundResult } from './Season';
-import { emptyUpgrades, findDriver, findTeam, TIER_CAR } from './World';
+import { emptyUpgrades, findDriver, findTeam, UPGRADE_LIMIT, type TeamUpgrades } from './World';
+import { SCENES } from './story';
+import { betterTeam, storyFacts, WINTER, type Parted, type StoryFacts } from './story/facts';
+import { AWAY, isStoryPerson, STORY_CAST, type StoryPerson } from './story/people';
+import {
+  ARCS, PERSON_ARCS,
+  type ArcId, type CareerEvent, type Effects, type Phase, type Place, type SilentId, type SpeakerId, type When,
+} from './story/types';
 
 /**
  * The people in the paddock, talking to the player between races.
  *
- * Every conversation is data (`events.json`): who is speaking, when it can come
- * up, what they say, and what each answer does. Everything an answer promises is
- * done here, and `probe:story` fails on an effect that has no handler.
+ * WHAT A SCREEN CALLS, all of it on `Career`:
+ *
+ *   storyMoment('opening')       before the first race of a season
+ *   storyMoment('pre')           on the way to a race weekend
+ *   storyMoment('post', result)  after a race has been recorded
+ *   storyMoment('closing')       after the last race, before the seat offers
+ *   answerStory(moment, index)   what the player said; then save
+ *
+ * Each returns a `StoryMoment` to draw, or null for "nobody wants anything".
+ * They can be called as often as a screen likes: nothing changes until an
+ * answer is given, and the same moment comes back until then. There is always
+ * one opening and one closing scene a season. A screen that never asks for the
+ * opening gets it from the first `pre`.
+ *
+ * The scenes are data, in `story/`. A story that runs over several scenes is an
+ * arc: `narrative.arcs` holds which scene it is at and what was answered, and a
+ * scene's `after` says which ones it can follow. `probe:story` walks every one.
+ *
+ * The rival and the teammate can be real people. They are never a speaker and
+ * never quoted: somebody made up tells the player what happened, and an answer
+ * reaches them through `others`.
  */
 
-export type Phase = 'pre' | 'post';
-
-/** Who can speak. The last three depend on the season; the rest follow the player for a whole career. */
-export type SpeakerId =
-  | 'engineer' | 'mentor' | 'manager' | 'journalist'
-  | 'principal' | 'f1principal' | 'rival' | 'teammate';
-
-/** Effects an answer can have. Numbers are the size; 0..1 for a driver's own skills, points for the rest. */
-export interface Effects {
-  skill?: number; aggression?: number; consistency?: number;
-  tyreManagement?: number; wetSkill?: number; racecraft?: number;
-  fans?: number; reputation?: number; pressure?: number; trust?: number;
-  morale?: number; rivalry?: number; money?: number;
-  /** Downforce found for the car, for whoever the player drives for. */
-  car?: number;
-  /** Taken off the car's chance of breaking down. */
-  reliability?: number;
-  /** A promised Formula 1 seat. */
-  preContract?: number;
-}
-
-export interface EventChoice { text: string; hint?: string; effects: Effects; reply: string }
-
-interface When {
-  mode?: 'driver' | 'myteam';
-  tiers?: string[];
-  minRound?: number; maxRound?: number; maxRoundsLeft?: number;
-  /** Place in the championship, this or better. */
-  maxPosition?: number;
-  minRivalry?: number;
-  minPressure?: number;
-  maxTrust?: number;
-  contractUp?: boolean;
-  broke?: boolean;
-  /** Expected to finish here or better this weekend. */
-  maxExpected?: number;
-  // About the race that has just been run.
-  maxFinish?: number;
-  retired?: boolean;
-  wet?: boolean;
-  teammateAhead?: boolean;
-  beatRival?: boolean;
-  /** Places better, or worse, than the car deserved. */
-  overExpected?: number; underExpected?: number;
-  first?: 'points' | 'podium' | 'win';
-}
-
-export interface CareerEvent {
-  id: string;
-  title: string;
-  speaker: SpeakerId;
-  phase: Phase;
-  /** How often it can come up. */
-  once: 'career' | 'tier' | 'season';
-  weight: number;
-  /** A moment in the story: it always happens, the first time it can. */
-  chapter?: boolean;
-  when: When;
-  text: string;
-  choices: EventChoice[];
-}
-
-interface EventFile { schemaVersion: number; events: CareerEvent[] }
+export type { CareerEvent, Effects, EventChoice, Phase, Place, SilentId, SpeakerId, When } from './story/types';
+export { STORY_CAST } from './story/people';
+export { ARCS } from './story/types';
 
 /** One line about what an answer did, for the screen. */
 export interface EffectNote { label: string; good: boolean }
@@ -83,249 +49,708 @@ export interface EffectNote { label: string; good: boolean }
 /** An event with the names filled in and somebody to say it. */
 export interface StoryMoment {
   event: CareerEvent;
+  phase: Phase;
   title: string;
   text: string;
   choices: { text: string; hint?: string }[];
-  speaker: { id: SpeakerId; personId: string; name: string; role: string; teamId?: string };
+  speaker: {
+    id: SpeakerId; personId: string; name: string; role: string; teamId?: string;
+    /** Who it is on the profile pages: the id `characterOf` takes. */
+    characterId: string;
+    /** What `personPicture` takes. */
+    portrait: string;
+  };
+  /** Where it happens, when that is not where this person usually talks. */
+  place?: Place;
+  /** Which story it belongs to, and how far in. */
+  arc?: { id: ArcId; name: string; scene: number };
+  /** What the player did last time, for a line above a scene that follows from it. */
+  recap?: string;
 }
 
-/** The four people who stay with the player from Formula 3 to the end. */
-export const STORY_CAST = {
-  engineer: { name: 'Inés Calder', role: 'Your race engineer' },
-  mentor: { name: 'Walt Hargreaves', role: 'Ran your first karting team' },
-  manager: { name: 'Dominic Vale', role: 'Your manager' },
-  journalist: { name: 'Hanne Lund', role: 'Paddock reporter' },
-} as const;
+/** Races between two scenes of the same story, unless a scene says otherwise. */
+const ARC_DELAY = 2;
+/** Stories going at once. More than this and none of them is followed. */
+const OPEN_ARCS = 2;
+/** How likely a one-off is, by races since anybody last spoke. */
+const CHATTER = { pre: [0, 0.12, 0.5, 0.85], post: [0, 0, 0.2, 0.3] } as const;
+/** Seasons before a story about a teammate or a rival can start with somebody new. */
+const PERSON_REST = 3;
+/** Seasons before a one-off conversation can come round again. */
+const REPEAT_REST = 3;
 
-const NOTE: Partial<Record<keyof Effects, [string, string]>> = {
-  skill: ['Pace', 'Pace'], aggression: ['Attack', 'Attack'], consistency: ['Consistency', 'Consistency'],
-  tyreManagement: ['Tyre care', 'Tyre care'], wetSkill: ['Wet pace', 'Wet pace'], racecraft: ['Racecraft', 'Racecraft'],
-  fans: ['Fans', 'Fans'], reputation: ['Reputation', 'Reputation'], pressure: ['Pressure', 'Pressure'],
-  trust: ['Team trust', 'Team trust'], morale: ['Factory morale', 'Factory morale'], rivalry: ['Rivalry', 'Rivalry'],
+// ---------------------------------------------------------------------------
+// Conditions
+// ---------------------------------------------------------------------------
+
+const list = (v: string | string[]): string[] => (Array.isArray(v) ? v : [v]);
+const run = (form: readonly number[], n: number, ok: (p: number) => boolean): boolean =>
+  form.length >= n && form.slice(-n).every(ok);
+
+type Test<K extends keyof When> = (v: NonNullable<When[K]>, f: StoryFacts, ev: CareerEvent) => boolean;
+
+/** One line for every condition a scene can have. */
+export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
+  mode: (v, f) => f.s.mode === v,
+  tiers: (v, f) => v.includes(f.s.tier),
+  minRound: (v, f) => f.round >= v,
+  maxRound: (v, f) => f.round <= v,
+  minLeft: (v, f) => f.left >= v,
+  maxLeft: (v, f) => f.left <= v,
+  maxPosition: (v, f) => f.table > 0 && f.table <= v && (f.me?.points ?? 0) > 0,
+  minPosition: (v, f) => f.table >= v,
+  minRivalry: (v, f) => (f.rival?.r.heat ?? 0) >= v,
+  maxRivalry: (v, f) => (f.rival?.r.heat ?? 0) <= v,
+  minPressure: (v, f) => f.n.pressure >= v,
+  minTrust: (v, f) => (f.n.trust ?? 50) >= v,
+  maxTrust: (v, f) => (f.n.trust ?? 50) <= v,
+  minFans: (v, f) => f.n.fanRating >= v,
+  contractUp: (v, f) => (f.s.contractYears <= 1) === v,
+  broke: (v, f) => (f.s.team !== null && f.s.team.cashUsd < 0) === v,
+  minCash: (v, f) => (f.s.team?.cashUsd ?? 0) >= v,
+  maxExpected: (v, f) => expectedFinish(f.s) <= v,
+  circuit: (v, f) => f.circuitId === v,
+  home: (v, f) => (f.words.country === f.s.player.nationality) === v,
+
+  maxFinish: (v, f) => f.at > 0 && f.at <= v,
+  minFinish: (v, f) => f.at >= v,
+  finished: (v, f) => (f.at > 0) === v,
+  retired: (v, f) => (f.result?.retired.includes(f.s.playerDriverId) ?? false) === v,
+  wet: (v, f) => (f.at > 0 && f.result!.wetRace) === v,
+  teammateAhead: (v, f) => (f.at > 0 && f.mateAt > 0 && f.mateAt < f.at) === v,
+  // Only when both of them finished: nobody waits in a corridor to talk about an engine.
+  beatRival: (v, f) => f.at > 0 && f.rivalAt > 0 && (f.rivalAt > f.at) === v,
+  overExpected: (v, f) => f.at > 0 && f.expected - f.at >= v,
+  underExpected: (v, f) => f.at > 0 && f.at - f.expected >= v,
+  first: (v, f) => {
+    const before = f.form.slice(0, -1);
+    const n = f.n.flags;
+    if (v === 'win') return f.at === 1 && !before.includes(1) && !n['won-' + f.s.tier];
+    if (v === 'podium') return f.at > 1 && f.at <= 3 && !before.some((p) => p > 0 && p <= 3) && !n['podium-' + f.s.tier];
+    return f.at > 3 && f.at <= 10 && !before.some((p) => p > 0 && p <= 10)
+      && !f.s.history.some((h) => h.playerTier === f.s.tier && h.playerPoints > 0);
+  },
+
+  retiredLast: (v, f) => {
+    const before = f.result ? f.form[f.form.length - 2] : f.form[f.form.length - 1];
+    return (before === 0) === v;
+  },
+  winRun: (v, f) => run(f.form, v, (p) => p === 1),
+  pointsRun: (v, f) => run(f.form, v, (p) => p > 0 && p <= 10),
+  dryRun: (v, f) => run(f.form, v, (p) => p === 0 || p > 10),
+  minWins: (v, f) => (f.me?.wins ?? 0) >= v,
+  maxWins: (v, f) => (f.me?.wins ?? 0) <= v,
+  minPodiums: (v, f) => (f.me?.podiums ?? 0) >= v,
+  maxPodiums: (v, f) => (f.me?.podiums ?? 0) <= v,
+  minDnfs: (v, f) => f.form.filter((p) => p === 0).length >= v,
+  minMateLead: (v, f) => f.mateScore[0] - f.mateScore[1] >= v,
+  maxMateLead: (v, f) => f.mateScore[0] - f.mateScore[1] <= v,
+  minMeetings: (v, f) => f.rivalScore[0] + f.rivalScore[1] >= v,
+  maxRivalGap: (v, f) => f.rivalGap <= v,
+  aheadOfRival: (v, f) => f.rival !== null && f.rivalGap > 0 && !f.rivalAhead === v,
+
+  minSeason: (v, f) => f.seasonNo >= v,
+  maxSeason: (v, f) => f.seasonNo <= v,
+  minAge: (v, f) => f.s.player.age >= v,
+  hasWon: (v, f) => ((f.s.ratings?.record.wins ?? 0) > 0) === v,
+  minCareerPodiums: (v, f) => (f.s.ratings?.record.podiums ?? 0) >= v,
+  maxCareerPodiums: (v, f) => (f.s.ratings?.record.podiums ?? 0) <= v,
+  maxCareerWins: (v, f) => (f.s.ratings?.record.wins ?? 0) <= v,
+  titleAlive: (v, f) => (f.left > 0 && f.table > 0 && f.gap <= f.left * 25) === v,
+  minTitles: (v, f) => (f.s.ratings?.record.titles ?? 0) >= v,
+  maxTitles: (v, f) => (f.s.ratings?.record.titles ?? 0) <= v,
+  lastMax: (v, f) => f.last !== null && f.last.playerPosition > 0 && f.last.playerPosition <= v,
+  lastMin: (v, f) => f.last !== null && f.last.playerPosition >= v,
+  newTeam: (v, f) => (f.last !== null && f.last.playerTeamId !== f.s.teamId) === v,
+  newTier: (v, f) => (f.last?.playerTier !== f.s.tier) === v,
+  mateGone: (v, f) => (f.n.cast?.oldmate !== undefined) === v,
+  minCons: (v, f) => f.cons >= v,
+  maxCons: (v, f) => f.cons > 0 && f.cons <= v,
+  lastConsMax: (v, f) => f.lastCons > 0 && f.lastCons <= v,
+  lastConsMin: (v, f) => f.lastCons >= v,
+  origin: (v, f) => v.includes(f.n.origin ?? 'karting'),
+  temperament: (v, f) => v.includes(f.n.temperament ?? ''),
+  style: (v, f) => v.includes(f.n.drivingStyle ?? ''),
+
+  flag: (v, f) => list(v).every((k) => f.n.flags[k]),
+  notFlag: (v, f) => !list(v).some((k) => f.n.flags[k]),
+  after: (v, f, ev) => {
+    const at = cameFrom(v, f, ev);
+    if (at === null) return false;
+    const wait = ev.when.delay ?? (ev.arc ? ARC_DELAY : 0);
+    if (f.clock - at < wait) return false;
+    return !ev.when.laterSeason || Math.floor(at / WINTER) < Math.floor(f.clock / WINTER);
+  },
+  // Read by `after`, which is the only place they mean anything.
+  delay: (_v, _f, ev) => ev.when.after !== undefined,
+  laterSeason: (_v, _f, ev) => ev.when.after !== undefined,
+  chose: (v, f) => Object.entries(v).every(([id, picks]) => {
+    const a = answerTo(f, id);
+    return a !== undefined && picks.includes(a[0]);
+  }),
+  minBond: (v, f, ev) => bondOf(f.n, characterIdOf(ev.speaker, f)) >= v,
+  maxBond: (v, f, ev) => bondOf(f.n, characterIdOf(ev.speaker, f)) <= v,
+  stranger: (v, f, ev) => !Object.keys(f.n.answers ?? {})
+    .some((key) => BY_ID.get(key.split('@')[0])?.speaker === ev.speaker) === v,
+  minMateBond: (v, f) => f.mate !== null && bondOf(f.n, f.mate.id) >= v,
+  maxMateBond: (v, f) => f.mate !== null && bondOf(f.n, f.mate.id) <= v,
+  exRivalIsMate: (v, f) => (f.parted.rival !== null && f.parted.rival.id === f.mate?.id) === v,
+  atBigteam: (v, f) => (f.s.teamId === f.bigteam) === v,
+  bigteamHere: (v, f) => (f.s.teamId !== f.bigteam
+    && f.s.world.tiers[f.s.tier].teams.some((t) => t.id === f.bigteam)) === v,
 };
 
-export class CareerEventManager {
-  private readonly events: readonly CareerEvent[];
-
-  constructor(file: EventFile = eventData as unknown as EventFile) {
-    if (file.schemaVersion !== 2) throw new Error('Unsupported career event schema: ' + file.schemaVersion);
-    this.events = file.events;
+function holds(when: When, f: StoryFacts, ev: CareerEvent): boolean {
+  for (const key of Object.keys(when) as (keyof When)[]) {
+    const test = CONDITIONS[key] as Test<typeof key> | undefined;
+    if (!test) throw new Error('Unknown condition in ' + ev.id + ': ' + key);
+    if (when[key] !== undefined && !(test as (v: unknown, f: StoryFacts, ev: CareerEvent) => boolean)(when[key], f, ev)) {
+      return false;
+    }
   }
+  return true;
+}
+
+const BY_ID = new Map(SCENES.map((ev) => [ev.id, ev]));
+
+/** Who a scene is about, for the ones that are about whoever it is this year, or was last year. */
+function subjectOf(ev: ArcScene, f: StoryFacts): string {
+  if (ev.arc === 'mate') return (ev.parting ? f.parted.mate?.id : f.mate?.id) ?? '';
+  return (ev.parting ? f.parted.rival?.id : f.rival?.d.id) ?? '';
+}
+
+type ArcScene = Pick<CareerEvent, 'arc' | 'parting'>;
+
+const howOften = (ev: CareerEvent): 'career' | 'tier' | 'season' | 'person' =>
+  ev.once ?? (ev.arc ? (PERSON_ARCS.includes(ev.arc) ? 'person' : 'career') : 'season');
+
+function keyOf(ev: CareerEvent, f: StoryFacts): string {
+  switch (howOften(ev)) {
+    case 'career': return ev.id;
+    case 'tier': return ev.id + '@' + f.s.tier;
+    case 'person': return ev.id + '@' + subjectOf(ev, f);
+    default: return ev.id + '@' + f.s.season.year;
+  }
+}
+
+function arcKey(ev: ArcScene, f: StoryFacts): string {
+  return PERSON_ARCS.includes(ev.arc!) ? ev.arc + '@' + subjectOf(ev, f) : ev.arc!;
+}
+
+function answerTo(f: StoryFacts, id: string): [number, number] | undefined {
+  const ev = BY_ID.get(id);
+  if (!ev) throw new Error('No scene called ' + id);
+  return f.n.answers?.[keyOf(ev, f)];
+}
+
+/** When the scene this one follows was played, or null when it does not follow yet. */
+function cameFrom(after: NonNullable<When['after']>, f: StoryFacts, ev: CareerEvent): number | null {
+  if (ev.arc) {
+    const st = f.n.arcs?.[arcKey(ev, f)];
+    const picks = st ? after[st.last] : undefined;
+    return st && picks !== undefined && (picks === true || picks.includes(st.choice)) ? st.at : null;
+  }
+  let latest: number | null = null;
+  for (const [id, picks] of Object.entries(after)) {
+    const a = answerTo(f, id);
+    if (a && (picks === true || picks.includes(a[0]))) latest = Math.max(latest ?? 0, a[1]);
+  }
+  return latest;
+}
+
+// ---------------------------------------------------------------------------
+// How people feel about the player
+// ---------------------------------------------------------------------------
+
+export function bondOf(n: NarrativeState, id: string): number {
+  return n.bonds?.[id] ?? 50;
+}
+
+function characterIdOf(speaker: SpeakerId, f: StoryFacts): string {
+  switch (speaker) {
+    case 'principal': return 'principal:' + f.s.teamId;
+    case 'f1principal': return 'principal:' + f.f1team;
+    default: return speaker;
+  }
+}
+
+/** The driver a scene is about, or today's rival or teammate when it is not about one. */
+function driverMeant(who: SilentId, ev: CareerEvent, f: StoryFacts): Parted | null {
+  if (ev.parting && who === (ev.arc === 'mate' ? 'teammate' : 'rival')) {
+    return ev.arc === 'mate' ? f.parted.mate : f.parted.rival;
+  }
+  const d = who === 'rival' ? f.rival?.d : f.mate;
+  return d ? { key: '', id: d.id, name: d.lastName } : null;
+}
+
+/** Who a memory is about, when it is about a driver. */
+function aboutWhom(memory: string, f: StoryFacts): string | undefined {
+  const word = /\{(rival|teammate|exrival|exmate)\}/.exec(memory)?.[1];
+  return word === 'rival' ? f.rival?.d.id : word === 'teammate' ? f.mate?.id
+    : word === 'exrival' ? f.parted.rival?.id : word === 'exmate' ? f.parted.mate?.id : undefined;
+}
+
+function moveBond(n: NarrativeState, id: string, by: number): void {
+  if (!id) return;
+  const bonds = n.bonds ?? (n.bonds = {});
+  bonds[id] = clamp((bonds[id] ?? 50) + by, 0, 100);
+}
+
+// ---------------------------------------------------------------------------
+// The manager
+// ---------------------------------------------------------------------------
+
+export class CareerEventManager {
+  constructor(private readonly events: readonly CareerEvent[] = SCENES) {}
 
   get all(): readonly CareerEvent[] { return this.events; }
 
   /**
    * The next conversation, or null for a quiet weekend.
    *
-   * A chapter always happens. Otherwise there is something about every other
-   * weekend, and never two in one weekend: a paddock where everybody always has
-   * a problem stops being worth listening to.
+   * Never more than one between two races: a paddock where everybody always has
+   * a problem stops being worth listening to. A chapter goes first. Then the
+   * long stories, one scene every two or three races, with the ones already
+   * begun ahead of new ones. Everything else fills in.
    */
   draw(career: Career, phase: Phase, rng: Rng, result?: RoundResult): StoryMoment | null {
-    const pool = this.events.filter((ev) => ev.phase === phase && this.matches(ev, career, result));
-    const chapter = pool.find((ev) => ev.chapter);
-    const at = this.stamp(career);
-    if (chapter) return this.stage(career, chapter, result);
-    if (career.state.narrative.lastEventAt === at || rng.next() > (phase === 'pre' ? 0.45 : 0.5)) return null;
-    let roll = rng.next() * pool.reduce((a, ev) => a + ev.weight, 0);
-    for (const ev of pool) {
-      roll -= ev.weight;
-      if (roll <= 0) return this.stage(career, ev, result);
+    const n = career.state.narrative;
+    const year = career.state.season.year;
+    const start = career.round === 0;
+    if (phase === 'opening' || (phase === 'pre' && start && n.openedYear !== year)) {
+      return start && n.openedYear !== year ? this.bookend(career, 'opening', rng) : null;
     }
-    return null;
+    if (phase === 'closing') {
+      return career.seasonComplete && n.closedYear !== year ? this.bookend(career, 'closing', rng) : null;
+    }
+    if (n.lastEventAt === this.stamp(career)) return null;
+
+    const f = storyFacts(career, phase, result);
+    const pool = this.events.filter((ev) => ev.phase === phase && this.matches(ev, f));
+    const chapter = pool.find((ev) => ev.chapter);
+    if (chapter) return this.stage(f, chapter);
+
+    // An answer that has to be followed at once does not wait for the others.
+    const sinceArc = f.clock - (n.lastArcAt ?? -WINTER);
+    const ready = pool.filter((ev) => ev.arc && (sinceArc >= ARC_DELAY || (sinceArc >= 1 && ev.when.delay === 1)));
+    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 0.85 : sinceArc >= 3 ? 0.75 : 0.5)) {
+      const begun = ready.filter((ev) => ev.when.after);
+      return this.stage(f, this.pick(begun.length > 0 ? begun : ready, f, rng, (ev) => {
+        const st = f.n.arcs?.[arcKey(ev, f)];
+        // A teammate or a rival may not be here next year. Everybody else will.
+        return st ? (1 + f.clock - st.at) * (PERSON_ARCS.includes(ev.arc!) ? 3 : 1) : 1;
+      }));
+    }
+
+    // The way to a race is the better time to talk: after one, only now and then.
+    const quiet = Math.min(3, f.clock - (n.lastTalkAt ?? -WINTER));
+    const others = pool.filter((ev) => !ev.arc);
+    if (others.length === 0 || !rng.chance(CHATTER[phase][quiet])) return null;
+    return this.stage(f, this.pick(others, f, rng, (ev) => (aboutTheRace(ev) ? 3 : 1)));
+  }
+
+  /** The first or the last scene of a season. There is always one. */
+  private bookend(career: Career, phase: 'opening' | 'closing', rng: Rng): StoryMoment | null {
+    const f = storyFacts(career, phase);
+    const pool = this.events.filter((ev) => ev.phase === phase && this.matches(ev, f));
+    if (pool.length === 0) return null;
+    const chapter = pool.find((ev) => ev.chapter);
+    if (chapter) return this.stage(f, chapter);
+    // One the player has not heard before, and otherwise the one from longest ago.
+    const age = (ev: CareerEvent): number => this.lastHeard(ev, f) ?? 0;
+    const oldest = Math.min(...pool.map(age));
+    return this.stage(f, this.pick(pool.filter((ev) => age(ev) === oldest), f, rng, () => 1));
+  }
+
+  private pick(
+    pool: readonly CareerEvent[], f: StoryFacts, rng: Rng, worth: (ev: CareerEvent) => number,
+  ): CareerEvent {
+    const score = (ev: CareerEvent): number =>
+      (ev.weight ?? 10) * worth(ev) * (ev.speaker === f.n.lastVoice ? 0.4 : 1);
+    let roll = rng.next() * pool.reduce((a, ev) => a + score(ev), 0);
+    for (const ev of pool) {
+      roll -= score(ev);
+      if (roll <= 0) return ev;
+    }
+    return pool[pool.length - 1];
   }
 
   private stamp(career: Career): string {
     const s = career.state;
-    const last = s.season.tiers[s.tier].results.length;
-    return s.season.year + '-' + s.tier + '-' + last;
+    return s.season.year + '-' + s.tier + '-' + s.season.tiers[s.tier].results.length;
   }
 
-  private key(ev: CareerEvent, career: Career): string {
-    const s = career.state;
-    return ev.once === 'career' ? ev.id : ev.id + '@' + (ev.once === 'tier' ? s.tier : s.season.year);
-  }
-
-  matches(ev: CareerEvent, career: Career, result?: RoundResult): boolean {
-    const s = career.state;
-    const w = ev.when;
-    const n = s.narrative;
-    if (n.firedEvents.includes(this.key(ev, career))) return false;
-    if (w.mode && w.mode !== s.mode) return false;
-    // An owner is the team principal, so nobody can be sent to see one.
-    if (ev.speaker === 'principal' && s.mode === 'myteam') return false;
-    if (w.tiers && !w.tiers.includes(s.tier)) return false;
-
-    // The round about to be run, or the one that has just been run.
-    const round = career.round + (ev.phase === 'pre' ? 1 : 0);
-    const left = career.calendar.length - round + (ev.phase === 'pre' ? 1 : 0);
-    if (w.minRound !== undefined && round < w.minRound) return false;
-    if (w.maxRound !== undefined && round > w.maxRound) return false;
-    if (w.maxRoundsLeft !== undefined && (left > w.maxRoundsLeft || left < 1)) return false;
-    if (w.maxPosition !== undefined
-      && (career.championshipPosition > w.maxPosition || career.standing().points === 0)) return false;
-
-    const rival = mainRival(s);
-    if ((ev.speaker === 'rival' || /\{rival/.test(ev.title + ev.text)) && !rival) return false;
-    if (w.minRivalry !== undefined && (rival?.heat ?? 0) < w.minRivalry) return false;
-    if ((ev.speaker === 'teammate' || /\{teammate/.test(ev.title + ev.text)) && !career.teammate()) return false;
-    if (w.minPressure !== undefined && n.pressure < w.minPressure) return false;
-    if (w.maxTrust !== undefined && (n.trust ?? 50) > w.maxTrust) return false;
-    if (w.contractUp && s.contractYears > 1) return false;
-    if (w.broke && !(s.team && s.team.cashUsd < 0)) return false;
-    if (w.maxExpected !== undefined && expectedFinish(s) > w.maxExpected) return false;
-
-    const me = s.playerDriverId;
-    const about = w.maxFinish !== undefined || w.retired || w.wet || w.first || w.teammateAhead
-      || w.beatRival !== undefined || w.overExpected !== undefined || w.underExpected !== undefined;
-    if (!about) return true;
-    if (!result) return false;
-    const at = result.order.indexOf(me) + 1;
-    const gone = new Set([...result.retired, ...(result.disqualified ?? [])]);
-    const out = at === 0 || gone.has(me);
-    if (w.retired) return at > 0 && result.retired.includes(me);
-    if (out) return false;
-    if (w.maxFinish !== undefined && at > w.maxFinish) return false;
-    if (w.wet && !result.wetRace) return false;
-    const behind = (id: string | undefined): boolean => {
-      const theirs = id ? result.order.indexOf(id) + 1 : 0;
-      return theirs > 0 && !gone.has(id!) && theirs < at;
-    };
-    if (w.teammateAhead && !behind(career.teammate()?.id)) return false;
-    if (w.beatRival !== undefined && rival) {
-      if (rival.driverId === career.teammate()?.id || !result.order.includes(rival.driverId)) return false;
-      if (behind(rival.driverId) === w.beatRival) return false;
+  /** The last year a scene was played, whoever and whichever championship it was about. */
+  private lastHeard(ev: CareerEvent, f: StoryFacts): number | null {
+    let year: number | null = null;
+    for (const [key, a] of Object.entries(f.n.answers ?? {})) {
+      if (key === ev.id || key.startsWith(ev.id + '@')) {
+        year = Math.max(year ?? 0, Math.floor(a[1] / WINTER) + 1);
+      }
     }
-    const expected = career.lastRace?.expected ?? at;
-    if (w.overExpected !== undefined && expected - at < w.overExpected) return false;
-    if (w.underExpected !== undefined && at - expected < w.underExpected) return false;
-    if (w.first === 'win' && at !== 1) return false;
-    if (w.first === 'podium' && at > 3) return false;
-    if (w.first === 'points' && at > TIER_CAR[s.tier].points.length) return false;
-    // Winning is a better story than being on the podium for the first time as well.
-    if (w.first === 'podium' && at === 1) return false;
-    if (w.first === 'points' && at <= 3) return false;
-    return true;
+    return year;
+  }
+
+  matches(ev: CareerEvent, f: StoryFacts): boolean {
+    const n = f.n;
+    const key = keyOf(ev, f);
+    if (n.firedEvents.includes(key)) return false;
+    if (!ev.chapter && howOften(ev) === 'season' && (ev.phase === 'pre' || ev.phase === 'post')) {
+      const heard = this.lastHeard(ev, f);
+      if (heard !== null && f.seasonNo - heard < REPEAT_REST) return false;
+    }
+    if (!this.speakerFor(ev, f)) return false;
+    if (ev.arc && !this.arcReady(ev, f)) return false;
+    if (!holds(ev.when, f, ev)) return false;
+    // A scene that would have to say a name nobody has is not true today.
+    return this.missing(ev, f).length === 0;
+  }
+
+  /** Whether an arc can move to this scene, or start with it. */
+  private arcReady(ev: CareerEvent, f: StoryFacts): boolean {
+    const arcs = f.n.arcs ?? {};
+    const mine = arcKey(ev, f);
+    if (ev.when.after || ev.parting) return arcs[mine] !== undefined && !arcs[mine].done;
+    if (arcs[mine]) return false;
+    let open = 0;
+    for (const [key, st] of Object.entries(arcs)) {
+      const [arc, person] = key.split('@') as [ArcId, string | undefined];
+      if (arc === ev.arc && f.s.season.year - st.began < PERSON_REST) return false;
+      if (!st.done && (!person || key === arcKey({ arc }, f))) open++;
+    }
+    return open < OPEN_ARCS;
+  }
+
+  /** Who says it today, or null when there is nobody who could. */
+  private speakerFor(ev: CareerEvent, f: StoryFacts): SpeakerId | null {
+    const owner = f.s.mode === 'myteam';
+    let who = (owner && ev.asOwner?.speaker) || ev.speaker;
+    const away = isStoryPerson(who) ? AWAY[who] : undefined;
+    if (away && f.n.flags[away] && !ev.fromAway) {
+      if (who !== 'engineer' || !ev.anyEngineer) return null;
+      who = 'standin';
+    }
+    // An owner is the team principal, so nobody can be sent to see one.
+    if (who === 'principal' && owner) return null;
+    return who;
+  }
+
+  private linesOf(ev: CareerEvent, f: StoryFacts): string {
+    const text = (f.s.mode === 'myteam' && ev.asOwner?.text) || ev.text;
+    const recall = ev.recall?.find((r) => holds(r.when, f, ev));
+    return recall ? recall.text + ' ' + text : text;
+  }
+
+  /** Words a scene needs that there is nothing true to put in. */
+  missing(ev: CareerEvent, f: StoryFacts): string[] {
+    const said = [ev.title, this.linesOf(ev, f)];
+    for (const c of ev.choices) {
+      said.push(c.text, c.reply, c.memory ?? '', c.news?.headline ?? '', c.news?.detail ?? '');
+    }
+    return [...said.join(' ').matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !f.words[k]);
   }
 
   /** Fills in the names, and finds the person. */
-  stage(career: Career, ev: CareerEvent, result?: RoundResult): StoryMoment {
-    const s = career.state;
-    const rival = mainRival(s);
-    const rd = rival ? findDriver(s.world, rival.driverId) : undefined;
-    const mate = career.teammate();
-    const f1 = this.f1Suitor(career);
-    const at = result ? result.order.indexOf(s.playerDriverId) + 1 : 0;
-    const words: Record<string, string> = {
-      first: s.player.firstName, last: s.player.lastName,
-      team: findTeam(s.world, s.teamId)?.shortName ?? '',
-      f1team: findTeam(s.world, f1)?.shortName ?? '',
-      rival: rd?.lastName ?? '', teammate: mate?.lastName ?? '',
-      pos: String(at), table: String(career.championshipPosition),
-      left: String(Math.max(0, career.calendar.length - career.round)),
-      points: career.standing().points + (career.standing().points === 1 ? ' point' : ' points'),
-    };
-    const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '');
-    const cast = (STORY_CAST as Record<string, { name: string; role: string }>)[ev.speaker];
-    const speaker: StoryMoment['speaker'] =
-      ev.speaker === 'rival' && rd
-        ? { id: 'rival', personId: rd.id, name: rd.firstName + ' ' + rd.lastName, role: 'Your rival', teamId: rd.teamId }
-        : ev.speaker === 'teammate' && mate
-          ? { id: 'teammate', personId: mate.id, name: mate.firstName + ' ' + mate.lastName, role: 'Your teammate', teamId: mate.teamId }
-          : ev.speaker === 'principal' || ev.speaker === 'f1principal'
-            ? { id: ev.speaker, personId: '', name: '', role: 'Team principal, ' + (ev.speaker === 'principal' ? words.team : words.f1team),
-              teamId: ev.speaker === 'principal' ? s.teamId : f1 }
-            : { id: ev.speaker, personId: 'story-' + ev.speaker, name: cast?.name ?? '', role: cast?.role ?? '', teamId: s.teamId };
+  stage(f: StoryFacts, ev: CareerEvent): StoryMoment {
+    const who = this.speakerFor(ev, f) ?? ev.speaker;
+    const st = ev.arc ? f.n.arcs?.[arcKey(ev, f)] : undefined;
     return {
-      event: ev, title: fill(ev.title), text: fill(ev.text), speaker,
-      choices: ev.choices.map((c) => ({ text: fill(c.text), hint: c.hint })),
+      event: ev, phase: f.phase, place: ev.place,
+      title: fill(ev.title, f), text: fill(this.linesOf(ev, f), f),
+      speaker: this.person(who, f),
+      choices: ev.choices.map((c) => ({ text: fill(c.text, f), hint: c.hint })),
+      arc: ev.arc ? { id: ev.arc, name: ARCS[ev.arc], scene: (st?.scenes ?? 0) + 1 } : undefined,
+      recap: st?.note,
     };
   }
 
-  /** The Formula 1 team that would take a chance: from the back half, and the same one all season. */
-  private f1Suitor(career: Career): string {
-    const teams = teamsByPace(career.state.world, 'F1').filter((t) => !t.isPlayerTeam);
-    const back = teams.slice(-4);
-    return back[(career.state.seed + career.state.season.year) % back.length].id;
+  private person(who: SpeakerId, f: StoryFacts): StoryMoment['speaker'] {
+    const characterId = characterIdOf(who, f);
+    if (isStoryPerson(who)) {
+      const p = STORY_CAST[who];
+      const personId = 'story-' + who;
+      // Cast with their own face, so a screen that looks them up by id finds the same one.
+      personFor(personId, 'guest', p.portrait);
+      return {
+        id: who, personId, name: p.name, role: p.role, teamId: f.s.teamId, characterId,
+        portrait: p.portrait,
+      };
+    }
+    const teamId = who === 'principal' ? f.s.teamId : f.f1team;
+    return {
+      id: who, personId: '', name: fullName(principalFor(teamId)), teamId, characterId,
+      role: 'Team principal, ' + (who === 'principal' ? f.words.team : f.words.f1team),
+      portrait: 'principal:' + teamId,
+    };
   }
 
-  /** Does what the answer said it would, and says so. */
+  /** Does what the answer said it would, remembers it, and says so. */
   apply(career: Career, moment: StoryMoment, choiceIndex: number): { reply: string; notes: EffectNote[] } {
     const s = career.state;
     const n = s.narrative;
-    const choice = moment.event.choices[choiceIndex];
+    const ev = moment.event;
+    const choice = ev.choices[choiceIndex];
     if (!choice) return { reply: '', notes: [] };
-    n.firedEvents.push(this.key(moment.event, career));
-    n.lastEventAt = this.stamp(career);
-    const notes: EffectNote[] = [];
+    const race = moment.phase === 'post' ? s.season.tiers[s.tier].results.at(-1) : undefined;
+    const f = storyFacts(career, moment.phase, race);
 
-    for (const [key, v] of Object.entries(choice.effects) as [keyof Effects, number][]) {
-      switch (key) {
-        // Small and permanent. A career's worth of them adds up to a driver.
-        case 'skill': case 'aggression': case 'consistency':
-        case 'tyreManagement': case 'wetSkill': case 'racecraft':
-          s.player[key] = clamp01(s.player[key] + v);
-          break;
-        case 'fans': n.fanRating = clamp(n.fanRating + v, 0, 100); break;
-        case 'reputation': n.reputation = clamp(n.reputation + v, 0, 100); break;
-        case 'pressure': n.pressure = clamp(n.pressure + v, 0, 100); break;
-        case 'trust':
-          if (s.mode === 'myteam') { career.nudgeEveryDepartment(v * 0.6); notes.push(note('morale', v)); continue; }
-          n.trust = clamp((n.trust ?? 50) + v, 0, 100);
-          break;
-        case 'morale':
-          if (!s.team) continue;
-          career.nudgeEveryDepartment(v);
-          break;
-        case 'rivalry': {
-          const r = mainRival(s);
-          if (!r) continue;
-          r.heat = clamp(r.heat + v, 0, 100);
-          break;
-        }
-        case 'money':
-          if (!s.team) continue;
-          s.team.cashUsd += v;
-          if (v > 0) s.team.ledger.commercialUsd += v;
-          notes.push({ label: (v > 0 ? '+$' : '−$') + (Math.abs(v) / 1e6).toFixed(1) + 'M', good: v > 0 });
-          continue;
-        case 'car': case 'reliability': {
-          const team = findTeam(s.world, s.teamId);
-          if (!team) continue;
-          if (key === 'car') {
-            const up = team.upgrades ?? (team.upgrades = emptyUpgrades());
-            up.aero += v;
-            notes.push({ label: 'A faster car', good: true });
-          } else {
-            team.chassis.failureRate = Math.max(0.006, team.chassis.failureRate - v);
-            notes.push({ label: 'A more reliable car', good: true });
-          }
-          career.reinstall();
-          continue;
-        }
-        case 'preContract': {
-          n.preContract = this.f1Suitor(career);
-          notes.push({ label: 'A seat at ' + (findTeam(s.world, n.preContract)?.shortName ?? '') + ' next season', good: true });
-          continue;
-        }
-        default: {
-          const unknown: never = key;
-          throw new Error('No handler for effect: ' + String(unknown));
-        }
+    const reply = fill(choice.reply, f);
+    const memory = choice.memory ? fill(choice.memory, f) : undefined;
+    const key = keyOf(ev, f);
+    n.firedEvents.push(key);
+    (n.answers ??= {})[key] = [choiceIndex, f.clock];
+    n.lastVoice = moment.speaker.id;
+    if (moment.phase === 'opening') n.openedYear = s.season.year;
+    if (moment.phase === 'closing') n.closedYear = s.season.year;
+    else n.lastEventAt = this.stamp(career);
+    if (moment.phase === 'pre' || moment.phase === 'post') n.lastTalkAt = f.clock;
+
+    if (ev.keep) (n.cast ??= {})[ev.keep] = f[ev.keep];
+    if (ev.arc) this.advance(f, ev, choiceIndex, memory);
+    if (choice.flag) n.flags[choice.flag] = true;
+    if (choice.clear) delete n.flags[choice.clear];
+
+    const notes: EffectNote[] = [];
+    for (const [k, v] of Object.entries(choice.effects) as [keyof Effects, number][]) {
+      const effect = EFFECTS[k];
+      if (!effect) throw new Error('Unknown effect in ' + ev.id + ': ' + k);
+      const said = effect(v, f, moment);
+      // Trust and morale are the same thing in a factory of your own.
+      if (said && !notes.some((was) => was.label === said.label)) notes.push(said);
+    }
+    for (const [who, by] of Object.entries(choice.others ?? {}) as [SpeakerId | SilentId, number][]) {
+      if (who === 'rival' || who === 'teammate') {
+        const d = driverMeant(who, ev, f);
+        if (!d) continue;
+        moveBond(n, d.id, by);
+        notes.push(warmth(d.name, by));
+        continue;
       }
-      notes.push(note(key, v));
+      const id = characterIdOf(who, f);
+      // An owner has no team principal to please.
+      if (!id || (who === 'principal' && s.team)) continue;
+      moveBond(n, id, by);
+      if (isStoryPerson(who)) notes.push(warmth(firstName(who), by));
+    }
+
+    if (memory && moment.speaker.characterId) {
+      const moments = n.moments ?? (n.moments = []);
+      const about = aboutWhom(choice.memory!, f);
+      moments.push({
+        who: moment.speaker.characterId, year: s.season.year, round: f.round, text: memory,
+        ...(about ? { about } : {}),
+      });
+      if (moments.length > MOMENTS_KEPT) moments.splice(0, moments.length - MOMENTS_KEPT);
+    }
+    if (choice.news) {
+      const news = n.news ?? (n.news = []);
+      news.push({
+        year: s.season.year, round: career.round, tier: s.tier, headline: fill(choice.news.headline, f),
+        ...(choice.news.detail ? { detail: fill(choice.news.detail, f) } : {}),
+      });
+      if (news.length > 12) news.splice(0, news.length - 12);
     }
 
     // Anything that moved the driver has to reach the world's copy of them, or
     // the grid keeps racing the version from before the conversation.
     career.syncPlayerIntoWorld();
-    const filled = this.stage(career, { ...moment.event, text: choice.reply });
-    return { reply: filled.text, notes };
+    return { reply, notes };
+  }
+
+  private advance(f: StoryFacts, ev: CareerEvent, choice: number, note: string | undefined): void {
+    const arcs = f.n.arcs ?? (f.n.arcs = {});
+    const key = arcKey(ev, f);
+    // Kept now, because a driver who retires can leave the world altogether.
+    const name = !PERSON_ARCS.includes(ev.arc!) ? undefined
+      : ev.arc === 'mate' ? f.mate?.lastName : f.rival?.d.lastName;
+    const was: ArcState | undefined = arcs[key];
+    arcs[key] = {
+      last: ev.id, choice, at: f.clock,
+      began: was?.began ?? f.s.season.year, scenes: (was?.scenes ?? 0) + 1,
+      ...(note ? { note } : {}),
+      ...(was?.name ?? name ? { name: was?.name ?? name } : {}),
+      ...(ev.ends === true || ev.ends?.includes(choice) ? { done: true } : {}),
+    };
+    f.n.lastArcAt = f.clock;
+  }
+
+  /**
+   * After a winter. A story about a driver who is not here any more is left
+   * open: it has an ending of its own, and that comes early in the new season.
+   *
+   * `before` is how things were when the season ended, read before the market
+   * moved anybody.
+   */
+  newSeason(career: Career, before: SeasonEnd): void {
+    const s = career.state;
+    const n = s.narrative;
+    // So that "the first in Formula 1" is only ever said once, and only when it is.
+    if (before.form.includes(1)) n.flags['won-' + before.tier] = true;
+    if (before.form.some((p) => p > 0 && p <= 3)) n.flags['podium-' + before.tier] = true;
+
+    const mate = career.teammate()?.id;
+    const moved = before.teamId !== s.teamId;
+
+    const cast = n.cast ?? (n.cast = {});
+    if (n.arcs?.ines?.done) delete cast.bigteam;
+    if (before.mateId && before.mateId !== mate && before.mateName) cast.oldmate = before.mateName;
+    else delete cast.oldmate;
+    // The old boss keeps the opinion they had on the last day.
+    if (moved && !s.team) (n.bonds ??= {})['principal:' + before.teamId] = Math.round(before.trust);
+    n.seatPromise = undefined;
   }
 }
 
-function note(key: keyof Effects, v: number): EffectNote {
-  const name = NOTE[key]?.[0] ?? key;
-  // Pressure is the one number that is better lower; a rivalry is neither.
-  return { label: name + (v > 0 ? ' up' : ' down'), good: key === 'pressure' ? v < 0 : key === 'rivalry' ? true : v > 0 };
+export interface SeasonEnd {
+  tier: string;
+  teamId: string;
+  trust: number;
+  mateId?: string;
+  mateName?: string;
+  /** The season's finishes, 0 for a race that was not finished. */
+  form: readonly number[];
 }
+
+/** Enough for a career's worth of memories without filling the save. */
+const MOMENTS_KEPT = 90;
+
+function aboutTheRace(ev: CareerEvent): boolean {
+  const w = ev.when;
+  return w.maxFinish !== undefined || w.retired === true || w.wet === true || w.first !== undefined
+    || w.teammateAhead !== undefined || w.beatRival !== undefined
+    || w.overExpected !== undefined || w.underExpected !== undefined;
+}
+
+function fill(text: string, f: StoryFacts): string {
+  // A surname that ends in a full stop does not need a second one.
+  return text.replace(/\{(\w+)\}/g, (_, k: string, at: number) => {
+    const word = f.words[k] ?? '';
+    return at === 0 || /[.?!] $/.test(text.slice(0, at)) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+  }).replace(/\.\.(?!\.)/g, '.');
+}
+
+// ---------------------------------------------------------------------------
+// Effects
+// ---------------------------------------------------------------------------
+
+type Effect = (v: number, f: StoryFacts, moment: StoryMoment) => EffectNote | null;
+
+// Pressure is the one number that is better lower.
+const moved = (name: string, v: number, good = v > 0): EffectNote =>
+  ({ label: name + (v > 0 ? ' up' : ' down'), good });
+
+const warmth = (name: string, v: number): EffectNote =>
+  ({ label: (v > 0 ? 'Closer to ' : 'Cooler with ') + name, good: v > 0 });
+
+const firstName = (who: StoryPerson): string => STORY_CAST[who].name.split(' ')[0];
+
+/** Small and permanent. A career's worth of them adds up to a driver. */
+const skill = (key: 'skill' | 'aggression' | 'consistency' | 'tyreManagement' | 'wetSkill' | 'racecraft', name: string): Effect =>
+  (v, f) => { f.s.player[key] = clamp01(f.s.player[key] + v); return moved(name, v); };
+
+const standing = (key: 'fanRating' | 'reputation' | 'pressure', name: string): Effect =>
+  (v, f) => { f.n[key] = clamp(f.n[key] + v, 0, 100); return moved(name, v, key === 'pressure' ? v < 0 : v > 0); };
+
+const part = (key: keyof TeamUpgrades, label: string): Effect => (v, f) => {
+  const team = findTeam(f.s.world, f.s.teamId);
+  if (!team) return null;
+  const up = team.upgrades ?? (team.upgrades = emptyUpgrades());
+  up[key] = Math.min(UPGRADE_LIMIT[key], up[key] + v);
+  f.career.reinstall();
+  return { label, good: true };
+};
+
+/** One line for everything an answer can do. */
+export const EFFECTS: { [K in keyof Required<Effects>]: Effect } = {
+  skill: skill('skill', 'Pace'),
+  aggression: skill('aggression', 'Attack'),
+  consistency: skill('consistency', 'Consistency'),
+  tyreManagement: skill('tyreManagement', 'Tyre care'),
+  wetSkill: skill('wetSkill', 'Wet pace'),
+  racecraft: skill('racecraft', 'Racecraft'),
+  fans: standing('fanRating', 'Fans'),
+  reputation: standing('reputation', 'Reputation'),
+  pressure: standing('pressure', 'Pressure'),
+  trust: (v, f) => {
+    if (f.s.mode === 'myteam') { f.career.nudgeEveryDepartment(v * 0.6); return moved('Factory morale', v); }
+    f.n.trust = clamp((f.n.trust ?? 50) + v, 0, 100);
+    return moved('Team trust', v);
+  },
+  morale: (v, f) => {
+    if (!f.s.team) return null;
+    f.career.nudgeEveryDepartment(v);
+    return moved('Factory morale', v);
+  },
+  rivalry: (v, f) => {
+    if (!f.rival) return null;
+    f.rival.r.heat = clamp(f.rival.r.heat + v, 0, 100);
+    return moved('Rivalry', v, true);
+  },
+  money: (v, f) => {
+    const t = f.s.team;
+    if (!t) return null;
+    t.cashUsd += v;
+    if (v > 0) t.ledger.commercialUsd += v;
+    return { label: (v > 0 ? '+$' : '−$') + (Math.abs(v) / 1e6).toFixed(1) + 'M', good: v > 0 };
+  },
+  pay: (v, f) => {
+    if (f.s.team) return null;
+    f.s.salaryUsd = Math.max(100_000, Math.round((f.s.salaryUsd ?? 250_000) * (1 + v) / 10_000) * 10_000);
+    return { label: 'Pay ' + (v > 0 ? 'up ' : 'down ') + Math.round(Math.abs(v) * 100) + '%', good: v > 0 };
+  },
+  years: (v, f) => {
+    if (f.s.team) return null;
+    f.s.contractYears += v;
+    return { label: v === 1 ? 'One more year on your contract' : v + ' more years on your contract', good: true };
+  },
+  car: part('aero', 'A faster car'),
+  grip: part('chassis', 'More grip'),
+  pit: part('pitCrew', 'Quicker pit stops'),
+  reliability: (v, f) => {
+    const team = findTeam(f.s.world, f.s.teamId);
+    if (!team) return null;
+    team.chassis.failureRate = Math.max(0.006, team.chassis.failureRate - v);
+    f.career.reinstall();
+    return { label: 'A more reliable car', good: true };
+  },
+  preContract: (_v, f) => {
+    f.n.preContract = f.f1team;
+    return { label: 'A seat at ' + f.words.f1team + ' next season', good: true };
+  },
+  seat: (_v, f) => {
+    if (f.s.team) return null;
+    // The team in the story when there is one, as long as it races where the player does.
+    const story = f.n.cast?.bigteam;
+    const here = f.s.world.tiers[f.s.tier].teams;
+    f.n.seatPromise = story && story !== f.s.teamId && here.some((t) => t.id === story) ? story : betterTeam(f.s);
+    return { label: 'An offer from ' + (findTeam(f.s.world, f.n.seatPromise)?.shortName ?? '') + ' at the end of the season', good: true };
+  },
+  declared: (v, f) => {
+    if (!f.rival) return null;
+    const { r, d } = f.rival;
+    r.declared = v > 0;
+    r.heat = v > 0 ? Math.max(r.heat, 45) : Math.min(r.heat, 24);
+    r.state = v > 0 ? 'hostile' : 'cordial';
+    return { label: v > 0 ? 'Your rival: ' + d.lastName : 'Peace with ' + d.lastName, good: true };
+  },
+  mateSkill: (v, f) => {
+    if (!f.mate) return null;
+    const d = findDriver(f.s.world, f.mate.id);
+    if (!d) return null;
+    d.skill = clamp01(d.skill + v);
+    d.racecraft = clamp01(d.racecraft + v);
+    return { label: 'A quicker teammate', good: true };
+  },
+  prep: (v, f) => {
+    f.s.prepSlotsLeft = Math.max(0, f.s.prepSlotsLeft + v);
+    return { label: v > 0 ? 'Extra time to prepare' : 'Less time to prepare', good: v > 0 };
+  },
+  bond: (v, f, moment) => {
+    const { characterId, id, name } = moment.speaker;
+    // The boss of the team you drive for already has a number, and it signs contracts.
+    if (id === 'principal') f.n.trust = clamp((f.n.trust ?? 50) + v / 2, 0, 100);
+    else moveBond(f.n, characterId, v);
+    return warmth(isStoryPerson(id) ? firstName(id) : name.split(' ').slice(-1)[0], v);
+  },
+};
+

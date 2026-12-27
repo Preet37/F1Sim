@@ -5,9 +5,8 @@ import { mainRival, teamsByPace, type GoalResult, type RaceGoal, type SeatOffer 
 import { findDriver, TIER_CAR } from '../career/World';
 import { getDriver, getTeam } from '../data/teams';
 import { el } from './frontendKit';
-import { figureSvg } from './people/Figure';
-import { fullName, personFor, principalFor, type Person } from './people/Cast';
-import { lookFor } from './people/Look';
+import { driverPicture, personPicture } from './people/Portrait';
+import { helmetForDriver } from '../career/Identity';
 
 /** The career screens that are about people: a conversation, a contract, a target. */
 
@@ -21,20 +20,18 @@ export const money = (usd: number): string =>
   usd >= 1e6 ? '$' + (usd / 1e6).toFixed(usd % 1e6 === 0 || usd >= 1e7 ? 0 : 1) + 'M'
     : '$' + Math.round(usd / 1000) + 'k';
 
-function personOf(moment: StoryMoment): { person: Person; name: string } {
-  const sp = moment.speaker;
-  if (sp.id === 'principal' || sp.id === 'f1principal') {
-    const p = principalFor(sp.teamId ?? '');
-    return { person: p, name: fullName(p) };
+/** Where it happens. A scene may say; otherwise people are found where they work. */
+function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> {
+  if (moment.place) return moment.place;
+  switch (moment.speaker.id) {
+    case 'principal': case 'f1principal': case 'backer': return 'office';
+    case 'manager': return moment.phase === 'closing' ? 'office' : 'paddock';
+    case 'journalist': return 'press';
+    case 'mentor': return 'kart';
+    case 'designer': return 'garage';
+    default: return moment.phase === 'post' ? 'pitwall' : 'garage';
   }
-  if (sp.id === 'rival' || sp.id === 'teammate') {
-    const p = { ...personFor(sp.personId, 'driver'), look: lookFor(sp.personId, 'driver') };
-    return { person: p, name: sp.name };
-  }
-  return { person: personFor(sp.personId, sp.id === 'journalist' ? 'journalist' : 'guest'), name: sp.name };
 }
-
-export interface StoryScreen { answered: boolean }
 
 /**
  * A conversation: who, what they said, and what you say back.
@@ -46,21 +43,21 @@ export function buildStory(
   host: HTMLElement, moment: StoryMoment,
   onAnswer: (index: number) => { reply: string; notes: EffectNote[] },
 ): void {
-  const { person, name } = personOf(moment);
   const team = getTeam(moment.speaker.teamId ?? '');
   const scene = el('div', 'talk', host);
   scene.style.setProperty('--team', hex(team.colour));
+  scene.style.setProperty('--place', `url("${import.meta.env.BASE_URL}assets/places/${placeOf(moment)}.webp")`);
 
   const who = el('div', 'story-who', scene);
   const art = el('div', 'story-art', who);
-  art.appendChild(figureSvg(person.look, {
-    uid: 'story-' + moment.speaker.id, suit: hex(team.colour), accent: hex(team.accent), pose: 'folded',
-  }));
+  art.appendChild(personPicture(moment.speaker.portrait, { suit: team.colour, accent: team.accent }));
   const plate = el('div', 'story-plate', who);
-  el('div', 'story-name', plate, name);
+  el('div', 'story-name', plate, moment.speaker.name);
   el('div', 'story-role', plate, moment.speaker.role);
 
   const talk = el('div', 'story-talk', scene);
+  // What was said last time, so a story picked up races later still makes sense.
+  if (moment.recap) el('p', 'story-before', talk, 'Before: ' + moment.recap);
   el('div', 'story-line them', talk, moment.text);
   const choices = el('div', 'story-choices', talk);
   el('div', 'story-ask', choices, 'What do you say?');
@@ -122,9 +119,7 @@ export function buildRival(host: HTMLElement, career: Career): boolean {
   const card = el('div', 'rival', host);
   card.style.setProperty('--team', hex(team.colour));
   const face = el('div', 'rival-face', card);
-  face.appendChild(figureSvg(lookFor(d.id, 'driver'), {
-    uid: 'rival-card', suit: hex(team.colour), accent: hex(team.accent), pose: 'folded',
-  }));
+  face.appendChild(driverPicture(helmetForDriver(d.id), { suit: team.colour, accent: team.accent, crop: 'face' }));
   const text = el('div', 'rival-text', card);
   el('div', 'rival-label', text, 'Your rival');
   el('div', 'rival-name', text, d.firstName + ' ' + d.lastName);
