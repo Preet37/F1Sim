@@ -143,7 +143,8 @@ export function buildPaddock(parent: HTMLElement, opts: PaddockOptions): Paddock
       b.classList.toggle('on', i === index);
       b.setAttribute('aria-current', String(i === index));
     });
-    tabs[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // The strip only. Asking for the tab itself would scroll a short page past the team.
+    strip.scrollLeft = tabs[index].offsetLeft - (strip.clientWidth - tabs[index].offsetWidth) / 2;
     opts.onShow?.(team);
   };
 

@@ -18,7 +18,8 @@ import {
   teamObjectives, upgradeKey, type TeamObjective, type UpgradeProject,
 } from './MyTeam';
 import { averageLapWorth, lapGainS } from './CarPace';
-import { simulatorGainS } from './OnTrack';
+import { gripGainS, SIMULATOR_GRIP } from './OnTrack';
+import { readyFrom, type Ready } from './PracticeJobs';
 import {
   circuitFor, positionOf, recordRound, runOffSeason, seasonComplete,
   PROMOTIONS_PER_TIER, simulateRound, sortedConstructors, sortedStandings, startSeason,
@@ -680,9 +681,15 @@ export class Career {
   simulatePlayerRound(opts: { wet?: boolean; grid?: readonly string[] } = {}): RoundResult {
     return simulateRound(this.state.world, this.state.season, this.state.tier, this.chance('race'), {
       ...opts,
-      readyS: this.simulatorReady
-        ? { id: this.state.playerDriverId, s: simulatorGainS(this.currentCircuitId) } : undefined,
+      readyS: { id: this.state.playerDriverId, s: gripGainS(this.currentCircuitId, this.ready.grip) },
     });
+  }
+
+  /** What a simulator day and the jobs done in practice give the player this weekend. */
+  get ready(): Ready {
+    const w = this.state.weekendInProgress;
+    const jobs = w && w.round === this.round ? w.jobs : undefined;
+    return readyFrom(jobs ?? [], this.simulatorReady ? SIMULATOR_GRIP : 0);
   }
 
   /** True when the player has practised the next circuit in the simulator. */

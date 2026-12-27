@@ -1,9 +1,11 @@
+import { KEYBOARD } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
 import { getCompound } from '../data/tires';
 import { liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
 import type { ErsMode } from '../physics/VehiclePhysics';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
+import { fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type TyreHeat } from '../race/WheelData';
 import type { CarEntry } from '../race/CarEntry';
 import type { InputController } from '../input/InputController';
 import { bandOf, COMPONENT_NAMES, type ComponentId } from '../race/DamageModel';
@@ -97,6 +99,10 @@ export class Hud {
   private ersFill!: HTMLElement;
   private ersBadge!: HTMLElement;
   private ersMode!: HTMLElement;
+  private ersLabel!: HTMLElement;
+  /** Brake balance last frame, and when it last moved. */
+  private lastBias = -1;
+  private biasShownAt = -1e9;
   private ersPercent!: HTMLElement;
 
   /** Damage panel: one SVG part per component. */
@@ -195,6 +201,7 @@ export class Hud {
   private radioCard!: HTMLElement;
   private radioMark!: HTMLElement;
   private radioDriver!: HTMLElement;
+  private radioTitle!: HTMLElement;
   private radioTurnsEl!: HTMLElement;
   private readonly radioTurnRows: HTMLElement[] = [];
   /** Timers for the card currently on screen, cleared when it is replaced. */
@@ -620,7 +627,7 @@ export class Hud {
 
     // The battery: what it is doing, the key that changes it, how much is left.
     this.ersBadge = this.el('hud-ersbadge', bottom);
-    this.el('hud-erslabel', this.ersBadge, 'Battery');
+    this.ersLabel = this.el('hud-erslabel', this.ersBadge, 'Battery');
     this.ersMode = this.el('hud-ersmodetext', this.ersBadge, '');
     this.ersPercent = this.el('hud-erspercent', this.ersBadge, '0%');
     const ersBar = this.el('hud-ersbar', this.ersBadge);
@@ -728,29 +735,8 @@ export class Hud {
     // to brake is a UI failure, not a player failure.
     this.helpOverlay = this.el('hud-help', this.root);
     this.helpOverlay.innerHTML =
-      '<div class="help-title">CONTROLS</div>' +
-      '<div class="help-grid">' +
-      '<span class="k">&uarr; / W</span><span>Accelerate</span>' +
-      '<span class="k">B / Space</span><span>Brake</span>' +
-      '<span class="k">&darr;</span><span>Brake, then reverse when stopped</span>' +
-      '<span class="k">&larr; &rarr;</span><span>Steer</span>' +
-      '<span class="k">Shift</span><span>DRS (when available)</span>' +
-      '<span class="k">E</span><span>Battery: charge, balanced, attack, full power</span>' +
-      // The gearbox. Both lines are here because issue #45 was, in the end, a
-      // documentation failure as much as a code one: the number keys latched
-      // manual mode permanently and the only way out was a `0` that appeared
-      // in no menu, on no screen and in no help text.
-      '<span class="k">1&ndash;8</span><span>Select a gear (switches to manual)</span>' +
-      '<span class="k">G</span><span>Gearbox: automatic / manual</span>' +
-      '<span class="k">C</span><span>Camera</span>' +
-      '<span class="k">L</span><span>Request pit stop, or wave it off</span>' +
-      '<span class="k">T</span><span>Pit sheet: next tyre</span>' +
-      '<span class="k">F</span><span>Pit sheet: front wing</span>' +
-      '<span class="k">Enter</span><span>Pit sheet: confirm</span>' +
-      '<span class="k">P</span><span>Pause</span>' +
-      '<span class="k">R</span><span>Racing line</span>' +
-      '<span class="k">Backspace</span><span>Put the car back on the track</span>' +
-      '<span class="k">H</span><span>Toggle this help</span>' +
+      '<div class="help-title">Controls</div><div class="help-grid">' +
+      KEYBOARD.map(([key, does]) => `<span class="k">${key}</span><span>${does}</span>`).join('') +
       '</div>';
 
     // --- Touch overlay ----------------------------------------------------
@@ -821,7 +807,7 @@ export class Hud {
     this.radioMark = this.el('radio-mark', head);
     const who = this.el('radio-who', head);
     this.radioDriver = this.el('radio-driver', who, '');
-    this.el('radio-title', who, 'Radio');
+    this.radioTitle = this.el('radio-title', who, 'Radio');
     // There is no voice switch here any more. There used to be — a 🔊 pip in
     // this header, on the argument that the moment somebody wants the radio to
     // stop talking is the moment it is talking — and it was the second of two
@@ -977,16 +963,18 @@ export class Hud {
     spine.setAttribute('class', 'dmg-chassis');
     svg.appendChild(spine);
 
-    part('frontWingL', 'rect', { x: '8', y: '8', width: '32', height: '13', rx: '3' });
-    part('frontWingR', 'rect', { x: '60', y: '8', width: '32', height: '13', rx: '3' });
-    part('suspFL', 'rect', { x: '10', y: '28', width: '20', height: '22', rx: '4' });
-    part('suspFR', 'rect', { x: '70', y: '28', width: '20', height: '22', rx: '4' });
-    part('sidepodL', 'rect', { x: '16', y: '66', width: '24', height: '44', rx: '6' });
-    part('sidepodR', 'rect', { x: '60', y: '66', width: '24', height: '44', rx: '6' });
+    // Drawn as the driver sees it. The ids are the car model's, whose `L` is on
+    // the driver's right: see `COMPONENT_NAMES`.
+    part('frontWingR', 'rect', { x: '8', y: '8', width: '32', height: '13', rx: '3' });
+    part('frontWingL', 'rect', { x: '60', y: '8', width: '32', height: '13', rx: '3' });
+    part('suspFR', 'rect', { x: '10', y: '28', width: '20', height: '22', rx: '4' });
+    part('suspFL', 'rect', { x: '70', y: '28', width: '20', height: '22', rx: '4' });
+    part('sidepodR', 'rect', { x: '16', y: '66', width: '24', height: '44', rx: '6' });
+    part('sidepodL', 'rect', { x: '60', y: '66', width: '24', height: '44', rx: '6' });
     part('floor', 'rect', { x: '38', y: '74', width: '24', height: '46', rx: '5' });
     part('engine', 'rect', { x: '40', y: '112', width: '20', height: '20', rx: '4' });
-    part('suspRL', 'rect', { x: '8', y: '122', width: '22', height: '26', rx: '4' });
-    part('suspRR', 'rect', { x: '70', y: '122', width: '22', height: '26', rx: '4' });
+    part('suspRR', 'rect', { x: '8', y: '122', width: '22', height: '26', rx: '4' });
+    part('suspRL', 'rect', { x: '70', y: '122', width: '22', height: '26', rx: '4' });
     part('gearbox', 'rect', { x: '42', y: '134', width: '16', height: '14', rx: '3' });
     part('rearWing', 'rect', { x: '20', y: '150', width: '60', height: '12', rx: '3' });
 
@@ -1203,6 +1191,7 @@ export class Hud {
       this.lastMessage = log.length > 0 ? log[log.length - 1] : null;
       this.map = null;
       this.lastAdvice = '';
+      this.lastBias = -1;
       this.lastNeutral = 'none';
       this.lastSessionFlag = 'green';
       this.radioPitShown = false;
@@ -1237,7 +1226,7 @@ export class Hud {
     // the limiter — the pattern a real wheel uses.
     const frac = p.rpmFraction;
     const lit = Math.round(clamp01((frac - 0.45) / 0.55) * this.leds.length);
-    const limiter = frac > 0.985;
+    const limiter = frac > LIMITER_SHARE;
     const flashOn = limiter && (Math.floor(performance.now() / 70) & 1) === 0;
     for (let i = 0; i < this.leds.length; i++) {
       const on = limiter ? flashOn : i < lit;
@@ -1253,18 +1242,30 @@ export class Hud {
 
     // --- ERS --------------------------------------------------------------
     setStyle(this.ersFill, 'width', (p.ersChargePercent * 100).toFixed(1) + '%');
-    setText(this.ersMode, BATTERY_MODES[input.ersMode] + (this.batteryKey ? ' · ' + this.batteryKey : ''));
-    setText(this.ersPercent, Math.round(p.ersChargePercent * 100) + '%');
-    setClass(this.ersBadge, 'hud-ersbadge ers-' + input.ersMode);
+    const mode = input.ersModeNow;
+    setText(this.ersMode, BATTERY_MODES[mode] + (this.batteryKey ? ' · ' + this.batteryKey : ''));
+    // An arrow while energy is going in: under braking, and off the throttle.
+    const charging = p.ersHarvestW > CHARGING_W && p.ersChargePercent < 0.995;
+    setText(this.ersPercent, (charging ? '▲ ' : '') + Math.round(p.ersChargePercent * 100) + '%');
+    setStyle(this.ersPercent, 'color', charging ? 'var(--good)' : '');
+    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode);
+
+    // The brake knob, shown in place of the battery for a moment after a click.
+    const bias = p.brakeBiasFront;
+    if (this.lastBias >= 0 && Math.abs(bias - this.lastBias) > 1e-6) this.biasShownAt = performance.now();
+    this.lastBias = bias;
+    if (performance.now() - this.biasShownAt < BIAS_SHOWN_MS) {
+      setText(this.ersLabel, 'Brakes');
+      setText(this.ersMode, (bias * 100).toFixed(1) + '% front');
+    } else {
+      setText(this.ersLabel, 'Battery');
+    }
 
     // --- Fuel -------------------------------------------------------------
     // Laps of fuel remaining versus laps of race remaining: the number a real
     // driver is actually given, because it says whether they must save.
-    const lapsLeft = engine.lapsRemaining;
-    const perLap = fuelPerLap(player, engine);
-    if (perLap > 0.05 && lapsLeft > 0) {
-      const lapsOfFuel = p.fuelRemaining / perLap;
-      const margin = lapsOfFuel - lapsLeft;
+    const margin = fuelSpareLaps(engine, player);
+    if (margin !== null) {
       setText(this.fuelDelta, (margin >= 0 ? '+' : '') + margin.toFixed(1) + ' laps');
       setClass(this.fuelDelta, margin < 0 ? 'hud-fueldelta bad' : 'hud-fueldelta good');
     } else {
@@ -1280,15 +1281,16 @@ export class Hud {
     setStyle(this.tyreWearRear, 'width', (clamp01(p.rearTires.wear) * 100).toFixed(0) + '%');
     setClass(this.tyreWearFront, 'hud-tyrefill ' + wearClass(p.frontTires.wear));
     setClass(this.tyreWearRear, 'hud-tyrefill ' + wearClass(p.rearTires.wear));
-    setText(this.tyreTempFront, TEMP_WORD[tempClass(p.frontTires.thermalBalance)]);
-    setText(this.tyreTempRear, TEMP_WORD[tempClass(p.rearTires.thermalBalance)]);
-    setClass(this.tyreTempFront, 'hud-tyretemp ' + tempClass(p.frontTires.thermalBalance));
-    setClass(this.tyreTempRear, 'hud-tyretemp ' + tempClass(p.rearTires.thermalBalance));
+    setText(this.tyreTempFront, TEMP_WORD[tyreHeat(p.frontTires.thermalBalance)]);
+    setText(this.tyreTempRear, TEMP_WORD[tyreHeat(p.rearTires.thermalBalance)]);
+    setClass(this.tyreTempFront, 'hud-tyretemp ' + tyreHeat(p.frontTires.thermalBalance));
+    setClass(this.tyreTempRear, 'hud-tyretemp ' + tyreHeat(p.rearTires.thermalBalance));
 
     // --- Position and timing ---------------------------------------------
     setStyle(this.teamStripe, 'background',
       '#' + player.team.colour.toString(16).padStart(6, '0'));
-    setText(this.sessionName, sessionWord(engine.config));
+    setText(this.sessionName, !engine.clockOut || engine.config.kind === 'race'
+      ? sessionWord(engine.config) : player.onFinalLap ? 'Final lap' : 'Time up');
     const totalLaps = engine.config.laps || engine.track.def.raceLaps;
     if (engine.config.kind === 'race') {
       setText(this.lapCounter, String(currentLap(player, totalLaps)));
@@ -1312,8 +1314,8 @@ export class Hud {
 
     // Delta to the player's own best, which is the number that tells you whether
     // the lap in progress is any good.
-    if (player.bestLapTime > 0 && player.lap > 0) {
-      const projected = player.currentLapTime(engine.time) - progressFraction(player, engine) * player.bestLapTime;
+    const projected = lapDeltaS(engine, player);
+    if (projected !== null) {
       setText(this.delta, formatDelta(projected));
       setClass(this.delta, 'timing-delta ' + (projected <= 0 ? 'good' : 'bad'));
       // Bar grows from the centre; +/- 1.5s spans the full half-width.
@@ -1456,7 +1458,16 @@ export class Hud {
       // print the advice string twice over: `DAMAGE — PIT FOR REPAIRS — PRESS
       // PIT` says "pit" three times in five words. The reason, then the
       // control, and nothing between them.
-      if (advice) { text = pitCueText(advice, this.pitAction); cls += ' cue-warn'; }
+      if (advice) {
+        // What it is worth and which key it is take turns: both matter, and there
+        // is room for one.
+        const laps = player.serveLapsLeft();
+        const saves = advice === CHEAP_STOP ? Math.round(engine.cheapStopSavesS()) : 0;
+        const why = laps === 1 ? 'LAST LAP TO SERVE IT' : laps > 1 ? laps + ' LAPS LEFT'
+          : saves > 1 ? 'SAVES ' + saves + ' SECONDS' : '';
+        text = pitCueText(advice, why && Math.floor(engine.time / 3) % 2 === 0 ? why : this.pitAction);
+        cls += ' cue-warn';
+      }
       else {
         const planned = plannedStopCue(engine, player);
         if (planned) { text = planned; cls += ' cue-live'; }
@@ -1502,7 +1513,7 @@ export class Hud {
   private updateTower(engine: RaceEngine, player: CarEntry): void {
     const standings = engine.standings;
     const fit = towerFit(
-      window.innerWidth, window.innerHeight, this.mirrorFloorPx, this.towerChromePx,
+      window.innerWidth / this.scale, this.tall, this.mirrorFloorPx, this.towerChromePx,
       this.pitSheetOpen);
     // THE TOWER GIVES WAY TO THE PIT SHEET on a short screen. 390 pixels of
     // height leaves the notice rail an 82-pixel band between the running order
@@ -1667,7 +1678,7 @@ export class Hud {
       this.tower.classList.toggle('is-timed', timed);
       const box = this.tower.getBoundingClientRect();
       const bottom = Math.round(box.bottom);
-      if (bottom > 0) this.root.style.setProperty('--rail-top', bottom + 8 + 'px');
+      if (bottom > 0) this.root.style.setProperty('--rail-top', bottom / this.scale + 8 + 'px');
       // THE PANEL'S OWN CHROME, MEASURED. Everything the running order is not:
       // the header, the flag band when it is out, the column rule, the
       // fastest-lap strip and the padding. `towerFit` had this as a constant
@@ -1675,9 +1686,9 @@ export class Hud {
       // the board when the column is short. Read here because this branch is
       // already forcing a layout for `--rail-top`, so it costs nothing extra,
       // and used on the next frame.
-      const rowsH = this.rowsBox.getBoundingClientRect().height;
+      const rowsH = this.rowsBox.getBoundingClientRect().height / this.scale;
       if (box.height > 0 && rowsH >= 0) {
-        this.towerChromePx = Math.round(box.height - rowsH)
+        this.towerChromePx = Math.round(box.height / this.scale - rowsH)
           + (this.flagBandShown ? 0 : flagBandPx(fit.compact));
       }
     }
@@ -1755,7 +1766,7 @@ export class Hud {
         ? pitCall(advice, {
           part: COMPONENT_NAMES[worst.id],
           repairable: repairableInBox(worst.id),
-        }, this.pitAction)
+        }, this.pitAction, Math.round(engine.cheapStopSavesS()))
         : null;
       if (call) this.pushAlert(player, call.line, call.chip, call.tone);
     }
@@ -1887,10 +1898,10 @@ export class Hud {
     // the card was measured, a safe-area inset arriving late on a phone. The
     // band is the thing the budget is actually divided from, so measuring it is
     // both the honest key and one `getBoundingClientRect` on one element.
-    const band = Math.round(this.notices.getBoundingClientRect().height);
+    const band = Math.round(this.notices.getBoundingClientRect().height / this.scale);
     const key = this.neutralCue.style.display + '|' + this.pitCue.style.display + '|' +
       this.radioCard.style.display + '|' + (this.pitSheetOpen ? 'pit' : '') + '|' +
-      this.lastTowerShape + '|' + window.innerWidth + 'x' + window.innerHeight +
+      this.lastTowerShape + '|' + this.scale + '|' + window.innerWidth + 'x' + window.innerHeight +
       '|' + this.mirrorFloor + '|' + band;
     if (key === this.lastPinned) return;
     this.lastPinned = key;
@@ -1997,7 +2008,7 @@ export class Hud {
     // is its content. Nothing to size.
     if (!(maxH > 0) || !(maxW > 0)) return;
 
-    const band = this.notices.getBoundingClientRect().height;
+    const band = this.notices.getBoundingClientRect().height / this.scale;
     if (band <= 0) return;
     const gap = parseFloat(getComputedStyle(this.notices).rowGap) || 0;
     // THE CARD IS COUNTED WHETHER OR NOT IT IS CURRENTLY SHOWING, and that is
@@ -2014,7 +2025,7 @@ export class Hud {
     for (const child of this.notices.children) {
       const e = child as HTMLElement;
       if (e === this.radioCard) { n++; continue; }
-      const h = e.getBoundingClientRect().height;
+      const h = e.getBoundingClientRect().height / this.scale;
       if (h < 1) continue;
       n++;
       others += h;
@@ -2074,7 +2085,7 @@ export class Hud {
 
   /** How far the rail's contents overrun its band, pixels. */
   private railOverflowPx(): number {
-    const band = this.notices.getBoundingClientRect().height;
+    const band = this.notices.getBoundingClientRect().height / this.scale;
     // Before the first layout — in a probe, or on the frame the HUD is built —
     // there is nothing to measure and nothing has been shown yet.
     if (band <= 0) return 0;
@@ -2086,7 +2097,7 @@ export class Hud {
       // Fractional, not `offsetHeight`. Four or five children each rounded
       // down to the pixel is several pixels of slack that is not there, which
       // is exactly the margin a card overflows a band by.
-      const h = e.getBoundingClientRect().height;
+      const h = e.getBoundingClientRect().height / this.scale;
       if (h < 1) continue;
       used += h;
       n++;
@@ -2554,6 +2565,11 @@ export class Hud {
     );
   }
 
+  /** Who is on the other end of the radio. In a career it is somebody you know. */
+  setEngineer(name: string | null): void {
+    setText(this.radioTitle, name ? name + ' · Radio' : 'Radio');
+  }
+
   /**
    * THE ONE CARD. Every word the player's own team says reaches the screen
    * through here — a strategy call, a gap, a penalty, a safety car, a
@@ -2880,8 +2896,8 @@ export class Hud {
     setClass(this.throttlePad, 'touch-pad touch-throttle' + (input.throttleHeld ? ' active' : ''));
     setClass(this.brakePad, 'touch-pad touch-brake' + (input.brakeHeld ? ' active' : ''));
     setClass(this.drsPad, 'touch-pad touch-drs' + (player.physics.drsOpen || input.drsHeld ? ' active' : ''));
-    setText(this.batteryPad, BATTERY_MODES[input.ersMode]);
-    setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersMode);
+    setText(this.batteryPad, BATTERY_MODES[input.ersModeNow]);
+    setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
     // Offered once the car has stopped, or while it is already going backwards.
     setStyle(this.reversePad, 'display',
       player.physics.speedMs < 3 || input.reverseTouchHeld ? 'flex' : 'none');
@@ -2956,8 +2972,27 @@ export class Hud {
   private mirrorFloor = 0;
   /** The same, in pixels, for `towerFit`. */
   private get mirrorFloorPx(): number {
-    return this.mirrorFloor * window.innerHeight;
+    return this.mirrorFloor * this.tall;
   }
+
+  /**
+   * How big everything over the race is drawn. 1 is the size it was designed
+   * at, on a screen 900 pixels tall; 0 follows the height of the screen.
+   *
+   * Never bigger than fits: the right-hand column needs 830 pixels before it
+   * meets the map.
+   */
+  setScale(wanted: number): void {
+    const tall = window.innerHeight;
+    const room = Math.max(1, Math.min(tall / 830, window.innerWidth / 1180));
+    const scale = wanted > 0 ? wanted : Math.min(1.5, tall / 900);
+    this.scale = Math.min(room, wanted > 0 ? Math.max(0.8, scale) : Math.max(1, scale));
+    this.root.style.setProperty('zoom', this.scale === 1 ? '' : String(this.scale));
+  }
+
+  private scale = 1;
+  /** The height of the screen, in the HUD's own pixels. */
+  private get tall(): number { return window.innerHeight / this.scale; }
 
   setVisible(v: boolean): void {
     this.root.style.display = v ? 'block' : 'none';
@@ -3015,37 +3050,22 @@ function wearClass(wear: number): string {
 }
 
 /** What the battery is being asked to do, in words. */
+/** Recovery that is worth telling the driver about, watts. */
+const CHARGING_W = 4000;
+/** How long the brake balance stays up after a click, ms. */
+const BIAS_SHOWN_MS = 1800;
+
 const BATTERY_MODES: Record<ErsMode, string> = {
   harvest: 'Charging', balanced: 'Balanced', push: 'Attack', overtake: 'Full power',
 };
 
 /** A tyre temperature, as the driver needs it. */
-const TEMP_WORD: Record<'hot' | 'cold' | 'ideal', string> = { hot: 'Hot', cold: 'Cold', ideal: 'Good' };
-
-function tempClass(balance: number): 'hot' | 'cold' | 'ideal' {
-  if (balance > 1.15) return 'hot';
-  if (balance < -1) return 'cold';
-  return 'ideal';
-}
+const TEMP_WORD: Record<TyreHeat, string> = { hot: 'Hot', cold: 'Cold', ideal: 'Good' };
 
 function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds - m * 60);
   return m + ':' + (s < 10 ? '0' + s : s);
-}
-
-/** How far through the current lap the car is, 0..1. */
-function progressFraction(car: CarEntry, engine: RaceEngine): number {
-  return clamp01(car.s / engine.track.length);
-}
-
-/** Fuel used per lap, from what has actually been burned so far. */
-function fuelPerLap(car: CarEntry, engine: RaceEngine): number {
-  // `car.lap` is the lap the car is ON, so the laps behind it are one fewer.
-  const laps = Math.max(0, car.lap - 1) + progressFraction(car, engine);
-  if (laps < 0.4) return 0;
-  const used = car.setup.fuelLoadL - car.physics.fuelRemaining;
-  return used / laps;
 }
 
 /** Exposed for the standings screen. */
@@ -4126,8 +4146,8 @@ export function fastestLap(
  * `scuderia-rosso`, `meridian`. Career mode then replaces the grid with the real
  * 2026 roster, whose ids are `mclaren`, `ferrari`, `red-bull`, so every lookup a
  * career player could ever make missed, fell through to the default, and named
- * their principal the literal string **"Pit wall"** — behind the one shared
- * silhouette `principalSvg` draws. Two teams, ten teams, forty-two teams: the
+ * their principal the literal string **"Pit wall"** — behind one shared
+ * silhouette. Two teams, ten teams, forty-two teams: the
  * same person every time. The player was not imagining it.
  *
  * The cast now lives in `people/Cast.ts`, which holds a principal for every team
@@ -4184,10 +4204,16 @@ export function lapClock(
  * is actually shown rather than on a reimplementation of it.
  */
 export function pitCall(
-  advice: string, damage?: { part: string; repairable: boolean }, action = 'PRESS L',
+  advice: string, damage?: { part: string; repairable: boolean }, action = 'PRESS L', savesS = 0,
 ): { line: string; chip: string; tone: AlertTone } | null {
   const v = PIT_VOICE[advice];
   if (!v) return null;
+  if (advice === CHEAP_STOP && savesS > 1) {
+    return {
+      line: 'Everybody is driving slowly, so this is the time to stop. It saves about ' + savesS + ' seconds. Box this lap.',
+      chip: action, tone: v.tone,
+    };
+  }
   // The damage call used to promise a new nose whatever was actually broken.
   // `pitAdvice` fires on the WORST component and the crew can only reach the
   // nose and the sidepods, so a car with a cracked floor was being told it
@@ -4334,6 +4360,15 @@ const NOTE_VALID: Readonly<Record<TeamNote['kind'], (s: DriverState) => boolean>
   stranded: () => true,
   recovered: () => true,
   stop: (s) => !s.retired,
+  'box-missed': (s) => !s.retired,
+  'stop-owed': (s) => s.running,
+  'serve-now': (s) => s.running,
+  'black-flag': () => true,
+  plan: (s) => s.running,
+  'flat-spot': (s) => s.running,
+  rescue: (s) => !s.retired,
+  blue: (s) => s.running,
+  'final-lap': (s) => !s.retired && !s.sessionOver,
   'penalty-served': (s) => !s.retired,
   // Pit-lane procedure, addressed to a car on its way in.
   'pit-closed': (s) => !s.retired,
@@ -4372,7 +4407,11 @@ export function pitCueText(advice: string, action = 'PRESS L'): string {
   return (PIT_CUE[advice] ?? advice) + ' · ' + action;
 }
 
+/** What `RaceEngine.pitAdvice` says when everybody else has been slowed down. */
+const CHEAP_STOP = 'SAFETY CAR — CHEAP STOP';
+
 const PIT_CUE: Readonly<Record<string, string>> = {
+  [CHEAP_STOP]: 'CHEAP STOP NOW',
   'DRIVE-THROUGH TO SERVE': 'DRIVE-THROUGH TO SERVE',
   'PENALTY TO SERVE': 'PENALTY TO SERVE',
   'DAMAGE — PIT FOR REPAIRS': 'DAMAGE ON THE CAR',
@@ -4384,6 +4423,10 @@ const PIT_CUE: Readonly<Record<string, string>> = {
 };
 
 const PIT_VOICE: Readonly<Record<string, { line: string; tone: AlertTone }>> = {
+  [CHEAP_STOP]: {
+    line: 'Everybody is driving slowly, so this is the time to stop. Box this lap.',
+    tone: 'go',
+  },
   'DRIVE-THROUGH TO SERVE': {
     line: 'Drive-through penalty. Take it this lap — through the pit lane, no stopping.',
     tone: 'urgent',
@@ -4681,6 +4724,18 @@ export interface TeamContext {
  * Pure and exported so `probe:hudtext` can assert on the sentence rather than
  * on a reimplementation of it.
  */
+/** What the wall says about a stop, from how long it really took. */
+function stopVerdict(note: Extract<TeamNote, { kind: 'stop' }>): string {
+  const t = note.seconds ?? 0;
+  if (t <= 0) return 'Good stop.';
+  const took = t.toFixed(1) + ' seconds';
+  if (note.trouble) return took + ', sorry. ' + note.trouble[0].toUpperCase() + note.trouble.slice(1) + '.';
+  if (note.extra === 'wing') return took + ' with the new wing.';
+  if (note.extra === 'penalty') return took + ' with the penalty.';
+  if (note.extra === 'queue') return took + ', we were still busy with the other car.';
+  return took + (t < 2.6 ? ', great stop.' : t < 3.4 ? ', good stop.' : '.');
+}
+
 export function teamLine(
   note: TeamNote, ctx: TeamContext,
 ): { line: string; tone: AlertTone } {
@@ -4724,7 +4779,7 @@ export function teamLine(
     case 'failure':
       return ctx.mate
         ? { line: who + ' has stopped, ' + note.cause.toLowerCase() + '. Watch your own temperatures.', tone: 'warn' }
-        : { line: note.cause + '. Stop the car, kill the switches. Sorry.', tone: 'urgent' };
+        : { line: note.cause + '. Pull off the road and stop the car. Sorry, that is our race.', tone: 'urgent' };
 
     case 'stranded':
       if (note.onTrack) {
@@ -4752,11 +4807,61 @@ export function teamLine(
       // The one line where the game knows enough to be genuinely useful, so it
       // says all of it: what went on, where it put you, and what the job is.
       return {
-        line: 'Good stop. ' + note.compound + 's on, you rejoin P' + ctx.position +
+        line: stopVerdict(note) + ' ' + note.compound + 's on, you rejoin P' + ctx.position +
           (ctx.rival ? ' with ' + ctx.rival + ' ' + ctx.rivalGapS.toFixed(1) + ' up the road.' : '.') +
           (ctx.lapsLeft > 0 ? ' ' + ctx.lapsLeft + ' to go — get your head down.' : ''),
         tone: 'go',
       };
+
+    case 'box-missed':
+      return ctx.mate
+        ? { line: who + ' went past the box. They have to come round again.', tone: 'info' }
+        : { line: 'You went past the box and the crew cannot reach you. Drive on, we go again next lap.', tone: 'warn' };
+    case 'stop-owed':
+      return ctx.mate
+        ? { line: who + ' is out again without new tyres. They still have to stop.', tone: 'info' }
+        : {
+          line: (note.served ? 'Penalty served, but you' : 'You') + ' still need tyres. Box again next lap.',
+          tone: 'warn',
+        };
+    case 'serve-now':
+      return ctx.mate
+        ? { line: who + ' has one lap left to serve that penalty.', tone: 'info' }
+        : { line: 'This is the last lap to serve the penalty. Come in now, or they throw us out of the race.', tone: 'urgent' };
+    case 'black-flag':
+      return ctx.mate
+        ? { line: who + ' never served the penalty. Black flag, they are out.', tone: 'warn' }
+        : { line: 'Black flag. We did not serve the penalty and we are out of the race. Pull off and stop.', tone: 'urgent' };
+    case 'plan':
+      return {
+        line: note.lap > 0
+          ? 'You stayed out. New plan: stop on lap ' + note.lap + ' for ' + note.compound.toLowerCase() + 's.'
+          : 'You stayed out, and these tyres will reach the end. No more stops, run to the flag.',
+        tone: 'info',
+      };
+
+    case 'flat-spot':
+      return ctx.mate
+        ? { line: who + ' has flat-spotted a tyre. Expect them to stop early.', tone: 'info' }
+        : {
+          line: 'You locked up and wore a flat patch on the ' + note.axle +
+            ' tyres. They will shake until we change them.',
+          tone: 'warn',
+        };
+    case 'rescue':
+      if (note.state === 'waiting') {
+        return { line: 'You are stuck. The marshals are waiting for a gap, then they push you back on.', tone: 'warn' };
+      }
+      return note.lapLost
+        ? { line: 'You are back on the road. That lap will not count, start again.', tone: 'info' }
+        : { line: 'You are back on the road. Check the car and get going.', tone: 'go' };
+    case 'blue':
+      return {
+        line: 'A faster car is lapping you. Lift on the straight and let them by, or it is five seconds.',
+        tone: 'urgent',
+      };
+    case 'final-lap':
+      return { line: 'Time is up, but this lap still counts. Final lap, finish it.', tone: 'go' };
 
     // The four pit-lane notes. They are about a car that is being called in, so
     // the team-mate's version names them and the player's does not — a driver
@@ -5943,52 +6048,6 @@ export function chequerSvg(): SVGSVGElement {
 }
 
 /**
- * The team principal, drawn.
- *
- * A bust in silhouette — head, shoulders, headset, boom mic — on a disc in the
- * team's colour. It is the only face in this game, which is the point: the
- * notification it heads is the only thing on screen that is a person talking
- * rather than a machine reporting, and a portrait says that before a word is
- * read.
- *
- * The silhouette's ink is picked off the disc's luminance rather than fixed,
- * because this grid runs from a #0e3b5c navy to a #9aa5b1 grey and a fixed ink
- * disappears into one end of that or the other.
- */
-export function principalSvg(team: { colour: number }): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 48 48');
-  svg.setAttribute('aria-hidden', 'true');
-
-  const ink = luminanceOf(team.colour) > 0.5 ? '#0a0e14' : '#eaf1fa';
-  const add = (tag: string, attrs: Record<string, string>) => {
-    const e = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    svg.appendChild(e);
-  };
-
-  add('circle', { cx: '24', cy: '24', r: '24', fill: hexOf(team.colour) });
-  // Shoulders. The two arcs follow the disc's own edge, so the bust reads as
-  // cropped by the frame rather than as a shape floating inside it.
-  add('path', {
-    d: 'M24 27.5c-8.6 0-15 4.8-16.7 11.9A24 24 0 0 0 24 48a24 24 0 0 0 16.7-8.6C39 32.3 32.6 27.5 24 27.5z',
-    fill: ink,
-  });
-  add('circle', { cx: '24', cy: '19', r: '8.3', fill: ink });
-  // Headset: band over the crown, a cup at each ear, boom to the mouth.
-  add('path', { d: 'M13.4 20.2a10.6 10.6 0 0 1 21.2 0', fill: 'none', stroke: ink, 'stroke-width': '3' });
-  add('rect', { x: '10.2', y: '18.4', width: '5.2', height: '7.8', rx: '2.6', fill: ink });
-  add('rect', { x: '32.6', y: '18.4', width: '5.2', height: '7.8', rx: '2.6', fill: ink });
-  add('path', {
-    d: 'M13.2 26.4c0 5.2 3.8 8.4 8.6 8.8', fill: 'none', stroke: ink,
-    'stroke-width': '2.2', 'stroke-linecap': 'round',
-  });
-  add('circle', { cx: '24', cy: '24', r: '23', fill: 'none', stroke: 'rgba(255,255,255,0.22)', 'stroke-width': '1.6' });
-  return svg;
-}
-
-/**
  * The sky, drawn.
  *
  * A cloud, a sun behind it, and three rain strokes. Every element is present
@@ -6027,14 +6086,6 @@ export function weatherGlyphSvg(): SVGSVGElement {
 
 function hexOf(c: number): string {
   return '#' + c.toString(16).padStart(6, '0');
-}
-
-/** Rec. 709 relative luminance, 0..1. */
-function luminanceOf(c: number): number {
-  const r = ((c >> 16) & 0xff) / 255;
-  const g = ((c >> 8) & 0xff) / 255;
-  const b = (c & 0xff) / 255;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 /** FNV-1a, so a team's device is the same on every machine and every run. */

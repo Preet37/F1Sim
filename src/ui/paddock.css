@@ -28,7 +28,7 @@
 .pk-stat b { text-align: right; font-weight: 700; }
 .pk-track { grid-column: 1 / -1; grid-row: 2; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
 .pk-track span { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--team) 70%, #fff); }
-.pk-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+.pk-strip { position: relative; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
 .pk-strip::-webkit-scrollbar { display: none; }
 .pk-tab { flex: 1 0 auto; min-width: 84px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 9px; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-2); cursor: pointer; background: linear-gradient(0deg, var(--team) 0 4px, var(--carbon-1) 4px); }
 .pk-tab:hover { color: #fff; }

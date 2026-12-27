@@ -1,4 +1,5 @@
 import type { TierId } from '../data/roster';
+import { jobsTimeS } from './PracticeJobs';
 import {
   DEFAULT_WEEKEND_OPTIONS, minimumQualifyingDurationS, practiceSegmentsFor, qualifyingSegmentsFor, raceLapsFor,
   type WeekendOptions,
@@ -67,8 +68,9 @@ export function weekendPlan(
     .slice(0, tier === 'F1' ? 3 : 1)
     .map((p, _, all) => ({
       kind: 'practice', name: all.length === 1 ? 'Practice' : p.name, laps: 0,
-      // Long enough to set the lap time that practice pays for.
-      durationS: Math.max(p.durationS, minimumQualifyingDurationS(circuit.referencePoleTimeS)),
+      // The only practice is long enough for every job the engineer has.
+      durationS: Math.max(p.durationS, all.length === 1
+        ? jobsTimeS(circuit.referencePoleTimeS) : minimumQualifyingDurationS(circuit.referencePoleTimeS)),
     }));
   if (opts.runQualifying) out.push(...qualifyingPlan(tier, cars, opts, circuit.referencePoleTimeS));
   out.push({

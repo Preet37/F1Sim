@@ -377,6 +377,10 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
     fact(facts, 'Pay', usd(mate.salaryUsd) + ' a year');
     const e = career.season.tiers.F1.standings.find((x) => x.driverId === mate.id);
     fact(facts, 'This season', (e?.points ?? 0) + ' points');
+    if (mate.contractYears <= 1) {
+      fact(facts, 'New deal', 'To the end of ' + (career.season.year + 2) + ', for '
+        + usd(Math.round(mate.salaryUsd * 1.08)) + ' a year');
+    }
   }
   const said = el('div', 'tm-said', d);
   const row = el('div', 'tm-step', d);
@@ -396,11 +400,13 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
     fact(facts, 'Contract', seasons(t.powerUnitYearsLeft));
     fact(facts, 'Price', mine.costUsd > 0 ? usd(mine.costUsd) + ' a year' : 'Free');
     fact(facts, 'Breakdowns', oneInRaces(performanceOf(team).failureRate));
+    // The market screen makes the same offer in the same words.
+    if (t.powerUnitYearsLeft <= 1) fact(facts, 'New deal', '3 seasons, this one included, at the same price');
   }
   const heard = el('div', 'tm-said', e);
   const buttons = el('div', 'tm-step', e);
   if (t.powerUnitYearsLeft <= 1) {
-    btn(buttons, 'Renew for three years', 'btn', () => {
+    btn(buttons, 'Renew the engine', 'btn', () => {
       const r = career.renewPowerUnit(3);
       if (r.ok) refresh(); else heard.textContent = r.reason;
     });
@@ -464,7 +470,7 @@ export function engineDeal(host: HTMLElement, opts: { career: Career; onChange: 
       };
       void ask('Change to ' + o.unit.shortName + ' engines?',
         (fee > 0 ? 'Ending the deal you have costs ' + usd(fee) + '. ' : '')
-        + 'The new deal is for three years, and the engine is in the car from the next session.',
+        + 'The new deal is for 3 seasons, this one included, and the engine is in the car from the next session.',
         'Sign').then((yes) => { if (yes) sign(); });
     }, 'Sign ' + o.unit.shortName);
     go.disabled = !o.available || fee > t.cashUsd;

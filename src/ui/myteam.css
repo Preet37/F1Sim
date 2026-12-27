@@ -415,8 +415,13 @@
 .wk-more > summary:hover { color: var(--ink); }
 .wk-more > summary:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
 .wk-line { font-size: 15px; color: var(--ink-2); margin-bottom: 14px; }
-.wk-learn { margin: 12px 0 0; font-size: 15px; color: var(--ink-2); }
-.wk-learn.done { color: var(--good); }
+.wk-jobs { margin: 0 0 14px; padding: 16px 18px; border-radius: var(--card-r); background: var(--carbon-1); }
+.wk-jobs-title { margin-bottom: 8px; font-size: 17px; font-weight: 700; }
+.wk-job { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(200px, 1.2fr); gap: 4px 16px; padding: 7px 0; font-size: 15px; color: var(--ink-2); }
+.wk-job b { color: var(--ink); font-weight: 600; }
+.wk-job-worth { text-align: right; }
+.wk-job.done span { color: var(--good); }
+.wk-jobs-note { margin: 8px 0 0; font-size: 14px; color: var(--ink-3); }
 .wk-change { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 14px; font-size: 15px; color: var(--ink-2); }
 .wk-change .btn { flex: none; }
 @media (max-width: 760px) {

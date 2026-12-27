@@ -10,10 +10,17 @@
 .school-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 .school.is-done { background: rgba(20, 104, 62, 0.94); }
 .school.is-done .school-title::after { content: ' ✓'; }
+/* After it has been read, one line, so the road ahead stays clear. */
+.school.is-small { display: flex; align-items: baseline; gap: 10px; width: auto; max-width: min(620px, calc(100vw - 32px)); padding: 9px 16px; }
+.is-small .school-count, .is-small .school-skip { display: none; }
+.is-small .school-title { flex: none; margin: 0; font-size: 16px; }
+.is-small .school-text { font-size: 16px; font-variant-numeric: tabular-nums; }
 .school-actions { display: flex; gap: 10px; margin-top: 14px; }
 @media (max-height: 480px) {
   .school { top: calc(8px + var(--safe-t, 0px)); width: min(400px, 46vw); padding: 10px 14px 12px; }
   .school-title { font-size: 17px; }
   .school-text { font-size: 14px; }
+  .school.is-small { padding: 6px 12px; }
+  .is-small .school-title, .is-small .school-text { font-size: 14px; }
 }
 .in-school .hud-tower, .in-school .hud-gaps { display: none !important; }

@@ -1,24 +1,12 @@
 /**
  * The pause menu.
  *
- * `P` and `Escape` already stopped the simulation clock before this existed, and
- * that was the whole problem: the picture froze, the engine note cut, and
- * nothing on screen said why or offered a way out. A pause with no menu is
- * indistinguishable from a crash, and on a phone — where there is no Escape key
- * — it was also unreachable and unescapable.
+ * Every way out says what it costs, because the player reads this with a race
+ * waiting. In a championship leaving keeps the weekend, retiring counts, and a
+ * second go is limited; outside one, nothing is at stake and it says less.
  *
- * Four things belong here and nothing else does. Resume, because that is what
- * pause is for. Restart, because the single most common reason to reach for the
- * pause button mid-session is that the last thirty seconds went badly. Settings,
- * because assists and difficulty are exactly what a player wants to change when
- * a session is going wrong, and making them go back to the main menu to do it
- * means abandoning the session. And quit, stated plainly as abandoning the
- * session, because it is destructive and should not be a surprise.
- *
- * The overlay is a sibling of the HUD rather than one of the app's screens: the
- * canvas keeps its last frame behind it. A paused race that shows you the corner
- * you are stopped in is a pause; one that cuts to a black menu page is a
- * different screen, and coming back from it feels like a reload.
+ * It sits over the picture rather than replacing it, so a paused race still
+ * shows the corner it stopped in.
  */
 
 export interface PauseMenuInfo {
@@ -26,8 +14,10 @@ export interface PauseMenuInfo {
   circuitName: string;
   /** A line of state — position, lap, flag — shown under the title. */
   status: string;
-  /** Set when quitting will lose an unrecorded result. */
-  quitWarning?: string;
+  /** Second goes left this weekend, or null when they are not counted. */
+  restartsLeft: number | null;
+  /** True when leaving keeps the weekend, so the session can be run later. */
+  keeps: boolean;
   /** The driving-help quick choice, so nobody has to leave the race to find it. */
   help: { value: string; options: readonly { id: string; label: string; note: string }[] };
 }
@@ -39,6 +29,10 @@ export interface PauseMenuActions {
   onQuit: () => void;
   /** Puts the car back on the road. Absent when it cannot be done now. */
   onRecover?: () => void;
+  /** Stops practice here and goes on with the weekend. Absent anywhere else. */
+  onEndPractice?: () => void;
+  /** Ends the player's race for good. Absent outside a race. */
+  onRetire?: () => void;
   onHelp: (id: string) => void;
   /** Opens Settings on the driving-help page. */
   onHelpDetail: () => void;
@@ -63,7 +57,7 @@ export class PauseMenu {
 
     this.title = document.createElement('div');
     this.title.className = 'pause-title';
-    this.title.textContent = 'PAUSED';
+    this.title.textContent = 'Paused';
     card.appendChild(this.title);
 
     this.subtitle = document.createElement('div');
@@ -91,7 +85,7 @@ export class PauseMenu {
         : e.key === 'ArrowUp' || e.key === 'Tab' ? -1 : 0;
       if (!step) return;
       e.preventDefault();
-      const all = [...this.root.querySelectorAll('button')];
+      const all = [...this.root.querySelectorAll('button')].filter((b) => !b.disabled);
       const at = all.indexOf(document.activeElement as HTMLButtonElement);
       all[(at + step + all.length) % all.length]?.focus();
     });
@@ -121,15 +115,32 @@ export class PauseMenu {
 
     const resume = add('Resume', 'Back to the car', actions.onResume);
     if (actions.onRecover) {
-      add('Put Me Back On Track', 'Lifts the car onto the road where you are',
+      add('Put me back on track', 'Lifts the car onto the road where you are',
         actions.onRecover, 'btn secondary');
     }
-    add('Restart Session', 'Same circuit, same session, from the start',
+    if (actions.onEndPractice) {
+      add('End practice', 'Go on with the weekend. What you have earned is kept', actions.onEndPractice, 'btn secondary');
+    }
+    const again = info.restartsLeft;
+    const restart = add('Restart session',
+      again === null ? 'From the start, with nothing lost'
+        : again === 0 ? 'You have used both restarts this weekend'
+          : 'From the start. ' + (again === 1 ? 'This is your last one' : again + ' left') + ' this weekend',
       actions.onRestart, 'btn secondary');
+    restart.disabled = again === 0;
     add('Settings', 'Driving help, difficulty, camera and sound',
       actions.onSettings, 'btn secondary');
-    add('Quit to Menu', info.quitWarning ?? 'Abandon this session',
-      actions.onQuit, 'btn secondary danger');
+    if (actions.onRetire) {
+      add('Retire the car', 'Your race is over and scores nothing. The result counts',
+        actions.onRetire, 'btn secondary danger');
+    }
+    if (info.keeps) {
+      add('Save and leave', 'You run this session again when you come back. '
+        + (again ? 'That uses one restart' : 'Everything before it is kept'),
+        actions.onQuit, 'btn secondary');
+    } else {
+      add('Leave', 'Nothing from this session is kept', actions.onQuit, 'btn secondary danger');
+    }
 
     this.drawHelp(info.help, actions);
     this.root.classList.remove('hidden');

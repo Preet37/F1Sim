@@ -7,6 +7,7 @@ import type {
 } from './MyTeam';
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
+import type { JobId } from './PracticeJobs';
 import type { SeasonTables } from './DriverRecords';
 
 /**
@@ -293,8 +294,8 @@ export interface WeekendProgress {
   setup?: unknown;
   /** Sessions started again this weekend. A career allows two. */
   restarts?: number;
-  /** The player set a lap time in practice, so the engineers know the circuit. */
-  learned?: boolean;
+  /** The engineer's jobs finished in practice. Each one helps for this weekend. */
+  jobs?: JobId[];
 }
 
 export interface CareerState {
