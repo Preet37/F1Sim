@@ -4,15 +4,15 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**147 problems found. 86 done, 61 to go.**
+**147 problems found. 100 done, 47 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
-| What you asked for yourself | 11 | 9 |
+| What you asked for yourself | 11 | 10 |
 | Pit stops and strategy | 28 | 19 |
 | Driving, controls, physics and the other drivers | 27 | 10 |
-| Career, story, My Team and the people | 28 | 16 |
-| Menus and the screen while you drive | 25 | 24 |
+| Career, story, My Team and the people | 28 | 28 |
+| Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 8 |
 
 ## How to use a prompt
@@ -125,7 +125,9 @@ Before you say it is finished
 - **Do this.** Clear the lane, pave it to the garages, put the wall between the lane and the track, stand people where people stand.
 - **It is right when.** `validate:world` and `probe:pitlane` pass and a drive down every pit lane meets nothing.
 
-### [ ] ASK-10. The My Team screen
+### [x] ASK-10. The My Team screen
+
+> **Done.** Opens on the car in your paint, with one large next decision and tabs for the rest. A team is made in steps with the car always on screen.
 
 - **What the player sees.** Plates of text. No car, no garage, nobody in it. See CAR-28.
 - **Do this.** Open on the car in the team's colours, both drivers beside it, one large next decision, and four tabs: Factory, Drivers, Money, News. Creation is four steps (name, paint, engine, driver) with the car always on the screen and the money left always visible.
@@ -647,13 +649,17 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - "Race Weekend" (`main.ts:2312`) resets a saved weekend with no warning, while Resume is a faint secondary button (`main.ts:2279`). "Practice Only" and "Simulate Race" also discard it (`main.ts:2295-2310`).
 - **Do this.** Make Resume the primary button when a weekend is saved, and confirm before discarding.
 
-### [ ] CAR-8. Quitting wipes the whole weekend; reloading or restarting gives free retries
+### [x] CAR-8. Quitting wipes the whole weekend; reloading or restarting gives free retries
+
+> **Done.** Your place is stored every lap. After a reload you are told where you were and can go out again, which uses one restart, or have the rest worked out.
 
 - `abandonSession` (`main.ts:5317-5337`) forgets the weekend, qualifying included. The menu warns "no points, no result", but no round is recorded, so you just run it again.
 - Reloading mid-race restarts from the lights. Pause > Restart is unlimited in career (`main.ts:4800`).
 - **Do this.** Offer "save and leave" (back to the start of this session) or "retire" (records a DNF). Add a limited-restarts career option and a lap-by-lap race checkpoint.
 
-### [ ] CAR-9. Decisions that lead nowhere
+### [x] CAR-9. Decisions that lead nowhere
+
+> **Done.** The teammate and the engine can be kept on, with the length and the price on the button.
 
 - "Re-sign your teammate" opens a market that says "Already in your second car" (`Newsroom.ts:555-565`, `DriverMarketScreen.ts:242`). "Your engine deal is up" leads to "Already your supplier" (`Career.ts:1726`).
 - Nothing happens at expiry. In a test run the teammate was replaced without asking after year 2, because `fillSeats` includes your team (`Season.ts:412-418`).
@@ -674,19 +680,25 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - "Box now, commit to the slick" and "hold position" appear after the race (`main.ts:~6190`), and replies use a browser `alert()` (`main.ts:6221`).
 - **Do this.** Tag events pre-race, in-race radio or post-race. Show results in the page.
 
-### [ ] CAR-12. Driver ratings do not affect the car you drive, and tyre management affects no car's wear
+### [x] CAR-12. Driver ratings do not affect the car you drive, and tyre management affects no car's wear
+
+> **Done.** A driver's tyre care sets how fast their tyres wear, in a driven race and a skipped one, and the predicted stint uses the same sum.
 
 - `tyreAbuse` is calculated at `AIVehicleController.ts:446` and never read. Tyre management only changes the predicted stint length (`Strategy.ts:76`).
 - Preparation says training gives "Longer stints" (`Preparation.ts:42`) and that every option "moves a number the car uses". For a human driver, training makes the strategy screen promise tyre life the car does not have.
 - **Do this.** Apply `tyreAbuse` to wear for AI cars and a small ±3-5% version to the player's car, or say clearly that ratings only affect simulated races.
 
-### [ ] CAR-13. "Simulator" preparation does nothing
+### [x] CAR-13. "Simulator" preparation does nothing
+
+> **Done.** A simulator day gives grip at that circuit for the weekend, and the screen prints how much time it is worth there.
 
 - It sets `simulatorPrepared` (`Career.ts:926-928`), which nothing reads.
 - In a driver career, media, factory and sponsor days have no useful effect either.
 - **Do this.** Simulator gives a better baseline setup and a corner-by-corner target for that circuit.
 
-### [ ] CAR-14. Perks and accolades are display only
+### [x] CAR-14. Perks and accolades are display only
+
+> **Done.** Replaced by three that work: less pressure after a bad race, less trust lost for a missed target, and an extra preparation slot.
 
 - "2 Simultaneous Upgrades" and "R&D Rush" (`DriverRatings.ts:786-794`) are only drawn. One project per department is still enforced (`Career.ts:1470`).
 
@@ -697,7 +709,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - The same scripted questions every race (`main.ts:6013-6105`), including a hard-coded "second wet race the championship has had" (line 6085) and "You led that from the front" for any win.
 - **Do this.** A pool of 40+ questions with conditions (pole, first win, crash, teammate, rival, streak), with effects routed to values that matter.
 
-### [ ] CAR-16. Rules that differ from real F1
+### [x] CAR-16. Rules that differ from real F1
+
+> **Done.** Cuts, the fastest-lap point, locked setups, sprints and engine penalties are in. Licence points are not.
 
 - **Qualifying cuts:** fixed at 15 and 10 (`WeekendFormat.ts:33-34`) for a 22 or 24-car field. 22 cars should be 16 then 10.
 - **Fastest-lap point:** still awarded in F1 (`World.ts:124`), though abolished from 2025. It also goes to the driver but not the constructor (`Season.ts:191-194`).
@@ -708,18 +722,24 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Short races:** a 1-lap custom race pays full points (`WeekendFormat.ts:133-135`).
 - **Fix order:** cuts, fastest lap, parc ferme (front wing only), sprint weekends, then grid penalties.
 
-### [ ] CAR-17. "Start from the championship order" is not true
+### [x] CAR-17. "Start from the championship order" is not true
+
+> **Done.** It is now the championship order, or the pace of the teams before the first race.
 
 - The text (`main.ts:3542`) does not match `fieldFor` (`main.ts:4094-4122`), which uses team list order. The championship leader can start last.
 - **Do this.** Sort by `sortedStandings`, using team pace for round 1.
 
-### [ ] CAR-18. Losing a save is silent
+### [x] CAR-18. Losing a save is silent
+
+> **Done.** Older good copies are kept and opened by themselves, "Not saved" is said out loud, and a career can be saved to a file, opened from one, or deleted.
 
 - `saveCareer` returns false when storage is full, and every caller ignores it.
 - There is one copy and no backup. `exportSave`/`importSave` (`SaveManager.ts:355-363`) have no button, and `removeCareer` (`ProfileStore.ts:388`) has none either.
 - **Do this.** Keep the last two good copies, show a "Not saved" banner, and add export, import and delete-career buttons.
 
-### [ ] CAR-19. Key screens are missing or wrong
+### [x] CAR-19. Key screens are missing or wrong
+
+> **Done.** Both tables, the team's year in full, and a season page that knows whether you won. A career that is over stays over.
 
 - There is no constructors' table (`main.ts:2315-2369`), though prize money depends on it.
 - The team's year-end report (prize, cap audit, fines) is calculated and never shown (`main.ts:5703-5706`).
@@ -734,12 +754,16 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - At aero level 2, gain per $M is 0.00114 for Refinement, 0.00106 for Development and 0.00102 for Concept. Refinement also has the lowest risk (3% against 17%) and finishes in 2 rounds instead of 8. Unfinished work is wiped at season end (`Career.ts:1924`).
 - **Do this.** Raise the Concept gain to about 0.045, make repeated refinements in one area give less, and carry unfinished work over at 60%.
 
-### [ ] CAR-21. Two different race simulators
+### [x] CAR-21. Two different race simulators
+
+> **Done.** Skipping a race now ends with the same podium, press and paddock as driving it. The instant result and the skipped race are still worked out in two ways.
 
 - "Simulate Race" uses a scoring formula. Skipping from the briefing runs the full race engine, but then skips the podium, press, ratings and event screens (`main.ts:4506-4542`).
 - **Do this.** Use one path and show the same screens.
 
-### [ ] CAR-22. Default weekend is far too long
+### [x] CAR-22. Default weekend is far too long
+
+> **Done.** A new career starts on a short weekend with one practice, and practice has three jobs that pay for the weekend.
 
 - Three practices, full qualifying and 100% distance for a new F3 rookie (`WeekendFormat.ts:122-129`), and practice gives no reward.
 - **Do this.** Ask at career start (Quick / Medium / Full) and default to 25% distance with one practice. Add practice programmes (track learning, tyre, qualifying pace) that pay development and setup knowledge.
@@ -787,7 +811,9 @@ Already known: the pit entry can never close (QA_FINDINGS A7).
 - **Proper fix:** this drawing style will always look like an illustration. For "real humans", use a pre-rendered portrait set (about 40-60 fictional faces, several expressions, small WebP files) or one good 3D head baked to images. Keep SVG for tiny icons.
 - **It is right when.** Make a 40-driver contact sheet and review it by eye. The existing `probe:people` checks geometry and difference, not looks.
 
-### [ ] CAR-28. My Team is all plates and text
+### [x] CAR-28. My Team is all plates and text
+
+> **Done.** See ASK-10.
 
 - Team HQ stacks decisions, a 38px logo, a cap bar, factory plates, ledger and news (`TeamHQ.ts:79-92`). It has no car, garage, teammate or principal.
 - Team creation squeezes name, paint, a five-column engine table, a driver table and money into a 380px column (`myteam.css:147`).
@@ -944,7 +970,9 @@ Nothing teaches braking, DRS, battery or pitting.
 Order is circuit, sessions, garage, five card grids of weekend options, then 11 circuits (main.ts:2492-2513).
 - **Do this.** Circuit strip at the top, a "Race now" summary, and "Weekend options" collapsed. Those options duplicate Settings → Weekend.
 
-### [ ] UI-18. "Speed-sensitive steering" silently does nothing
+### [x] UI-18. "Speed-sensitive steering" silently does nothing
+
+> **Done.** It says "Only used when automatic steering is off".
 
 unless aids are Pro (main.ts:4636-4637).
 - **Do this.** Disable it with "Only used when steering help is off".
