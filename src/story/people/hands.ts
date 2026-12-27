@@ -48,6 +48,11 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   walt: { stand: ['behind', 'clasp', 'hang'], talk: ['offer', 'cup', 'self', 'calm', 'roll'], lively: 0.6 },
   hanne: { stand: ['clasp', 'hang'], talk: ['pinch', 'blade', 'roll', 'cup', 'one'], lively: 0.9 },
   dominic: { stand: ['clasp', 'hang', 'clasp'], talk: ['open', 'offer', 'calm', 'cup', 'aside'], lively: 0.8 },
+  engineer: { stand: ['fold', 'clasp', 'hang'], talk: ['pinch', 'one', 'blade', 'calm'], lively: 0.5 },
+  mechanic: { stand: ['hang', 'fold', 'hang'], talk: ['calm', 'offer', 'one'], lively: 0.4 },
+  designer: { stand: ['hang', 'hip', 'clasp'], talk: ['roll', 'cup', 'pinch', 'open', 'aside'], lively: 1.2 },
+  standin: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'calm', 'offer', 'open'], lively: 0.9 },
+  backer: { stand: ['clasp', 'hang'], talk: ['one', 'blade', 'offer', 'calm'], lively: 0.6 },
   you: { stand: ['hang', 'hang', 'hip'], talk: ['offer', 'calm'], lively: 0.4 },
 };
 

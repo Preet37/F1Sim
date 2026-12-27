@@ -347,7 +347,7 @@ def polo(v, w, M, spec):
     def shell(c):
         return ACCENT * .66 * (.75 + .25 * smooth(.001, .004, c.ouv[:, 1]))[:, None], np.zeros((len(c.p), 2)), .30
     (chest, l1), (rest, l2) = carve(shirt, lambda p, n: (p[:, 0] > cx - .046) & (p[:, 0] < cx + .046) & (np.abs(p[:, 1] - cy + .010) < .032) & (n[:, 2] > .2))
-    return [Piece(rest, cloth, 2900, size=1., lock=l2 | edges(rest), grain=.006), Piece(chest, cloth, 150, size=3.4, lock=l1), Piece(fold, ribbed, 0, size=1.1), Piece(strip_, bar, 0, size=1.4), Piece(dots, shell, 0, size=1.2, weave=0.), trousers(jeans, 'outfit_male_casualsuit06', (.030, .031, .035))], shirt, fold
+    return [Piece(rest, cloth, 2900, size=1., lock=l2 | edges(rest), grain=.006), Piece(chest, cloth, 320, size=3.4, lock=l1), Piece(fold, ribbed, 0, size=1.1), Piece(strip_, bar, 0, size=1.4), Piece(dots, shell, 0, size=1.2, weave=0.), trousers(jeans, 'outfit_male_casualsuit06', (.030, .031, .035))], shirt, fold
 
 
 def trousers(part, name, rgb, k=.6):
