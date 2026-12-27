@@ -2498,7 +2498,10 @@ export class RaceEngine {
     // no gap to close, so it never closed one, so the nineteen cars behind it
     // held station on a leader that was itself hundreds of metres adrift of the
     // car they were all supposed to be queueing behind.
-    if (rc.scOnTrack) {
+    //
+    // Except for a car that has been told to go past it. That one went on holding
+    // station behind the safety car it had been waved by.
+    if (rc.scOnTrack && !car.mustUnlap) {
       const toSc = loopDelta(car.s, rc.scS, len);
       // Ahead of us, and on this lap rather than most of the way round.
       p.safetyCarAheadM = toSc > 0 && toSc < len * 0.5 ? toSc : -1;
@@ -2518,7 +2521,7 @@ export class RaceEngine {
     // whole field at 210 km/h under a safety car — measured, the gap from the
     // leader to second was still opening at 1900 metres. Everything behind it
     // then held station on nothing.
-    const carAhead = car.position === 1 || !p.ahead ? -1 : p.ahead.gapM;
+    const carAhead = car.position === 1 || car.mustUnlap || !p.ahead ? -1 : p.ahead.gapM;
     const scNearer = p.safetyCarAheadM >= 0 && (carAhead < 0 || p.safetyCarAheadM < carAhead);
     p.queueAheadM = scNearer ? p.safetyCarAheadM
       : p.safetyCarAheadM < 0 ? carAhead
@@ -2743,7 +2746,7 @@ export class RaceEngine {
 
     if (this.config.kind === 'race') {
       const laps = this.config.laps || this.track.def.raceLaps;
-      if (!car.inPitLane && this.raceControl.countServeLap(car, this.time)) {
+      if (!car.inPitLane && car.lap <= laps && this.raceControl.countServeLap(car, this.time)) {
         // Shown the black flag. The car is switched off and pulled off the road.
         car.failing = 'Disqualified';
         car.failingS = 0;
@@ -2958,7 +2961,7 @@ export class RaceEngine {
    * the reminder on the screen simply vanishes and nobody mentions it again.
    */
   private replanMissedStop(car: CarEntry, laps: number): void {
-    if (car.targetPitLap <= 0 || car.lap <= car.targetPitLap) return;
+    if (car.lap > laps || car.targetPitLap <= 0 || car.lap <= car.targetPitLap) return;
     if (car.pitRequested || car.inPitLane) return;
     const wear = car.physics.rearTires.wear;
     const perLap = (1 - wear) / Math.max(car.lap - 1 - Math.max(car.lastPitLap, 0), 1);
@@ -3044,7 +3047,10 @@ export class RaceEngine {
       car.gapToLeader = Math.max(0, car.gapToLeader + car.penaltySeconds - leader.penaltySeconds);
     } else if (car.finished && !car.retired) {
       car.lapsDown = Math.max(0, leader.lap - car.lap);
-      car.gapToLeader = Math.max(0, car.classifiedTime() - leader.classifiedTime());
+      // A car that finished a lap down crossed seconds after the winner and is
+      // still a lap behind: the lap goes in, or the column runs backwards.
+      car.gapToLeader = Math.max(0, car.classifiedTime() - leader.classifiedTime())
+        + car.lapsDown * this.track.length / pace;
     } else if (!car.retired && car.lap === leader.lap - 1) {
       car.lapsDown = 0;
       car.gapToLeader = this.time - leader.finishTime + Math.max(0, this.track.length - car.s) / pace;
@@ -3680,6 +3686,8 @@ export class RaceEngine {
     // Not into the back of the car in front.
     for (const other of this.cars) {
       if (other === car || !other.inPitLane || other.inPitBox || other.retired) continue;
+      // One still in its own box is beside the lane, not in it.
+      if (!other.pulledAwayFromBox && !other.leftThePits) continue;
       const gap = loopDelta(car.s, other.s, len);
       if (gap > 0 && gap < 60) want = Math.min(want, other.physics.speedMs + stopIn(gap - 9) * 0.7);
     }
@@ -4863,7 +4871,9 @@ export class RaceEngine {
 
   private finishRescue(car: CarEntry, s: number): void {
     const track = this.track;
+    const back = Math.max(loopDelta(s, car.s, track.length), 0);
     car.placeOnTrack(track, s, track.lineOffset[track.indexAt(s)], RESCUE_ROLL_MS);
+    car.totalDistance -= back;
     car.stuckTimer = 0;
     car.stuckAnchorSet = false;
     car.strandedTotalS = 0;
@@ -4956,7 +4966,7 @@ export class RaceEngine {
   }
 
   private checkStranded(car: CarEntry, dt: number): void {
-    if (car.isPlayer && !car.pulledAway && this.startLights === 0 && car.appliedControls.throttle > 0.05) car.pulledAway = true;
+    if (car.isPlayer && !car.pulledAway && this.started && car.appliedControls.throttle > 0.05) car.pulledAway = true;
     // A car that has taken the chequered flag is not retired for stopping. It
     // has finished; where it comes to rest on the slowing-down lap is between
     // the driver and the marshals, and `retire` after the flag would rewrite a

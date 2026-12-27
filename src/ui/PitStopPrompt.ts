@@ -295,6 +295,8 @@ function tap(element: HTMLElement, handler: () => void): void {
   const fire = (e: Event) => { e.preventDefault(); e.stopPropagation(); handler(); };
   element.addEventListener('click', fire);
   element.addEventListener('touchstart', fire, { passive: false });
+  // A tile keeps no focus: Space is the brake, and a focused button would take it.
+  element.addEventListener('mousedown', (e) => e.preventDefault());
 }
 
 function setText(element: HTMLElement, value: string): void {

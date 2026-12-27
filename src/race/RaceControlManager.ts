@@ -388,6 +388,8 @@ export interface MessageDetail {
 
 /** Marshal posts a blue flag may be ignored at before it costs five seconds. */
 const BLUE_POSTS = 3;
+/** A post only counts with the faster car this close behind, in seconds. */
+const BLUE_CLOSE_S = 1;
 /** Seconds without a blue flag after which the matter is closed. */
 const BLUE_OVER_S = 6;
 /** Share of racing speed below which a driver is letting the other car by. */
@@ -550,6 +552,9 @@ const SC_RELEASE_WINDOW_M = 900;
  * goes.
  */
 const SC_SCRAMBLE_BACKSTOP_S = 30;
+
+/** Road between a car and the leader before it counts as ahead of the leader, metres. */
+const GREEN_LIGHT_CLEAR_M = 15;
 
 /**
  * The longest the safety car may spend gathering the leader, seconds.
@@ -1153,7 +1158,7 @@ export class RaceControlManager {
       this.checkTrackLimits(car, i, sessionTime, isRace);
       this.checkPitLaneSpeed(car, i, sessionTime, isRace);
       this.checkNeutralisationDelta(car, i, dt, sessionTime);
-      if (isRace && car.isPlayer) this.checkBlueFlags(car, sessionTime);
+      if (isRace && car.isPlayer) this.checkBlueFlags(car, cars, sessionTime);
     }
     // Art. 55.8 / B5.13.2c, folded once per step so `endingPhase` — which the
     // HUD reads every frame — is a field read rather than a walk of the field.
@@ -1664,6 +1669,7 @@ export class RaceControlManager {
         // and all remaining F1 Cars are queued behind them" (B5.13.5a /
         // Art. 55.10). The second half is `bunching`.
         if (!leader) return;
+        this.showGreenLight(cars, leader);
         const toSafetyCar = loopDelta(leader.s, sc.s, this.track.length);
         // Bounded, and it has to be. If the backstop released the car with the
         // leader already past the pit exit, the leader has to come the whole way
@@ -1710,6 +1716,7 @@ export class RaceControlManager {
         // has gone. A crane that takes three minutes holds it for three minutes
         // and a car pushed behind a barrier in twenty seconds does not hold it
         // at all, and neither number is written down anywhere in this file.
+        if (leader) this.showGreenLight(cars, leader);
         if (this.scTimer > 0 || this.activeIncidents > 0) return;
         if (!leader) return;
         if (!this.fieldFormedUp(standings) && this.scTimer > -SC_MAX_BUNCH_EXTRA_S) return;
@@ -1719,6 +1726,7 @@ export class RaceControlManager {
         if (this.countLappedCars(cars, leader) > 0) {
           this.waveLappedCarsPast(cars, leader, sessionTime);
         } else {
+          for (const car of cars) car.mustUnlap = false;
           this.callSafetyCarIn(sessionTime);
         }
         return;
@@ -2040,6 +2048,24 @@ export class RaceControlManager {
     // Signed distance from the safety car to the pit exit, forwards positive.
     const ahead = loopDelta(this.scS, exitS, this.track.length);
     return ahead < SC_QUEUE_LEAD_M && ahead > -SC_QUEUE_TAIL_M;
+  }
+
+  /**
+   * The green light on the safety car: whoever is between it and the leader goes
+   * past, and runs round to the back of the queue (Art. 55.9 / B5.13.4a).
+   *
+   * When it had to join in the middle of the field these cars were held there,
+   * just under a lap behind the leader coming round to join them. They were not
+   * lapped, so nobody ever waved them past, and they lost the lap for good.
+   */
+  private showGreenLight(cars: readonly CarEntry[], leader: CarEntry): void {
+    const len = this.track.length;
+    const behind = (c: CarEntry): number => ((this.scS - c.s) % len + len) % len;
+    const reach = Math.min(behind(leader) - GREEN_LIGHT_CLEAR_M, this.maxQueueGapM * 3);
+    for (const car of cars) {
+      car.mustUnlap = car !== leader && !car.retired && !car.inPitLane
+        && behind(car) < reach && !this.isLapped(car, leader);
+    }
   }
 
   private callSafetyCarIn(sessionTime: number): void {
@@ -2804,9 +2830,13 @@ export class RaceControlManager {
    * reversed — see `mustUnlap`.
    */
   shouldShowBlueFlag(car: CarEntry, cars: CarEntry[]): boolean {
-    if (car.finished) return false;
-    if (car.inPitLane || car.retired) return false;
-    if (this.neutralisation !== 'none') return false;
+    return this.lappingCarM(car, cars) < 190;
+  }
+
+  /** Metres back to the nearest faster car about to lap this one, or Infinity. */
+  private lappingCarM(car: CarEntry, cars: readonly CarEntry[]): number {
+    let nearest = Infinity;
+    if (car.finished || car.inPitLane || car.retired || this.neutralisation !== 'none') return nearest;
     for (const other of cars) {
       if (other === car || other.retired || other.inPitLane) continue;
       // Really a lap or more ahead. By ground covered: the lap counters differ
@@ -2814,12 +2844,10 @@ export class RaceControlManager {
       // was being waved apart every time it crossed it.
       if (other.totalDistance - car.totalDistance < this.track.length * 0.5) continue;
       const gap = loopDelta(car.s, other.s, this.track.length);
-      // Behind us but within a couple of hundred metres and coming quickly.
-      if (gap < 0 && gap > -190 && other.physics.speedMs > car.physics.speedMs + 1.5) {
-        return true;
-      }
+      // Behind us and coming quickly.
+      if (gap < 0 && -gap < nearest && other.physics.speedMs > car.physics.speedMs + 1.5) nearest = -gap;
     }
-    return false;
+    return nearest;
   }
 
   /**
@@ -2829,7 +2857,7 @@ export class RaceControlManager {
    * Only posts passed at racing speed count. A driver who has lifted has done
    * what was asked, and it is not their fault if the other car hesitates.
    */
-  private checkBlueFlags(car: CarEntry, sessionTime: number): void {
+  private checkBlueFlags(car: CarEntry, cars: readonly CarEntry[], sessionTime: number): void {
     if (!car.blueFlag) {
       // The flag blinks as the car behind brakes and accelerates, so it is only
       // over when it has been away for a while.
@@ -2846,6 +2874,8 @@ export class RaceControlManager {
     const pace = car.physics.speedMs /
       Math.max(this.track.targetSpeed[this.track.indexAt(car.s)], 1);
     if (pace < BLUE_YIELD_PACE) return;
+    // Nobody has been held up by a car that is still a hundred metres ahead.
+    if (this.lappingCarM(car, cars) > car.physics.speedMs * BLUE_CLOSE_S) return;
 
     car.blueIgnored++;
     if (car.blueIgnored === BLUE_POSTS - 1) {

@@ -3109,7 +3109,10 @@ export function neutralisationCue(
   // A car told to unlap itself is under the opposite instruction and must not
   // be shown a delta it is required to ignore. Art. 55.14 / B5.13.4c.
   if (player.mustUnlap) {
-    return { text: 'LAPPED CARS MAY OVERTAKE — PASS THE QUEUE', cls: 'hud-neutral-cue cue-go' };
+    return {
+      text: rc.lappedCarsWaved ? 'LAPPED CARS MAY OVERTAKE — PASS THE QUEUE' : 'GREEN LIGHT — PASS THE SAFETY CAR',
+      cls: 'hud-neutral-cue cue-go',
+    };
   }
 
   if (rc.neutralisation === 'safety-car') {
