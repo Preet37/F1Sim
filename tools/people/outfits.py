@@ -417,7 +417,11 @@ def side_of(tree, y, z, s, gap):
 
 def spectacles(v, w, M, spec):
     """Worn. `spec['glasses']`: how wide and tall a lens is, how square, how thick the frame, and its colour."""
-    e, apart, tree = face_at(v, w, M); g = {**dict(wide=.0245, tall=.0205, square=2., thick=.0014, rgb=(.012, .012, .014), shine=.3), **spec['glasses']}; hd = bone('head'); a = np.linspace(0, 2 * math.pi, 25); parts = []; power = 2 / g['square']; y0 = e[1] - .0035; x0 = max(apart, g['wide'] + .0085); z0 = e[2] + .0245
+    e, apart, tree = face_at(v, w, M); g = {**dict(wide=.0245, tall=.0205, square=2., thick=.0014, rgb=(.012, .012, .014), shine=.3), **spec['glasses']}; hd = bone('head'); a = np.linspace(0, 2 * math.pi, 25); parts = []; power = 2 / g['square']; y0 = e[1] - .0035; x0 = max(apart, g['wide'] + .0085); z0 = e[2] + .0225; deep = 0.
+    for s in (-1, 1):                                             # as far forward as the cheeks and the nose push them
+        for t in a[:-1]:
+            x, y = s * x0 + np.sign(np.cos(t)) * abs(np.cos(t)) ** power * g['wide'], y0 + np.sign(np.sin(t)) * abs(np.sin(t)) ** power * g['tall']; hit = tree.ray_cast(Vector((x, y, e[2] + .3)), Vector((0, 0, -1)))[0]; deep = max(deep, hit[2] + .0022 - (z0 - .10 * abs(x) - .06 * (y - y0))) if hit else deep
+    z0 += min(deep, .016)
     for s in (-1, 1):
         cx, cy = np.sign(np.cos(a)) * np.abs(np.cos(a)) ** power, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** power; x = s * x0 + cx * g['wide']; ring = np.stack([x, y0 + cy * g['tall'], z0 - .10 * np.abs(x) * (np.abs(x) > .02) - .06 * cy * g['tall']], 1); parts.append(tube(ring, g['thick'], hd, 6, caps=False)); edge = x0 + g['wide']; hinge = np.array([s * (edge + .001), y0 + g['tall'] * .42, z0 - .10 * edge])
         back = side_of(tree, y0 + .008, e[2] - .058, s, .0012); ear = side_of(tree, y0 + .007, e[2] - .082, s, .0012); parts.append(tube(smoothly([hinge, [(edge + .004) * s, hinge[1] + .0005, hinge[2] - .012], back, ear, ear + [-s * .003, -.016, -.014]], 9), [.0017, .0019, .0017, .0016, .0016, .0016, .0016, .0017, .0014], hd, 6, flat=1.4))

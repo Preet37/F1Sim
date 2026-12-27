@@ -492,7 +492,7 @@ def paint_head(spec, part, low, tree, size=1024):
     height += wrinkles(spec, m, cloud) * smooth(0, .3, m['front'])
     height *= 1 - .8 * lids_; hu, hv = bend(height); nm, _ = relief(part, low, size, (hu * size, hv * size)); nm = nm * np.stack([1 - .75 * lids_, 1 - .75 * lids_, 1 + 0 * lids_], -1)
     lips = np.exp(-((m['x'] / .026) ** 2 + ((m['y'] + .072) / .0085) ** 4)) * m['front']
-    rough = .58 + .07 * m['cheek'] - .19 * m['nose'] - .10 * m['tip'] - .17 * bone_ - .06 * m['chin'] - .24 * lips + .10 * beard + .32 * scalp + .06 * mottle; rough = (rough * spec.get('dry', 1.)).clip(.28, .9); rough[inside] = .35
+    rough = .58 + .07 * m['cheek'] - .19 * m['nose'] - .10 * m['tip'] - .17 * bone_ - .06 * m['chin'] - .24 * lips + .10 * beard + .32 * scalp + .06 * mottle; rough = (rough * spec.get('dry', 1.)).clip(.28, .9); rough += .42 * np.exp(-(((m['x'] - .027) / .009) ** 2 + ((m['y'] + .072) / .007) ** 2)) * m['front']; rough = rough.clip(.28, .92); rough[inside] = .85      # wet, but no light gets in there
     out = np.stack([nm[..., 0] * .5 + .5, nm[..., 1] * .5 + .5, rough], -1)
     return spread(stored(col), on), spread(out, on)
 
