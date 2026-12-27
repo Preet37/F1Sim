@@ -258,13 +258,15 @@ def at_joint(v, M, name):
     return (M[NAMES.index(name.split('____')[0])] @ np.r_[joints(v)[name], 1])[:3] * .1
 
 
-def hands(v, w, M, spec, sleeves):
-    """Skin from inside the sleeve to the fingertips. `sleeves` is how far down the arm the cloth goes: 0 shoulder, 1 elbow, 2 wrist."""
+def hands(v, w, M, spec, sleeves, throat=None):
+    """Skin from inside the sleeve to the fingertips. `sleeves` is how far down the arm the cloth goes: 0 shoulder, 1 elbow, 2 wrist. `throat`, from and to what height an open collar shows the chest."""
     f, t = faces_of(BASE); uv = BASE.uvs.reshape(-1, 2); p = skin(v, w, M) * .1; J = joints(v); k = np.full(len(v), -1.)
     for s in 'LR':
         a, b, c = (J[f'{n}.{s}____head'] for n in ('upperarm01', 'lowerarm01', 'wrist')); sg = v[:, 0] * (1 if s == 'L' else -1) > 0
         d1, d2 = (v - a) @ (b - a) / ((b - a) @ (b - a)), (v - b) @ (c - b) / ((c - b) @ (c - b)); arm = share(w, 'upperarm', 'lowerarm', 'wrist', 'metacarpal', 'finger') > .6; k = np.where(sg & arm, np.where(d1 < 1, d1, 1 + np.maximum(d2, 0)), k)
     ok = [i for i, a in enumerate(f) if max(a) < CHEST and min(k[j] for j in a) > sleeves]
+    if throat:
+        m = np.array([p[list(a)].mean(0) for a in f]); more = [i for i in np.flatnonzero((m[:, 1] > throat[0]) & (m[:, 1] < throat[1]) & (np.abs(m[:, 0]) < .085) & (m[:, 2] > .0)) if max(f[i]) < CHEST]; ok += more; at = np.unique([j for i in more for j in f[i]]); p[at] -= .004 * vertex_normals(p, np.array(fan(f)))[at]      # behind the neck's own skin
     fine = Finer([f[i] for i in ok], len(p)); cuv = fine.corners([np.stack([uv[t[i]][:, 0], 1 - uv[t[i]][:, 1]], 1) for i in ok]); p, ww = fine(p), to_rig(fine(w).clip(0)); n = vertex_normals(p, np.array(fan(fine.faces))); src, cuv, tri = split(fine.faces, cuv)
     q = Part('wear', p[src], n[src], cuv.copy(), tri, ww[src]); q.ouv = cuv; img = picture(DATA + 'textures/skin_' + spec['skin'] + '.jpg'); lin = linear(img)
     def paint(c):

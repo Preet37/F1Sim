@@ -269,33 +269,39 @@ def rival(v, w, M, spec):
     pieces, *_ = race(v, w, M, spec); return [*pieces, hands(v, w, M, spec, 1.84), shoes('shoes02', v, w, M, ((.60, .60, .60), 0.), .5, even=True)]
 
 
+def open_shirt(v, w, M, sh, body_, lining):
+    """The front of a shirt with its top button undone: inside a jacket, but with its collar out over it."""
+    s, lab = ready('outfit_male_casualsuit01', v, w, M); at = lab[s.tri[:, 0]]; size = lambda i: (at == i).sum(); body_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .1 and s.p[lab == i, 0].min() < 0 < s.p[lab == i, 0].max()), key=size); neck_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .5), key=size)
+    s.extra = np.repeat((lab == neck_i).astype(float)[:, None], 4, 1); keep = (lab == neck_i) | ((lab == body_i) & (s.p[:, 1] > .25) & (np.abs(s.p[:, 0]) < .115) & (s.p[:, 2] > -.01)); s = choose(s, keep); collar = s.extra[:, 0] > .5; s.extra = None; s.p = over(body_, s.p, .0020)
+    for i, z in enumerate(s.p):
+        if z[2] > .0:
+            hit = lining.ray_cast(Vector((z[0], z[1], .6)), Vector((0, 0, -1)))[0]
+            if hit and -.03 < z[2] - hit[2] < .03:
+                s.p[i, 2] = max(z[2], hit[2] + .0035) if collar[i] else min(z[2], hit[2] - .004) if abs(z[0]) > .02 else z[2]
+    s.n = welded_normals(s); return s
+
+
 def agent(v, w, M, spec):
     """A charcoal suit, a pale shirt with the top button undone, and very nice shoes."""
     q, lab = ready('outfit_male_elegantsuit01', v, w, M); b = trunk(v, w, M); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; whole = posed_body(v, w, M); body_ = tree_of(whole)
     coat = patches(q, lab, lambda n, lo, hi, uv: n > 800 and lo[1] > -.2 and hi[0] - lo[0] > .1 and not (.34 < uv[0] < .5 and uv[1] < .19)); cuffs = patches(q, lab, lambda n, lo, hi, uv: 60 < n < 200 and hi[1] < .10 and .32 < uv[0] < .40); legs = patches(q, lab, lambda n, lo, hi, uv: lo[1] < -.5)
-    coat.p = over(b, coat.p, .008); coat.n = welded_normals(coat); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); s, sl = ready('outfit_male_casualsuit01', v, w, M); at = sl[s.tri[:, 0]]; body_i, neck_i = (next(i for i in range(sl.max() + 1) if (at == i).sum() > k and f(s.p[sl == i])) for k, f in ((3000, lambda p: p[:, 1].min() > .1), (300, lambda p: p[:, 1].min() > .5)))
-    shirt = choose(s, (sl == neck_i) | ((sl == body_i) & (s.p[:, 1] > .25) & (np.abs(s.p[:, 0]) < .115) & (s.p[:, 2] > -.01))); shirt.p = over(body_, shirt.p, .0020); lining = tree_of((coat.p, coat.tri)); shirt.n = welded_normals(shirt); neckline = islands(shirt)
-    for i, z in enumerate(shirt.p):                             # inside the jacket, but where a collar lies on it
-        if z[2] > .02 and z[1] < sh[1] + .05:
-            hit = lining.ray_cast(Vector((z[0], z[1], .6)), Vector((0, 0, -1)))[0]
-            if hit and abs(z[0]) > .02 and z[2] > hit[2] - .004 and z[2] - hit[2] < .03:
-                shirt.p[i, 2] = hit[2] - .004
-    shirt.n = welded_normals(shirt); im = grey('outfit_male_elegantsuit01.jpg')
+    m = (arm_share(coat) < .3) & (coat.p[:, 1] < sh[1] - .10); coat.p[m] = over(b, coat.p[m], .008); coat.n = welded_normals(coat); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); lining = tree_of((coat.p, coat.tri)); shirt = open_shirt(v, w, M, sh, body_, lining)
+    im = grey('outfit_male_elegantsuit01.jpg')
     def suit(c):
         arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); lum = c.of(im)[:, 0]; lum = (lum / np.median(lum)).clip(.4, 1.6) ** .8; col = np.array([.030, .031, .035]) * (lum * (1 + .14 * c.cloud(800, 2)))[:, None]; col, h = buttoned(c, col, creases(c, J, None, .7), ahead, 0., (.278, .150), [.010, .010, .011], .0095); pocket = ahead * np.exp(-((c.y - .468 + .1 * (c.x - .095)) / .0045) ** 2) * (np.abs(c.x - .098) < .046)
         return col, np.zeros((len(c.p), 2)), .80, h + .0010 * pocket
     def poplin(c):
         return np.tile([.56, .60, .66], (len(c.p), 1)) * (1 + .02 * c.cloud(300, 2))[:, None], np.zeros((len(c.p), 2)), .72, .0008 * smooth(.0150, .0140, np.abs(c.x - .004)) * (c.p[:, 1] < sh[1])
-    return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005), Piece(shirt, poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, [.030, .031, .035], 1.2, .5, .80), 1000, size=.45), hands(v, w, M, spec, 1.80), shoes('shoes03', v, w, M, ((.115, .042, .016), 0.), .20, even=True)]
+    return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005), Piece(shirt, poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, [.030, .031, .035], 1.2, .5, .80), 1000, size=.45), hands(v, w, M, spec, 1.80, (sh[1] - .06, sh[1] + .060)), shoes('shoes03', v, w, M, ((.115, .042, .016), 0.), .20, even=True)]
 
 
-def lanyard(tree, sh, low, strap, ground, words, up_y, size=(.062, .088)):
-    """A pass round the neck."""
-    def front(x, y, gap):
+def lanyard(tree, under, sh, low, strap, ground, words, up_y, size=(.062, .088)):
+    """A pass round the neck, its strap inside the lapels."""
+    def front(x, y, gap, tree=tree):
         hit = max((h[0][2] for dx in (-.012, 0, .012) if (h := tree.ray_cast(Vector((x + dx, y, .6)), Vector((0, 0, -1))))[0]), default=.1); return np.array([x, y, hit + gap])
     w_, h_ = size[0] / 2, size[1] / 2; hang = bone('upper'); top = low + h_; rows = []
     for s in (-1, 1):
-        path = smoothly([front(s * .006, top + .010, .006), front(s * .030, top + (up_y - top) * .35, .004), front(s * .058, top + (up_y - top) * .75, .004), front(s * .072, up_y - .004, .004) + [0, 0, -.004]], 16); d = unit_rows(np.gradient(path, axis=0)); side = unit_rows(np.cross(d, [0, 0, 1.])); rows.append(strip([path - side * .0055, path + side * .0055], hang))
+        path = smoothly([front(s * .006, top + .010, .006), front(s * .017, top + (up_y - top) * .30, .005, under), front(s * .033, top + (up_y - top) * .62, .004, under), front(s * .056, up_y - .012, .004, under), front(s * .070, up_y + .022, .003, under)], 20); d = unit_rows(np.gradient(path, axis=0)); side = unit_rows(np.cross(d, [0, 0, 1.])); rows.append(strip([path - side * .0055, path + side * .0055], hang))
     z = max(front(x, y, .0045)[2] for x in (-w_, 0, w_) for y in (low - h_, low, top)); card = strip([[[x, y, z + .0012] for x in np.linspace(-w_, w_, 4)] for y in np.linspace(low - h_, top, 4)], hang); clip = tube([[0, top + .016, z + .002], [0, top - .003, z + .002]], [.0042, .0042], hang, 6, flat=1.2); parts = [*rows, card, clip]
     for q in parts[:3]:
         if q.n[:, 2].sum() < 0:
@@ -319,8 +325,8 @@ def veteran(v, w, M, spec):
         return c.of(im) * .85, c.of(g) * .6, .80
     def cord(c):
         turn = limb(c.p, c.x, J['upperleg01'], J['lowerleg01'], J['foot'])[0]; return np.tile([.060, .044, .030], (len(c.p), 1)) * (1 + .12 * c.cloud(200, 2) + .10 * np.sin(turn * 90))[:, None], np.stack([.10 * np.cos(turn * 90), 0 * turn], -1), .92, creases(c, J, None, .9)
-    all_ = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)); (keep, lk), (_, _) = carve(legs, lambda a, n: a[:, 1] < -.02)
-    return [Piece(coat, canvas, 4300, size=.95, lock=edges(coat), grain=.005), Piece(shirt, striped, 800, size=1.1), Piece(keep, cord, 900, size=.45), lanyard(all_, sh, sh[1] - .235, [.02, .10, .30], [.02, .10, .30], [('GUEST', .040, .72), ('PADDOCK', .036, -.70)], sh[1] + .035), hands(v, w, M, spec, 1.80), shoes('shoes01', v, w, M, ((.050, .026, .014), 0.), .46, even=True)]
+    all_ = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)); under = tree_of((shirt.p, shirt.tri), posed_body(v, w, M)); keep = choose(legs, legs.p[:, 1] < .17)
+    return [Piece(coat, canvas, 4300, size=.95, lock=edges(coat), grain=.005), Piece(shirt, striped, 800, size=1.1), Piece(keep, cord, 900, size=.45), lanyard(all_, under, sh, sh[1] - .235, [.02, .10, .30], [.02, .10, .30], [('GUEST', .040, .72), ('PADDOCK', .036, -.70)], sh[1] + .035), hands(v, w, M, spec, 1.80, (sh[1] - .14, sh[1] + .060)), shoes('shoes01', v, w, M, ((.050, .026, .014), 0.), .46, even=True)]
 
 
 def limp(path, wide, thick, w, sides=10):

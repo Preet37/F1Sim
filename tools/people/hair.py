@@ -133,11 +133,11 @@ def cropped(top=.036, side=.011, back=.015, part_side=1, forward=.75, across=.75
     return comb
 
 
-def slicked(top=.105, side=.045, lift=.12):
+def slicked(top=.105, side=.045, lift=.12, rise=.22):
     """Combed straight back and kept there."""
     def comb(q, r, layer):
         x, y, z = q.T; n = len(q); up = smooth(.040, .068, y); d = np.stack([x * 2.2 * (1 - up), -.75 * (1 - up) + .25 * smooth(-.04, .0, z), -np.ones(n)], 1); rear = smooth(-.12, -.17, z)
-        length = (side * (1 - up) + top * up) * (1 - .45 * rear) * r.uniform(.75, 1.1, n) * layer.get('long', 1.); return unit_rows(d + np.stack([0 * x, -.9 * rear, 0 * x], 1) + r.normal(size=(n, 3)) * layer.get('mess', .1)), length, (lift + .22 * smooth(-.05, .0, z) * up) * r.uniform(.6, 1.3, n)
+        length = (side * (1 - up) + top * up) * (1 - .45 * rear) * r.uniform(.75, 1.1, n) * layer.get('long', 1.); return unit_rows(d + np.stack([0 * x, -.9 * rear, 0 * x], 1) + r.normal(size=(n, 3)) * layer.get('mess', .1)), length, (lift + rise * smooth(-.05, .0, z) * up) * r.uniform(.6, 1.3, n)
     return comb
 
 

@@ -80,14 +80,14 @@ CAST = {
     'dominic': dict(
         sex='male', race=CA, old=.42, ideal=.35, muscle=.48, weight=.50, skin='middleage_caucasian_male', seed=19, wear='agent', complexion=(.42, .25, .172),
         eyes='green', eye_tone=.9, eye_sat=.6, brow='004', brow_rgb=(.028, .021, .017), brow_a=.95, brow_heavy=.15,
-        hair=dict(comb=slicked(), rgb=(.024, .017, .013), light=(.24, .23, .22), tone=two_tone(.02, .45), fall=.10, cling=.3, layers=layers(
-            (620, .0095, 4, .0006, .60, .06, 1.), (620, .0085, 4, .0018, .85, .08, 1.), (280, .0070, 5, .0030, 1., .11, 1.)), edging=dict(count=360)), gloss=2.0,
+        hair=dict(comb=slicked(lift=.08, rise=.17), rgb=(.024, .017, .013), light=(.24, .23, .22), tone=two_tone(.02, .45), fall=.10, cling=.55, puff=.004, layers=layers(
+            (560, .0110, 5, .0006, .60, .03, 1.), (480, .0098, 5, .0018, .85, .04, 1.), (200, .0076, 5, .0030, 1., .06, 1.)), edging=dict(count=360)), gloss=2.0,
         hairline=.003, hair_rgb=(.024, .019, .016), beard=.34, beard_rgb=(.050, .043, .038), scalp=.92, tired=.35, lines=.6, flush=.9,
         shape=face(head_diamond=.4, head_rectangular=.2, chin_cleft_incr=.5, chin_prominent_incr=.3, nose_greek_incr=.25, nose_point_width_decr=.3, both_cheek_bones_incr=.25, both_eye_height2_incr=.35, eyebrows_angle_up=.35, mouth_angles_up=.5, mouth_scale_horiz_incr=.2, mouth_upperlip_volume_decr=.2)),
     'walt': dict(
         sex='male', race=CA, old=.92, ideal=0., muscle=.34, weight=.54, skin='old_caucasian_male', seed=13, wear='veteran', complexion=(.46, .265, .185),
         eyes='lightblue', eye_tone=.85, eye_sat=.7, brow='010', brow_rgb=(.27, .255, .235), brow_a=.9, lash=.5,
-        hair=dict(comb=cropped(top=.036, side=.022, back=.026, forward=.25, across=1.1, lift=.35), rgb=(.20, .195, .185), light=(.46, .45, .44), tone=two_tone(.45, .3), fall=.15, puff=.004, layers=layers(
+        hair=dict(comb=cropped(top=.036, side=.022, back=.026, forward=.25, across=1.1, lift=.35), rgb=(.165, .160, .152), light=(.40, .39, .38), tone=two_tone(.45, .3), fall=.15, puff=.004, layers=layers(
             (620, .0090, 2, .0006, .55, .12, 1.), (620, .0080, 3, .0018, .82, .17, 1.), (280, .0066, 3, .0030, 1., .24, 1.1)), edging=dict(count=380)),
         hairline=.010, hair_rgb=(.26, .25, .24), beard=.42, beard_rgb=(.30, .29, .28), scalp=.55, tired=.6, lines=1.3, flush=1.5,
         shape=face(head_round=.2, nose_volume_incr=.45, nose_hump_incr=.35, nose_scale_horiz_incr=.2, both_ear_scale_incr=.35, both_ear_lobe_incr=.5, both_eye_bag_incr=.55, both_eye_corner2_down=.3, eyebrows_angle_up=.45, both_eye_height2_incr=.3,
