@@ -14,8 +14,8 @@ export interface Lit {
   dim?: number[];
 }
 
-/** Kestrel's navy, its walls and its ice blue, as the packer writes them: the square root, in 255ths. */
-const NAVY = 'vec3( 27.9, 63.5, 93.7 )', WALL = 'vec3( 80.6, 103.6, 123.6 )', ICE = 'vec3( 132.5, 211.8, 255.0 )';
+/** Kestrel's navy, its walls, drawers and floor lines, and its ice blue, as the packer writes them: the square root, in 255ths. */
+const NAVY = 'vec3( 27.9, 63.5, 93.7 )', WALL = 'vec3( 80.6, 103.6, 123.6 )', DRAWER = 'vec3( 36.1, 74.3, 105.1 )', LINE = 'vec3( 139.7, 216.4, 248.5 )', ICE = 'vec3( 132.5, 211.8, 255.0 )';
 const swap = (from: string, to: string, into: string): string =>
   `{ vec3 off = abs( look.rgb * 255.0 - ${from} ); if ( max( off.r, max( off.g, off.b ) ) < 1.6 ) ${into} = ${to}; }`;
 
@@ -68,10 +68,10 @@ export function tileMaterial(lit: Lit, map: THREE.Texture, bumps: THREE.Texture,
 /** Painted things: colour, roughness and metal on the vertex. */
 export function flatMaterial(lit: Lit, big: boolean): THREE.Material {
   return given(new THREE.MeshStandardMaterial(), lit, big ? 'map' : 'vertex', lit.repaint ? 'flat-team' : 'flat', (s) => {
-    s.uniforms.uTeam = { value: lit.team };
+    s.uniforms.uTeam = { value: lit.team }; s.uniforms.uAccent = { value: lit.accent };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 look;\nuniform vec3 uTeam;\nvarying vec3 vTint;\nvarying vec2 vRm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = look.rgb * look.rgb;\n' + (lit.repaint ? swap(NAVY, 'uTeam', 'vTint') + swap(WALL, 'mix( vec3( 0.16 ), uTeam, 0.3 )', 'vTint') : '') + '\nfloat rm = floor( look.a * 255.0 + 0.5 );\nvRm = vec2( floor( rm / 16.0 ), mod( rm, 16.0 ) ) / 15.0;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 look;\nuniform vec3 uTeam, uAccent;\nvarying vec3 vTint;\nvarying vec2 vRm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = look.rgb * look.rgb;\n' + (lit.repaint ? swap(NAVY, 'uTeam', 'vTint') + swap(WALL, 'mix( vec3( 0.16 ), uTeam, 0.3 )', 'vTint') + swap(DRAWER, 'uTeam * 1.2 + 0.012', 'vTint') + swap(LINE, 'uAccent', 'vTint') : '') + '\nfloat rm = floor( look.a * 255.0 + 0.5 );\nvRm = vec2( floor( rm / 16.0 ), mod( rm, 16.0 ) ) / 15.0;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint;\nvarying vec2 vRm;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;')
