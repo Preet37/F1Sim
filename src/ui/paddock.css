@@ -1,0 +1,51 @@
+/* The paddock. Colours and type come from the tokens in styles.css. */
+.showcase { --blade: clamp(40px, 5.4vw, 72px); position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 100%; padding: 0 var(--blade) 2px; font-family: var(--font-ui); color: var(--ink); }
+.showcase-spacer { display: none; }
+/* The nameplate runs off the left edge the way a painted sign runs off a wall. */
+.showcase .nameplate { margin-left: calc(-1 * var(--blade)); padding-left: calc(20px + var(--blade)); }
+.pk { margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
+.pk-about { margin: 12px 0 0; max-width: 62ch; font-size: 18px; line-height: 1.4; text-shadow: 0 1px 8px rgba(0, 0, 0, .7); text-wrap: pretty; }
+.pk-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .95fr); gap: 12px; }
+.pk-boss, .pk-driver, .pk-car { border-radius: 14px; overflow: hidden; min-height: 200px; }
+.pk-boss, .pk-driver { display: grid; grid-template-columns: 104px minmax(0, 1fr); padding: 0; border: 0; color: var(--ink); font: inherit; text-align: left; background: linear-gradient(90deg, color-mix(in srgb, var(--team) 62%, #1c222b), var(--carbon-1) 62%); }
+.pk-boss { grid-template-columns: 124px minmax(0, 1fr); }
+.pk-boss-art, .pk-driver-art { position: relative; align-self: stretch; }
+.pk-boss-art > *, .pk-driver-art > * { position: absolute; inset: 12px 0 0; width: 100%; height: calc(100% - 12px); }
+.pk-words { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 16px 14px 10px; min-width: 0; }
+.pk-quote { margin: 0 0 8px; font-size: 16px; line-height: 1.42; text-wrap: pretty; }
+.pk-name { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2; }
+.pk-small { font-size: 14px; color: var(--ink-2); }
+.pk-line { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--ink); }
+.pk-pick { margin-top: 8px; align-self: flex-start; padding: 6px 12px; border-radius: 99px; background: rgba(255, 255, 255, .1); font-size: 14px; font-weight: 600; }
+.pk-driver { cursor: pointer; }
+.pk-driver:hover .pk-pick { background: rgba(255, 255, 255, .22); }
+.pk-driver:focus-visible, .pk-tab:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.pk-driver.on { box-shadow: inset 0 0 0 2px #fff; }
+.pk-driver.on .pk-pick { background: #fff; color: #12151b; }
+.pk-car { display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 14px 18px; background: var(--carbon-1); }
+.pk-car .pk-name { margin-bottom: 3px; }
+.pk-stat { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 4px 10px; font-size: 14px; line-height: 1.2; }
+.pk-stat b { text-align: right; font-weight: 700; }
+.pk-track { grid-column: 1 / -1; grid-row: 2; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.pk-track span { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--team) 70%, #fff); }
+.pk-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+.pk-strip::-webkit-scrollbar { display: none; }
+.pk-tab { flex: 1 0 auto; min-width: 84px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 9px; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-2); cursor: pointer; background: linear-gradient(0deg, var(--team) 0 4px, var(--carbon-1) 4px); }
+.pk-tab:hover { color: #fff; }
+.pk-tab.on { color: #fff; background: color-mix(in srgb, var(--team) 72%, #1c222b); }
+
+@media (max-width: 1240px) { .pk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pk-boss, .pk-driver, .pk-car { min-height: 176px; } }
+@media (max-width: 760px) {
+  .showcase { --blade: 26px; min-height: 0; }
+  .pk { margin-top: 0; }
+  .showcase-spacer { display: block; height: calc(30vh - 152px); }
+  .showcase .nameplate { padding: 7px 18px 8px 12px; }
+  .showcase .nameplate-name { font-size: clamp(16px, 5vw, 24px); }
+  .pk-about { font-size: 16px; }
+  .pk-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 470px) and (orientation: landscape) {
+  .showcase { --blade: 34px; gap: 8px; }
+  .showcase .nameplate-name { font-size: 21px; }
+  .pk-about { max-width: 40ch; font-size: 15px; margin-top: 8px; }
+}

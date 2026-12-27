@@ -134,6 +134,8 @@ export interface GameSettings {
    * finishes — see `Main.playIntro`.
    */
   introSeen: boolean;
+  /** Who the player is in a quick race: a driver id from `data/teams`. Picked in the paddock. */
+  quickDriver: string;
   /** The list of keys has been shown once. It is on H after that. */
   helpSeen: boolean;
   /** How big everything drawn over the race is. 1 is the designed size, 0 follows the screen. */
@@ -172,6 +174,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   racingLine: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,
+  // The teal car from the film.
+  quickDriver: 'j-lindqvist',
   helpSeen: false,
   hudScale: 0,
   teamRadioVoice: false,
