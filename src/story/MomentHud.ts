@@ -58,6 +58,7 @@ export class MomentHud {
     el('div', 'moment-number', this.title, this.number + ' · ' + this.chapter.title);
     el('div', 'moment-name', this.title, this.chapter.moment.title);
     el('div', 'moment-text', this.title, goal);
+    this.title.classList.toggle('is-grid', this.chapter.moment.start === 'grid');
     this.title.hidden = false;
   }
 
