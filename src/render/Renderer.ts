@@ -1162,6 +1162,9 @@ export class Renderer {
     this.applyWeather(engine, true);
   }
 
+  /** Called for every crash as it is drawn, so that it can be heard as well. */
+  onImpact: ((x: number, z: number, severity: number, own: boolean) => void) | null = null;
+
   /** The ambience's own fog colour, before the weather greys it down. */
   private fogColour = 0xc6d8e8;
   /** Wetness the scene was last dressed for, so the work can be skipped. */
@@ -1236,7 +1239,7 @@ export class Renderer {
 
     // The probe: a flattened sun and a ground mirror term, both already
     // implemented and both previously frozen at the session's opening wetness.
-    this.envProbe.apply(this.scene, this.ambience, wet);
+    this.envProbe.apply(this.scene, this.ambience, wet, this.sunDir);
   }
 
   /** Player preference, kept across sessions. */
@@ -1945,6 +1948,8 @@ export class Renderer {
       if (!car) continue;
       const y = engine.track.elevationAt(car.renderS);
       this.effects.reportImpact(car.physics.position.x, y, car.physics.position.y, ev.severity);
+
+      this.onImpact?.(car.physics.position.x, car.physics.position.y, ev.severity, car === engine.playerCar);
 
       // Whether the hit shed any bodywork is not decided here any more. It is
       // decided in the simulation, because a piece of carbon on the racing line

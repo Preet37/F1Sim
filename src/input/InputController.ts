@@ -354,6 +354,16 @@ export class InputController {
    */
   private enabledFlag = true;
 
+  /** True while a menu is open over the track, so its keys go to the menu. */
+  get menuOpen(): boolean { return this.menuOpenFlag; }
+  set menuOpen(v: boolean) {
+    this.menuOpenFlag = v;
+    // A key held as the menu opened is not still held when it closes.
+    if (v) this.keys.clear();
+  }
+
+  private menuOpenFlag = false;
+
   get enabled(): boolean { return this.enabledFlag; }
 
   /**
@@ -548,6 +558,12 @@ export class InputController {
     if (!this.enabled) return;
 
     const k = e.key.toLowerCase();
+    // With a menu over the track the keyboard is the menu's: Enter and Space
+    // press its buttons and the arrows walk it. Only the way back is ours.
+    if (this.menuOpen || ((e.target as Element | null)?.tagName === 'BUTTON' && (k === 'enter' || k === ' '))) {
+      if (k === 'p' || k === 'escape') { e.preventDefault(); this.pausePressed = true; }
+      return;
+    }
     // Only swallow keys the game actually uses, so browser shortcuts still work.
     if (GAME_KEYS.has(k) || GAME_KEYS.has(e.code)) e.preventDefault();
     if (this.keys.has(k)) return;

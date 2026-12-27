@@ -1,4 +1,6 @@
-import { AID_PRESET_IDS, AID_PRESETS, aidPreset } from './physics/DriverAids';
+import {
+  AID_PRESET_IDS, AID_PRESETS, aidPreset, resolveAids, type AidPresetId, type DriverAids,
+} from './physics/DriverAids';
 import './ui/styles.css';
 
 import { SimClock } from './core/SimClock';
@@ -213,7 +215,7 @@ class Game {
    * tab held inside it would snap back to the first one every time anybody
    * touched a switch.
    */
-  private settingsTab: SettingsTabId = 'opposition';
+  private settingsTab: SettingsTabId = 'driving';
   /**
    * What the last graphics change could NOT apply on the spot. Video tab only.
    *
@@ -270,6 +272,8 @@ class Game {
   private rafHandle = 0;
   /** Controls card starts visible each session, then fades out. */
   private helpVisible = false;
+  /** Where Back goes from Settings: into a paused session, or undefined for the menus. */
+  private settingsBack: (() => void) | undefined;
   private helpShownAt = 0;
 
   /**
@@ -408,7 +412,7 @@ class Game {
     // to be told rather than assumed — otherwise the "Running now" readout is
     // stale exactly when it is most interesting.
     this.renderer.onQualityChange = () => {
-      if (this.screen === 'settings') this.showSettings();
+      if (this.screen === 'settings') this.drawSettings();
     };
 
     // ONE RADIO. The HUD's typewriter and the spoken voice are the same object,
@@ -425,6 +429,9 @@ class Game {
     // could never pit at all, on any lap, in any session.
     this.hud.onPitPressed = () => this.togglePitRequest();
     this.hud.onMenuPressed = () => this.openPauseMenu();
+    this.renderer.onImpact = (x, z, severity, own) => {
+      this.audio.impactAt(this.listener(), x, z, severity, own);
+    };
 
     const app = document.getElementById('app') as HTMLElement;
     this.pauseMenu = new PauseMenu(app);
@@ -450,19 +457,32 @@ class Game {
         this.audio.setEnabled(this.settings.masterVolume > 0);
         this.audio.radio.setEnabled(this.settings.teamRadioVoice);
       });
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-      window.removeEventListener('touchstart', unlockAudio);
     };
-    window.addEventListener('pointerdown', unlockAudio);
-    window.addEventListener('keydown', unlockAudio);
-    window.addEventListener('touchstart', unlockAudio);
+    // `touchend` and `click` as well as the press: a phone does not count a touch
+    // that has only just landed as permission. They stay until it is running.
+    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+    const unlockOnce = (): void => {
+      if (!this.audio.running) { unlockAudio(); return; }
+      for (const g of gestures) window.removeEventListener(g, unlockOnce);
+    };
+    for (const g of gestures) window.addEventListener(g, unlockOnce);
+
+    // Buttons answer. Everything that is a button, in one place.
+    document.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('button, .card')) this.audio.playUiClick();
+    });
 
     // Backgrounding the tab should not leave an engine screaming in a tab the
     // player has navigated away from.
     document.addEventListener('visibilitychange', () => {
-      this.audio.setSuspended(document.hidden || this.screen !== 'racing');
+      // Nobody is driving a tab nobody can see. The race waits.
+      if (document.hidden && this.screen === 'racing' && !this.clock.paused) this.setPaused(true);
+      this.syncAudio();
     });
+    // The same when another window takes the keyboard and keeps it.
+    window.addEventListener('blur', () => window.setTimeout(() => {
+      if (!document.hasFocus() && this.screen === 'racing' && !this.clock.paused) this.setPaused(true);
+    }, 500));
 
     this.input.attach(this.canvas);
     this.applyAids();
@@ -476,7 +496,7 @@ class Game {
     // A device appearing or disappearing changes what Settings should say about
     // it, so redraw if the player happens to be looking at that page.
     this.input.gamepads.onDevicesChanged = () => {
-      if (this.screen === 'settings') this.showSettings();
+      if (this.screen === 'settings') this.drawSettings();
     };
 
     window.addEventListener('resize', () => this.renderer.resize());
@@ -612,6 +632,7 @@ class Game {
     if (!inSession && this.pauseMenu?.visible) {
       this.pauseMenu.hide();
       this.clock.paused = false;
+      this.input.menuOpen = false;
     }
     // The retirement controls belong to the track for the same reason. They no
     // longer pause the clock, but `dismissRetirement` still puts it back to
@@ -805,6 +826,7 @@ class Game {
     this.disposeStage();
     this.paintShop?.dispose();
     this.paintShop = null;
+    this.keepPlace((opts.where ?? opts.tab ?? '') + '|' + (opts.title ?? ''));
     this.screenRoot.innerHTML = '';
     this.screenRoot.classList.remove('lit');
     // The front of house corrects three of this chassis's decisions — it does
@@ -859,6 +881,35 @@ class Game {
     const body = this.el('div', 'page-body', page);
     const actions = this.el('div', 'actionbar', page);
     return { body, actions };
+  }
+
+  private pageKey = '';
+
+  /**
+   * Redrawing the screen somebody is on must not move it under them.
+   *
+   * Changing one setting rebuilds the page. The list used to jump back to the
+   * top, the keyboard lost the button it was on, and the whole screen slid in
+   * again as though a new one had opened.
+   */
+  private keepPlace(key: string): void {
+    const same = key === this.pageKey;
+    this.pageKey = key;
+    this.screenRoot.classList.toggle('still', same);
+    if (!same) return;
+    const all = (): HTMLElement[] => [this.screenRoot, ...this.screenRoot.querySelectorAll<HTMLElement>('*')];
+    const tag = (e: Element): string => e.tagName + '.' + (e.getAttribute('class') ?? '').split(' ')[0];
+    const scrolled = all().filter((e) => e.scrollTop > 0).map((e) => [tag(e), e.scrollTop] as const);
+    const controls = (): HTMLElement[] => [...this.screenRoot.querySelectorAll<HTMLElement>('button, input, select')];
+    const focused = controls().indexOf(document.activeElement as HTMLElement);
+    queueMicrotask(() => {
+      const now = all();
+      for (const [t, y] of scrolled) {
+        const e = now.find((x) => tag(x) === t);
+        if (e) e.scrollTop = y;
+      }
+      if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
+    });
   }
 
   /**
@@ -2807,6 +2858,18 @@ class Game {
    * session rather than at the main menu with the race thrown away.
    */
   private showSettings(back?: () => void): void {
+    this.settingsBack = back;
+    this.drawSettings();
+  }
+
+  /**
+   * Draws Settings again without forgetting where Back goes.
+   *
+   * A pad plugged in, a tier change or a trip to Controller setup used to redraw
+   * it through `showSettings()`, which dropped the way back into a paused race.
+   */
+  private drawSettings(): void {
+    const back = this.settingsBack;
     this.setScreen('settings');
     const { body, actions } = this.page({
       tab: back ? 'Session' : 'Main Menu',
@@ -2819,10 +2882,141 @@ class Game {
     applyIdentityColours(this.screenRoot, this.profiles.active?.helmet ?? null);
 
     const save = () => this.saves.saveSettings(this.settings);
-    const repaint = () => this.showSettings(back);
+    const repaint = () => this.drawSettings();
     const s = this.settings;
 
     const tabs: SettingsTab[] = [
+      {
+        id: 'driving',
+        label: 'Driving help',
+        title: 'Driving help',
+        note: 'Choose how much the car does for you. Start with a quick choice, then turn '
+          + 'any single one on or off. You can change these in the middle of a race.',
+        build: (panel, k) => {
+          const now = resolveAids(s.aids, s.aidOverrides);
+          const changed = Object.keys(s.aidOverrides).length > 0;
+          k.choice(panel, {
+            name: 'Quick choice',
+            value: (changed ? 'own' : s.aids) as AidPresetId | 'own',
+            options: [
+              ...AID_PRESET_IDS.map((id) => ({
+                id: id as AidPresetId | 'own', label: AID_PRESETS[id].label, note: AID_PRESETS[id].note,
+              })),
+              ...(changed ? [{
+                id: 'own' as const, label: 'My own',
+                note: 'Your own mix, set below. Pick Rookie, Racer or Pro to go back to one of ours.',
+              }] : []),
+            ],
+            onChange: (id) => {
+              if (id === 'own') return;
+              s.aids = id;
+              s.aidOverrides = {};
+              this.applyAids();
+              save(); repaint();
+            },
+          });
+          const set = <K extends keyof DriverAids>(key: K, v: DriverAids[K]): void => {
+            const own = { ...s.aidOverrides, [key]: v };
+            if (aidPreset(s.aids).aids[key] === v) delete own[key];
+            s.aidOverrides = own;
+            this.applyAids();
+            save(); repaint();
+          };
+          k.choice(panel, {
+            name: 'Automatic braking',
+            value: String(now.braking),
+            options: [
+              { id: '0', label: 'Off', note: 'You do all of the braking.' },
+              { id: '1', label: 'Emergencies', note: 'The car brakes only when you have left it too late for the corner.' },
+              { id: '2', label: 'Every corner', note: 'The car brakes for every corner. You steer and accelerate.' },
+            ],
+            onChange: (v) => set('braking', Number(v) as DriverAids['braking']),
+          });
+          k.choice(panel, {
+            name: 'Automatic steering',
+            value: String(now.steering),
+            options: [
+              { id: '0', label: 'Off', note: 'The wheels go exactly where you point them.' },
+              { id: '1', label: 'Steady hands', note: 'You do all of the steering. The car stops you turning further than the tyres can use.' },
+              { id: '2', label: 'Follows the road', note: 'The car follows most of each bend and you place it on the road.' },
+            ],
+            onChange: (v) => set('steering', Number(v) as DriverAids['steering']),
+          });
+          k.toggle(panel, {
+            name: 'Automatic pit stops',
+            note: now.pit
+              ? 'Call the stop and the car does the rest: over to the pit lane, stopped in your box, and out again.'
+              : 'You drive in, stop on your marks and pull away yourself. The speed limiter is still automatic.',
+            value: now.pit,
+            onChange: (v) => set('pit', v),
+          });
+          k.choice(panel, {
+            name: 'Traction control',
+            value: String(now.traction),
+            options: [
+              { id: '0', label: 'Off', note: 'Too much throttle out of a slow corner spins the car.' },
+              { id: '1', label: 'Light', note: 'A little wheelspin gets through.' },
+              { id: '2', label: 'Full', note: 'The rear tyres never spin up.' },
+            ],
+            onChange: (v) => set('traction', Number(v) as DriverAids['traction']),
+          });
+          k.toggle(panel, {
+            name: 'Anti-lock brakes',
+            note: 'Stops the wheels locking when you brake hard, so the car still turns.',
+            value: now.abs,
+            onChange: (v) => set('abs', v),
+          });
+          k.toggle(panel, {
+            name: 'Spin protection',
+            note: 'Eases the throttle and steadies the car when the back starts to slide.',
+            value: now.stability,
+            onChange: (v) => set('stability', v),
+          });
+          // Keyboard steering feel — issue #46. This is a FEEL decision that
+          // changes the car for every player on every device, so it is offered
+          // rather than imposed: the default is the measured recommendation and
+          // `Classic` is exactly what the game shipped with, one click away.
+          // The notes are the presets' own, so the screen and the measurements
+          // cannot drift apart.
+          k.choice(panel, {
+            name: 'Keyboard steering',
+            value: s.steeringFeel as SteeringFeelId,
+            options: STEERING_FEEL_IDS.map((id) => ({
+              id, label: STEERING_FEELS[id].label, note: STEERING_FEELS[id].note,
+            })),
+            onChange: (id) => {
+              s.steeringFeel = id;
+              // Live, on the next frame, with no restart: the controller reads
+              // its config every update and nothing caches these three numbers.
+              applySteeringFeel(this.input.config, id);
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
+            name: 'Speed-sensitive steering',
+            note: now.steering === 0
+              ? 'Turns the wheels less the faster you go, so a tap at top speed is not a spin.'
+              : 'Only used when automatic steering is off. Yours is already handling this.',
+            value: s.speedSensitiveSteering,
+            onChange: (v) => {
+              s.speedSensitiveSteering = v;
+              this.applyAids();
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
+            name: 'Racing line',
+            note: 'The optimal line on the track, coloured green to red by '
+              + 'approach speed.',
+            value: s.racingLine,
+            onChange: (v) => {
+              s.racingLine = v;
+              this.renderer.setRacingLineVisible(v);
+              save(); repaint();
+            },
+          });
+        },
+      },
       {
         id: 'opposition',
         label: 'Opposition',
@@ -2852,77 +3046,6 @@ class Game {
               + 'they make a mistake you can use.',
             note: 'It does not change your car. Every tier of this ladder gives you '
               + 'the machine your team can afford and nothing else.',
-          });
-        },
-      },
-      {
-        id: 'driving',
-        label: 'Driving',
-        title: 'Driving and assists',
-        note: 'The car is the same at every level. An aid limits what your hands and '
-          + 'feet can ask for; it never adds grip or power.',
-        build: (panel, k) => {
-          k.choice(panel, {
-            name: 'Driving aids',
-            value: s.aids,
-            options: AID_PRESET_IDS.map((id) => ({
-              id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note,
-            })),
-            onChange: (id) => {
-              s.aids = id;
-              this.applyAids();
-              save(); repaint();
-            },
-          });
-          // Keyboard steering feel — issue #46. This is a FEEL decision that
-          // changes the car for every player on every device, so it is offered
-          // rather than imposed: the default is the measured recommendation and
-          // `Classic` is exactly what the game shipped with, one click away.
-          // The notes are the presets' own, so the screen and the measurements
-          // cannot drift apart.
-          k.choice(panel, {
-            name: 'Keyboard steering',
-            value: s.steeringFeel as SteeringFeelId,
-            options: STEERING_FEEL_IDS.map((id) => ({
-              id, label: STEERING_FEELS[id].label, note: STEERING_FEELS[id].note,
-            })),
-            onChange: (id) => {
-              s.steeringFeel = id;
-              // Live, on the next frame, with no restart: the controller reads
-              // its config every update and nothing caches these three numbers.
-              applySteeringFeel(this.input.config, id);
-              save(); repaint();
-            },
-          });
-          k.block(panel, {
-            head: 'What this changes',
-            line: 'How quickly the wheel winds on when you hold a key, how quickly '
-              + 'it straightens when you let go, and what a frame reports to the car.',
-            note: 'It does not change the car. Measured by probe:steeringfeel: on a '
-              + '2.0g corner at 200 km/h the old feel wandered 7.67m against 0.12m '
-              + 'with a wheel; Settled wanders 0.36m. The price is 184ms more to '
-              + 'unwind from full lock when you simply let go.',
-          });
-          k.toggle(panel, {
-            name: 'Speed-sensitive steering',
-            note: 'Reduces lock as speed rises, as a real rack does.',
-            value: s.speedSensitiveSteering,
-            onChange: (v) => {
-              s.speedSensitiveSteering = v;
-              this.applyAids();
-              save(); repaint();
-            },
-          });
-          k.toggle(panel, {
-            name: 'Racing line',
-            note: 'The optimal line on the track, coloured green to red by '
-              + 'approach speed.',
-            value: s.racingLine,
-            onChange: (v) => {
-              s.racingLine = v;
-              this.renderer.setRacingLineVisible(v);
-              save(); repaint();
-            },
           });
         },
       },
@@ -3307,7 +3430,7 @@ class Game {
 
     buildSettingsScreen(body, {
       tabs,
-      active: tabs.some((t) => t.id === this.settingsTab) ? this.settingsTab : 'opposition',
+      active: tabs.some((t) => t.id === this.settingsTab) ? this.settingsTab : 'driving',
       onTab: (id) => { this.settingsTab = id; repaint(); },
     });
 
@@ -3334,7 +3457,7 @@ class Game {
       title: 'Controller',
       sub: 'Bindings, calibration and steering feel — for a gamepad or a wheel. ' +
         'Every bar on this page is live.',
-      back: () => this.showSettings(),
+      back: () => this.drawSettings(),
     });
 
     this.controllerScreen = buildControllerScreen(body, {
@@ -3344,7 +3467,7 @@ class Game {
     });
 
     this.spacer(actions);
-    this.button('Done', actions, () => this.showSettings());
+    this.button('Done', actions, () => this.drawSettings());
   }
 
   // =======================================================================
@@ -4569,7 +4692,7 @@ class Game {
     void (photoOff
       ? Promise.resolve()
       : preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy())
-    ).then(() => window.requestAnimationFrame(() => {
+    ).then(() => new Promise<void>((r) => { window.requestAnimationFrame(() => r()); })).then(() => {
       const def = getCircuit(circuitId);
       const field = this.fieldFor(config);
       this.seatPlayer(config, field);
@@ -4616,9 +4739,14 @@ class Game {
       this.hud.setHelpVisible(true);
       this.clock.reset();
       this.clock.paused = false;
+      this.input.menuOpen = false;
       this.setLoading(false);
       this.setScreen('racing');
-    }));
+    }).catch((err: unknown) => {
+      console.error(err);
+      this.setLoading(false);
+      showFatal('The circuit could not be built.', String(err), () => this.showMenu());
+    });
   }
 
   /**
@@ -4628,7 +4756,7 @@ class Game {
    * versions stay off: two limiters on one pedal argue with each other.
    */
   private applyAids(): void {
-    const { aids } = aidPreset(this.settings.aids);
+    const aids = resolveAids(this.settings.aids, this.settings.aidOverrides);
     if (this.engine) this.engine.playerAids = aids;
     this.input.config.tractionAssist = false;
     this.input.config.brakingAssist = false;
@@ -4756,7 +4884,8 @@ class Game {
     // Only meaningful on track. Pausing the menu would be an odd thing to offer.
     if (paused && this.screen !== 'racing') return;
     this.clock.paused = paused;
-    this.audio.setSuspended(paused || this.screen !== 'racing');
+    this.input.menuOpen = paused;
+    this.syncAudio();
 
     if (!paused) { this.pauseMenu.hide(); return; }
 
@@ -4794,6 +4923,10 @@ class Game {
         quitWarning: engine.config.kind === 'race' && this.career
           ? 'Abandon the race \u2014 no points, no result'
           : undefined,
+        help: {
+          value: Object.keys(this.settings.aidOverrides).length ? '' : this.settings.aids,
+          options: AID_PRESET_IDS.map((id) => ({ id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note })),
+        },
       },
       {
         onResume: () => this.setPaused(false),
@@ -4805,18 +4938,30 @@ class Game {
           this.hud.setPitSheetOpen(false);
           this.launchSession(circuitId);
         },
-        onSettings: () => {
-          // The menu is hidden rather than dismissed, so Back from Settings
-          // returns to the paused session instead of to the main menu.
-          this.pauseMenu.hide();
-          this.showSettings(() => {
-            this.setScreen('racing');
-            this.setPaused(true);
-          });
+        onSettings: () => this.settingsFromPause(),
+        onHelpDetail: () => { this.settingsTab = 'driving'; this.settingsFromPause(); },
+        onHelp: (id) => {
+          this.settings.aids = aidPreset(id).id;
+          this.settings.aidOverrides = {};
+          this.applyAids();
+          this.saves.saveSettings(this.settings);
         },
+        onRecover: player && !player.retired && !player.finished && !player.inPitLane
+          ? () => { engine.rescuePlayer(); this.setPaused(false); }
+          : undefined,
         onQuit: () => this.abandonSession(),
       },
     );
+  }
+
+  /** Settings, with Back leading into the paused session rather than the main menu. */
+  private settingsFromPause(): void {
+    // The menu is hidden rather than dismissed: the session is still there.
+    this.pauseMenu.hide();
+    this.showSettings(() => {
+      this.setScreen('racing');
+      this.setPaused(true);
+    });
   }
 
   /** Opens the pause menu. Wired to the HUD button and to `P`/`Escape`. */
@@ -5291,6 +5436,11 @@ class Game {
     window.requestAnimationFrame(() => card.classList.add('shown'));
   }
 
+  /** Sound runs whenever somebody is there to hear it, except over a paused race. */
+  private syncAudio(): void {
+    this.audio.setSuspended(document.hidden || (this.screen === 'racing' && this.clock.paused));
+  }
+
   private dismissRetirement(): void {
     this.retireOverlay?.remove();
     this.retireOverlay = null;
@@ -5303,7 +5453,8 @@ class Game {
     // still the state this has to leave — a session resumed frozen is the
     // failure this guards, and the pause menu is reachable from a corner bar.
     this.clock.paused = false;
-    this.audio.setSuspended(false);
+    this.input.menuOpen = false;
+    this.syncAudio();
   }
 
   /**
@@ -6500,11 +6651,37 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** Says what went wrong in plain words, with a way to carry on. */
+function showFatal(what: string, detail: string, onBack?: () => void): void {
+  document.querySelector('.fatal')?.remove();
+  const box = document.createElement('div');
+  box.className = 'fatal';
+  box.setAttribute('role', 'alertdialog');
+  const add = (tag: string, cls: string, text: string): HTMLElement => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    e.textContent = text;
+    box.appendChild(e);
+    return e;
+  };
+  add('div', 'fatal-what', what);
+  add('div', 'fatal-detail', detail);
+  if (onBack) add('button', 'btn primary', 'Back to the menu').addEventListener('click', () => { box.remove(); onBack(); });
+  add('button', onBack ? 'btn secondary' : 'btn primary', 'Reload the game')
+    .addEventListener('click', () => window.location.reload());
+  document.body.appendChild(box);
+}
+
 // Guard against a WebGL context failure so the player sees a message rather than
 // a blank page.
 try {
   const game = new Game();
-  void game.start();
+  game.start().catch((err: unknown) => {
+    console.error(err);
+    document.getElementById('loading')?.classList.add('hidden');
+    showFatal('This browser could not start the 3D graphics.',
+      'Turn on hardware acceleration in the browser settings, or try another browser. (' + String(err) + ')');
+  });
   (window as unknown as { __game: Game }).__game = game;
   // How many captured material sets resolved, for `probe:materials`. A getter
   // rather than a value because the load is in flight while this runs, and a

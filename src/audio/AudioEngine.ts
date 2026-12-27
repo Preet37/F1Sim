@@ -337,6 +337,9 @@ export class AudioEngine {
     // by `master.gain`, so nothing is audible either way.
   }
 
+  /** True once the browser has actually let the sound start. */
+  get running(): boolean { return this.ctx?.state === 'running'; }
+
   setVolume(v: number): void {
     this.volume = clamp01(v);
     if (this.ctx && this.enabled) this.ramp(this.master.gain, this.volume, 0.08);
@@ -595,7 +598,7 @@ export class AudioEngine {
    * impacts, a few times a second at most, and the alternative is a pool that
    * complicates every call site for no measurable gain.
    */
-  private burst(hz: number, dur: number, level: number, type: BiquadFilterType, q: number): void {
+  private burst(hz: number, dur: number, level: number, type: BiquadFilterType, q: number, pan = 0): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const src = ctx.createBufferSource();
@@ -609,20 +612,48 @@ export class AudioEngine {
     const now = ctx.currentTime;
     g.gain.setValueAtTime(level, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    src.connect(f).connect(g).connect(this.gameBus);
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    src.connect(f).connect(g).connect(p).connect(this.gameBus);
     src.start(now);
     src.stop(now + dur + 0.02);
-    src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); };
+    src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); p.disconnect(); };
   }
 
-  /** Contact with another car or a barrier. Severity 0..1 scales the hit. */
-  playImpact(severity: number): void {
+  /**
+   * A crash, heard from where the camera is.
+   *
+   * Three things in quick succession: the thud of the tub, carbon cracking, and
+   * the pieces landing. Somebody else's accident is quieter with distance and
+   * arrives from the side it happened on.
+   */
+  impactAt(ear: Listener, x: number, z: number, severity: number, own: boolean): void {
+    if (!this.running) return;
+    const now = this.ctx!.currentTime;
+    // A car grinding along a wall reports a hit every step. One noise for all of them.
+    if (now - this.lastImpactAt < 0.09) return;
+    const dx = x - ear.x, dz = z - ear.z;
+    const dist = Math.hypot(dx, dz);
+    const near = own && ear.onboard ? 1 : 1 / (1 + (dist / 14) ** 2);
     const s = clamp01(severity);
-    this.burst(90 + s * 60, 0.24 + s * 0.3, 0.18 + s * 0.5, 'lowpass', 1);
-    this.burst(2600, 0.1, 0.12 + s * 0.3, 'highpass', 0.7);
+    const level = near * (0.25 + 0.75 * s);
+    if (level < 0.02) return;
+    this.lastImpactAt = now;
+    const side = (dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / Math.max(dist, 1);
+    const pan = own && ear.onboard ? 0 : Math.max(-0.9, Math.min(0.9, side));
+    if (s < 0.12) { this.burst(1500 + Math.random() * 900, 0.16, 0.16 * near, 'bandpass', 2.5, pan); return; }
+    this.burst(75 + s * 50, 0.26 + s * 0.35, 0.85 * level, 'lowpass', 1, pan);
+    this.burst(2400 + Math.random() * 900, 0.09, 0.5 * level, 'highpass', 0.7, pan);
+    const pieces = Math.round(2 + s * 9);
+    for (let i = 0; i < pieces; i++) {
+      window.setTimeout(() => {
+        if (this.running) this.burst(1800 + Math.random() * 4200, 0.03 + Math.random() * 0.06, 0.16 * level * (1 - i / (pieces + 2)), 'bandpass', 6, pan);
+      }, 40 + i * (35 + Math.random() * 45));
+    }
   }
 
-  /** Kerbs, debris and the floor grounding out. */
+  private lastImpactAt = -1;
+
   playScrape(intensity: number): void {
     this.burst(3200, 0.07, 0.05 * clamp01(intensity), 'bandpass', 4);
   }

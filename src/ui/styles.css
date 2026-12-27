@@ -3793,6 +3793,7 @@ canvas#view {
 .screen .sectorrule { animation: rise 0.24s cubic-bezier(0.2, 0.7, 0.3, 1) 0.06s both; }
 .screen .page-body { animation: rise 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) 0.09s both; }
 .screen .actionbar { animation: rise 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) 0.12s both; }
+.screen.still > .page > * { animation: none; }
 
 @keyframes rowin {
   from { opacity: 0; transform: translateX(-6px); }
@@ -5466,6 +5467,50 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .pause-btn-label { font-size: 14px; font-weight: 800; letter-spacing: 0.05em; }
 .pause-btn-meta { font-size: 10px; font-weight: 600; opacity: 0.72; letter-spacing: 0.04em; }
+.pause-help { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pause-help-name { font-size: 14px; font-weight: 700; }
+.pause-help-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.pause-help-choice {
+  min-height: 40px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 14px var(--font-ui);
+  cursor: pointer;
+}
+.pause-help-choice:hover { color: var(--ink); border-color: var(--ink-2); }
+.pause-help-choice.on { background: var(--ink); border-color: var(--ink); color: #10141b; }
+.pause-help-note { margin-top: 8px; min-height: 2.8em; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.pause-help-more {
+  margin-top: 4px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 13px var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Something the game cannot carry on from. */
+.fatal {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: #10141b;
+  color: #f2f6fb;
+  text-align: center;
+}
+.fatal-what { font-size: 24px; font-weight: 700; }
+.fatal-detail { max-width: 56ch; font-size: 15px; line-height: 1.5; color: #b4c0ce; }
 .btn.danger { background: rgba(255, 77, 79, 0.16); color: #ffb9ba; }
 .btn.danger:hover { background: rgba(255, 77, 79, 0.26); }
 

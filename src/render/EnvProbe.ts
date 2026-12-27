@@ -313,6 +313,7 @@ function renderProbe(p: Palette, wetness: number): THREE.DataTexture {
   }
 
   const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
+  toHalfFloat(tex);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   // Already linear radiance: no colour-space conversion wanted.
   tex.colorSpace = THREE.NoColorSpace;
@@ -386,7 +387,25 @@ const HDRI_INTENSITY: Record<Ambience, number> = {
   night: 1.0,
 };
 
+/**
+ * Repacks a full-float image as half-float, in place.
+ *
+ * Many phones cannot smooth between the texels of a 32-bit float texture and
+ * read it as black, which is a black sky and an unlit car. Every device that can
+ * run the game can do it at 16 bits, and it is half the memory.
+ */
+function toHalfFloat(tex: THREE.DataTexture): void {
+  const from = tex.image.data as Float32Array;
+  const to = new Uint16Array(from.length);
+  for (let i = 0; i < from.length; i++) to[i] = THREE.DataUtils.toHalfFloat(Math.min(from[i], 65000));
+  (tex.image as { data: Uint16Array }).data = to;
+  tex.type = THREE.HalfFloatType;
+  tex.needsUpdate = true;
+}
+
 interface LoadedHdri {
+  /** Which capture this is. */
+  name: string;
   target: THREE.WebGLRenderTarget;
   /** Azimuth of the capture's own brightest direction, radians, or null. */
   sunAzimuth: number | null;
@@ -627,6 +646,18 @@ export class EnvProbe {
     const key = `${ambience}:${w}`;
     this.wanted = key;
 
+    const wantAzimuth = sunPosition ? Math.atan2(sunPosition.x, sunPosition.z) : null;
+    const set = HDRI_FOR[ambience];
+    const name = set ? (w >= 0.35 ? set.wet : set.dry) : '';
+    // A photographed sky that is in memory goes straight up, and one that is
+    // already up stays until its replacement has loaded. Going through the
+    // generated sky in between flashed the picture every time the rain moved.
+    const now = set && (this.ready.get(name) ?? (this.hdriActive ? this.ready.get(this.hdriName) : undefined));
+    if (now) {
+      this.install(scene, ambience, now, wantAzimuth);
+      if (now.name === name) return;
+    }
+
     if (key !== this.key || !this.target) {
       const src = renderProbe(PALETTES[ambience], w);
       const next = this.pmrem.fromEquirectangular(src);
@@ -636,56 +667,62 @@ export class EnvProbe {
       this.key = key;
     }
 
-    // The generated probe goes on FIRST and unconditionally. Everything after
-    // this point is an upgrade to an image that is already correct.
-    scene.environment = this.target!.texture;
-    scene.environmentIntensity = 1;
-    scene.environmentRotation.set(0, 0, 0);
-    this.hdriActive = false;
-    this.hdriName = '';
+    // The generated probe goes on FIRST. Everything after this point is an
+    // upgrade to an image that is already correct.
+    if (!now) {
+      scene.environment = this.target!.texture;
+      scene.environmentIntensity = 1;
+      scene.environmentRotation.set(0, 0, 0);
+      this.hdriActive = false;
+      this.hdriName = '';
+    }
 
-    const wantAzimuth = sunPosition
-      ? Math.atan2(sunPosition.x, sunPosition.z)
-      : null;
-
-    const set = HDRI_FOR[ambience];
     if (!set) return; // night: the generated probe IS the right answer. See above.
-    const name = w >= 0.35 ? set.wet : set.dry;
     void this.load(name).then((loaded) => {
+      if (!loaded) return;
+      this.ready.set(name, loaded);
       // A session may have changed circuit, or the weather may have moved,
       // while a 5MB Radiance file was in flight.
-      if (!loaded || this.wanted !== key) return;
-      scene.environment = loaded.target.texture;
-      scene.environmentIntensity = HDRI_INTENSITY[ambience];
-      const rotation = loaded.sunAzimuth === null || wantAzimuth === null
-        ? 0
-        : wantAzimuth - loaded.sunAzimuth;
-      scene.environmentRotation.set(0, rotation, 0);
-
-      // THE CAPTURE IS THE SKY, not just the light.
-      //
-      // Rotated by the SAME angle as the environment, and that is not a detail:
-      // the two are one photograph, and a sky whose sun is in a different place
-      // from the sun lighting the cars is the single most jarring thing a
-      // renderer can do. Sharing `rotation` makes them incapable of drifting.
-      //
-      // `backgroundIntensity` is 1 while `environmentIntensity` is per-ambience,
-      // because they are answering different questions: the environment term is
-      // being asked to stand in for all the bounce light in a scene that has no
-      // global illumination, which is a fudge that needs tuning, whereas the
-      // background is simply the sky and the sky is as bright as it was
-      // photographed. Tone mapping takes it from there.
-      scene.background = loaded.sky;
-      scene.backgroundRotation.set(0, rotation, 0);
-      scene.backgroundIntensity = 1;
-      // A touch of blur. A 2K equirect stretched across a 100-degree field of
-      // view is about 20 pixels per degree, which is soft enough to see the
-      // texels on a Retina display — and a real sky has no detail at that scale
-      // anyway, so blurring it costs nothing and removes the one tell.
-      scene.backgroundBlurriness = 0.02;
-      this.hdriActive = true;
-      this.hdriName = name;
+      if (this.wanted === key) this.install(scene, ambience, loaded, wantAzimuth);
     });
+  }
+
+  /** Skies that have finished loading, by name. */
+  private readonly ready = new Map<string, LoadedHdri>();
+
+  private install(
+    scene: THREE.Scene, ambience: Ambience, loaded: LoadedHdri, wantAzimuth: number | null,
+  ): void {
+    scene.environment = loaded.target.texture;
+    scene.environmentIntensity = HDRI_INTENSITY[ambience];
+    const rotation = loaded.sunAzimuth === null || wantAzimuth === null
+      ? 0
+      : wantAzimuth - loaded.sunAzimuth;
+    scene.environmentRotation.set(0, rotation, 0);
+
+    // THE CAPTURE IS THE SKY, not just the light.
+    //
+    // Rotated by the SAME angle as the environment, and that is not a detail:
+    // the two are one photograph, and a sky whose sun is in a different place
+    // from the sun lighting the cars is the single most jarring thing a
+    // renderer can do. Sharing `rotation` makes them incapable of drifting.
+    //
+    // `backgroundIntensity` is 1 while `environmentIntensity` is per-ambience,
+    // because they are answering different questions: the environment term is
+    // being asked to stand in for all the bounce light in a scene that has no
+    // global illumination, which is a fudge that needs tuning, whereas the
+    // background is simply the sky and the sky is as bright as it was
+    // photographed. Tone mapping takes it from there.
+    scene.background = loaded.sky;
+    scene.backgroundRotation.set(0, rotation, 0);
+    scene.backgroundIntensity = 1;
+    // A touch of blur. A 2K equirect stretched across a 100-degree field of
+    // view is about 20 pixels per degree, which is soft enough to see the
+    // texels on a Retina display — and a real sky has no detail at that scale
+    // anyway, so blurring it costs nothing and removes the one tell.
+    scene.backgroundBlurriness = 0.02;
+    this.hdriActive = true;
+    this.hdriName = loaded.name;
   }
 
   private load(name: string): Promise<LoadedHdri | null> {
@@ -710,9 +747,10 @@ export class EnvProbe {
             tex.mapping = THREE.EquirectangularReflectionMapping;
             clampToHalfFloat(tex);
             const sunAzimuth = brightestAzimuth(tex);
+            toHalfFloat(tex);
             const target = this.pmrem.fromEquirectangular(tex);
             // NOT disposed. See `LoadedHdri.sky`. It is the background now.
-            resolve({ target, sunAzimuth, sky: tex });
+            resolve({ name, target, sunAzimuth, sky: tex });
           } catch {
             resolve(null);
           }
@@ -736,6 +774,7 @@ export class EnvProbe {
       void job.then((l) => { l?.target.dispose(); l?.sky.dispose(); });
     }
     this.hdri.clear();
+    this.ready.clear();
     this.pmrem.dispose();
   }
 }

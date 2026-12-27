@@ -28,6 +28,8 @@ export interface PauseMenuInfo {
   status: string;
   /** Set when quitting will lose an unrecorded result. */
   quitWarning?: string;
+  /** The driving-help quick choice, so nobody has to leave the race to find it. */
+  help: { value: string; options: readonly { id: string; label: string; note: string }[] };
 }
 
 export interface PauseMenuActions {
@@ -35,6 +37,11 @@ export interface PauseMenuActions {
   onRestart: () => void;
   onSettings: () => void;
   onQuit: () => void;
+  /** Puts the car back on the road. Absent when it cannot be done now. */
+  onRecover?: () => void;
+  onHelp: (id: string) => void;
+  /** Opens Settings on the driving-help page. */
+  onHelpDetail: () => void;
 }
 
 export class PauseMenu {
@@ -43,6 +50,7 @@ export class PauseMenu {
   private readonly subtitle: HTMLElement;
   private readonly status: HTMLElement;
   private readonly buttons: HTMLElement;
+  private readonly help: HTMLElement;
   private shown = false;
 
   constructor(parent: HTMLElement) {
@@ -70,6 +78,24 @@ export class PauseMenu {
     this.buttons.className = 'pause-buttons';
     card.appendChild(this.buttons);
 
+    this.help = document.createElement('div');
+    this.help.className = 'pause-help';
+    card.appendChild(this.help);
+
+    this.root.setAttribute('role', 'dialog');
+    this.root.setAttribute('aria-modal', 'true');
+    this.root.setAttribute('aria-label', 'Paused');
+    // Up and down walk the menu, and Tab stays inside it.
+    this.root.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey) ? 1
+        : e.key === 'ArrowUp' || e.key === 'Tab' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const all = [...this.root.querySelectorAll('button')];
+      const at = all.indexOf(document.activeElement as HTMLButtonElement);
+      all[(at + step + all.length) % all.length]?.focus();
+    });
+
     parent.appendChild(this.root);
   }
 
@@ -93,16 +119,50 @@ export class PauseMenu {
       return b;
     };
 
-    add('Resume', 'Back to the car', actions.onResume);
+    const resume = add('Resume', 'Back to the car', actions.onResume);
+    if (actions.onRecover) {
+      add('Put Me Back On Track', 'Lifts the car onto the road where you are',
+        actions.onRecover, 'btn secondary');
+    }
     add('Restart Session', 'Same circuit, same session, from the start',
       actions.onRestart, 'btn secondary');
-    add('Settings', 'Assists, difficulty, camera and audio',
+    add('Settings', 'Driving help, difficulty, camera and sound',
       actions.onSettings, 'btn secondary');
     add('Quit to Menu', info.quitWarning ?? 'Abandon this session',
       actions.onQuit, 'btn secondary danger');
 
+    this.drawHelp(info.help, actions);
     this.root.classList.remove('hidden');
     this.shown = true;
+    resume.focus({ preventScroll: true });
+  }
+
+  private drawHelp(help: PauseMenuInfo['help'], actions: PauseMenuActions): void {
+    this.help.textContent = '';
+    const add = (cls: string, tag: 'div' | 'button', text: string, to = this.help): HTMLElement => {
+      const e = document.createElement(tag);
+      e.className = cls;
+      e.textContent = text;
+      to.appendChild(e);
+      return e;
+    };
+    add('pause-help-name', 'div', 'Driving help');
+    const row = add('pause-help-row', 'div', '');
+    for (const o of help.options) {
+      const on = o.id === help.value;
+      const b = add('pause-help-choice' + (on ? ' on' : ''), 'button', o.label, row);
+      b.setAttribute('aria-pressed', String(on));
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        actions.onHelp(o.id);
+        this.drawHelp({ ...help, value: o.id }, actions);
+        this.help.querySelector<HTMLElement>('.on')?.focus({ preventScroll: true });
+      });
+    }
+    add('pause-help-note', 'div', help.options.find((o) => o.id === help.value)?.note
+      ?? 'Your own mix of helps, chosen in Settings.');
+    const more = add('pause-help-more', 'button', 'Turn single helps on or off');
+    more.addEventListener('click', (e) => { e.stopPropagation(); actions.onHelpDetail(); });
   }
 
   hide(): void {

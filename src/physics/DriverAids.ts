@@ -89,6 +89,28 @@ export function aidPreset(id: unknown): AidPreset {
   return AID_PRESETS[id as AidPresetId] ?? AID_PRESETS[DEFAULT_AID_PRESET];
 }
 
+/** What a player has changed one at a time, on top of the preset they started from. */
+export type AidOverrides = Partial<DriverAids>;
+
+/** The aids the car actually runs. */
+export function resolveAids(id: unknown, own: AidOverrides | null | undefined): DriverAids {
+  return { ...aidPreset(id).aids, ...own };
+}
+
+/** Whatever is on disk, reduced to values the car can use and that differ from the preset. */
+export function normaliseAidOverrides(id: unknown, raw: unknown): AidOverrides {
+  const preset = aidPreset(id).aids;
+  const from = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, base] of Object.entries(preset)) {
+    const v = from[key];
+    if (key === 'damage' || v === undefined || typeof v !== typeof base || v === base) continue;
+    if (typeof v === 'number' && ![0, 1, 2].includes(v)) continue;
+    out[key] = v;
+  }
+  return out as AidOverrides;
+}
+
 /**
  * Slip angle the magic formula peaks at: `sin(C atan(B a))` with C = 1.42 is
  * largest where `C atan(B a) = pi/2`. See `VehiclePhysics.magicFormula`.
