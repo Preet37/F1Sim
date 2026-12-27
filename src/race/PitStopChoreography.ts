@@ -626,9 +626,10 @@ export function pitStopProgress(
   // The jacks. Up fast at the start, down fast at the end, and the "end" is
   // when the last gun reported — not when the car is released, because a car
   // held at the light is sitting on its wheels with the crew standing back.
-  const lastDone = Math.max(...r.corners.map((c) => c.doneS));
-  const dropStart = lastDone;
-  const dropEnd = lastDone + JACKS_DOWN_S;
+  // With a nose to change it stays up until that is on: the wheels are done in
+  // two seconds and the wing takes ten.
+  const dropStart = r.stationaryS - r.heldS - JACKS_DOWN_S - RELEASE_REACTION_S;
+  const dropEnd = dropStart + JACKS_DOWN_S;
   const hold = r.holdBeforeWorkS;
   const up = span(elapsedS, hold, hold + JACKS_UP_S);
   const down = span(elapsedS, dropStart, dropEnd);
@@ -650,7 +651,7 @@ export function pitStopProgress(
   // which is why it costs what it costs: the car cannot leave until they are
   // clear of it whatever the wheel crew have done.
   into.nose = r.noseChange
-    ? span(elapsedS, hold + JACKS_UP_S, hold + JACKS_UP_S + Math.max(r.extraWorkS, 0.5))
+    ? span(elapsedS, hold + JACKS_UP_S, dropStart)
     : 0;
 
   into.green = elapsedS >= r.stationaryS;
@@ -666,7 +667,7 @@ export function pitStopProgress(
         // finished, the car is down, and what is left is the light coming on
         // and the driver seeing it. Calling that 'held' put a "HELD FOR
         // TRAFFIC" caption on the last tenth of every clean stop.
-        : elapsedS < dropEnd + r.extraWorkS + r.penaltyS + RELEASE_REACTION_S
+        : elapsedS < dropEnd + RELEASE_REACTION_S
           ? 'dropping'
           : 'held';
   return into;

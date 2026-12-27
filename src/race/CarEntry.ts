@@ -11,7 +11,7 @@ import type { CompoundId } from '../data/tires';
 import { NeutralisedAssistState } from '../physics/NeutralisedLimiter';
 import { CarDamage } from './DamageModel';
 import { RecoveryOperation } from './Recovery';
-import type { Penalty } from './RaceControlManager';
+import { SERVE_WITHIN_LAPS, type Penalty } from './RaceControlManager';
 
 /**
  * One car in the session: its driver, its physics, its timing, and its state.
@@ -556,8 +556,31 @@ export class CarEntry {
   /** Index of the DRS zone the eligibility was earned for. */
   drsEligibleZone = -1;
 
+  /** The clock ran out on a timed session with this lap already started. */
+  onFinalLap = false;
+
+  /** Seconds spent well off the pace with a clear road ahead. */
+  slowS = 0;
+
+  // --- Stopping for good ---------------------------------------------------
+  /**
+   * What has broken, once something has. The car has no power and is looking for
+   * somewhere to stop; it retires when it does.
+   */
+  failing: string | null = null;
+  /** Seconds since it broke. */
+  failingS = 0;
+  /** Which side of the road it is pulling off on, positive left. */
+  failingSide = 1;
+
   // --- Flags ---------------------------------------------------------------
   blueFlag = false;
+  /** Marshal posts passed with a blue flag out and no attempt to let the car by. */
+  blueIgnored = 0;
+  /** The marshalling sector the last of those was counted in. */
+  blueSector = -1;
+  /** Session time a blue flag was last out for this car. */
+  blueLastAt = -1;
   /**
    * This car has been waved past and is REQUIRED to unlap itself.
    *
@@ -927,6 +950,12 @@ export class CarEntry {
       if (!p.served && (p.kind === 'drive-through' || p.kind === 'stop-go-10s')) return p;
     }
     return null;
+  }
+
+  /** Laps left to come in for the penalty above, this one included. 0 when there is none. */
+  serveLapsLeft(): number {
+    const p = this.pendingServePenalty();
+    return p ? p.lapsLeft ?? SERVE_WITHIN_LAPS : 0;
   }
 
   /**

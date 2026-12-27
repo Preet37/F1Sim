@@ -73,6 +73,7 @@ import { dirname, resolve } from 'node:path';
 
 import { PHYSICS_DT } from '../src/core/SimClock';
 import { InputController } from '../src/input/InputController';
+import { KEYBOARD } from '../src/input/controls';
 import {
   VehiclePhysics,
   type EnvironmentState,
@@ -238,6 +239,7 @@ function drive(
       t.peakRearSlipDeg = Math.max(t.peakRearSlipDeg, r.physics.rearTires.slipAngle * RAD);
       t.peakYawRate = Math.max(t.peakYawRate, Math.abs(r.physics.yawRate));
     }
+    r.input.followGearbox(r.physics.gear, r.physics.gearServed);
   }
   t.endGear = r.physics.gear;
   t.endKph = r.physics.speedKph;
@@ -361,10 +363,12 @@ section('3. THE WAY BACK IS A CONTROL, AND IT IS WRITTEN DOWN');
     `'${manualAgain}' then '${r.input.gearMode}'`);
 
   const hud = readFileSync(resolve(REPO, 'src/ui/Hud.ts'), 'utf8');
-  const from = hud.indexOf('help-title');
-  const help = from >= 0 ? hud.slice(from, hud.indexOf('Toggle this help') + 40) : '';
+  // The list itself moved to one file that the overlay and the settings page
+  // both print, so the overlay has to print it and it has to name them.
+  const printed = /help-title[\s\S]{0,120}KEYBOARD\.map/.test(hud);
+  const names = KEYBOARD.map(([k]) => k);
   ok('the controls overlay names the gearbox controls',
-    /1&ndash;8|1&#8211;8|1 &ndash; 8/.test(help) && /class="k">G</.test(help),
+    printed && names.includes('G') && names.includes('1 to 8'),
     'the help grid must list both the number keys and the auto/manual toggle');
   ok('the HUD reports which mode the gearbox is in',
     /gearMode/.test(hud),
@@ -531,6 +535,31 @@ section('8. THE PADDLES: ONE GEAR AT A TIME, AND THE HUD SAYS SO');
   ok('and one gear back up', up1 === before, `${down1} -> ${up1}`);
   ok('a paddle puts the car in manual, visibly',
     r.input.gearMode === 'manual', `gearMode '${r.input.gearMode}'`);
+}
+
+// ---------------------------------------------------------------------------
+section('8b. A NUMBER KEY MEANS THE SAME THING AT EVERY FRAME RATE');
+// ---------------------------------------------------------------------------
+{
+  for (const fps of [20, 24, 30, 45, 60, 90, 120, 144]) {
+    const r = rig(150);
+    drive(r, 1.0, { fps });
+    const from = r.physics.gear;
+    const want = from + 1;
+    key(r, 'keydown', String(want));
+    key(r, 'keyup', String(want));
+    drive(r, 0.5, { fps });
+    const held = r.physics.gear;
+    // Two quick presses, the second while the first change is still going through.
+    key(r, 'keydown', String(want + 1));
+    key(r, 'keyup', String(want + 1));
+    drive(r, 1 / fps, { fps });
+    key(r, 'keydown', String(want));
+    key(r, 'keyup', String(want));
+    drive(r, 0.5, { fps });
+    ok(`${fps} fps: ${from} -> ${want}, then up and back down in quick succession`,
+      held === want && r.physics.gear === want, `held ${held}, ended in ${r.physics.gear}`);
+  }
 }
 
 // ---------------------------------------------------------------------------

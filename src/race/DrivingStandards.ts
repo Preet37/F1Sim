@@ -280,6 +280,8 @@ export function roomWasDenied(roomM: number): boolean {
  * rather than a paraphrase.
  */
 export type Offence =
+  /** ISC Appendix H Art. 2.5.5e: let the car lapping you past. */
+  | 'IGNORING BLUE FLAGS'
   /**
    * ISC Appendix L Ch. IV Art. 2(d): "Causing a collision, repetition of serious
    * mistakes or the appearance of a lack of control over the car (such as
@@ -365,6 +367,7 @@ export function tariffSeconds(offence: Offence, severity: number): 5 | 10 {
       return 10;
     case 'LEAVING THE TRACK AND GAINING AN ADVANTAGE':
     case 'FAILING TO GIVE THE POSITION BACK':
+    case 'IGNORING BLUE FLAGS':
       return 5;
   }
 }

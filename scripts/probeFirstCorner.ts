@@ -18,7 +18,7 @@ for (const def of CIRCUITS) {
   for (const [seed, grid] of [[5, 7], [11, 13]] as const) {
     const e = new RaceEngine(def, {
       kind: 'race', name: 'First lap', durationS: 0, laps: 3, playerIndex: grid, standingStart: true, pitLaneStart: false, seed,
-      difficulty: 'medium',
+      aiDifficulty: 'medium',
     });
     e.playerAids = { ...aidPreset('rookie').aids };
     const me = e.playerCar!;

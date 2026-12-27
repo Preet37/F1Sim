@@ -124,7 +124,7 @@ export function pitSheet(engine: RaceEngine, car: CarEntry): PitSheet {
   const crewWants = getCompound(briefing.compound).name.toLowerCase();
   const left = briefing.lapsRemaining;
   const note = (engine.config.kind === 'race' && left > 0 ? left + (left === 1 ? ' lap left. ' : ' laps left. ') : '')
-    + 'The crew would fit ' + crewWants + '.';
+    + 'The crew would fit ' + crewWants + '.' + rejoinNote(briefing.rejoin);
 
   // The disqualification, and only the disqualification. `secondCompoundRequired`
   // says the rule is still outstanding; what matters is whether THIS stop — the
@@ -160,6 +160,13 @@ export function pitSheet(engine: RaceEngine, car: CarEntry): PitSheet {
     status: pitStatus(car, fitting, repairing),
     warning,
   };
+}
+
+/** Where stopping now would put the car, in one short sentence. */
+function rejoinNote(r: ReturnType<RaceEngine['pitBriefing']>['rejoin']): string {
+  if (!r) return '';
+  return ' You would come out about P' + r.position
+    + (r.behind && r.gapS < 30 ? ', ' + Math.max(1, Math.round(r.gapS)) + ' s behind ' + r.behind : '') + '.';
 }
 
 /** Where the stop has got to, in the words the driver needs at that moment. */

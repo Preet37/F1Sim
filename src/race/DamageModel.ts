@@ -38,18 +38,24 @@ export const COMPONENT_IDS: readonly ComponentId[] = [
   'engine', 'gearbox',
 ];
 
-/** Human-readable names, for the HUD and race control messages. */
+/**
+ * Names for the HUD and race control, by the DRIVER's left and right.
+ *
+ * The ids follow the car model, which was built facing the camera: its `L` is
+ * on the driver's right. The panels that crumple are the correct ones, so it is
+ * the words that are turned round here.
+ */
 export const COMPONENT_NAMES: Record<ComponentId, string> = {
-  frontWingL: 'Front wing (L)',
-  frontWingR: 'Front wing (R)',
+  frontWingL: 'Front wing (R)',
+  frontWingR: 'Front wing (L)',
   rearWing: 'Rear wing',
   floor: 'Floor',
-  sidepodL: 'Sidepod (L)',
-  sidepodR: 'Sidepod (R)',
-  suspFL: 'Suspension (FL)',
-  suspFR: 'Suspension (FR)',
-  suspRL: 'Suspension (RL)',
-  suspRR: 'Suspension (RR)',
+  sidepodL: 'Sidepod (R)',
+  sidepodR: 'Sidepod (L)',
+  suspFL: 'Suspension (FR)',
+  suspFR: 'Suspension (FL)',
+  suspRL: 'Suspension (RR)',
+  suspRR: 'Suspension (RL)',
   engine: 'Power unit',
   gearbox: 'Gearbox',
 };

@@ -20,7 +20,13 @@ import { DebrisField } from './DebrisField';
 import { classificationTier } from './Classification';
 import { DRIVERS, getTeam, type Driver } from '../data/teams';
 import { DRY_COMPOUNDS, getCompound, type CompoundId } from '../data/tires';
-import type { EnvironmentState, SurfaceType, VehicleControls } from '../physics/VehiclePhysics';
+import {
+  HALF_TRACK_M, WHEEL_FL, WHEEL_RL, type EnvironmentState, type VehicleControls,
+} from '../physics/VehiclePhysics';
+import {
+  DISC_OFFSETS_M, DISC_RADIUS_M, makeCarContactHit, resolveCarContact,
+} from '../physics/CarContact';
+import { SurfaceMap, bodySurfaceOf } from './SurfaceMap';
 import type { Neighbour, AIDifficultyId } from '../ai/AIVehicleController';
 import { corneringSpeedLimitMs, createNeighbour } from '../ai/AIVehicleController';
 import {
@@ -38,7 +44,7 @@ import {
   pitEntryTargetMs, pitLimiterShedDistanceM,
 } from '../physics/PitLimiter';
 import {
-  NEUTRAL_COMMITMENT, UNLAP_PACE_MULT, neutralisedLimit, neutralisedPlan, queueHoldMs,
+  NEUTRAL_COMMITMENT, NEUTRAL_FLOOR_MS, UNLAP_PACE_MULT, neutralisedLimit, neutralisedPlan, queueHoldMs,
 } from '../physics/NeutralisedLimiter';
 import { fuelPaceScale, raceFuelLoadL } from '../physics/FuelPlan';
 import { BASE_F1_SPEC } from '../physics/VehicleSpec';
@@ -60,6 +66,8 @@ import {
 export type SessionKind = 'practice' | 'qualifying' | 'race';
 
 export interface SessionConfig {
+  /** The driving school: one car, and somebody telling its driver what to press. */
+  school?: boolean;
   /**
    * Overrides whether two dry compounds are compulsory. Left out, the distance
    * decides — see `RaceEngine.secondCompoundApplies`.
@@ -293,18 +301,6 @@ const NEUTRALISED_PULL_FORWARD_LAPS = 1;
 const TYRE_PIT_WINDOW = 0.45;
 
 /**
- * Car collision shape: three discs strung along the car's centreline.
- *
- * Radius is the car's half-width, and the offsets span its length, so together
- * they approximate the real 5.6m x 2.0m footprint. Using the half-width as the
- * radius is what makes side-by-side racing possible without phantom contact.
- */
-const DISC_RADIUS_M = 1.0;
-const DISC_OFFSETS_M = [1.85, 0, -1.85] as const;
-/** Centre-to-centre distance beyond which no discs can possibly overlap. */
-const BROAD_PHASE_M = 2 * (1.85 + DISC_RADIUS_M);
-
-/**
  * Neighbour records kept per car: ahead, behind, left, right, hazard, blockage.
  */
 const NEIGHBOUR_SLOTS = 6;
@@ -506,10 +502,28 @@ interface PitBoxState {
   wallCalledIn: boolean;
   /** Stationary time of this car's most recent completed stop, or 0. */
   lastStationaryS: number;
+  /** Seconds this stop waited for the crew, and seconds of penalty it served. */
+  queueS: number;
+  penaltyS: number;
   progress: PitStopProgress;
   /** The object `pitStopOf` hands out. Reused; never reallocated. */
   view: PitStopView;
 }
+
+/** The four corners as the driver would say them. */
+const CORNER_WORDS: Record<string, string> = {
+  FL: 'left front', FR: 'right front', RL: 'left rear', RR: 'right rear',
+};
+/** Seconds the crew needs to turn round for the team's other car. */
+const CREW_RESET_S = 1.2;
+/** A team-mate this close ahead, and stopping too, will still have the crew. */
+const CREW_CLASH_S = 8;
+/** Tyre left at which it is finished, and the furthest a missed stop is put back. */
+const TYRE_GONE = 0.24;
+const REPLAN_LAPS = 4;
+
+/** Two cars further apart than this round the lap cannot be touching. */
+const SAME_ROAD_M = 60;
 
 /** What a stop that went wrong is called on the radio. */
 const PIT_PROBLEM_TEXT: Record<NonNullable<PitStopResult['problem']>, string> = {
@@ -538,16 +552,47 @@ export interface PitStopView {
   progress: PitStopProgress;
   /** Seconds the release has been held for traffic in the fast lane. */
   heldForTrafficS: number;
+  /** Of the wait before work starts: how long the crew was with the other car. */
+  queueS: number;
+  /** ...and how long the car had to stand still for a penalty. */
+  penaltyS: number;
   /** How far off the marks the car stopped, metres. */
   offMarksM: number;
   /** Stationary time of this car's last completed stop, or 0 if it has none. */
   lastStationaryS: number;
 }
 
+/** Furthest a wheel can be from the middle of its car, sideways, metres. */
+const WHEEL_REACH_M = 2.2;
+
 /** How long a player pushes at a barrier before being put back on the road. */
 const PLAYER_RESCUE_S = 1.8;
 /** Less ground than this in that time, with the throttle down, is stuck. */
 const PLAYER_STUCK_M = 4;
+/** A car this close ahead and hardly moving is why the player is not moving. */
+const QUEUE_AHEAD_M = 14;
+/** How long the marshals take over a stuck car, and the longest they wait for a gap. */
+const RESCUE_WORK_S = 3;
+const RESCUE_WAIT_MAX_S = 20;
+/** Clear road needed behind, as seconds of the next car's travel. */
+const RESCUE_GAP_S = 2.5;
+const RESCUE_ROLL_MS = 10;
+
+/** Share of racing speed, time at it and clear road ahead that make a car a slow one. */
+const LIMPING_PACE = 0.72;
+const LIMPING_AFTER_S = 2;
+const LIMPING_CLEAR_M = 25;
+
+/** How far past the white line a dying car tries to get, and off the wall. */
+const VERGE_STOP_M = 2.8;
+const VERGE_WALL_M = 1.4;
+/** Slow enough to put it on the grass, m/s. */
+const VERGE_SPEED_MS = 40;
+/** Longest a car is left to roll before it is brought to a stop anyway. */
+const FAILURE_ROLL_S = 25;
+
+/** Longest a timed session waits for its last laps, in lap times. */
+const FINAL_LAP_MAX = 1.6;
 
 export class RaceEngine {
   readonly track: TrackSpline;
@@ -571,6 +616,8 @@ export class RaceEngine {
    * distance the paint is at, rather than at one arbitrary point on the lap.
    */
   readonly pitGeom: PitLaneGeometry;
+  /** What the ground is made of, wherever a wheel goes. */
+  readonly surfaces: SurfaceMap;
 
   /**
    * The live pit stop, per car, indexed by `car.index`.
@@ -698,12 +745,14 @@ export class RaceEngine {
   private timingAccumulator = 0;
   /** Broadphase scratch for the static-obstacle pass. Reused, never reallocated. */
   private readonly obstacleHits: number[] = [];
+  private readonly contactHit = makeCarContactHit();
 
   constructor(def: TrackDefinition, config: SessionConfig, entries?: readonly Driver[]) {
     this.track = new TrackSpline(def);
     this.world = buildWorldModel(this.track);
     this.config = config;
     this.pitGeom = pitLaneGeometry(def, this.track.length);
+    this.surfaces = new SurfaceMap(this.track, this.world, this.pitGeom);
     this.rng = new Rng(config.seed ^ 0x1f2e3d4c);
     // Race control draws from its own stream so that adding a decision there
     // cannot shift the sequence the rest of the simulation sees. A replayed
@@ -766,10 +815,12 @@ export class RaceEngine {
         fitting: null,
         wallCalledIn: false,
         lastStationaryS: 0,
+        queueS: 0,
+        penaltyS: 0,
         progress: makePitStopProgress(),
         view: {
           active: false, elapsedS: 0, result: null, progress: makePitStopProgress(),
-          heldForTrafficS: 0, offMarksM: 0, lastStationaryS: 0,
+          heldForTrafficS: 0, queueS: 0, penaltyS: 0, offMarksM: 0, lastStationaryS: 0,
         },
       });
       this.cars.push(car);
@@ -1519,7 +1570,7 @@ export class RaceEngine {
       // pose the renderer interpolates FROM — and a stale one is drawn as a car
       // sliding back and forth over its final step for the rest of the session.
       // See `CarEntry.holdPose` and issue #58.
-      if (car.retired) { car.holdPose(); continue; }
+      if (car.retired) { this.settleWreck(car, dt); continue; }
       // Cars taking no part in this period: knocked out of an earlier segment
       // (Art. B2.4.2a-b), or entered and barred from running by Art. B4.3.2.
       // Both stay parked in their garage for the whole period, and both are
@@ -1573,6 +1624,7 @@ export class RaceEngine {
         else if (since < 6 && car.physics.speedMs < 45) car.appliedControls.throttle *= car.launchShare;
         this.applyCedeInstruction(car, car.appliedControls);
       }
+      if (car.failing !== null) this.applyFailure(car, dt);
       car.physics.drsAvailable = this.isDrsAllowed(car);
       // Where the car is BEFORE it moves, for the swept test against the solid
       // world below. Recorded here rather than at the end of the previous step
@@ -1859,7 +1911,7 @@ export class RaceEngine {
     // carry. A driver who parks it in the wall on the slowing-down lap has still
     // finished the race and is still classified on it. The damage is applied
     // above either way — the car is wrecked, it is simply not a DNF. Issue #44.
-    if (writeOff && !car.finished) {
+    if (writeOff && !car.finished && !car.retired) {
       // The severity goes with the retirement: a car folded into a barrier is a
       // crane job with a debris sweep after it, not something four marshals
       // push through a gap. See `Recovery.ts`.
@@ -2144,46 +2196,39 @@ export class RaceEngine {
     this.onSolidImpact(car, severity, -bnx, -bnz, OBSTACLE_NAMES[all[bestIndex].kind]);
   }
 
-  /** On the paved road into or out of the pit lane, outside the circuit's own edge. */
-  private onPitRoad(s: number, lat: number, halfWidth: number): boolean {
-    const g = this.pitGeom;
-    if (lat * g.sign <= 0 || !g.covers(s)) return false;
-    const { inner, outer } = g.edgesAt(g.u(s), halfWidth);
-    const mag = Math.abs(lat);
-    return outer - inner > 0.5 && mag >= inner - 0.8 && mag <= outer + 0.8;
-  }
-
-  /** Determines what surface the car is on from its lateral offset. */
+  /** Puts each wheel on what is drawn under it. See `SurfaceMap`. */
   private updateSurface(car: CarEntry): void {
-    const idx = this.track.indexAt(car.s);
-    const halfWidth = this.track.width[idx] * 0.5;
-    const lat = car.lateral;
-    const absLat = Math.abs(lat);
+    const track = this.track;
+    const idx = track.indexAt(car.s);
+    const p = car.physics;
+    p.bankingRad = track.banking[idx];
+    p.gradeRatio = track.gradeAt(car.s);
 
-    let surface: SurfaceType;
     if (car.inPitLane) {
-      surface = 'pitlane';
-    } else if (absLat <= halfWidth - 0.4) {
-      surface = 'track';
-    } else if (this.onPitRoad(car.s, lat, halfWidth)) {
-      // The roads in and out are drawn as tarmac and are tarmac.
-      surface = 'pitlane';
-    } else if (absLat <= halfWidth + 1.1) {
-      // Kerbing only exists where the track has it.
-      // Lateral is positive-LEFT, so a positive offset is the left-hand side.
-      const onKerb = lat > 0 ? this.track.isCurbLeft[idx] : this.track.isCurbRight[idx];
-      surface = onKerb ? 'curb' : 'runoff';
-    } else if (absLat <= halfWidth + 5) {
-      surface = 'runoff';
-    } else if (absLat <= halfWidth + 12) {
-      surface = 'grass';
-    } else {
-      surface = 'gravel';
+      p.surface = 'pitlane';
+      return;
     }
+    // Far enough from both white lines that no wheel can be over one.
+    if (Math.abs(car.lateral) < track.width[idx] * 0.5 - WHEEL_REACH_M) {
+      p.surface = 'track';
+      return;
+    }
+    const map = this.surfaces;
+    p.surface = bodySurfaceOf(map.at(car.s, car.lateral));
 
-    car.physics.surface = surface;
-    car.physics.bankingRad = this.track.banking[idx];
-    car.physics.gradeRatio = this.track.gradeAt(car.s);
+    const turned = p.heading - track.headingAt(car.s);
+    const c = Math.cos(turned), n = Math.sin(turned);
+    const front = p.spec.cogToFrontM;
+    const rear = front - p.spec.wheelbaseM;
+    for (let i = 0; i < 4; i++) {
+      const along = i < 2 ? front : rear;
+      const across = i === WHEEL_FL || i === WHEEL_RL ? HALF_TRACK_M : -HALF_TRACK_M;
+      const s = car.s + along * c - across * n;
+      const lat = car.lateral + along * n + across * c;
+      const kind = map.at(s, lat);
+      p.wheelSurface[i] = kind;
+      p.wheelSink[i] = kind === 'gravel' ? map.sinkAt(s, lat) : 1;
+    }
   }
 
   // =========================================================================
@@ -2239,7 +2284,9 @@ export class RaceEngine {
       ourSpeed * BLOCKAGE_LOOK_S, BLOCKAGE_LOOK_MIN_M, BLOCKAGE_LOOK_MAX_M);
 
     for (const other of this.cars) {
-      if (other === car || other.retired) continue;
+      // A wreck is there until the marshals have taken it away: never followed
+      // or raced, always driven round.
+      if (other === car || (other.retired && other.cleared)) continue;
       // A car taking no part in this period is not on the road to be followed,
       // and this has to be here — at the top, before `ahead` is chosen — rather
       // than down with the collision picture.
@@ -2298,7 +2345,7 @@ export class RaceEngine {
       // out of the back of it, and it is published as `p.blockage`, which is
       // what tells the driver to go round. Not being raced is not the same as
       // not being there.
-      const stoppedOnRoad = other.stuckTimer > BLOCKAGE_SETTLE_S &&
+      const stoppedOnRoad = (other.retired || other.stuckTimer > BLOCKAGE_SETTLE_S) &&
         Math.abs(other.lateral) < this.track.halfWidthAt(other.s) + 1.0;
 
       // ...AND THE SAME RULE FOR A CAR THAT IS NOT MOVING IN THE PIT LANE,
@@ -2339,7 +2386,7 @@ export class RaceEngine {
       // every step, so there is nothing down there to steer with.
       const stoppedInTheLane = other.inPitLane && theirSpeedNow < STRANDED_SPEED_MS;
 
-      if (!stoppedOnRoad && !stoppedInTheLane) {
+      if (!stoppedOnRoad && !stoppedInTheLane && !other.retired) {
         if (gap > 0 && gap < bestAhead) { bestAhead = gap; aheadCar = other; }
         if (gap < 0 && gap > bestBehind) { bestBehind = gap; behindCar = other; }
       }
@@ -2395,6 +2442,12 @@ export class RaceEngine {
     p.alongsideRight = rightCar
       ? this.fillNeighbour(this.neighbourPool[base + 3], car, rightCar, loopDelta(car.s, rightCar.s, len))
       : null;
+    // Slow with somebody in front is a queue. Slow with nobody is a problem.
+    const slow = !car.inPitLane && car.blendRemainingM <= 0 && this.started
+      && (aheadCar === null || bestAhead > LIMPING_CLEAR_M)
+      && ourSpeed < this.track.targetSpeed[this.track.indexAt(car.s)] * LIMPING_PACE;
+    car.slowS = slow ? car.slowS + PHYSICS_DT : 0;
+
     p.hazard = hazardCar
       ? this.fillNeighbour(this.neighbourPool[base + 4], car, hazardCar, hazardGap)
       : null;
@@ -2492,6 +2545,7 @@ export class RaceEngine {
       )
       : 1;
     p.pitThisLap = this.shouldPit(car);
+    p.pullOverLat = car.failing !== null && !car.finished ? this.vergeLateral(car) : 0;
 
     // Distance to this car's own box, once it is committed to the lane and
     // still owes it a stop. -1 means "nothing to stop for".
@@ -2512,6 +2566,7 @@ export class RaceEngine {
     n.lateral = other.lateral;
     n.speedMs = other.physics.speedMs;
     n.closingMs = self.physics.speedMs - other.physics.speedMs;
+    n.limping = other.failing !== null || other.slowS > LIMPING_AFTER_S;
     // Gap in seconds at our own speed, which is how a driver perceives it.
     n.gapS = n.gapM / Math.max(self.physics.speedMs, 8);
     return n;
@@ -2660,6 +2715,8 @@ export class RaceEngine {
     if (this.config.kind === 'race' && car.finished) return;
 
     car.completeLap(this.time);
+    // The flag at the end of a timed session: that was the last one.
+    if (car.onFinalLap) { car.onFinalLap = false; car.finished = true; car.finishTime = this.time; }
 
     // Racing resumes for THIS car at the Line, not when the safety car left the
     // circuit: "no driver may overtake ... until they pass the Line for the
@@ -2675,6 +2732,13 @@ export class RaceEngine {
 
     if (this.config.kind === 'race') {
       const laps = this.config.laps || this.track.def.raceLaps;
+      if (!car.inPitLane && this.raceControl.countServeLap(car, this.time)) {
+        // Shown the black flag. The car is switched off and pulled off the road.
+        car.failing = 'Disqualified';
+        car.failingS = 0;
+        car.failingSide = this.vergeSideFor(car);
+      }
+      if (car.isPlayer) this.replanMissedStop(car, laps);
       // The leader finishing waves the chequered flag.
       //
       // "The leader" is the FIRST car to complete the distance, which is what
@@ -2737,11 +2801,10 @@ export class RaceEngine {
 
     // DRS is disabled for the first two laps of a race, in the wet, and while
     // the race is neutralised.
-    const enabled =
-      this.config.kind !== 'race' ? true
-        : (this.leaderLap() > 2 && this.weather.wetness < 0.25 &&
-           this.raceControl.neutralisation === 'none' &&
-           this.raceControl.flagSeverity < 0.25);
+    const enabled = this.config.kind === 'race' &&
+      this.leaderLap() > 2 && this.weather.wetness < 0.25 &&
+      this.raceControl.neutralisation === 'none' &&
+      this.raceControl.flagSeverity < 0.25;
 
     for (const car of this.cars) {
       if (!enabled || car.retired || car.inPitLane) {
@@ -2776,6 +2839,13 @@ export class RaceEngine {
 
   /** True when this car may open its wing right now. */
   private isDrsAllowed(car: CarEntry): boolean {
+    // In practice and qualifying there is nobody to be a second behind: it is
+    // free in every zone, as long as the road is dry and nothing has happened.
+    if (this.config.kind !== 'race') {
+      return !car.inPitLane && this.track.inDrsZone(car.s) && this.weather.wetness < 0.25
+        && this.raceControl.neutralisation === 'none'
+        && this.raceControl.yellowLevelAt(car.s) === 0;
+    }
     if (!car.drsEligible || car.drsEligibleZone < 0) return false;
     const zone = this.track.def.drsZones[car.drsEligibleZone];
     if (!zone) return false;
@@ -2872,6 +2942,83 @@ export class RaceEngine {
     this.pitWalls[car.index]?.withdraw();
   }
 
+  /**
+   * The planned lap has gone by without a stop. The wall has another plan, or
+   * the reminder on the screen simply vanishes and nobody mentions it again.
+   */
+  private replanMissedStop(car: CarEntry, laps: number): void {
+    if (car.targetPitLap <= 0 || car.lap <= car.targetPitLap) return;
+    if (car.pitRequested || car.inPitLane) return;
+    const wear = car.physics.rearTires.wear;
+    const perLap = (1 - wear) / Math.max(car.lap - 1 - Math.max(car.lastPitLap, 0), 1);
+    const goodFor = perLap > 0.001 ? Math.floor((wear - TYRE_GONE) / perLap) : laps;
+    const last = laps - 2;
+    const owed = this.secondCompoundApplies && !this.weather.hasRained
+      && new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather)).size < 2;
+    // Tyres that reach the flag, and no second kind owed: there is no stop to make.
+    const stop = owed || goodFor < laps - car.lap;
+    const lap = stop && last > car.lap
+      ? Math.min(car.lap + clamp(Math.floor(goodFor / 2), 1, REPLAN_LAPS), last)
+      : stop ? car.lap : -1;
+    car.targetPitLap = lap;
+    const stint = car.plan[Math.min(car.pitStops, car.plan.length - 1)];
+    if (stint) stint.pitOnLap = lap;
+    this.raceControl.log(
+      car.driver.code + (lap > 0 ? ' — new plan, stop on lap ' + lap : ' — new plan, no more stops'),
+      'info', this.time, car.index,
+      { feed: 'team', team: { kind: 'plan', lap, compound: getCompound(this.compoundForStint(car)).name } },
+    );
+  }
+
+  /**
+   * What a stop saves by being made now, behind a safety car, in seconds.
+   *
+   * The lane takes as long as ever. What shrinks is the ground lost on the road
+   * beside it, where everybody else is crawling.
+   */
+  cheapStopSavesS(): number {
+    const share = this.raceControl.neutralisedScale;
+    if (this.raceControl.neutralisation === 'none' || share <= 0) return 0;
+    const { track } = this;
+    const { entryS, exitS } = track.def.pitLane;
+    const run = loopDelta(entryS, exitS, track.length);
+    const lane = run < 0 ? run + track.length : run;
+    let raced = 0, crawled = 0;
+    for (let d = 0; d < lane; d += 10) {
+      const v = Math.max(track.targetSpeed[track.indexAt(entryS + d)], 10);
+      raced += 10 / v;
+      crawled += 10 / Math.max(Math.min(v * share, this.raceControl.vscTargetMs || v), NEUTRAL_FLOOR_MS);
+    }
+    return crawled - raced;
+  }
+
+  /** Is this the moment to make a stop that was going to be made anyway? */
+  private cheapStopNow(car: CarEntry): boolean {
+    if (this.raceControl.neutralisation === 'none' || !this.raceControl.mayEnterPitLane(true, false)) return false;
+    if (car.targetPitLap <= 0) return false;
+    return car.lap >= car.targetPitLap - NEUTRALISED_PULL_FORWARD_LAPS
+      || car.physics.rearTires.wear < TYRE_PIT_WINDOW;
+  }
+
+  /**
+   * Where a stop made now would put this car: the place, and who would be ahead.
+   *
+   * Everybody whose lead over us is smaller than the time the stop costs goes
+   * past. Null when there is nothing worth saying.
+   */
+  private rejoinAfterStop(car: CarEntry, stationaryS: number): { position: number; behind: string; gapS: number } | null {
+    if (this.config.kind !== 'race' || car.inPitLane || !this.started) return null;
+    const after = car.gapToLeader + this.track.def.pitLane.transitLossS + stationaryS - this.cheapStopSavesS();
+    let position = 1, behind = '', gapS = Infinity;
+    for (const other of this.cars) {
+      if (other === car || other.retired || other.disqualified || other.gapToLeader > after) continue;
+      position++;
+      const gap = after - other.gapToLeader;
+      if (gap < gapS) { gapS = gap; behind = other.driver.lastName; }
+    }
+    return { position, behind, gapS };
+  }
+
   /** Does the strategy want this car in the pits on this lap? */
   /**
    * Why the player should be thinking about the pit lane, or null if they
@@ -2899,7 +3046,7 @@ export class RaceEngine {
         const dryUsed = new Set(car.usedCompounds.filter((c) => !getCompound(c).isWetWeather));
         if (dryUsed.size < 2) return 'SECOND COMPOUND REQUIRED';
       }
-      if (wear < 0.24) return 'TYRES GONE';
+      if (wear < TYRE_GONE) return 'TYRES GONE';
     }
 
     // The crossover, from the shared model rather than from a pair of
@@ -2921,6 +3068,7 @@ export class RaceEngine {
     // FP2 comes in for a new one and goes back out, which is most of what a
     // practice session IS, and the panel that offers that choice is raised by
     // `pitDecisionPending` in every session kind.
+    if (this.config.kind === 'race' && this.cheapStopNow(car)) return 'SAFETY CAR — CHEAP STOP';
     if (this.config.kind !== 'race') return wear < 0.5 ? 'TYRES SCRUBBED — BOX FOR A NEW SET' : null;
     if (wear < TYRE_PIT_WINDOW) return 'TYRES WORN — PIT WINDOW OPEN';
     return null;
@@ -2949,6 +3097,8 @@ export class RaceEngine {
     /** Estimated stationary time without a nose change. */
     baseStopS: number;
     lapsRemaining: number;
+    /** Where the car comes out again if it stops now. */
+    rejoin: { position: number; behind: string; gapS: number } | null;
   } {
     // The engineers' own answer: the same function the stop runs, asked to
     // ignore the driver's instruction rather than having it temporarily deleted
@@ -2975,6 +3125,8 @@ export class RaceEngine {
       noseChangeCostS: frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0,
       baseStopS: car.team.performance.pitCrewTimeS,
       lapsRemaining: Math.max(0, totalLaps - car.lap),
+      rejoin: this.rejoinAfterStop(car, car.team.performance.pitCrewTimeS + car.penaltyHoldS()
+        + (this.noseChangeForStop(car) && frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0)),
     };
   }
 
@@ -3000,7 +3152,7 @@ export class RaceEngine {
    * stopping. There is nothing to fit and nothing to ask.
    */
   pitDecisionPending(car: CarEntry): boolean {
-    if (car.retired || car.finished || car.disqualified) return false;
+    if (car.retired || car.finished || car.disqualified || car.failing !== null) return false;
     if (car.pitTransitOnly || car.pendingServePenalty()?.kind === 'drive-through') return false;
     // Settled the moment the wheels stop turning, and not open again until the
     // driver calls for another.
@@ -3025,6 +3177,23 @@ export class RaceEngine {
     return car.pitNoseChangeRequest ?? (frontWing < 0.7);
   }
 
+  /** The other car this team's crew looks after. */
+  private teamMateOf(car: CarEntry): CarEntry | null {
+    for (const other of this.cars) {
+      if (other !== car && other.team === car.team) return other;
+    }
+    return null;
+  }
+
+  /** Is the team-mate just ahead and on the way in, on the lap this car is due? */
+  private crewSpokenFor(car: CarEntry): boolean {
+    const mate = this.teamMateOf(car);
+    if (!mate || mate.retired || car.lap > car.targetPitLap) return false;
+    if (mate.inPitLane) return !mate.servicedThisVisit && !mate.pitTransitOnly;
+    const gapS = (mate.totalDistance - car.totalDistance) / this.referencePaceMs();
+    return mate.perception.pitThisLap && gapS > 0 && gapS < CREW_CLASH_S;
+  }
+
   private shouldPit(car: CarEntry): boolean {
     // The player is called in by the player, not by the strategist. Their
     // request is a latch that survives until it is served or cancelled.
@@ -3045,9 +3214,12 @@ export class RaceEngine {
     // Planned stop, or an emergency stop because the tyres are gone.
     // targetPitLap is -1 once the plan has no further stops, and `lap >= -1` is
     // always true — which had every car pitting on every lap.
-    const tyresGone = car.physics.rearTires.wear < 0.24;
+    const tyresGone = car.physics.rearTires.wear < TYRE_GONE;
     const plannedStopDue = car.targetPitLap > 0 && car.lap >= car.targetPitLap;
-    if (plannedStopDue || tyresGone) return true;
+    if (tyresGone) return true;
+    // One crew to a team. If the other car is about to use it, a planned stop
+    // can wait a lap; behind a safety car it is worth queueing for.
+    if (plannedStopDue && !(this.raceControl.neutralisation === 'none' && this.crewSpokenFor(car))) return true;
 
     // The mandatory second compound.
     //
@@ -3103,12 +3275,7 @@ export class RaceEngine {
     // — PIT WINDOW OPEN" at the same number, so the AI and the player's radio
     // call now agree), or it is not a cheap stop and the plan stands.
     if (this.raceControl.neutralisation !== 'none') {
-      const nearlyDue = car.lap >= car.targetPitLap - NEUTRALISED_PULL_FORWARD_LAPS;
-      const inTheWindow = car.physics.rearTires.wear < TYRE_PIT_WINDOW;
-      const worthIt = (nearlyDue || inTheWindow) &&
-        car.targetPitLap > 0 &&
-        this.raceControl.mayEnterPitLane(true, false);
-      if (worthIt) return true;
+      if (this.cheapStopNow(car)) return true;
     }
     return false;
   }
@@ -3675,6 +3842,7 @@ export class RaceEngine {
             ? 'Penalty served — you are still due in for tyres. Box again next lap.'
             : 'No stop — you are still due in. Box again next lap.',
           'warning', this.time, car.index,
+          { feed: 'team', team: { kind: 'stop-owed', served: car.pitTransitOnly } },
         );
       }
       // The wall is deliberately NOT told when the stop was MISSED: the car
@@ -3830,6 +3998,7 @@ export class RaceEngine {
       this.raceControl.log(
         car.driver.code + ' overshot the box — round again',
         'warning', this.time, car.index,
+        { feed: 'team', team: { kind: 'box-missed' } },
       );
     }
 
@@ -3880,11 +4049,8 @@ export class RaceEngine {
       // Serve a drive-through by simply passing through without stopping; a
       // stop-go adds its time to the stationary period.
       const pen = car.pendingServePenalty();
-      let penaltyS = 0;
-      if (pen) {
-        if (pen.kind === 'stop-go-10s') penaltyS = 10;
-        pen.served = true;
-      }
+      const stopGoS = pen?.kind === 'stop-go-10s' ? 10 : 0;
+      if (pen) pen.served = true;
 
       // Stopping off the marks costs the crew the time it takes them to move to
       // the car. Charged as extra work rather than folded into the crew's own
@@ -3911,13 +4077,18 @@ export class RaceEngine {
       // the jacks do not go in, no gun touches a nut, and the crew visibly
       // stand off the car for the duration, because that is what the regulation
       // describes and it is the only version of it a player can see happening.
-      const holdS = car.penaltyHoldS();
-      if (holdS > 0) car.servePenaltyInBox();
+      const timeS = car.penaltyHoldS();
+      if (timeS > 0) car.servePenaltyInBox();
+      // One crew to a team. A car that arrives while they are busy with the
+      // other one waits for them, and may serve what it owes while it does.
+      box.penaltyS = stopGoS + timeS;
+      box.queueS = this.crewBusyS(car);
+      const holdS = Math.max(box.penaltyS, box.queueS);
 
       box.result = resolvePitStop({
         crewTimeS: car.team.performance.pitCrewTimeS,
         extraWorkS: noseS + shuffleS,
-        penaltyS,
+        penaltyS: 0,
         holdBeforeWorkS: holdS,
         noseChange: car.pitNoseChanging && frontWing < 0.999,
         trafficRisk: this.config.kind === 'race' ? PIT_TRAFFIC_RISK_RACE : PIT_TRAFFIC_RISK_QUIET,
@@ -3995,12 +4166,21 @@ export class RaceEngine {
         // say so on the radio rather than only in the lap chart.
         const stopped = box.elapsedS;
         const trouble = box.result?.problem ?? null;
+        const slowCorner = box.result?.corners.find((c) => c.problem !== null && c.problem === trouble)?.corner;
         this.raceControl.log(
           car.driver.code + ' pit stop — ' + getCompound(compound).name +
           ', ' + stopped.toFixed(1) + 's' + (trouble ? ' (' + PIT_PROBLEM_TEXT[trouble] + ')' : ''),
           trouble && stopped > car.team.performance.pitCrewTimeS + 1.5 ? 'warning' : 'info',
           this.time, car.index,
-          { feed: 'team', team: { kind: 'stop', compound: getCompound(compound).name } },
+          {
+            feed: 'team',
+            team: {
+              kind: 'stop', compound: getCompound(compound).name, seconds: stopped,
+              trouble: trouble && stopped > car.team.performance.pitCrewTimeS + 0.8
+                ? PIT_PROBLEM_TEXT[trouble] + (slowCorner ? ', ' + CORNER_WORDS[slowCorner] : '') : undefined,
+              extra: car.pitNoseChanging ? 'wing' : box.queueS > box.penaltyS ? 'queue' : box.penaltyS > 0 ? 'penalty' : undefined,
+            },
+          },
         );
         box.lastStationaryS = stopped;
         box.result = null;
@@ -4011,6 +4191,13 @@ export class RaceEngine {
         box.progress.jack = 0;
       }
     }
+  }
+
+  /** Seconds until the crew has finished with this car's team-mate, or 0. */
+  private crewBusyS(car: CarEntry): number {
+    const mate = this.teamMateOf(car);
+    if (!mate || !mate.inPitBox || this.config.kind !== 'race') return 0;
+    return mate.pitBoxTimer + CREW_RESET_S;
   }
 
   /**
@@ -4034,6 +4221,8 @@ export class RaceEngine {
     v.result = box.result;
     v.progress = box.progress;
     v.heldForTrafficS = box.holdS;
+    v.queueS = box.queueS;
+    v.penaltyS = box.penaltyS;
     v.offMarksM = box.offMarksM;
     v.lastStationaryS = box.lastStationaryS;
     return v;
@@ -4169,12 +4358,12 @@ export class RaceEngine {
     // released. Those are different moments now, and the honest one is the
     // first: a car that is still lying in the gravel is still something another
     // car sliding into the same gravel can hit, and the player can see it there.
-    if (car.cleared) return false;
-    return Math.abs(car.lateral) > this.track.halfWidthAt(car.s);
+    return !car.cleared;
   }
 
   private resolveContacts(): void {
     const cars = this.cars;
+    const hit = this.contactHit;
 
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i];
@@ -4195,95 +4384,34 @@ export class RaceEngine {
         // track — which at the pit exit wrote off half the field before anyone
         // had set a lap.
         if (a.inPitLane !== b.inPitLane) continue;
+        // Suzuka crosses over itself. Seen from above, a car on the bridge and
+        // one underneath it are in the same place; they are not on the same road.
+        if (Math.abs(loopDelta(a.s, b.s, this.track.length)) > SAME_ROAD_M) continue;
 
-        // Cheap reject before the per-disc test: if the centres are further
-        // apart than the two cars' full diagonals, nothing can be touching.
-        const cdx = b.physics.position.x - a.physics.position.x;
-        const cdz = b.physics.position.y - a.physics.position.y;
-        const centreSq = cdx * cdx + cdz * cdz;
-        if (centreSq > BROAD_PHASE_M * BROAD_PHASE_M) continue;
+        // A wreck does not move: pushing it round the circuit with the noses of
+        // cars that arrive later would walk it out of the place the accident
+        // happened. The running car takes the whole of the blow instead.
+        if (!resolveCarContact(a.physics, b.physics, a.retired, b.retired, hit)) continue;
+        const { severity, nx, nz } = hit;
+        if (severity <= 0) continue;
 
-        // Find the closest pair of discs between the two cars.
-        const aSin = Math.sin(a.physics.heading), aCos = Math.cos(a.physics.heading);
-        const bSin = Math.sin(b.physics.heading), bCos = Math.cos(b.physics.heading);
+        this.reportImpact(a.retired ? b : a, severity);
 
-        let dist = Infinity;
-        let dx = 0;
-        let dz = 0;
-        for (const oa of DISC_OFFSETS_M) {
-          const ax = a.physics.position.x + aSin * oa;
-          const az = a.physics.position.y + aCos * oa;
-          for (const ob of DISC_OFFSETS_M) {
-            const bx = b.physics.position.x + bSin * ob;
-            const bz = b.physics.position.y + bCos * ob;
-            const ex = bx - ax;
-            const ez = bz - az;
-            const d = Math.hypot(ex, ez);
-            if (d < dist) { dist = d; dx = ex; dz = ez; }
-          }
-        }
+        // Reported before the damage gate, not inside it. The stewards keep
+        // their own threshold (`JUDGED_SEVERITY`) and it is a calibrated
+        // number, so they have to be able to see the contacts BELOW it to
+        // know whether it is still in the right place. Two gates on the same
+        // quantity in two files is how one of them goes stale unnoticed.
+        this.raceControl.reportContact(a, b, severity, this.time);
 
-        const minDist = DISC_RADIUS_M * 2;
-        if (dist > minDist || dist < 1e-6) continue;
-
-        const nx = dx / dist;
-        const nz = dz / dist;
-        const overlap = minDist - dist;
-
-        // Separate them.
-        //
-        // A wreck does not move. Its race is over, it has been stopped by the
-        // thing it hit, and pushing it around the circuit for the rest of the
-        // session with the noses of cars that arrive later would walk it out of
-        // the place the accident actually happened. So the share of the
-        // separation each car takes is weighted: two runners split it, and a
-        // runner meeting a wreck takes all of it. Without this the wreck was
-        // not merely soft — it was not there at all, and cars drove through it.
-        const aFixed = a.retired ? 1 : 0;
-        const bFixed = b.retired ? 1 : 0;
-        const aShare = aFixed ? 0 : bFixed ? 1 : 0.5;
-        const bShare = bFixed ? 0 : aFixed ? 1 : 0.5;
-        a.physics.position.x -= nx * overlap * aShare;
-        a.physics.position.y -= nz * overlap * aShare;
-        b.physics.position.x += nx * overlap * bShare;
-        b.physics.position.y += nz * overlap * bShare;
-
-        // Exchange momentum along the contact normal.
-        const relVx = b.physics.velocity.x - a.physics.velocity.x;
-        const relVz = b.physics.velocity.y - a.physics.velocity.y;
-        const approach = relVx * nx + relVz * nz;
-        if (approach < 0) {
-          // The same weighting again: hitting a stopped wreck is hitting
-          // something immovable, so the running car absorbs the whole impulse
-          // rather than half of it.
-          const impulse = -approach * 0.42;
-          a.physics.velocity.x -= nx * impulse * (aShare * 2);
-          a.physics.velocity.y -= nz * impulse * (aShare * 2);
-          b.physics.velocity.x += nx * impulse * (bShare * 2);
-          b.physics.velocity.y += nz * impulse * (bShare * 2);
-
-          // A meaningful hit unsettles the cars and can spin them.
-          const severity = clamp01(-approach / 12);
-          a.physics.yawRate += severity * 0.55 * (nx * 0.4 + 0.2) * (aShare * 2);
-          b.physics.yawRate -= severity * 0.55 * (nx * 0.4 + 0.2) * (bShare * 2);
-          this.reportImpact(a.retired ? b : a, severity);
-
-          // Reported before the damage gate, not inside it. The stewards keep
-          // their own threshold (`JUDGED_SEVERITY`) and it is a calibrated
-          // number, so they have to be able to see the contacts BELOW it to
-          // know whether it is still in the right place. Two gates on the same
-          // quantity in two files is how one of them goes stale unnoticed.
-          this.raceControl.reportContact(a, b, severity, this.time);
-
-          if (severity > 0.35) {
-            // Work out which face of each car was struck. The contact normal
-            // points from a to b, so a is hit on the side facing b and b on the
-            // side facing a — projecting that normal into each car's own frame
-            // is what makes a side-swipe damage sidepods and a rear-end hit
-            // damage wings and gearboxes.
-            this.applyContactDamage(a, severity, zoneFor(a.physics.heading, nx, nz));
-            this.applyContactDamage(b, severity, zoneFor(b.physics.heading, -nx, -nz));
-          }
+        if (severity > 0.35) {
+          // Work out which face of each car was struck. The contact normal
+          // points from a to b, so a is hit on the side facing b and b on the
+          // side facing a — projecting that normal into each car's own frame
+          // is what makes a side-swipe damage sidepods and a rear-end hit
+          // damage wings and gearboxes.
+          this.applyContactDamage(a, severity, zoneFor(a.physics.heading, nx, nz));
+          this.applyContactDamage(b, severity, zoneFor(b.physics.heading, -nx, -nz));
         }
       }
     }
@@ -4593,11 +4721,15 @@ export class RaceEngine {
   /** Seconds the player has been asking a stationary car to go. */
   private playerStuckS = 0;
   private readonly playerStuckAt = new Vec2();
+  /** Seconds the marshals have been at it, or -1 when nobody has called them. */
+  private rescueS = -1;
 
   /**
    * Throttle on, car not going anywhere: nose in a barrier, or beached. There is
    * nothing a player can do about that except reverse, and most never find the
    * key, so after a moment the marshals put the car back.
+   *
+   * Not for a car held up by another car. A queue at a hairpin is a queue.
    */
   private watchForStuckPlayer(car: CarEntry, dt: number): void {
     const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3;
@@ -4605,7 +4737,18 @@ export class RaceEngine {
     // three metres a second for as long as the throttle is down.
     const at = car.physics.position;
     const moved = Math.hypot(at.x - this.playerStuckAt.x, at.y - this.playerStuckAt.y);
-    if (!trying || car.inPitLane || moved > PLAYER_STUCK_M) {
+    if (this.rescueS >= 0) {
+      if (car.inPitLane || car.failing !== null || (moved > PLAYER_STUCK_M && car.physics.speedMs > 6)) {
+        // Got away without help.
+        this.rescueS = -1;
+      } else {
+        this.runRescue(car, dt);
+        return;
+      }
+    }
+    const held = car.perception.hazard;
+    const queued = held !== null && held.gapM < QUEUE_AHEAD_M && held.speedMs < 12;
+    if (!trying || queued || car.inPitLane || car.failing !== null || moved > PLAYER_STUCK_M) {
       this.playerStuckAt.set(at.x, at.y);
       this.playerStuckS = 0;
       return;
@@ -4614,38 +4757,142 @@ export class RaceEngine {
     if (this.playerStuckS > PLAYER_RESCUE_S) this.rescuePlayer();
   }
 
+  /** The marshals at work: they need a few seconds, and then a gap. */
+  private runRescue(car: CarEntry, dt: number): void {
+    this.rescueS += dt;
+    car.physics.stop();
+    car.stuckTimer = 0;
+    if (this.rescueS < RESCUE_WORK_S) return;
+    const s = this.rescueSpot(car);
+    if (s < 0 && this.rescueS < RESCUE_WAIT_MAX_S) return;
+    this.finishRescue(car, s < 0 ? car.s : s);
+  }
+
+  /** The first clear piece of road at or just behind the car, or -1. */
+  private rescueSpot(car: CarEntry): number {
+    const len = this.track.length;
+    for (let back = 0; back < 60; back += 6) {
+      const at = ((car.s - back) % len + len) % len;
+      const clear = this.cars.every((o) => {
+        if (o === car || o.cleared || o.sittingOut || o.inPitLane) return true;
+        const gap = loopDelta(at, o.s, len);
+        // Behind matters more than ahead: they arrive at racing speed.
+        return gap > 14 || gap < -Math.max(20, o.physics.speedMs * RESCUE_GAP_S);
+      });
+      if (clear) return at;
+    }
+    return -1;
+  }
+
   /**
-   * Puts the player's car back on the road, pointing the right way and rolling.
-   * Costs the time it took and whatever is broken stays broken. False when there
-   * is nothing to rescue: before the start, in the pits, out of the race.
+   * Calls the marshals to the player's car. They take a few seconds and wait for
+   * a gap, whatever is broken stays broken, and a timed lap is lost. False when
+   * there is nothing to rescue: before the start, in the pits, out of the race.
    */
   rescuePlayer(): boolean {
     const car = this.playerCar;
     if (!car || !this.started || car.retired || car.finished || car.inPitLane) return false;
+    if (car.failing !== null || this.rescueS >= 0) return false;
     if (car.physics.speedMs > 25) return false;
+    this.rescueS = 0;
+    this.playerStuckAt.set(car.physics.position.x, car.physics.position.y);
+    this.raceControl.log(car.driver.code + ' is stuck — waiting for a gap', 'warning', this.time,
+      car.index, { feed: 'team', team: { kind: 'rescue', state: 'waiting', lapLost: false } });
+    return true;
+  }
+
+  private finishRescue(car: CarEntry, s: number): void {
     const track = this.track;
-    const len = track.length;
-    // The first gap in the traffic at or behind where it stopped.
-    let s = car.s;
-    for (let back = 0; back < 160; back += 8) {
-      const at = ((car.s - back) % len + len) % len;
-      s = at;
-      const clear = this.cars.every((o) => {
-        if (o === car || o.retired) return true;
-        const gap = loopDelta(at, o.s, len);
-        // Behind matters more than ahead: they arrive at racing speed.
-        return gap > 14 || gap < -Math.max(14, o.physics.speedMs * 1.2);
-      });
-      if (clear) break;
-    }
-    car.placeOnTrack(track, s, track.lineOffset[track.indexAt(s)], 14);
+    car.placeOnTrack(track, s, track.lineOffset[track.indexAt(s)], RESCUE_ROLL_MS);
     car.stuckTimer = 0;
     car.stuckAnchorSet = false;
     car.strandedTotalS = 0;
     this.playerStuckS = 0;
+    this.rescueS = -1;
+    // Outside help ends a timed lap.
+    const lapLost = this.config.kind !== 'race' && !car.onOutLap;
+    if (lapLost) car.currentLapInvalidated = true;
     this.raceControl.log(car.driver.code + ' is back on the road', 'info', this.time, car.index,
-      { feed: 'team' });
-    return true;
+      { feed: 'team', team: { kind: 'rescue', state: 'back', lapLost } });
+  }
+
+  /** The side of the road a dying car should pull off on: away from the pits. */
+  private vergeSideFor(car: CarEntry): number {
+    if (this.pitGeom.covers(car.s)) return -this.pitGeom.sign;
+    return car.lateral >= 0 ? 1 : -1;
+  }
+
+  /** How far left of the centreline a car stopping for good should end up. */
+  private vergeLateral(car: CarEntry): number {
+    const i = this.track.indexAt(car.s);
+    const side = car.failingSide;
+    const wall = (side > 0 ? this.world.barrierOffsets.left : this.world.barrierOffsets.right)[i];
+    const half = this.track.width[i] * 0.5;
+    // Along the edge of the road until it is slow enough for the grass.
+    if (car.physics.speedMs > VERGE_SPEED_MS) return side * (half - 1.3);
+    const out = Math.min(VERGE_STOP_M, wall > 0 ? wall - VERGE_WALL_M : VERGE_STOP_M);
+    return side * (half + Math.max(out, 0));
+  }
+
+  /**
+   * A car with no power left, still rolling.
+   *
+   * It coasts for as long as it has the speed to reach somewhere sensible, then
+   * brakes. It is out the moment it stops.
+   */
+  private applyFailure(car: CarEntry, dt: number): void {
+    if (car.finished) { car.failing = null; return; }
+    const c = car.appliedControls;
+    c.throttle = 0;
+    c.drsRequested = false;
+    car.failingS += dt;
+    const v = car.physics.speedMs;
+    const off = Math.abs(car.lateral) > this.track.halfWidthAt(car.s) - 1;
+    if (!car.isPlayer && (off || v < 14)) c.brake = Math.max(c.brake, 0.25);
+    if (car.failingS > FAILURE_ROLL_S) c.brake = Math.max(c.brake, 0.35);
+    if (v > 1.5) return;
+    this.retireWhereItStands(car, car.failing ?? 'Mechanical');
+  }
+
+  private retireWhereItStands(car: CarEntry, reason: string): void {
+    car.retire(reason, this.time);
+    car.physics.stop();
+    car.appliedControls.throttle = 0;
+    car.appliedControls.brake = 0;
+    if (car.inPitLane) {
+      // Its own crew is there. It is pushed into the garage, not craned out.
+      car.recovery.done = true;
+      car.recovered = true;
+      car.cleared = true;
+    }
+  }
+
+  /**
+   * A car that is out but still sliding goes on sliding until it stops. It used
+   * to freeze on the step it retired, at whatever speed it was doing.
+   */
+  private settleWreck(car: CarEntry, dt: number): void {
+    car.holdPose();
+    const p = car.physics;
+    if (car.cleared || p.speedMs < 0.5) {
+      if (p.speedMs > 0) p.stop();
+      return;
+    }
+    const c = car.appliedControls;
+    c.throttle = 0;
+    c.brake = 0.8;
+    c.steer = 0;
+    c.reverse = false;
+    c.speedLimitMs = 0;
+    car.prevX = p.position.x;
+    car.prevZ = p.position.y;
+    car.prevHeading = p.heading;
+    this.updateSurface(car);
+    this.applyLocalSurface(car);
+    p.step(dt, c, this.environment);
+    car.updateProjection(this.track);
+    this.enforceBarriers(car, dt);
+    this.collideWithObstacles(car, dt);
   }
 
   private checkStranded(car: CarEntry, dt: number): void {
@@ -4824,7 +5071,7 @@ export class RaceEngine {
     // (Art. 57.1 / B5.14.1) and nothing after it rewrites one. `checkStranded`
     // had carried this rule since #10 and the other three retirement sites had
     // not; see `probe:finish` §4c. Issue #44.
-    if (car.finished) return;
+    if (car.finished || car.failing !== null || car.inPitLane) return;
     const gpMetres = this.track.def.raceLaps * this.track.length;
     const perMetre = car.team.performance.failureRate / Math.max(gpMetres, 1);
     // Mileage covered this step. A car stationary in its box is not wearing
@@ -4834,7 +5081,11 @@ export class RaceEngine {
     if (this.rng.next() < perMetre * metres) {
       const causes = ['Power unit failure', 'Gearbox failure', 'Hydraulics', 'Overheating', 'Loss of drive'];
       const cause = this.rng.pick(causes);
-      car.retire(cause, this.time);
+      // The power goes; the car does not stop dead. It rolls, pulls off the
+      // line and retires where it comes to rest. See `applyFailure`.
+      car.failing = cause;
+      car.failingS = 0;
+      car.failingSide = this.vergeSideFor(car);
       this.raceControl.log(
         car.driver.code + ' — ' + cause, 'critical', this.time, car.index,
         {
@@ -4890,9 +5141,36 @@ export class RaceEngine {
       return;
     }
 
-    if (cfg.durationS > 0 && this.time >= cfg.durationS) {
-      this.finishSession();
+    if (cfg.durationS <= 0 || this.time < cfg.durationS) return;
+    // The clock is out. Nobody else leaves the pits, and every timed lap that
+    // had been started by now is allowed to finish.
+    if (!this.clockOut) {
+      this.clockOut = true;
+      this.raceControl.pitExitClosed = true;
+      for (const car of this.cars) car.onFinalLap = this.onTimedLap(car);
+      const player = this.playerCar;
+      if (player?.onFinalLap) {
+        this.raceControl.log(player.driver.code + ' — final lap', 'info', this.time, player.index,
+          { feed: 'team', team: { kind: 'final-lap' } });
+      }
     }
+    let waiting = false;
+    for (const car of this.cars) {
+      if (car.onFinalLap && (car.retired || car.inPitLane || car.failing !== null)) car.onFinalLap = false;
+      if (car.onFinalLap) waiting = true;
+    }
+    const lap = this.track.def.referencePoleTimeS;
+    if (!waiting || this.time > cfg.durationS + lap * FINAL_LAP_MAX) this.finishSession();
+  }
+
+  /** True once the clock has run out and only laps in progress are being finished. */
+  clockOut = false;
+
+  /** On a lap that will be timed, and going somewhere. */
+  private onTimedLap(car: CarEntry): boolean {
+    return !car.sittingOut && !car.retired && !car.finished && !car.inPitLane
+      && car.releaseTimer <= 0 && !car.onOutLap && car.lap > 0 && !car.currentLapInvalidated
+      && (car.physics.speedMs > 8 || car.isPlayer);
   }
 
   private raceFinishedAt = 0;

@@ -71,6 +71,12 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
     const hold = v.result?.holdBeforeWorkS ?? 0;
     const progress = planned > 0 ? Math.min(1, v.elapsedS / planned) : 0;
     const fitting = getCompound(engine.compoundForStint(car)).name + ' tyres';
+    if (v.elapsedS < v.queueS && v.queueS > v.penaltyS) {
+      return {
+        step: 2, progress, tone: 'warn', title: 'Crew busy: ' + (v.queueS - v.elapsedS).toFixed(1),
+        sub: 'They are finishing your team-mate\'s car',
+      };
+    }
     if (v.elapsedS < hold) {
       return {
         step: 2, progress, tone: 'warn', title: 'Penalty: ' + (hold - v.elapsedS).toFixed(1),

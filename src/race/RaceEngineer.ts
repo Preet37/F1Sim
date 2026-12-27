@@ -84,6 +84,7 @@ const COOLDOWN_S: Readonly<Record<string, number>> = {
   weather: 90,
   position: 12,
   fuel: 75,
+  flat: 60,
   cede: 999,
   penalty: 999,
   call: 0,
@@ -109,6 +110,9 @@ const RACING_GAP_S = 4.5;
  */
 const CLOSING_RATE_S = 0.18;
 
+/** A flat patch this deep is one the driver feels, and one this much deeper is news again. */
+const FLAT_SPOT_FELT = 0.22;
+
 export class RaceEngineer {
   /** Session time each kind of note was last filed. */
   private readonly lastSaid = new Map<string, number>();
@@ -126,6 +130,8 @@ export class RaceEngineer {
   private callSaid = 0;
   /** The lap the tyre warning last quoted, so it is not repeated on the same one. */
   private tyreLapSaid = -1;
+  /** How flat the worst axle was when the wall last mentioned it. */
+  private flatSaid = 0;
 
   /** Clears everything. New session, or a car that has retired. */
   reset(): void {
@@ -137,6 +143,7 @@ export class RaceEngineer {
     this.cedeSaid = -1;
     this.callSaid = 0;
     this.tyreLapSaid = -1;
+    this.flatSaid = 0;
   }
 
   /**
@@ -168,6 +175,7 @@ export class RaceEngineer {
     // the only note in this file that the driver can ANSWER, and an offer the
     // player never sees is an offer that lapses.
     this.collectPosition(ctx, notes);
+    this.collectFlatSpot(ctx, notes);
     this.collectTyres(ctx, notes);
     this.collectWeather(ctx, notes);
     this.collectFuel(ctx, notes);
@@ -266,6 +274,19 @@ export class RaceEngineer {
       kind: 'position', gained, position: now, who: other.driver.lastName, teammate,
     });
     this.said('position', ctx.timeS);
+  }
+
+  /** A locked wheel that left a flat patch: why the car has started to shake. */
+  private collectFlatSpot(ctx: EngineerContext, out: TeamNote[]): void {
+    const front = ctx.car.physics.frontTires.flatSpotDepth;
+    const rear = ctx.car.physics.rearTires.flatSpotDepth;
+    const worst = Math.max(front, rear);
+    // New tyres are round again.
+    if (worst < this.flatSaid) this.flatSaid = worst;
+    if (worst < this.flatSaid + FLAT_SPOT_FELT || !this.due('flat', ctx.timeS)) return;
+    this.flatSaid = worst;
+    this.said('flat', ctx.timeS);
+    out.push({ kind: 'flat-spot', axle: front >= rear ? 'front' : 'rear' });
   }
 
   /**

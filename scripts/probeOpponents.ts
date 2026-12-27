@@ -18,7 +18,7 @@ for (const def of CIRCUITS) {
   if (only.length && !only.includes(def.id)) continue;
   const e = new RaceEngine(def, {
     kind: 'race', name: 'Opponents', durationS: 0, laps: LAPS, playerIndex: -1,
-    standingStart: true, pitLaneStart: false, seed: 77, difficulty: 'medium',
+    standingStart: true, pitLaneStart: false, seed: 77, aiDifficulty: 'medium',
   });
   // Order on the road, so a stop does not count as a pass.
   let passes = 0; const was = new Map<number, number>();
