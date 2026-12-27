@@ -9,6 +9,7 @@ import type { Shape } from '../../src/story/people/moods';
  * For looking at the people of the story. Not part of the game.
  *
  *   ?who=owen,ruth  shot=close|medium|wide|full  mood=dry  talk=1  t=1.2  yaw=20
+ *   who=you&f=a&hair=messy&dye=copper  the player's driver without the helmet
  *   act=give&prop=letter  hold=mug  walk=1  sling=1  look=away  env=dark  say=open:.6,wide:.4  set=blinkL:1,blinkR:1
  *
  * team=1f6f43:ffd24a:NORDWIND:44 dresses them for somebody else.
@@ -24,7 +25,7 @@ const key = new THREE.DirectionalLight(0xffd3a4, 3.1); key.castShadow = true; ke
 key.target.position.set(0, 1, 0); scene.add(key, key.target);
 const rim = new THREE.DirectionalLight(0x8fbcff, 3.4); rim.position.set(1.9, 2.3, -1.9); scene.add(rim);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const lines = new THREE.GridHelper(30, 60, 0x5d626a, 0x555a62); lines.position.y = 0.001; scene.add(lines);
+const lines = new THREE.GridHelper(30, 60, 0x5d626a, 0x555a62); lines.position.y = 0.001; scene.add(lines); if (new URLSearchParams(location.search).has('plain')) { floor.visible = lines.visible = false; }
 
 const cam = new THREE.PerspectiveCamera(num('fov', 26), innerWidth / innerHeight, 0.05, 40), at = new THREE.Vector3(), eye = new THREE.Vector3();
 const who = (q.get('who') ?? 'owen').split(',') as CastId[], people: Actor[] = [];
@@ -48,7 +49,7 @@ function step(dt: number): void {
 }
 (async () => {
   for (const [i, id] of who.entries()) {
-    const p = await loadActor(id, { ...(q.has('team') ? { team: { colour: parseInt(q.get('team')!.split(':')[0], 16), accent: parseInt(q.get('team')!.split(':')[1], 16), name: q.get('team')!.split(':')[2], number: q.get('team')!.split(':')[3] } } : {}), sling: q.has('sling'), seat: num('seat', 0.46) }); people.push(p); scene.add(p.object);
+    const p = await loadActor(id, { ...(q.has('team') ? { team: { colour: parseInt(q.get('team')!.split(':')[0], 16), accent: parseInt(q.get('team')!.split(':')[1], 16), name: q.get('team')!.split(':')[2], number: q.get('team')!.split(':')[3] } } : {}), sling: q.has('sling'), ...(q.has('f') ? { face: { id: q.get('f')!, hair: q.get('hair') ?? 'crop', hairColour: q.get('dye') ?? 'darkbrown' } } : {}), seat: num('seat', 0.46) }); people.push(p); scene.add(p.object);
     if (who.length > 1) p.object.position.x = (i - (who.length - 1) / 2) * num('gap', 0.75); if (q.has('walk')) p.object.position.set(num('sx', -1.6), 0, num('sz', 0));
     if (q.has('turned')) p.object.rotation.y = num('turned', 0) * Math.PI / 180;
     if (q.has('mood')) p.feel(q.get('mood') as Mood); if (q.has('set')) { const f = (p as Person).face, was = f.update.bind(f); f.update = (dt, on, down) => { was(dt, on, down); for (const [n, v] of pairs('set')) f.now[n as Shape] = v; }; } if (q.has('hold')) p.hold(q.get('hold') as Prop); p.update(0);

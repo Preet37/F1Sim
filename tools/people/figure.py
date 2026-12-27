@@ -464,6 +464,8 @@ def paint_head(spec, part, low, tree, size=1024):
     bone_ = m['brow'] * smooth(.018, .034, m['y']); low_ = smooth(-.055, -.085, m['y']) * m['front'] * spec.get('beard', 0.)
     col = col * (1 + bone_[..., None] * [.02, .015, -.07]) * (1 - low_[..., None] * [.13, .06, .0]) * (1 + mottle[..., None] * [.035, .075, .080])
     spots = blur((specks(q, .0021, 9) > 1 - .0035 * spec.get('spots', 1.)).astype('f4')[..., None], 1.1)[..., 0] * smooth(0, .3, m['front']); col = col * (1 - spots[..., None] * [.22, .32, .40])
+    if spec.get('freckles'):
+        f = (blur((specks(q, .0024, 21) > .72).astype('f4')[..., None], 1.6)[..., 0] * .8 + blur((specks(q, .0015, 22) > .74).astype('f4')[..., None], 1.)[..., 0] * .6) * np.exp(-((m['y'] + .030) / .030) ** 2) * smooth(.075, .045, np.abs(m['x'])) * (.6 + .4 * cloud(90, 23)) * spec['freckles'] * m['front']; col = col * (1 - f.clip(0, 1)[..., None] * [.28, .42, .50])
     red = (.42 * m['cheek'] * (1 + .5 * cloud(240, 8)) + .50 * m['nose'] + .28 * m['tip'] + .20 * m['chin'] + .5 * m['ear']) * spec.get('flush', 1.)
     col = col * np.stack([1 + .10 * red, 1 - .30 * red, 1 - .34 * red], -1)
     tired = spec.get('tired', .4) * (m['under'] + .6 * m['socket']) + .16 * m['lid']

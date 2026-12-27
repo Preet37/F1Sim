@@ -9,6 +9,7 @@ import { DO, HABITS, HOLDS, STANDS, TALK, type Gesture, type Stand } from './han
 import { clamp, Drift, ease, Follow, lerp, seeded, toward, wrap, type Random } from './motion';
 import type { Shape } from './moods';
 import type { TeamLook } from './team';
+import type { DriverFace } from './driver';
 import type { PropModel } from './props';
 import { makeSling } from './sling';
 import { beside, chain, feetAfter, footAt, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
@@ -22,6 +23,8 @@ export interface PersonOptions {
   team?: TeamLook;
   /** For the driver: the helmet they designed. */
   helmet?: HelmetDesign;
+  /** For the driver: no helmet, but this face. See `driver.ts` for what there is. */
+  face?: DriverFace;
 }
 
 /** What the outside of a person needs moved every frame. */

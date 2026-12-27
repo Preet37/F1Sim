@@ -11,9 +11,9 @@ from hair import *
 from tiles import BROWS
 from outfits import *
 from seat import seat
+from driver import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CA, AF, AS = {'caucasian': 1.}, {'african': 1.}, {'asian': 1.}
 mix = dict
 
 
@@ -136,6 +136,32 @@ CAST.update({
 })
 
 
+# --- The player's driver, without the helmet: `you-a` to `you-h`, and what they share ----
+def racer(sex, seed, shape, **k):
+    return dict(driver=True, light=True, tris=4800, relief=768, relief_q=66, sex=sex, seed=seed, shape=face(**{**dict(both_eye_height2_incr=.3, eyebrows_angle_up=.3, mouth_angles_up=.35), **shape}), **{**dict(race=CA, old=.08, ideal=.35, muscle=.46, weight=.42, hair_rgb=(0, 0, 0), brow_rgb=(0., .80, 1.), brow_a=.85, tired=.25, lines=.12), **k})
+
+
+CAST.update({
+    'you-shared': dict(driver=True, light=True, race=CA, skin='young_caucasian_male', wear='bareheaded', seed=2),
+    'you-a': racer('female', 71, dict(head_round=.35, nose_point_up=.45, nose_width3_incr=.15, mouth_dimples_in=.35, both_eye_scale_incr=.15, both_cheek_volume_incr=.25, chin_width_decr=.15), old=.04, skin='young_caucasian_female', complexion=(.56, .355, .265),
+                   eyes='green', eye_sat=.6, brow='001', brow_a=.75, lash=.8, freckles=1., flush=1.3),
+    'you-b': racer('female', 72, dict(head_oval=.45, both_cheek_bones_incr=.50, mouth_lowerlip_volume_incr=.25, neck_scale_horiz_decr=.1), race=AF, old=.10, skin='young_african_female', complexion=(.150, .066, .038),
+                   eyes='brownlight', eye_tone=.36, eye_sat=.8, brow='002', brow_a=.85, lash=.95, flush=.6, dry=1.18),
+    'you-c': racer('female', 73, dict(head_diamond=.35, chin_height_decr=.2, mouth_upperlip_volume_incr=.2, both_cheek_bones_incr=.2, nose_scale_horiz_decr=.1), race=AS, old=.08, skin='young_asian_female', complexion=(.50, .325, .225),
+                   eyes='brownlight', eye_tone=.40, eye_sat=.8, brow='003', brow_a=.8, lash=.85, flush=.9),
+    'you-d': racer('female', 74, dict(head_square=.40, nose_hump_incr=.40, nose_scale_vert_incr=.30, chin_prominent_incr=.25, mouth_scale_horiz_incr=.25, both_cheek_bones_incr=.35), race=mix(caucasian=.65, asian=.20, african=.15), old=.24, skin='young_caucasian_female2', complexion=(.340, .188, .118),
+                   eyes='brownlight', eye_tone=.48, eye_sat=.8, brow='004', brow_a=.85, lash=.95, lines=.3),
+    'you-e': racer('male', 75, dict(head_rectangular=.45, both_ear_wing_incr=.30, nose_scale_vert_incr=.25, nose_scale_horiz_decr=.2, mouth_scale_horiz_incr=.2, both_cheek_volume_decr=.3, both_eye_scale_incr=.12), old=.05, weight=.38, skin='young_caucasian_male', complexion=(.54, .33, .245),
+                   eyes='lightblue', brow='010', brow_a=.8, beard=.0, flush=1.4),
+    'you-f': racer('male', 76, dict(head_square=.40, chin_width_incr=.25, nose_width3_incr=.1, both_cheek_bones_incr=.35, neck_scale_horiz_incr=.1), race=AF, old=.14, muscle=.55, skin='young_african_male', complexion=(.120, .051, .029),
+                   eyes='brownlight', eye_tone=.34, eye_sat=.8, brow='004', brow_a=.9, stubble=.45, flush=.5, dry=1.18),
+    'you-g': racer('male', 77, dict(head_oval=.30, chin_height_incr=.15, both_cheek_bones_incr=.35, nose_scale_vert_incr=.15, mouth_scale_horiz_incr=.1), race=mix(asian=.85, caucasian=.15), old=.18, skin='young_asian_male', complexion=(.420, .262, .175),
+                   eyes='brownlight', eye_tone=.38, eye_sat=.8, brow='004', brow_a=.9, stubble=.20, flush=.9),
+    'you-h': racer('male', 78, dict(head_rectangular=.20, nose_hump_incr=.50, nose_scale_vert_incr=.30, nose_volume_incr=.15, chin_prominent_incr=.25, both_eye_height3_incr=.2, eyebrows_trans_down=.2), race=mix(caucasian=.85, african=.15), old=.26, muscle=.52, skin='young_caucasian_male2', complexion=(.375, .212, .138),
+                   eyes='brownlight', eye_tone=.46, eye_sat=.8, brow='010', brow_a=.95, brow_heavy=.2, stubble=1., whiskers=dict(count=1500, long=.017, lip=.75, rgb=DARK, light=PALE), lines=.3),
+})
+
+
 # --- The eleven who run Formula 1 teams, by the name of their picture -------------
 SILVER, PEPPER, JET, SAND = (dict(rgb=(.190, .185, .180), light=(.50, .49, .48)), dict(rgb=(.050, .046, .043), light=(.30, .29, .28)), dict(rgb=(.013, .011, .011), light=(.060, .054, .054)), dict(rgb=(.200, .140, .080), light=(.44, .33, .20)))
 
@@ -255,18 +281,20 @@ def fur(brows, lash, spec, tree):
 
 def build(who, out, quick):
     t0 = time.time(); spec = CAST[who]; tmp = tempfile.mkdtemp(prefix='people-')
-    v, w = body(spec), weights(); M = settle(v); whole = np.array(fan(faces_of(BASE)[0])); whole = whole[(whole < CHEST).all(1)]
+    v, w = mould(spec) if spec.get('driver') else body(spec), weights(); M = settle(v); whole = np.array(fan(faces_of(BASE)[0])); whole = whole[(whole < CHEST).all(1)]
     J = joints(v); at = np.array([(M[NAMES.index(j.split('____')[0])] @ np.r_[J[j], 1])[:3] * .1 for _, _, j, _ in RIG])
     for s in 'LR':
         at[BONE['eye' + s]] = (M[NAMES.index('head')] @ np.r_[eye_at(v, J, s), 1])[:3] * .1
     p = skin(v, w, M) * .1; low = p[:CHEST, 1].min()
+    if spec.get('driver') and 'shape' not in spec:
+        return suit_and_hair(who, out, spec, v, w, M, at, low, tmp, t0)
     if spec.get('helmet'):
         return finish(who, out, spec, v, w, M, at, low, [helmet(v, w, M)], None, tmp, t0)
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
-    full = skinp; skinp = thin(full, 4200 if spec.get('light') else 5600, tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
+    full = skinp; skinp = thin(full, spec.get('tris', 4200 if spec.get('light') else 5600), tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
     rim = edges(skinp) & (skinp.p[:, 1] < at[BONE['neck'], 1]); skinp.p[rim] -= .0045 * skinp.n[rim]      # the neck goes in under the chest
-    small = spec.get('light'); keep(colour, f'{out}/{who}-head.webp', 80 if small else 88); keep(bumps, f'{out}/{who}-head-n.webp', 78 if small else 74, small and (512, 512))
+    small = spec.get('light'); keep(colour, f'{out}/{who}-head.webp', 80 if small else 88); keep(bumps, f'{out}/{who}-head-n.webp', spec.get('relief_q', 78 if small else 74), small and (spec.get('relief', 512),) * 2)
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)
@@ -279,9 +307,22 @@ def build(who, out, quick):
     return finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, quick and whole)
 
 
+def suit_and_hair(who, out, spec, v, w, M, at, low, tmp, t0):
+    """What the eight faces share: the suit, every head of hair, and the picture of where hair grows."""
+    full = head(spec, v, w, M); low = min(low, shoes('shoes02', v, w, M, ((0, 0, 0), 0.)).part.p[:, 1].min()); tile = lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1); at = at.copy(); at[:, 1] -= low
+    for name, style in HAIR.items():
+        q, e = ribbons(spec, full, style, 3), edging(spec, full, style, tile, 5); e.name = 'edge'
+        for z in (q, e):
+            z.p = z.p - [0, low, 0]
+        write(f'you-hair-{name}', {}, [q, e], at, out, tmp)
+    keep(tint(full), f'{out}/you-tint.webp', 70, (512, 512)); at[:, 1] += low; finish('you-open', out, spec, v, w, M, at, low, [], None, tmp, t0)
+
+
 def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
-    J = joints(v)
-    if bare is not None and bare is not False:
+    J, tinted = joints(v), {}
+    if spec.get('driver') and parts:                              # a head for a suit that is in a file of its own
+        low = min(low, shoes('shoes02', v, w, M, ((0, 0, 0), 0.)).part.p[:, 1].min())
+    elif bare is not None and bare is not False:
         p = skin(v, w, M) * .1; parts.append(Part('wear', p[:CHEST], vertex_normals(p, bare)[:CHEST], np.zeros((CHEST, 2)), np.array([t for t in bare if p[t].mean(0)[1] < full.p[:, 1].min() + .02]), to_rig(w)[:CHEST]))
     else:
         pieces = OUTFIT[spec['wear']](v, w, M, spec); small = spec.get('light')
@@ -294,8 +335,8 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
         keep(colour, f'{out}/{who}-wear.webp', 78 if small else 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86, small and (512, 512)); tinted = {}
         if team is not None:
             keep(team, f'{out}/{who}-wear-m.webp', 90, small and (512, 1024)); tinted = dict(team=dict(top=TOP, prints=prints))
-    spec['meta'] = dict(**(tinted if bare in (None, False) else {}), eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
-    low = min(low, parts[-1].p[:, 1].min())                       # on their soles, not on the feet in them
+    spec['meta'] = dict(**tinted, **(dict(driver=dict(skin=[round(a / b, 4) for a, b in zip(spec['complexion'], SKIN)], stubble=spec.get('stubble', 0.))) if spec.get('driver') and 'complexion' in spec else {}), eyes=dict(r=EYE * .1, lids=[[round((h - eye_at(v, J, s)[1]) * .1, 5) for h in lids(v, J, s)] for s in 'LR']), **({'hair': dict(tone=[round(float(z), 4) for z in spec['hair']['rgb']], light=[round(float(z), 4) for z in spec['hair']['light']], gloss=spec.get('gloss', 1.))} if 'hair' in spec else {}))
+    low = min(low, *(q.p[:, 1].min() for q in parts if q.name == 'wear'), low)      # on their soles, not on the feet in them
     for q in parts:
         q.p = q.p - [0, low, 0]
     at[:, 1] -= low

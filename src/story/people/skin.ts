@@ -44,7 +44,13 @@ const SKIN_DIRECT = /* glsl */`
 `;
 
 export interface PersonPictures { map: THREE.Texture; relief: THREE.Texture; fine: THREE.Texture }
-export interface PersonOptions { fineScale: number; fineAmount: number; skin: boolean }
+export interface PersonOptions {
+  fineScale: number; fineAmount: number; skin: boolean;
+  /** Where hair grows on this head, its colour, and how much of a beard there is under the skin. */
+  dye?: { map: THREE.Texture; tone: number[]; stubble: number };
+  /** Hands that were painted once, for faces of every colour. */
+  tone?: number[];
+}
 
 /** Skin and clothes. On clothes `extra.x` says where the hands are. */
 export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshStandardMaterial {
@@ -54,6 +60,8 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     s.uniforms.fineScale = { value: o.fineScale };
     s.uniforms.fineAmount = { value: o.fineAmount };
     Object.assign(s.uniforms, m.userData.uniforms ?? {});
+    if (o.dye) { s.uniforms.dyeMap = { value: o.dye.map }; s.uniforms.dyeTone = { value: new THREE.Vector4(o.dye.tone[0], o.dye.tone[1], o.dye.tone[2], o.dye.stubble) }; }
+    if (o.tone) s.uniforms.handTone = { value: new THREE.Vector3(...o.tone) };
     s.vertexShader = (o.skin ? '#define BARE\n' : '') + s.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec4 kind;
@@ -77,6 +85,11 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     f = f.replace('#include <common>', `#include <common>
       varying vec4 kind; uniform sampler2D fineMap; uniform float fineScale; uniform float fineAmount; vec3 softNormal; float cavity;
       vec3 bleed( float s ) { return mix( vec3( s ), vec3( pow( s, 0.55 ), s, s * ( 0.75 + 0.25 * s ) ), kind.x ); }`);
+    if (o.dye) f = 'uniform sampler2D dyeMap; uniform vec4 dyeTone;\n' + f.replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 grown = texture2D( dyeMap, vMapUv ).rg;
+      diffuseColor.rgb = mix( diffuseColor.rgb, dyeTone.rgb * 0.75 + 0.008, saturate( grown.r * 1.05 ) );
+      diffuseColor.rgb = mix( diffuseColor.rgb, dyeTone.rgb * 0.80 + 0.012, saturate( grown.g * dyeTone.w ) * 0.9 );`);
+    if (o.tone) f = 'uniform vec3 handTone;\n' + f.replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb *= mix( vec3( 1.0 ), handTone, step( 0.5, kind.x ) );');
     f = f.replace('#include <normal_fragment_maps>', RELIEF);
     // The bottom of a pore neither shines nor sees much sky.
     f = f.replace('#include <roughnessmap_fragment>', `cavity = ( texture2D( fineMap, vNormalMapUv * fineScale ).b * 2.0 - 1.0 ) * kind.x;
@@ -90,7 +103,7 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     f = swap(f, '#include <lights_physical_pars_fragment>', chunk.slice(0, a) + SKIN_DIRECT + chunk.slice(b));
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'person' + (o.skin ? 1 : 0);
+  m.customProgramCacheKey = () => 'person' + (o.skin ? 1 : 0) + (o.dye ? 'd' : '') + (o.tone ? 't' : '');
   return m;
 }
 
