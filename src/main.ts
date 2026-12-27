@@ -6637,7 +6637,9 @@ class Game {
           fastest.car.driver.firstName + ' ' + fastest.car.driver.lastName, 'hero');
       }
       if (isRace && !player.retired && player.position > 1) {
-        tile('Gap to the win', '+' + player.gapToLeader.toFixed(3) + 's',
+        // The table below says '+1 LAP', and so does this.
+        tile('Gap to the win', player.lapsDown > 0
+          ? player.lapsDown + (player.lapsDown === 1 ? ' lap' : ' laps') : '+' + player.gapToLeader.toFixed(3) + 's',
           engine.standings[0].driver.lastName + ' took it');
       }
     }
@@ -6690,7 +6692,7 @@ class Game {
     // the board needs no legend.
     const bestOfAll = fastest?.time ?? 0;
     const board = this.board(body, isRace
-      ? ['P', 'Driver', 'Best Lap', 'Gap', 'Stops']
+      ? ['P', 'Driver', 'Best Lap', 'Gap', 'Stops and penalties']
       : ['P', 'Driver', 'Best Lap', 'Gap', '']);
     board.classList.add(isQualifying ? 'tboard-quali' : 'tboard-class');
 

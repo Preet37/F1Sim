@@ -3945,7 +3945,8 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
    the widths those figures actually need — a lap time is not a points
    total. */
 .tboard-champ { --col-c: 56px; }
-.tboard-class { --col-c: 54px; }
+/* Wide enough for why a car stopped: 'Overheating' was printed over 'DNF'. */
+.tboard-class { --col-c: 128px; }
 .tboard-quali { --col-a: 96px; --col-b: 82px; --col-c: 74px; }
 .tboard-form  { --col-pos: 34px; --col-mark: 34px; }
 .tboard-sessions {
