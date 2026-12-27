@@ -254,7 +254,7 @@ export class Person implements Actor {
       [to, rate] = this.asked(i, to, rate, t);
       if (this.sling && i === 0) { to = [-0.36, -0.44, 0.42, -0.98, 0.12, 0.18, -0.1, 0.05, -1, 0.35, 0.25, 0.3, 0.3]; rate = 12; }
       // A beat is a knock that the arm swings back from.
-      const p = this.push[i], v = this.pushV[i]; for (const k of ['x', 'y', 'z'] as const) { v[k] += (-p[k] * 190 - v[k] * 21) * dt; p[k] += v[k] * dt; }
+      const p = this.push[i], v = this.pushV[i]; for (let left = dt; left > 1e-4; left -= 1 / 60) { const h = Math.min(left, 1 / 60); for (const k of ['x', 'y', 'z'] as const) { v[k] += (-p[k] * 190 - v[k] * 21) * h; p[k] += v[k] * h; } }
       const now = this.armNow[i], A = this.arms[i];
       for (let j = 0; j < 13; j++) now[j] = A[j].step(to[j], j < 3 ? rate : j < 9 ? rate * 0.85 : rate * 1.25, dt);
       now[0] += p.x; now[1] += p.y; now[2] += p.z;

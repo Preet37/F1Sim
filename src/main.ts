@@ -5441,7 +5441,9 @@ class Game {
     settings: (back) => this.showSettings(back),
     menu: () => { this.story.leave(); this.showMenu(); },
   }, {
-    playScene: stagedScenes(document.getElementById('app') as HTMLElement, { low: () => this.renderer.menuQuality === 'low' }),
+    playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
+      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet,
+    }),
   });
 
   /** Somewhere to learn: an empty circuit, no clock, nothing at stake. */
@@ -7300,6 +7302,7 @@ class Game {
       }, {
         low: () => this.renderer.menuQuality === 'low',
         team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        helmet: () => career.state.player.helmet,
       });
       return true;
     } catch (err) {

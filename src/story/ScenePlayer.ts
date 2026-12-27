@@ -3,6 +3,7 @@ import './scene/scene.css';
 import { estimateSpeechMs } from '../audio/TeamRadio';
 import { TEAMS } from '../data/teams';
 import { buildCar, type CarVisual } from '../render/CarMesh';
+import type { HelmetDesign } from '../career/Identity';
 import { button, el } from '../ui/frontendKit';
 import { CAST } from './cast';
 import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
@@ -41,6 +42,8 @@ export interface SceneOptions {
   sound?: () => { ctx: BaseAudioContext; out: AudioNode } | null;
   /** Whose people and whose rooms these are. Left out, they are Kestrel's. */
   team?: TeamLook & { number: number };
+  /** The helmet the player designed, if they did. */
+  helmet?: () => HelmetDesign | undefined;
   /** For somebody who is not in the story's own cast. */
   name?: (id: string) => string | undefined;
   /** What an answer leads to, when only the game knows. */
@@ -198,8 +201,8 @@ class ScenePlay {
   }
 
   private async cast(id: CastId): Promise<Actor | null> {
-    const m = id === 'you' ? this.scene.set : this.scene.set;
-    const seat = { seat: SEAT[m] ?? 0.46, sling: id === 'ivan' && this.flags.has('five') };
+    const { team, helmet } = this.options;
+    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && this.flags.has('five'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.() };
     try {
       return await loadActor(id, seat);
     } catch (err) {
