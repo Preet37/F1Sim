@@ -379,7 +379,7 @@ export function buildSetupScreen(parent: HTMLElement, opts: SetupScreenOptions):
   for (const fn of refresh) fn();
 }
 
-const TYRE_NOTE: Partial<Record<CompoundId, string>> = {
+export const TYRE_NOTE: Partial<Record<CompoundId, string>> = {
   soft: 'Fastest, and worn out first',
   medium: 'Quick enough, and it lasts',
   hard: 'Slowest, and it keeps going',
@@ -400,7 +400,6 @@ export function setupSummary(
   team: Team,
   track: TrackDefinition,
   setup: CarSetup,
-  compound: CompoundId,
 ): { headline: string; detail: string; modified: boolean } {
   const own = specForTeam(team.performance);
   const spec = applySetup(own, setup);
@@ -418,8 +417,7 @@ export function setupSummary(
       (wing < 0.35 ? 'Small wings: fast on the straights, less grip in corners. '
         : wing > 0.65 ? 'Big wings: strong grip in corners, slower on the straights. '
           : 'Medium wings: good in corners and good on the straights. ') +
-      (turn > 0.7 ? 'It turns in hard and the back can slide. ' : turn < -0.7 ? 'It is calm and hard to spin. ' : '') +
-      getCompound(compound).name + ' tyres.',
+      (turn > 0.7 ? 'It turns in hard and the back can slide.' : turn < -0.7 ? 'It is calm and hard to spin.' : ''),
     modified,
   };
 }

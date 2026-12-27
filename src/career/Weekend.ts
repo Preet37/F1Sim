@@ -158,11 +158,7 @@ export function aboutTime(minutes: number): string {
   return 'About ' + n + (half % 2 ? ' and a half' : '') + ' hours';
 }
 
-/** "a 13-lap", "an 8-lap". */
-const lapsWords = (n: number): string =>
-  (n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? 'an ' : 'a ') + n + '-lap';
-
-/** What is driven, in order: "One practice, one qualifying session and a 13-lap race." */
+/** What is driven, in order: "One practice, one qualifying session and a race of 13 laps." */
 export function weekendContents(plan: readonly PlannedSession[]): string {
   const practice = plan.filter((p) => p.kind === 'practice').length;
   const quali = plan.filter((p) => p.kind === 'qualifying');
@@ -173,8 +169,8 @@ export function weekendContents(plan: readonly PlannedSession[]): string {
       : (practice === 2 ? 'Two' : 'Three') + ' practices',
     quali.length === 0 ? 'no qualifying'
       : quali.length === 1 ? 'one qualifying session' : 'three-part qualifying',
-    ...(!sprint ? [] : [sprint.sprint === 'paper' ? 'a sprint you do not drive' : lapsWords(sprint.laps) + ' sprint']),
-    lapsWords(race?.laps ?? 0) + ' race',
+    ...(!sprint ? [] : [sprint.sprint === 'paper' ? 'a sprint you do not drive' : 'a sprint of ' + sprint.laps + ' laps']),
+    'a race of ' + (race?.laps ?? 0) + ' laps',
   ];
   return words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] + '.';
 }

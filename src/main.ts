@@ -9,7 +9,7 @@ import { RaceEngine, type SessionConfig, type SessionKind } from './race/RaceEng
 import type { CarEntry } from './race/CarEntry';
 import { bandOf, COMPONENT_IDS, COMPONENT_NAMES } from './race/DamageModel';
 import {
-  qualifyingBoardOrder, rankSegment, resolveSegment, resultGapCell,
+  isOnlySession, qualifyingBoardOrder, rankSegment, resolveSegment, resultGapCell,
   type SegmentEntrant,
 } from './race/Classification';
 import { CIRCUITS, getCircuit } from './data/tracks/circuits';
@@ -92,12 +92,13 @@ import { PracticeCard, practiceJobs } from './ui/PracticeCard';
 import { AudioEngine } from './audio/AudioEngine';
 import { MIX_ROWS, loadMix, saveMix } from './audio/Mix';
 import { TeamRadio } from './audio/TeamRadio';
+import type { TrackDefinition } from './data/tracks/TrackDefinition';
 import { buildDriverPage } from './ui/DriverPage';
 import { buildPaddock, PADDOCK_ORDER, type PaddockHandle } from './ui/Paddock';
 import { circuitSvg, circuitLoadingArt } from './ui/CircuitArt';
-import { buildSetupScreen, defaultSetupFor, setupSummary } from './ui/SetupScreen';
+import { buildSetupScreen, defaultSetupFor, setupSummary, TYRE_NOTE } from './ui/SetupScreen';
 import { buildStrategyScreen } from './ui/StrategyScreen';
-import { applyPlanToCar, carriesSecondCompoundRule, plannedStrategy, startingCompound } from './race/Strategy';
+import { applyPlanToCar, carriesSecondCompoundRule, plannedStrategy, startingCompound, stintLife } from './race/Strategy';
 import { driversForTeam } from './data/teams';
 import { buildControllerScreen, type ControllerScreenHandle } from './ui/ControllerScreen';
 import { applySetup, specForTeam, type CarSetup } from './physics/VehicleSpec';
@@ -953,7 +954,8 @@ class Game {
 
       const meta = this.el('div', 'topbar-meta', bar);
       for (const [label, value] of opts.meta ?? []) {
-        const item = this.el('div', 'meta-item', meta);
+        // A phone has no room for these figures, except the one you are spending.
+        const item = this.el('div', 'meta-item' + (label === 'In the bank' ? ' keep' : ''), meta);
         this.el('div', 'meta-label', item, label);
         this.el('div', 'meta-value', item, value);
       }
@@ -1260,7 +1262,10 @@ class Game {
       tiles.push({
         name: 'Continue',
         figure: tierLabel(current.tier) + ' · Round ' + (current.round + 1),
-        description: 'Pick your career back up where you left it',
+        // Two careers on one driver: this opens the last one played, and the
+        // other is on the Drivers page.
+        description: tierLabel(current.tier) + ', ' + current.seasonYear + ', race ' + (current.round + 1)
+          + (profile && profile.careers.length > 1 ? '. Switch career in Drivers' : ''),
         lead: true,
         onSelect: () => this.openCareer(current.id),
       });
@@ -2526,7 +2531,7 @@ class Game {
     const counts = resumable !== null && (resumable.running !== undefined
       || resumable.sessions.slice(0, resumable.index).some((x) => (x as SessionConfig).kind !== 'practice'));
     if (!resumable || !counts || this.goesLeft(resumable) > 0) {
-      this.button('Race Weekend', actions, () => {
+      this.button(resumable ? 'Start Weekend Again' : 'Race Weekend', actions, () => {
         if (!resumable) { this.startWeekend(circuit.id); return; }
         void ask('Start this weekend again?',
           'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.'
@@ -2766,13 +2771,12 @@ class Game {
    * the same `applySetup` the physics runs, so this card is the first place the
    * chain from slider to car is visible.
    */
-  private garageCard(parent: HTMLElement, circuitId: string, back: () => void): void {
+  private garageCard(
+    parent: HTMLElement, circuitId: string, back: () => void,
+  ): void {
     const circuit = getCircuit(circuitId);
     const setup = this.ensureSetup(circuitId);
-    // The same expression the setup sheet and the briefing use, so the tyre
-    // named on this card is the tyre the car will be on.
-    const compound = this.raceStartCompound(circuitId) ?? this.playerCompound ?? 'medium';
-    const s = setupSummary(this.playerTeam(), circuit, setup, compound);
+    const s = setupSummary(this.playerTeam(), circuit, setup);
 
     if (!this.career) {
       const d = this.quickSeat, t = this.playerTeam();
@@ -2835,7 +2839,11 @@ class Game {
     const config = this.weekend[this.weekendIndex];
     if (!config || config.kind !== 'race') return null;
     const circuit = getCircuit(circuitId);
-    if (!carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps)) return 'medium';
+    // No plan, so the tyre picked on the briefing is the tyre on the grid. The
+    // engine's own roll of the dice put softs on a car every page called medium.
+    if (this.oneSetRace(config, circuit)) {
+      return DRY_COMPOUNDS.find((id) => id === this.playerCompound) ?? (this.softsLast(config, circuit) ? 'soft' : 'medium');
+    }
     const plan = plannedStrategy(
       this.playerTeam(), this.playerDriverRecord(), circuit,
       config.laps || circuit.raceLaps,
@@ -2875,7 +2883,7 @@ class Game {
       team: this.playerTeam(),
       track: circuit,
       offerWets: circuit.rainChance > 0.08,
-      compoundLocked: raceStart !== null,
+      compoundLocked: raceStart !== null && !this.oneSetRace(this.weekend[this.weekendIndex], circuit),
       // The sheet updates its own readouts as the sliders move; this only has
       // to remember the choice. Re-rendering the screen from here would destroy
       // the slider mid-drag.
@@ -4282,8 +4290,7 @@ class Game {
 
     const circuit = getCircuit(circuitId);
     const isRace = config.kind === 'race';
-    const planned = isRace && !config.sprint
-      && carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps);
+    const planned = isRace && !this.oneSetRace(config, circuit);
     this.setScreen('briefing');
 
     const length = isRace
@@ -4295,7 +4302,7 @@ class Game {
       title: config.name,
       sub: config.sprint ? this.sprintWords(config.sprint === 'paper') : isRace
         ? planned ? 'You will stop for fresh tyres in this one.'
-          : 'Grid up. One set of tyres to the flag, and no stop to make.'
+          : 'One set of tyres to the flag, and no stop to make.'
         : 'In the garage, waiting to be released. Set the car up before you go out.',
       back: () => this.leaveWeekend(),
       meta: [
@@ -4425,25 +4432,27 @@ class Game {
     // decision one page later. Practice and qualifying still ask, because they
     // have no strategy page \u2014 there is no stint plan to make in a session that
     // is three laps of your own.
-    if (isRace && !planned) {
-      this.el('div', 'section-title', body, 'Starting tyre');
-      this.el('div', 'card-meta', body,
-        'A race this short is run on one set. You only stop if it rains or you damage the car.');
-    } else if (isRace) {
+    //
+    // A race too short to have a plan asks here, because it has no next page.
+    if (planned) {
       const start = getCompound(this.raceStartCompound(circuitId) ?? 'medium');
       this.el('div', 'section-title', body, 'Starting tyre');
       this.el('div', 'card-meta', body,
         'You start on ' + start.name + '. Your tyre plan is on the next page, and you can change it there.');
     } else {
-      this.el('div', 'section-title', body, 'Tyre for your first run');
-      this.el('div', 'card-meta', body,
-        'Softs are quickest for one lap and last a handful of them.');
+      const laps = config.laps || circuit.raceLaps;
+      const softTooShort = isRace && !this.softsLast(config, circuit);
+      this.el('div', 'section-title', body, isRace ? 'Starting tyre' : 'Tyre for your first run');
+      this.el('div', 'card-meta', body, isRace
+        ? 'A race this short is run on one set. You only stop if it rains or you damage the car.'
+        : 'Softs are quickest for one lap and last a handful of them.');
 
-      const wetsLikely = circuit.rainChance > 0.08;
+      // Rain on the grid puts everybody on wet tyres without being asked.
+      const wetsLikely = !isRace && circuit.rainChance > 0.08;
       const offered: CompoundId[] = wetsLikely
         ? [...DRY_COMPOUNDS, ...WET_COMPOUNDS]
         : [...DRY_COMPOUNDS];
-      const chosen = this.playerCompound ?? 'soft';
+      const chosen = isRace ? this.raceStartCompound(circuitId) : this.playerCompound ?? 'soft';
 
       const tyres = this.el('div', 'tyre-row', body);
       for (const id of offered) {
@@ -4453,7 +4462,7 @@ class Game {
         this.el('div', 'tyre-chip-code', chip, c.code);
         this.el('div', 'tyre-chip-name', chip, c.name);
         this.el('div', 'tyre-chip-meta', chip,
-          'grip x' + c.peakGrip.toFixed(2) + ' \u00b7 wear x' + c.wearRate.toFixed(2));
+          id === 'soft' && softTooShort ? 'Fastest, but it may not last ' + laps + ' laps' : TYRE_NOTE[id] ?? '');
         pressable(chip, () => {
           this.playerCompound = id;
           this.showBriefing(circuitId);
@@ -4590,8 +4599,12 @@ class Game {
     const car = engine.playerCar;
     if (!car) return;
     const laps = engine.config.laps || engine.track.def.raceLaps;
-    // One set to the flag. The engine has already put the whole grid on it.
-    if (!engine.secondCompoundApplies) return;
+    // One set to the flag, and it is the one the briefing said.
+    if (!engine.secondCompoundApplies) {
+      const compound = this.raceStartCompound(engine.track.def.id);
+      if (compound) { car.plan = [{ compound, pitOnLap: -1 }]; car.targetPitLap = -1; }
+      return;
+    }
 
     for (const entry of engine.cars) {
       if (entry.team.id !== car.team.id) continue;
@@ -4602,6 +4615,17 @@ class Game {
 
       applyPlanToCar(entry, option, engine.weather.trackTempC + 40);
     }
+  }
+
+  /** A sprint, or a race too short to owe a stop. The same question the engine asks. */
+  private oneSetRace(config: SessionConfig, circuit: TrackDefinition): boolean {
+    const laps = config.laps || circuit.raceLaps;
+    return !(config.mandatoryStop ?? carriesSecondCompoundRule(laps, circuit.raceLaps));
+  }
+
+  /** Whether softs see out the whole race, by the sum the computer cars use. */
+  private softsLast(config: SessionConfig, circuit: TrackDefinition): boolean {
+    return stintLife(this.playerTeam(), this.playerDriverRecord(), circuit).soft * 0.8 >= (config.laps || circuit.raceLaps);
   }
 
   /** The weekend has run out of sessions. */
@@ -6358,9 +6382,13 @@ class Game {
     this.leaveWeekend();
   }
 
+  /** The session that has been scored, so that nothing can score it again. */
+  private scored: RaceEngine | null = null;
+
   private finishSession(): void {
     const engine = this.engine;
-    if (!engine) return;
+    if (!engine || this.scored === engine) return;
+    this.scored = engine;
 
     const config = engine.config;
     const player = engine.playerCar;
@@ -6458,7 +6486,7 @@ class Game {
     const { body, actions } = this.page({
       tab: engine.config.name,
       where: engine.track.def.name,
-      title: 'Classification',
+      title: 'Result',
       sub: engine.track.def.officialName + ' · ' + engine.weather.label,
       meta: [
         ['Session', engine.config.name],
@@ -6570,7 +6598,8 @@ class Game {
       const mineIsFastest = fastest ? fastest.car.isPlayer : false;
       tile('Your best lap',
         player.bestLapTime > 0 ? formatLapTime(player.bestLapTime) : '--:--.---',
-        player.pitStops + (player.pitStops === 1 ? ' stop' : ' stops'),
+        isRace ? player.pitStops + (player.pitStops === 1 ? ' pit stop' : ' pit stops')
+          : player.lapHistory.length ? 'From ' + player.lapHistory.length + (player.lapHistory.length === 1 ? ' timed lap' : ' timed laps') : 'No clean lap',
         mineIsFastest ? 'hero' : '');
       if (fastest && !mineIsFastest) {
         tile('Fastest lap', formatLapTime(fastest.time),
@@ -6604,7 +6633,7 @@ class Game {
     // in the three. The sector rule already carries "how far through the lap";
     // this carries "how far through the session", which is the fact a knockout
     // format has and a practice session does not.
-    if (isQualifying && phase) {
+    if (isQualifying && phase && !isOnlySession(engine.config)) {
       qualifyingStrip(body, phase);
     }
 
@@ -7262,6 +7291,11 @@ class Game {
       // screen prints are the ones the accident actually produced.
       if (player) this.updateRetirement(engine, player);
       if (player) this.updateFinish(engine, player);
+      // The end of the finish shots can be the end of the session, and then this
+      // frame has nothing left to draw. It used to carry on to the check at the
+      // bottom and finish the session a second time: the race was scored twice
+      // and the next round of the championship was gone.
+      if (this.scored === engine) { this.input.endFrame(); return; }
 
       // Who the cameras follow. A retired player is no longer driving, so the
       // director follows the race instead — otherwise "watch the rest" would be

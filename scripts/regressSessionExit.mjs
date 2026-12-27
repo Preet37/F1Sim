@@ -381,6 +381,36 @@ console.log(`  GPU resources at menu: before ${JSON.stringify(before)} after ${J
 check(after.geometries <= before.geometries && after.textures <= before.textures,
   'abandoning and re-entering a session does not leak geometries or textures');
 
+console.log('\nA RACE LEFT TO END BY ITSELF IS FINISHED ONCE');
+
+// The race is run to the flag and the shots after it are left to play out, with
+// no key pressed. The frame they ended on used to finish the session twice, so
+// a career scored the race twice and lost the round after it.
+await page.evaluate(() => {
+  const g = window.__game;
+  const show = g.showResults;
+  window.__resultsShown = 0;
+  g.showResults = function (...a) { window.__resultsShown++; return show.apply(this, a); };
+  g.weekend = [g.sessionConfig('race', 'Grand Prix', 'monza', 0, 2)];
+  g.weekendIndex = 0;
+  (g.launchSession ?? g.beginSession).call(g, 'monza');
+});
+await waitUntil((s) => s.screen === 'racing' && s.hasEngine, WAIT_MS);
+await page.evaluate(() => {
+  const e = window.__game.engine;
+  for (let i = 0; i < 120 * 900 && !e.over; i++) { e.playerControls.throttle = 1; e.playerControls.brake = 0; e.step(); }
+});
+// Nine seconds of shots is minutes at a software rasteriser's frame rate, so
+// all but the end of them is wound on.
+await page.waitForFunction(() => window.__game.finish, null, { timeout: 120_000 });
+await page.evaluate(() => { window.__game.finish.t = 8.5; });
+const scored = await page.waitForFunction(() => window.__game.screen === 'results', null, { timeout: 120_000 })
+  .then(() => true, () => false);
+check(scored, 'the shots after the flag run out into the results');
+await page.waitForTimeout(1500);
+const shown = await page.evaluate(() => window.__resultsShown);
+check(shown === 1, `and the session is finished once (${shown})`);
+
 check(pageErrors.length === 0, `no uncaught page errors (${pageErrors.slice(0, 3).join(' | ')})`);
 
 await browser.close();
