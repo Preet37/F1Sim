@@ -83,7 +83,7 @@
   font-family: var(--font-data);
   font-size: 11px;
   letter-spacing: 0.32em;
-  color: var(--me, var(--ink-2));
+  color: color-mix(in srgb, var(--me, var(--ink-2)) 45%, white);
 }
 .dcard-name {
   font-family: var(--font-display);
@@ -184,7 +184,7 @@
   font-family: var(--font-data);
   font-size: 12px;
   letter-spacing: 0.34em;
-  color: var(--me, var(--ink-2));
+  color: color-mix(in srgb, var(--me, var(--ink-2)) 45%, white);
   text-shadow: 0 0 18px color-mix(in srgb, var(--me, #fff) 45%, transparent);
 }
 .sg-name {
