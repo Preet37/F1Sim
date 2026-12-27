@@ -31,11 +31,11 @@ export const FOUR: Chapter = {
   },
   moment: {
     id: 'four', circuit: 'spa', title: 'The knee',
-    brief: 'Six laps to go on dry tyres. The sky over the hill has changed colour.',
-    start: 'rolling', lap: 39, of: 44, place: 9, light: 'grey',
+    brief: 'Four laps to go on dry tyres. The sky over the hill has changed colour.',
+    start: 'rolling', lap: 41, of: 44, place: 9, light: 'grey',
     near: [{ car: 'PET', gapS: 3.1 }, { car: 'NOV', gapS: -1.8 }, { car: 'SAN', gapS: -5.2 }, { car: 'LAR', gapS: 6 }],
     tyre: { compound: 'medium', ageLaps: 12 },
-    rainInS: 80, crash: { car: 'PET', afterS: 230 },
+    rainInS: 80, crash: { car: 'PET', afterS: 185 },
     goal: { kind: 'place', place: 8, label: 'Finish 8th or better' },
     extra: [{ kind: 'boxBefore', car: 'NOV', label: 'Change tyres before Novak does' }, { kind: 'finish', label: 'Finish the race' }],
     radio: [

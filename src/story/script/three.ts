@@ -39,7 +39,7 @@ export const THREE: Chapter = {
     near: [{ car: 'WHI', gapS: 1.6, tyre: 'soft', ageLaps: 5 }, { car: 'DUB', gapS: -9 }, { car: 'LAR', gapS: 7 }],
     tyre: { compound: 'hard', ageLaps: 40 },
     goal: { kind: 'ahead', car: 'WHI', label: 'Keep Rory behind you' },
-    extra: [{ kind: 'place', place: 10, label: 'Finish in the points' }, { kind: 'clean', label: 'Do not hit anything' }],
+    extra: [{ kind: 'place', place: 10, label: 'Finish in the points' }, { kind: 'clean', label: 'Do not hit anything', walls: true }],
     radio: [
       { cue: { at: 'seconds', n: 5 }, lines: [
         { who: 'owen', text: 'Whitfield is behind you. He is two seconds a lap quicker. The good news is that this is Monaco.', mood: 'dry' } ] },
@@ -50,7 +50,7 @@ export const THREE: Chapter = {
         { who: 'owen', text: 'I am an engineer. I do not do promises.', mood: 'dry' } ] },
       { cue: { at: 'halfway' }, lines: [{ who: 'owen', text: 'He is on the radio. He is asking them if you are allowed to be this slow.', mood: 'amused' }, { who: 'you', text: 'What did they say?', mood: 'amused' }, { who: 'owen', text: 'They said yes.', mood: 'dry' }] },
       { cue: { at: 'passedBy', car: 'WHI' }, lines: [{ who: 'owen', text: 'He is through. Go with him. The points are still there.', mood: 'hard' }] },
-      { cue: { at: 'contact' }, lines: [{ who: 'owen', text: 'That was the wall. It has been there since nineteen twenty-nine.', mood: 'dry' }] },
+      { cue: { at: 'wall' }, lines: [{ who: 'owen', text: 'That was the wall. It has been there since nineteen twenty-nine.', mood: 'dry' }] },
       { cue: { at: 'lastLap' }, lines: [{ who: 'owen', text: 'Last lap. Do not look at him. Look at the road.', mood: 'quiet' }] },
       { cue: { at: 'flag' }, only: { has: 'three-held' }, lines: [{ who: 'owen', text: 'You did it. You were a bus, Nineteen. You were a beautiful, beautiful bus.', mood: 'proud' }] },
       { cue: { at: 'flag' }, only: { not: 'three-held' }, lines: [{ who: 'owen', text: 'You held him longer than the tyres did. Come in.', mood: 'warm' }] },
