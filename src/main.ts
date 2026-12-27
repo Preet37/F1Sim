@@ -13,7 +13,7 @@ import {
   type SegmentEntrant,
 } from './race/Classification';
 import { CIRCUITS, getCircuit } from './data/tracks/circuits';
-import { TEAMS, getDriver, getTeam, DRIVERS, type Driver, type Team } from './data/teams';
+import { TEAMS, clearGrid, getDriver, getTeam, DRIVERS, type Driver, type Team } from './data/teams';
 import { Renderer } from './render/Renderer';
 import {
   RESOLUTION_CHOICES, TIER_LABEL, normaliseTier,
@@ -1243,6 +1243,10 @@ class Game {
     this.setScreen('menu');
     const profile = this.profiles.active;
     const current = this.profiles.currentCareer();
+    if (current) this.wakeCareer(current.id);
+    // Everything here except Continue is a different game. With the career still
+    // in hand, a quick race scored as its next round.
+    const apart = (go: () => void) => (): void => { this.dropCareer(); go(); };
     const { body } = this.page({ where: 'Main Menu' });
     this.screenRoot.classList.add('frontdoor', 'is-menu');
 
@@ -1275,7 +1279,7 @@ class Game {
       figure: 'F3 → F2 → F1',
       description: 'Sign for a junior team and race for a Formula 1 seat',
       lead: !current,
-      onSelect: () => this.showCareerCreate(),
+      onSelect: apart(() => this.showCareerCreate()),
     });
     // The second door into a career, and it is a tile rather than a link
     // because it is a mode and not a setting: you found the constructor, you
@@ -1285,13 +1289,13 @@ class Game {
       name: 'My Team',
       figure: '$150M',
       description: 'Own the outfit and drive for it. Twelfth on the grid, nothing built yet',
-      onSelect: () => this.showCareerCreate('myteam'),
+      onSelect: apart(() => this.showCareerCreate('myteam')),
     });
     tiles.push({
       name: 'Quick Race',
       figure: CIRCUITS.length + ' circuits',
       description: 'Any circuit, any session, straight to the grid',
-      onSelect: () => this.showSessionSelect(true),
+      onSelect: apart(() => this.showSessionSelect(true)),
     });
     tiles.push({
       name: 'Driving School',
@@ -1303,7 +1307,7 @@ class Game {
       name: 'Paddock',
       figure: TEAMS.length + ' teams',
       description: 'Every team, every car and what it is good at',
-      onSelect: () => { this.paddockFromRace = false; this.showPaddock(); },
+      onSelect: apart(() => { this.paddockFromRace = false; this.showPaddock(); }),
     });
 
     buildMainMenu(body, {
@@ -1413,10 +1417,30 @@ class Game {
    * Team livery registered against a colour pair that nobody on the grid owns
    * any more. `CarMesh` knows a team only as two colours, so the next career
    * that happens to share them would be painted in somebody else's design.
+   *
+   * The teams and drivers go back to the real ones too, or a quick race is run
+   * with whatever three winters did to them.
    */
   private dropCareer(): void {
     this.career = null;
     clearLiveryDesigns();
+    clearGrid();
+  }
+
+  /**
+   * Takes up the career that Continue would open, so the menu shows its car.
+   *
+   * After a reload an owner was met by somebody else's car. A save that will not
+   * open says so when Continue is pressed, not here.
+   */
+  private wakeCareer(id: string): void {
+    if (this.career) return;
+    try {
+      const saved = this.profiles.loadCareer(id);
+      if (saved.ok && !needsWorldRebuild(saved.state)) this.adoptCareer(new Career(saved.state), id);
+    } catch {
+      this.dropCareer();
+    }
   }
 
   private openCareer(careerId: string): void {
@@ -2418,7 +2442,7 @@ class Game {
     // every finishing position of the season and printed none of them.
     if (ts.results.length > 0) {
       const formHead = this.el('div', 'section-title', body, 'Form');
-      this.el('span', 'section-count', formHead, ts.results.length + ' rounds');
+      this.el('span', 'section-count', formHead, ts.results.length + (ts.results.length === 1 ? ' race' : ' races'));
       const b = this.board(body, ['Rnd', 'Circuit', 'Finish', 'Points', '']);
       b.classList.add('tboard-form');
       for (const [i, r] of ts.results.entries()) {
@@ -2811,9 +2835,13 @@ class Game {
 
   /** From the first qualifying session on, every car races as it is (parc fermé). */
   private setupLocked(): boolean {
-    // Going home between sessions does not open the garage again.
-    const kept = this.weekend.length ? null : this.resumableWeekend();
-    const run = kept ? (kept.sessions as SessionConfig[]).slice(0, kept.index) : this.weekend.slice(0, this.weekendIndex);
+    // Going home between sessions does not open the garage again. A weekend that
+    // is over does: its sessions stay in the list until the next one is made, and
+    // locked the car for every race after the first.
+    const going = this.weekendIndex < this.weekend.length;
+    const kept = going ? null : this.resumableWeekend();
+    const run = kept ? (kept.sessions as SessionConfig[]).slice(0, kept.index)
+      : going ? this.weekend.slice(0, this.weekendIndex) : [];
     return run.some((c) => c.kind === 'qualifying');
   }
 

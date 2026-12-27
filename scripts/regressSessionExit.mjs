@@ -411,6 +411,19 @@ await page.waitForTimeout(1500);
 const shown = await page.evaluate(() => window.__resultsShown);
 check(shown === 1, `and the session is finished once (${shown})`);
 
+console.log('\nA QUICK RACE IS NOT A ROUND OF THE CAREER');
+
+// The menu kept the last career open, so a quick race opened from it had the
+// career's name on it, no choice of driver, and scored as its next round.
+await page.evaluate(() => {
+  const g = window.__game;
+  g.showMenu();
+  g.career = { tier: 'F1', sprintToCome: false, round: 1, state: { season: { rounds: [] } } };
+});
+await page.getByRole('button', { name: /^Quick Race/ }).first().click();
+await page.waitForFunction(() => window.__game.screen === 'session-select', null, { timeout: 30_000 });
+check(await page.evaluate(() => window.__game.career === null), 'the menu puts the career down first');
+
 check(pageErrors.length === 0, `no uncaught page errors (${pageErrors.slice(0, 3).join(' | ')})`);
 
 await browser.close();
