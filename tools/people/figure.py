@@ -112,10 +112,10 @@ def sided(p, side, soft=.12):
 # Each shape is a mix of the data's muscle movements. Lists are (name, amount[, side]).
 SHAPES = {
     'open': [('mouth-open', .60), ('mouth-elevation', .06)],
-    'wide': [('mouth-retraction', .85), ('mouth-part-later', .30), ('mouth-open', .10), ('mouth-corner-puller', .10)],
+    'wide': [('mouth-retraction', .56), ('mouth-part-later', .26), ('mouth-open', .08), ('mouth-corner-puller', .10)],
     'round': [('mouth-pursing', .62), ('mouth-eversion', .55), ('mouth-open', .16), ('mouth-part-later', .12)],
     'closed': [('mouth-compression', .55), ('mouth-parling', -.5)],
-    'teeth': [('mouth-upward-retraction', .12), ('mouth-elevation', .20), ('mouth-part-later', .16), ('mouth-retraction', .2)],
+    'teeth': [('mouth-upward-retraction', .08), ('mouth-elevation', .13), ('mouth-part-later', .16), ('mouth-retraction', .13)],
     'smileL': [('mouth-corner-puller', .92, 'L'), ('mouth-retraction', .30, 'L'), ('eye-left-slit', .30), ('nose-left-dilatation', .5)],
     'smileR': [('mouth-corner-puller', .92, 'R'), ('mouth-retraction', .30, 'R'), ('eye-right-slit', .30), ('nose-right-dilatation', .5)],
     'frown': [('mouth-depression', .85), ('mouth-elevation', .18)],
@@ -419,7 +419,7 @@ def tuck(v, f, t, uv):
 
 def head(spec, v, w, M):
     """The skin of the head, neck and whatever an open collar shows, with every face shape."""
-    J = joints(v); race = max(spec['race'], key=spec['race'].get); f, t = faces_of(BASE); uv = BASE.uvs.reshape(-1, 2); body_f = [i for i, a in enumerate(f) if max(a) < CHEST]
+    J = {**joints(v), 'ears': ears_of(v)}; race = max(spec['race'], key=spec['race'].get); f, t = faces_of(BASE); uv = BASE.uvs.reshape(-1, 2); body_f = [i for i, a in enumerate(f) if max(a) < CHEST]
     f, t = [f[i] for i in body_f], [t[i] for i in body_f]; v, drop = tuck(v, f, t, uv); posed = lambda q: skin(q, w, M) * .1; p = posed(v)
     cover = (share(w, *FACE, 'neck') > .5) | ((v[:, 1] > J['upperarm01.L____head'][1] - spec.get('open', .1) * 10) & (np.abs(v[:, 0]) < 1.1))
     pick = [i for i, a in enumerate(f) if i not in drop and all(cover[k] for k in a)]
@@ -442,23 +442,27 @@ def paint_head(spec, part, low, tree, size=1024):
     q = mix(part.rest); flat = q.reshape(-1, 3); r = np.random.RandomState(spec.get('seed', 1)); inside = (guv[..., 0] < .16) | ((guv[..., 1] > .85) & (guv[..., 0] > .74))
     def cloud(f, seed):
         return noise(flat, f, seed).reshape(q.shape[:2])
-    lum = col.mean(-1)
     ref = np.median(col[m['cheek'] > .4], 0); aim = np.array(spec.get('complexion', (.47, .285, .205))); col = col * (aim / ref) ** .9
-    # Colour: even it out a little, then bring back the blood and the age.
-    mottle = .5 * cloud(260, 3) + .5 * cloud(90, 4)
-    red = (.32 * m['cheek'] + .42 * m['nose'] + .20 * m['tip'] + .22 * m['chin'] + .5 * m['ear']) * spec.get('flush', 1.) + .05 * mottle
+    # Colour: what the photograph has of pores and spots made stronger, then blood, bone and beard, each its own hue.
+    near = blur(col, 6); col = (near + (col - near) * (1 + .9 * smooth(0, .3, m['front']))[..., None]).clip(.004, 1)
+    mottle = .35 * cloud(420, 3) + .4 * cloud(170, 4) + .35 * cloud(60, 5)
+    bone_ = m['brow'] * smooth(.018, .034, m['y']); low_ = smooth(-.055, -.085, m['y']) * m['front'] * spec.get('beard', 0.)
+    col = col * (1 + bone_[..., None] * [.02, .015, -.07]) * (1 - low_[..., None] * [.13, .06, .0]) * (1 + mottle[..., None] * [.035, .075, .080])
+    spots = blur((specks(q, .0021, 9) > 1 - .0035 * spec.get('spots', 1.)).astype('f4')[..., None], 1.1)[..., 0] * smooth(0, .3, m['front']); col = col * (1 - spots[..., None] * [.22, .32, .40])
+    red = (.42 * m['cheek'] * (1 + .5 * cloud(240, 8)) + .50 * m['nose'] + .28 * m['tip'] + .20 * m['chin'] + .5 * m['ear']) * spec.get('flush', 1.)
     col = col * np.stack([1 + .10 * red, 1 - .30 * red, 1 - .34 * red], -1)
     tired = spec.get('tired', .4) * (m['under'] + .6 * m['socket']) + .16 * m['lid']
     col = col * (1 - tired[..., None] * np.array([.22, .30, .24]))
     beard, tache, scalp = (mix(a) for a in hair_masks(part.rest, part.J, spec.get('hairline', 0.)))
     hair = np.array(spec['hair_rgb'])
     if spec.get('beard', 0):
-        dots = blur((specks(q, .00062, 3) > .72).astype('f4')[..., None], .5)[..., 0] * 2.6; patch = smooth(-1.1, .3, cloud(200, 6))
-        a = (np.maximum(beard, tache * .9) * spec['beard'] * (.34 + .66 * dots.clip(0, 1)) * (.80 + .20 * patch)).clip(0, .9)
+        dots = blur((specks(q, .00050, 3) > .66).astype('f4')[..., None], .5)[..., 0] * 2.6; patch = smooth(-1.1, .3, cloud(200, 6))
+        a = (np.maximum(beard, tache * .9) * spec['beard'] * (.58 + .42 * dots.clip(0, 1)) * (.88 + .12 * patch)).clip(0, .9)
         col = col * (1 - a[..., None]) + (np.array(spec.get('beard_rgb', hair)) * .8 + .012) * a[..., None]
     if spec.get('scalp', 0):
+        scalp = (scalp + 1.5 * scalp * (1 - scalp) * (.30 * cloud(420, 14) + .15 * cloud(120, 15))).clip(0, 1)
         dots = blur((specks(q, .0007, 5) > .6).astype('f4')[..., None], .5)[..., 0] * 2.
-        a = (scalp * spec['scalp'] * (.55 + .45 * smooth(.2, .9, scalp)) * (spec.get('scalp_even', .84) + (1 - spec.get('scalp_even', .84)) * dots.clip(0, 1))).clip(0, .97); col = col * (1 - a[..., None]) + (hair * .75 + .008) * a[..., None]
+        a = (scalp * spec['scalp'] * (.35 + .65 * smooth(.1, .95, scalp)) * (spec.get('scalp_even', .84) + (1 - spec.get('scalp_even', .84)) * dots.clip(0, 1)) * (1 + .35 * smooth(.9, 1, scalp))).clip(0, .985); col = col * (1 - a[..., None]) + (hair * .75 + .008) * a[..., None]
     ao = mix(rays(part.p, part.n, tree)); ao = ao.clip(0, 1); part.ao = ao
     col = col * np.stack([ao ** .55, ao ** .85, ao ** .9], -1)
     col[inside] = col[inside] * np.array([.42, .20, .20])
@@ -466,17 +470,30 @@ def paint_head(spec, part, low, tree, size=1024):
     big = sample(base, guv).mean(-1); fine = big - blur(big[..., None], 5)[..., 0]
     rough_skin = spec.get('rough', 1.); hold = 1 - .85 * np.exp(-((m['x'] / .030) ** 2 + ((m['y'] + .070) / .010) ** 2)) * m['front']
     pores = blur(r.normal(size=(size, size))[..., None], .8)[..., 0]
-    height = fine * .0024 * rough_skin * hold + pores * .000055 * (.6 + m['nose'] + .6 * m['cheek'] + .4 * m['chin'])
+    height = fine * .0034 * rough_skin * hold + pores * .000085 * (.6 + m['nose'] + .8 * m['cheek'] + .4 * m['chin'] + .3 * m['brow'])
     height += wrinkles(spec, m, cloud) * smooth(0, .3, m['front'])
     hu, hv = bend(height); nm, _ = relief(part, low, size, (hu * size, hv * size))
     lips = np.exp(-((m['x'] / .026) ** 2 + ((m['y'] + .072) / .0085) ** 4)) * m['front']
-    rough = .56 - .12 * m['nose'] - .10 * m['brow'] - .05 * m['chin'] - .16 * lips + .10 * np.maximum(beard, scalp) + .05 * mottle; rough[inside] = .35
+    rough = .58 + .07 * m['cheek'] - .19 * m['nose'] - .10 * m['tip'] - .17 * bone_ - .06 * m['chin'] - .24 * lips + .10 * beard + .32 * scalp + .06 * mottle; rough = (rough * spec.get('dry', 1.)).clip(.28, .9); rough[inside] = .35
     out = np.stack([nm[..., 0] * .5 + .5, nm[..., 1] * .5 + .5, rough], -1)
     return spread(stored(col), on), spread(out, on)
 
 
+def ears_of(v):
+    """What the data itself moves when it turns the ears out, and the skin just round them."""
+    ear = [i[np.linalg.norm(d, axis=1) > .22 * np.linalg.norm(d, axis=1).max()] for i, d in (target(f'ears/{s}-ear-wing-incr') for s in 'lr')]; ear = np.concatenate(ear); ear = ear[ear < CHEST]; rest = np.setdiff1d(np.arange(CHEST), ear); lo, hi = v[ear].min(0) - .4, v[ear].max(0) + .4
+    return v[ear] * .1, v[rest[((v[rest] > lo) & (v[rest] < hi)).all(1)]] * .1
+
+
 def ear_mask(p, J):
-    eye = (J['eye.L____head'] + J['eye.R____head']) * .05; q = p - eye; return smooth(1.25, 1., np.hypot((q[:, 1] + .020) / .036, (q[:, 2] + .078) / .026)) * smooth(.060, .068, np.abs(q[:, 0]))
+    from mathutils.kdtree import KDTree
+    out = np.zeros(len(p)); trees = []
+    for pts in J['ears']:
+        k = KDTree(len(pts)); [k.insert(q, i) for i, q in enumerate(pts.tolist())]; k.balance(); trees.append(k)
+    lo, hi = J['ears'][0].min(0) - .02, J['ears'][0].max(0) + .02
+    for i in np.nonzero(((p > lo) & (p < hi)).all(1))[0]:
+        a, b = (k.find(p[i])[2] for k in trees); out[i] = smooth(-.0015, .0010, np.float64(b - a))
+    return out
 
 
 def hair_masks(p, J, line=0.):
@@ -490,8 +507,8 @@ def hair_masks(p, J, line=0.):
     beard = np.maximum(jaw * np.maximum(smooth(.020, .044, x), smooth(-.074, -.086, y)), side) * smooth(1.0, 1.3, mouth) * head
     tache = smooth(-.044, -.052, y) * smooth(-.067, -.060, y) * smooth(.042, .028, x) * smooth(1.0, 1.15, mouth) * (z > -.01) * head
     # Hairline: up the temple, over the forehead, behind the ear and down to the nape.
-    edge = np.interp(z, [-.17, -.10, -.084, -.068, -.056, -.043, -.018, .02], [-.095, -.055, -.034, -.024, .006, .038, .060, .064]) + np.where(z > -.03, .010 * smooth(.045, .0, x), 0) + line * smooth(-.07, -.02, z)
-    scalp = smooth(-.004, .012, y - edge) * head * (1 - ear_mask(p, J))
+    edge = np.interp(z, [-.17, -.10, -.084, -.068, -.056, -.043, -.018, .02], [-.095, -.055, -.040, -.030, -.002, .034, .058, .064]) + np.where(z > -.03, .010 * smooth(.045, .0, x), 0) + line * smooth(-.07, -.02, z)
+    scalp = smooth(-.007, .013, y - edge) * head * (1 - ear_mask(p, J))
     return np.clip(beard, 0, 1), np.clip(tache, 0, 1), np.clip(scalp, 0, 1)
 
 
@@ -572,45 +589,49 @@ def proxy(name, v, w, M, shapes=None):
 
 
 def teeth(v, w, M):
-    """Teeth, gums and tongue, coloured by the vertex. The lower half and the tongue go with the jaw."""
-    out = []
-    for name, lift in (('teeth_teeth_base', 0), ('tongue_tongue01', -.004)):
-        k = Pack(f'proxies/{name}.pack'); f, t = faces_of(k); q = fit(k, v) * .1; uv = k.uvs.reshape(-1, 2); tri = np.array(fan(f)); im = picture_rgba(DATA + f'textures/{name}.' + ('png' if 'teeth' in name else 'jpg'))
-        cu = np.zeros((len(q), 2)); cu[np.concatenate(f)] = uv[np.concatenate(t)]; c = linear(sample(im[..., :3], np.stack([cu[:, 0], 1 - cu[:, 1]], 1)))
-        n = vertex_normals(q, tri); H = M[NAMES.index('head')]
-        # Which half is it? The bite runs up towards the back; a whole tooth goes one way.
-        low = q[:, 1] < .7397 + q[:, 1].mean() - .7424 + (q[:, 2].max() - .0049 - q[:, 2]) * .18 if 'teeth' in name else np.ones(len(q), bool); par = np.arange(len(q))
-        def root(i):
-            while par[i] != i:
-                par[i] = par[par[i]]; i = par[i]
-            return i
-        for a in f:
-            for i in a[1:]:
-                par[root(i)] = root(a[0])
-        rt = np.array([root(i) for i in range(len(q))]); big = np.bincount(rt).argmax()
-        for i in np.unique(rt):
-            if i != big:
-                low[rt == i] = low[rt == i].mean() > .5
-        tri = tri[(low[tri].sum(1) % 3) == 0]
-        if 'teeth' in name:
-            gum = c[:, 0] > c[:, 1] * 1.6; c = np.where(gum[:, None], c * [.8, .55, .55], c.mean(1, keepdims=True) ** .8 * [.86, .80, .70])
-        else:
-            c = c * [.42, .22, .22]
-        front = q[:, 2].max(); c = c * smooth(front - .040, front - .008, q[:, 2])[:, None] * .92 + .004          # it gets dark back there
-        c = c * (1 - .80 * smooth(.012, .023, np.abs(q[:, 0])))[:, None]                                          # and at the corners
-        q = (np.c_[q * 10, np.ones(len(q))] @ H.T)[:, :3] * .1; q[:, 1] += np.where(low, lift - (.0072 if 'teeth' in name else .0050), -.0044); q[:, 2] -= np.where(low, .0030, .0008); q[low, 0] *= .95
-        ww = np.zeros((len(q), len(RIG))); ww[low, BONE['jaw']] = 1; ww[~low, BONE['head']] = 1
-        out.append(Part('mouth', q, n, np.zeros((len(q), 2)), tri, ww, extra=c))
-    return out
+    """Teeth one by one, gums and tongue, coloured by the vertex. The lower half and the tongue go with the jaw."""
+    k = Pack('proxies/teeth_teeth_base.pack'); f, _ = faces_of(k); q = fit(k, v) * .1; par = np.arange(len(q)); H = M[NAMES.index('head')]
+    def root(i):
+        while par[i] != i:
+            par[i] = par[par[i]]; i = par[i]
+        return i
+    for a in f:
+        for i in a[1:]:
+            par[root(i)] = root(a[0])
+    rt = np.array([root(i) for i in range(len(q))]); boxes = [(q[rt == i].min(0), q[rt == i].max(0)) for i in np.unique(rt) if (rt == i).sum() < 200]
+    bite = q[:, 1].mean() - .0027; front = q[:, 2].max(); parts = []; r = np.random.RandomState(1)
+    for upper in (True, False):
+        row = sorted((b for b in boxes if ((b[0][1] + b[1][1]) / 2 > bite + (front - .0049 - b[1][2]) * .18) == upper), key=lambda b: b[0][0] + b[1][0]); mid = np.array([(a + b) / 2 for a, b in row]); tan = unit_rows(np.gradient(mid, axis=0) * [1, 0, 1]); out = np.stack([-tan[:, 2], 0 * tan[:, 0], tan[:, 0]], 1); up = 1. if upper else -1.; n = len(row)
+        for i, (lo, hi) in enumerate(row):
+            far = np.float64(abs(i - (n - 1) / 2)); step = np.linalg.norm(mid[min(i + 1, n - 1)] - mid[max(i - 1, 0)]) / (min(i + 1, n - 1) - max(i - 1, 0)); fang = 2 < far < 3; half = step * .56; tall = (hi[1] - lo[1]) * (.94 if far > 1 and far < 2 else 1.) * r.uniform(.98, 1.02); nu, nv = (7, 5) if far < 4 else (5, 4)
+            a, b = np.meshgrid(np.linspace(-1, 1, nu), np.linspace(0, 1, nv)); a = np.sin(a * math.pi / 2 * .96) ; wide = .86 + .14 * smooth(0, .5, b); round_ = (.085 + .08 * fang + .03 * (1 < far < 2)) * np.abs(a) ** (1.6 if fang else 4.5) * smooth(.5, 1, b)
+            depth = .0030 * np.sqrt(np.maximum(0, 1 - np.abs(a) ** 5)) - .0010 * smooth(.75, 1, b) + .0006 * np.sin(math.pi * b); tip = lo[1] if upper else hi[1]; y = tip + up * tall * (1 - b + round_)
+            p = mid[i] * [1, 0, 1] + (a * wide * half)[..., None] * tan[i] + (depth + .0012)[..., None] * out[i]; p[..., 1] = y; p = p.reshape(-1, 3)
+            t = np.array([z for j in range(nv - 1) for m in range(nu - 1) for z in ((j * nu + m, (j + 1) * nu + m, (j + 1) * nu + m + 1), (j * nu + m, (j + 1) * nu + m + 1, j * nu + m + 1))]); nr = vertex_normals(p, t)
+            if (nr @ out[i]).sum() < 0:
+                t, nr = t[:, ::-1], -nr
+            a, b = a.ravel(), b.ravel(); c = np.array([.66, .595, .485]) * r.uniform(.95, 1.03) * (.93 if fang else 1.); shade = (1 - .42 * np.abs(a) ** 9) * (.55 + .45 * smooth(.0, .45, b)) * (1 - .74 * smooth(1.6, 6.2, far)); c = c * shade[:, None] * np.where((b > .86)[:, None], [.93, .97, 1.02], 1.)
+            parts.append((upper, p, nr, t, c))
+        s = np.linspace(0, n - 1, 3 * n - 2); at = lambda z: np.stack([np.interp(s, np.arange(n), z[:, j]) for j in range(3)], 1); m, o = at(mid), unit_rows(at(out)); neck = np.interp(s, np.arange(n), [(b[1] if upper else a[1]) for a, b in row]); scallop = np.where(np.abs(s - np.round(s)) < .1, 1., -.6)
+        rows = [(-.0016 + .0012 * scallop, .0030), (.0004 + .0008 * scallop, .0048), (.0042, .0050), (.0090, .0020)]; p = np.concatenate([np.stack([m[:, 0], neck + up * dy, m[:, 2]], 1) + o * dz for dy, dz in rows]); g = len(s)
+        t = np.array([z for j in range(3) for i in range(g - 1) for z in ((j * g + i, (j + 1) * g + i, (j + 1) * g + i + 1), (j * g + i, (j + 1) * g + i + 1, j * g + i + 1))]); nr = vertex_normals(p, t)
+        if (nr * np.tile(o, (4, 1))).sum() < 0:
+            t, nr = t[:, ::-1], -nr
+        parts.append((upper, p, nr, t, np.array([.40, .135, .125]) * np.repeat([.85, 1., .7, .35], g)[:, None] * (1 - .8 * smooth(1.6, 6.2, np.abs(np.tile(s, 4) - (n - 1) / 2)))[:, None]))
+    k = Pack('proxies/tongue_tongue01.pack'); f, _ = faces_of(k); p = fit(k, v) * .1; t = np.array(fan(f)); parts.append((None, p, vertex_normals(p, t), t, np.array([.30, .085, .080]) * smooth(front - .040, front - .008, p[:, 2])[:, None] + .004)); done = []
+    for upper, p, nr, t, c in parts:
+        p = (np.c_[p * 10, np.ones(len(p))] @ H.T)[:, :3] * .1 + ([0, -.0030, -.0010] if upper else [0, -.0090, -.0030] if upper is None else [0, -.0072, -.0030]); p[:, 0] *= 1. if upper else .95
+        ww = np.zeros((len(p), len(RIG))); ww[:, BONE['head' if upper else 'jaw']] = 1; done.append(Part('mouth', p, nr, np.zeros((len(p), 2)), t, ww, extra=c.clip(0, 1)))
+    return done[0].join(*done[1:-1]), done[-1]
 
 
 def cheeks(v, M, face_tree):
     """The dark behind the teeth: a bag as wide as they are, its lower half hung from the jaw."""
-    k = Pack('proxies/teeth_teeth_base.pack'); q = fit(k, v) * .1; lo, hi = q.min(0), q.max(0); mid = (lo + hi) / 2; n, m = 18, 10; ps = []
+    k = Pack('proxies/teeth_teeth_base.pack'); q = fit(k, v) * .1; lo, hi = q.min(0), q.max(0); mid = (lo + hi) / 2; n, m = 14, 8; ps = []
     for j in range(m + 1):
         e = math.pi * j / m
         for i in range(n):
-            b = math.pi * i / (n - 1); ps.append([(hi[0] - .0030) * math.cos(b) * math.sin(e) ** .6, mid[1] + (hi[1] - mid[1] + .004) * math.cos(e), hi[2] - .010 - (hi[2] - lo[2]) * math.sin(b) ** .8 * math.sin(e) ** .6])
+            b = math.pi * i / (n - 1); ps.append([(hi[0] - .0030) * math.cos(b) * max(0., math.sin(e)) ** .6, mid[1] + (hi[1] - mid[1] + .004) * math.cos(e), hi[2] - .010 - (hi[2] - lo[2]) * max(0., math.sin(b)) ** .8 * max(0., math.sin(e)) ** .6])
     t = [(j * n + i, (j + 1) * n + i, (j + 1) * n + i + 1) for j in range(m) for i in range(n - 1)] + [(j * n + i, (j + 1) * n + i + 1, j * n + i + 1) for j in range(m) for i in range(n - 1)]
     ps, t = np.array(ps), np.array(t); nr = vertex_normals(ps, t); inward = (nr * (np.array([0, mid[1], hi[2] - .02]) - ps)).sum()
     if inward < 0:

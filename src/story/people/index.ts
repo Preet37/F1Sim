@@ -33,14 +33,14 @@ export async function loadActor(id: CastId, options: PersonOptions = {}): Promis
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0001); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone());
   const make: Record<string, () => THREE.Material> = {
-    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 9, fineAmount: 0.12, skin: true }); m.userData.uniforms = { eyeballs: balls }; return m; },
-    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.gloss ?? 1),
+    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true }); m.userData.uniforms = { eyeballs: balls }; return m; },
+    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false }),
   };
   const morphs: Skin['morphs'] = [], materials: THREE.Material[] = [];
   for (const [name, part] of figure.parts) {
     const m = make[name](), s = new THREE.SkinnedMesh(part.geometry, m); materials.push(m); s.name = name;
-    s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear'; s.receiveShadow = name !== 'fur'; if (name === 'fur') s.renderOrder = 1;
+    s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear'; s.receiveShadow = name !== 'fur' && name !== 'mouth'; if (name === 'fur') s.renderOrder = 1;
     if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
     object.add(s);
   }
