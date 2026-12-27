@@ -324,7 +324,7 @@ function paintPurse(host: HTMLElement, career: Career, open: () => void): void {
   const spare = o.yearEndUsd - o.nextSeasonUsd;
   const next = el('div', 'tm-purse-main', row);
   el('div', 'tm-purse-value' + (spare < 0 ? ' bad' : ''), next, usd(spare));
-  el('div', 'tm-line-note', next, 'left after next year’s bills');
+  el('div', 'tm-line-note', next, 'once the season is paid out and next year’s bills are in');
   const used = career.capCommittedUsd();
   const lim = el('div', 'tm-purse-limit', c);
   const top = el('div', 'tm-line-top', lim);

@@ -19,7 +19,7 @@ export function paintMoney(host: HTMLElement, career: Career): void {
     left > 0 ? 'Over the next ' + races(left) + ', and prize money at the end' : 'Prize money, at the end of the season');
   const spare = o.yearEndUsd - o.nextSeasonUsd;
   sum(top, 'Left after next year’s bills', usd(spare),
-    spare >= 0 ? 'If you buy nothing else. This is what you can really spend.'
+    spare >= 0 ? 'What you have, plus what is to come, less what next year costs to run.'
       : 'You will not cover next year’s running costs. Spend less, or score points.',
     spare < 0 ? 'bad' : 'good');
 

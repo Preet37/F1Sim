@@ -86,6 +86,10 @@
    MAIN MENU" four centimetres above a wordmark reading F1SIM. */
 .screen.is-menu .statusrail { display: none; }
 
+/* The hall runs to both edges of the window. Held to the page's 1500px it was
+   a grey box with a hard edge down each side on a wide monitor. */
+.screen.is-menu .page { max-width: none; }
+
 /* THE CAR IS A BAND OF THE COMPOSITION, so its box is the band and not the
    viewport. `stage-hero` is mounted INTO `.mm-hero`, which means the camera
    frames itself to whatever the layout gave it — the same code on a desktop,
@@ -256,7 +260,8 @@
   .mm { grid-template-columns: minmax(0, 1fr); padding: calc(14px + var(--safe-t)) calc(16px + var(--safe-r)) calc(12px + var(--safe-b)) calc(16px + var(--safe-l)); }
   .mm-title { font-size: 30px; }
   .mm-tiles { align-self: end; }
-  .mm-hero { margin: 0 -16px; }
+  /* To the edges of the glass on all four sides, the notch and the home bar included. */
+  .mm-hero { margin: calc(-14px - var(--safe-t)) calc(-16px - var(--safe-r)) calc(-12px - var(--safe-b)) calc(-16px - var(--safe-l)); }
   .mm-tiles .menu-item { padding: 9px 14px; }
   .mm-tiles .menu-name { font-size: 18px; }
   .mm-tiles .menu-desc { font-size: 13px; }

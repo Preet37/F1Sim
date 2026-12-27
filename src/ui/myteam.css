@@ -322,7 +322,8 @@
    the chip and the car cannot disagree about what a family looks like. */
 .ps-families {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  /* Six of them: three and three, not five and a stray. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .ps-family {
@@ -416,7 +417,7 @@
 .wk-more > summary:hover { color: var(--ink); }
 .wk-more > summary:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
 .wk-line { font-size: 15px; color: var(--ink-2); margin-bottom: 14px; }
-.wk-jobs { margin: 0 0 14px; padding: 16px 18px; border-radius: var(--card-r); background: var(--carbon-1); }
+.wk-jobs { margin: 18px 0 14px; padding: 16px 18px; border-radius: var(--card-r); background: var(--carbon-1); }
 .wk-jobs-title { margin-bottom: 8px; font-size: 17px; font-weight: 700; }
 .wk-job { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(200px, 1.2fr); gap: 4px 16px; padding: 7px 0; font-size: 15px; color: var(--ink-2); }
 .wk-job b { color: var(--ink); font-weight: 600; }
