@@ -10,7 +10,7 @@ import type { CareerEvent } from './types';
 const BEFORE: CareerEvent[] = [
   // --- Where you stand -------------------------------------------------------------
   {
-    id: 'contract-year', title: 'The last year of your deal', speaker: 'manager', phase: 'pre', chapter: true,
+    id: 'contract-year', title: 'The last year of your deal', speaker: 'manager', phase: 'pre', once: 'career', chapter: true,
     when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'] },
     text: 'Your contract is up at the end of the season, so from now on every weekend is an interview. {team} will make up their minds by the last few rounds, and so will everybody else. How do you want me to play it?',
     choices: [

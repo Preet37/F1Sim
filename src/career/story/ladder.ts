@@ -109,7 +109,7 @@ export const LADDER: CareerEvent[] = [
     ],
   },
   {
-    id: 'f1-call', title: 'The call', speaker: 'f1principal', phase: 'pre', once: 'season', chapter: true,
+    id: 'f1-call', title: 'The call', speaker: 'f1principal', phase: 'pre', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F2'], minRound: 7, maxPosition: 5 },
     text: 'I run {f1team}. We have been watching you all season, and there will be a seat next year. I will be honest: it is not a quick car. But it is a Formula 1 car, and I am asking you before I ask anybody else.',
     choices: [
@@ -123,6 +123,27 @@ export const LADDER: CareerEvent[] = [
       { text: 'I need to think about it.', hint: 'Nothing decided',
         effects: { pressure: 4 }, memory: 'They offered you a Formula 1 seat and you said you would think about it.',
         reply: 'Of course. The phone works in both directions.' },
+    ],
+  },
+  {
+    id: 'f1-call-again', title: 'The telephone again', speaker: 'f1principal', phase: 'pre', once: 'season', chapter: true,
+    when: { mode: 'driver', tiers: ['F2'], minRound: 7, maxPosition: 5, after: { 'f1-call': true }, laterSeason: true },
+    recall: [
+      { when: { chose: { 'f1-call': [1] } }, text: 'You once told somebody in my job to ask a champion. We all tell that story now, and we all say that it was us.' },
+      { when: { chose: { 'f1-call': [2] } }, text: 'You once told somebody in my job that you would think about it. That was a year ago. I hope you have finished.' },
+    ],
+    text: 'I run {f1team}, and there is a seat. You have had one of these calls before, so I will not explain to you what a Formula 1 car is. You are still here, and you are still at the front, and I have started to find that more interesting than the quick ones who left. Will you come?',
+    choices: [
+      { text: 'Yes. Before you can hang up.', hint: 'A guaranteed Formula 1 seat',
+        effects: { preContract: 1, reputation: 3, pressure: -12, bond: 10 }, memory: 'Formula 1 rang a second time. You said yes before they could hang up.',
+        news: { headline: '{f1team} have signed {first} {last} for {nextyear}', detail: 'Another year in Formula 2, and then the second call.' },
+        reply: 'I had a whole second half of a speech. I will save it for the factory. Welcome.' },
+      { text: 'Only with a title to bring with me.', hint: 'More respect, no safety net',
+        effects: { reputation: 4, pressure: 12 }, memory: 'Formula 1 rang a second time. You said that you would come with a title or not at all.',
+        reply: 'You are either very sure or very expensive. Win it, then. I will be the one standing near the telephone.' },
+      { text: 'Tell me what is wrong with the car.', hint: 'You learn something, and nothing is signed',
+        effects: { racecraft: 0.005, pressure: 3, bond: 6 }, memory: 'Formula 1 rang a second time. You asked what was wrong with the car, and they told you.',
+        reply: 'It does not like corners, and it does not like Sundays. Nobody has asked me that before. Ring me when you have decided.' },
     ],
   },
 
@@ -302,7 +323,7 @@ export const LADDER: CareerEvent[] = [
 
   // --- Titles --------------------------------------------------------------------------
   {
-    id: 'title-fight', title: 'The sums', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'season', chapter: true,
+    id: 'title-fight', title: 'The sums', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'career', chapter: true,
     when: { maxPosition: 4, maxLeft: 3, titleAlive: true },
     text: 'I have done the sums so that you do not have to. {leftraces} left, you are P{table}, and {leader} is {gap} away. In {leader}\'s garage they have done the same sums. I can give you the numbers over the radio on Sunday, or I can keep them to myself.',
     choices: [
@@ -315,6 +336,43 @@ export const LADDER: CareerEvent[] = [
       { text: 'What would you do?', hint: 'It is good to be asked',
         effects: { trust: 8, consistency: 0.006, bond: 6 }, memory: 'You asked what your engineer would do about the title.',
         reply: 'I would win the race. The sums tend to look after themselves.' },
+    ],
+  },
+  {
+    id: 'title-fight-again', title: 'A sharper pencil', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'career', chapter: true,
+    when: { maxPosition: 4, maxLeft: 3, titleAlive: true, after: { 'title-fight': true }, laterSeason: true },
+    recall: [
+      { when: { chose: { 'title-fight': [0] } }, text: 'The last time we were here you did not want to hear the numbers.' },
+      { when: { chose: { 'title-fight': [1] } }, text: 'The last time we were here you wanted the numbers on every lap. I lost my voice.' },
+      { when: { chose: { 'title-fight': [2] } }, text: 'The last time we were here you asked me what I would do. I have been thinking about it since.' },
+    ],
+    text: 'So here we are again. {leftraces} left, you are P{table}, and {leader} is {gap} away. I have bought a new pencil for the sums. Nobody in the garage has said the word out loud, and one of them has started walking round the front wing instead of over it. How do you want it this time?',
+    choices: [
+      { text: 'Say the word out loud. We are going for the title.', hint: 'Everybody believes it, and it weighs more',
+        effects: { skill: 0.006, trust: 6, pressure: 9 }, memory: 'With another title in reach, you were the one who said the word out loud.',
+        reply: 'Somebody dropped a spanner. Then everybody clapped, which I was not ready for.' },
+      { text: 'One race at a time. Put the pencil down.', hint: 'Less pressure',
+        effects: { pressure: -11, consistency: 0.006 }, memory: 'With another title in reach, you told your engineer to put the pencil down.',
+        reply: 'It is down. I can still see it from here, but it is down.' },
+      { text: 'Walk round the wing with them.', hint: 'You are one of them',
+        effects: { trust: 9, bond: 7, pressure: -3 }, memory: 'With another title in reach, you walked round the front wing with the mechanics.',
+        reply: 'Now there is a queue to walk round it. It has gone clockwise. Nobody is allowed to go the other way.' },
+    ],
+  },
+  {
+    id: 'title-fight-habit', title: 'People have started to expect it', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'career', chapter: true,
+    when: { maxPosition: 4, maxLeft: 3, titleAlive: true, minTitles: 1, after: { 'title-fight-again': true }, laterSeason: true },
+    text: '{leftraces} left. You are P{table}, and {leader} is {gap} away. The first time we did this, nobody here could eat. Today two of them were arguing about where the trophy would go, and I had to tell them that there is not a trophy. I do not like it when it feels normal. Do you?',
+    choices: [
+      { text: 'No. Frighten them a little.', hint: 'Sharper, and everybody feels it',
+        effects: { racecraft: 0.006, pressure: 7, trust: 2 }, memory: 'Winning had started to feel normal. You asked your engineer to frighten everybody a little.',
+        reply: 'I have taken the shelf down. Just the shelf. It has been very quiet since.' },
+      { text: 'Yes. We earned normal.', hint: 'Calmer',
+        effects: { pressure: -10, trust: 5 }, memory: 'Winning had started to feel normal. You said that you had all earned it.',
+        reply: 'We did, did we not. All right. But I am still going to check every bolt twice.' },
+      { text: 'Where were they going to put the trophy?', hint: 'It is good to be asked',
+        effects: { bond: 7, trust: 6, pressure: 2 }, memory: 'Winning had started to feel normal. You asked where the trophy was going to go.',
+        reply: 'One said the window and one said next to the kettle. It was the kettle that worried me.' },
     ],
   },
   {
@@ -331,6 +389,67 @@ export const LADDER: CareerEvent[] = [
       { text: 'Like there is a lot of season left.', hint: 'Steadier',
         effects: { consistency: 0.008, pressure: -3 }, memory: 'Leading a championship for the first time, you told her there was a lot of season left.',
         reply: 'That is the only answer all eleven of them would have agreed with.' },
+    ],
+  },
+
+  // --- The deal, again ---------------------------------------------------------
+  // The first of these is `contract-year`, in `everyday`. A contract that runs
+  // out every winter would be the same talk every summer.
+  {
+    id: 'contract-napkin', title: 'A number on a napkin', speaker: 'manager', phase: 'pre', once: 'career', chapter: true,
+    when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'], after: { 'contract-year': true }, laterSeason: true },
+    recall: [
+      { when: { chose: { 'contract-year': [0] } }, text: 'Last time your deal ran out you told the team that you wanted to stay.' },
+      { when: { chose: { 'contract-year': [1] } }, text: 'Last time your deal ran out you let everybody know that you were listening.' },
+      { when: { chose: { 'contract-year': [2] } }, text: 'Last time your deal ran out you said nothing, and I aged about four years.' },
+    ],
+    text: 'It runs out again this winter. {team} took me to lunch about it, and somebody wrote a number on a napkin and pushed it across the table. It is one more year at the money you are on now. I still have the napkin. There is soup on it, but you can read the number. What do I do with it?',
+    choices: [
+      { text: 'Sign the napkin.', hint: 'One more year here, and that is settled',
+        effects: { years: 1, trust: 8, pressure: -10 }, memory: 'The team wrote a number on a napkin. You signed the napkin.',
+        reply: 'I have never seen a lawyer laminate anything before. You are here next year.' },
+      { text: 'Write a bigger number under it.', hint: 'Better paid, and they notice',
+        effects: { pay: 0.12, trust: -7, pressure: 3 }, memory: 'The team wrote a number on a napkin. You wrote a bigger one under it.',
+        reply: 'They looked at it for a long time. Then they asked for a clean napkin. Your number is on it.' },
+      { text: 'Use it as a napkin.', hint: 'Other teams hear about it',
+        effects: { reputation: 4, trust: -4, pressure: 5 }, memory: 'The team wrote a number on a napkin. You used it as a napkin.',
+        reply: 'That story will be round the paddock by tonight. I will make sure that it is told well.' },
+    ],
+  },
+  {
+    id: 'contract-folder', title: 'The folder has a tab', speaker: 'manager', phase: 'pre', once: 'career', chapter: true,
+    when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'], after: { 'contract-napkin': true }, laterSeason: true },
+    recall: [
+      { when: { chose: { 'contract-napkin': [0] } }, text: 'The laminated napkin is on my wall. People ask about it.' },
+      { when: { chose: { 'contract-napkin': [2] } }, text: 'Nobody at {team} will write on a napkin near you any more. They use a menu.' },
+    ],
+    text: 'Your deal is up in the winter. We have done this so often that I have made a folder for it, and the folder has a tab. I would like us to be grown up about it this time and start with what you want. Not the money. If the money was the same everywhere, what would you ask for?',
+    choices: [
+      { text: 'To stop having this talk every summer.', hint: 'Another year, for a little less money',
+        effects: { years: 1, pay: -0.05, trust: 9, consistency: 0.006 }, memory: 'Asked what you wanted from a contract, you said that you wanted to stop talking about contracts.',
+        reply: 'I will miss it. You have another year. They were so surprised that they said yes in the corridor.' },
+      { text: 'A better car. I will wait for it.', hint: 'They put it in writing, and on the car',
+        effects: { car: 0.004, trust: 4, pressure: 5 }, memory: 'Asked what you wanted from a contract, you asked for a better car.',
+        reply: 'They have promised you a new floor before the end of the year. It is the first time that I have negotiated for a floor.' },
+      { text: 'To be wanted somewhere. Anywhere.', hint: 'You said it out loud, and it helped',
+        effects: { pressure: -12, bond: 9, reputation: 1 }, memory: 'Asked what you wanted from a contract, you said that you wanted to be wanted.',
+        reply: 'That is the first true thing that anybody has said to me about a contract. Leave it with me. And you are, by the way.' },
+    ],
+  },
+  {
+    id: 'contract-summer', title: 'The same week in summer', speaker: 'manager', phase: 'pre',
+    when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'], after: { 'contract-folder': true }, laterSeason: true },
+    text: 'It is that week. Your deal is up, my telephone is warm, and a man I do not know has just bought me a coffee and asked how you are sleeping. I know how this goes by now, and so do you. Is there anything you want me to do differently?',
+    choices: [
+      { text: 'Get it done early. I want to race.', hint: 'Calmer, and the team likes it',
+        effects: { trust: 7, pressure: -9 }, memory: 'With another contract running out, you asked for it to be done early.',
+        reply: 'I will ring them before breakfast. They hate that. It works very well.' },
+      { text: 'Let them wait until the last race.', hint: 'Other teams look again',
+        effects: { reputation: 4, trust: -6, pressure: 6 }, memory: 'With another contract running out, you made everybody wait.',
+        reply: 'Then I will turn the telephone off and go and sit by the water. It is what they are all most afraid of.' },
+      { text: 'Tell the man I sleep like a baby.', hint: 'You make light of it',
+        effects: { pressure: -5, fans: 3, bond: 5 }, memory: 'With another contract running out, you sent word that you were sleeping well.',
+        reply: 'I told him. He wrote it down, underlined it, and left without his change.' },
     ],
   },
 ];
