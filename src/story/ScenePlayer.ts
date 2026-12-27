@@ -13,7 +13,7 @@ import { Room } from './scene/Room';
 import { Score } from './scene/Score';
 import { Shots, type Framing } from './scene/Shots';
 import { Stage } from './scene/Stage';
-import { loadPlace, type Place } from './sets';
+import { loadPlace, type Place, type TeamLook } from './sets';
 import type { Act, Answer, Beat, CastId, Flag, Line, Prop, Scene, Shot } from './types';
 
 /**
@@ -39,22 +39,33 @@ export interface SceneOptions {
   low?: () => boolean;
   /** Where the sound of a place goes. Null when there is no sound yet. */
   sound?: () => { ctx: BaseAudioContext; out: AudioNode } | null;
+  /** Whose people and whose rooms these are. Left out, they are Kestrel's. */
+  team?: TeamLook & { number: number };
+  /** For somebody who is not in the story's own cast. */
+  name?: (id: string) => string | undefined;
+  /** What an answer leads to, when only the game knows. */
+  answered?: (index: number) => { lines: Line[]; notes: readonly { label: string; good: boolean }[] };
+}
+
+/** One scene, from the first frame to the last. Rejects, having shown nothing, when it cannot be drawn. */
+export async function playStaged(app: HTMLElement, scene: Scene, flags: readonly Flag[], options: SceneOptions = {}): Promise<Flag[]> {
+  const play = new ScenePlay(app, scene, new Set(flags), options);
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __scene: unknown }).__scene = play;
+  try {
+    await play.load();
+    return await play.run();
+  } finally { play.dispose(); }
 }
 
 export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): PlayScene {
   const plain = plainScenes(app, options.speak);
   return async (chapter, which, save) => {
-    const scene = chapter[which];
-    const play = new ScenePlay(app, scene, new Set(save.flags), options);
     try {
-      await play.load();
+      return await playStaged(app, chapter[which], save.flags, options);
     } catch (err) {
-      console.warn(`The scene ${scene.id} cannot be staged`, err);
-      play.dispose();
+      console.warn(`The scene ${chapter[which].id} cannot be staged`, err);
       return plain(chapter, which, save);
     }
-    if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __scene: unknown }).__scene = play;
-    try { return await play.run(); } finally { play.dispose(); }
   };
 }
 
@@ -138,7 +149,7 @@ class ScenePlay {
     read(scene.beats);
 
     const [place, ...actors] = await Promise.all([
-      loadPlace(scene.set, scene.light, stage.renderer),
+      loadPlace(scene.set, scene.light, stage.renderer, this.options.team),
       ...[...cast].map(async (id) => [id, await this.cast(id)] as const),
     ]);
     if (this.gone) { place.dispose(); return; }
@@ -178,8 +189,8 @@ class ScenePlay {
 
   /** The car, where a garage keeps it: nose to the pit lane. */
   private park(stage: Stage): void {
-    const team = TEAMS.find((t) => t.id === 'kestrel')!, low = this.options.low?.() ?? false;
-    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: NUMBER, team: team.id, compound: 'medium' });
+    const kestrel = TEAMS.find((t) => t.id === 'kestrel')!, team = this.options.team ?? { ...kestrel, number: NUMBER }, low = this.options.low?.() ?? false;
+    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: team.number, compound: 'medium' });
     car.setCockpitVisible(false);
     car.root.position.set(1.35, 0, 0.6);
     stage.scene.add(car.root);
@@ -411,7 +422,7 @@ class ScenePlay {
   private write(l: Line): void {
     this.words.replaceChildren();
     this.words.classList.toggle('is-you', l.who === 'you');
-    el('span', 'scene-who', this.words, l.who === 'you' ? 'You' : CAST[l.who].name.split(' ')[0]);
+    el('span', 'scene-who', this.words, l.who === 'you' ? 'You' : this.options.name?.(l.who) ?? CAST[l.who].name.split(' ')[0]);
     el('span', 'scene-line', this.words, l.text);
   }
 
@@ -472,7 +483,8 @@ class ScenePlay {
       const all = answers.map((a, i) => {
         const b = button('scene-answer', list, () => done(a));
         el('span', 'scene-answer-n', b, String(i + 1));
-        el('span', '', b, a.say);
+        const text = el('span', 'scene-answer-text', b, a.say);
+        if (a.hint) el('span', 'scene-answer-hint', text, a.hint);
         return b;
       });
       const pick = (e: KeyboardEvent): void => {
@@ -493,8 +505,17 @@ class ScenePlay {
     const said: Line = { who: 'you', text: picked.say, shot: 'you' };
     const { speak } = this.options;
     if (speak) this.voices.set(said, speak(said).catch(() => null));
+    const led = this.options.answered?.(answers.indexOf(picked));
     await this.say(said);
-    await this.play(picked.then);
+    await this.play(led ? led.lines : picked.then);
+    if (!led?.notes.length) return;
+    // What came of it stays up until it has been read.
+    this.words.replaceChildren();
+    const notes = el('div', 'scene-notes', this.root);
+    for (const n of led.notes) el('span', 'scene-note ' + (n.good ? 'good' : 'bad'), notes, n.label);
+    this.skipping = false;
+    await this.wait(2.2 + led.notes.length * 0.8);
+    notes.classList.add('is-gone');
   }
   private offAsk: () => void = () => {};
 

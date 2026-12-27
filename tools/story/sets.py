@@ -119,7 +119,7 @@ def garage():
     for sx in (-1.93, -.47):
         box(sx, 6.6, 0, .08, .16, 2.3, paint(STEEL, .35, .8))
     # The team's board across the back, and a line of light under it.
-    sheet(1.55, 6.585, 2.32, 5.0, .86, sign(1500, 258, board('KESTREL', size=170), lit=.12))
+    sheet(1.55, 6.585, 2.32, 5.0, .86, sign(1500, 258, board('KESTREL', size=170), lit=.12, team=True))
     box(1.55, 6.57, 2.25, 5.1, .03, .03, glow(ICE, 7, 3)); box(-4.68, .6, 2.42, .03, 11.6, .03, glow(ICE, 5, 2.4)); box(4.68, .6, 2.42, .03, 11.6, .03, glow(ICE, 5, 2.4))
     for y in (-3.6, -1.2, 1.2, 3.6):
         for sx in (-1, 1):
@@ -308,7 +308,7 @@ def motorhome(side, y, w, tone, r, h=6.0, name=None):
         box(f - side * 2.25, y + s * w * .29, 0, .07, .07, 2.86, k)
     box(f - side * 1.15, y, 2.83, 1.2, w * .4, .02, glow(WARM, 5, 2.4), edge=0)
     if name:
-        sheet(f - side * .14, y, h - 1.0 if h > 6 else 5.42, 3.2, .55, sign(700, 120, name, lit=.7), turn)
+        sheet(f - side * .14, y, h - 1.0 if h > 6 else 5.42, 3.2, .55, sign(700, 120, name, lit=.7, team=True), turn)
 
 
 def bush(x, y, s, r):

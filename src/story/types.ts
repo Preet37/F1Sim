@@ -72,6 +72,8 @@ export interface Act {
 export interface Answer {
   /** What the driver says, aloud, when it is picked. It is also the button. */
   say: string;
+  /** What it is likely to do, under the button. Only the career says. */
+  hint?: string;
   sets?: Flag[];
   then: Line[];
 }

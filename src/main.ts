@@ -42,7 +42,7 @@ import {
   cutLine, qualifyingStrip, timingBoard, timingRow, type TimingRowSpec,
 } from './ui/TimingRow';
 import { Career, type SeasonOutcome, type TeamSeasonReport } from './career/Career';
-import { TIER_CAR, findDriver } from './career/World';
+import { TIER_CAR, findDriver, findTeam } from './career/World';
 import { REAL_ROSTER, type TierId } from './data/roster';
 import { sortedStandings, type RoundResult } from './career/Season';
 import type { StoryMoment } from './career/Events';
@@ -111,6 +111,8 @@ import { HeadlessSession } from './race/SessionSimulator';
 import { aiLevelMark, aiLevelOf } from './ai/AIVehicleController';
 import { PauseMenu } from './ui/PauseMenu';
 import { STORY_TITLE } from './story/index';
+import { actorOf, playCareerTalk } from './story/careerTalk';
+import { hasActor } from './story/people';
 import { stagedScenes } from './story/ScenePlayer';
 import { StoryMode } from './story/StoryMode';
 import type { StoryRun } from './story/StoryRun';
@@ -7276,6 +7278,37 @@ class Game {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
     this.setScreen('event');
+    this.screenRoot.replaceChildren();
+    void this.stageTalk(career, moment).then((played) => {
+      if (this.career !== career || this.screen !== 'event') return;
+      if (played) then(); else this.showTalkPage(career, moment, then);
+    });
+  }
+
+  /** Plays a conversation as a scene. False when there is nobody to play it, and nothing has been said. */
+  private async stageTalk(career: Career, moment: StoryMoment): Promise<boolean> {
+    if (!hasActor(actorOf(moment))) return false;
+    const team = findTeam(career.state.world, moment.speaker.teamId ?? career.state.teamId) ?? getTeam(career.state.teamId);
+    const place = placeOf(moment);
+    let answered = false;
+    try {
+      await playCareerTalk(document.getElementById('app') as HTMLElement, moment, place, PLACE_NAME[place], (i) => {
+        answered = true;
+        const out = career.answerStory(moment, i);
+        this.saveCareer();
+        return out;
+      }, {
+        low: () => this.renderer.menuQuality === 'low',
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+      });
+      return true;
+    } catch (err) {
+      console.warn('The conversation cannot be staged', err);
+      return answered;
+    }
+  }
+
+  private showTalkPage(career: Career, moment: StoryMoment, then: () => void): void {
     const { body, actions } = this.page({
       tab: TIER_CAR[career.tier].shortName + ' · ' + career.state.season.year,
       where: PLACE_NAME[placeOf(moment)],

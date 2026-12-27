@@ -11,6 +11,10 @@ import { eyeMaterial, furMaterial, hairMaterial, mouthMaterial, personMaterial }
 export type { PersonOptions } from './person';
 export { Person } from './person';
 
+/** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
+const BUILT: ReadonlySet<string> = new Set(['owen']);
+export const hasActor = (id: string): boolean => BUILT.has(id);
+
 const figures = new Map<string, Promise<Figure>>();
 /** A figure, kept: the same person in the next scene costs nothing. */
 export function figureOf(id: string): Promise<Figure> {

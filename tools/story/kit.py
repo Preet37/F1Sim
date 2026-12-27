@@ -38,6 +38,7 @@ def reset():
 
 
 KEYS, SIGNS, LAMPS = {}, [], []
+BOARDS = []
 
 
 # --- materials ----------------------------------------------------------
@@ -97,8 +98,8 @@ def glass(tint=(.75, .85, .9)):
     return KEYS['glass']
 
 
-def sign(w, h, draw, lit=0., rough=.55):
-    """Something printed. `draw(d, w, h, font)` paints it; `lit` makes it a screen."""
+def sign(w, h, draw, lit=0., rough=.55, team=False):
+    """Something printed. `draw(d, w, h, font)` paints it; `lit` makes it a screen; `team` is painted again for whoever's room it is."""
     im = Image.new('RGB', (w, h)); d = ImageDraw.Draw(im)
     draw(d, w, h, lambda size, face='titillium-bold': font(face, size))
     path = f'/tmp/sign-{os.getpid()}-{len(SIGNS)}.png'; im.save(path)
@@ -107,6 +108,8 @@ def sign(w, h, draw, lit=0., rough=.55):
     if lit:
         t.links.new(p.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = lit
     m['kind'], m['spec'] = 'sign', json.dumps(dict(at=len(SIGNS), lit=lit, r=rough)); SIGNS.append(im)
+    if team:
+        BOARDS.append(len(SIGNS) - 1)
     return m
 
 

@@ -6,7 +6,16 @@ import * as THREE from 'three';
  * room itself would show in them.
  */
 
-export interface Lit { range: number; lightMap: THREE.Texture; around: THREE.Texture }
+export interface Lit {
+  range: number; lightMap: THREE.Texture; around: THREE.Texture;
+  /** Whoever's room it is now, when it is not Kestrel's. */
+  repaint: boolean; team: THREE.Color; accent: THREE.Color;
+}
+
+/** Kestrel's navy and its ice blue, as the packer writes them: the square root, in 255ths. */
+const NAVY = 'vec3( 27.9, 63.5, 93.7 )', ICE = 'vec3( 132.5, 211.8, 255.0 )';
+const swap = (from: string, to: string, into: string): string =>
+  `vec3 off = abs( look.rgb * 255.0 - ${from} ); if ( max( off.r, max( off.g, off.b ) ) < 1.6 ) ${into} = ${to};`;
 
 type From = 'map' | 'vertex';
 
@@ -56,10 +65,11 @@ export function tileMaterial(lit: Lit, map: THREE.Texture, bumps: THREE.Texture,
 
 /** Painted things: colour, roughness and metal on the vertex. */
 export function flatMaterial(lit: Lit, big: boolean): THREE.Material {
-  return given(new THREE.MeshStandardMaterial(), lit, big ? 'map' : 'vertex', 'flat', (s) => {
+  return given(new THREE.MeshStandardMaterial(), lit, big ? 'map' : 'vertex', lit.repaint ? 'flat-team' : 'flat', (s) => {
+    s.uniforms.uTeam = { value: lit.team };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 look;\nvarying vec3 vTint;\nvarying vec2 vRm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = look.rgb * look.rgb;\nfloat rm = floor( look.a * 255.0 + 0.5 );\nvRm = vec2( floor( rm / 16.0 ), mod( rm, 16.0 ) ) / 15.0;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 look;\nuniform vec3 uTeam;\nvarying vec3 vTint;\nvarying vec2 vRm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = look.rgb * look.rgb;\n' + (lit.repaint ? swap(NAVY, 'uTeam', 'vTint') : '') + '\nfloat rm = floor( look.a * 255.0 + 0.5 );\nvRm = vec2( floor( rm / 16.0 ), mod( rm, 16.0 ) ) / 15.0;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint;\nvarying vec2 vRm;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;')
@@ -87,10 +97,10 @@ export function signMaterial(lit: Lit, map: THREE.Texture): THREE.Material {
 }
 
 /** Lamps: only their colour. */
-export function glowMaterial(level: number): THREE.Material {
+export function glowMaterial(lit: Lit): THREE.Material {
   return new THREE.ShaderMaterial({
-    uniforms: { uLevel: { value: level } },
-    vertexShader: 'attribute vec4 look;\nvarying vec3 vGlow;\nuniform float uLevel;\nvoid main() { vGlow = look.rgb * look.rgb * ( look.a * 255.0 / 32.0 ) * uLevel; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    uniforms: { uAccent: { value: lit.accent } },
+    vertexShader: 'attribute vec4 look;\nvarying vec3 vGlow;\nuniform vec3 uAccent;\nvoid main() { vec3 c = look.rgb * look.rgb; ' + (lit.repaint ? swap(ICE, 'uAccent', 'c') : '') + ' vGlow = c * ( look.a * 255.0 / 32.0 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: 'varying vec3 vGlow;\nvoid main() { gl_FragColor = vec4( vGlow, 1.0 ); }',
   });
 }
