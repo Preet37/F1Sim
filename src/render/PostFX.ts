@@ -685,7 +685,7 @@ const GRADE_SHADER = {
         q.y *= q.y > 0.0 ? 0.62 : 1.5;               // it rises
         float k = max(0.0, 1.0 - dot(q, q));
         vec2 n = q * 5.0;
-        bend += vec2(ripple(n, uTime), ripple(n.yx + 4.7, uTime)) * k * k * h.z * 0.022;
+        bend += vec2(ripple(n, uTime), ripple(n.yx + 4.7, uTime)) * k * k * h.z * 0.007;
       }
       if (uRoadHeat > 0.0 && z > 60.0 && z < uFar * 0.8) {
         vec3 w = (uWorld * vec4(fxView(uv, 1.0), 0.0)).xyz;

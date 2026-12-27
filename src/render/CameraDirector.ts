@@ -42,6 +42,12 @@ export type CameraMode =
  */
 const MIN_CAMERA_HEIGHT_M = 0.35;
 
+/** A camera bolted to the car: where, car-local, and how far it looks down. */
+interface Eye { x: number; y: number; z: number; pitch: number }
+const HOOP_EYE: Eye = { x: EYE_X, y: EYE_Y, z: EYE_Z, pitch: EYE_PITCH };
+/** Just over the T-camera pod, which `car_shape.py` puts at z = -0.035, y = 1.052. */
+const POD_EYE: Eye = { x: 0, y: 1.155, z: -0.03, pitch: 0.150 };
+
 /**
  * Near plane, per mode.
  *
@@ -101,7 +107,7 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
   // the second button did nothing. A slightly longer lens on the closer camera
   // is also what makes it the tighter, more enclosed of the pair.
   cockpit: { base: 38, gain: 5 },
-  'onboard-t': { base: 43, gain: 6 },
+  'onboard-t': { base: 67, gain: 5 },
   // The one lens in this file that is deliberately WIDE, and the one where wide
   // is not a mistake.
   //
@@ -167,8 +173,8 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
 const DRIVER_HEAD = {
   /** Fraction of the road's heading change the head takes up. */
   lookGain: 0.34,
-  /** Hard cap on that, radians. 14 degrees. */
-  lookMax: 0.245,
+  /** Hard cap on that, radians. 13 degrees: any more and one mirror fills a corner. */
+  lookMax: 0.225,
   /** How fast the head turns toward where it wants to look, per second. */
   lookRate: 2.4,
   /** Extra roll per g of lateral load, radians. */
@@ -639,48 +645,10 @@ export class CameraDirector {
       }
 
       case 'onboard-t': {
-        // The broadcast T-cam: the pod on top of the roll hoop, looking forward
-        // over the driver's head.
-        //
-        // IT USED TO BE 0.40m BEHIND THE CAR'S CENTRE, WHICH IS IN FRONT OF THE
-        // DRIVER, and that is the whole of the "two thick black tubes sweep
-        // across the lower half of the frame in a wide shallow X" report.
-        // `probe:framing` measured it on all eleven circuits and got the same
-        // answer everywhere: the crown of the halo at 82 per cent of frame
-        // height, the driver's helmet at 145 per cent — off the bottom
-        // entirely — and the wheel at 103. A hoop whose crown is at 82 per cent
-        // and whose rails leave through the bottom edge is not a hoop in the
-        // picture at all; it is two diagonals lying in the bottom fifth of it,
-        // with nothing above them and nothing below, which is exactly what a
-        // pair of black pipes laid over the shot looks like.
-        //
-        // The cause is that a camera close in FRONT of the hoop sees it in
-        // extreme perspective: the crown is only 1.15m away and 0.33m below, so
-        // it subtends 16 degrees of depression and pins itself to the bottom of
-        // the frame however wide the lens is. Standing back behind the hoop
-        // instead — 0.80m back and 1.10m up, on the roll hoop where a T-cam
-        // actually lives — halves the depression and the hoop rises into the
-        // frame as an arc. Measured: crown 66 per cent, helmet crown 86, wheel
-        // rim 79, mirrors at 69 per cent of frame width, horizon 42. Every one
-        // of those is within a few points of the reference onboards, and the
-        // helmet now subtends 23 per cent of frame width against the
-        // reference's 21.
-        this.desired.set(
-          car.renderX - sinH * 0.80,
-          carY + 1.10,
-          car.renderZ - cosH * 0.80,
-        );
-        // Aim on the road twenty metres up, which is 3.4 degrees of nose-down
-        // and puts the horizon at 42 per cent of frame height. Not further: the
-        // aim point and the eye TOGETHER set the pitch, and a distant aim
-        // flattens it until the shot is all sky and the hoop drops back out of
-        // the bottom of the frame.
-        this.lookTarget.set(
-          car.renderX + sinH * 20,
-          carY - 0.10,
-          car.renderZ + cosH * 20,
-        );
-        this.applySmoothed(dt, 60, 20, this.anchor);
+        // The broadcast T-cam: on the pod itself, on top of the airbox, looking
+        // down over the helmet. Bolted to the car like the cockpit camera. From
+        // any further back the airbox stands between the lens and the driver.
+        this.updateCockpit(dt, car, track, carY, POD_EYE);
         break;
       }
 
@@ -1118,7 +1086,7 @@ export class CameraDirector {
     // carrying the car's own furniture across the frame with it: from the
     // roll-hoop pod a head turn slides the halo, the rim and the mirrors bodily
     // sideways, and from inside the driver's own skull it does what turning
-    // your head does. Fourteen degrees, damped at 2.4 per second so it leads
+    // your head does. Thirteen degrees, damped at 2.4 per second so it leads
     // the car into the corner instead of snapping to it.
     const lookAheadM = clamp(25 + p.speedMs * 1.1, 30, 120);
     const aheadHeading = track.headingAt(car.renderS + lookAheadM);
@@ -1157,7 +1125,7 @@ export class CameraDirector {
    * chicane and rolls the horizon; composing yaw, pitch and roll keeps the
    * horizon level except for the deliberate chassis roll.
    */
-  private updateCockpit(dt: number, car: CarEntry, track: TrackSpline, carY: number): void {
+  private updateCockpit(dt: number, car: CarEntry, track: TrackSpline, carY: number, from: Eye = HOOP_EYE): void {
     const p = car.physics;
 
     // Chassis attitude — matching what the renderer applies to the car body, so
@@ -1176,7 +1144,7 @@ export class CameraDirector {
     // shift. That is the "swim" that made the rim and the halo look like they
     // were floating rather than bolted down; the rotation angles were already
     // right, it was the position that was wrong.
-    this.eye.set(EYE_X, EYE_Y, EYE_Z);
+    this.eye.set(from.x, from.y, from.z);
     this.carEuler.set(this.rigPitch, car.renderHeading, this.rigRoll, 'YXZ');
     this.eye.applyEuler(this.carEuler);
     this.camera.position.set(
@@ -1208,7 +1176,7 @@ export class CameraDirector {
     // roll hoop and the wheel, the halo and the mirrors are bolted to the same
     // tub, so nothing car-local may move in this frame when the road pitches.
     this.aimFromCar(
-      car.renderHeading, this.rigPitch, this.rigRoll, this.headYaw, EYE_PITCH,
+      car.renderHeading, this.rigPitch, this.rigRoll, from === POD_EYE ? 0 : this.headYaw, from.pitch,
     );
     this.initialised = false;
   }

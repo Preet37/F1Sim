@@ -3146,18 +3146,18 @@ export interface PaneRect {
 export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
   // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
-    { x0: 0, y0: 53.8, x1: 30.4, y1: 72.0 },
-    { x0: 64.0, y0: 51.9, x1: 100, y1: 66.5 },
+    { x0: 0, y0: 52.7, x1: 30.5, y1: 72.7 },
+    { x0: 63.9, y0: 51.0, x1: 100, y1: 67.2 },
   ],
   // The roll-hoop pod, 0.7m behind and above the eye.
   cockpit: [
-    { x0: 0, y0: 79.3, x1: 38.1, y1: 92.3 },
-    { x0: 56.6, y0: 77.9, x1: 100, y1: 90.2 },
+    { x0: 0, y0: 78.4, x1: 38.6, y1: 92.5 },
+    { x0: 56.1, y0: 76.7, x1: 100, y1: 90.4 },
   ],
-  // The T-cam, further back again: small, low and close to the centre.
+  // The T-cam, on the airbox: it does not turn its head, so these hardly move.
   'onboard-t': [
-    { x0: 21.4, y0: 63.8, x1: 36.9, y1: 73.5 },
-    { x0: 64.4, y0: 64.8, x1: 78.5, y1: 75.3 },
+    { x0: 19.0, y0: 67.0, x1: 34.4, y1: 75.6 },
+    { x0: 65.6, y0: 67.0, x1: 81.0, y1: 75.6 },
   ],
 };
 
