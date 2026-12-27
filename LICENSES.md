@@ -56,6 +56,26 @@ not kept; `npx tsx scripts/fetchAssets.ts` downloads them again.
 | `public/assets/materials/packed/**/grass-*.webp` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
 | `public/assets/materials/packed/**/gravel-*.webp` | Gravel Floor | Matterfield, Jenelle van Heerden | <https://polyhaven.com/a/gravel_floor> |
 
+## The country round the circuits
+
+All from Poly Haven, all CC0 1.0 (<https://polyhaven.com/license>). None of the originals
+are here: `tools/world/fetch.py` downloads them and the other scripts in `tools/world/` make
+the files the game reads from them.
+
+Trees (`public/assets/world/trees/`): each scan is photographed by `tools/world/trees.mjs`
+from eight sides and two heights, and its crown cut into about a hundred cards for close by;
+light, colour and contrast are evened out by `tools/world/pack.py`.
+
+| Files | Asset | Authors | Source |
+|---|---|---|---|
+| `ash*` | Jacaranda Tree, narrowed | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/jacaranda_tree> |
+| `oak*` | Island Tree 01 | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/island_tree_01> |
+| `olive*` | Island Tree 02 | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/island_tree_02> |
+| `spruce*`, `pine*`, `cypress*` | Fir Tree 01; the crown of two of them reshaped | Rob Tuytel, Rico Cilliers | <https://polyhaven.com/a/fir_tree_01> |
+| `umbrella*` | Tree Small 02 | Rico Cilliers | <https://polyhaven.com/a/tree_small_02> |
+| `bush*` | Searsia Lucida | James Ray Cock, Jenelle van Heerden | <https://polyhaven.com/a/searsia_lucida> |
+| `palm*` | our own, made in `tools/world/palm.js` | | |
+
 ## People
 
 Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the

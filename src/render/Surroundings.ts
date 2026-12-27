@@ -11,6 +11,7 @@ import { drawFrond, makePalmGeometry } from './Palms';
 import { Model } from './Model';
 import { hash } from './Relief';
 import { toWater } from './Backdrop';
+import type { Planting } from './Planting';
 
 /**
  * Everything round a circuit that makes it that circuit: its skyline, its
@@ -31,7 +32,7 @@ interface Spot { x: number; z: number; r: number }
 
 export function buildSurroundings(
   track: TrackSpline, world: WorldModel, quality: 'low' | 'high', groundAt: (x: number, z: number) => number,
-  cutout: (canvas: HTMLCanvasElement) => THREE.Texture,
+  cutout: (canvas: HTMLCanvasElement) => THREE.Texture, planting: Planting | null = null,
 ): Surroundings {
   const look = lookOf(track.def.id);
   const night = track.def.ambience === 'night';
@@ -93,7 +94,7 @@ export function buildSurroundings(
     }
   }
   const fronds = rows.length > 0 ? cutout(drawFrond()) : null;
-  if (fronds) root.add(...palms(rows, world, quality, groundAt, fronds));
+  if (fronds) for (const m of palms(rows, world, quality, groundAt, fronds, planting)) root.add(m);
   if (track.def.scenery === 'street') {
     streetStands(track, world, quality, look, root, spots);
     if (!night) balconies(track, world, quality, look, root, spots, groundAt);
@@ -124,7 +125,7 @@ export function buildSurroundings(
 /** Planted rows of date palms. */
 function palms(
   rows: readonly (readonly [number, number, number, number, number])[], world: WorldModel, quality: 'low' | 'high',
-  groundAt: (x: number, z: number) => number, map: THREE.Texture,
+  groundAt: (x: number, z: number) => number, map: THREE.Texture, planting: Planting | null,
 ): THREE.InstancedMesh[] {
   const at: THREE.Matrix4[] = [];
   const up = new THREE.Vector3(0, 1, 0);
@@ -134,6 +135,7 @@ function palms(
       const t = (k + 0.5) / n, x = ax + (bx - ax) * t + (hash(k, ax, 1) - 0.5) * 2, z = az + (bz - az) * t + (hash(k, az, 2) - 0.5) * 2;
       if (!world.keepOut.clearOfBox(x, z, 1, 0, 1.5, 1.5, 3)) continue;
       const tall = 8.5 + hash(k, ax, 3) * 4.5, wide = 9.5 + hash(k, az, 4) * 2.5;
+      if (planting?.put('palm', x, groundAt(x, z) - 0.1, z, tall, hash(k, ax, 3), hash(k, az, 4))) continue;
       at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, groundAt(x, z) - 0.1, z),
         new THREE.Quaternion().setFromAxisAngle(up, k * 2.4), new THREE.Vector3(wide, tall, wide)));
     }

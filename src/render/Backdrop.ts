@@ -5,6 +5,7 @@ import type { TrackSpline } from '../track/TrackSpline';
 import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
 import { hash, insideShore, lumps } from './Relief';
+import type { Planting } from './Planting';
 
 /**
  * The country the circuit stands in: woods, tree lines and, round a street
@@ -96,7 +97,7 @@ export function buildBackdrop(
   track: TrackSpline, world: WorldModel, quality: 'low' | 'high',
   groundAt: (x: number, z: number) => number,
   cutout: (canvas: HTMLCanvasElement) => THREE.Texture,
-  town: readonly SceneryItem[] = [], placed: readonly PlacedTree[] = [],
+  town: readonly SceneryItem[] = [], placed: readonly PlacedTree[] = [], planting: Planting | null = null,
 ): Backdrop | null {
   const look = lookOf(track.def.id), woods = look.trees;
   const far = new Distance(track);
@@ -124,11 +125,18 @@ export function buildBackdrop(
       spots.push({ x: px, z: pz, d, h, h2: hash(x, z, 7), fir });
     }
   }
+  if (planting) undergrowth(track, world, quality, look, far, blocks, planting, groundAt);
   if (spots.length === 0) return null;
   // The nearest are the ones that matter, if there are too many.
   spots.sort((p, q) => p.d - q.d);
   spots.length = Math.min(spots.length, MAX_TREES[quality]);
 
+  if (planting) {
+    const drawn = spots.filter((t) => !planting.put(t.fir ? 'fir' : 'broad', t.x, groundAt(t.x, t.z) - 0.15, t.z,
+      woods.tall[t.fir ? 1 : 0] * (0.68 + t.h * 0.64), t.h, t.h2));
+    if (drawn.length === 0) return null;
+    spots.splice(0, spots.length, ...drawn);
+  }
   const out: Backdrop = { meshes: [], geometries: [], materials: [], textures: [] };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
@@ -172,6 +180,43 @@ export function buildBackdrop(
   }
   return out;
 }
+
+/** Whether a field boundary runs here: hedges, and a change of crop on either side of them. */
+export function hedgeAt(x: number, z: number): number {
+  // The line between two lumps of slow noise, wandering a little on the way.
+  const v = lumps(x + lumps(z, x, 90) * 26, z, 240) - 0.5;
+  return Math.abs(v);
+}
+
+/** Bushes at the feet of the trees, in clumps in the open, and along the hedges. */
+function undergrowth(
+  track: TrackSpline, world: WorldModel, quality: 'low' | 'high', look: CircuitLook, far: Distance,
+  blocks: readonly ReturnType<typeof footprintOf>[], planting: Planting, groundAt: (x: number, z: number) => number,
+): void {
+  if (track.def.scenery === 'street') return;
+  const woods = look.trees, desert = track.def.scenery === 'desert';
+  const b = track.bounds(), step = 4.6, reach = quality === 'low' ? 70 : 170;
+  const hedged = HEDGED.has(track.def.id);
+  let left = quality === 'low' ? 1800 : 6500;
+  for (let x = b.minX - reach; x < b.maxX + reach; x += step) for (let z = b.minZ - reach; z < b.maxZ + reach; z += step) {
+    const h = hash(x, z, 14), h2 = hash(x, z, 15);
+    const wood = lumps(x, z, woods.grain) * 0.7 + lumps(x, z, woods.grain * 0.36) * 0.3, edge = 1 - (woods.cover * 0.72 + 0.12);
+    const hedge = hedged && hedgeAt(x, z) < 0.009;
+    const clump = lumps(x + 700, z, 34) * 0.75 + lumps(x, z - 300, 11) * 0.25;
+    const p = desert ? (clump > 0.6 ? 0.16 : 0.015) : hedge ? 0.95 : woods.cover > 0 && wood > edge - 0.05 ? 0.3 : clump > 0.68 ? 0.4 : 0.012;
+    if (h > p) continue;
+    const px = x + (h2 - 0.5) * (hedge ? 1.5 : 4), pz = z + (h2 * 13 % 1 - 0.5) * (hedge ? 1.5 : 4);
+    const d = far.to(px, pz, reach);
+    if (d < Math.max(20, woods.near - 4) || d >= reach) continue;
+    if (!world.keepOut.clearOfBox(px, pz, 1, 0, 1.5, 1.5, 13) || toWater(look, px, pz) > -5) continue;
+    if (blocks.some((f) => Math.abs(f.x - px) < 40 && Math.abs(f.z - pz) < 40 && Math.hypot(f.x - px, f.z - pz) < Math.hypot(f.halfX, f.halfZ) + 1.5)) continue;
+    const tall = desert ? 0.5 + h2 * 0.9 : hedge ? 2 + h2 * 1.1 : 0.9 + h2 * h2 * 2.6;
+    planting.put('bush', px, groundAt(px, pz) - 0.12, pz, tall, h2, hash(x, z, 16));
+    if (--left <= 0) return;
+  }
+}
+/** Countries whose fields have hedges round them. */
+const HEDGED = new Set(['silverstone', 'spa', 'zandvoort']);
 
 /** Upright cards through one trunk, one unit tall. */
 function crossed(wide: number, cards: number, bands: number): THREE.BufferGeometry {

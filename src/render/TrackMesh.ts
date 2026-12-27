@@ -30,6 +30,9 @@ import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
 import { buildBackdrop, Distance, toWater, townBehind, type PlacedTree } from './Backdrop';
+import { Planting } from './Planting';
+import { Trees } from './Trees';
+import { treeSheet } from './WorldAssets';
 import { hash, smooth } from './Relief';
 import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
@@ -54,6 +57,8 @@ patchLightingChunks();
  */
 
 export interface TrackMeshes {
+  /** Scanned trees, or null where the game draws its own. Moved to the eye each frame. */
+  trees: Trees | null;
   /** Everything static: asphalt, kerbs, run-off, grass, walls, scenery. */
   root: THREE.Group;
   /** Where grass grows and stones lie, for `VergeField`. Null where there is none. */
@@ -1246,6 +1251,7 @@ export function buildTrackMeshes(
   /** The ground as it is drawn, which is held lower than the field where two levels of road pass. */
   const groundAt = (x: number, z: number): number => ground.sampleAt(x, z);
   let surroundings: { dispose(): void } | null = null;
+  let trees: Trees | null = null;
 
   /** World position at (node, lateral, height). */
   const px = (i: number, lat: number) => track.px[i] + track.nx[i] * lat;
@@ -2830,13 +2836,14 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const around = buildSurroundings(track, world, quality, groundAt, treeCutout);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null);
+    const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting);
     root.add(around.root);
     const town = townBehind(track, world);
     // Nothing the circuit placed is drawn standing in the sea, or where a stand is.
     const items = [...world.scenery, ...town].filter((i) => i.kind === 'tree'
       || (toWater(look, i.x, i.z) < -12 && !around.taken(i.x, i.z, Math.max(i.spanX, i.spanZ) / 2)));
-    const dressing = buildSceneryInstances(track, quality, items, groundAt);
+    const dressing = buildSceneryInstances(track, quality, items, groundAt, planting);
     if (dressing) {
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
@@ -2844,7 +2851,7 @@ export function buildTrackMeshes(
       textures.push(...dressing.textures);
     }
     const backdrop = buildBackdrop(
-      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? []);
+      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? [], planting);
     if (backdrop) {
       for (const m of backdrop.meshes) root.add(m);
       geometries.push(...backdrop.geometries);
@@ -2852,12 +2859,17 @@ export function buildTrackMeshes(
       textures.push(...backdrop.textures);
     }
     surroundings = around;
+    if (planting.plants.length > 0) {
+      trees = new Trees(planting.plants, treeSheet, quality);
+      root.add(trees.root);
+    }
   }
 
   return {
     root,
     grass,
     stones,
+    trees,
     groundAt,
     dispose(): void {
       for (const g of geometries) g.dispose();
@@ -2865,6 +2877,7 @@ export function buildTrackMeshes(
       for (const t of textures) t.dispose();
       detail.dispose();
       surroundings?.dispose();
+      trees?.dispose();
       root.clear();
     },
   };
@@ -3041,6 +3054,7 @@ function buildSceneryInstances(
   quality: 'low' | 'high',
   items: readonly SceneryItem[],
   groundAt: (x: number, z: number) => number,
+  planting: Planting,
 ): {
   /** Trees that are conifers here, left for `buildBackdrop` to draw. */
   firs: PlacedTree[];
@@ -3359,6 +3373,9 @@ function buildSceneryInstances(
       continue;
     }
     const size = isDesert ? 8.0 + item.h * 7.0 : (0.8 + item.h * 0.85) * (look.trees.tall[0] / 10);
+    // The drawn crown was 8.5m of tree at a size of one.
+    if (planting.put(isDesert ? 'palm' : 'broad', item.x, groundAt(item.x, item.z) - 0.12, item.z,
+      isDesert ? size : size * 7.8 * (0.85 + item.h2 * 0.5), item.h, item.h2)) continue;
     pos.set(item.x, isDesert ? groundAt(item.x, item.z) - 0.1 : groundAt(item.x, item.z) - 0.15, item.z);
     // A palm's crown does not widen with its trunk.
     const wide = isDesert ? 9.5 + item.h2 * 3 : size;
