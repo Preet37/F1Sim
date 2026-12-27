@@ -165,7 +165,7 @@ export class Stage {
     if (this.subject) {
       const now = this.subject(v0).sub(this.from);
       this.follow.lerp(now, 1 - Math.exp(-dt * 2.2));
-      const far = v1.copy(f.focus).add(now).distanceTo(cam.position);
+      const far = v1.copy(f.focus).add(now).distanceTo(f.eye) - (f.creep * t) / 10;
       this.focus += (far - this.focus) * (1 - Math.exp(-dt * 5));
     }
     // Held by a person, on a good head: it breathes, and it creeps in.

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import './scene/scene.css';
 import { estimateSpeechMs } from '../audio/TeamRadio';
+import { TEAMS } from '../data/teams';
+import { buildCar, type CarVisual } from '../render/CarMesh';
 import { button, el } from '../ui/frontendKit';
 import { CAST } from './cast';
 import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
 import { loadActor } from './people';
 import { allowed, plainScenes } from './plainScene';
+import { Air } from './scene/Air';
 import { Room } from './scene/Room';
 import { Shots, type Framing } from './scene/Shots';
 import { Stage } from './scene/Stage';
@@ -27,7 +30,15 @@ interface Person { id: CastId; actor: Actor; mark: Mark | null; here: boolean; l
 
 const SEAT: Partial<Record<string, number>> = { office: 0.46, medical: 0.70, garage: 0.62 };
 
-export interface SceneOptions { speak?: Speak; low?: () => boolean }
+/** The number of letters, and the number on the car. */
+const NUMBER = 19;
+
+export interface SceneOptions {
+  speak?: Speak;
+  low?: () => boolean;
+  /** Where the sound of a place goes. Null when there is no sound yet. */
+  sound?: () => { ctx: BaseAudioContext; out: AudioNode } | null;
+}
 
 export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): PlayScene {
   const plain = plainScenes(app, options.speak);
@@ -41,6 +52,7 @@ export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): Play
       play.dispose();
       return plain(chapter, which, save);
     }
+    if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __scene: unknown }).__scene = play;
     try { return await play.run(); } finally { play.dispose(); }
   };
 }
@@ -55,6 +67,8 @@ class ScenePlay {
   private stage: Stage | null = null;
   private place!: Place;
   private shots!: Shots;
+  private car: CarVisual | null = null;
+  private air: Air | null = null;
   private readonly people = new Map<CastId, Person>();
   private readonly given: Flag[] = [];
   private readonly voices = new Map<Line, Promise<Spoken | null>>();
@@ -134,6 +148,7 @@ class ScenePlay {
       stage.scene.add(actor.object);
       stage.ground(actor.object);
     }
+    if (scene.set === 'garage') this.park(stage);
     this.put('you', place.marks.driver);
     for (const id of scene.there) this.put(id, this.free()!);
     for (const p of this.people.values()) for (let i = 0; i < 40; i++) p.actor.update(0.05);
@@ -157,6 +172,15 @@ class ScenePlay {
     for (const p of hidden) p.actor.object.visible = true;
     stage.render(0.016);
     for (const p of hidden) p.actor.object.visible = false;
+  }
+
+  /** The car, where a garage keeps it: nose to the pit lane. */
+  private park(stage: Stage): void {
+    const team = TEAMS.find((t) => t.id === 'kestrel')!, low = this.options.low?.() ?? false;
+    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: NUMBER, team: team.id, compound: 'medium' });
+    car.setCockpitVisible(false);
+    car.root.position.set(1.35, 0, 0.6);
+    stage.scene.add(car.root);
   }
 
   private async cast(id: CastId): Promise<Actor | null> {
@@ -236,6 +260,7 @@ class ScenePlay {
     const partner: CastId = who === 'you' ? listener : on && on !== who ? on : 'you';
     if (!this.people.has('you') && (shot === 'you' || (shot === 'close' && who === 'you'))) { shot = 'react'; on = listener; }
     if (who === 'you' && shot === 'close') shot = 'you';
+    if (shot === 'insert' && !this.people.has(holder ?? who)) shot = 'react';
     const subject: CastId = shot === 'you' ? 'you' : shot === 'react' ? on ?? listener : shot === 'over' && who === 'you' && !this.people.has('you') ? listener : who;
     const key = `${shot}|${subject}|${shot === 'insert' ? holder ?? who : ''}`;
     // The same shot again is the same shot going on.
@@ -312,6 +337,8 @@ class ScenePlay {
     this.last = performance.now();
     this.frame = requestAnimationFrame(this.loop);
     this.root.classList.add('is-on');
+    const sound = this.options.sound?.();
+    if (sound) this.air = new Air(sound.ctx, sound.out, this.scene.set, this.scene.light);
     await this.wait(2.2);
     this.caption.classList.add('is-gone');
     await this.play(this.scene.beats);
@@ -320,6 +347,7 @@ class ScenePlay {
     this.fadeTo = 0;
     this.fadeS = 0.7;
     this.root.classList.add('is-off');
+    this.air?.fade(0.8);
     await this.wait(0.9);
     return this.given;
   }
@@ -470,6 +498,8 @@ class ScenePlay {
     window.removeEventListener('resize', this.size);
     this.speaking?.voice?.stop();
     for (const p of this.people.values()) p.actor.dispose();
+    this.car?.dispose();
+    this.air?.stop();
     this.stage?.dispose();
     this.root.remove();
   }

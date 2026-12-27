@@ -155,7 +155,7 @@ export class StoryMode {
 
   /** From the address of the page. False when it asks for nothing. */
   openFromAddress(q: URLSearchParams): boolean {
-    const m = /^([1-8])(b?)$/.exec(q.get('story') ?? '');
+    const m = /^([1-8])([bc]?)$/.exec(q.get('story') ?? '');
     if (!m) return false;
     const i = Number(m[1]) - 1;
     const trial = structuredClone(this.file);
@@ -164,7 +164,7 @@ export class StoryMode {
     const gap = Number(q.get('gap') ?? NaN);
     if (Number.isFinite(gap)) trial.save.gap = gap;
     answered(trial, (q.get('flags') ?? '').split(',').filter(Boolean));
-    if (m[2]) trial.save.stage = 'moment';
+    if (m[2]) trial.save.stage = m[2] === 'b' ? 'moment' : 'after';
     this.trial = trial;
     this.testing = true;
     this.host.enter();

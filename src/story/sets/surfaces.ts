@@ -42,14 +42,15 @@ function given(m: THREE.MeshStandardMaterial, lit: Lit, from: From, key: string,
   return m;
 }
 
-/** A photographed surface that repeats. How rough it is, is in the picture's alpha. */
+/** A photographed surface that repeats. Its second picture is bumps in red and green, and roughness in blue. */
 export function tileMaterial(lit: Lit, map: THREE.Texture, bumps: THREE.Texture, t: { tint: number[]; rough: number; metal: number | null }): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ map, normalMap: bumps, roughness: Math.min(1, t.rough * 1.1), metalness: t.metal ?? 0 });
   m.color.setRGB(t.tint[0], t.tint[1], t.tint[2], THREE.LinearSRGBColorSpace);
   return given(m, lit, 'map', 'tile', (s) => {
     s.fragmentShader = s.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat worn = diffuseColor.a;\ndiffuseColor.a = 1.0;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * worn, 0.06, 1.0 );');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * texture2D( normalMap, vNormalMapUv ).b, 0.06, 1.0 );')
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps
+        .replace(/vec3 mapN = texture2D\( normalMap, vNormalMapUv \)\.xyz \* 2\.0 - 1\.0;/, 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;\nmapN.z = sqrt( max( 0.05, 1.0 - dot( mapN.xy, mapN.xy ) ) );'));
   });
 }
 

@@ -326,7 +326,7 @@ def paddock():
     prop('outdoor_table_chair_set_01', -3.3, 3.1, 0, 20, tris=2600, cell=512); prop('outdoor_table_chair_set_01', -3.2, .6, 0, -12, tris=2600, cell=512); prop('outdoor_table_chair_set_01', 3.3, 4.6, 0, 170, tris=2600, cell=512)
     for x, y in ((-2.1, 5.6), (2.2, 6.6), (-2.1, 9.2), (2.2, 10.4), (-2.1, 14), (2.2, 15), (-2.2, -1.7), (2.35, 1.1)):
         bush(x, y, r.uniform(.95, 1.15), r)
-    prop('CoffeeCart_01', 3.5, 8.2, 0, -90, tris=3000, cell=512); prop('metal_trash_can', -2.2, 7.4, 0, 90, tris=1400); prop('street_lamp_02', 2.5, -2.4, 0, 180, tris=1800, size=1.9)
+    prop('CoffeeCart_01', 3.5, 8.2, 0, -90, tris=3000, cell=512); prop('metal_trash_can', -2.2, 7.4, 0, 90, tris=1400)
     stack(-4.0, 6.7, 4); stack(-4.05, 7.55, 3); prop('industrial_storage_cart', 2.9, 13.2, 0, 80, tris=2200)
     # Lights on a wire, all the way down, and the harbour at the end of it.
     for s in (-1, 1):
@@ -355,7 +355,7 @@ def walker(x, y, r):
 
 def paddock_light(kind):
     if kind == 'day':
-        world('simons_town_harbour', .85, 170); sun(-38, 46, 3.6, (1, .95, .87), 1); lamp(0, 1, 7, 6, 8, 60, (.80, .90, 1))
+        world('simons_town_harbour', 2.1, 170); sun(-38, 46, 6.2, (1, .95, .87), 1); lamp(0, 1, 7, 6, 8, 120, (.80, .90, 1))
     elif kind == 'dusk':
         world('venice_sunset', 1.1, 185); sun(-24, 9, 2.1, (1, .58, .32), 2); lamp(-1.2, -2, 3.4, 1.4, 1.4, 34, (1, .80, .60), at=(0, .8, 1.3), key=True)
     else:
@@ -376,8 +376,9 @@ def medical():
     for sx in (-.92, .92):
         for sy in (-.38, .38):
             tube(x0 + sx, y0 + sy, .10, .018, .36, m, sides=8); ball(x0 + sx, y0 + sy, .055, .05, paint(DARK, .4), detail=1)
-    box(x0, y0, .44, 2.02, .90, .06, m); box(x0 + .28, y0, .50, 1.42, .86, .15, paint((.80, .82, .83), .75), edge=.03); box(x0 - .74, y0, .53, .84, .86, .15, paint((.80, .82, .83), .75), edge=.03, tip=(0, 42))
-    box(x0 + .42, y0, .645, 1.16, .92, .045, paint((.22, .42, .48), .85), edge=.018); box(x0 + .42, y0 - .46, .40, 1.14, .025, .27, paint((.22, .42, .48), .85), edge=.01); box(x0 - .78, y0, .92, .16, .62, .30, paint((.86, .87, .88), .8), edge=.055, tip=(0, 42))
+    box(x0, y0, .44, 2.02, .90, .06, m); box(x0 + .28, y0, .50, 1.42, .86, .15, paint((.80, .82, .83), .75), edge=.03); box(x0 - .732, y0, .781, .84, .86, .15, paint((.80, .82, .83), .75), edge=.03, tip=(0, 42))
+    spread = paint((.22, .42, .48), .9); cloth(x0 + .50, y0, .65, 1.02, .90, .27, spread, seed=4); cloth(x0 + .02, y0, .665, .20, .90, .16, paint((.84, .86, .87), .85), seed=9, folds=.8)
+    soft(x0 - .81, y0, 1.045, .36, .64, .16, paint((.86, .87, .88), .85), tip=(0, 42))
     for sx in (-1.03, 1.03):
         box(x0 + sx, y0, .35, .03, .92, .55 if sx > 0 else .85, m)
     # A rail with a curtain, a monitor on a stand, a drip, a trolley.
@@ -554,6 +555,9 @@ if __name__ == '__main__':
             for i, (at, to, lens) in enumerate(it['eyes']):
                 c = bpy.data.cameras.new('c'); c.lens = lens; o = bpy.data.objects.new('c', c); o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); C.collection.objects.link(o); scene.camera = o
                 scene.render.filepath = f'{out}/{name}-{light}-{i}.png'; bpy.ops.render.render(write_still=True); print('looked', light, i, flush=True)
+    elif job == 'head':
+        import pack
+        pack.lamps_only(name, it, f'{out}/{name}.bin')
     else:
         import pack
         pack.extras(name, it, lights, out)

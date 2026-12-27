@@ -14,7 +14,7 @@ surfaces hold it in a picture (`lm`), everything else on its vertices.
 
 SETS_DATA is a folder with one folder for each Poly Haven asset in it.
 """
-import json, math, os, struct, sys
+import json, math, os, random, struct, sys
 import bpy, bmesh, numpy as np
 from mathutils import Matrix, Vector
 from PIL import Image, ImageDraw, ImageFont
@@ -29,7 +29,7 @@ CATALOG = {k: max(v.get('dimensions') or [1000]) / 1000 for k, v in json.load(op
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = C.scene
-    s.render.engine = 'CYCLES'; s.cycles.use_denoising = True; s.cycles.max_bounces = 6
+    s.render.engine = 'CYCLES'; s.cycles.use_denoising = True; s.cycles.max_bounces = 6; s.cycles.sample_clamp_indirect = 4
     s.cycles.sample_clamp_indirect = 6
     s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'
     s.world = bpy.data.worlds.new('w'); s.world.use_nodes = True
@@ -187,6 +187,35 @@ def ball(x, y, z, r, mat, squash=1., detail=2):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=r); me = bpy.data.meshes.new('o'); bm.to_mesh(me); bm.free(); me.materials.append(mat)
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     o = bpy.data.objects.new('o', me); C.collection.objects.link(o); o.matrix_world = Matrix.Translation((x, y, z)) @ Matrix.Diagonal((1, 1, squash, 1)); return o
+
+
+def soft(x, y, z, w, d, h, mat, turn=0., tip=(0, 0)):
+    """Something stuffed: a pillow. Standing on z, like a box."""
+    n = 20; v, f = [], []
+    for side in (1, -1):
+        for j in range(n + 1):
+            for i in range(n + 1):
+                a, b = i / n * 2 - 1, j / n * 2 - 1; e = max(0, (1 - a ** 4) * (1 - b ** 4)) ** .42; pull = 1 - .07 * (1 - abs(b)) * abs(a) ** 3
+                v.append((a * w / 2 * pull, b * d / 2 * (1 - .05 * (1 - abs(a)) * abs(b) ** 3), h / 2 + side * h / 2 * e * (1 + .05 * math.sin(7 * a + 3 * b) * math.sin(5 * b - 2 * a))))
+    for s in range(2):
+        for j in range(n):
+            for i in range(n):
+                q = [s * (n + 1) ** 2 + k for k in (j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i)]; f.append(q if s == 0 else q[::-1])
+    return place(add('p', v, f, mat, True), x, y, z, turn, tip)
+
+
+def cloth(x, y, z, w, d, drop, mat, turn=0., seed=0, folds=1.):
+    """Something laid over a thing `w` by `d` whose top is at z, hanging `drop` down its two long sides."""
+    r = random.Random(seed); wave = [(r.uniform(3, 11), r.uniform(-7, 7), r.uniform(0, 6.28), r.uniform(.002, .006)) for _ in range(9)]; hang = [(r.uniform(5, 16), r.uniform(0, 6.28)) for _ in range(4)]
+    n, m = 40, 44; full = d + drop * 2; v = []
+    for j in range(m + 1):
+        t = (j / m - .5) * full; over = max(0, abs(t) - d / 2); s = 1 if t > 0 else -1
+        for i in range(n + 1):
+            u = (i / n - .5) * w; up = folds * sum(a * math.sin(p * u + q * t + k) for p, q, k, a in wave); bend = min(1, over / .05)
+            out = folds * bend * (.012 + .016 * sum(math.sin(p * u + k) for p, k in hang) / 4 * min(1, over / .18))
+            v.append((u, (s * (d / 2 + out + .012 * bend)) if over else t, up * (1 - bend) + .008 - over + .012 * bend * (1 - bend)))
+    f = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(m) for i in range(n)]
+    return place(add('c', v, f, mat, True), x, y, z, turn)
 
 
 STOCK = {}
