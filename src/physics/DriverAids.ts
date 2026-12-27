@@ -184,6 +184,7 @@ export function applyDriverAids(
     // slip angle that makes it, so the response is linear in cornering force.
     let force = Math.min(shaped * share, 0.995) * (demand < 0 ? -1 : 1);
     if (follow && road) force = followRoad(car, road, s, demand, share, force);
+    if (aids.stability) force = catchSlide(car, force);
     const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
     car.slipSteerRad = Math.sign(force) * alpha;
@@ -288,6 +289,22 @@ function followRoad(
     * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
   const help = clamp(turnWanted(car, road, s, demand, v) / Math.max(grip, 1), -share, share);
   return raw + (help - raw) * trust;
+}
+
+/** Share of the front axle given back for each radian the rear is past its best. */
+const CATCH_GAIN = 9;
+
+/**
+ * Steering into a slide.
+ *
+ * With the back stepping out, a front axle kept at its best goes on turning the
+ * car, and it went round backwards with the help switched on and nobody near it.
+ */
+function catchSlide(car: VehiclePhysics, force: number): number {
+  const rear = car.rearSlipRad;
+  const past = Math.abs(rear) - 0.85 * PEAK_SLIP_NUMERATOR / car.spec.corneringStiffnessRear;
+  if (past <= 0) return force;
+  return clamp(force - Math.sign(rear) * past * CATCH_GAIN, -0.94, 0.94);
 }
 
 /** The same help as a wheel angle, for speeds where the tyres hardly slip. */

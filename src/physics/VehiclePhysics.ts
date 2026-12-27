@@ -833,6 +833,11 @@ export class VehiclePhysics {
     return this.speedMs * MS_TO_KPH;
   }
 
+  /** Slip angle of the rear axle, in the sign `slipSteerRad` uses. */
+  get rearSlipRad(): number {
+    return this.alphaRearLag;
+  }
+
   /** Forward speed only; negative when rolling backwards. */
   get forwardSpeedMs(): number {
     return this.localVelX;
