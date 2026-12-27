@@ -2410,6 +2410,8 @@ export function buildTrackMeshes(
   if (track.def.scenery !== 'street') {
     const FENCE_BOTTOM = 1.5;
     const FENCE_TOP = 5.4;
+    const FENCE_BEND = 4.7;
+    const FENCE_LEAN = 0.75;
 
     const positions: number[] = [];
     const normals: number[] = [];
@@ -2438,11 +2440,16 @@ export function buildTrackMeshes(
         const nx = -track.nx[a2] * side;
         const nz = -track.nz[a2] * side;
 
+        // Upright to the bend, then leaning in over the road to throw debris back.
+        const bend = 1 - (FENCE_BEND - FENCE_BOTTOM) / (FENCE_TOP - FENCE_BOTTOM);
+        const lxA = -track.nx[a2] * side * FENCE_LEAN, lzA = -track.nz[a2] * side * FENCE_LEAN;
+        const lxB = -track.nx[b2] * side * FENCE_LEAN, lzB = -track.nz[b2] * side * FENCE_LEAN;
+        const a0 = [x0, yA + FENCE_BOTTOM, z0, uA, 1], b0 = [x1, yB + FENCE_BOTTOM, z1, uB, 1];
+        const a1 = [x0, yA + FENCE_BEND, z0, uA, bend], b1 = [x1, yB + FENCE_BEND, z1, uB, bend];
+        const a3 = [x0 + lxA, yA + FENCE_TOP, z0 + lzA, uA, 0], b3 = [x1 + lxB, yB + FENCE_TOP, z1 + lzB, uB, 0];
         const quad = side > 0
-          ? [[x0, yA + FENCE_BOTTOM, z0, uA, 1], [x1, yB + FENCE_BOTTOM, z1, uB, 1], [x1, yB + FENCE_TOP, z1, uB, 0],
-             [x0, yA + FENCE_BOTTOM, z0, uA, 1], [x1, yB + FENCE_TOP, z1, uB, 0], [x0, yA + FENCE_TOP, z0, uA, 0]]
-          : [[x0, yA + FENCE_TOP, z0, uA, 0], [x1, yB + FENCE_TOP, z1, uB, 0], [x1, yB + FENCE_BOTTOM, z1, uB, 1],
-             [x0, yA + FENCE_TOP, z0, uA, 0], [x1, yB + FENCE_BOTTOM, z1, uB, 1], [x0, yA + FENCE_BOTTOM, z0, uA, 1]];
+          ? [a0, b0, b1, a0, b1, a1, a1, b1, b3, a1, b3, a3]
+          : [a1, b1, b0, a1, b0, a0, a3, b3, b1, a3, b1, a1];
 
         for (const v of quad) {
           positions.push(v[0], v[1], v[2]);
@@ -2461,19 +2468,19 @@ export function buildTrackMeshes(
 
       const tex = makeFenceTexture();
       const mat = new THREE.MeshStandardMaterial({
-        alphaMap: tex,
+        map: tex,
         transparent: true,
-        opacity: 0.6,
         depthWrite: false,
         side: THREE.DoubleSide,
         roughness: 0.75,
         metalness: 0.25,
-        color: 0x7a827c,
       });
       // Far off a net is nothing at all, and not a grey pane against the sky.
+      // Its posts and cables are what is left of it.
       mat.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>',
-          '#include <alphamap_fragment>\ndiffuseColor.a *= mix(1.0, 0.12, smoothstep(25.0, 110.0, length(vViewPosition)));');
+          '#include <alphamap_fragment>\nfloat steel = smoothstep(0.42, 0.85, diffuseColor.a);\n'
+          + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition)));');
       };
       mat.customProgramCacheKey = () => 'fence';
       const mesh = new THREE.Mesh(geo, mat);
@@ -3804,8 +3811,27 @@ function makeFenceTexture(): THREE.Texture {
   }
   g.stroke();
 
-  const src = g.getImageData(0, 0, S, S).data;
-  const tex = new THREE.DataTexture(new Uint8Array(src), S, S, THREE.RGBAFormat);
+  // What it hangs on: a post every four metres, and steel cables along it. A
+  // net with neither reads as a sheet of glass.
+  const cover = g.getImageData(0, 0, S, S).data;
+  const src = new Uint8Array(S * S * 4);
+  const cables = [0.006, 0.18, 0.4, 0.62, 0.84, 0.994];
+  for (let y = 0; y < S; y++) {
+    const cable = cables.some((v) => Math.abs((y + 0.5) / S - v) < 0.0055);
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const post = Math.abs(x + 0.5 - S / 2) / S;
+      const steel = post < 0.013;
+      // Colour goes everywhere, gaps included, so that a shrunken copy of the
+      // picture never picks up a dark edge.
+      // Rounded: light down the middle, dark at the edges.
+      const c = steel ? 118 - (post / 0.013) * 52 : cable ? 104 : 124;
+      src[i] = c * 0.95; src[i + 1] = c; src[i + 2] = c * 0.97;
+      src[i + 3] = steel ? 255 : cable ? 225 : cover[i] * 0.6;
+    }
+  }
+  const tex = new THREE.DataTexture(src, S, S, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
