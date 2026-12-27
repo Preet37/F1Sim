@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**147 problems found. 142 done, 5 to go.**
+**147 problems found. 146 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -13,7 +13,7 @@ know it is right. Items are ticked as they land.
 | Driving, controls, physics and the other drivers | 27 | 27 |
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
-| Sound, scenery, weather and speed | 28 | 23 |
+| Sound, scenery, weather and speed | 28 | 27 |
 
 ## How to use a prompt
 
@@ -1227,18 +1227,24 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - **Do this.** Use the terrain height function that the trees already use (`groundAt`), minus a small foundation.
 - **It is right when.** Zero roofs below the nearest road.
 
-### [ ] WLD-17. The race ends with a hard cut
+### [x] WLD-17. The race ends with a hard cut
+
+> **Done.** The flag waves, the camera sweeps, the car slows and the picture fades before the result. The podium is still a drawn page, not a 3D scene: the item called that optional.
 
 - **What the player sees.** If you are the last car running when you cross the line, that same frame becomes a results page (`checkSessionEnd`, then `if (engine.over) this.finishSession()`). There is no flag waved, no crowd roar, no slow-down lap and no 3D podium.
 - **Why it happens.** The crowd reacts only to the start and position changes (`updateCrowd`). The chequered signal is just a pale marshal panel. The podium is a flat screen (`Podium.ts`).
 - **Do this.** Hold the session at least 8 s after the player's flag. Waved flag at the gantry, crowd swell, marbles and smoke, radio line, TV camera sweep, fade. Then an optional 3D parc fermé and podium with confetti.
 
-### [ ] WLD-18. No replay and no photo mode
+### [x] WLD-18. No replay and no photo mode
+
+> **Done.** Both. The pause menu, and the buttons after a crash, play the last half minute again from any of the eight cameras, on any car, at full, half or quarter speed. Photo mode moves the camera anywhere and saves the picture. It does not save a film.
 
 - **What the player sees.** A crash or a great overtake is gone forever.
 - **Do this.** Record car poses at 20–30 Hz in a 60 s ring buffer. Drive the existing render-pose path from it, with the existing eight cameras, scrub, slow motion and "Save clip or picture". `SimClock.timeScale` already exists. Photo mode is the pause screen plus a free camera, focal length, hidden HUD and PNG export.
 
-### [ ] WLD-19. Comfort and accessibility settings are missing
+### [x] WLD-19. Comfort and accessibility settings are missing
+
+> **Done.** Settings, Comfort: shake, motion blur, field of view, flashing and colour-blind colours. Nothing on a phone is written smaller than 11 px except the sector names on the little map.
 
 - `GameSettings` (`SaveManager.ts:53-143`) has no fields for text size, HUD scale, colour-blind palette, motion blur, camera shake, field of view or flash reduction.
 - Reduced motion is honoured in menus only. In the race, shake (`CameraDirector.ts:819-827`), motion blur and full-screen flashes at the start and in crashes always run.
@@ -1252,7 +1258,9 @@ at main.ts:1290, 1309, 1364, 2965, 3288, 6221 and TeamHQ.ts:559. They look forei
 - **Why it happens.** The audio tab (`main.ts:3018-3080`) has only Master and a spoken-radio switch. The buses `gameBus` and `radioBus` already exist.
 - **Do this.** Sliders for engine, tyres and wind, rivals, crowd, radio and interface. Quick mute on `M`. Play a sample when a slider moves.
 
-### [ ] WLD-21. Marshal panels depend on colour alone
+### [x] WLD-21. Marshal panels depend on colour alone
+
+> **Done.** Letters, crosses and bars as well as colours, yellows that blink, and a real person waving the flag. Colour-blind colours turn green into blue.
 
 - **Why it happens.** `MarshalPost.ts` shows steady plain rectangles. Double yellow never flashes. "SC" and "VSC" are not written. Virtual safety car (0xd8e6ff) and chequered (0xdedede) look nearly the same. No marshals are drawn.
 - **Do this.** A small texture atlas with SC, VSC, a chequer and red bars. Flash yellows at about 2 Hz. Add an instanced marshal who waves a flag. Use blue and orange alternates in colour-blind mode.
