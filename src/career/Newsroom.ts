@@ -339,8 +339,8 @@ function rivalStories(
     if (aheadTeam) {
       out.push({
         kind: 'rival', weight: 'brief', mine: false,
-        headline: `${aheadTeam.name} are the team directly ahead of you`,
-        detail: `${ahead[1]} constructors' points against your ${cons[myIndex][1]}.`,
+        headline: ahead[1] === cons[myIndex][1] ? `Level with ${aheadTeam.name}` : `${aheadTeam.name} are the team directly ahead of you`,
+        detail: ahead[1] === cons[myIndex][1] ? `Both teams have ${ahead[1]} points.` : `${ahead[1]} constructors' points against your ${cons[myIndex][1]}.`,
         about: { teamIds: [aheadTeam.id] },
       });
     }

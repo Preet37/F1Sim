@@ -351,7 +351,7 @@ function paintEngine(host: HTMLElement, career: Career, refresh: () => void): vo
   pips(c, e.races, ENGINE_RACES);
   const here = getCircuit(career.currentCircuitId).name;
   if (e.drop) {
-    el('p', 'tm-warn', c, 'It is one more than allowed, so you start ' + e.drop + ' places lower in ' + here + '.');
+    el('p', 'tm-warn', c, 'It is one more than allowed, so you start ' + e.drop + ' places lower at ' + here + '.');
   }
   const cost = 'costs ' + e.nextCosts + ' places on the grid';
   el('p', 'tm-text', c, !e.next
@@ -366,7 +366,7 @@ function paintEngine(host: HTMLElement, career: Career, refresh: () => void): vo
       if (r.ok) refresh(); else said.textContent = r.reason;
     };
     if (!e.nextCosts) { go(); return; }
-    void ask('Fit a new engine?', 'You start ' + e.nextCosts + ' places lower in ' + here
+    void ask('Fit a new engine?', 'You start ' + e.nextCosts + ' places lower at ' + here
       + '. Choose a circuit where passing is easy.', 'Fit it').then((yes) => { if (yes) go(); });
   });
 }

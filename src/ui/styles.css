@@ -3686,7 +3686,7 @@ canvas#view {
     minmax(0, 1fr)            /* driver      */
     var(--col-a, 88px)        /* figure      */
     var(--col-b, 74px)        /* figure      */
-    var(--col-c, 42px);       /* tag         */
+    var(--col-c, 96px);       /* tag         */
   align-items: center;
   gap: 0 11px;
   padding: 0 13px;
@@ -3780,7 +3780,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 }
 /* The given name yields first. A surname identifies a driver and a given
    name decorates one, so a short column clips "Vik…" and never "HALVORS…". */
-.t-first { font-size: 15px; font-weight: 400; color: var(--ink-2); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+.t-first { font-size: 15px; font-style: normal; font-weight: 400; color: var(--ink-2); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .t-last { font-size: 16px; font-weight: 700; color: var(--ink); flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis;
 }
@@ -4192,7 +4192,7 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
 }
 .round-official {
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 15px;
   color: var(--ink-2);
   margin-top: 7px;
 }
@@ -4203,6 +4203,10 @@ button.trow:hover .t-last, .trow[role='button']:hover .t-last { color: var(--ink
   gap: 14px 20px;
   margin-top: 14px;
 }
+/* As wide as the words: "Sprint and feature race" is a longer one than "14". */
+.round-facts { display: flex; flex-wrap: wrap; gap: 14px 30px; margin-top: 18px; }
+.round-facts .cc-cell-label { font-size: 14px; }
+.round-facts .cc-cell-value { font-size: 17px; }
 .circuit-hero-facts { margin-top: 0; flex: 1 1 320px; }
 .circuit-hero { justify-content: flex-start; }
 .round-fact { min-width: 0; }
@@ -4625,7 +4629,8 @@ table.standings tr.me td.who { font-weight: 700; }
   .stat { padding: 9px 11px 10px; }
   .round-card, .circuit-hero { gap: 14px; padding: 13px 14px; }
   .round-map, .circuit-hero-map { width: 104px; height: 104px; }
-  .round-facts, .circuit-hero-facts { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 9px 12px; }
+  .circuit-hero-facts { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); gap: 9px 12px; }
+  .round-facts { gap: 9px 22px; }
   .keymap { grid-template-columns: 1fr; }
   .btn { padding: 10px 14px; font-size: 13px; }
   .btn.primary { padding: 11px 18px; }

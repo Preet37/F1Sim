@@ -55,6 +55,7 @@
 .tm-at-drivers { grid-area: drivers; } .tm-at-engine { grid-area: engine; } .tm-at-news { grid-area: news; }
 .tm-over > div > .tm-card { height: 100%; box-sizing: border-box; }
 .tm-over .tm-at-news:empty { display: none; }
+.tm-over .tm-at-engine { align-self: start; }
 
 .tm-next { display: flex; align-items: center; gap: 24px; padding: 18px 20px; border-radius: var(--card-r);
   background: linear-gradient(100deg, color-mix(in srgb, var(--team) 42%, var(--card)), var(--card) 70%); }

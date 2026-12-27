@@ -2369,7 +2369,8 @@ class Game {
       const up = champPos <= 2;
       const second = standings[1]?.points ?? 0;
       const left = career.calendar.length - career.round;
-      stat('Moving up', up ? 'On course' : Math.max(1, second - points) + ' points away',
+      const short = Math.max(1, second - points);
+      stat('Moving up', up ? 'On course' : short + (short === 1 ? ' point away' : ' points away'),
         up ? 'The top two go up at the end of the season'
           : 'From second place, with ' + left + (left === 1 ? ' race' : ' races') + ' to go. The top two go up',
         { band: up ? 'good' : 'plain' });
@@ -2388,8 +2389,7 @@ class Game {
         'You own ' + career.myTeam.shortName + ' and drive for it');
     } else {
       stat('Contract', s.contractYears + (s.contractYears === 1 ? ' year' : ' years'),
-        s.seasonsInTier + ' ' + (s.seasonsInTier === 1 ? 'season' : 'seasons') +
-        ' in ' + TIER_CAR[s.tier].shortName);
+        nth(s.seasonsInTier + 1) + ' season in ' + TIER_CAR[s.tier].shortName);
     }
 
     // --- Form -------------------------------------------------------------
@@ -2407,11 +2407,15 @@ class Game {
         const p = idx + 1;
         const dnf = r.retired.includes(s.playerDriverId);
         const pts = roundPoints(s.tier, r, s.playerDriverId);
+        const short = r.sprint?.order.indexOf(s.playerDriverId) ?? -1;
         this.trow(b, {
           pos: String(r.round + 1),
           colour: hexColour(team.colour),
           code: def.countryCode,
           name: def.name,
+          // Its points are in the column, so where they came from is on the row.
+          note: short < 0 ? undefined
+            : r.sprint?.retired.includes(s.playerDriverId) ? 'Out of the sprint' : nth(short + 1) + ' in the sprint',
           index: i,
           figs: [
             {
@@ -2421,7 +2425,7 @@ class Game {
             { text: String(pts), cls: pts > 0 ? '' : 'none' },
           ],
           tag: r.fastestLapDriverId === s.playerDriverId
-            ? { text: 'FL', cls: 'best' }
+            ? { text: 'Fastest lap', cls: 'best' }
             : r.wetRace ? { text: 'Wet', cls: 'warn' } : undefined,
           state: !dnf && p === 1 ? 'best' : undefined,
         });
@@ -2764,7 +2768,10 @@ class Game {
 
   /** From the first qualifying session on, every car races as it is (parc fermé). */
   private setupLocked(): boolean {
-    return this.weekend.slice(0, this.weekendIndex).some((c) => c.kind === 'qualifying');
+    // Going home between sessions does not open the garage again.
+    const kept = this.weekend.length ? null : this.resumableWeekend();
+    const run = kept ? (kept.sessions as SessionConfig[]).slice(0, kept.index) : this.weekend.slice(0, this.weekendIndex);
+    return run.some((c) => c.kind === 'qualifying');
   }
 
   /**
@@ -4693,6 +4700,8 @@ class Game {
           { text: nth(result.grid.indexOf(id) + 1), cls: 'dim' },
           out ? { text: 'Out', cls: 'out' } : { text: pts ? String(pts) : '', cls: pts ? '' : 'none' },
         ],
+        // Below Formula 1 it is worth a point, so the numbers would not add up without it.
+        tag: id === result.fastestLapDriverId ? { text: 'Fastest lap', cls: 'best' } : undefined,
         state: id === me ? 'me' : undefined,
       });
     }
@@ -6446,6 +6455,13 @@ class Game {
           : player.retired ? player.retirementReason + ' — the lap still counts'
           : player.position === 1 ? topNote : 'of ' + engine.standings.length + ' cars',
         outcome);
+
+      const career = this.career;
+      const sprint = engine.config.sprint && career?.season.tiers[career.tier].sprint?.result;
+      if (career && sprint) {
+        const pts = sprintPoints(career.tier, sprint, career.state.playerDriverId);
+        tile('Points', String(pts), pts > 0 ? 'Added to the championship' : 'The first ' + TIER_CAR[career.tier].sprintPoints.length + ' score');
+      }
 
       const mineIsFastest = fastest ? fastest.car.isPlayer : false;
       tile('Your best lap',

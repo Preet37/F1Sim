@@ -91,5 +91,11 @@ button.su-pick:hover, button.su-tyre:hover { background: var(--carbon-2); }
 
 .garage-action { flex: 0 0 auto; }
 .garage-action .btn { padding: 12px 24px; }
+/* On an upright phone what does not fit goes underneath instead of squeezing the words. */
+@media (max-width: 620px) {
+  .garage-card { flex-wrap: wrap; gap: 12px; }
+  .garage-text { flex-basis: 180px; }
+  .garage-action { flex: 0 1 auto; }
+}
 
 .garage-face { flex: none; width: 76px; height: 76px; border-radius: 50%; overflow: hidden; background: color-mix(in srgb, var(--team) 60%, #39414d); }

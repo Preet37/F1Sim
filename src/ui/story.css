@@ -47,7 +47,7 @@
 .story-effect.bad { color: #ff9a8f; }
 
 /* --- Targets --- */
-.hub-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; margin-bottom: 8px; }
+.hub-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; margin: 22px 0 8px; }
 .hub-next .round-card { height: calc(100% - 40px); margin: 0; }
 .goals { display: flex; flex-direction: column; gap: 8px; }
 .goal { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--card-r); background: var(--carbon-1); }
