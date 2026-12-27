@@ -77,6 +77,21 @@ The places behind them (`public/assets/places/`) are our own, built and lit by
   packed in the npm package `ara3d-data` 1.4.0
 - **Licence:** CC0 1.0 (public domain) — <https://creativecommons.org/publicdomain/zero/1.0/>
 
+## Voices
+
+Everybody who talks in the game is a computer voice. No actor was recorded, and no voice is meant
+to sound like a real person. The words are our own. `tools/voice/` turns them into the files in
+`public/assets/voice/`, and every character is a mix of several of the reference voices below.
+
+- **Used for:** the race engineer, the driver, the two commentators and the people in the story
+- **Model:** Kokoro 82M, version 1.0, and its reference voices, by hexgrad —
+  <https://huggingface.co/hexgrad/Kokoro-82M>
+- **Licence:** Apache License 2.0 — <https://www.apache.org/licenses/LICENSE-2.0>
+- **ONNX build:** `kokoro-v1.0.onnx` and `voices-v1.0.bin`, packed by thewh1teagle —
+  <https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0>
+- **Modifications:** none to anything that was learned. The tool blends the reference voices and
+  sets the speed, the pitch and the tone. The model itself is not in this repository.
+
 ## Everything else
 
 The app icons (`public/icons/`: a road, a chequered line and a yellow sun) are our own drawing,
@@ -91,7 +106,8 @@ No other image files are used by the game. Every other graphic in the game is ge
   `src/render/TyreTexture.ts`, `src/render/CarStage.ts`).
 - The car is our own shape, sculpted in code (`film/src/car_shape.py`) and packed
   into `src/render/car/car.bin` by `tools/car/`. No third-party model is in it.
-- The engine sound is synthesised in code (`src/audio/`). There are no recordings.
+- The engine, the tyres, the crowd and the noise of the radio are synthesised in code (`src/audio/`).
+  The only recordings are the voices, listed below.
 
 ## Code
 
