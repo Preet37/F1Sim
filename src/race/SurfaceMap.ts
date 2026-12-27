@@ -44,6 +44,8 @@ export class SurfaceMap {
   /** 1 where the strip beside the road is gravel, 0 where grass comes up to it. */
   private readonly trap: Uint8Array;
   private readonly paved: boolean;
+  /** 1 on a flyover's deck, which is tarmac out to the parapet. */
+  private readonly deck: Uint8Array;
   private readonly nodeM: number;
 
   constructor(
@@ -55,6 +57,8 @@ export class SurfaceMap {
     this.nodeM = track.length / count;
     this.paved = track.def.scenery === 'street';
     this.trap = new Uint8Array(count);
+    this.deck = new Uint8Array(count);
+    for (const f of world.flyovers) for (let i = f.from; i <= f.to; i++) this.deck[i] = 1;
     if (track.def.scenery === 'desert') {
       this.trap.fill(1);
       return;
@@ -63,6 +67,12 @@ export class SurfaceMap {
     for (let i = 0; i < count; i++) {
       if (Math.abs(track.curvature[i]) < TRAP_CURVATURE) continue;
       for (let k = -reach; k <= reach; k++) this.trap[(i + k + count) % count] = 1;
+    }
+    // Grass comes up to the road that runs under a flyover.
+    for (let i = 0; i < count; i++) {
+      const under = (['left', 'right'] as const).some(
+        (s) => world.barrierOffsets[s][i] <= 0 && world.drawnOffsets[s][i] > 0);
+      if (under) for (let k = -2; k <= 2; k++) this.trap[(i + k + count) % count] = 0;
     }
   }
 
@@ -93,7 +103,7 @@ export class SurfaceMap {
       }
     }
 
-    if (this.paved) return 'runoff';
+    if (this.paved || this.deck[node]) return 'runoff';
     if (this.track.def.scenery === 'desert') return 'gravel';
     return off <= TRAP_W_M && this.trap[node] ? 'gravel' : 'grass';
   }

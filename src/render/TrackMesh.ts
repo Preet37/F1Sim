@@ -2080,9 +2080,9 @@ export function buildTrackMeshes(
         // And the strip of deck between the road and the parapet.
         const e0 = side * track.width[n] * 0.5, e1 = side * track.width[m] * 0.5;
         const top0 = at(k, side, 0.03), top1 = at(k + 1, side, 0.03);
-        walls.quadFlat(
+        pit.quadFlat(
           px(n, e0), py(n, e0) - 0.03, pz(n, e0), ...top0, ...top1,
-          px(m, e1), py(m, e1) - 0.03, pz(m, e1), COLOUR.wallBase);
+          px(m, e1), py(m, e1) - 0.03, pz(m, e1), COLOUR.asphalt);
       }
     }
   }
