@@ -35,7 +35,7 @@ import {
   applySteeringFeel, STEERING_FEELS, STEERING_FEEL_IDS, type SteeringFeelId,
 } from './input/SteeringFeel';
 import {
-  describeButton, unboundButton, type ButtonAction, type ButtonRef,
+  describeButton, unboundButton, type ButtonAction,
 } from './input/GamepadProfile';
 import { currentLap, Hud } from './ui/Hud';
 import {
@@ -491,11 +491,12 @@ class Game {
     this.nav = new MenuNav({
       // Out of the race, the only things to press are the ones that ask what next.
       screen: () => this.replayScreen?.root ?? this.retireStatus ?? this.retireOverlay ?? this.screenRoot,
-      // The controller page is where buttons are being bound, and the titles
-      // take any button at all.
-      active: () => (this.screen !== 'racing' && this.screen !== 'controller' && this.screen !== 'intro')
+      // The titles take any button at all, and so does the controller page
+      // while it waits for the one to use.
+      active: () => (this.screen !== 'racing' && this.screen !== 'intro' && !this.controllerScreen?.binding)
         || document.querySelector('.dialog-veil') !== null || this.pauseMenu.visible
         || this.retireOverlay !== null || this.replayScreen !== null,
+      stickBusy: () => this.controllerScreen?.calibrating ?? false,
     });
 
     // Audio cannot be created before a user gesture — every browser blocks it,
@@ -3805,8 +3806,7 @@ class Game {
       tab: 'Settings',
       where: 'Controller',
       title: 'Controller',
-      sub: 'Bindings, calibration and steering feel — for a gamepad or a wheel. ' +
-        'Every bar on this page is live.',
+      sub: 'Choose what each button does, and how the steering feels. The bars move as you press.',
       back: () => this.drawSettings(),
     });
 
@@ -3817,7 +3817,7 @@ class Game {
     });
 
     this.spacer(actions);
-    this.button('Done', actions, () => this.drawSettings());
+    this.button('Done', actions, () => this.drawSettings(), 'btn primary');
   }
 
   // =======================================================================
@@ -5388,6 +5388,7 @@ class Game {
       parent: document.getElementById('app') as HTMLElement,
       name: this.engineerName(),
       circuitId: w.circuitId,
+      key: () => this.skipKey(),
       laps: jobLaps(this.weekend.filter((s) => s.kind === 'practice').length),
       done: w.jobs ?? [],
       onEarned: (job) => {
@@ -5413,20 +5414,22 @@ class Game {
       autoBrake: aids.braking === 2,
       keys: () => {
         const from = this.input.lastSource;
-        const pad = (a: ButtonAction): string => describeButton(this.activeButtonRef(a));
+        const pad = (a: ButtonAction): string => this.padButton(a);
         if (from === 'gamepad') {
+          const wheel = this.input.gamepads.profileFor(this.input.gamepadSettings)?.deviceClass === 'wheel';
           return {
-            throttle: 'the right trigger', brake: 'the left trigger', steer: 'Use the left stick',
-            battery: pad('ers'), drs: pad('drs'), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'),
+            ...(wheel ? { throttle: 'the accelerator', brake: 'the brake pedal', steer: 'Turn the wheel' }
+              : { throttle: 'the right trigger', brake: 'the left trigger', steer: 'Use the left stick' }),
+            battery: pad('ers'), drs: pad('drs'), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'), skip: this.skipKey(),
           };
         }
         if (from === 'touch' || from === 'tilt') {
           return {
             throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Tilt the phone' : 'Use the pad on the left',
-            battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these',
+            battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
           };
         }
-        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter' };
+        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
       },
       onRace: () => leave(() => this.showSessionSelect(true)),
       onLeave: () => leave(() => this.showMenu()),
@@ -7295,7 +7298,12 @@ class Game {
         } else {
           if (this.input.pitTyreCyclePressed) this.pitPrompt.cycleTyre(engine, 1);
           if (this.input.pitRepairTogglePressed) this.pitPrompt.toggleRepair(engine);
-          if (this.input.pitConfirmPressed) this.pitPrompt.confirm();
+          if (this.input.pitConfirmPressed) {
+            // With no tyres to confirm it is the pad's K: without one, a lesson
+            // that only wants reading could not be got past.
+            if (this.input.lastSource === 'gamepad' && !this.pitPrompt.choosing) (this.school ?? this.practice)?.press();
+            else this.pitPrompt.confirm();
+          }
         }
 
         if (this.input.brakeBiasClicks !== 0) {
@@ -7429,11 +7437,11 @@ class Game {
     // compound was being picked for the player by the race strategist's
     // function in a session that has no strategy.
     const relevant = engine.pitDecisionPending(player);
-    const hints = pitBindingHints(this.input.lastSource, (a) => describeButton(this.activeButtonRef(a)));
+    const hints = pitBindingHints(this.input.lastSource, (a) => this.padButton(a));
     const touch = this.input.lastSource === 'touch' || this.input.lastSource === 'tilt';
     const pad = this.input.lastSource === 'gamepad';
     this.hud.setControlNames(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N',
-      pad ? describeButton(this.activeButtonRef('ers')) : 'E', pad ? describeButton(this.activeButtonRef('drs')) : 'Shift');
+      pad ? this.padButton('ers') : 'E', pad ? this.padButton('drs') : 'Shift');
     this.pitSounds(engine, player);
 
     if (relevant) {
@@ -7455,10 +7463,16 @@ class Game {
     this.pitHeard.box = player.inPitBox;
   }
 
-  /** The live binding for one action on whichever device is in the player's hands. */
-  private activeButtonRef(action: ButtonAction): ButtonRef {
+  /** What goes past a lesson or a practice job. */
+  private skipKey(): string {
+    const from = this.input.lastSource;
+    return from === 'gamepad' ? this.padButton('pitConfirm') : from === 'touch' || from === 'tilt' ? '' : 'K';
+  }
+
+  /** What the button for one action is called on the device in the player's hands. */
+  private padButton(action: ButtonAction): string {
     const profile = this.input.gamepads.profileFor(this.input.gamepadSettings);
-    return profile ? profile.buttons[action] : unboundButton();
+    return describeButton(profile ? profile.buttons[action] : unboundButton(), profile);
   }
 
   stop(): void {

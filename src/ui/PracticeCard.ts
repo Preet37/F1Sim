@@ -39,6 +39,8 @@ export interface PracticeCardOptions {
   name: string | null;
   circuitId: string;
   laps: JobLaps;
+  /** What to press for "skip this". */
+  key: () => string;
   /** Jobs already done earlier in the weekend. */
   done: readonly JobId[];
   onEarned: (job: JobId) => void;
@@ -58,6 +60,7 @@ export class PracticeCard {
     const left = JOB_IDS.filter((j) => !opts.done.includes(j));
     this.card = new TaskCard({
       parent: opts.parent,
+      key: opts.key,
       label: opts.name ? opts.name + ', your engineer' : 'Your engineer',
       tasks: left.map((job) => ({
         title: NAME[job],
@@ -104,6 +107,9 @@ export class PracticeCard {
       ? 0 : p.bestLapTime + p.deltaToBest(engine.time);
     this.card.update({ lap: p.lap }, now);
   }
+
+  /** The pad's way past a job. */
+  press(): void { this.card.press(); }
 
   dispose(): void { this.card.dispose(); }
 }

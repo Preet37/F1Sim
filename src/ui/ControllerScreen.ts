@@ -1,6 +1,8 @@
 import './controller.css';
+import './frontend.css';
 
 import type { InputController } from '../input/InputController';
+import { optBlock, optSlider, optSwitch } from './frontendKit';
 import { pressable } from './MenuNav';
 import {
   autoProfileFor, axisFromCapture, baselineOf, buttonFromCapture, buttonPressed,
@@ -50,6 +52,10 @@ export interface ControllerScreenOptions {
 export interface ControllerScreenHandle {
   /** Call once per animation frame while the screen is open. */
   tick(): void;
+  /** Waiting for the button or stick to use, so nothing pressed is for the page. */
+  readonly binding: boolean;
+  /** Measuring how far something travels. */
+  readonly calibrating: boolean;
   /** Releases the input layer and the device-change hook. */
   dispose(): void;
 }
@@ -84,6 +90,7 @@ export function buildControllerScreen(
   const settings = opts.settings;
 
   const root = document.createElement('div');
+  root.className = 'ctrl';
   parent.appendChild(root);
 
   /** Redraws that run every frame. */
@@ -156,6 +163,11 @@ export function buildControllerScreen(
 
     const profile = currentProfile();
     if (!profile) return;
+
+    // The button that pressed 'Change' was down when this began. Once it is let
+    // go it can be the answer like any other.
+    const { buttons } = pending.baseline;
+    pad.buttons.forEach((b, i) => { buttons[i] = Math.min(buttons[i] ?? 0, b.value || (b.pressed ? 1 : 0)); });
 
     const prefer = pending.target.kind === 'axis' ? 'axis' : 'button';
     const cap = captureInput(pad, pending.baseline, prefer);
@@ -291,40 +303,33 @@ export function buildControllerScreen(
     };
   }
 
-  function slider(
-    p: HTMLElement,
-    name: string,
-    note: string,
+  const slider = (
+    p: HTMLElement, name: string, note: string,
     min: number, max: number, step: number,
-    get: () => number,
-    set: (v: number) => void,
+    get: () => number, set: (v: number) => void,
     format: (v: number) => string,
-  ): void {
-    const item = el('div', 'ctrl-slider-item', p);
-    const head = el('div', 'ctrl-slider-head', item);
-    el('div', 'ctrl-slider-name', head, name);
-    const value = el('div', 'ctrl-slider-value', head, format(get()));
-    const range = document.createElement('input');
-    range.type = 'range';
-    range.min = String(min);
-    range.max = String(max);
-    range.step = String(step);
-    range.value = String(get());
-    range.setAttribute('aria-label', name);
-    range.addEventListener('input', () => {
-      set(Number(range.value));
-      value.textContent = format(get());
-      persist();
-    });
-    item.appendChild(range);
-    el('div', 'ctrl-slider-note', item, note);
-  }
+  ): void => optSlider(p, {
+    name, note, value: get(), min, max, step, format, onInput: set, onCommit: persist,
+  });
 
   // =========================================================================
   // The page
   // =========================================================================
 
+  /** Rebuilds, and leaves the keyboard or the pad where it was. */
   function rebuild(): void {
+    const at = document.activeElement as HTMLElement | null;
+    const row = at && root.contains(at) ? at.closest<HTMLElement>('[data-row]')?.dataset.row ?? '' : null;
+    const label = at?.textContent ?? '', name = at?.getAttribute('aria-label');
+    draw();
+    if (row === null) return;
+    const inRow = [...root.querySelectorAll<HTMLButtonElement>(row ? `[data-row="${row}"] button` : 'button, input, [tabindex="0"]')]
+      .filter((b) => !b.disabled);
+    (inRow.find((b) => (name ? b.getAttribute('aria-label') === name : b.textContent === label)) ?? (row ? inRow[0] : undefined))
+      ?.focus({ preventScroll: true });
+  }
+
+  function draw(): void {
     ticks = [];
     root.innerHTML = '';
 
@@ -333,15 +338,12 @@ export function buildControllerScreen(
     const profile = currentProfile();
 
     // --- Devices -----------------------------------------------------------
-    el('div', 'section-title', root, 'Device');
-
     if (devices.length === 0) {
-      const b = el('div', 'ctrl-banner warn', root);
-      b.innerHTML =
-        '<b>No controller detected.</b> Connect a gamepad or wheel, then <b>press a button on it</b> — ' +
-        'browsers deliberately hide a gamepad from a page until it has been used, so a device that is ' +
-        'plugged in but untouched genuinely does not exist yet as far as this page is concerned. ' +
-        'Keyboard and touch controls are unaffected and keep working.';
+      optBlock(root, {
+        head: 'No controller yet',
+        line: 'Plug in a gamepad or a wheel, then press any button on it.',
+        note: 'The browser only shows a controller to the game once it has been used. Keyboard and touch keep working.',
+      });
       return;
     }
 
@@ -349,11 +351,10 @@ export function buildControllerScreen(
     for (const d of devices) {
       const selected = pad !== null && d.index === pad.index;
       const card = el('div', 'card' + (selected ? ' selected' : ''), grid);
-      el('div', 'card-name', card, d.id.length > 42 ? d.id.slice(0, 41) + '…' : d.id);
+      // The browser adds its own notes to the name, in brackets.
+      el('div', 'card-name', card, d.id.replace(/\s*\(.*$/, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '') || 'Controller');
       el('div', 'card-meta', card,
-        d.cls === 'wheel' ? 'Racing wheel' : d.cls === 'standard' ? 'Standard gamepad' : 'Generic device');
-      el('div', 'card-stat', card,
-        d.axes + ' axes · ' + d.buttons + ' buttons · mapping ' + (d.mapping || 'non-standard'));
+        d.cls === 'wheel' ? 'Racing wheel' : d.cls === 'standard' ? 'Gamepad' : 'Controller');
       pressable(card, () => {
         pads.preferredSignature = d.signature;
         settings.activeSignature = d.signature;
@@ -369,19 +370,17 @@ export function buildControllerScreen(
     const uncalibrated = DRIVEN_AXES.filter(
       (r) => profile.axes[r].kind !== 'none' && !profile.axes[r].calibrated,
     );
-    if (uncalibrated.length > 0) {
-      const b = el('div', 'ctrl-banner' + (profile.deviceClass === 'wheel' ? ' warn' : ''), root);
-      b.innerHTML = profile.deviceClass === 'wheel'
-        ? '<b>This wheel has not been calibrated.</b> Wheels do not use a standard mapping, and a pedal ' +
-          'that rests at −1 is indistinguishable from one resting at 0 until you show the game both ends ' +
-          'of its travel. Until then a released pedal may read as half applied. ' +
-          'Calibrate ' + uncalibrated.map((r) => AXIS_LABELS[r].toLowerCase()).join(', ') + ' below.'
-        : 'Using the detected defaults for ' + uncalibrated.map((r) => AXIS_LABELS[r].toLowerCase()).join(', ') +
-          '. They are usually right for a standard pad — calibrate anyway if anything reads wrong.';
+    if (uncalibrated.length > 0 && profile.deviceClass !== 'standard') {
+      const names = uncalibrated.map((r) => AXIS_LABELS[r].toLowerCase());
+      optBlock(root, {
+        head: 'Set this one up first',
+        line: 'Press Calibrate for ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : '') + names[names.length - 1] + ' below.',
+        note: 'The game cannot know how far your pedals travel until you show it. Until then the car may drive off, or brake, by itself.',
+      }).classList.add('ctrl-warn');
     }
 
     // --- Axes --------------------------------------------------------------
-    el('div', 'section-title', root, 'Axes');
+    el('div', 'section-title', root, 'Steering and pedals');
     const axisList = el('div', 'ctrl-list', root);
     for (const role of DRIVEN_AXES) buildAxisRow(axisList, profile, role);
 
@@ -391,91 +390,84 @@ export function buildControllerScreen(
     for (const action of BUTTON_ACTIONS) buildButtonRow(btnGrid, profile, action);
 
     // --- Steering response -------------------------------------------------
-    el('div', 'section-title', root, 'Steering response');
+    el('div', 'section-title', root, 'How the steering feels');
     const tune = el('div', 'ctrl-tune', root);
     const sliders = el('div', 'ctrl-sliders', tune);
     const steerCal = profile.axes.steer;
 
-    slider(sliders, 'Deadzone',
-      'Travel either side of centre that reads as straight. Raise it if the car wanders with your hands off; ' +
-      'every unit of it is steering you no longer have.',
+    slider(sliders, 'Dead zone',
+      'How far you can move before the car turns. Raise it if the car wanders with your hands off.',
       0, 0.35, 0.01,
       () => steerCal.deadzone, (v) => { steerCal.deadzone = v; },
       (v) => (v * 100).toFixed(0) + '%');
 
-    slider(sliders, 'Saturation',
-      'How much travel is trimmed off the far end. Full lock arrives before the stop, which suits a 900° wheel ' +
-      'you do not want to have to turn all the way.',
+    slider(sliders, 'Full steering sooner',
+      'The front wheels are fully turned before you reach the end. Good for a wheel you do not want to turn all the way.',
       0, 0.35, 0.01,
       () => steerCal.saturation, (v) => { steerCal.saturation = v; },
       (v) => (v * 100).toFixed(0) + '%');
 
-    slider(sliders, 'Linearity',
-      'Below 1 is sharper than the device; 1 is exactly what the device reports; above 1 spends more travel ' +
-      'on small corrections without putting full lock out of reach. A thumbstick usually wants 1.3–1.8, a wheel wants 1.',
+    slider(sliders, 'Gentle in the middle',
+      'Above 1, small movements steer less and a full one still steers fully. Try 1.3 to 1.8 for a stick and 1 for a wheel.',
       0.4, 3, 0.05,
       () => profile.steer.curve, (v) => { profile.steer.curve = v; },
-      (v) => v.toFixed(2));
+      (v) => v.toFixed(1));
 
     slider(sliders, 'Sensitivity',
-      'A flat multiplier after the curve. Above 1 reaches full lock before the control does.',
+      'Above 1, every movement steers more.',
       0.4, 2, 0.05,
       () => profile.steer.sensitivity, (v) => { profile.steer.sensitivity = v; },
-      (v) => '×' + v.toFixed(2));
+      (v) => v.toFixed(1));
 
-    slider(sliders, 'Rate limit',
-      'Ceiling on how fast the steering may change, lock-to-lock per second. 0 is off. A stick can go lock to ' +
-      'lock in one frame and no steering rack can, so a low value here is what stops a flick of the thumb spinning the car.',
+    slider(sliders, 'Steering speed',
+      'How fast the front wheels may turn. A low number stops a flick of the thumb from spinning the car.',
       0, 12, 0.5,
       () => profile.steer.rateLimit, (v) => { profile.steer.rateLimit = v; },
-      (v) => (v === 0 ? 'off' : v.toFixed(1) + '/s'));
+      (v) => (v === 0 ? 'Any' : v.toFixed(1)));
 
     buildPlot(tune, profile);
 
     // --- Rumble ------------------------------------------------------------
-    el('div', 'section-title', root, 'Rumble');
+    el('div', 'section-title', root, 'Vibration');
     const ffb = el('div', 'ctrl-list', root);
-    const ffbRow = el('div', 'ctrl-row', ffb);
-    const ffbHead = el('div', 'ctrl-row-head', ffbRow);
-    el('div', 'ctrl-name', ffbHead, 'Vibration');
-    const supported = pads.hasRumble;
-    el('div', 'ctrl-binding' + (supported ? '' : ' none'), ffbHead,
-      supported ? 'available' : 'not supported');
-    el('div', 'ctrl-spacer', ffbHead);
-    const toggle = button(settings.forceFeedback ? 'ON' : 'OFF', ffbHead, () => {
-      settings.forceFeedback = !settings.forceFeedback;
-      if (!settings.forceFeedback) pads.stopRumble();
-      persist();
-      dirty = true;
-    }, 'ctrl-btn' + (settings.forceFeedback ? ' on' : ''));
-    toggle.disabled = !supported;
-    const test = button('Test', ffbHead, () => pads.rumble(0.85, 0.5, 350), 'ctrl-btn');
-    test.disabled = !supported;
-
-    el('div', 'ctrl-banner', ffbRow, supported
-      ? 'You feel kerbs, grass and gravel, a wheel that locks under braking and one that spins on the way out of a corner.'
-      : 'The browser says this device cannot vibrate. Everything else on this page works.');
-    if (profile.deviceClass === 'wheel') {
-      el('div', 'ctrl-banner', ffbRow, 'A browser cannot push a steering wheel back against your hands, so there is no force feedback here. '
-        + 'Set how far the wheel turns in its own software: 360 degrees suits these cars. Then calibrate it above.');
+    if (!pads.hasRumble) {
+      optBlock(ffb, { head: 'This controller cannot vibrate here', line: 'Everything else on this page works.' });
+    } else {
+      optSwitch(ffb, {
+        name: 'Vibration',
+        note: 'You feel kerbs, grass and gravel, a wheel that locks when you brake and one that spins on the way out of a corner.',
+        value: settings.forceFeedback,
+        onChange: (v) => {
+          settings.forceFeedback = v;
+          if (!v) pads.stopRumble();
+          persist();
+          dirty = true;
+        },
+      });
+      if (settings.forceFeedback) {
+        slider(ffb, 'Strength', 'How hard it shakes.', 0, 1, 0.05,
+          () => settings.ffbStrength, (v) => { settings.ffbStrength = v; },
+          (v) => (v * 100).toFixed(0));
+        button('Try it', el('div', 'btn-row', ffb), () => pads.rumble(0.85, 0.5, 350), 'btn ghost');
+      }
     }
-
-    const strengthWrap = el('div', 'ctrl-sliders', ffbRow);
-    strengthWrap.style.marginTop = '10px';
-    slider(strengthWrap, 'Strength', 'Scales everything the motors are asked for.',
-      0, 1, 0.05,
-      () => settings.ffbStrength, (v) => { settings.ffbStrength = v; },
-      (v) => (v * 100).toFixed(0) + '%');
+    if (profile.deviceClass === 'wheel') {
+      optBlock(ffb, {
+        head: 'The wheel does not push back',
+        line: 'A browser cannot turn a steering wheel in your hands.',
+        note: 'Set how far it turns in its own software: 360 degrees suits these cars. Then calibrate it above.',
+      });
+    }
 
     // --- Reset -------------------------------------------------------------
     const row = el('div', 'btn-row', root);
-    button('Reset this device', row, () => {
+    button('Reset this controller', row, () => {
       const p = pads.activePad();
       if (!p) return;
       settings.profiles[signatureOf(p)] = autoProfileFor(p);
       persist();
       dirty = true;
-    }, 'btn secondary');
+    }, 'btn ghost');
   }
 
   // --- One analogue axis ---------------------------------------------------
@@ -487,26 +479,28 @@ export function buildControllerScreen(
     const bipolar = role === 'steer';
 
     const row = el('div', 'ctrl-row' + (binding || calibrating ? ' active' : ''), parentEl);
+    row.dataset.row = role;
     const head = el('div', 'ctrl-row-head', row);
     el('div', 'ctrl-name', head, AXIS_LABELS[role]);
 
     el('div', 'ctrl-binding' + (binding ? ' waiting' : cal.kind === 'none' ? ' none' : ''), head,
-      binding ? 'press or move…' : describeAxis(cal));
+      binding ? 'Press or move it now' : describeAxis(cal, profile));
 
     el('div', 'ctrl-spacer', head);
 
     if (binding) {
       button('Cancel', head, cancelBind);
     } else if (!calibrating) {
-      button('Bind', head, () => beginBind({ kind: 'axis', role }));
+      button(cal.kind === 'none' ? 'Choose' : 'Change', head, () => beginBind({ kind: 'axis', role }));
       const calBtn = button('Calibrate', head, () => beginCalibration(role));
       calBtn.disabled = cal.kind === 'none';
-      const inv = button(cal.invert ? 'Inverted' : 'Invert', head, () => {
+      const inv = button('Flip', head, () => {
         cal.invert = !cal.invert;
         persist();
         dirty = true;
       }, 'ctrl-btn' + (cal.invert ? ' on' : ''));
       inv.disabled = cal.kind === 'none';
+      inv.setAttribute('aria-pressed', String(cal.invert));
       if (cal.kind !== 'none') {
         button('Clear', head, () => {
           profile.axes[role] = { ...cal, kind: 'none', index: -1, calibrated: false };
@@ -517,11 +511,7 @@ export function buildControllerScreen(
     }
 
     const bar = liveBar(row, bipolar);
-    const readout = el('div', 'ctrl-readout', row);
-    const rawText = el('span', '', readout, 'raw —');
-    const outText = el('span', 'val', readout, 'output —');
-    const rangeText = el('span', '', readout,
-      cal.kind === 'none' ? '' : 'rest ' + cal.rest.toFixed(2) + ' · full ' + cal.max.toFixed(2));
+    const outText = el('span', 'val', el('div', 'ctrl-readout', row));
 
     if (calibrating) buildCalibration(row, profile, role);
 
@@ -529,19 +519,15 @@ export function buildControllerScreen(
       const p = pads.activePad();
       if (!p || cal.kind === 'none') {
         bar.set(0, 0);
-        setText(rawText, 'raw —');
-        setText(outText, 'output —');
+        setText(outText, 'Nothing is chosen for this');
         return;
       }
-      const raw = cal.kind === 'axis' ? (p.axes[cal.index] ?? 0) : (p.buttons[cal.index]?.value ?? 0);
       const travel = bipolar ? steerTravel(p, cal) : pedalTravel(p, cal);
       const shown = bipolar ? steerResponse(travel, cal, profile.steer) : pedalValue(p, cal);
       bar.set(shown, travel);
-      setText(rawText, 'raw ' + raw.toFixed(3));
-      setText(outText, 'output ' + (bipolar && shown >= 0 ? '+' : '') + shown.toFixed(3));
-      if (calib?.role === role && calib.phase === 'sweep') {
-        setText(rangeText, 'seen ' + calib.lo.toFixed(2) + ' … ' + calib.hi.toFixed(2));
-      }
+      const full = Math.round(Math.abs(shown) * 100);
+      setText(outText, full === 0 ? (bipolar ? 'Straight' : 'Not pressed')
+        : bipolar ? (shown < 0 ? 'Left ' : 'Right ') + full + '%' : full + '%');
     });
   }
 
@@ -555,13 +541,9 @@ export function buildControllerScreen(
 
     if (c.phase === 'rest') {
       step.innerHTML = role === 'steer'
-        ? '<b>Step 1 of 2.</b> Let the wheel or stick return to centre and take your hands off it, then press Set centre. ' +
-          'This is the reading the game will treat as straight ahead.'
-        : '<b>Step 1 of 2.</b> Take your foot off the pedal completely, then press Set rest. ' +
-          'This is the reading the game will treat as fully released — it is not assumed to be zero, ' +
-          'because on most wheels it is not.';
-      const nums = el('div', 'ctrl-calib-nums', controls, '');
-      button('Set ' + (role === 'steer' ? 'centre' : 'rest'), controls, () => {
+        ? '<b>Step 1 of 2.</b> Let the wheel or stick go back to the middle and take your hands off it. Then press Set middle.'
+        : '<b>Step 1 of 2.</b> Take your foot or finger off completely. Then press Set released.';
+      button(role === 'steer' ? 'Set middle' : 'Set released', controls, () => {
         const p = pads.activePad();
         if (!p) return;
         const cal = profile.axes[role];
@@ -573,24 +555,12 @@ export function buildControllerScreen(
         dirty = true;
       });
       button('Cancel', controls, endCalibration);
-      ticks.push(() => {
-        const p = pads.activePad();
-        const cal = profile.axes[role];
-        if (!p || cal.kind === 'none') return;
-        const raw = cal.kind === 'axis' ? (p.axes[cal.index] ?? 0) : (p.buttons[cal.index]?.value ?? 0);
-        setText(nums, 'reading ' + raw.toFixed(3));
-      });
       return;
     }
 
     step.innerHTML = role === 'steer'
-      ? '<b>Step 2 of 2.</b> Turn the wheel all the way to <b>full left</b>, then all the way to <b>full right</b>. ' +
-        'The extremes are being recorded as you go — watch the numbers move — then press Finish. ' +
-        'The two halves are scaled separately against the centre you just set, so a wheel whose centre is not ' +
-        'exactly halfway between its stops still tracks straight.'
-      : '<b>Step 2 of 2.</b> Press the pedal all the way to the floor and release it. ' +
-        'Whichever direction it travelled becomes "fully applied", so a pedal that reads +1 released and −1 ' +
-        'pressed works exactly like one that reads 0 released and +1 pressed.';
+      ? '<b>Step 2 of 2.</b> Turn all the way <b>left</b>, then all the way <b>right</b>. Then press Finish.'
+      : '<b>Step 2 of 2.</b> Press it all the way down and let go. Then press Finish.';
 
     const nums = el('div', 'ctrl-calib-nums', controls, '');
     button('Finish', controls, () => {
@@ -606,9 +576,8 @@ export function buildControllerScreen(
       const raw = cal.kind === 'axis' ? (p.axes[cal.index] ?? 0) : (p.buttons[cal.index]?.value ?? 0);
       c.lo = Math.min(c.lo, raw);
       c.hi = Math.max(c.hi, raw);
-      setText(nums,
-        'reading ' + raw.toFixed(3) + '  ·  seen ' + c.lo.toFixed(3) + ' … ' + c.hi.toFixed(3) +
-        '  ·  travel ' + (c.hi - c.lo).toFixed(3));
+      const moved = c.hi - c.lo;
+      setText(nums, moved < 0.15 ? 'It has not moved yet' : 'It has moved ' + Math.round(moved / (cal.kind === 'axis' ? 2 : 1) * 100) + '% of the way');
     });
   }
 
@@ -619,16 +588,17 @@ export function buildControllerScreen(
     const binding = pending && pending.target.kind === 'button' && pending.target.action === action;
 
     const row = el('div', 'ctrl-row' + (binding ? ' active' : ''), parentEl);
+    row.dataset.row = action;
     const head = el('div', 'ctrl-row-head', row);
     const dot = el('div', 'ctrl-dot', head);
     el('div', 'ctrl-name', head, BUTTON_LABELS[action]);
     el('div', 'ctrl-binding' + (binding ? ' waiting' : ref.kind === 'none' ? ' none' : ''), head,
-      binding ? 'press…' : describeButton(ref));
+      binding ? 'Press it now' : describeButton(ref, profile));
     el('div', 'ctrl-spacer', head);
     if (binding) {
       button('Cancel', head, cancelBind);
     } else {
-      button('Bind', head, () => beginBind({ kind: 'button', action }));
+      button(ref.kind === 'none' ? 'Choose' : 'Change', head, () => beginBind({ kind: 'button', action }));
       if (ref.kind !== 'none') {
         button('Clear', head, () => {
           profile.buttons[action] = { kind: 'none', index: -1, dir: 1, rest: 0 };
@@ -687,8 +657,7 @@ export function buildControllerScreen(
     const dot = mk('circle', { cx: '50', cy: '50', r: '2.6' }, 'ctrl-plot-dot');
 
     el('div', 'ctrl-plot-caption', box,
-      'Horizontal: how far the control has moved from centre. Vertical: the steering the car receives. ' +
-      'The dashed diagonal is a 1:1 response. The dot is your device, live.');
+      'Left to right is how far you move. Up and down is how much the car steers. The dot is you, now.');
 
     const toX = (t: number) => 50 + t * 50;
     const toY = (v: number) => 50 - v * 50;
@@ -747,5 +716,9 @@ export function buildControllerScreen(
   // Paint once immediately so the page is not blank for a frame.
   tick();
 
-  return { tick, dispose };
+  return {
+    tick, dispose,
+    get binding() { return pending !== null; },
+    get calibrating() { return calib !== null; },
+  };
 }

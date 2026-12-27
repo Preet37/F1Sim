@@ -24,6 +24,8 @@ export interface TaskCardOptions<T> {
   parent: HTMLElement;
   /** Who is talking: "Driving school". */
   label: string;
+  /** What to press for "skip this", on whatever is in the player's hands. '' for a tap. */
+  key: () => string;
   tasks: Task<T>[];
   end: {
     title: string;
@@ -84,6 +86,7 @@ export class TaskCard<T extends object> {
   update(input: T, now: number): void {
     this.place(now);
     if (this.at < 0) this.at = 0;
+    this.nameKeys();
     const task = this.opts.tasks[this.at];
     if (!task) return;
     if (!this.start) this.begin(input, now);
@@ -114,10 +117,23 @@ export class TaskCard<T extends object> {
   }
 
   private readonly onKey = (e: KeyboardEvent): void => {
-    if (e.key.toLowerCase() !== 'k' || e.repeat) return;
+    if (e.key.toLowerCase() === 'k' && !e.repeat) this.press();
+  };
+
+  /** The K key, or its button on a pad: past this one, or on from the last. */
+  press(): void {
     if (this.at < this.opts.tasks.length) this.next();
     else this.opts.end.actions.find((a) => a.key)?.run();
-  };
+  }
+
+  /** Writes the key on the buttons that have one, whenever it changes. */
+  private nameKeys(): void {
+    const key = this.opts.key();
+    for (const b of this.root.querySelectorAll<HTMLElement>('[data-keyed]')) {
+      const text = b.dataset.keyed + (key ? ' · ' + key : '');
+      if (b.textContent !== text) b.textContent = text;
+    }
+  }
 
   private begin(input: T, now: number): void {
     const task = this.opts.tasks[this.at];
@@ -129,7 +145,8 @@ export class TaskCard<T extends object> {
     this.count.textContent = this.opts.label
       + (this.opts.tasks.length > 1 ? ' · ' + (this.at + 1) + ' of ' + this.opts.tasks.length : '');
     this.title.textContent = task.title;
-    this.skip.textContent = task.done ? 'Skip this · K' : 'Got it · K';
+    this.skip.dataset.keyed = task.done ? 'Skip this' : 'Got it';
+    this.nameKeys();
   }
 
   private next(): void {
@@ -153,7 +170,8 @@ export class TaskCard<T extends object> {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'btn ' + a.cls;
-      b.textContent = a.label + (a.key ? ' · K' : '');
+      b.textContent = a.label;
+      if (a.key) b.dataset.keyed = a.label;
       b.addEventListener('click', a.run);
       row.appendChild(b);
     }

@@ -213,23 +213,35 @@ async function shot(name, scroll = 0) {
 console.log('\n=== Reaching the controller screen ===');
 // ==========================================================================
 
-await page.getByRole('button', { name: 'Settings' }).click();
+/** From the menu to Settings, past the question a browser with no driver opens on. */
+async function openControls() {
+  const first = page.getByRole('button', { name: 'Continue', exact: true });
+  const settings = page.locator('.mm').getByRole('button', { name: 'Settings' }).last();
+  await first.or(settings).first().waitFor({ timeout: 60000 });
+  if (await page.locator('.mm').count() === 0) await first.click();
+  await settings.click();
+  await page.waitForTimeout(320);
+  await page.getByRole('tab', { name: 'Controls' }).click();
+}
+
+await openControls();
 await page.waitForTimeout(320);
 await shot('01-settings.png');
 
 ok('Settings shows a controller entry point',
-  await page.getByRole('button', { name: 'Controller Setup' }).isVisible());
+  await page.getByRole('button', { name: 'Controller setup' }).isVisible());
 ok('Settings names the connected device',
   (await page.textContent('body')).includes('Logitech G29'));
 
-await page.getByRole('button', { name: 'Controller Setup' }).click();
+await page.getByRole('button', { name: 'Controller setup' }).click();
 await page.waitForTimeout(420);
 
 const bodyText = async () => page.textContent('body');
 ok('the device is recognised as a wheel', (await bodyText()).includes('Racing wheel'));
-ok('its non-standard mapping is reported', (await bodyText()).includes('mapping non-standard'));
+ok('its controls are numbered, not named like the buttons of a pad',
+  (await bodyText()).includes('Axis 1') && !(await bodyText()).includes('Left stick'));
 ok('the uncalibrated wheel is called out',
-  (await bodyText()).includes('has not been calibrated'));
+  (await bodyText()).includes('Set this one up first'));
 
 await shot('02-controller.png');
 
@@ -292,9 +304,9 @@ console.log('\n=== Press-to-bind ===');
 
 // Bind DRS to button 12 by asking, then pressing it.
 const drsRow = page.locator('.ctrl-row', { hasText: 'DRS' }).first();
-await drsRow.getByRole('button', { name: 'Bind' }).click();
+await drsRow.getByRole('button', { name: 'Change' }).click();
 await page.waitForTimeout(400);
-ok('the page asks for the input', (await bodyText()).includes('press…'));
+ok('the page asks for the input', (await bodyText()).includes('Press it now'));
 await shot('04-binding.png');
 
 await setPad({ buttons: { 12: 1 } }, 360);
@@ -305,8 +317,8 @@ ok('DRS captured the button that was pressed',
   `got ${prof.buttons.drs.kind} ${prof.buttons.drs.index}`);
 
 // Now the awkward case: bind a BUTTON action to an AXIS.
-const pitRow = page.locator('.ctrl-row', { hasText: 'Pit request' }).first();
-await pitRow.getByRole('button', { name: 'Bind' }).click();
+const pitRow = page.locator('.ctrl-row', { hasText: 'Come into the pits' }).first();
+await pitRow.getByRole('button', { name: 'Change' }).click();
 await page.waitForTimeout(400);
 await setPad({ axes: { 5: 0.95 } }, 360);
 prof = (await profile()).profile;
@@ -329,15 +341,21 @@ ok('the axis-as-button is held when moved', (await pitHeld()) === true);
 await setPad({ axes: { 5: 0 } });
 
 // And the mirror: bind an AXIS role to a BUTTON.
-const clutchRow = page.locator('.ctrl-row', { hasText: 'Clutch' }).first();
-await clutchRow.getByRole('button', { name: 'Bind' }).click();
+const brakeRow = page.locator('.ctrl-row', { hasText: 'Brake' }).first();
+await brakeRow.getByRole('button', { name: 'Change' }).click();
 await page.waitForTimeout(400);
 await setPad({ buttons: { 7: 1 } }, 360);
 await setPad({ buttons: { 7: 0 } }, 200);
 prof = (await profile()).profile;
 ok('an axis role can be bound to a button',
-  prof.axes.clutch.kind === 'button' && prof.axes.clutch.index === 7,
-  `got ${prof.axes.clutch.kind} ${prof.axes.clutch.index}`);
+  prof.axes.brake.kind === 'button' && prof.axes.brake.index === 7,
+  `got ${prof.axes.brake.kind} ${prof.axes.brake.index}`);
+// The pedal again, which the driving checks need.
+await brakeRow.getByRole('button', { name: 'Change' }).click();
+await page.waitForTimeout(400);
+await setPad({ axes: { 2: -1 } }, 360);
+await setPad({ axes: { 2: 1 } }, 260);
+ok('and given back to its pedal', (await profile()).profile.axes.brake.index === 2);
 
 // ==========================================================================
 console.log('\n=== Calibration ===');
@@ -345,7 +363,7 @@ console.log('\n=== Calibration ===');
 
 // Give the throttle a deliberately awkward range: rests at 0.62, floors at
 // -0.15. Nothing could guess this; only calibration can resolve it.
-const throttleRow = page.locator('.ctrl-row', { hasText: 'Throttle' }).first();
+const throttleRow = page.locator('.ctrl-row', { hasText: 'Accelerator' }).first();
 await throttleRow.getByRole('button', { name: 'Calibrate' }).click();
 await page.waitForTimeout(400);
 ok('calibration asks for the rest position first',
@@ -353,7 +371,7 @@ ok('calibration asks for the rest position first',
 
 await setPad({ axes: { 1: 0.62 } });
 await shot('05-calibrate-rest.png');
-await throttleRow.getByRole('button', { name: 'Set rest' }).click();
+await throttleRow.getByRole('button', { name: 'Set released' }).click();
 await page.waitForTimeout(400);
 ok('calibration then asks for the full sweep',
   (await bodyText()).includes('Step 2 of 2'));
@@ -386,7 +404,7 @@ const steerRow = page.locator('.ctrl-row', { hasText: 'Steering' }).first();
 await steerRow.getByRole('button', { name: 'Calibrate' }).click();
 await page.waitForTimeout(400);
 await setPad({ axes: { 0: 0.12 } });
-await steerRow.getByRole('button', { name: 'Set centre' }).click();
+await steerRow.getByRole('button', { name: 'Set middle' }).click();
 await page.waitForTimeout(400);
 for (const v of [0.12, -0.3, -0.7, 0, 0.5, 0.9, 0.12]) await setPad({ axes: { 0: v } }, 200);
 await steerRow.getByRole('button', { name: 'Finish' }).click();
@@ -431,8 +449,8 @@ const beforeCurve = await plotPath();
 
 // Drag the linearity slider up and confirm the drawn curve actually changes.
 await page.evaluate(() => {
-  const items = [...document.querySelectorAll('.ctrl-slider-item')];
-  const item = items.find((i) => i.textContent.includes('Linearity'));
+  const items = [...document.querySelectorAll('.opt')];
+  const item = items.find((i) => i.textContent.includes('Gentle in the middle'));
   const range = item.querySelector('input[type=range]');
   range.value = '2.2';
   range.dispatchEvent(new Event('input', { bubbles: true }));
@@ -457,8 +475,8 @@ ok('the curve softens the centre of the real steering output',
 
 // Deadzone, applied live.
 await page.evaluate(() => {
-  const items = [...document.querySelectorAll('.ctrl-slider-item')];
-  const item = items.find((i) => i.textContent.includes('Deadzone'));
+  const items = [...document.querySelectorAll('.opt')];
+  const item = items.find((i) => i.textContent.includes('Dead zone'));
   const range = item.querySelector('input[type=range]');
   range.value = '0.3';
   range.dispatchEvent(new Event('input', { bubbles: true }));
@@ -477,8 +495,8 @@ await shot('08c-top.png', 0);
 
 // Put it back so the driving check below is not fighting a 30% deadzone.
 await page.evaluate(() => {
-  const items = [...document.querySelectorAll('.ctrl-slider-item')];
-  for (const [name, value] of [['Deadzone', '0.02'], ['Linearity', '1']]) {
+  const items = [...document.querySelectorAll('.opt')];
+  for (const [name, value] of [['Dead zone', '0.02'], ['Gentle in the middle', '1']]) {
     const item = items.find((i) => i.textContent.includes(name));
     const range = item.querySelector('input[type=range]');
     range.value = value;
@@ -515,15 +533,15 @@ ok('the profile survives a reload',
 console.log('\n=== Hotplug ===');
 // ==========================================================================
 
-await page.getByRole('button', { name: 'Settings' }).click();
+await openControls();
 await page.waitForTimeout(400);
-await page.getByRole('button', { name: 'Controller Setup' }).click();
+await page.getByRole('button', { name: 'Controller setup' }).click();
 await page.waitForTimeout(320);
 ok('the device is listed', (await bodyText()).includes('Logitech G29'));
 
 await page.evaluate(() => window.__padDisconnect());
 await page.waitForTimeout(420);
-ok('unplugging is noticed', (await bodyText()).includes('No controller detected'));
+ok('unplugging is noticed', (await bodyText()).includes('No controller yet'));
 await shot('09-disconnected.png');
 
 await page.evaluate(() => window.__padConnect());

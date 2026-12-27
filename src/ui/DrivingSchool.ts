@@ -25,6 +25,8 @@ export interface SchoolCar {
 export interface SchoolKeys {
   throttle: string; brake: string; steer: string; battery: string; drs: string; camera: string; pit: string;
   tyre: string; confirm: string;
+  /** On to the next step. */
+  skip: string;
 }
 
 export interface SchoolOptions {
@@ -106,12 +108,13 @@ export class DrivingSchool {
     this.card = new TaskCard({
       parent: opts.parent,
       label: 'Driving school',
+      key: () => opts.keys().skip,
       tasks: steps(opts.autoBrake, opts.keys),
       end: {
         title: 'That is everything you need',
         text: () => 'Stay out as long as you like, or go and race somebody.',
         actions: [
-          { label: 'Race now', cls: 'primary', run: opts.onRace },
+          { label: 'Race now', cls: 'primary', key: true, run: opts.onRace },
           { label: 'Main menu', cls: 'ghost', run: opts.onLeave },
         ],
       },
@@ -122,6 +125,9 @@ export class DrivingSchool {
 
   /** Once a frame while the session is on screen. */
   update(car: SchoolCar, now: number): void { this.card.update(car, now); }
+
+  /** The pad's way past a step. */
+  press(): void { this.card.press(); }
 
   dispose(): void {
     this.card.dispose();

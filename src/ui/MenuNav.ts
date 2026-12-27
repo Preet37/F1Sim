@@ -14,6 +14,8 @@ export interface MenuNavOptions {
   screen: () => HTMLElement;
   /** False while the car is being driven. */
   active: () => boolean;
+  /** True while the stick is being calibrated, and is not for getting about. */
+  stickBusy?: () => boolean;
 }
 
 type Dir = 'up' | 'down' | 'left' | 'right';
@@ -55,7 +57,7 @@ export class MenuNav {
       p.buttons.forEach((b, i) => { if (b.pressed) this.down.add(p.index + ':' + i); });
       // A wheel sits wherever it was left, so only a proper pad's sticks count.
       const stick = p.mapping === 'standard';
-      const [x = 0, y = 0, , ry = 0] = stick ? p.axes : [];
+      const [x = 0, y = 0, , ry = 0] = stick && !this.opts.stickBusy?.() ? p.axes : [];
       const on = (i: number): boolean => !!p.buttons[i]?.pressed && stick;
       dir ??= on(PAD.up) || y < -0.6 ? 'up' : on(PAD.down) || y > 0.6 ? 'down'
         : on(PAD.left) || x < -0.6 ? 'left' : on(PAD.right) || x > 0.6 ? 'right' : null;
