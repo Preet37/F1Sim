@@ -59,10 +59,10 @@ class Scalp:
 
     def lay(self, r, pos, comb, length, lift, layer, style, steps):
         """Walks every ribbon from its root to its tip."""
-        n = len(pos); nrm = self.foot(pos)[1]; seg = length / steps; tan = flat(comb, nrm); d = unit_rows(tan * np.cos(lift)[:, None] + nrm * np.sin(lift)[:, None]); at = pos + nrm * layer.get('off', .001); line, norms, dirs = [at], [nrm], [d]
+        n = len(pos); nrm = self.foot(pos)[1]; at_ = (np.arange(steps + 1) / steps) ** style.get('root', 1.); tan = flat(comb, nrm); d = unit_rows(tan * np.cos(lift)[:, None] + nrm * np.sin(lift)[:, None]); at = pos + nrm * layer.get('off', .001); line, norms, dirs = [at], [nrm], [d]
         wave, phase, full, clump = layer['rand']; fall = style.get('fall', .25) * layer.get('fall', 1.); low = self.eye[1] + self.shift[1] - .045
         for k in range(steps):
-            t = (k + 1) / steps; far = (length * t)[:, None]
+            t = at_[k + 1]; seg = length * (t - at_[k]); far = (length * t)[:, None]
             d = unit_rows(d + tan * layer.get('hold', .30) + np.array([0, -1., 0]) * fall * (t if length.max() < .15 else .25 + .75 * t) * (length / .06)[:, None].clip(.2, 3) + clump * .5 + np.cross(d, nrm) * (wave * np.sin(phase + far[:, 0] * style.get('waves', 100.)))[:, None])
             at = at + d * seg[:, None]; near, nrm2 = self.foot(at); gap = ((at - near) * nrm2).sum(1); want = layer.get('off', .001) + .0012 * t + style.get('puff', 0.) * np.sin(np.minimum(1, far[:, 0] / .07) * math.pi * .62) * full
             at = at + nrm2 * (np.maximum(want - gap, 0) - np.maximum(gap - want - .002, 0) * style.get('cling', 0.) * (at[:, 1] > low + .012))[:, None]; at = at - unit_rows((at - self.mid) * [1, 0, 1]) * (style.get('turn', 0.) * smooth(low + .03, low - .02, at[:, 1]) * seg)[:, None]; d = unit_rows(at - line[-1]); nrm = unit_rows(nrm * .4 + nrm2 * .6); tan = flat(tan, nrm); line.append(at); norms.append(nrm); dirs.append(d)
@@ -88,7 +88,7 @@ def ribbons(spec, part, style, seed=2):
         n = layer['count']; pos, m = S.roots(r, n, grow); comb, length, lift = style['comb'](S.local(pos), r, layer); far = lone(pos); ok = (length > .002) & (far < 1.9 * np.median(far)) & (m > (.94 if layer is style['layers'][0] else .72)); pos, comb, length, lift = (z[ok] for z in (pos, comb, length, lift)); n = len(pos); steps = layer.get('steps', 3)
         layer = {**layer, 'rand': (style.get('wave', 0.) * r.uniform(.5, 1.4, n), r.uniform(0, 6.28, n), r.uniform(.6, 1., n), r.normal(size=(n, 3)) * layer.get('mess', .10))}
         if 'cut' in style:                                          # let it all hang, then go round with the scissors
-            line = S.local(S.lay(r, pos, comb, np.full(n, .32), lift, layer, style, 12)[0]); under = line[..., 1] < style['cut'](line[0], line); first = np.where(under.any(0), under.argmax(0), 12); length = np.minimum(length, .32 * (first - .5).clip(.6) / 12 * r.uniform(.93, 1.03, n))
+            line = S.local(S.lay(r, pos, comb, np.full(n, .32), lift, layer, style, 16)[0]); under = line[..., 1] < style['cut'](line[0], line); first = np.where(under.any(0), under.argmax(0), 16); length = np.minimum(length, .32 * ((first - .5).clip(.6) / 16) ** style.get('root', 1.) * r.uniform(.93, 1.03, n))
         L, Nn, D = S.lay(r, pos, comb, length, lift, layer, style, steps); wide = layer['wide'] * r.uniform(.7, 1.25, n)
         strip = r.randint(*((0, STRIPS // 2) if layer.get('thick', True) else (STRIPS // 2, STRIPS)), size=n); flip = np.where(r.rand(n) < .5, -1, 1); tone_, depth, root = style['tone'](S.local(pos), r, n), layer.get('depth', 1.), layer.get('root', .80)
         parts.append(S.sheet('hair', L, Nn, D, wide, layer.get('taper', .35), r.normal(size=n) * layer.get('tilt', .25),

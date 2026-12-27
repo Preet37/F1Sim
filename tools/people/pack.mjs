@@ -32,16 +32,18 @@ if (what === 'thin') {
     idx = Uint32Array.from(idx, (i) => remap[i]);
     const place = (fill, Type, k) => { const o = new Type(count * k); remap.forEach((to, from) => { if (to !== 0xffffffff) fill(o, to * k, from); }); return o; };
     const q = (x) => Math.max(-32767, Math.min(32767, Math.round(x)));
+    // Nobody sees a tenth of a millimetre on a sleeve, and round numbers pack smaller.
+    const [pg, ng, ug] = { head: [2, 1, 8], eyes: [1, 1, 8], mouth: [4, 4, 8] }[part.name] ?? [8, 4, 16], to = (x, g) => Math.round(x / g) * g;
     const out = { name: part.name, verts: count, tris: idx.length / 3 };
     out.index = put(E.encodeIndexBuffer(new Uint8Array(new Uint32Array(idx).buffer), idx.length, 4));
-    out.position = vert(place((o, t, f) => { for (let c = 0; c < 3; c++) o[t + c] = q((p[f * 3 + c] - job.mid[c]) * K); }, Int16Array, 4), 8, count);
-    out.normal = vert(place((o, t, f) => { for (let c = 0; c < 3; c++) o[t + c] = Math.round(n[f * 3 + c] * 127); }, Int8Array, 4), 4, count);
-    out.uv = vert(place((o, t, f) => { for (let c = 0; c < 2; c++) o[t + c] = Math.round(Math.max(0, Math.min(1, uv[f * 2 + c])) * 65535); }, Uint16Array, 2), 4, count);
+    out.position = vert(place((o, t, f) => { for (let c = 0; c < 3; c++) o[t + c] = to(q((p[f * 3 + c] - job.mid[c]) * K), pg); }, Int16Array, 4), 8, count);
+    out.normal = vert(place((o, t, f) => { for (let c = 0; c < 3; c++) o[t + c] = Math.max(-127, Math.min(127, to(n[f * 3 + c] * 127, ng))); }, Int8Array, 4), 4, count);
+    out.uv = vert(place((o, t, f) => { for (let c = 0; c < 2; c++) o[t + c] = Math.min(65535, to(Math.max(0, Math.min(1, uv[f * 2 + c])) * 65535, ug)); }, Uint16Array, 2), 4, count);
     out.joints = vert(place((o, t, f) => { for (let c = 0; c < 4; c++) o[t + c] = j[f * 4 + c]; }, Uint8Array, 4), 4, count);
     out.weights = vert(place((o, t, f) => {
       let left = 255; for (let c = 3; c > 0; c--) { o[t + c] = Math.round(w[f * 4 + c] * 255); left -= o[t + c]; } o[t] = left;
     }, Uint8Array, 4), 4, count);
-    if (part.extra) { const x = f32(part.extra); out.extra = vert(place((o, t, f) => { for (let c = 0; c < 4; c++) o[t + c] = Math.round(Math.max(0, Math.min(1, x[f * 4 + c])) * 255); }, Uint8Array, 4), 4, count); }
+    if (part.extra) { const x = f32(part.extra); out.extra = vert(place((o, t, f) => { for (let c = 0; c < 4; c++) o[t + c] = Math.min(255, to(Math.max(0, Math.min(1, x[f * 4 + c])) * 255, 4)); }, Uint8Array, 4), 4, count); }
     if (part.shapes) {
       out.shapes = {};
       for (const [name, range] of Object.entries(part.shapes)) {

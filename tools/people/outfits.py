@@ -61,7 +61,7 @@ def race(v, w, M, spec, main=.9, accent=.72, piping=CHALK * .9, waist=False):
     """A race suit. With `waist`, only what is left of it when the top half has been taken off."""
     name = 'outfit_male_casualsuit02'; q = garment(name, v, w, M); lab = islands(q); low = np.array([q.p[lab == i, 1].min() for i in range(lab.max() + 1)]); legs_ = low[lab] < -.3; legs, top = choose(q, legs_), choose(q, ~legs_); belt = legs.p[:, 1].max() - .022
     folds = soft_bumps(name + '_normal.jpg', 2.5, 1.5); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; p, tri = posed_body(v, w, M); neck = tree_of((p, tri))
-    legs.p = over(neck, legs.p, .006); legs.n = welded_normals(legs)
+    legs.p = over(neck, legs.p, .006); legs.n = welded_normals(legs); cuffed(top, J)
     def cloth(c):
         turn, along = limb(c.p, c.x, J['upperarm01'], J['lowerarm01'], J['wrist']); arm = c.w[:, [BONE[n + s] for n in ('arm', 'fore', 'twist', 'hand') for s in 'LR']].sum(1); leg = (c.y < belt - .02) & (arm < .3); lturn, lalong = limb(c.p, c.x, J['upperleg01'], J['lowerleg01'], J['foot'])
         col = np.tile(COLOUR * main, (len(c.p), 1)) * (1 + .05 * c.cloud(26, 2))[:, None]; cz = .02; round_ = np.arctan2(c.z - cz, np.abs(c.x)); side = np.abs(round_ + .08)
@@ -134,15 +134,25 @@ def skin_one(p, M):
 def creases(c, J, belt=None, loose=1.):
     """Folds of a heavy cloth, in metres: rings where a limb bends, gathers over a belt, long pulls across a chest and down from the seat."""
     ridge = lambda q, f, s: (1 - np.abs(c.grain(q, f, s)).clip(0, 1)) ** 2; arm = c.w[:, [BONE[n + s] for n in ('arm', 'fore', 'twist', 'hand') for s in 'LR']].sum(1); a = smooth(.35, .7, arm); leg = c.w[:, [BONE[n + s] for n in ('thigh', 'shin', 'foot') for s in 'LR']].sum(1); l = smooth(.3, .8, leg) * (1 - a); side = np.where(c.x > 0, 3., -3.); h = np.zeros(len(c.p))
-    for on, js, bends, seed in ((a, ('upperarm01', 'lowerarm01', 'wrist'), ((1., .20, .0034), (1.95, .16, .0024), (.12, .22, .0022)), 11), (l, ('upperleg01', 'lowerleg01', 'foot'), ((1., .16, .0032), (1.97, .16, .0052), (.10, .20, .0030)), 23)):
+    for on, js, bends, seed in ((a, ('upperarm01', 'lowerarm01', 'wrist'), ((1., .20, .0034), (1.95, .16, .0024)), 11), (l, ('upperleg01', 'lowerleg01', 'foot'), ((1., .16, .0032), (1.97, .16, .0052), (.10, .20, .0030)), 23)):
         if js[0] not in J or on.max() <= 0:
             continue
         turn, along = limb(c.p, c.x, *(J[n] for n in js)); q = np.stack([along * .30, np.sin(turn) * .022 + along * .05, np.cos(turn) * .022 + side], 1); r = ridge(q, 34, seed) - .45; long_ = ridge(np.stack([along * .05, np.sin(turn) * .05, np.cos(turn) * .05 + side], 1), 22, seed + 1) - .45
         h += on * (r * sum(k * np.exp(-((along - at) / wide) ** 2) for at, wide, k in bends) + long_ * .0014)
+    pull = c.y * .9 + np.abs(c.x) * .75; h += a * (ridge(np.stack([pull * .55, c.z * .20, side], 1), 26, 13) - .45) * .0026 * np.exp(-((limb(c.p, c.x, *(J[n] for n in ('upperarm01', 'lowerarm01', 'wrist')))[1] - .22) / .34) ** 2)
     body_ = (1 - a) * (1 - l); s = np.sign(c.x); drag = ridge(np.stack([(c.y + np.abs(c.x) * .9) * 1., c.x * .22, c.z * .22 + s], 1), 17, 31) - .45; h += body_ * drag * .0022 * smooth(0, .10, np.abs(c.x))
     if belt is not None:
         z = np.arctan2(c.x, c.z); up = np.exp(-((c.y - belt) / .075).clip(0) ** 1.3) * (c.y > belt - .03); h += body_ * up * (ridge(np.stack([np.sin(z) * .16, np.cos(z) * .16, c.y * .16], 1), 38, 41) - .4) * .0046
     return h * loose * 1.5
+
+
+def cuffed(q, J):
+    """Sleeves that end in a clean ring."""
+    e = edges(q) & (arm_share(q) > .5); d = unit(J['wrist'] - J['lowerarm01'])
+    for s in (-1, 1):
+        flip = np.array([s, 1, 1]); i = np.flatnonzero(e & (q.p[:, 0] * s > 0)); r = q.p[i] * flip - J['wrist']; t = r @ d; i, r, t = i[t > -.08], r[t > -.08], t[t > -.08]; end = np.percentile(t, 85); o = r - t[:, None] * d; c = (o.max(0) + o.min(0)) / 2; o = o - c; k = np.linalg.norm(o, axis=1); a = np.median(k)
+        q.p[i] = (J['wrist'] + d * end + c + o * (a / k)[:, None] * .7 + o * .3) * flip
+    q.n = welded_normals(q); return q
 
 
 def ready(name, v, w, M):
@@ -351,7 +361,7 @@ def tied(v, w, M, spec, y=.165):
 
 def undershirt(v, w, M, spec, tint=(.50, .50, .48), low=.150):
     """What is under a race suit: long sleeves, flat seams, close to the skin."""
-    q = garment('outfit_male_casualsuit02', v, w, M); lab = islands(q); q = choose(q, np.isin(lab, [i for i in range(lab.max() + 1) if q.p[lab == i, 1].min() > -.3])); q = choose(q, (q.p[:, 1] > low) | (arm_share(q) > .3)); neck = tree_of(posed_body(v, w, M)); q.p = over(neck, q.p, .0035); q.n = welded_normals(q); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist')}; sh = J['upperarm01']
+    q = garment('outfit_male_casualsuit02', v, w, M); lab = islands(q); q = choose(q, np.isin(lab, [i for i in range(lab.max() + 1) if q.p[lab == i, 1].min() > -.3])); q = choose(q, (q.p[:, 1] > low) | (arm_share(q) > .3)); neck = tree_of(posed_body(v, w, M)); q.p = over(neck, q.p, .0035); q.n = welded_normals(q); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist')}; sh = J['upperarm01']; cuffed(q, J)
     def paint(c):
         arm = arm_share(c); seam = np.abs(np.abs(c.x) - .070 - .60 * (sh[1] + .075 - c.y)) / 1.17; k = np.exp(-(seam / .0016) ** 2) * (c.y > sh[1] - .12); side = np.exp(-(np.arctan2(c.z - .02, np.abs(c.x)) / .02) ** 2) * (arm < .3); col = np.tile(tint, (len(c.p), 1)) * (1 + .03 * c.cloud(60, 2) - .16 * k - .12 * side)[:, None]
         c.imprint('name', (0, sh[1] - .105), .105, ink='colour'); return col, np.zeros((len(c.p), 2)), .88, creases(c, J, .19, .62) - .0008 * k
