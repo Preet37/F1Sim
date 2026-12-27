@@ -1150,8 +1150,6 @@ export class RaceEngine {
       // Cars queue in the pit lane in their garages and leave under the
       // limiter. This is how every session that is not a race start actually
       // begins — nobody is teleported onto the circuit at speed.
-      const pit = this.track.def.pitLane;
-
       for (let i = 0; i < field.length; i++) {
         const car = field[i];
         // Each car sits in its OWN box, under its own garage, rather than being
@@ -1159,17 +1157,10 @@ export class RaceEngine {
         // paint is and where the buildings are, and it is where a driver
         // looking for their car would expect to find it.
         //
-        // Placed on the lane's centreline, and NOT moved outboard into the
-        // working lane here even though that is where the box is. Issue #83 is
-        // about a car that never pulls away and it is fixed in `updatePitLane`,
-        // which is the only place that can tell the difference — a car waiting
-        // its turn to be released and a car that is never going to move look
-        // identical at t=0. Putting all twenty in the working lane instead was
-        // measured and is worse: the boxes are spaced 11m apart ALONG THE
-        // CENTRELINE, so at Monaco's lateral offset on a curved lane the gap
-        // between two adjacent parked cars closes from 2.24m to 2.00m against
-        // a 2.0m car width, and two of them touch.
-        car.placeOnTrack(this.track, car.pitBoxS, pit.lateralOffsetM, 0);
+        // In the working lane, where the box is. On the fast lane's centreline a
+        // driver who never pulls away holds up everybody behind (issue #83): a
+        // car that is standing still is not moved sideways for anyone.
+        car.placeOnTrack(this.track, car.pitBoxS, this.pitWorkingLat, 0);
         car.lap = 0;
         car.lapStartTime = 0;
         car.inPitLane = true;
@@ -2420,7 +2411,8 @@ export class RaceEngine {
       // further down the lane would queue behind the one being serviced and the
       // pit lane would deadlock, which is precisely the failure the comment on
       // `isSolidWreck` describes for wrecks on the racing line.
-      if (other.inPitBox) continue;
+      // The same goes for a car that has not left its box since the session began.
+      if (other.inPitBox || (other.inPitLane && !other.pulledAwayFromBox)) continue;
 
       const theirSpeed = theirSpeedNow;
       const dLat = other.lateral - car.lateral;
