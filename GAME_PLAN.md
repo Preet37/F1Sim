@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**179 problems found. 178 done, 1 to go.**
+**184 problems found. 183 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 32 | 32 |
+| Found later, by playing it | 37 | 37 |
 
 ## How to use a prompt
 
@@ -1599,6 +1599,51 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Do this.** Say where you finished and what that means, once, at the top.
 - **It is right when.** It does so in all three series.
 
+### [x] NEW-33. A phone opens without pedals
+
+> **Done.** They do.
+
+- **What the player sees.** On a phone the first race starts with a card of keyboard keys and nothing to press the throttle with.
+- **Why it happens.** The touch pedals waited for a first touch, and the controls card always printed the keyboard.
+- **Do this.** Show the pedals from the start on a touch screen, and write the card for whatever the player is holding: keys, a gamepad, a wheel or a phone.
+- **It is right when.** `npm run validate:gamepad` and `npm run probe:phone` pass, and a phone-sized window shows pedals before the lights.
+
+### [x] NEW-34. The newest radio message is cut off
+
+> **Done.** It can.
+
+- **What the player sees.** Your engineer is talking and the last line is below the edge of the card.
+- **Why it happens.** In `src/ui/Hud.ts` the rows were set to a display mode in which the two-line limit does nothing, so old messages kept their full height.
+- **Do this.** Hide the oldest row until the newest one fits whole.
+- **It is right when.** With four long messages in a row, the newest can always be read to its end.
+
+### [x] NEW-35. The tyres read Cold for the whole race
+
+> **Done.** It is.
+
+- **What the player sees.** You are on the tenth lap, sliding nowhere, and the dashboard still says that the tyres are cold.
+- **Why it happens.** The word was measured against the temperature on the tyre maker's label. A medium tyre in this game races between 62 and 89 degrees, and its label starts at 95.
+- **Do this.** Measure the word in `src/race/WheelData.ts` against the temperature that tyre really races at.
+- **It is right when.** Cold is shown on the way out of the pits and after a long safety car, and not on a flying lap.
+
+### [x] NEW-36. Sticks hang under the back of the car
+
+> **Done.** Nothing does.
+
+- **What the player sees.** Behind any car, thin dark bars reach down to the road.
+- **Why it happens.** The fins of the floor in `src/render/CarMesh.ts` were all as long as the longest one.
+- **Do this.** End each fin just under the floor above it.
+- **It is right when.** From behind and low down, nothing hangs below the floor.
+
+### [x] NEW-37. The dashboard guesses your fuel on the first lap
+
+> **Done.** It does.
+
+- **What the player sees.** On lap one you are told that you have laps to spare, and the number jumps about.
+- **Why it happens.** It divided by the fuel used so far, which is almost nothing.
+- **Do this.** Say nothing until one whole lap has been measured.
+- **It is right when.** The first number appears on lap two and moves slowly.
+
 ---
 
 ## What would make it better next
@@ -1642,4 +1687,13 @@ Everything here was measured without a graphics card, and nobody has listened to
 
 - **Do this.** Play five laps at Monaco and Spa on the computer you use and on a phone. Note the frame rate in Settings, anything that flickers, and any sound that is too loud, too quiet or wrong.
 - **It is right when.** There is a number for each circuit and device, and every fault has its own item here.
+
+### [ ] NEXT-6. Tyre temperature that you can feel
+
+More heat always means more grip in this game, because the tyres never reach the point where they are too hot. A medium races between 62 and 89 degrees and is at its best from 95. A soft races between 65 and 100. So there is nothing to look after.
+
+- **Start here.** `src/physics/TireModel.ts` for the heat and the window, and `src/physics/VehiclePhysics.ts` for how the front and rear tyres share the grip.
+- **Do this.** Move the window to where the tyres really race, so that a careful out-lap warms them and a lap of sliding cooks them. Do the front and the rear together: moving one of them alone changes how the car turns.
+- **Careful.** Lap times on all eleven circuits, the first corner on cold tyres and the balance of the car all hang on this. Change it in one step, and measure before and after.
+- **It is right when.** Three pushing laps in a row are slower than two pushing laps with a cooler one between them, `npm run probe:firstcorner` still passes on every circuit, and lap times move by less than half a second.
 
