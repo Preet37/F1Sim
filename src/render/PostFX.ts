@@ -610,11 +610,13 @@ const GRADE_SHADER = {
         o.x /= uAspect;
 
         // Where the local plane says this neighbour should be.
-        vec2 dp = o / texel;
+        // Whole pixels: the depth read is one pixel's, and on ground seen edge-on
+        // half a row is a metre, which drew dotted rows across every flat surface.
+        vec2 dp = floor(o / texel + 0.5);
         float predictedInv = invC + didx * dp.x + didy * dp.y;
         float predicted = 1.0 / max(predictedInv, 1e-4);
 
-        float d = linearDepth(uv + o);
+        float d = linearDepth(uv + dp * texel);
         float diff = predicted - d;
         // Ramp in from 30mm, so shading noise and depth precision do not
         // register, and out again past 0.9m, beyond which it is another object.

@@ -1604,9 +1604,10 @@ export class SurfaceDetail {
           const vec3 DRY_LUMA = vec3(0.2126, 0.7152, 0.0722);
           vec3 dryGlare = reflectedLight.directSpecular;
           dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.42;
-          reflectedLight.directSpecular = mix(dryGlare, reflectedLight.directSpecular, wetAmount);
+          // A wet film is so smooth that one lamp becomes a blinding post on the road.
+          reflectedLight.directSpecular = mix(dryGlare, min(reflectedLight.directSpecular, vec3(0.14)), wetAmount);
           dryGlare = reflectedLight.indirectSpecular;
-          dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.38;
+          dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.65;
           reflectedLight.indirectSpecular = mix(dryGlare, reflectedLight.indirectSpecular, wetAmount);
         `)
         .replace('#include <opaque_fragment>', /* glsl */`

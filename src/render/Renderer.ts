@@ -45,6 +45,9 @@ import { VergeField } from './VergeField';
 import { PlanarReflection } from './PlanarReflection';
 import { buildSafetyCar, type SafetyCarVisual } from './SafetyCarMesh';
 import type { RaceEngine } from '../race/RaceEngine';
+import { newWheelGround, wheelGround } from '../race/WheelGround';
+import { newWheelData, readWheelData } from '../race/WheelData';
+import { WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR } from '../physics/VehiclePhysics';
 import type { CarEntry } from '../race/CarEntry';
 // One threshold, read by the simulation (which files the debris and raises the
 // flag) and by the renderer (which takes the part off the car). It used to be
@@ -292,7 +295,9 @@ export class Renderer {
   private paddock: PaddockScene | null = null;
   /** The player's own pit box, highlighted so they can find it. */
   private pitBox: PitBoxMarker | null = null;
-  private pitCrew: PitCrewScene | null = null;
+  private pitCrews: PitCrewScene[] = [];
+  private readonly crewed = new Set<number>();
+  private readonly wheelData = newWheelData();
   private startGantry: StartGantryScene | null = null;
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
@@ -330,6 +335,11 @@ export class Renderer {
   private readonly roadQuat = new THREE.Quaternion();
   /** Scratch for the road's attitude under the car currently being placed. */
   private readonly carSurfacePose = newSurfacePose();
+  /** Where the ground is under each wheel, and what the springs have made of it so far. */
+  private readonly underWheels = newWheelGround();
+  private readonly bodyHeave: number[] = [];
+  private readonly bodyRoll: number[] = [];
+  private readonly bodyPitch: number[] = [];
   /**
    * The safety car.
    *
@@ -925,11 +935,12 @@ export class Renderer {
     }
 
     // The working pit crew: twenty-one people, their equipment and the release
-    // light. Exactly ONE crew exists — it follows whichever car is being
-    // serviced and hides when none is — so a pit lane with nothing happening in
-    // it costs a visibility test. See `PitCrew.ts`.
-    this.pitCrew = buildPitCrew(this.features.detail);
-    this.scene.add(this.pitCrew.root);
+    // light. Each follows a car being serviced and hides when there is none, so
+    // a quiet pit lane costs a visibility test. A second one, off the lowest
+    // tier, is for the car stopping next to yours. See `PitCrew.ts`.
+    const crews = this.features.detail === 'low' ? 1 : 2;
+    this.pitCrews = Array.from({ length: crews }, () => buildPitCrew(this.features.detail));
+    for (const c of this.pitCrews) this.scene.add(c.root);
 
     // The start-light gantry over the line. Present for every session — a
     // practice out-lap passes under a dark one, which is correct — and driven
@@ -1337,11 +1348,11 @@ export class Renderer {
       this.startGantry.dispose();
       this.startGantry = null;
     }
-    if (this.pitCrew) {
-      this.scene.remove(this.pitCrew.root);
-      this.pitCrew.dispose();
-      this.pitCrew = null;
+    for (const c of this.pitCrews) {
+      this.scene.remove(c.root);
+      c.dispose();
     }
+    this.pitCrews = [];
     if (this.marshalPosts) {
       this.scene.remove(this.marshalPosts.root);
       this.marshalPosts.dispose();
@@ -1637,7 +1648,8 @@ export class Renderer {
 
     // The crew. Poses twenty-one figures from the engine's own resolved stop
     // while a car is in its box, and returns after one branch when none is.
-    this.pitCrew?.update(engine);
+    this.crewed.clear();
+    for (const c of this.pitCrews) c.update(engine, this.director.camera.position, this.crewed);
     this.startGantry?.update(engine);
 
     // The marshal panels. Cheap: the colour buffer is only touched on the frame
@@ -1793,8 +1805,9 @@ export class Renderer {
     }
 
     if (!this.post.fx) return;
-    if (this.director.mode !== this.lastMode) {
-      this.lastMode = this.director.mode;
+    const view = this.director.lookBack ? 'back' : this.director.mode;
+    if (view !== this.lastMode) {
+      this.lastMode = view;
       this.post.noteCut();
     }
     cam.updateMatrixWorld();
@@ -2280,6 +2293,23 @@ export class Renderer {
         roll = lean.roll;
         pitch = lean.pitch;
       }
+      // Each wheel stands on what is really under it: a kerb, a dip, a verge that
+      // lies lower than the road. The body follows on its springs.
+      const g = this.underWheels;
+      if (car.retired || car.inPitBox) {
+        g.travelM.fill(0); g.heaveM = 0; g.rollRad = 0; g.pitchRad = 0;
+      } else {
+        wheelGround(track, engine.surfaces, (gs, gl) => bankedCarGroundY(track, gs, gl),
+          car.renderS, car.renderLateral, car.renderHeading,
+          { y: v.root.position.y, pitch: surf.pitch, roll: surf.roll }, g);
+      }
+      // The eye has a pose of its own, and the cockpit must not move round it.
+      if (inside) { g.heaveM = 0; g.rollRad = 0; g.pitchRad = 0; }
+      const heave = this.bodyHeave[i] = damp(this.bodyHeave[i] ?? 0, g.heaveM, 22, dt);
+      this.bodyRoll[i] = damp(this.bodyRoll[i] ?? 0, g.rollRad, 22, dt);
+      this.bodyPitch[i] = damp(this.bodyPitch[i] ?? 0, g.pitchRad, 22, dt);
+      v.root.position.y += heave;
+      v.planted.position.y = -heave;
       this.leanRoll[i] = damp(this.leanRoll[i], roll, 8, dt);
       this.leanPitch[i] = damp(this.leanPitch[i], pitch, 8, dt);
 
@@ -2292,9 +2322,9 @@ export class Renderer {
       // same Euler and both were wrong together, which is why it never showed
       // up as a mismatch. Issue #71.
       v.root.rotation.set(
-        surf.pitch + this.leanPitch[i],
+        surf.pitch + this.leanPitch[i] + this.bodyPitch[i],
         car.renderHeading,
-        surf.roll + this.leanRoll[i],
+        surf.roll + this.leanRoll[i] + this.bodyRoll[i],
         'YXZ',
       );
       // The body leans and the tyres do not. A wreck lies over as one piece.
@@ -2347,11 +2377,19 @@ export class Renderer {
       // about Y, but that lives on the MESH, inside the spin group, so the axis
       // being spun about is the car's own x on every corner. The tyre is a solid
       // of revolution either way.
-      const spin = (p.speedMs / v.tyreRadiusM) * dt;
-      v.frontLeftSpin.rotation.x += spin;
-      v.frontRightSpin.rotation.x += spin;
-      v.rearLeftSpin.rotation.x += spin;
-      v.rearRightSpin.rotation.x += spin;
+      // Each at its own rate, so a locked wheel stands still and a spinning one
+      // runs away. The mesh's names are the other way round to the driver's: its
+      // "left" wheels are on the driver's right.
+      const hub = v.tyreRadiusM;
+      const turn = p.wheelRateRadS;
+      v.frontLeftSpin.rotation.x += turn[WHEEL_FR] * dt;
+      v.frontRightSpin.rotation.x += turn[WHEEL_FL] * dt;
+      v.rearLeftSpin.rotation.x += turn[WHEEL_RR] * dt;
+      v.rearRightSpin.rotation.x += turn[WHEEL_RL] * dt;
+      v.frontLeftSteer.position.y = hub + g.travelM[WHEEL_FR];
+      v.frontRightSteer.position.y = hub + g.travelM[WHEEL_FL];
+      v.rearLeftSteer.position.y = hub + g.travelM[WHEEL_RR];
+      v.rearRightSteer.position.y = hub + g.travelM[WHEEL_RL];
 
       // Where the front wheels ARE, positive to the right, and not what was asked
       // of them: at speed the car takes a few degrees of a full lock, and with
@@ -2374,6 +2412,7 @@ export class Renderer {
             rpmFraction: p.rpmFraction,
             drsOpen: p.drsOpen,
             ersPercent: p.ersChargePercent,
+            data: readWheelData(engine, car, car.appliedControls.ersMode, this.wheelData),
           });
         }
       }

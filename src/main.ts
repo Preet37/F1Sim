@@ -3346,7 +3346,7 @@ class Game {
           k.slider(panel, {
             name: 'Field of view', note: 'Wider shows more to each side and feels faster. Trackside cameras keep their own lens.',
             value: this.comfort.fov, min: FOV_RANGE.min, max: FOV_RANGE.max, step: 2,
-            format: (v) => (v === 0 ? 'Normal' : `${v > 0 ? '+' : ''}${v}°`),
+            format: (v) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${v}°`),
             onInput: (v) => set({ fov: v }, false),
             onCommit: (v) => set({ fov: v }, true),
           });
@@ -5006,7 +5006,7 @@ class Game {
     this.button('Watch it instead', actions, () => {
       if (this.runningOut) this.runningOut.cancelled = true;
       this.runningOut = null;
-      this.spectating = true;
+      this.watchTheOthers();
       this.setScreen('racing');
     }, 'btn ghost');
 
@@ -5695,6 +5695,16 @@ class Game {
   private retirementShown = false;
   /** Set when the player dismisses the overlay to keep watching. */
   private spectating = false;
+
+  /** From here the cameras follow the race. Only your own car has a cockpit to sit in. */
+  private watchTheOthers(): void {
+    this.spectating = true;
+    const d = this.renderer.director;
+    if (!isOnboardMode(d.mode)) return;
+    d.setMode('chase');
+    this.hud.setCameraLabel(d.modeLabel);
+    this.hud.setCameraMode(d.mode);
+  }
   /** Session time at which the player's car retired, for the delay. */
   private retiredAt = 0;
 
@@ -5850,7 +5860,7 @@ class Game {
         this.runOutToTheFlag(() => this.finishSession());
       });
       act('Watch the race', 'ghost', () => {
-        this.spectating = true;
+        this.watchTheOthers();
         this.dismissRetirement();
       });
     } else {
@@ -5861,7 +5871,7 @@ class Game {
       act('Continue', 'primary', () => this.showRetirementStatus(engine, player));
       act(isQualifying ? 'See out ' + engine.config.name : 'See out the session',
         'ghost', () => {
-          this.spectating = true;
+          this.watchTheOthers();
           this.dismissRetirement();
         });
     }
@@ -6075,7 +6085,7 @@ class Game {
     // published the truncated order as the segment's classification.
     act(isQualifying ? 'See out ' + engine.config.name : 'See out the session',
       'primary', () => {
-        this.spectating = true;
+        this.watchTheOthers();
         this.dismissRetirement();
       });
 
@@ -7163,6 +7173,7 @@ class Game {
         ? player
         : engine.standings.find((c) => !c.retired) ?? engine.standings[0] ?? player;
       if (!focus) return;
+      this.renderer.director.lookBack = this.input.lookBackHeld && focus === player && !engine.over;
       // The alpha the clock has been computing since it was written and nobody
       // ever asked for. Without it every car on the circuit is drawn at the last
       // completed 120Hz step, and because a frame is almost never a whole number

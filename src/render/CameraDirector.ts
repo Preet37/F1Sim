@@ -47,6 +47,8 @@ interface Eye { x: number; y: number; z: number; pitch: number }
 const HOOP_EYE: Eye = { x: EYE_X, y: EYE_Y, z: EYE_Z, pitch: EYE_PITCH };
 /** Just over the T-camera pod, which `car_shape.py` puts at z = -0.035, y = 1.052. */
 const POD_EYE: Eye = { x: 0, y: 1.155, z: -0.03, pitch: 0.150 };
+/** Looking back: above the engine cover, over the top of the rear wing. */
+const BACK_EYE = { behind: 1.1, up: 1.42, fov: 46 };
 
 /**
  * Near plane, per mode.
@@ -337,6 +339,9 @@ export class CameraDirector {
   /** When set, frames the picture instead of the mode. */
   shot: CameraShot | null = null;
   private shotCut = -1;
+  /** Held by the driver: straight back over the rear wing, from any camera. */
+  lookBack = false;
+  private lookedBack = false;
 
   /** The height of the drawn ground, set by whoever drew it. */
   groundAt: ((x: number, z: number) => number) | null = null;
@@ -890,7 +895,18 @@ export class CameraDirector {
       this.shotCut = -1;
       this.initialised = false;
       this.solidPull = 0;
+    } else if (this.lookBack) {
+      this.camera.position.set(car.renderX - sinH * BACK_EYE.behind, carY + BACK_EYE.up, car.renderZ - cosH * BACK_EYE.behind);
+      this.smoothedLook.set(car.renderX - sinH * 40, carY + 0.2, car.renderZ - cosH * 40);
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(this.smoothedLook);
+      if (this.camera.fov !== BACK_EYE.fov) { this.camera.fov = BACK_EYE.fov; this.camera.updateProjectionMatrix(); }
+      solid = false;
+    } else if (this.lookedBack) {
+      this.initialised = false;
+      this.solidPull = 0;
     }
+    this.lookedBack = this.lookBack;
 
     // Never let the camera drop below the road.
     //

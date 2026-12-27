@@ -9,6 +9,11 @@ import type { RaceEngine } from './RaceEngine';
  * The HUD reads the same functions, so the wheel and the HUD cannot disagree.
  */
 
+/** What the battery is being asked to do, in the words the player sees. */
+export const BATTERY_MODES: Record<ErsMode, string> = {
+  harvest: 'Charging', balanced: 'Balanced', push: 'Attack', overtake: 'Full power',
+};
+
 export type TyreHeat = 'hot' | 'cold' | 'ideal';
 
 /** What fills the whole screen when it is out, the most important first. */

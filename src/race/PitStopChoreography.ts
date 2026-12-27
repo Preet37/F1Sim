@@ -191,13 +191,11 @@ export const PIT_CREW: readonly CrewStation[] = (() => {
   out.push({ role: 'rear-jack', corner: null, x: 0, z: REAR_AXLE_Z - 1.75, heading: 0 });
   // A spare of each, front and rear, standing off the working area.
   //
-  // Both on the GARAGE side (-x here, because +x is the car's left and the
-  // garages are on its right when the lane runs the normal way round). A spare
-  // jack man standing out in the fast lane is a man standing in the road other
-  // cars are driving down at 80 km/h, and that is the one place in a pit lane
-  // nobody stands.
-  out.push({ role: 'spare-jack', corner: null, x: -2.6, z: FRONT_AXLE_Z + 1.4, heading: Math.PI - 0.5 });
-  out.push({ role: 'spare-jack', corner: null, x: -2.6, z: REAR_AXLE_Z - 1.3, heading: 0.5 });
+  // Both on the GARAGE side, which is +x: `PitCrew` mirrors the whole plan so
+  // that it always is. They were at -2.6, which is six tenths of a metre into
+  // the fast lane at every circuit, where other cars pass at 80 km/h.
+  out.push({ role: 'spare-jack', corner: null, x: 1.75, z: FRONT_AXLE_Z + 3.4, heading: Math.PI + 0.35 });
+  out.push({ role: 'spare-jack', corner: null, x: 1.75, z: REAR_AXLE_Z - 1.6, heading: -0.5 });
 
   // Steadying the car, one each side, at the sidepod.
   out.push({ role: 'stabiliser', corner: null, x: -1.35, z: 0.05, heading: Math.PI / 2 });
@@ -209,7 +207,7 @@ export const PIT_CREW: readonly CrewStation[] = (() => {
 
   // The spotter, back and on the garage side, where he can see up the lane past
   // the car without standing in the fast lane it is coming down.
-  out.push({ role: 'spotter', corner: null, x: -2.4, z: REAR_AXLE_Z - 2.6, heading: 0.25 });
+  out.push({ role: 'spotter', corner: null, x: 1.6, z: REAR_AXLE_Z - 2.7, heading: -0.25 });
 
   return out;
 })();

@@ -108,6 +108,9 @@ export function bankHeight(bank: number, lat: number, halfWidth: number): number
  * but there is still ground to draw — the garages and the paddock stand on it.
  */
 const VERGE_FALLBACK_M = 16;
+/** Where the ground beside the road is cut across, metres out: level, and beside banking. */
+const FLAT_CUTS_M: readonly number[] = [0];
+const BANKED_CUTS_M: readonly number[] = [0, 0.6, 1.185, 1.8, 2.5, 3.3, 4.2, 5.3, 6.8, 9.5];
 /** Most the ground beside the road may step in or out between nodes, metres. */
 export const SHOULDER_SLOPE_M = 0.6;
 /**
@@ -1621,15 +1624,19 @@ export function buildTrackMeshes(
         const turn = Math.hypot(s1.nx - s0.nx, s1.nz - s0.nz) * (KERB_SUB / step);
         const climb = Math.abs(s1.elev - s0.elev) / Math.max(0.1, Math.hypot(s1.x - s0.x, s1.z - s0.z));
         const y = Y_ASTRO + Math.min(MAT_LIFT_MAX_M, 0.5 * Math.max(room0, room1) * turn * climb);
-        const g0 = at(s0, KERB_OUTER_M, y);
-        const g1 = at(s1, KERB_OUTER_M, y);
-        const h1 = at(s1, KERB_OUTER_M + astro, y);
-        const h0 = at(s0, KERB_OUTER_M + astro, y);
-        kerbs.quadFlat(
-          g0[0], g0[1], g0[2], g1[0], g1[1], g1[2],
-          h1[0], h1[1], h1[2], h0[0], h0[1], h0[2],
-          COLOUR.astroturf,
-        );
+        const mats = track.banking[a] !== 0 || track.banking[b] !== 0 ? 3 : 1;
+        for (let m = 0; m < mats; m++) {
+          const from = KERB_OUTER_M + astro * m / mats, to = KERB_OUTER_M + astro * (m + 1) / mats;
+          const g0 = at(s0, from, y);
+          const g1 = at(s1, from, y);
+          const h1 = at(s1, to, y);
+          const h0 = at(s0, to, y);
+          kerbs.quadFlat(
+            g0[0], g0[1], g0[2], g1[0], g1[1], g1[2],
+            h1[0], h1[1], h1[2], h0[0], h0[1], h0[2],
+            COLOUR.astroturf,
+          );
+        }
       }
 
       for (let i = 0; i < KERB_SEG.length; i++) {
@@ -1859,6 +1866,15 @@ export function buildTrackMeshes(
           const i1 = framePt(s1, side * (s1.hw + inB), Y_RUNOFF);
           const o1 = framePt(s1, side * (s1.hw + outB), Y_RUNOFF);
           const o0 = framePt(s0, side * (s0.hw + outA), Y_RUNOFF);
+          if (colour === COLOUR.astroturf) {
+            // Folded ground is lit as the flat mat it stands in for.
+            builder.quadUp(
+              i0[0], i0[1], i0[2], i1[0], i1[1], i1[2],
+              o1[0], o1[1], o1[2], o0[0], o0[1], o0[2],
+              [0, 1, 0], colour,
+            );
+            return;
+          }
           builder.quadFlat(
             i0[0], i0[1], i0[2], i1[0], i1[1], i1[2],
             o1[0], o1[1], o1[2], o0[0], o0[1], o0[2],
@@ -1877,11 +1893,24 @@ export function buildTrackMeshes(
         const wide = Math.max(w0, w1);
         const matted = isStreet && (side > 0 ? track.isCurbLeft : track.isCurbRight)[a]
           && (wide < KERB_OUTER_M + ASTROTURF_W_M + SHOULDER_CLEARANCE_M
-            || Math.abs(track.curvature[a]) * (s0.hw + wide + 2) > 1);
+            || Math.abs(track.curvature[a]) > 0.045);
         const ground = matted ? COLOUR.astroturf : vergeColour;
-        if (gravel) strip(runoff, 0, 0, in0, in1, runoffColour);
-        else strip(verge, 0, 0, in0, in1, ground);
-        if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, ground);
+        // Beside a banked road the camber runs out in a curve. One flat strip
+        // across all of it buries the kerb on one side and leaves cars hanging
+        // in the air on the other.
+        const banked = track.banking[a] !== 0 || track.banking[b] !== 0;
+        const cuts = banked ? BANKED_CUTS_M : FLAT_CUTS_M;
+        for (let c = 0; c < cuts.length; c++) {
+          const from = cuts[c], to = cuts[c + 1] ?? Infinity;
+          if (from >= in0 && from >= in1) break;
+          strip(gravel ? runoff : verge, Math.min(from, in0), Math.min(from, in1),
+            Math.min(to, in0), Math.min(to, in1), gravel ? runoffColour : ground);
+        }
+        if (w0 > in0 || w1 > in1) {
+          const m0 = banked ? (in0 + w0) / 2 : w0, m1 = banked ? (in1 + w1) / 2 : w1;
+          strip(verge, in0, in1, m0, m1, ground);
+          if (banked) strip(verge, m0, m1, w0, w1, ground);
+        }
         // Nothing grows on the pit lane, its apron or the paddock behind it.
         const lapS = track.dist[a];
         const inPits = side === pitGeom.sign && pitGeom.covers(lapS);
@@ -1936,6 +1965,15 @@ export function buildTrackMeshes(
           // Taller than a bank would stand, it is a retaining wall.
           // Cast a length at a time, and no two lengths came out the same grey.
           const wall = Math.max(e0[1] - g0, e1[1] - g1) > RETAINED_M;
+          if (matted && !wall) {
+            // Shows through where the ground above it folds.
+            verge.quadUp(
+              e0[0], e0[1], e0[2], e1[0], e1[1], e1[2],
+              e1[0], Math.min(g1, e1[1]), e1[2], e0[0], Math.min(g0, e0[1]), e0[2],
+              [0, 1, 0], ground,
+            );
+            continue;
+          }
           (wall ? walls : verge).quad(
             e0[0], e0[1], e0[2],
             e1[0], e1[1], e1[2],

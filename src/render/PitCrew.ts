@@ -128,12 +128,17 @@ export interface CrewFrame {
   /** Whose crew this is. Used to decide when the kit colours need rewriting. */
   teamId: string;
   teamColour: number;
+  /** Seconds since the car drove away. Left out while it is still there. */
+  goneS?: number;
 }
 
 export interface PitCrewScene {
   root: THREE.Group;
-  /** Poses the crew for this frame. Costs one branch when nothing is happening. */
-  update(engine: RaceEngine): void;
+  /**
+   * Poses the crew for this frame. Costs one branch when nothing is happening.
+   * Two crews share the lane: `taken` holds the cars another one already has.
+   */
+  update(engine: RaceEngine, eye?: THREE.Vector3, taken?: Set<number>): void;
   /**
    * Poses the crew from a frame that no engine produced.
    *
@@ -157,6 +162,9 @@ export interface PitCrewScene {
  */
 const CREW_OUT_LEAD_M = 140;
 
+/** How long they stand and watch after the car has gone, seconds. */
+const CREW_WATCH_S = 5;
+
 /**
  * How far the jacks lift the car, metres.
  *
@@ -175,7 +183,6 @@ const WHEEL_RADIUS_M = 0.36;
 
 const _m = new THREE.Matrix4();
 const _fig = new THREE.Matrix4();
-const _box = new THREE.Matrix4();
 const _tool = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 /**
@@ -187,11 +194,6 @@ const _pos = new THREE.Vector3();
  * inside the same closure would be a silly place to start. `box` aliases the
  * scratch matrix the caller has just written, and `poseFrom` notices.
  */
-const _crewFrame: CrewFrame = {
-  box: _m, heading: 0, outward: 1, apronFrom: 0, carMag: 0,
-  progress: null, corners: null, elapsedS: 0, noseChange: false,
-  working: false, teamId: '', teamColour: 0xffffff,
-};
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const smooth = (t: number): number => {
@@ -233,6 +235,13 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
   const root = new THREE.Group();
   root.name = 'pit-crew';
   root.visible = false;
+  // Each crew's own, because it is still standing there when the next car comes in.
+  const _box = new THREE.Matrix4();
+  const _crewFrame: CrewFrame = {
+    box: _box, heading: 0, outward: 1, apronFrom: 0, carMag: 0,
+    progress: null, corners: null, elapsedS: 0, noseChange: false,
+    working: false, teamId: '', teamColour: 0xffffff,
+  };
 
   const detail = quality === 'low' ? CREW_DETAIL_LOW : CREW_DETAIL_HIGH;
   const tools = crewToolGeometries(detail);
@@ -308,23 +317,46 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
    * Failing that, any car actually stationary in a box: an AI stop happening in
    * front of you is worth seeing, and it is the same rig at a different place.
    */
-  function focusCar(engine: RaceEngine): CarEntry | null {
+  function focusCar(engine: RaceEngine, eye?: THREE.Vector3, taken?: Set<number>): CarEntry | null {
     const player = engine.playerCar;
     if (player && !player.retired && player.inPitLane && !player.pitTransitOnly &&
-        (player.inPitBox || !player.servicedThisVisit)) {
+        (player.inPitBox || !player.servicedThisVisit) && !taken?.has(player.index)) {
       return player;
     }
-    for (const car of engine.cars) if (car.inPitBox) return car;
-    return null;
+    let best: CarEntry | null = null;
+    let near = Infinity;
+    for (const car of engine.cars) {
+      if (!car.inPitBox || taken?.has(car.index)) continue;
+      const d = eye ? (car.renderX - eye.x) ** 2 + (car.renderZ - eye.z) ** 2 : 0;
+      if (d < near) { near = d; best = car; }
+    }
+    return best;
+  }
+
+  /** The car they last worked on, and when it left. */
+  let worked: CarEntry | null = null;
+  let workedAt = 0;
+
+  /** Still in the box, watching it go down the lane. */
+  function watchItGo(engine: RaceEngine): boolean {
+    const goneS = engine.time - workedAt;
+    if (!worked || goneS < 0 || goneS > CREW_WATCH_S) { worked = null; return false; }
+    _crewFrame.goneS = Math.max(goneS, 0.001);
+    return true;
   }
 
   return {
     root,
 
-    update(engine: RaceEngine): void {
-      const car = focusCar(engine);
+    update(engine: RaceEngine, eye?: THREE.Vector3, taken?: Set<number>): void {
+      let car = focusCar(engine, eye, taken);
+      // Let the other crew have it while these still have a car to watch.
+      if (car && car !== worked && car !== engine.playerCar && taken && worked && engine.time - workedAt < 2.5) car = null;
+      if (car) taken?.add(car.index);
+      _crewFrame.goneS = undefined;
       if (!car) {
-        root.visible = false;
+        root.visible = watchItGo(engine);
+        if (root.visible) this.poseFrom(_crewFrame);
         return;
       }
 
@@ -333,10 +365,13 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       const boxAhead = car.perception.pitBoxAheadM;
       const approaching = !working && boxAhead >= 0 && boxAhead < CREW_OUT_LEAD_M;
       if (!approaching && !working) {
-        root.visible = false;
+        root.visible = watchItGo(engine);
+        if (root.visible) this.poseFrom(_crewFrame);
         return;
       }
       root.visible = true;
+      worked = working && view.result ? car : null;
+      workedAt = engine.time;
 
       // The box's frame, taken from the CAR and not from the painted marks: the
       // crew work on the car where it actually stopped, which is the whole
@@ -423,6 +458,13 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       // there, and then the stop still has to happen.
       const standOff = prog !== null && prog.phase === 'penalty-hold' ? 1 : 0;
 
+      const gone = frame.goneS ?? 0;
+      const away = gone > 0 ? ramp(gone, 0, 0.6) : 0;
+      // The car comes down once the last nut is tight, and the men at each end
+      // are out of its way before it is let go.
+      const last = done && !standOff ? Math.max(done[0].doneS, done[1].doneS, done[2].doneS, done[3].doneS) : Infinity;
+      const clearOff = gone > 0 ? 1 : prog && t > last ? smooth(1 - prog.jack) : 0;
+
       for (let i = 0; i < n; i++) {
         const m = members[i];
         const st = m.station;
@@ -476,6 +518,8 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
             // the front jack man's own rule is that he steps in front of a car
             // that is no longer moving.
             dz = working ? 0 : (st.role === 'front-jack' ? 1.1 : -1.1);
+            if (st.role === 'front-jack') dx = clearOff * 1.55;
+            else dz -= clearOff * 0.7;
             break;
           }
           case 'spare-jack':
@@ -508,10 +552,27 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
           dz = 0;
         }
 
+        // The car has gone. Up off the knees, a pace back, and watch it.
+        if (away > 0) {
+          a = st.role === 'front-jack' || st.role === 'rear-jack' ? POSTURES.jackUp : a;
+          b = POSTURES.stand;
+          k = away;
+          if (st.x > 0) dx += 0.35 * away;
+          else if (st.x < 0) {
+            // The lane side, which it drives out across: the front of them run
+            // back past its tail, the rest step into the empty box behind it.
+            const front = st.z > -0.5;
+            const go = front ? ramp(gone, 0, 1.15) : ramp(gone, 0.7, 1.5);
+            if (front) { dx -= (st.role === 'front-wing' ? 0.6 : 0.1) * go; dz -= (st.z + 2.1 - (st.z - 1.7) * 0.5) * go; }
+            else dx += 1.1 * go;
+            if (go > 0 && go < 1) { b = POSTURES.ready; k = 1; }
+          }
+        }
+
         // A breath of idle motion, so nobody is a statue between tasks. Two
         // centimetres of hip height and a degree of lean — small, and the
         // difference between a crew and a display of mannequins.
-        const idle = Math.sin((t + m.phase * 6.2832) * 2.1) * 0.5 + 0.5;
+        const idle = Math.sin((t + gone + m.phase * 6.2832) * 2.1) * 0.5 + 0.5;
         blendPosture(a, b, k, blend);
         blend.crouch += idle * 0.022;
         blend.spineLean += idle * 0.016;
@@ -619,10 +680,10 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       // the lane he is about to rejoin, over his own nose. Set out in the fast
       // lane instead it is behind him and to one side, which is the one place
       // it is no use at all.
-      _m.identity().setPosition(0.85 * outward, 0, 4.4).premultiply(_box);
+      _m.identity().setPosition(1.35 * outward, 0, 4.4).premultiply(_box);
       gantry.position.setFromMatrixPosition(_m);
       gantry.rotation.y = heading;
-      const colour = prog && prog.green ? 0x22ff44 : working ? 0xff2010 : 0x3a1208;
+      const colour = gone > 0 || (prog && prog.green) ? 0x22ff44 : working ? 0xff2010 : 0x3a1208;
       if (lampMat.color.getHex() !== colour) lampMat.color.setHex(colour);
     },
 

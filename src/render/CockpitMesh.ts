@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { buildCarbonTexture } from './Livery';
 import { creased, loft, section, setPanelUV, tube } from './Loft';
 import { gloveNomexMap } from './DetailMaps';
+import type { ErsMode } from '../physics/VehiclePhysics';
+import { BATTERY_MODES, LIMITER_SHARE, type WheelAlert, type WheelData } from '../race/WheelData';
 
 /**
  * Everything a driver actually sees from inside the car.
@@ -270,6 +272,8 @@ export interface CockpitState {
   rpmFraction: number;
   drsOpen: boolean;
   ersPercent: number;
+  /** The rest of the wheel's screen. Left out where there is no race to read it from. */
+  data?: WheelData;
 }
 
 /**
@@ -867,6 +871,20 @@ function sleeve(a: readonly number[], b: readonly number[], r0: number, r1: numb
 // The wheel's own dash display
 // ===========================================================================
 
+const MODE_COLOUR: Record<ErsMode, string> = {
+  harvest: '#3ddc84', balanced: '#ffffff', push: '#ffb13d', overtake: '#ff5a4a',
+};
+const ALERTS: Record<WheelAlert, { word: string; colour: string; ink: string }> = {
+  'red-flag': { word: 'RED FLAG', colour: '#e0261c', ink: '#ffffff' },
+  chequered: { word: 'FINISHED', colour: '#f2f4f7', ink: '#0b0e13' },
+  'pit-limiter': { word: 'PIT LIMITER', colour: '#2f7dff', ink: '#ffffff' },
+  'safety-car': { word: 'SAFETY CAR', colour: '#ffb400', ink: '#0b0e13' },
+  'virtual-safety-car': { word: 'VIRTUAL SAFETY CAR', colour: '#ffb400', ink: '#0b0e13' },
+  'double-yellow': { word: 'DOUBLE YELLOW', colour: '#ffd400', ink: '#0b0e13' },
+  yellow: { word: 'YELLOW FLAG', colour: '#ffd400', ink: '#0b0e13' },
+  'blue-flag': { word: 'BLUE FLAG', colour: '#1f63e0', ink: '#ffffff' },
+};
+
 /**
  * The little screen in the middle of the wheel.
  *
@@ -879,6 +897,7 @@ class WheelDash {
   readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
   private lastKey = '';
+  private flash = false;
 
   constructor() {
     const canvas = document.createElement('canvas');
@@ -896,8 +915,14 @@ class WheelDash {
 
   update(s: CockpitState): void {
     const lit = Math.round(clamp01((s.rpmFraction - 0.45) / 0.55) * 15);
+    const d = s.data;
+    // The lights flash on the limiter, as they do on the screen.
+    this.flash = !!d?.onLimiter && Math.floor(performance.now() / 70) % 2 === 0;
     const key = s.gearLabel + '|' + Math.round(s.speedKph) + '|' + lit + '|' +
-      (s.drsOpen ? '1' : '0') + '|' + Math.round(s.ersPercent * 50);
+      (s.drsOpen ? '1' : '0') + '|' + Math.round(s.ersPercent * 50) + '|' + (this.flash ? '1' : '0')
+      + (d ? `|${d.ersMode}|${d.position}|${d.lap}|${d.totalLaps}|${d.tyreFront}|${d.tyreRear}|${d.alert}|`
+        + `${d.lapDeltaS === null ? '' : d.lapDeltaS.toFixed(1)}|${d.fuelSpareLaps === null ? '' : d.fuelSpareLaps.toFixed(1)}|`
+        + `${(d.brakeBias * 100).toFixed(1)}` : '');
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.draw(s);
@@ -920,9 +945,9 @@ class WheelDash {
 
     // Shift lights across the top: green, red, blue, all white at the limiter.
     const lit = Math.round(clamp01((s.rpmFraction - 0.45) / 0.55) * 15);
-    const limiter = s.rpmFraction > 0.985;
+    const limiter = s.rpmFraction > LIMITER_SHARE;
     for (let i = 0; i < 15; i++) {
-      c.fillStyle = limiter ? '#ffffff' : i < lit ? (i < 5 ? '#2ee36a' : i < 10 ? '#ff3b3b' : '#4f7dff') : '#1b2028';
+      c.fillStyle = limiter ? (this.flash ? '#1b2028' : '#ffffff') : i < lit ? (i < 5 ? '#2ee36a' : i < 10 ? '#ff3b3b' : '#4f7dff') : '#1b2028';
       c.beginPath();
       c.arc(32 + i * 41.2, 30, 13, 0, Math.PI * 2);
       c.fill();
@@ -934,19 +959,65 @@ class WheelDash {
     c.strokeRect(224, 66, 192, 218);
     text(s.gearLabel, W / 2, 180, 212, '#ffffff');
 
-    text(String(Math.round(s.speedKph)), 112, 136, 88, '#ffffff');
-    text('KM/H', 112, 200, 30, '#8b96a8');
-    text(Math.round(s.ersPercent * 100) + '%', W - 112, 136, 76, '#ffd83d');
-    text('BATTERY', W - 112, 200, 30, '#8b96a8');
-    c.fillStyle = '#1b2028';
-    c.fillRect(W - 202, 236, 180, 26);
-    c.fillStyle = '#ffd83d';
-    c.fillRect(W - 202, 236, 180 * clamp01(s.ersPercent), 26);
+    const d = s.data;
+    if (!d) {
+      text(String(Math.round(s.speedKph)), 112, 136, 88, '#ffffff');
+      text('KM/H', 112, 200, 30, '#8b96a8');
+      text(Math.round(s.ersPercent * 100) + '%', W - 112, 136, 76, '#ffd83d');
+      text('BATTERY', W - 112, 200, 30, '#8b96a8');
+      c.fillStyle = '#1b2028';
+      c.fillRect(W - 202, 236, 180, 26);
+      c.fillStyle = '#ffd83d';
+      c.fillRect(W - 202, 236, 180 * clamp01(s.ersPercent), 26);
+      c.fillStyle = s.drsOpen ? '#3ddc84' : '#12161d';
+      c.fillRect(18, 306, W - 36, 68);
+      text('DRS', W / 2, 342, 46, s.drsOpen ? '#06210f' : '#4a5565');
+      return;
+    }
 
-    // DRS bar along the bottom.
+    // Left: speed, and the lap against the driver's best.
+    text(String(Math.round(s.speedKph)), 112, 104, 78, '#ffffff');
+    const delta = d.lapDeltaS;
+    text(delta === null ? '--.-' : (delta > 0 ? '+' : delta < 0 ? '\u2212' : '') + Math.abs(delta).toFixed(1),
+      112, 192, 60, delta === null ? '#4a5565' : delta > 0 ? '#ffd83d' : '#3ddc84');
+    text('BEST LAP', 112, 238, 27, '#8b96a8');
+    // The four tyres, blue when cold and red when hot.
+    for (const [x, heat] of [[62, d.tyreFront], [118, d.tyreRear]] as const) {
+      c.fillStyle = heat === 'hot' ? '#ff5a4a' : heat === 'cold' ? '#4f9dff' : '#3ddc84';
+      c.fillRect(x, 262, 44, 11);
+      c.fillRect(x, 278, 44, 11);
+    }
+
+    // Right: the battery, what it is being used for, and the brakes.
+    text(Math.round(s.ersPercent * 100) + '%', W - 112, 104, 70, '#ffd83d');
+    c.fillStyle = '#1b2028';
+    c.fillRect(W - 202, 146, 180, 16);
+    c.fillStyle = '#ffd83d';
+    c.fillRect(W - 202, 146, 180 * clamp01(s.ersPercent), 16);
+    const mode = BATTERY_MODES[d.ersMode].toUpperCase();
+    text(mode, W - 112, 198, mode.length > 8 ? 31 : mode.length > 6 ? 35 : 42, MODE_COLOUR[d.ersMode]);
+    text('BRAKES ' + (d.brakeBias * 100).toFixed(1), W - 112, 246, 30, '#c3ccd9');
+    if (d.fuelSpareLaps !== null) {
+      text('FUEL ' + (d.fuelSpareLaps >= 0 ? '+' : '\u2212') + Math.abs(d.fuelSpareLaps).toFixed(1), W - 112, 280, 30,
+        d.fuelSpareLaps < 0 ? '#ff7a6b' : '#c3ccd9');
+    }
+
+    // Along the bottom: what the driver must know now, or place, DRS and lap.
+    const alert = d.alert ? ALERTS[d.alert] : null;
+    if (alert) {
+      c.fillStyle = alert.colour;
+      c.fillRect(0, 300, W, H - 300);
+      c.lineWidth = 12;
+      c.strokeStyle = alert.colour;
+      c.strokeRect(224, 66, 192, 218);
+      text(alert.word, W / 2, 348, alert.word.length > 13 ? 52 : 62, alert.ink);
+      return;
+    }
+    text('P' + d.position, 112, 344, 66, '#ffffff');
     c.fillStyle = s.drsOpen ? '#3ddc84' : '#12161d';
-    c.fillRect(18, 306, W - 36, 68);
-    text('DRS', W / 2, 342, 46, s.drsOpen ? '#06210f' : '#4a5565');
+    c.fillRect(224, 308, 192, 70);
+    text('DRS', W / 2, 344, 50, s.drsOpen ? '#06210f' : '#4a5565');
+    text(d.totalLaps > 0 ? `${d.lap}/${d.totalLaps}` : 'L' + d.lap, W - 112, 344, 56, '#ffffff');
   }
 
   dispose(): void {

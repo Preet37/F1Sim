@@ -74,10 +74,10 @@ function nameOf(r: number, g: number, b: number, want = ''): string {
   for (const { c, is } of palette) {
     const e = (c.r - r) ** 2 + (c.g - g) ** 2 + (c.b - b) ** 2;
     // Sand beside gravel is nearly one colour. Either name will do for it.
-    if (is === want && e < 0.006) return want;
+    if (is === want && e < 0.004) return want;
     if (e < d) { d = e; best = is; }
   }
-  return d < 0.006 ? best : '?';
+  return d < 0.004 ? best : '?';
 }
 
 const failures: string[] = [];

@@ -3,9 +3,8 @@ import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../co
 import { getCompound } from '../data/tires';
 import { liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
-import type { ErsMode } from '../physics/VehiclePhysics';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
-import { fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type TyreHeat } from '../race/WheelData';
+import { BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type TyreHeat } from '../race/WheelData';
 import type { CarEntry } from '../race/CarEntry';
 import type { InputController } from '../input/InputController';
 import { bandOf, COMPONENT_NAMES, type ComponentId } from '../race/DamageModel';
@@ -3052,15 +3051,10 @@ function wearClass(wear: number): string {
   return wear < 0.25 ? 'critical' : wear < 0.42 ? 'warn' : 'ok';
 }
 
-/** What the battery is being asked to do, in words. */
 /** Recovery that is worth telling the driver about, watts. */
 const CHARGING_W = 4000;
 /** How long the brake balance stays up after a click, ms. */
 const BIAS_SHOWN_MS = 1800;
-
-const BATTERY_MODES: Record<ErsMode, string> = {
-  harvest: 'Charging', balanced: 'Balanced', push: 'Attack', overtake: 'Full power',
-};
 
 /** A tyre temperature, as the driver needs it. */
 const TEMP_WORD: Record<TyreHeat, string> = { hot: 'Hot', cold: 'Cold', ideal: 'Good' };
