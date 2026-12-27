@@ -2524,7 +2524,7 @@ export function buildTrackMeshes(
         map: tex,
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
         roughness: 0.75,
         metalness: 0.25,
       });
