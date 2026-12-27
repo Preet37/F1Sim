@@ -37,13 +37,23 @@ Used for the timing board during a race.
 
 ## Skies and scanned surfaces
 
-All from Poly Haven, all CC0 1.0 (<https://polyhaven.com/license>), unmodified
-except for the file names. Downloaded by `scripts/fetchAssets.ts`.
+All from Poly Haven, all CC0 1.0 (<https://polyhaven.com/license>). The files listed
+under `hdri/` and `materials/<name>/` are as downloaded by `scripts/fetchAssets.ts`,
+apart from their names. The game loads smaller copies made from them:
+`tools/sky/encode.py` writes `public/assets/sky/` and `tools/materials/encode.py`
+writes `public/assets/materials/packed/`.
 
 | Files | Asset | Authors | Source |
 |---|---|---|---|
 | `public/assets/hdri/partly_cloudy/` | Kloofendal 48d Partly Cloudy (Pure Sky) | Greg Zaal, Jarod Guest | <https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky> |
 | `public/assets/hdri/overcast/` | Kloofendal Overcast (Pure Sky) | Greg Zaal | <https://polyhaven.com/a/kloofendal_overcast_puresky> |
+| `public/assets/sky/partly_cloudy*.webp` | Kloofendal 48d Partly Cloudy (Pure Sky), re-encoded | Greg Zaal, Jarod Guest | <https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky> |
+| `public/assets/sky/overcast*.webp` | Kloofendal Overcast (Pure Sky), re-encoded | Greg Zaal | <https://polyhaven.com/a/kloofendal_overcast_puresky> |
+| `public/assets/sky/clear*.webp` | Pizzo Pernice (Pure Sky), re-encoded | Andreas Mischok, Jarod Guest | <https://polyhaven.com/a/pizzo_pernice_puresky> |
+| `public/assets/sky/broken*.webp` | Kloofendal 38d Partly Cloudy (Pure Sky), re-encoded | Greg Zaal, Jarod Guest | <https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky> |
+| `public/assets/sky/streaks*.webp` | Kloppenheim 03 (Pure Sky), re-encoded | Greg Zaal, Jarod Guest | <https://polyhaven.com/a/kloppenheim_03_puresky> |
+| `public/assets/sky/golden*.webp` | Autumn Field (Pure Sky), re-encoded | Sergej Majboroda, Jarod Guest | <https://polyhaven.com/a/autumn_field_puresky> |
+| `public/assets/sky/cumulus*.webp` | Sunflowers (Pure Sky), re-encoded | Sergej Majboroda, Jarod Guest | <https://polyhaven.com/a/sunflowers_puresky> |
 | `public/assets/materials/asphalt/` | Asphalt Pit Lane | Dimitrios Savva | <https://polyhaven.com/a/asphalt_pit_lane> |
 | `public/assets/materials/concrete/` | Asphalt 04 | Sergej Majboroda, Jenelle van Heerden | <https://polyhaven.com/a/asphalt_04> |
 | `public/assets/materials/grass/` | Leafy Grass | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
