@@ -429,6 +429,9 @@ class Game {
     // could never pit at all, on any lap, in any session.
     this.hud.onPitPressed = () => this.togglePitRequest();
     this.hud.onMenuPressed = () => this.openPauseMenu();
+    this.hud.onDrsHeld = (held) => this.input.touchDrs(held);
+    this.hud.onReverseHeld = (held) => this.input.touchReverse(held);
+    this.hud.onBatteryPressed = () => this.input.cycleErsMode();
     this.renderer.onImpact = (x, z, severity, own) => {
       this.audio.impactAt(this.listener(), x, z, severity, own);
     };
@@ -3114,7 +3117,7 @@ class Game {
             ['↓', 'Brake, then reverse when stopped'],
             ['← →', 'Steer'],
             ['Shift', 'DRS, where it is available'],
-            ['E', 'Cycle ERS mode'],
+            ['E', 'Battery: charge, balanced, attack, full power'],
             ['C', 'Change camera'],
             ['L', 'Call yourself into the pits'],
             ['P', 'Pause'],
@@ -6605,7 +6608,8 @@ class Game {
     const hints = pitBindingHints(this.input.lastSource, (a) => describeButton(this.activeButtonRef(a)));
     const touch = this.input.lastSource === 'touch' || this.input.lastSource === 'tilt';
     const pad = this.input.lastSource === 'gamepad';
-    this.hud.setPitControl(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N');
+    this.hud.setControlNames(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N',
+      pad ? describeButton(this.activeButtonRef('ers')) : 'E', pad ? describeButton(this.activeButtonRef('drs')) : 'Shift');
     this.pitSounds(engine, player);
 
     if (relevant) {

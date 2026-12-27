@@ -237,8 +237,6 @@ const TOUCH_ZONES = {
   steer: { x0: 0.0, y0: 0.42, x1: 0.44, y1: 1.0 } as TouchZone,
   throttle: { x0: 0.72, y0: 0.5, x1: 1.0, y1: 1.0 } as TouchZone,
   brake: { x0: 0.5, y0: 0.62, x1: 0.71, y1: 1.0 } as TouchZone,
-  drs: { x0: 0.5, y0: 0.4, x1: 0.71, y1: 0.6 } as TouchZone,
-  ers: { x0: 0.72, y0: 0.3, x1: 1.0, y1: 0.48 } as TouchZone,
 };
 
 function inZone(z: TouchZone, nx: number, ny: number): boolean {
@@ -248,7 +246,7 @@ function inZone(z: TouchZone, nx: number, ny: number): boolean {
 /** Tracks one active touch. */
 interface ActiveTouch {
   id: number;
-  role: 'steer' | 'throttle' | 'brake' | 'drs' | 'ers' | 'none';
+  role: 'steer' | 'throttle' | 'brake' | 'none';
   startX: number;
   startY: number;
   x: number;
@@ -680,8 +678,6 @@ export class InputController {
   private zoneFor(nx: number, ny: number): ActiveTouch['role'] {
     if (inZone(TOUCH_ZONES.throttle, nx, ny)) return 'throttle';
     if (inZone(TOUCH_ZONES.brake, nx, ny)) return 'brake';
-    if (inZone(TOUCH_ZONES.drs, nx, ny)) return 'drs';
-    if (inZone(TOUCH_ZONES.ers, nx, ny)) return 'ers';
     if (inZone(TOUCH_ZONES.steer, nx, ny)) return 'steer';
     return 'none';
   }
@@ -711,10 +707,6 @@ export class InputController {
         this.joystickCentreY = t.clientY;
         this.joystickX = t.clientX;
         this.joystickY = t.clientY;
-      } else if (role === 'drs') {
-        this.drsHeld = true;
-      } else if (role === 'ers') {
-        this.cycleErsMode();
       }
     }
   }
@@ -741,12 +733,22 @@ export class InputController {
       const active = this.touches.get(t.identifier);
       if (!active) continue;
       if (active.role === 'steer') this.joystickActive = false;
-      if (active.role === 'drs') this.drsHeld = false;
       this.touches.delete(t.identifier);
     }
   }
 
-  private cycleErsMode(): void {
+  /** The on-screen DRS button. It is a real button, so its touches never reach `onTouchStart`. */
+  touchDrs(held: boolean): void {
+    this.drsHeld = held;
+    this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+  }
+
+  touchReverse(held: boolean): void {
+    this.reverseTouchHeld = held;
+    this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+  }
+
+  cycleErsMode(): void {
     const order: ErsMode[] = ['harvest', 'balanced', 'push', 'overtake'];
     const i = order.indexOf(this.ersMode);
     this.ersMode = order[(i + 1) % order.length];

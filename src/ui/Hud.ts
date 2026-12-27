@@ -2,6 +2,7 @@ import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../co
 import { getCompound } from '../data/tires';
 import { liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
+import type { ErsMode } from '../physics/VehiclePhysics';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
 import type { CarEntry } from '../race/CarEntry';
 import type { InputController } from '../input/InputController';
@@ -92,8 +93,6 @@ export class Hud {
   private speed!: HTMLElement;
   private gear!: HTMLElement;
   private gearMode!: HTMLElement;
-  private rpmFill!: HTMLElement;
-  private rpmValue!: HTMLElement;
   private drsBadge!: HTMLElement;
   private ersFill!: HTMLElement;
   private ersBadge!: HTMLElement;
@@ -124,9 +123,9 @@ export class Hud {
   private map: TrackMap | null = null;
   /** One pill per timing sector, under the map, showing that sector's flag. */
   private sectorFlagPills: HTMLElement[] = [];
+  private sectorFlagRow!: HTMLElement;
   private readonly sectorFlagShown: FlagSignal[] = ['green', 'green', 'green'];
 
-  private fuel!: HTMLElement;
   private fuelDelta!: HTMLElement;
   private lapCounter!: HTMLElement;
   private lapTotal!: HTMLElement;
@@ -160,7 +159,6 @@ export class Hud {
   private tyreTempRear!: HTMLElement;
 
   private flagBanner!: HTMLElement;
-  private cameraLabel!: HTMLElement;
   private diagnostics!: HTMLElement;
 
   // --- The left rail -------------------------------------------------------
@@ -183,6 +181,9 @@ export class Hud {
   private pitGuideTitle!: HTMLElement;
   private pitGuideSub!: HTMLElement;
   private readonly pitGuideSteps: HTMLElement[] = [];
+  /** The control that changes the battery, or nothing on a touch screen. */
+  private batteryKey = 'E';
+  private drsKey = 'Shift';
   /** What to press to pit, in the words of whatever the player is holding. */
   pitAction = 'PRESS L';
   private answerKeys: { yes: string; no: string } | null = null;
@@ -334,6 +335,8 @@ export class Hud {
   private menuButton!: HTMLElement;
 
   private touchOverlay!: HTMLElement;
+  private drsPad!: HTMLElement;
+  private batteryPad!: HTMLElement;
   private joystick!: HTMLElement;
   private joystickKnob!: HTMLElement;
   private throttlePad!: HTMLElement;
@@ -370,6 +373,10 @@ export class Hud {
   onPitPressed: (() => void) | null = null;
   /** Called when the on-screen menu button is used. */
   onMenuPressed: (() => void) | null = null;
+  /** The two on-screen buttons a phone has for DRS and the battery. */
+  onDrsHeld: ((held: boolean) => void) | null = null;
+  onReverseHeld: ((held: boolean) => void) | null = null;
+  onBatteryPressed: (() => void) | null = null;
 
   constructor(parent: HTMLElement, radio?: TeamRadio) {
     this.root = document.createElement('div');
@@ -391,6 +398,16 @@ export class Hud {
     wire(this.cameraButton, () => this.onCameraPressed?.());
     wire(this.pitButton, () => this.onPitPressed?.());
     wire(this.menuButton, () => this.onMenuPressed?.());
+    wire(this.batteryPad, () => this.onBatteryPressed?.());
+    const hold = (el: HTMLElement, handler: (held: boolean) => void) => {
+      el.style.pointerEvents = 'auto';
+      for (const [name, held] of [['touchstart', true], ['touchend', false], ['touchcancel', false]] as const) {
+        el.addEventListener(name, (e) => { e.preventDefault(); e.stopPropagation(); handler(held); },
+          { passive: false });
+      }
+    };
+    hold(this.drsPad, (held) => this.onDrsHeld?.(held));
+    hold(this.reversePad, (held) => this.onReverseHeld?.(held));
     wire(this.radioYes, () => this.answerRadio(true));
     wire(this.radioNo, () => this.answerRadio(false));
   }
@@ -540,7 +557,10 @@ export class Hud {
     // yellow" is a few pixels of hue on a thin line. These three pills are the
     // same information in the form the driver says it out loud, and they are
     // legible in peripheral vision, which the map is not.
+    // Nothing to say, nothing shown: the row is up only while a flag is.
     const flagRow = this.el('map-flags', this.mapPanel);
+    this.sectorFlagRow = flagRow;
+    flagRow.style.display = 'none';
     for (let i = 0; i < 3; i++) {
       this.sectorFlagPills.push(this.el('map-flagpill flag-green', flagRow, 'S' + (i + 1)));
     }
@@ -593,57 +613,39 @@ export class Hud {
     this.gear = this.el('hud-gear', gearDisc, 'N');
     this.gearMode = this.el('hud-gearmode', gearCol, 'AUTO');
 
-    const stats = this.el('hud-wheelstats', wheelRow);
-    const speedCell = this.el('hud-cell', stats);
-    this.el('hud-celllabel', speedCell, 'KMH');
-    this.speed = this.el('hud-cellvalue', speedCell, '0');
-    const rpmCell = this.el('hud-cell', stats);
-    this.el('hud-celllabel', rpmCell, 'RPM');
-    this.rpmValue = this.el('hud-cellvalue', rpmCell, '0');
-
+    const speedCell = this.el('hud-speed', wheelRow);
+    this.speed = this.el('hud-speedvalue', speedCell, '0');
+    this.el('hud-speedunit', speedCell, 'km/h');
     this.drsBadge = this.el('hud-drs', wheelRow, 'DRS');
 
-    // ERS mode doubles as its own badge: the mode letter is what the driver
-    // actually switches, so it reads as a button rather than a caption.
-    //
-    // Its own row rather than a third cell beside the speed and the rpm: in a
-    // 244px column three cells and a DRS badge on one line leaves each of them
-    // about fifty pixels, and a readout squeezed to fifty pixels is a readout
-    // nobody reads.
+    // The battery: what it is doing, the key that changes it, how much is left.
     this.ersBadge = this.el('hud-ersbadge', bottom);
-    this.ersMode = this.el('hud-ersmodetext', this.ersBadge, 'ERS (B)');
+    this.el('hud-erslabel', this.ersBadge, 'Battery');
+    this.ersMode = this.el('hud-ersmodetext', this.ersBadge, '');
     this.ersPercent = this.el('hud-erspercent', this.ersBadge, '0%');
-
-    // The rpm bar sits under everything as a thin trace, and the ERS store
-    // beside it — both are continuous quantities, so a bar is the right form.
-    const bars = this.el('hud-wheelbars', bottom);
-    const rpmBar = this.el('hud-rpmbar', bars);
-    this.rpmFill = this.el('hud-rpmfill', rpmBar);
-    const ersRow = this.el('hud-ersrow', bars);
-    this.el('hud-erslabel', ersRow, 'ERS');
-    const ersBar = this.el('hud-ersbar', ersRow);
+    const ersBar = this.el('hud-ersbar', this.ersBadge);
     this.ersFill = this.el('hud-ersfill', ersBar);
 
     // --- Bottom left: tyres and fuel --------------------------------------
     const carPanel = this.el('hud-panel hud-carstate', this.root);
     const tyreHeader = this.el('hud-tyreheader', carPanel);
-    this.tyreCompound = this.el('hud-compound', tyreHeader, 'MEDIUM');
+    this.tyreCompound = this.el('hud-compound', tyreHeader, '');
 
     const tyreGrid = this.el('hud-tyregrid', carPanel);
     const fWrap = this.el('hud-tyrewrap', tyreGrid);
-    this.el('hud-tyrelabel', fWrap, 'FRONT');
+    this.el('hud-tyrelabel', fWrap, 'Front');
     const fBar = this.el('hud-tyrebar', fWrap);
     this.tyreWearFront = this.el('hud-tyrefill', fBar);
     this.tyreTempFront = this.el('hud-tyretemp', fWrap, '--°');
 
     const rWrap = this.el('hud-tyrewrap', tyreGrid);
-    this.el('hud-tyrelabel', rWrap, 'REAR');
+    this.el('hud-tyrelabel', rWrap, 'Rear');
     const rBar = this.el('hud-tyrebar', rWrap);
     this.tyreWearRear = this.el('hud-tyrefill', rBar);
     this.tyreTempRear = this.el('hud-tyretemp', rWrap, '--°');
 
     const fuelRow = this.el('hud-fuelrow', carPanel);
-    this.fuel = this.el('hud-fuel', fuelRow, 'FUEL --.-L');
+    this.el('hud-fuel', fuelRow, 'Spare fuel');
     this.fuelDelta = this.el('hud-fueldelta', fuelRow, '');
 
     // --- Damage panel -------------------------------------------------------
@@ -651,8 +653,12 @@ export class Hud {
 
     // --- Gaps -------------------------------------------------------------
     const gaps = this.el('hud-panel hud-gaps', this.root);
-    this.gapAhead = this.el('hud-gapahead', gaps, '');
-    this.gapBehind = this.el('hud-gapbehind', gaps, '');
+    for (const side of ['Ahead', 'Behind'] as const) {
+      const cell = this.el('hud-gap', gaps);
+      this.el('hud-gaplabel', cell, side);
+      const value = this.el('hud-gapvalue', cell, '');
+      if (side === 'Ahead') this.gapAhead = value; else this.gapBehind = value;
+    }
 
     // --- Weather bug -------------------------------------------------------
     this.buildWeather();
@@ -709,13 +715,12 @@ export class Hud {
     // Real buttons, not just a keyboard hint. The camera was bound to the `C` key
     // only, which is unusable on a phone and undiscoverable anywhere.
     this.buttonBar = this.el('hud-buttons', this.root);
-    this.cameraButton = this.el('hud-btn', this.buttonBar, 'CAM');
-    this.pitButton = this.el('hud-btn', this.buttonBar, 'PIT');
+    this.cameraButton = this.el('hud-btn', this.buttonBar, 'Camera');
+    this.pitButton = this.el('hud-btn', this.buttonBar, 'Pit');
     // The way out. `P`/`Escape` already paused the simulation, but on a phone
     // there is no Escape key, and a pause with nothing on screen is
     // indistinguishable from the game having frozen.
-    this.menuButton = this.el('hud-btn', this.buttonBar, 'MENU');
-    this.cameraLabel = this.el('hud-camera', this.root, 'Chase');
+    this.menuButton = this.el('hud-btn', this.buttonBar, 'Menu');
     this.diagnostics = this.el('hud-diag', this.root, '');
 
     // --- Controls help ----------------------------------------------------
@@ -730,7 +735,7 @@ export class Hud {
       '<span class="k">&darr;</span><span>Brake, then reverse when stopped</span>' +
       '<span class="k">&larr; &rarr;</span><span>Steer</span>' +
       '<span class="k">Shift</span><span>DRS (when available)</span>' +
-      '<span class="k">E</span><span>ERS mode</span>' +
+      '<span class="k">E</span><span>Battery: charge, balanced, attack, full power</span>' +
       // The gearbox. Both lines are here because issue #45 was, in the end, a
       // documentation failure as much as a code one: the number keys latched
       // manual mode permanently and the only way out was a `0` that appeared
@@ -753,9 +758,11 @@ export class Hud {
     this.touchOverlay.style.display = 'none';
     this.joystick = this.el('touch-joystick', this.touchOverlay);
     this.joystickKnob = this.el('touch-knob', this.joystick);
-    this.brakePad = this.el('touch-pad touch-brake', this.touchOverlay, 'BRAKE');
-    this.throttlePad = this.el('touch-pad touch-throttle', this.touchOverlay, 'THROTTLE');
-    this.reversePad = this.el('touch-pad touch-reverse', this.touchOverlay, 'REV');
+    this.brakePad = this.el('touch-pad touch-brake', this.touchOverlay, 'Brake');
+    this.throttlePad = this.el('touch-pad touch-throttle', this.touchOverlay, 'Throttle');
+    this.reversePad = this.el('touch-pad touch-reverse', this.touchOverlay, 'Reverse');
+    this.drsPad = this.el('touch-pad touch-drs', this.touchOverlay, 'DRS');
+    this.batteryPad = this.el('touch-pad touch-battery', this.touchOverlay, 'Battery');
   }
 
   /**
@@ -944,7 +951,7 @@ export class Hud {
    */
   private buildDamagePanel(): void {
     this.damagePanel = this.el('hud-panel hud-damage', this.root);
-    this.el('hud-damagetitle', this.damagePanel, 'CAR');
+    this.el('hud-damagetitle', this.damagePanel, 'Car');
 
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -1010,10 +1017,10 @@ export class Hud {
 
     const small = this.el('timing-small', panel);
     const lastWrap = this.el('timing-item', small);
-    this.el('timing-label', lastWrap, 'LAST');
+    this.el('timing-label', lastWrap, 'Last');
     this.lastLap = this.el('timing-value', lastWrap, '--:--.---');
     const bestWrap = this.el('timing-item', small);
-    this.el('timing-label', bestWrap, 'BEST');
+    this.el('timing-label', bestWrap, 'Best');
     this.bestLap = this.el('timing-value best', bestWrap, '--:--.---');
 
     // A signed bar for the delta. A number alone tells you the size of the gap;
@@ -1103,7 +1110,7 @@ export class Hud {
     const band = bandOf(worst.health);
     const text = band === 'ok'
       ? 'OK'
-      : COMPONENT_NAMES[worst.id].toUpperCase() + '  ' + Math.round(worst.health * 100) + '%';
+      : COMPONENT_NAMES[worst.id] + ' ' + Math.round(worst.health * 100) + '%';
     setText(this.damageSummary, text);
     setClass(this.damageSummary, 'hud-damagesummary dmg-text-' + band);
   }
@@ -1136,6 +1143,7 @@ export class Hud {
         this.sectorFlagShown[i] = sig;
         setClass(this.sectorFlagPills[i], 'map-flagpill flag-' + sig);
         setText(this.sectorFlagPills[i], SECTOR_PILL_TEXT[sig].replace('#', String(i + 1)));
+        setStyle(this.sectorFlagRow, 'display', this.sectorFlagShown.some((f) => f !== 'green') ? 'flex' : 'none');
       }
     }
   }
@@ -1225,11 +1233,6 @@ export class Hud {
     setText(this.gearMode, manual ? 'MANUAL' : 'AUTO');
     setClass(this.gearMode, 'hud-gearmode' + (manual ? ' manual' : ''));
 
-    setStyle(this.rpmFill, 'width', (p.rpmFraction * 100).toFixed(1) + '%');
-    const rpmClass = p.rpmFraction > 0.965 ? 'hud-rpmfill rpm-red'
-      : p.rpmFraction > 0.87 ? 'hud-rpmfill rpm-amber' : 'hud-rpmfill';
-    setClass(this.rpmFill, rpmClass);
-
     // Shift lights: green up to 80%, amber to 94%, red beyond, all flashing at
     // the limiter — the pattern a real wheel uses.
     const frac = p.rpmFraction;
@@ -1246,20 +1249,15 @@ export class Hud {
     const drsClass = p.drsOpen ? 'hud-drs drs-open'
       : p.drsAvailable ? 'hud-drs drs-armed' : 'hud-drs';
     setClass(this.drsBadge, drsClass);
-
-    setText(this.rpmValue, Math.round(p.rpm).toString());
+    setText(this.drsBadge, p.drsOpen ? 'DRS open' : p.drsAvailable && this.drsKey ? 'DRS · ' + this.drsKey : 'DRS');
 
     // --- ERS --------------------------------------------------------------
     setStyle(this.ersFill, 'width', (p.ersChargePercent * 100).toFixed(1) + '%');
-    // Single-letter mode, as on the wheel: H(arvest), B(alanced), P(ush),
-    // O(vertake). The full word does not fit and is not what the driver reads.
-    const mode = input.ersMode.toUpperCase();
-    setText(this.ersMode, 'ERS (' + mode.charAt(0) + ')');
+    setText(this.ersMode, BATTERY_MODES[input.ersMode] + (this.batteryKey ? ' · ' + this.batteryKey : ''));
     setText(this.ersPercent, Math.round(p.ersChargePercent * 100) + '%');
     setClass(this.ersBadge, 'hud-ersbadge ers-' + input.ersMode);
 
     // --- Fuel -------------------------------------------------------------
-    setText(this.fuel, 'FUEL ' + p.fuelRemaining.toFixed(1) + 'L');
     // Laps of fuel remaining versus laps of race remaining: the number a real
     // driver is actually given, because it says whether they must save.
     const lapsLeft = engine.lapsRemaining;
@@ -1267,7 +1265,7 @@ export class Hud {
     if (perLap > 0.05 && lapsLeft > 0) {
       const lapsOfFuel = p.fuelRemaining / perLap;
       const margin = lapsOfFuel - lapsLeft;
-      setText(this.fuelDelta, (margin >= 0 ? '+' : '') + margin.toFixed(1) + ' LAPS');
+      setText(this.fuelDelta, (margin >= 0 ? '+' : '') + margin.toFixed(1) + ' laps');
       setClass(this.fuelDelta, margin < 0 ? 'hud-fueldelta bad' : 'hud-fueldelta good');
     } else {
       setText(this.fuelDelta, '');
@@ -1275,15 +1273,15 @@ export class Hud {
 
     // --- Tyres ------------------------------------------------------------
     const compound = getCompound(player.compound);
-    setText(this.tyreCompound, compound.name.toUpperCase());
+    setText(this.tyreCompound, compound.name + ' tyres');
     setStyle(this.tyreCompound, 'color', '#' + compound.colour.toString(16).padStart(6, '0'));
 
     setStyle(this.tyreWearFront, 'width', (clamp01(p.frontTires.wear) * 100).toFixed(0) + '%');
     setStyle(this.tyreWearRear, 'width', (clamp01(p.rearTires.wear) * 100).toFixed(0) + '%');
     setClass(this.tyreWearFront, 'hud-tyrefill ' + wearClass(p.frontTires.wear));
     setClass(this.tyreWearRear, 'hud-tyrefill ' + wearClass(p.rearTires.wear));
-    setText(this.tyreTempFront, Math.round(p.frontTires.tempC) + '°');
-    setText(this.tyreTempRear, Math.round(p.rearTires.tempC) + '°');
+    setText(this.tyreTempFront, TEMP_WORD[tempClass(p.frontTires.thermalBalance)]);
+    setText(this.tyreTempRear, TEMP_WORD[tempClass(p.rearTires.thermalBalance)]);
     setClass(this.tyreTempFront, 'hud-tyretemp ' + tempClass(p.frontTires.thermalBalance));
     setClass(this.tyreTempRear, 'hud-tyretemp ' + tempClass(p.rearTires.thermalBalance));
 
@@ -1336,8 +1334,8 @@ export class Hud {
     // --- Gaps -------------------------------------------------------------
     const ahead = player.perception.ahead;
     const behind = player.perception.behind;
-    setText(this.gapAhead, ahead ? '▲ ' + formatGap(ahead.gapS) : '▲ —');
-    setText(this.gapBehind, behind ? '▼ ' + formatGap(behind.gapS) : '▼ —');
+    setText(this.gapAhead, ahead ? engine.cars[ahead.index].driver.code + ' ' + formatGap(ahead.gapS) : '—');
+    setText(this.gapBehind, behind ? engine.cars[behind.index].driver.code + ' ' + formatGap(behind.gapS) : '—');
 
     // --- Weather ----------------------------------------------------------
     this.updateWeather(engine);
@@ -1356,7 +1354,6 @@ export class Hud {
     this.enforceRailBudget();
 
     // --- Camera and diagnostics ------------------------------------------
-    setText(this.cameraLabel, engine.config.name);
     // Read the latch on the car, not the perception buffer: the engine rewrites
     // that buffer every physics step and the player's request never survived
     // in it, so the button never lit even when the call had been made.
@@ -1365,7 +1362,7 @@ export class Hud {
     if (SHOW_STATS) setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
 
     // --- Touch overlay ----------------------------------------------------
-    this.updateTouch(input);
+    this.updateTouch(input, player);
   }
 
   /**
@@ -2514,9 +2511,11 @@ export class Hud {
   get asked(): boolean { return this.question !== null && !this.pitSheetOpen; }
 
   /** Tells the player what their own controls are called. */
-  setPitControl(name: string, touch: boolean, yes: string, no: string): void {
+  setControlNames(name: string, touch: boolean, yes: string, no: string, battery: string, drs: string): void {
+    this.batteryKey = touch ? '' : battery;
+    this.drsKey = touch ? '' : drs;
     this.pitAction = (touch ? 'TAP ' : 'PRESS ') + name;
-    const label = touch ? 'PIT' : 'PIT · ' + name;
+    const label = touch ? 'Pit' : 'Pit · ' + name;
     setText(this.pitButton, label);
     this.answerKeys = touch ? null : { yes, no };
   }
@@ -2858,7 +2857,8 @@ export class Hud {
     setStyle(this.radioCard, 'display', 'none');
   }
 
-  private updateTouch(input: InputController): void {
+  private updateTouch(input: InputController, player: CarEntry): void {
+    this.root.classList.toggle('is-touch', input.showTouchOverlay);
     if (!input.showTouchOverlay) {
       setStyle(this.touchOverlay, 'display', 'none');
       return;
@@ -2879,12 +2879,18 @@ export class Hud {
 
     setClass(this.throttlePad, 'touch-pad touch-throttle' + (input.throttleHeld ? ' active' : ''));
     setClass(this.brakePad, 'touch-pad touch-brake' + (input.brakeHeld ? ' active' : ''));
+    setClass(this.drsPad, 'touch-pad touch-drs' + (player.physics.drsOpen || input.drsHeld ? ' active' : ''));
+    setText(this.batteryPad, BATTERY_MODES[input.ersMode]);
+    setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersMode);
+    // Offered once the car has stopped, or while it is already going backwards.
+    setStyle(this.reversePad, 'display',
+      player.physics.speedMs < 3 || input.reverseTouchHeld ? 'flex' : 'none');
     setClass(this.reversePad, 'touch-pad touch-reverse' + (input.reverseTouchHeld ? ' active' : ''));
   }
 
   /** Shows the current camera mode on the button. */
   setCameraLabel(label: string): void {
-    setText(this.cameraButton, label.toUpperCase());
+    setText(this.cameraButton, label);
   }
 
   /**
@@ -3008,7 +3014,15 @@ function wearClass(wear: number): string {
   return wear < 0.25 ? 'critical' : wear < 0.42 ? 'warn' : 'ok';
 }
 
-function tempClass(balance: number): string {
+/** What the battery is being asked to do, in words. */
+const BATTERY_MODES: Record<ErsMode, string> = {
+  harvest: 'Charging', balanced: 'Balanced', push: 'Attack', overtake: 'Full power',
+};
+
+/** A tyre temperature, as the driver needs it. */
+const TEMP_WORD: Record<'hot' | 'cold' | 'ideal', string> = { hot: 'Hot', cold: 'Cold', ideal: 'Good' };
+
+function tempClass(balance: number): 'hot' | 'cold' | 'ideal' {
   if (balance > 1.15) return 'hot';
   if (balance < -1) return 'cold';
   return 'ideal';

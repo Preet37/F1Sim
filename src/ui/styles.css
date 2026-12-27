@@ -242,8 +242,7 @@
      Three registers. The monospace is the FIGURE face and only that; Archivo
      at the wide end of its axis is the NAME face; Archivo at normal width is
      prose. Nothing but Archivo is downloaded, and it is two subsets. */
-  --font-data: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Cascadia Mono',
-    'Roboto Mono', Consolas, monospace;
+  --font-data: var(--font-ui);
   --font-display: 'Archivo', 'Archivo Expanded', -apple-system, BlinkMacSystemFont,
     'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-ui: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
@@ -400,17 +399,7 @@ canvas#view {
 }
 .hud[data-mirrors] { --floor: var(--mirror-bottom); }
 
-.hud-panel {
-  position: absolute;
-  /* Darker and less transparent than a glass panel: the track shows through
-     enough at low opacity that numbers become hard to read on light asphalt. */
-  background: linear-gradient(160deg, rgba(10, 13, 20, 0.9), rgba(6, 9, 15, 0.82));
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: 4px;
-  padding: 9px 12px;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+.hud-panel { position: absolute; background: rgba(15, 18, 24, 0.86); border: 0; border-radius: 8px; padding: 9px 12px;
 }
 
 .hud-stripe {
@@ -568,7 +557,7 @@ canvas#view {
 }
 .tower-lapword {
   font-family: var(--font-board);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 400;
   letter-spacing: 0.05em;
   color: var(--ink-2);
@@ -591,12 +580,12 @@ canvas#view {
 }
 .tower-lapbar {
   font-family: var(--font-board);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--ink-2);
 }
 .tower-laptotal {
   font-family: var(--font-board);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 400;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -649,7 +638,7 @@ canvas#view {
 }
 .flagband-cause {
   font-family: var(--font-data);
-  font-size: 7.5px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.13em;
   text-transform: uppercase;
@@ -1015,7 +1004,7 @@ canvas#view {
 }
 .fastest-label {
   font-family: var(--font-display);
-  font-size: 8px;
+  font-size: 11.5px;
   font-weight: 850;
   font-stretch: 116%;
   letter-spacing: 0.13em;
@@ -1027,7 +1016,7 @@ canvas#view {
    surname identifies a driver, "NIA..." identifies nobody. */
 .fastest-first {
   font-family: var(--font-ui);
-  font-size: 9px;
+  font-size: 11.5px;
   font-weight: 400;
   color: var(--ink-3);
   flex: 0 1 auto;
@@ -1038,7 +1027,7 @@ canvas#view {
 }
 .fastest-who {
   font-family: var(--font-display);
-  font-size: 9.5px;
+  font-size: 11.5px;
   font-weight: 800;
   font-stretch: 112%;
   letter-spacing: 0.05em;
@@ -1051,7 +1040,7 @@ canvas#view {
 }
 .fastest-time {
   font-family: var(--font-data);
-  font-size: 9.5px;
+  font-size: 11.5px;
   font-weight: 800;
   color: var(--sig-purple);
   margin-left: auto;
@@ -1063,41 +1052,22 @@ canvas#view {
    Three tiles, then the lap in progress in the largest type on screen.
    The colour on a tile carries the whole verdict, which is what lets the
    times themselves stay small. */
-.hud-timing {
-  top: calc(10px + var(--safe-t));
-  right: calc(10px + var(--safe-r));
-  width: 244px;
-  padding: 8px 9px 9px;
+.hud-timing { top: calc(10px + var(--safe-t)); right: calc(10px + var(--safe-r)); width: 244px; padding: 8px 9px 9px;
 }
 .timing-sectors { display: flex; gap: 4px; }
-.timing-sector {
-  flex: 1;
-  border-radius: 3px;
-  padding: 3px 0 4px;
-  text-align: center;
-  background: rgba(255, 255, 255, 0.06);
-  border-top: 2px solid rgba(255, 255, 255, 0.16);
+.timing-sector { flex: 1; border-radius: 5px; padding: 4px 0 5px; text-align: center; background: rgba(255, 255, 255, 0.08);
 }
-.timing-sectorname {
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  color: var(--hud-dim);
+.timing-sectorname { font-size: 11.5px; font-weight: 600; line-height: 1.1; color: #aeb8c5;
 }
-.timing-sectortime {
-  font-family: var(--font-data);
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #e7ecf4;
-  line-height: 1.15;
+.timing-sectortime { font-size: 14px; font-weight: 700; color: #fff; line-height: 1.15;
 }
 /* Purple, green, yellow, red — the sport's own vocabulary, so no legend is
    needed. A filled tile rather than coloured text: a 13px number tinted
    green is not legible at a glance, a green block is. */
-.timing-sector.purple { background: var(--violet); border-top-color: #d9b6ff; }
-.timing-sector.green  { background: var(--good);   border-top-color: #b6f2d0; }
-.timing-sector.yellow { background: #e2cb3a;       border-top-color: #f7ecb0; }
-.timing-sector.red    { background: var(--bad);    border-top-color: #ffc0c1; }
+.timing-sector.purple { background: var(--violet); }
+.timing-sector.green  { background: var(--good); }
+.timing-sector.yellow { background: #e2cb3a; }
+.timing-sector.red    { background: var(--bad); }
 .timing-sector.purple .timing-sectortime,
 .timing-sector.purple .timing-sectorname,
 .timing-sector.red .timing-sectortime,
@@ -1106,41 +1076,25 @@ canvas#view {
 .timing-sector.green .timing-sectorname,
 .timing-sector.yellow .timing-sectortime,
 .timing-sector.yellow .timing-sectorname { color: #08120b; }
-.timing-sector.live { border-top-color: var(--data); }
-.timing-sector.live .timing-sectortime { color: #9aa4b4; }
+.timing-sector.live { box-shadow: inset 0 -2px 0 #fff; }
+.timing-sector.live .timing-sectortime { color: #dfe5ec; }
 
-.timing-lap {
-  font-family: var(--font-data);
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  margin-top: 6px;
+.timing-lap { font-size: 30px; font-weight: 750; color: #fff; letter-spacing: -0.01em; line-height: 1.05; margin-top: 7px;
 }
 /* OUT LAP / IN LAP / PIT LANE, where the stopwatch would be.
    A running clock is a claim that the lap is being timed, and on an out-lap it
    is not — the engine discards the crossing. So the words go in the clock's
    place rather than beside it, set smaller and in the name face, because a
    28px monospace `OUT LAP` reads as a broken readout rather than a state. */
-.timing-lap.is-untimed {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 850;
-  font-stretch: 118%;
-  letter-spacing: 0.1em;
-  color: var(--ink-2);
-  line-height: 1.55;
+.timing-lap.is-untimed { font-size: 23px; font-weight: 700; color: #dfe5ec; line-height: 1.37;
 }
-.timing-small {
-  display: flex;
-  gap: 16px;
-  margin-top: 1px;
+.timing-small { display: flex; gap: 14px; margin-top: 3px;
 }
 .timing-item { display: flex; align-items: baseline; gap: 5px; }
-.timing-label { font-size: 8.5px; font-weight: 800; letter-spacing: 0.12em; color: var(--hud-dim); }
-.timing-value { font-family: var(--font-data); font-size: 11.5px; font-weight: 700; color: #cfd6e2; white-space: nowrap; }
-.timing-value.best { color: var(--violet); }
-.timing-delta { font-family: var(--font-data); font-size: 15px; font-weight: 800; margin-top: 4px; min-height: 18px; }
+.timing-label { font-size: 12px; font-weight: 500; color: #aeb8c5; }
+.timing-value { font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; }
+.timing-value.best { color: #cf9bff; }
+.timing-delta { font-size: 16px; font-weight: 750; margin-top: 2px; min-height: 18px; }
 .timing-delta.good { color: var(--good); }
 .timing-delta.bad { color: var(--bad); }
 
@@ -1174,12 +1128,7 @@ canvas#view {
   width: 190px;
   padding: 6px 7px 7px;
 }
-.map-title {
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  color: var(--hud-dim);
-  margin-bottom: 3px;
+.map-title { font-size: 12px; font-weight: 600; color: #dfe5ec; margin-bottom: 3px;
 }
 .map-holder { width: 100%; aspect-ratio: 1 / 1; }
 .map-svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -1217,26 +1166,12 @@ canvas#view {
 .hud-led.led-a.on { background: #ffb02e; box-shadow: 0 0 7px rgba(255, 176, 46, 0.8); }
 .hud-led.led-r.on { background: #ff3b3b; box-shadow: 0 0 9px rgba(255, 59, 59, 0.9); }
 
-.hud-rpmbar {
-  height: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-  overflow: hidden;
-  margin-bottom: 7px;
+.hud-drs { flex: 0 0 auto; align-self: center; font-size: 12px; font-weight: 700; text-align: center; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #8f9aa8; white-space: nowrap;
 }
-.hud-rpmfill { height: 100%; width: 0; background: var(--data); transition: none; }
-.hud-rpmfill.rpm-amber { background: var(--warn); }
-.hud-rpmfill.rpm-red { background: var(--bad); }
-
-.hud-drs {
-  font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-align: center;
-  flex: 0 0 auto; padding: 3px 6px; border-radius: 3px;
-  background: rgba(255, 255, 255, 0.07); color: var(--hud-dim);
-}
-.hud-drs.drs-armed { background: rgba(255, 176, 46, 0.22); color: var(--warn); }
+.hud-drs.drs-armed { background: var(--warn); color: #1d1300; }
 .hud-drs.drs-open { background: var(--good); color: #06210f; }
-.hud-ersbar { height: 5px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
-.hud-ersfill { height: 100%; width: 100%; background: var(--violet); }
+.hud-ersbar { grid-column: 1 / -1; height: 9px; background: rgba(255, 255, 255, 0.14); border-radius: 5px; overflow: hidden; }
+.hud-ersfill { height: 100%; width: 100%; background: var(--battery); }
 
 /* --- Tyres and fuel: the CAR column, on the right --------------------
    "this information should be to the right with the rest of the car
@@ -1281,21 +1216,20 @@ canvas#view {
   min-width: 0;
 }
 .hud-tyreheader { display: flex; justify-content: space-between; align-items: center; }
-.hud-compound { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; }
+.hud-compound { font-size: 13px; font-weight: 700; }
 .hud-tyregrid { margin-top: 5px; display: flex; flex-direction: column; gap: 4px; }
 .hud-tyrewrap { display: flex; align-items: center; gap: 6px; }
-.hud-tyrelabel { font-size: 9px; color: var(--hud-dim); width: 32px; font-weight: 700; letter-spacing: 0.06em; }
-.hud-tyrebar { flex: 1; height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
+.hud-tyrelabel { font-size: 12px; font-weight: 500; color: #aeb8c5; width: 31px; }
+.hud-tyrebar { flex: 1; height: 7px; background: rgba(255, 255, 255, 0.14); border-radius: 4px; overflow: hidden; }
 .hud-tyrefill { height: 100%; background: var(--good); }
 .hud-tyrefill.warn { background: var(--warn); }
 .hud-tyrefill.critical { background: var(--bad); }
-.hud-tyretemp { font-family: var(--font-data); font-size: 10px; width: 36px; text-align: right; font-weight: 700; }
+.hud-tyretemp { font-size: 12px; width: 33px; text-align: right; font-weight: 700; }
 .hud-tyretemp.ideal { color: var(--good); }
 .hud-tyretemp.hot { color: var(--bad); }
 .hud-tyretemp.cold { color: #6fb4ff; }
-.hud-fuelrow { display: flex; justify-content: space-between; margin-top: 6px; font-size: 10px; font-weight: 700; gap: 8px; }
-.hud-fuel { color: var(--hud-dim); letter-spacing: 0.05em; font-family: var(--font-data); }
-.hud-fueldelta { font-family: var(--font-data); }
+.hud-fuelrow { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; font-weight: 700; gap: 6px; white-space: nowrap; }
+.hud-fuel { color: #aeb8c5; font-weight: 500; }
 .hud-fueldelta.good { color: var(--good); }
 .hud-fueldelta.bad { color: var(--bad); }
 
@@ -1304,20 +1238,8 @@ canvas#view {
    edge with a separate, higher position for the cockpit so it cleared the
    modelled dash; with nothing across the bottom any more it belongs with the
    rest of the live numbers, and it needs only one position. */
-.hud-gaps {
-  top: calc(300px + var(--safe-t));
-  right: calc(10px + var(--safe-r));
-  width: 244px;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-family: var(--font-data);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 12px;
+.hud-gaps { top: calc(292px + var(--safe-t)); right: calc(10px + var(--safe-r)); width: 244px; display: flex; justify-content: space-between; gap: 12px; padding: 5px 12px 6px;
 }
-.hud-gapahead { color: #ff9f68; }
-.hud-gapbehind { color: #6fb4ff; }
 
 /* --- Flag banner -----------------------------------------------------
    The one graphic still allowed in the middle of the frame — and only
@@ -1491,7 +1413,7 @@ canvas#view {
 .alert-who { display: flex; align-items: baseline; gap: 7px; margin-bottom: 4px; min-width: 0; }
 .alert-name {
   font-family: var(--font-display);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 800;
   font-stretch: 116%;
   letter-spacing: 0.07em;
@@ -1501,7 +1423,7 @@ canvas#view {
 }
 .alert-role {
   font-family: var(--font-data);
-  font-size: 8px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1530,7 +1452,7 @@ canvas#view {
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid var(--line-2);
   font-family: var(--font-data);
-  font-size: 8.5px;
+  font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: var(--ink-2);
@@ -1709,7 +1631,7 @@ canvas#view {
 .control-detail {
   margin-top: 2px;
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   font-stretch: 88%;
   letter-spacing: 0.03em;
@@ -1766,7 +1688,7 @@ canvas#view {
 .control-driver { flex: 1; gap: 6px; min-width: 0; }
 .control-first {
   font-family: var(--font-ui);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 400;
   color: #fff;
   white-space: nowrap;
@@ -2004,7 +1926,7 @@ canvas#view {
 
 .radio-turn {
   font-family: var(--font-display);
-  font-size: 10.8px;
+  font-size: 11.5px;
   font-weight: 800;
   font-stretch: 108%;
   letter-spacing: 0.01em;
@@ -2046,7 +1968,7 @@ canvas#view {
 .radio-choice { flex: 0 0 auto; margin-top: 9px; }
 .radio-ask {
   font-family: var(--font-display);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2098,7 +2020,7 @@ canvas#view {
   cursor: pointer;
   flex: 0 0 auto;
   margin-left: 2px;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1;
   opacity: 0.55;
   transition: opacity 0.15s ease;
@@ -2125,7 +2047,7 @@ canvas#view {
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: var(--plate-lift);
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.045em;
   line-height: 1.3;
@@ -2134,7 +2056,7 @@ canvas#view {
 .cue-tag {
   flex: 0 0 auto;
   font-family: var(--font-display);
-  font-size: 8.5px;
+  font-size: 11.5px;
   font-weight: 800;
   font-stretch: 116%;
   letter-spacing: 0.14em;
@@ -2211,29 +2133,12 @@ canvas#view {
 .weather-glyph { flex: 0 0 auto; width: 30px; height: 30px; }
 .weather-glyph svg { display: block; width: 100%; height: 100%; }
 .weather-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.weather-pill {
-  padding: 3px 11px;
-  border-radius: var(--pill-r);
-  font-family: var(--font-display);
-  font-size: 10.5px;
-  font-weight: 850;
-  font-stretch: 114%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #06101a;
-  background: #e8eef6;
-  white-space: nowrap;
+.weather-pill { padding: 2px 10px; border-radius: var(--pill-r); font-size: 12px; font-weight: 700; color: #10141a; background: #e8eef6; white-space: nowrap;
 }
 .weather-pill.wx-damp { background: var(--wet-1); }
 .weather-pill.wx-wet { background: var(--wet-2); color: #04121f; }
 .weather-pill.wx-storm { background: var(--wet-3); color: #eaf3ff; }
-.weather-temps {
-  font-family: var(--font-data);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--ink-2);
-  white-space: nowrap;
+.weather-temps { font-size: 12px; font-weight: 500; color: #dfe5ec; white-space: nowrap;
 }
 /* Every element of the glyph is present in every state and revealed by one
    class on the panel, so a change of weather costs a single class write.
@@ -2256,43 +2161,16 @@ canvas#view {
   justify-content: flex-end;
   gap: 6px;
 }
-.hud-btn {
-  pointer-events: auto;
-  width: 52px;
-  height: 40px;
-  border-radius: 6px;
-  background: var(--hud-bg);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
-  border: 1px solid var(--line-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--hud-text);
-  cursor: pointer;
-  user-select: none;
+.hud-btn { pointer-events: auto; min-width: 58px; height: 36px; padding: 0 11px; border-radius: 7px; background: rgba(15, 18, 24, 0.86); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 650; color: #fff; white-space: nowrap; cursor: pointer; user-select: none;
 }
 .hud-btn:active { background: rgba(53, 208, 224, 0.3); }
-.hud-btn.armed { background: rgba(255, 176, 46, 0.32); border-color: var(--warn); color: #fff; }
-
-.hud-camera {
-  position: absolute;
-  bottom: calc(10px + var(--safe-b));
-  right: calc(212px + var(--safe-r));
-  font-size: 10px;
-  color: var(--hud-dim);
-  letter-spacing: 0.08em;
-  font-weight: 700;
-}
+.hud-btn.armed { background: var(--warn); color: #1d1300; }
 .hud-diag {
   position: absolute;
   bottom: calc(28px + var(--safe-b));
   right: calc(212px + var(--safe-r));
   font-family: var(--font-data);
-  font-size: 9px;
+  font-size: 11.5px;
   color: rgba(141, 150, 166, 0.6);
 }
 
@@ -2335,7 +2213,7 @@ canvas#view {
 .help-grid .k {
   font-family: var(--font-data);
   font-weight: 700;
-  font-size: 11px;
+  font-size: 11.5px;
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 3px;
@@ -2378,7 +2256,7 @@ canvas#view {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.6);
@@ -2455,41 +2333,17 @@ canvas#view {
    the tower down the left, and the middle left alone. Same width as the timing
    panel above it, so the two read as one column rather than two panels that
    happen to be near each other. */
-.hud-wheel {
-  position: absolute;
-  top: calc(148px + var(--safe-t));
-  right: calc(10px + var(--safe-r));
-  width: 244px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 9px 9px;
+.hud-wheel { position: absolute; top: calc(148px + var(--safe-t)); right: calc(10px + var(--safe-r)); width: 244px; display: flex; flex-direction: column; gap: 8px; padding: 9px 11px 11px;
 }
 .hud-wheel .hud-leds { justify-content: space-between; margin-bottom: 1px; }
 
-.hud-wheelrow { display: flex; align-items: center; gap: 10px; }
+.hud-wheelrow { display: flex; align-items: center; gap: 12px; }
 
 /* The gear disc. Largest, highest-contrast element on the whole HUD, because
    it is the one thing read in peripheral vision mid-corner. */
-.hud-geardisc {
-  width: 58px;
-  height: 58px;
-  flex: 0 0 58px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 40% 32%, #21252e, #0a0c11 72%);
-  border: 3px solid rgba(255, 255, 255, 0.55);
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.7);
+.hud-geardisc { width: 52px; height: 46px; flex: 0 0 46px; border-radius: 7px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.1);
 }
-.hud-gear {
-  font-family: var(--font-display);
-  font-size: 36px;
-  font-weight: 800;
-  line-height: 1;
-  color: #fff;
-  text-shadow: 0 0 18px rgba(255, 255, 255, 0.25);
+.hud-gear { font-size: 38px; font-weight: 750; line-height: 1; color: #fff;
 }
 .hud-gear.reverse { color: var(--warn); }
 
@@ -2498,59 +2352,25 @@ canvas#view {
    `shoot:panels`, which fails on overlap. AUTO is deliberately quiet: it is the
    default and a HUD that shouts its default trains people to stop reading it.
    MANUAL is not, because it is a state the player chose and can leave. */
-.hud-gearcol { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 0 0 58px; }
-.hud-gearmode {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  color: rgba(232, 236, 244, 0.5);
+.hud-gearcol { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 0 0 52px; }
+.hud-gearmode { font-size: 11.5px; font-weight: 600; line-height: 1; color: #aeb8c5;
 }
 .hud-gearmode.manual { color: var(--accent, #ffd23f); }
-
-.hud-wheelstats { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; justify-content: space-around; }
-.hud-cell { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.hud-celllabel {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #f2f4f8;
-}
-.hud-cellvalue {
-  font-family: var(--font-data);
-  font-size: 22px;
-  font-weight: 700;
-  color: #fff;
-  line-height: 1.05;
-}
 
 /* ERS reads as a physical button, because that is what the driver presses. */
 /* A full-width row of its own rather than a third cell beside the speed and
    the rpm: in a 244px column, three cells and a DRS badge on one line leave
    each about fifty pixels, and a readout squeezed to fifty pixels is a readout
    nobody reads. Mode on the left, store on the right, as a wheel carries it. */
-.hud-ersbadge {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 3px 9px;
-  border-radius: 5px;
-  background: rgba(150, 156, 168, 0.55);
+.hud-ersbadge { --battery: #dfe5ec; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: 7px; row-gap: 5px;
 }
-.hud-ersbadge.ers-harvest  { background: rgba(70, 130, 200, 0.55); }
-.hud-ersbadge.ers-balanced { background: rgba(150, 156, 168, 0.55); }
-.hud-ersbadge.ers-push     { background: rgba(200, 140, 50, 0.6); }
-.hud-ersbadge.ers-overtake { background: rgba(190, 60, 70, 0.65); }
-.hud-ersmodetext { font-size: 12px; font-weight: 800; color: #fff; letter-spacing: 0.02em; white-space: nowrap; }
-.hud-erspercent { font-family: var(--font-data); font-size: 11px; color: rgba(255, 255, 255, 0.85); }
-
-.hud-wheelbars { display: flex; flex-direction: column; gap: 5px; }
-.hud-wheel .hud-rpmbar { height: 4px; border-radius: 2px; margin-bottom: 0; }
-.hud-ersrow { display: flex; align-items: center; gap: 8px; }
-.hud-erslabel { font-size: 10px; font-weight: 800; color: var(--hud-dim); letter-spacing: 0.1em; }
-.hud-ersrow .hud-ersbar { flex: 1; height: 9px; border-radius: 5px; }
-.hud-ersrow .hud-ersfill { background: linear-gradient(90deg, #ffd83d, #ffe98a); }
+.hud-ersbadge.ers-harvest  { --battery: #58b2ff; }
+.hud-ersbadge.ers-balanced { --battery: #ffd83d; }
+.hud-ersbadge.ers-push     { --battery: #ff9a2e; }
+.hud-ersbadge.ers-overtake { --battery: #ff5148; }
+.hud-ersmodetext { font-size: 13px; font-weight: 700; color: var(--battery); white-space: nowrap; }
+.hud-erspercent { font-size: 13px; font-weight: 700; color: #fff; }
+.hud-erslabel { font-size: 12px; font-weight: 500; color: #aeb8c5; }
 
 /* ==========================================================================
    Damage panel
@@ -2589,11 +2409,7 @@ canvas#view {
   align-items: center;
   gap: 4px;
 }
-.hud-damagetitle {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  color: var(--hud-dim);
+.hud-damagetitle { font-size: 12px; font-weight: 500; line-height: 1; color: #aeb8c5;
 }
 .hud-damagesvg { width: 100%; height: auto; display: block; }
 .dmg-chassis { fill: #1b2029; }
@@ -2604,16 +2420,7 @@ canvas#view {
 .dmg-part.dmg-worn     { fill: #b9a52c; }
 .dmg-part.dmg-damaged  { fill: #d17a24; }
 .dmg-part.dmg-critical { fill: #d23b3b; }
-.hud-damagesummary {
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 1.2;
-  text-align: center;
-  color: var(--good);
-  /* The panel is 60px wide on a phone and "FRONT WING (L)" is not. */
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.hud-damagesummary { font-size: 11.5px; font-weight: 700; line-height: 1.1; text-align: center; color: var(--good); max-width: 100%; overflow-wrap: anywhere;
 }
 .hud-damagesummary.dmg-text-worn { color: #e2cb3a; }
 .hud-damagesummary.dmg-text-damaged { color: var(--warn); }
@@ -2652,11 +2459,11 @@ canvas#view {
     padding: 5px 6px 6px;
   }
   .timing-lap { font-size: 19px; }
-  .timing-sectortime { font-size: 9.5px; }
-  .timing-sectorname { font-size: 7px; letter-spacing: 0.08em; }
+  .timing-sectortime { font-size: 10.5px; }
+  .timing-sectorname { font-size: 10.5px; letter-spacing: 0.08em; }
   .timing-small { gap: 8px; }
-  .timing-value { font-size: 9.5px; }
-  .timing-label { font-size: 7.5px; }
+  .timing-value { font-size: 10.5px; }
+  .timing-label { font-size: 10.5px; }
   .timing-delta { font-size: 13px; }
 
   /* The rail spans the width the two top panels leave, above the car state
@@ -2687,7 +2494,7 @@ canvas#view {
   .hud-control { padding: 0; }
   .control-body { padding: 6px 9px 7px; }
   .control-headline { font-size: 11.5px; }
-  .control-detail { font-size: 10px; }
+  .control-detail { font-size: 10.5px; }
   .control-seq { font-size: 13px; }
   .alert-portrait { width: 32px; height: 32px; }
   .alert-line { font-size: 11.5px; }
@@ -2704,7 +2511,7 @@ canvas#view {
   .radio-driver, .radio-title { font-size: 13px; }
   .radio-turn { font-size: 11px; }
   .radio-btn { font-size: 11.5px; padding: 6px 4px; }
-  .hud-pit-cue, .hud-neutral-cue { font-size: 10px; padding: 6px 10px; gap: 7px; }
+  .hud-pit-cue, .hud-neutral-cue { font-size: 10.5px; padding: 6px 10px; gap: 7px; }
   .hud-pit-cue.cue-box { font-size: 12.5px; }
 
   /* Where the conditions strip used to be dropped to, and for the same
@@ -2723,8 +2530,8 @@ canvas#view {
     gap: 9px;
   }
   .weather-glyph { width: 24px; height: 24px; }
-  .weather-pill { font-size: 9.5px; padding: 2px 9px; }
-  .weather-temps { font-size: 9px; }
+  .weather-pill { font-size: 10.5px; padding: 2px 9px; }
+  .weather-temps { font-size: 10.5px; }
 
   /* Third in the right-hand column, under the wheel panel. */
   .hud-gaps {
@@ -2732,7 +2539,7 @@ canvas#view {
     right: calc(10px + var(--safe-r));
     width: calc(50% - 14px);
     max-width: 176px;
-    font-size: 10px;
+    font-size: 10.5px;
     padding: 3px 8px;
   }
 
@@ -2745,9 +2552,9 @@ canvas#view {
     min-width: 0;
     padding: 6px 8px;
   }
-  .hud-tyrelabel { width: 26px; font-size: 8px; }
-  .hud-tyretemp { width: 30px; font-size: 9px; }
-  .hud-fuelrow { font-size: 9px; }
+  .hud-tyrelabel { width: 26px; font-size: 10.5px; }
+  .hud-tyretemp { width: 30px; font-size: 10.5px; }
+  .hud-fuelrow { font-size: 10.5px; }
 
   .hud-damage {
     top: auto;
@@ -2757,8 +2564,8 @@ canvas#view {
     width: 60px;
     padding: 5px 5px 6px;
   }
-  .hud-damagetitle { font-size: 8px; }
-  .hud-damagesummary { font-size: 7.5px; }
+  .hud-damagetitle { font-size: 10.5px; }
+  .hud-damagesummary { font-size: 10.5px; }
 
   .hud-map {
     bottom: calc(10px + var(--safe-b));
@@ -2783,16 +2590,11 @@ canvas#view {
   .hud-gearcol { flex-basis: 42px; gap: 1px; }
   .hud-geardisc { width: 42px; height: 42px; flex-basis: 42px; border-width: 2px; }
   .hud-gear { font-size: 25px; }
-  .hud-gearmode { font-size: 8px; letter-spacing: 0.06em; }
-  .hud-wheelstats { gap: 5px; }
-  .hud-cell { min-width: 0; }
-  .hud-celllabel { font-size: 8px; letter-spacing: 0.04em; }
-  .hud-cellvalue { font-size: 16px; }
+  .hud-gearmode { font-size: 10.5px; letter-spacing: 0.06em; }
   .hud-ersbadge { padding: 2px 6px; }
-  .hud-ersmodetext { font-size: 10px; }
-  .hud-erspercent { font-size: 9px; }
-  .hud-drs { font-size: 8px; padding: 2px 4px; letter-spacing: 0.04em; }
-  .hud-erslabel { font-size: 8px; }
+  .hud-ersmodetext { font-size: 10.5px; }
+  .hud-erspercent { font-size: 10.5px; }
+  .hud-drs { font-size: 10.5px; padding: 2px 4px; letter-spacing: 0.04em; }
   .hud-leds { gap: 1px; }
   .hud-led { width: 7px; height: 4px; }
 
@@ -2804,7 +2606,7 @@ canvas#view {
     right: calc(10px + var(--safe-r));
     flex-direction: column;
   }
-  .hud-btn { width: 44px; height: 34px; font-size: 9px; }
+  .hud-btn { width: 44px; height: 34px; font-size: 10.5px; }
 
   .hud-camera, .hud-diag { display: none; }
 
@@ -2839,9 +2641,9 @@ canvas#view {
 
   .hud-timing { width: 180px; padding: 5px 6px 6px; }
   .timing-lap { font-size: 20px; margin-top: 4px; }
-  .timing-sectortime { font-size: 10px; }
-  .timing-sectorname { font-size: 7px; }
-  .timing-value { font-size: 10px; }
+  .timing-sectortime { font-size: 10.5px; }
+  .timing-sectorname { font-size: 10.5px; }
+  .timing-value { font-size: 10.5px; }
   .timing-delta { font-size: 12px; min-height: 14px; }
 
   /* The rail keeps the left edge, narrower and tighter, in the band between
@@ -2898,7 +2700,7 @@ canvas#view {
        11-against-12.5. It was 8.5, and 8.5/11 = 0.77 — the instructions had
        become a footnote on the one frame shape with the least room to read
        them on. */
-    font-size: 10px;
+    font-size: 10.5px;
     margin-top: 2px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -2906,7 +2708,7 @@ canvas#view {
     overflow: hidden;
   }
   .control-seq { font-size: 12px; }
-  .alert-name { font-size: 9px; }
+  .alert-name { font-size: 10.5px; }
   .alert-who { margin-bottom: 2px; }
   .alert-line {
     font-size: 10.5px;
@@ -2945,7 +2747,7 @@ canvas#view {
   .radio-mark { width: 18px; height: 18px; }
   .radio-driver, .radio-title { font-size: 12px; }
   .radio-rule { margin: 5px 0; }
-  .radio-turn { font-size: 10px; }
+  .radio-turn { font-size: 10.5px; }
   .radio-turn:nth-child(n+3) { display: none !important; }
   /* The answer survives the compression, because a question the driver
      cannot answer on a phone is worse than no question. The prompt line goes
@@ -2957,8 +2759,8 @@ canvas#view {
   /* One line each, as tight as they read. Every pixel taken here is a pixel
      the pop-up above them does not get — see `Hud.maxAlerts`, which divides
      what is left rather than guessing from the viewport. */
-  .hud-pit-cue, .hud-neutral-cue { font-size: 9.5px; padding: 3px 9px; gap: 7px; }
-  .cue-tag { font-size: 7.5px; }
+  .hud-pit-cue, .hud-neutral-cue { font-size: 10.5px; padding: 3px 9px; gap: 7px; }
+  .cue-tag { font-size: 10.5px; }
   .hud-pit-cue.cue-box { font-size: 12px; }
 
   /* Out from under the notice rail.
@@ -2978,8 +2780,8 @@ canvas#view {
     gap: 8px;
   }
   .weather-glyph { width: 22px; height: 22px; }
-  .weather-pill { font-size: 9px; padding: 2px 8px; }
-  .weather-temps { font-size: 8.5px; }
+  .weather-pill { font-size: 10.5px; padding: 2px 8px; }
+  .weather-temps { font-size: 10.5px; }
 
   /* Second in the right-hand column. 390px of height is the tightest case
      there is, so the column runs timing / wheel / gaps / buttons and stops
@@ -2996,19 +2798,13 @@ canvas#view {
   .hud-gearcol { flex-basis: 42px; gap: 1px; }
   .hud-geardisc { width: 42px; height: 42px; flex-basis: 42px; border-width: 2px; }
   .hud-gear { font-size: 25px; }
-  .hud-gearmode { font-size: 8px; letter-spacing: 0.06em; }
-  .hud-wheelstats { gap: 6px; }
-  .hud-cell { min-width: 0; }
-  .hud-celllabel { font-size: 8px; }
-  .hud-cellvalue { font-size: 16px; }
+  .hud-gearmode { font-size: 10.5px; letter-spacing: 0.06em; }
   .hud-ersbadge { padding: 2px 6px; }
-  .hud-ersmodetext { font-size: 10px; }
-  .hud-erspercent { font-size: 9px; }
-  .hud-drs { font-size: 8px; padding: 2px 4px; letter-spacing: 0.04em; }
+  .hud-ersmodetext { font-size: 10.5px; }
+  .hud-erspercent { font-size: 10.5px; }
+  .hud-drs { font-size: 10.5px; padding: 2px 4px; letter-spacing: 0.04em; }
   .hud-leds { margin-bottom: 0; gap: 1px; }
   .hud-led { width: 7px; height: 4px; }
-  .hud-ersrow .hud-ersbar { height: 6px; }
-  .hud-erslabel { font-size: 8px; }
 
   .hud-carstate {
     top: auto;
@@ -3019,9 +2815,9 @@ canvas#view {
     width: 138px;
     padding: 5px 7px;
   }
-  .hud-tyrelabel { width: 26px; font-size: 8px; }
-  .hud-tyretemp { width: 30px; font-size: 9px; }
-  .hud-fuelrow { font-size: 9px; }
+  .hud-tyrelabel { width: 26px; font-size: 10.5px; }
+  .hud-tyretemp { width: 30px; font-size: 10.5px; }
+  .hud-fuelrow { font-size: 10.5px; }
 
   /* Clear of the weather bug and of the notice rail above it, both of which
      reach x=270 on this screen. It used to sit at x=152 and overlap both — a
@@ -3034,11 +2830,11 @@ canvas#view {
     left: calc(440px + var(--safe-l)); bottom: calc(6px + var(--safe-b));
     width: 58px; padding: 4px 5px 5px;
   }
-  .hud-damagetitle { font-size: 7.5px; }
-  .hud-damagesummary { font-size: 7px; }
+  .hud-damagetitle { font-size: 10.5px; }
+  .hud-damagesummary { font-size: 10.5px; }
 
   .hud-map { width: 108px; bottom: calc(6px + var(--safe-b)); padding: 4px 5px 5px; }
-  .map-title { font-size: 7.5px; margin-bottom: 2px; }
+  .map-title { font-size: 10.5px; margin-bottom: 2px; }
 
   /* The right-hand column stops after the wheel panel here. 390px of height
      carries the timing panel, the wheel panel and the map in that corner and
@@ -3051,7 +2847,7 @@ canvas#view {
     left: calc(216px + var(--safe-l));
     right: auto;
     width: auto;
-    font-size: 10px;
+    font-size: 10.5px;
     padding: 2px 8px;
   }
 
@@ -3062,7 +2858,7 @@ canvas#view {
     right: auto;
     flex-direction: row;
   }
-  .hud-btn { width: 42px; height: 30px; font-size: 9px; }
+  .hud-btn { width: 42px; height: 30px; font-size: 10.5px; }
   .hud-camera, .hud-diag { display: none; }
 
   /* The strip between the two top panels is all the width there is: 844px
@@ -3087,7 +2883,7 @@ canvas#view {
   .hud-help { padding: 12px 16px; }
   .help-title { margin-bottom: 8px; }
   .help-grid { font-size: 10.5px; gap: 4px 12px; }
-  .help-grid .k { padding: 2px 6px; font-size: 10px; }
+  .help-grid .k { padding: 2px 6px; font-size: 10.5px; }
 }
 
 /* Mid-size screens: shrink the largest readouts without relaying anything. */
@@ -3182,22 +2978,22 @@ canvas#view {
   .tower-series { font-size: 11px; }
   .tower-lapblock { padding: 0; }
   .tower-lapnow { font-size: 13px; }
-  .tower-lapword { font-size: 9px; letter-spacing: 0.04em; margin-right: 2px; }
-  .tower-laptotal, .tower-lapbar { font-size: 9.5px; }
+  .tower-lapword { font-size: 10.5px; letter-spacing: 0.04em; margin-right: 2px; }
+  .tower-laptotal, .tower-lapbar { font-size: 10.5px; }
   .tower-lapblock.is-clock .tower-lapnow { font-size: 12px; }
   .tower-flagband { margin-bottom: 5px; padding: 3px 6px 4px; }
   .flagband-label { font-size: 10.5px; letter-spacing: 0.07em; }
-  .flagband-cause { font-size: 6.5px; letter-spacing: 0.1em; }
+  .flagband-cause { font-size: 10.5px; letter-spacing: 0.1em; }
   .fb-chequered { padding-top: 6px; }
   .fb-chequered::before { height: 4px; background-size: 8px 8px; }
   .tower-bar { width: 2px; }
   .tower-code { letter-spacing: 0.01em; }
   .tbadge { width: 0.78em; height: 0.78em; }
   .tower-fastest { padding: 4px 6px 0; gap: 5px; margin-top: 4px; }
-  .fastest-label { font-size: 7px; }
+  .fastest-label { font-size: 10.5px; }
   .fastest-first { display: none; }
-  .fastest-who { font-size: 8.5px; flex: 0 1 auto; min-width: 0; }
-  .fastest-time { font-size: 8.5px; padding-left: 4px; }
+  .fastest-who { font-size: 10.5px; flex: 0 1 auto; min-width: 0; }
+  .fastest-time { font-size: 10.5px; padding-left: 4px; }
 }
 
 /* --- Wide desktops -----------------------------------------------------
@@ -3287,7 +3083,6 @@ canvas#view {
 }
 /* The camera name and the frame counter sit under the right-hand column and
    are the only two things in the bottom-right corner that survive. */
-.hud[data-mirrors] .hud-camera { bottom: calc(10px + var(--safe-b) + var(--floor)); }
 .hud[data-mirrors] .hud-diag { bottom: calc(28px + var(--safe-b) + var(--floor)); }
 
 /* --- Laptops ---------------------------------------------------------
@@ -5114,12 +4909,8 @@ table.standings tr.me td.who { font-weight: 700; }
 .map-sector-tick { stroke: rgba(255, 255, 255, 0.45); stroke-width: 0.8; stroke-dasharray: 1.2 1.2; }
 
 /* Sector chips on the map itself: S1/S2/S3, placed off the racing surface. */
-.map-chip rect { fill: rgba(22, 27, 36, 0.85); stroke: rgba(255, 255, 255, 0.28); stroke-width: 0.5; }
-.map-chip text {
-  fill: var(--hud-dim);
-  font-size: 13px;
-  font-weight: 700;
-  text-anchor: middle;
+.map-chip rect { fill: rgba(15, 18, 24, 0.9); }
+.map-chip text { fill: #c3ccd6; font-size: 6.4px; font-weight: 700; text-anchor: middle;
 }
 .map-chip.flag-yellow rect,
 .map-chip.flag-double-yellow rect { fill: var(--flag-yellow); stroke: #7a6200; }
@@ -5134,17 +4925,7 @@ table.standings tr.me td.who { font-weight: 700; }
 
 /* The three pills under the map — the same state, legible at a glance. */
 .map-flags { display: flex; gap: 4px; margin-top: 5px; }
-.map-flagpill {
-  flex: 1;
-  text-align: center;
-  font-size: 8.5px;
-  font-weight: 700;
-  padding: 3px 0;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--hud-border);
-  color: var(--hud-dim);
-  white-space: nowrap;
+.map-flagpill { flex: 1; text-align: center; font-size: 11.5px; font-weight: 700; padding: 3px 0; border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: #aeb8c5; white-space: nowrap;
 }
 .map-flagpill.flag-yellow,
 .map-flagpill.flag-double-yellow {
@@ -6810,4 +6591,63 @@ table.standings tr.me td.who { font-weight: 700; }
 .tboard-sessions .tboard-head { padding-right: 36px; }
 .tboard-sessions .trow:hover::after, .tboard-sessions .trow:focus-visible::after { color: var(--sig-green); }
 .screen button { font-family: inherit; font-variant-numeric: inherit;
+}
+.hud-speed { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+}
+.hud-speedvalue { font-size: 46px; font-weight: 750; line-height: 0.95; letter-spacing: -0.02em; color: #fff;
+}
+.hud-speedunit { font-size: 12px; font-weight: 500; color: #aeb8c5;
+}
+.hud-gaplabel { font-size: 11.5px; font-weight: 500; line-height: 1.1; color: #aeb8c5;
+}
+.hud-gapvalue { font-size: 14px; font-weight: 700; line-height: 1.2; color: #fff; white-space: nowrap;
+}
+.hud-gap:last-child { text-align: right;
+}
+
+/* ===================================================================== */
+/* On a phone                                                             */
+/* ===================================================================== */
+
+/* DRS and the battery stand over the brake pedal, where the right thumb is. */
+.touch-drs, .touch-battery {
+  height: 46px;
+  width: 16vw; max-width: 110px;
+  right: calc(48px + var(--safe-r) + 22vw);
+  letter-spacing: 0;
+  font-size: 13px;
+  color: #dfe5ec;
+  background: rgba(15, 18, 24, .72);
+}
+.touch-drs { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 8px); }
+.touch-battery { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 62px); }
+.touch-drs.active { background: var(--good); border-color: var(--good); color: #08130c; }
+.touch-battery.ers-push, .touch-battery.ers-overtake { color: #ffd23a; border-color: rgba(255, 210, 58, .6); }
+
+/* Over the road, and only while the car is standing still. */
+.touch-reverse {
+  right: 50%; bottom: calc(42vh + var(--safe-b));
+  width: 130px; max-width: none; transform: translateX(50%);
+  background: rgba(15, 18, 24, .8); color: #fff; letter-spacing: 0; font-size: 14px;
+}
+.touch-throttle, .touch-brake { letter-spacing: 0; font-size: 13px; }
+
+@media (max-height: 470px), (max-width: 620px) {
+  /* A dry track says nothing worth the room on a phone. */
+  .hud-weather.is-dry { display: none; }
+  .hud-fuelrow:has(.hud-fueldelta:empty) { display: none; }
+}
+@media (max-height: 470px) {
+  .hud-weather { bottom: calc(92px + var(--safe-b)); }
+  /* The pedals have the bottom right corner, so the map goes under the running order. */
+  .hud.is-touch .hud-map { left: calc(10px + var(--safe-l)); right: auto; top: calc(166px + var(--safe-t)); bottom: auto; }
+  .hud.is-touch.pit-open .hud-map { display: none; }
+  .hud.is-touch .hud-damage { left: calc(156px + var(--safe-l)); }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .hud-gaps { gap: 6px; }
+  .hud-gapvalue { font-size: 11.5px; }
+  .hud.is-touch .hud-map { left: calc(10px + var(--safe-l)); right: auto; top: calc(340px + var(--safe-t)); bottom: auto; width: 92px; }
+  .hud.is-touch.pit-open .hud-map { display: none; }
+  .hud.is-touch .hud-damage { left: calc(10px + var(--safe-l)); right: auto; bottom: calc(116px + var(--safe-b)); }
 }
