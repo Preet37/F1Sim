@@ -13,7 +13,7 @@ export type { PersonOptions } from './person';
 export { Person } from './person';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
-const BUILT: ReadonlySet<string> = new Set(['owen']);
+const BUILT: ReadonlySet<string> = new Set(['you', 'owen']);
 export const hasActor = (id: string): boolean => BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();
