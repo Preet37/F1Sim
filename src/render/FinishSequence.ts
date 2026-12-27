@@ -26,6 +26,10 @@ export interface FinishSpec {
   fade: () => boolean;
   /** The game is stopped behind its menu, and this with it. */
   paused: () => boolean;
+  /** Only the pictures: somebody else has the words. */
+  bare?: boolean;
+  /** The slow lap goes on while this is true. */
+  hold?: () => boolean;
   onDone: () => void;
 }
 
@@ -80,6 +84,7 @@ export class FinishSequence {
     skip.style.cssText = 'position:absolute;right:calc(20px + env(safe-area-inset-right,0px));'
       + 'bottom:calc(28px + env(safe-area-inset-bottom,0px));min-height:44px;padding:10px 18px;border-radius:9px;'
       + 'border:1px solid rgba(255,255,255,0.3);background:rgba(8,10,15,0.7);color:#f4f6f8;font:600 15px system-ui,sans-serif';
+    if (spec.bare) card.hidden = true;
     this.root.append(card, skip, this.black);
     // Not the tap that was already on its way to the throttle.
     this.root.addEventListener('click', () => { if (this.t >= GUARD_S && !spec.paused()) this.finish(); });
@@ -103,7 +108,7 @@ export class FinishSequence {
     this.t += Math.min(dt, 0.1);
     if (this.padPressed() && this.t >= GUARD_S) { this.finish(); return; }
     if (this.spec.fade()) this.black.style.opacity = String(clamp01((this.t - LAP_ENDS + FADE_S) / FADE_S));
-    if (this.t >= LAP_ENDS) this.finish();
+    if (this.t >= LAP_ENDS && !this.spec.hold?.()) this.finish();
   }
 
   private padWas = true;

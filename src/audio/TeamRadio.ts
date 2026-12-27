@@ -344,6 +344,8 @@ export interface RadioSpeakOptions {
    * voice would have used.
    */
   voiced?: boolean;
+  /** How long the line takes, when somebody else has the recording of it. Left out, it is estimated. */
+  lengthMs?: number;
 }
 
 export interface RadioTransmission {
@@ -773,7 +775,7 @@ export class TeamRadio {
       text: clean,
       speaker,
       leadMs: SPEECH_LEAD_MS,
-      estimatedMs: estimateSpeechMs(clean, SPEAKERS[speaker].rate),
+      estimatedMs: opts.lengthMs ?? estimateSpeechMs(clean, SPEAKERS[speaker].rate),
       voiced: opts.voiced !== false,
     };
 

@@ -19,6 +19,8 @@ export interface PauseMenuInfo {
   kind: 'practice' | 'qualifying' | 'race';
   /** True when leaving keeps the weekend, so the session can be run later. */
   keeps: boolean;
+  /** In the story: what there is to do here. The race can be had again, and leaving keeps the place in the story. */
+  story?: string;
   /** The driving-help quick choice, so nobody has to leave the race to find it. */
   help: { value: string; options: readonly { id: string; label: string; note: string }[] };
 }
@@ -117,7 +119,7 @@ export class PauseMenu {
       return b;
     };
 
-    const resume = add('Resume', 'Back to the car', actions.onResume);
+    const resume = add('Resume', info.story ?? 'Back to the car', actions.onResume);
     if (actions.onRecover) {
       add('Put me back on track', 'Lifts the car onto the road where you are',
         actions.onRecover, 'btn secondary');
@@ -126,8 +128,8 @@ export class PauseMenu {
       add('End practice', 'Go on with the weekend. What you have earned is kept', actions.onEndPractice, 'btn secondary');
     }
     const again = info.restartsLeft;
-    const restart = add('Restart session',
-      again === null ? 'From the start, with nothing lost'
+    const restart = add(info.story ? 'Try again' : 'Restart session',
+      info.story ? 'This race from the beginning' : again === null ? 'From the start, with nothing lost'
         : again === 0 ? 'You have used both restarts this weekend'
           : 'From the start. ' + (again === 1 ? 'This is your last one' : again + ' left') + ' this weekend',
       actions.onRestart, 'btn secondary');
@@ -140,7 +142,9 @@ export class PauseMenu {
       add('Retire the car', 'Your race is over and scores nothing. The result counts',
         actions.onRetire, 'btn secondary danger');
     }
-    if (info.keeps) {
+    if (info.story) {
+      add('Leave', 'Your story is kept. This race starts again when you come back', actions.onQuit, 'btn secondary danger');
+    } else if (info.keeps) {
       const race = info.kind === 'race';
       add('Save and leave', again === null ? 'Everything you have done is kept'
         : again === 0 ? 'You have no restarts left, so ' + (race ? 'the rest is worked out from where you are'

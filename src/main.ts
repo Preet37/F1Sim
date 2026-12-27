@@ -110,6 +110,9 @@ import {
 import { HeadlessSession } from './race/SessionSimulator';
 import { aiLevelMark, aiLevelOf } from './ai/AIVehicleController';
 import { PauseMenu } from './ui/PauseMenu';
+import { STORY_TITLE } from './story/index';
+import { StoryMode } from './story/StoryMode';
+import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
 import { clearPitOrder } from './race/PitStop';
 import { ProfileStore } from './profile/ProfileStore';
@@ -496,7 +499,7 @@ class Game {
       // The titles take any button at all, and so does the controller page
       // while it waits for the one to use.
       active: () => (this.screen !== 'racing' && this.screen !== 'intro' && !this.controllerScreen?.binding)
-        || document.querySelector('.dialog-veil') !== null || this.pauseMenu.visible
+        || document.querySelector('.dialog-veil, .moment-over') !== null || this.pauseMenu.visible
         || this.retireOverlay !== null || this.replayScreen !== null,
       stickBusy: () => this.controllerScreen?.calibrating ?? false,
       onPad: () => { this.input.lastSource = 'gamepad'; },
@@ -587,8 +590,11 @@ class Game {
     // Exists so a session can be launched without navigating the menus, which is
     // what makes automated and headless verification of the actual racing possible
     // — screenshotting the menu proves very little.
+    // ...or ?story=3, which `StoryMode` reads for itself.
     const deepLink = this.parseDeepLink();
-    if (deepLink) {
+    if (this.story.openFromAddress(new URLSearchParams(window.location.search))) {
+      // The story has it from here.
+    } else if (deepLink) {
       this.quickCircuitId = deepLink.circuitId;
       this.weekend = [deepLink.config];
       this.weekendIndex = 0;
@@ -1266,6 +1272,15 @@ class Game {
     const showDriver = this.career ? DRIVERS.find((d) => d.teamId === showTeam.id) : this.quickSeat;
 
     const tiles: MenuTile[] = [];
+    const story: MenuTile = {
+      name: STORY_TITLE,
+      figure: this.story.progress,
+      description: 'A story in eight races. One small team, and the only seat left',
+      lead: !current,
+      onSelect: () => this.story.open(),
+    };
+    // Whoever has nothing yet is offered the story first.
+    if (!current) tiles.push(story);
 
     if (current) {
       tiles.push({
@@ -1283,9 +1298,9 @@ class Game {
       name: current ? 'New Career' : 'Start Career',
       figure: 'F3 → F2 → F1',
       description: 'Sign for a junior team and race for a Formula 1 seat',
-      lead: !current,
       onSelect: apart(() => this.showCareerCreate()),
     });
+    if (current) tiles.push(story);
     // The second door into a career, and it is a tile rather than a link
     // because it is a mode and not a setting: you found the constructor, you
     // drive for it, and everything the factory builds reaches the car through
@@ -5273,7 +5288,8 @@ class Game {
       this.saveCareer();
     }
 
-    this.setLoading(true, getCircuit(circuitId).name + ' — ' + config.name, circuitId);
+    const run = this.storyRun;
+    this.setLoading(true, run ? getCircuit(circuitId).name : getCircuit(circuitId).name + ' — ' + config.name, circuitId);
 
     // Yield a frame so the loading screen paints before the synchronous build,
     // which takes a few hundred milliseconds for the racing line solve.
@@ -5290,11 +5306,12 @@ class Game {
       photoOff ? null : preloadPhotoMaterials(
         this.renderer.renderer.capabilities.getMaxAnisotropy(), this.renderer.quality === 'low'),
       this.renderer.prepareSky(getCircuit(circuitId)),
+      run?.read,
     ]);
     void this.waitForPictures(pictures).then(() => new Promise<void>((r) => { window.requestAnimationFrame(() => r()); })).then(() => {
       const def = getCircuit(circuitId);
-      const field = this.fieldFor(config);
-      this.seatPlayer(config, field);
+      const field = run ? run.field : this.fieldFor(config);
+      if (!run) this.seatPlayer(config, field);
 
       this.engine = new RaceEngine(def, config, field);
       this.hud.setEngineer(this.engineerName());
@@ -5310,11 +5327,14 @@ class Game {
       if (Number.isFinite(wetParam) && wetParam > 0) {
         this.engine.weather.forceRain(clamp(wetParam, 0, 1), true);
       }
-      this.applyStrategy(this.engine);
-      this.engine.fitStartingTyres();
-      this.applyPlayerSetup(this.engine);
-      if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
-      releaseFirst(this.engine);
+      if (run) run.begin(this.engine);
+      else {
+        this.applyStrategy(this.engine);
+        this.engine.fitStartingTyres();
+        this.applyPlayerSetup(this.engine);
+        if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
+        releaseFirst(this.engine);
+      }
       this.applyAids();
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
@@ -5346,10 +5366,11 @@ class Game {
       this.hud.setCameraLabel(this.renderer.director.modeLabel);
       this.hud.setCameraMode(this.renderer.director.mode);
       // The list of keys, the first time anybody drives. After that it is on H.
-      this.helpVisible = !this.settings.helpSeen && !config.school;
+      this.helpVisible = !this.settings.helpSeen && !config.school && !run;
+      this.helpAfterTitle = !this.settings.helpSeen && !!run && run.config.standingStart === true;
       this.helpShownAt = performance.now();
       this.hud.setHelpVisible(this.helpVisible, this.controlList());
-      if (!this.settings.helpSeen) {
+      if (!this.settings.helpSeen && (!run || this.helpAfterTitle)) {
         this.settings.helpSeen = true;
         this.saves.saveSettings(this.settings);
       }
@@ -5368,6 +5389,41 @@ class Game {
       showFatal('The circuit could not be built.', String(err), () => this.showMenu());
     });
   }
+
+  private helpAfterTitle = false;
+
+  /** The moment of the story that is being driven. */
+  private storyRun: StoryRun | null = null;
+
+  /** Nineteen Letters. It knows its own order; this lends it the game. */
+  private readonly story = new StoryMode({
+    app: document.getElementById('app') as HTMLElement,
+    loading: document.getElementById('loading') as HTMLElement,
+    hud: () => this.hud,
+    difficulty: () => this.settings.aiDifficulty,
+    name: () => {
+      const p = this.profiles.active;
+      return p ? { firstName: p.firstName, lastName: p.lastName, code: p.code, nationality: p.nationality } : undefined;
+    },
+    paused: () => this.clock.paused,
+    freeze: () => { this.clock.paused = true; this.input.menuOpen = true; this.syncAudio(); },
+    enter: () => { this.dropCareer(); this.setScreen('event'); this.screenRoot.replaceChildren(); this.disposeStage(); },
+    launch: (run) => {
+      this.storyRun = run;
+      this.weekend = [run.config];
+      this.weekendIndex = 0;
+      this.launchSession(run.def.id);
+    },
+    unload: () => {
+      this.storyRun = null;
+      this.closeSession();
+      this.setScreen('event');
+      this.screenRoot.replaceChildren();
+    },
+    page: (opts) => this.page({ ...opts, tab: 'Story' }),
+    settings: (back) => this.showSettings(back),
+    menu: () => { this.story.leave(); this.showMenu(); },
+  });
 
   /** Somewhere to learn: an empty circuit, no clock, nothing at stake. */
   private startSchool(): void {
@@ -5616,6 +5672,7 @@ class Game {
         status,
         restartsLeft: this.restartsLeft(engine),
         keeps: this.resumableWeekend() !== null,
+        story: this.storyRun?.goal,
         kind: engine.config.kind,
         help: {
           value: Object.keys(this.settings.aidOverrides).length ? '' : this.settings.aids,
@@ -5624,7 +5681,7 @@ class Game {
       },
       {
         onResume: () => this.setPaused(false),
-        onRestart: () => this.restartSession(circuitId),
+        onRestart: () => (this.storyRun ? this.story.again() : this.restartSession(circuitId)),
         onSettings: () => this.settingsFromPause(),
         onPhoto: () => this.openPhotoMode(),
         onReplay: this.canReplay ? () => this.openReplay() : undefined,
@@ -5641,7 +5698,7 @@ class Game {
         onEndPractice: engine.config.kind === 'practice' && this.resumableWeekend()
           ? () => { this.setPaused(false); this.finishSession(); } : undefined,
         onQuit: () => this.abandonSession(),
-        onRetire: engine.config.kind === 'race' && player && !player.retired && !player.finished
+        onRetire: engine.config.kind === 'race' && !this.storyRun && player && !player.retired && !player.finished
           ? () => this.retireByChoice(engine, player) : undefined,
       },
     );
@@ -6284,8 +6341,9 @@ class Game {
    */
   private updateFinish(engine: RaceEngine, player: CarEntry): void {
     if (this.finish) { this.finish.update(this.clock.frameDt); return; }
-    if (this.flagShown || engine.config.kind !== 'race' || engine.config.school
-      || !player.finished || player.retired || player.disqualified || player.inPitLane) return;
+    const story = this.storyRun;
+    if (this.flagShown || (story ? !story.flagged : engine.config.kind !== 'race' || engine.config.school
+      || !player.finished || player.retired || player.disqualified || player.inPitLane)) return;
     this.flagShown = true;
     this.pitPrompt.close();
     this.hud.setPitSheetOpen(false);
@@ -6304,10 +6362,13 @@ class Game {
       room: Math.min(...[walls.left[line], walls.right[line]].filter((w) => w > 0), 6),
       title: player.position === 1 ? `${who} wins` : `${who}, P${player.position}`,
       line: `${track.def.name}, ${engine.config.name}`,
-      fade: () => engine.over,
+      fade: () => !story && engine.over,
       paused: () => this.clock.paused,
+      bare: !!story,
+      hold: story ? () => story.speaking : undefined,
       onDone: () => {
         this.finish = null;
+        if (story) { story.end(); return; }
         this.renderer.director.shot = null;
         this.renderer.director.setMode(this.settings.cameraMode as CameraMode);
         if (engine.over) { this.finishSession(); return; }
@@ -6406,6 +6467,13 @@ class Game {
   }
 
   private abandonSession(): void {
+    if (this.storyRun) { this.story.open(); return; }
+    this.closeSession();
+    this.leaveWeekend();
+  }
+
+  /** Lets go of the session on the canvas, and of everything that was drawn over it. */
+  private closeSession(): void {
     // Leaving in the middle of the finish shots took them along to the menu.
     this.finish?.dispose();
     this.finish = null;
@@ -6426,7 +6494,6 @@ class Game {
     this.hud.setPitSheetOpen(false);
     this.renderer.unloadSession();
     this.engine = null;
-    this.leaveWeekend();
   }
 
   /** The session that has been scored, so that nothing can score it again. */
@@ -7268,6 +7335,13 @@ class Game {
         // Auto-hide on WALL-CLOCK time, not simulation time. On a device slow
         // enough that the sim runs behind realtime, sim time would leave the card
         // up for far longer than the player expects.
+        // In the story the title comes first.
+        if (this.helpAfterTitle && this.storyRun?.titled) {
+          this.helpAfterTitle = false;
+          this.helpVisible = true;
+          this.helpShownAt = performance.now();
+          this.hud.setHelpVisible(true, this.controlList());
+        }
         if (this.helpVisible && performance.now() - this.helpShownAt > 6500) {
           this.helpVisible = false;
           this.hud.setHelpVisible(false);
@@ -7283,10 +7357,10 @@ class Game {
         // like before there was a menu to put here.
         if (this.input.pausePressed) {
           if (this.pauseMenu.visible) this.closePauseMenu();
-          else this.openPauseMenu();
+          else if (!this.storyRun?.over) this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
-        if (this.input.resetPressed) engine.rescuePlayer();
+        if (this.input.resetPressed && !this.storyRun?.busy) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
         //
@@ -7340,10 +7414,14 @@ class Game {
         );
       }
 
+      const run = this.storyRun;
       for (let i = 0; i < steps; i++) {
+        if (!this.finish) run?.before(engine.playerControls);
         engine.step();
+        run?.after();
         if (engine.over) break;
       }
+      run?.frame(now);
       if (steps) this.replay?.record();
       // The gearbox can move on its own even in manual, off the limiter, so the
       // selector is brought to the gear the car is in.
@@ -7352,7 +7430,7 @@ class Game {
       // Raise the retirement screen once the player's car is out. Checked after
       // the physics has run, so `retirementReason` and the damage report the
       // screen prints are the ones the accident actually produced.
-      if (player) this.updateRetirement(engine, player);
+      if (player && !run) this.updateRetirement(engine, player);
       if (player) this.updateFinish(engine, player);
       // The end of the finish shots can be the end of the session, and then this
       // frame has nothing left to draw. It used to carry on to the check at the
