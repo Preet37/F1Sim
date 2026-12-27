@@ -450,7 +450,7 @@ export function buildSetupScreen(parent: HTMLElement, opts: SetupScreenOptions):
       'grip x' + c.peakGrip.toFixed(2) + ' · wear x' + c.wearRate.toFixed(2) +
       ' · window ' + c.optimalTempMinC + '-' + c.optimalTempMaxC + '°C');
     el('div', 'card-stat', card,
-      'The first stint of your race strategy. Change it on the Race Strategy page.');
+      'The tyres you start the race on. Change them on the tyre plan page.');
   } else {
     const tyres = el('div', 'card-grid', parent);
     const offered = opts.offerWets ? [...DRY_COMPOUNDS, ...WET_COMPOUNDS] : DRY_COMPOUNDS;

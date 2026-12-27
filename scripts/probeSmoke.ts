@@ -141,7 +141,7 @@ const RECORD_SETTLE_MS = Number(process.env.SMOKE_RECORD_MS ?? 700);
  * Everything else on the front end is followed.
  */
 const NO_FOLLOW = [
-  /^Confirm — to the grid$/,
+  /^Go to the grid$/,
   /^To the Garage$/,
   /^Watch /,
   /^Skip /,
@@ -287,9 +287,10 @@ interface Route { name: string; path: string[]; screen: string; expect?: string 
 /** Label on the rail, and the heading the panel prints when it is open. */
 const SETTINGS_TABS: [string, string][] = [
   ['Opposition', 'Opposition'],
-  ['Driving', 'Driving and assists'],
+  ['Driving help', 'Driving help'],
   ['Controls', 'Controls'],
-  ['Camera', 'Camera'],
+  ['View', 'View'],
+  ['Comfort', 'Comfort'],
   ['Audio', 'Audio'],
   ['Video', 'Video'],
   ['Weekend', 'Race weekend'],
@@ -320,7 +321,8 @@ const REQUIRED: Route[] = [
   { name: 'Quick Race — session select', path: ['Quick Race'], screen: 'session-select' },
   { name: 'Car setup', path: ['Quick Race', 'Car Setup'], screen: 'setup' },
   { name: 'Briefing (Grand Prix)', path: ['Quick Race', 'Grand Prix'], screen: 'briefing' },
-  { name: 'Strategy', path: ['Quick Race', 'Grand Prix', 'Race Strategy'], screen: 'strategy' },
+  // A Quick weekend is one stint and has no plan to make, so this asks for a longer one.
+  { name: 'Strategy', path: ['Quick Race', 'Medium', 'Grand Prix', 'Tyre plan'], screen: 'strategy' },
   { name: 'Continue — career hub', path: ['Continue'], screen: 'career-hub' },
   { name: 'Standings', path: ['Continue', 'Standings'], screen: 'standings' },
   // All four report the screen id `team-hq`, so `expect` is what proves the
