@@ -81,7 +81,7 @@ const KNOCK = 0.25;
  */
 const levelOf = (d: AIDifficultyId): number => {
   const l = aiLevelOf(d);
-  return l > 50 ? 50 + (l - 50) * 0.65 : l;
+  return l > 50 ? 50 + (l - 50) * 0.4 : l;
 };
 
 /**
@@ -89,7 +89,7 @@ const levelOf = (d: AIDifficultyId): number => {
  * race: levels off the difficulty for each place that can be asked for. Fourth
  * and eighth should both be a race, not one a walk and the other a wall.
  */
-const NEED_LEVEL: Record<NeedPlace, number> = { 8: 8, 6: 0, 5: -3, 4: -6 };
+const NEED_LEVEL: Record<NeedPlace, number> = { 8: 8, 6: 0, 5: -3, 4: -10 };
 
 /** Where the script says the accident is. */
 const CRASH_AT: Record<string, string> = { spa: 'Les Combes' };
@@ -225,7 +225,7 @@ export class MomentDirector {
     if (moment.start === 'lap') this.placeForLap();
     this.autopilot.nodeHint = engine.track.indexAt(this.car.s);
     if (moment.power) this.hurt(moment.power);
-    if (moment.rainInS !== undefined) engine.weather.rainAt(moment.rainInS, 0.7, 22);
+    if (moment.rainInS !== undefined) engine.weather.rainAt(moment.rainInS - (this.gentle ? 14 : 0), 0.7, 22);
     if (moment.crash) {
       const car = this.find(moment.crash.car);
       if (car) this.crash = { car, state: 'waiting', atS: 0 };
@@ -307,14 +307,15 @@ export class MomentDirector {
       const script = moment.near?.find((n) => n.car === car.driver.code);
       const mine = car === this.car;
       const tyre = mine ? moment.tyre : script?.tyre ? { compound: script.tyre, ageLaps: script.ageLaps ?? 12 } : undefined;
-      this.dress(car, tyre ?? { compound: jitter(car, 3) > 0.5 ? 'hard' : 'medium', ageLaps: 11 + Math.round(9 * jitter(car, 5)) });
+      this.dress(car, tyre ?? { compound: jitter(car, 3) > 0.5 ? 'hard' : 'medium', ageLaps: 11 + Math.round(9 * jitter(car, 5)) },
+        this.gentle && script && script.gapS < 0 ? 0.08 : 0);
     }
     engine.standings.sort((a, b) => b.totalDistance - a.totalDistance);
     engine.standings.forEach((c, i) => { c.position = i + 1; });
   }
 
   /** Worn tyres, a nearly empty tank, and the stop already made. */
-  private dress(car: CarEntry, tyre: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number }): void {
+  private dress(car: CarEntry, tyre: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number }, gone = 0): void {
     const { moment, engine } = this;
     const { track } = engine;
     const life = stintLife(car.team, car.driver, track.def)[tyre.compound];
@@ -322,7 +323,7 @@ export class MomentDirector {
     for (const t of [car.physics.frontTires, car.physics.rearTires]) {
       t.fit(tyre.compound, (spec.optimalTempMinC + spec.optimalTempMaxC) / 2);
       // The strategist counts a life down to the cliff, at 0.4. Nobody would be left out there to fall off it.
-      t.wear = Math.max(0.5, 1 - 0.6 * (tyre.ageLaps / life));
+      t.wear = Math.max(0.5, 1 - 0.6 * (tyre.ageLaps / life)) - gone;
       t.lapsOnSet = tyre.ageLaps;
       t.distanceOnSet = tyre.ageLaps * track.length;
     }
@@ -388,6 +389,14 @@ export class MomentDirector {
     car.setup.fuelLoadL = 6;
     car.physics.batteryJ = car.physics.spec.batteryCapacityJ;
   }
+
+  /**
+   * Easy and beginner. The computer is not slower than its slowest, and in this
+   * car that is not slow enough to pass. So the tyres of the cars in front are
+   * nearer their end, and there is a little longer to make up your mind about
+   * the rain before the pit lane goes by.
+   */
+  private get gentle(): boolean { return aiLevelOf(this.opts.difficulty) <= 25; }
 
   /** The difficulty the player chose, moved as far as this moment needs. */
   setLevel(difficulty: AIDifficultyId): void {
