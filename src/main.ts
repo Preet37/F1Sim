@@ -4839,11 +4839,15 @@ class Game {
     const engine = this.engine;
     const car = engine?.playerCar;
     if (!engine || !car) return;
+    // In the box, or on the way out of it, there is nothing left to call or call off.
+    if (car.inPitBox || (car.inPitLane && car.servicedThisVisit)) return;
     const on = !car.pitRequested;
     engine.requestPit(car, on);
+    // Waved off on the way down the lane: straight through and out.
+    if (car.inPitLane && !car.pendingServePenalty()) car.pitTransitOnly = !on;
     engine.raceControl.log(
-      on ? 'Box this lap — your box is ready'
-        : 'Stay out, stay out',
+      on ? (engine.pitCallTooLate(car) ? 'Too late for this lap. We will be ready for you next time round.' : 'Copy, box this lap. We are ready for you.')
+        : 'Stay out, stay out.',
       'info', engine.time, car.index,
       { feed: 'team' },
     );
@@ -6460,9 +6464,14 @@ class Game {
         // driver's hand is already near. That is the whole point: a stop is
         // chosen at 300 km/h with a lap and a half of warning, and a panel that
         // needs a cursor is a panel nobody can use while racing.
-        if (this.input.pitTyreCyclePressed) this.pitPrompt.cycleTyre(engine, 1);
-        if (this.input.pitRepairTogglePressed) this.pitPrompt.toggleRepair(engine);
-        if (this.input.pitConfirmPressed) this.pitPrompt.confirm();
+        if (this.hud.asked && (this.input.answerPressed !== null
+          || this.input.pitConfirmPressed || this.input.pitRepairTogglePressed)) {
+          this.hud.answerRadio(this.input.answerPressed ?? this.input.pitConfirmPressed);
+        } else {
+          if (this.input.pitTyreCyclePressed) this.pitPrompt.cycleTyre(engine, 1);
+          if (this.input.pitRepairTogglePressed) this.pitPrompt.toggleRepair(engine);
+          if (this.input.pitConfirmPressed) this.pitPrompt.confirm();
+        }
 
         // The manual selector follows the gearbox.
         //
@@ -6593,16 +6602,29 @@ class Game {
     // compound was being picked for the player by the race strategist's
     // function in a session that has no strategy.
     const relevant = engine.pitDecisionPending(player);
+    const hints = pitBindingHints(this.input.lastSource, (a) => describeButton(this.activeButtonRef(a)));
+    const touch = this.input.lastSource === 'touch' || this.input.lastSource === 'tilt';
+    const pad = this.input.lastSource === 'gamepad';
+    this.hud.setPitControl(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N');
+    this.pitSounds(engine, player);
 
     if (relevant) {
-      this.pitPrompt.render(
-        engine, player,
-        pitBindingHints(this.input.lastSource, (a) => describeButton(this.activeButtonRef(a))),
-      );
+      this.pitPrompt.render(engine, player, hints);
     } else if (this.pitPrompt.visible) {
       this.pitPrompt.close();
     }
-    this.hud.setPitSheetOpen(this.pitPrompt.visible);
+    this.hud.setPitSheetOpen(this.pitPrompt.choosing);
+  }
+
+  private pitHeard = { limiter: false, box: false };
+
+  /** The limiter coming on and off, and the green light. */
+  private pitSounds(engine: RaceEngine, player: CarEntry): void {
+    const limiter = player.appliedControls.pitLimiter && !player.inPitBox;
+    if (limiter !== this.pitHeard.limiter && !player.inPitBox && !engine.over) this.audio.playLimiterBeep();
+    if (this.pitHeard.box && !player.inPitBox && player.servicedThisVisit) this.audio.playStartGo();
+    this.pitHeard.limiter = limiter;
+    this.pitHeard.box = player.inPitBox;
   }
 
   /** The live binding for one action on whichever device is in the player's hands. */

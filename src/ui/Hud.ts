@@ -2,6 +2,7 @@ import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../co
 import { getCompound } from '../data/tires';
 import { liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
+import { PIT_STEPS, pitGuide } from '../race/PitGuide';
 import type { CarEntry } from '../race/CarEntry';
 import type { InputController } from '../input/InputController';
 import { bandOf, COMPONENT_NAMES, type ComponentId } from '../race/DamageModel';
@@ -177,6 +178,16 @@ export class Hud {
   private pitSheetOpen = false;
   private pitCue!: HTMLElement;
   private pitCueText!: HTMLElement;
+  /** The stop, one instruction at a time, top centre. */
+  private pitGuideEl!: HTMLElement;
+  private pitGuideTitle!: HTMLElement;
+  private pitGuideSub!: HTMLElement;
+  private readonly pitGuideSteps: HTMLElement[] = [];
+  /** What to press to pit, in the words of whatever the player is holding. */
+  pitAction = 'PRESS L';
+  private answerKeys: { yes: string; no: string } | null = null;
+  /** Radio raised while the tyre sheet was up, kept for when it is put away. */
+  private heldCard: { at: number; raise: () => void } | null = null;
   private neutralCue!: HTMLElement;
   private neutralCueText!: HTMLElement;
 
@@ -674,6 +685,22 @@ export class Hud {
     // is looking at the road.
     this.controlStack = this.el('hud-controls', this.root);
     this.controlStack.dataset.probe = 'controls';
+
+    // --- The pit stop, step by step ---------------------------------------
+    // In the bulletins' own column, so the two share the space and never meet.
+    this.pitGuideEl = this.el('hud-pitguide', this.controlStack);
+    this.pitGuideEl.dataset.probe = 'pitguide';
+    this.pitGuideEl.setAttribute('role', 'status');
+    this.pitGuideTitle = this.el('pg-title', this.pitGuideEl);
+    this.pitGuideSub = this.el('pg-sub', this.pitGuideEl);
+    const steps = this.el('pg-steps', this.pitGuideEl);
+    for (const name of PIT_STEPS) {
+      const step = this.el('pg-step', steps);
+      this.el('pg-bar', step);
+      this.el('pg-name', step, name);
+      this.pitGuideSteps.push(step);
+    }
+    this.pitGuideEl.style.display = 'none';
 
     // --- The left rail -----------------------------------------------------
     this.buildNotices();
@@ -1409,33 +1436,30 @@ export class Hud {
     let text = '';
     let cls = 'hud-pit-cue';
 
-    if (player.inPitLane) {
-      const limiter = player.appliedControls.pitLimiter ? 'LIMITER ON' : 'LIMITER OFF';
-      if (player.inPitBox) {
-        text = 'IN THE BOX — ' + player.pitBoxTimer.toFixed(1) + 's';
-        cls += ' cue-box';
-      } else if (player.servicedThisVisit) {
-        text = 'PIT EXIT · ' + limiter;
-        cls += ' cue-live';
-      } else if (player.pitTransitOnly) {
-        text = 'SERVING DRIVE-THROUGH · ' + limiter;
-        cls += ' cue-warn';
-      } else {
-        const d = player.perception.pitBoxAheadM;
-        text = (d >= 0 ? 'YOUR BOX ' + Math.round(d) + 'm' : 'YOUR BOX AHEAD') + ' · ' + limiter;
-        cls += ' cue-live';
-      }
-    } else if (player.pitRequested) {
-      text = 'PIT CONFIRMED — BOX THIS LAP';
-      cls += ' cue-live';
-    } else {
+    // While there is a stop on, the strip at the top is the whole story.
+    const guide = pitGuide(engine, player);
+    setStyle(this.pitGuideEl, 'display', guide ? 'block' : 'none');
+    if (guide) {
+      setClass(this.pitGuideEl, 'hud-pitguide is-' + guide.tone);
+      setText(this.pitGuideTitle, guide.title);
+      setText(this.pitGuideSub, guide.sub);
+      this.pitGuideSteps.forEach((step, i) => {
+        setClass(step, 'pg-step' + (i < guide.step ? ' is-done' : i === guide.step ? ' is-now' : ''));
+        const fill = i < guide.step ? 1 : i === guide.step ? Math.max(0.04, Math.round(guide.progress * 50) / 50) : 0;
+        step.style.setProperty('--fill', String(fill));
+      });
+      setStyle(this.pitCue, 'display', 'none');
+      return;
+    }
+
+    if (!player.inPitLane) {
       const advice = engine.pitAdvice(player);
       // The cue is an instrument, not the principal — capitals belong here, and
       // it stays up for as long as the reason stands. What it must not do is
       // print the advice string twice over: `DAMAGE — PIT FOR REPAIRS — PRESS
       // PIT` says "pit" three times in five words. The reason, then the
       // control, and nothing between them.
-      if (advice) { text = pitCueText(advice); cls += ' cue-warn'; }
+      if (advice) { text = pitCueText(advice, this.pitAction); cls += ' cue-warn'; }
       else {
         const planned = plannedStopCue(engine, player);
         if (planned) { text = planned; cls += ' cue-live'; }
@@ -1734,7 +1758,7 @@ export class Hud {
         ? pitCall(advice, {
           part: COMPONENT_NAMES[worst.id],
           repairable: repairableInBox(worst.id),
-        })
+        }, this.pitAction)
         : null;
       if (call) this.pushAlert(player, call.line, call.chip, call.tone);
     }
@@ -1834,6 +1858,10 @@ export class Hud {
     if (open) {
       this.hideRadioCard(true);
       this.fitRail();
+    } else if (this.heldCard) {
+      const { at, raise } = this.heldCard;
+      this.heldCard = null;
+      if (performance.now() - at < 12000) raise();
     }
   }
 
@@ -2482,7 +2510,18 @@ export class Hud {
    * a tenth of a second late, and much better than a card that acknowledges a
    * stop that is not going to happen.
    */
-  private answerRadio(yes: boolean): void {
+  /** The pit wall has asked something and is waiting. */
+  get asked(): boolean { return this.question !== null && !this.pitSheetOpen; }
+
+  /** Tells the player what their own controls are called. */
+  setPitControl(name: string, touch: boolean, yes: string, no: string): void {
+    this.pitAction = (touch ? 'TAP ' : 'PRESS ') + name;
+    const label = touch ? 'PIT' : 'PIT · ' + name;
+    setText(this.pitButton, label);
+    this.answerKeys = touch ? null : { yes, no };
+  }
+
+  answerRadio(yes: boolean): void {
     const q = this.question;
     const engine = this.lastEngine;
     if (!q || !engine) return;
@@ -2505,8 +2544,9 @@ export class Hud {
     const asking = moment.kind === 'call' && moment.question.length > 0;
     if (asking && moment.kind === 'call') {
       setText(this.radioAsk, moment.question);
-      setText(this.radioYes, this.question?.yesLabel ?? 'YES');
-      setText(this.radioNo, this.question?.noLabel ?? 'NO');
+      const keys = this.answerKeys;
+      setText(this.radioYes, (this.question?.yesLabel ?? 'YES') + (keys ? ' · ' + keys.yes : ''));
+      setText(this.radioNo, (this.question?.noLabel ?? 'NO') + (keys ? ' · ' + keys.no : ''));
     }
     this.raiseCard(
       player, radioExchange(moment),
@@ -2533,8 +2573,12 @@ export class Hud {
   private raiseCard(
     player: CarEntry, ex: RadioTurn[], tone: AlertTone, asking: boolean,
   ): void {
-    if (this.pitSheetOpen) return;
     if (ex.length === 0) return;
+    if (this.pitSheetOpen) {
+      // Not over the decision. Said as soon as it has been made.
+      if (!asking) this.heldCard = { at: performance.now(), raise: () => this.raiseCard(player, ex, tone, asking) };
+      return;
+    }
     for (const t of this.radioTimers) window.clearTimeout(t);
     this.radioTimers.length = 0;
     // Whatever was being said is over. `cancelAll` ends the live transmission
@@ -4126,7 +4170,7 @@ export function lapClock(
  * is actually shown rather than on a reimplementation of it.
  */
 export function pitCall(
-  advice: string, damage?: { part: string; repairable: boolean },
+  advice: string, damage?: { part: string; repairable: boolean }, action = 'PRESS L',
 ): { line: string; chip: string; tone: AlertTone } | null {
   const v = PIT_VOICE[advice];
   if (!v) return null;
@@ -4141,11 +4185,11 @@ export function pitCall(
         ? 'The ' + part + ' has gone. Box this lap and we put a new one on.'
         : 'There is ' + part + ' damage and we cannot fix that in the stop. ' +
           'Box and we take what we can off the car.',
-      chip: 'PRESS PIT',
+      chip: action,
       tone: v.tone,
     };
   }
-  return { line: v.line, chip: 'PRESS PIT', tone: v.tone };
+  return { line: v.line, chip: action, tone: v.tone };
 }
 
 /** What the crew can actually change in three seconds. Everything else stays. */
@@ -4310,8 +4354,8 @@ export function noteAllowed(n: TeamNote, s: DriverState): boolean {
  * not repeat itself, and `DAMAGE — PIT FOR REPAIRS — PRESS PIT` said "pit"
  * three times in five words.
  */
-export function pitCueText(advice: string): string {
-  return (PIT_CUE[advice] ?? advice) + ' · PRESS PIT';
+export function pitCueText(advice: string, action = 'PRESS L'): string {
+  return (PIT_CUE[advice] ?? advice) + ' · ' + action;
 }
 
 const PIT_CUE: Readonly<Record<string, string>> = {

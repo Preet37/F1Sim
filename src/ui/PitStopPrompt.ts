@@ -41,6 +41,9 @@ import type { PitBindingHints } from '../input/InputController';
  * point of calling it a lap early is that the decision is made while driving.
  */
 
+/** Left alone this long, the sheet folds. The crew's own choice stands. */
+const SHEET_OPEN_MS = 9000;
+
 export class PitStopPrompt {
   readonly root: HTMLElement;
 
@@ -56,9 +59,14 @@ export class PitStopPrompt {
   private readonly hintRow: HTMLElement;
   private readonly confirmBtn: HTMLElement;
   private readonly cancelBtn: HTMLElement;
+  private readonly slim: HTMLElement;
 
   private car: CarEntry | null = null;
   private shown = false;
+  /** Down to one line: the driver has chosen, or has better things to do. */
+  private folded = false;
+  /** When the full sheet folds itself away, ms. */
+  private foldAt = 0;
   /** The compound ids the row is currently built for, so it rebuilds rarely. */
   private builtFor = '';
   private hintFor = '';
@@ -71,8 +79,8 @@ export class PitStopPrompt {
     this.root.className = 'pitprompt hidden';
 
     const head = el('pitprompt-head', this.root);
-    el('pitprompt-title', head, 'PIT STOP');
-    this.cancelBtn = el('pitprompt-wave', head, 'STAY OUT');
+    el('pitprompt-title', head, 'Choose your tyres');
+    this.cancelBtn = button('pitprompt-wave', head, 'Cancel stop');
     tap(this.cancelBtn, () => this.onCancel?.());
 
     this.note = el('pitprompt-note', this.root);
@@ -88,8 +96,12 @@ export class PitStopPrompt {
 
     const foot = el('pitprompt-foot', this.root);
     this.hintRow = el('pitprompt-hints', foot);
-    this.confirmBtn = el('pitprompt-confirm', foot, 'CONFIRM');
-    tap(this.confirmBtn, () => this.flashConfirm());
+    this.confirmBtn = button('pitprompt-confirm', foot, 'Fit these');
+    tap(this.confirmBtn, () => this.fold());
+
+    // What is left once it is chosen.
+    this.slim = button('pitprompt-slim', this.root);
+    tap(this.slim, () => this.unfold());
 
     parent.appendChild(this.root);
   }
@@ -108,6 +120,8 @@ export class PitStopPrompt {
    */
   render(engine: RaceEngine, car: CarEntry, hints: PitBindingHints): void {
     this.car = car;
+    if (!this.shown) this.unfold();
+    if (!this.folded && performance.now() > this.foldAt) this.fold();
     const sheet = pitSheet(engine, car);
 
     const key = sheet.tiles.map((t) => t.id).join('/');
@@ -124,6 +138,13 @@ export class PitStopPrompt {
     setText(this.note, sheet.note);
     setText(this.noseLabel, sheet.wingLabel);
     setText(this.status, sheet.status);
+    const fit = sheet.tiles.find((t) => t.selected);
+    if (fit) {
+      setText(this.slim, fit.name + ' tyres are ready. ' + (hints.tyre === 'Tap' ? 'Tap' : 'Press ' + hints.tyre) + ' to change.');
+      this.slim.style.setProperty('--chip', fit.colour);
+    }
+    // The front wing is only a question when there is something wrong with it.
+    this.root.classList.toggle('wing-ok', !sheet.wingWorn);
 
     for (const [element, id] of this.tiles) {
       const tile = sheet.tiles.find((t) => t.id === id);
@@ -149,6 +170,7 @@ export class PitStopPrompt {
   close(): void {
     this.root.classList.add('hidden');
     this.shown = false;
+    this.folded = false;
     this.car = null;
   }
 
@@ -160,34 +182,39 @@ export class PitStopPrompt {
    */
   cycleTyre(engine: RaceEngine, dir = 1): void {
     if (!this.shown || !this.car) return;
+    this.unfold();
     cyclePitCompound(engine, this.car, dir);
   }
 
   toggleRepair(engine: RaceEngine): void {
     if (!this.shown || !this.car) return;
+    this.unfold();
     togglePitRepair(engine, this.car);
   }
 
   /**
-   * Confirm.
-   *
-   * The stop is already latched — the driver pressed PIT to open this — so
-   * confirming does not change the car. What it does is end the interaction:
-   * the panel acknowledges, and the driver can stop thinking about it. Making
-   * it change state as well would mean a driver who never pressed it got no
-   * stop, which is the opposite of the point.
+   * Chosen. The stop was already called, so this changes nothing on the car: it
+   * puts the sheet away and leaves one line saying what is going on.
    */
   confirm(): void {
-    if (!this.shown) return;
-    this.flashConfirm();
+    if (this.shown) this.fold();
   }
 
-  private flashConfirm(): void {
+  /** The full sheet is up and wants the driver's attention. */
+  get choosing(): boolean { return this.shown && !this.folded; }
+
+  private fold(): void {
+    this.folded = true;
+    this.root.classList.add('is-folded');
     this.root.classList.remove('confirmed');
-    // Reflow between the two writes, or the class never leaves and comes back
-    // and the animation does not run a second time.
     void this.root.offsetWidth;
     this.root.classList.add('confirmed');
+  }
+
+  private unfold(): void {
+    this.folded = false;
+    this.foldAt = performance.now() + SHEET_OPEN_MS;
+    this.root.classList.remove('is-folded', 'confirmed');
   }
 
   private buildTiles(sheet: PitSheet): void {
@@ -204,7 +231,7 @@ export class PitStopPrompt {
       // which ones you have ALREADY had, and fitting the same tyre twice
       // without noticing is the commonest way to be disqualified.
       el('pitchip-used', chip, 'used');
-      tap(chip, () => { if (this.car) setPitCompound(this.car, tile.id); });
+      tap(chip, () => { this.unfold(); if (this.car) setPitCompound(this.car, tile.id); });
       this.tyreRow.appendChild(chip);
       this.tiles.set(chip, tile.id);
     }
@@ -215,7 +242,7 @@ export class PitStopPrompt {
         b.type = 'button';
         b.className = 'pitnose';
         const label = el('pitnose-label', b, opt.label);
-        tap(b, () => { if (this.car) setPitRepair(this.car, opt.value); });
+        tap(b, () => { this.unfold(); if (this.car) setPitRepair(this.car, opt.value); });
         this.noseRow.appendChild(b);
         this.noseButtons.push({ el: b, value: opt.value, label });
       }
@@ -225,16 +252,27 @@ export class PitStopPrompt {
   private buildHints(hints: PitBindingHints): void {
     this.hintRow.textContent = '';
     const pairs: [string, string][] = [
-      [hints.tyre, 'tyre'],
+      [hints.tyre, 'next tyre'],
       [hints.repair, 'wing'],
-      [hints.cancel, 'stay out'],
+      [hints.cancel, 'cancel'],
     ];
     for (const [key, what] of pairs) {
       const h = el('pithint', this.hintRow);
       el('pithint-key', h, key);
       el('pithint-what', h, what);
+      if (what === 'wing') h.classList.add('is-wing');
     }
+    setText(this.confirmBtn, hints.confirm === 'Tap' ? 'Fit these' : 'Fit these · ' + hints.confirm);
   }
+}
+
+function button(cls: string, parent: HTMLElement, text = ''): HTMLElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.textContent = text;
+  parent.appendChild(b);
+  return b;
 }
 
 function el(cls: string, parent: HTMLElement, text = ''): HTMLElement {

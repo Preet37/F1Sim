@@ -313,6 +313,8 @@ export class InputController {
   pitTyreCyclePressed = false;
   pitRepairTogglePressed = false;
   pitConfirmPressed = false;
+  /** Yes or no to the pit wall, when it has asked. */
+  answerPressed: boolean | null = null;
   /**
    * Set for one frame on a paddle shift.
    *
@@ -584,6 +586,8 @@ export class InputController {
       case 't': this.pitTyreCyclePressed = true; break;
       case 'f': this.pitRepairTogglePressed = true; break;
       case 'enter': this.pitConfirmPressed = true; break;
+      case 'y': this.answerPressed = true; break;
+      case 'n': this.answerPressed = false; break;
       case 'backspace': this.resetPressed = true; break;
       // The gearbox mode, on its own key, printed in the controls overlay and
       // shown on the HUD beside the gear. Issue #45's second requirement: there
@@ -1077,6 +1081,7 @@ export class InputController {
     this.pitTyreCyclePressed = false;
     this.pitRepairTogglePressed = false;
     this.pitConfirmPressed = false;
+    this.answerPressed = null;
     this.shiftUpPressed = false;
     this.shiftDownPressed = false;
   }
