@@ -30,10 +30,10 @@ const DUCK: Readonly<Record<RadioSpeaker, number>> = { engineer: 0.62, driver: 0
 
 /**
  * How fast a line goes by when there is no recording to go by: letters a second, and what
- * a full stop adds. Fitted to the engineer's own recordings by `probe:voice`.
+ * a full stop adds. Fitted to seven hundred of the recordings; `probe:radio` checks it.
  */
-export const SPEECH_CHARS_PER_SEC = 17.5;
-export const SPEECH_SENTENCE_PAUSE_MS = 160;
+export const SPEECH_CHARS_PER_SEC = 18.6;
+export const SPEECH_SENTENCE_PAUSE_MS = 100;
 
 /** Nobody says more than this in one go. */
 const MAX_LINE_CHARS = 220;

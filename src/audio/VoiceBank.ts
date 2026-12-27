@@ -83,7 +83,7 @@ export class VoiceBank {
     for (const [clip, row] of Object.entries(pack.clips)) {
       if (this.table.get(clip)?.pack === pack) continue;
       this.table.set(clip, { pack, row });
-      this.decoded.delete(clip);
+      if (this.decoded.delete(clip)) this.held -= row[2] / 1000;
     }
     return true;
   }

@@ -107,6 +107,8 @@ class Mouth(Writer):
     def __init__(self, onnx: str, voices: str, threads: int = 2):
         o = onnxruntime.SessionOptions()
         o.intra_op_num_threads = threads
+        # Threads that wait by spinning take half of a computer that has other work to do.
+        o.add_session_config_entry('session.intra_op.allow_spinning', '0')
         opened = model.open_up(onnx, re.sub(r'\.onnx$', '', onnx) + '-open.onnx')
         self.net = onnxruntime.InferenceSession(opened, o, providers=['CPUExecutionProvider'])
         super().__init__(embedded_vocab(self.net))
