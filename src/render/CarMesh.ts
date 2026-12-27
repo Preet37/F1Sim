@@ -880,9 +880,12 @@ function liftDiffuser(g: THREE.BufferGeometry): void {
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
-    if (y >= 0.16) continue;
-    const back = Math.min(1, Math.max(0, (-1.6 - p.getZ(i)) / 0.4));
-    if (back > 0) p.setY(i, y + (0.16 - y) * 0.9 * back);
+    const z = p.getZ(i);
+    // Seven centimetres under the floor above them, which is still climbing at the tail.
+    const under = 0.16 + Math.max(0, -2.05 - z) * 0.4;
+    if (y >= under) continue;
+    const back = Math.min(1, Math.max(0, (-1.6 - z) / 0.4));
+    if (back > 0) p.setY(i, y + (under - y) * 0.9 * back);
   }
 }
 

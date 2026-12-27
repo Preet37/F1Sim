@@ -1276,10 +1276,10 @@ export class Hud {
     setStyle(this.tyreWearRear, 'width', (clamp01(p.rearTires.wear) * 100).toFixed(0) + '%');
     setClass(this.tyreWearFront, 'hud-tyrefill ' + wearClass(p.frontTires.wear));
     setClass(this.tyreWearRear, 'hud-tyrefill ' + wearClass(p.rearTires.wear));
-    setText(this.tyreTempFront, TEMP_WORD[tyreHeat(p.frontTires.thermalBalance)]);
-    setText(this.tyreTempRear, TEMP_WORD[tyreHeat(p.rearTires.thermalBalance)]);
-    setClass(this.tyreTempFront, 'hud-tyretemp ' + tyreHeat(p.frontTires.thermalBalance));
-    setClass(this.tyreTempRear, 'hud-tyretemp ' + tyreHeat(p.rearTires.thermalBalance));
+    setText(this.tyreTempFront, TEMP_WORD[tyreHeat(p.frontTires)]);
+    setText(this.tyreTempRear, TEMP_WORD[tyreHeat(p.rearTires)]);
+    setClass(this.tyreTempFront, 'hud-tyretemp ' + tyreHeat(p.frontTires));
+    setClass(this.tyreTempRear, 'hud-tyretemp ' + tyreHeat(p.rearTires));
 
     // --- Position and timing ---------------------------------------------
     setStyle(this.teamStripe, 'background',

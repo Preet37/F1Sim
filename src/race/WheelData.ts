@@ -1,4 +1,5 @@
 import type { ErsMode } from '../physics/VehiclePhysics';
+import type { TireState } from '../physics/TireModel';
 import { clamp01 } from '../core/MathUtils';
 import type { CarEntry } from './CarEntry';
 import type { RaceEngine } from './RaceEngine';
@@ -47,8 +48,12 @@ export function newWheelData(): WheelData {
   };
 }
 
-export function tyreHeat(balance: number): TyreHeat {
-  return balance > 1.15 ? 'hot' : balance < -1 ? 'cold' : 'ideal';
+export function tyreHeat(tyre: TireState): TyreHeat {
+  if (tyre.thermalBalance > 1.15) return 'hot';
+  // A set settles well under its best range: a medium, rated from 95 degrees, races at
+  // 62 to 89 on five circuits. Cold is colder than that, as it is behind a safety car.
+  const under = tyre.compound.isWetWeather ? 26 : 34;
+  return tyre.tempC < tyre.compound.optimalTempMinC - under ? 'cold' : 'ideal';
 }
 
 /** The lap in progress against the driver's best, seconds, or null with no best to go by. */
@@ -63,7 +68,8 @@ export function fuelSpareLaps(engine: RaceEngine, car: CarEntry): number | null 
   if (engine.config.kind !== 'race') return null;
   // `car.lap` is the lap the car is ON, so the laps behind it are one fewer.
   const laps = Math.max(0, car.lap - 1) + clamp01(car.s / engine.track.length);
-  if (laps < 0.4 || engine.lapsRemaining <= 0) return null;
+  // One whole lap first: half a lap behind a safety car read as eight laps to spare.
+  if (laps < 1 || engine.lapsRemaining <= 0) return null;
   const perLap = (car.setup.fuelLoadL - car.physics.fuelRemaining) / laps;
   return perLap > 0.05 ? car.physics.fuelRemaining / perLap - engine.lapsRemaining : null;
 }
@@ -89,8 +95,8 @@ export function readWheelData(engine: RaceEngine, car: CarEntry, ersMode: ErsMod
   out.position = car.position;
   out.totalLaps = race ? engine.config.laps || engine.track.def.raceLaps : 0;
   out.lap = race ? Math.min(Math.max(car.lap, 1), out.totalLaps) : car.lap;
-  out.tyreFront = tyreHeat(p.frontTires.thermalBalance);
-  out.tyreRear = tyreHeat(p.rearTires.thermalBalance);
+  out.tyreFront = tyreHeat(p.frontTires);
+  out.tyreRear = tyreHeat(p.rearTires);
   out.brakeBias = p.brakeBiasFront;
   out.fuelSpareLaps = fuelSpareLaps(engine, car);
   out.alert = alertFor(engine, car);
