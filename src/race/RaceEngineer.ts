@@ -117,7 +117,8 @@ export class RaceEngineer {
   /** Session time each kind of note was last filed. */
   private readonly lastSaid = new Map<string, number>();
   /** Interval to the car behind, sampled a lap ago, for the closing rate. */
-  private lastInterval = { behind: 0, ahead: 0, atLap: -1 };
+  /** The two gaps at the last sample, and who they were to. */
+  private lastInterval = { behind: 0, ahead: 0, behindWho: -1, aheadWho: -1, stops: 0, atLap: -1 };
   /** Rate the gaps are moving at, s/lap, smoothed over the last two laps. */
   private rate = { behind: 0, ahead: 0 };
   /** Position at the end of the last completed lap, to notice it changing. */
@@ -136,7 +137,7 @@ export class RaceEngineer {
   /** Clears everything. New session, or a car that has retired. */
   reset(): void {
     this.lastSaid.clear();
-    this.lastInterval = { behind: 0, ahead: 0, atLap: -1 };
+    this.lastInterval = { behind: 0, ahead: 0, behindWho: -1, aheadWho: -1, stops: 0, atLap: -1 };
     this.rate = { behind: 0, ahead: 0 };
     this.lastPosition = 0;
     this.penaltiesSaid = 0;
@@ -413,19 +414,26 @@ export class RaceEngineer {
     const behind = at >= 0 ? order[at + 1] : undefined;
     const bNow = behind && !behind.retired ? behind.interval : 0;
     const aNow = car.interval > 0 ? car.interval : 0;
+    const behindWho = behind?.index ?? -1;
+    const aheadWho = order[at - 1]?.index ?? -1;
+    const last = this.lastInterval;
 
-    if (this.lastInterval.atLap >= 0) {
-      const laps = Math.max(1, car.lap - this.lastInterval.atLap);
+    if (last.atLap >= 0) {
+      const laps = Math.max(1, car.lap - last.atLap);
+      // A rate is one gap changing. A different car in the mirrors, or a stop in
+      // between, is two gaps, and the difference between those means nothing:
+      // it told a driver just out of the pits that they were closing.
+      const same = car.pitStops === last.stops && !car.inPitLane;
+      if (!same || behindWho !== last.behindWho) { last.behind = 0; this.rate.behind = 0; }
+      if (!same || aheadWho !== last.aheadWho) { last.ahead = 0; this.rate.ahead = 0; }
       // Negative means the gap is shrinking, which is the direction that
       // matters — for the car behind and for the car ahead alike.
-      const bRate = bNow > 0 && this.lastInterval.behind > 0
-        ? (bNow - this.lastInterval.behind) / laps : 0;
-      const aRate = aNow > 0 && this.lastInterval.ahead > 0
-        ? (aNow - this.lastInterval.ahead) / laps : 0;
+      const bRate = bNow > 0 && last.behind > 0 ? (bNow - last.behind) / laps : 0;
+      const aRate = aNow > 0 && last.ahead > 0 ? (aNow - last.ahead) / laps : 0;
       this.rate.behind = this.rate.behind * 0.5 + bRate * 0.5;
       this.rate.ahead = this.rate.ahead * 0.5 + aRate * 0.5;
     }
-    this.lastInterval = { behind: bNow, ahead: aNow, atLap: car.lap };
+    this.lastInterval = { behind: bNow, ahead: aNow, behindWho, aheadWho, stops: car.pitStops, atLap: car.lap };
   }
 
   // -------------------------------------------------------------------------

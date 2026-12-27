@@ -277,6 +277,8 @@ export type TeamNote =
     kind: 'stop'; compound: string;
     /** How long it took, what went wrong, and the extra job done if there was one. */
     seconds?: number; trouble?: string; extra?: 'wing' | 'penalty' | 'queue';
+    /** The place the car will have at the end of the pit lane, in a race. */
+    rejoin?: number;
   }
   /** Too far past the box for the crew to reach. */
   | { kind: 'box-missed' }

@@ -157,7 +157,7 @@ export function pitSheet(engine: RaceEngine, car: CarEntry): PitSheet {
     note,
     wingLabel: 'Front wing ' + Math.round(briefing.frontWing * 100) + '%',
     wingWorn: briefing.frontWing < 0.9,
-    status: pitStatus(car, fitting, repairing),
+    status: pitStatus(car, fitting, repairing, engine.pitCallTooLate(car)),
     warning,
   };
 }
@@ -170,7 +170,7 @@ function rejoinNote(r: ReturnType<RaceEngine['pitBriefing']>['rejoin']): string 
 }
 
 /** Where the stop has got to, in the words the driver needs at that moment. */
-function pitStatus(car: CarEntry, fitting: CompoundId, repairing: boolean): string {
+function pitStatus(car: CarEntry, fitting: CompoundId, repairing: boolean, late: boolean): string {
   const wants = getCompound(fitting).name.toLowerCase();
   if (car.inPitBox) {
     return 'STATIONARY ' + car.pitBoxTimer.toFixed(1) + 's · ' + wants + ' going on';
@@ -180,7 +180,7 @@ function pitStatus(car: CarEntry, fitting: CompoundId, repairing: boolean): stri
     return (d >= 0 ? 'BOX IN ' + Math.round(d) + 'm' : 'BOX AHEAD') +
       ' · ' + wants + (repairing ? ' + new nose' : '');
   }
-  return 'BOX THIS LAP · ' + wants + (repairing ? ' + new nose' : '');
+  return (late ? 'BOX NEXT LAP · ' : 'BOX THIS LAP · ') + wants + (repairing ? ' + new nose' : '');
 }
 
 // ===========================================================================

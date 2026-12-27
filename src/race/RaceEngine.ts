@@ -523,6 +523,8 @@ const CORNER_WORDS: Record<string, string> = {
 };
 /** Seconds the crew needs to turn round for the team's other car. */
 const CREW_RESET_S = 1.2;
+/** What getting up to the pit lane limit from a standstill costs, seconds. */
+const PULL_AWAY_S = 1.5;
 /** A team-mate this close ahead, and stopping too, will still have the crew. */
 const CREW_CLASH_S = 8;
 /** Tyre left at which it is finished, and the furthest a missed stop is put back. */
@@ -2653,7 +2655,7 @@ export class RaceEngine {
    * the gaps are actually being opened and closed at; the circuit's reference
    * lap before anyone has completed one.
    */
-  private referencePaceMs(): number {
+  referencePaceMs(): number {
     const leader = this.standings[0];
     const lapTime = leader && leader.lastLapTime > 5
       ? leader.lastLapTime
@@ -3029,6 +3031,22 @@ export class RaceEngine {
       if (gap < gapS) { gapS = gap; behind = other.driver.lastName; }
     }
     return { position, behind, gapS };
+  }
+
+  /**
+   * The place this car will have when it reaches the end of the pit lane.
+   *
+   * Not the place it holds on its marks. The rest of the lane is driven at the
+   * limit while everybody else is on the straight, and at Monza that is another
+   * five places: the radio said P15 to a driver who came out twentieth.
+   */
+  private placeAtPitExit(car: CarEntry): number | undefined {
+    if (this.config.kind !== 'race') return undefined;
+    const pit = this.track.def.pitLane;
+    const pace = this.referencePaceMs();
+    const left = Math.max(0, loopDelta(car.s, pit.exitS, this.track.length));
+    const after = car.gapToLeader + left / (pit.speedLimitKph / 3.6) + PULL_AWAY_S - left / pace;
+    return 1 + this.cars.filter((o) => o !== car && !o.retired && !o.disqualified && o.gapToLeader <= after).length;
   }
 
   /** Does the strategy want this car in the pits on this lap? */
@@ -3487,6 +3505,9 @@ export class RaceEngine {
     const toEntry = loopDelta(car.s, pit.entryS, len);
     if (toEntry > PIT_ENTRY_SCAN_M && toEntry < len * 0.5) return false;
     if (toEntry >= len * 0.5) return false;
+    // Behind the car, and the line is behind it too: that entry was last lap's,
+    // and the one this call is for is still a whole lap of road away.
+    if (toEntry < 0 && car.s < pit.entryS) return false;
     return pitEntryRoomNeededM(pit, car.physics.speedMs) > Math.max(toEntry, 0) + PIT_ENTRY_RESCUE_M;
   }
 
@@ -4197,6 +4218,7 @@ export class RaceEngine {
               kind: 'stop', compound: getCompound(compound).name, seconds: stopped,
               trouble: trouble && stopped > car.team.performance.pitCrewTimeS + 0.8
                 ? PIT_PROBLEM_TEXT[trouble] + (slowCorner ? ', ' + CORNER_WORDS[slowCorner] : '') : undefined,
+              rejoin: this.placeAtPitExit(car),
               extra: car.pitNoseChanging ? 'wing' : box.queueS > box.penaltyS ? 'queue' : box.penaltyS > 0 ? 'penalty' : undefined,
             },
           },

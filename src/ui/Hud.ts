@@ -528,7 +528,7 @@ export class Hud {
     // because purple is the outright best in this system and the fastest lap is
     // the definition of it.
     this.fastestBar = this.el('tower-fastest', this.tower);
-    this.el('fastest-label', this.fastestBar, 'Fastest lap');
+    this.el('fastest-label', this.fastestBar, 'Fastest');
     this.fastestFirst = this.el('fastest-first', this.fastestBar, '');
     this.fastestWho = this.el('fastest-who', this.fastestBar, '');
     this.fastestTime = this.el('fastest-time', this.fastestBar, '');
@@ -1336,8 +1336,12 @@ export class Hud {
     const ahead = player.perception.ahead;
     const behind = player.perception.behind;
     // On the grid nobody is any time behind anybody, so it is only who they are.
+    // In a race it is measured the way the running order measures it, or the two
+    // panels give two answers to the same question whenever you are slow.
+    const race = engine.config.kind === 'race';
     const gap = (to: typeof ahead): string => !to ? '—'
-      : engine.cars[to.index].driver.code + (engine.started ? ' ' + formatGap(to.gapS) : '');
+      : engine.cars[to.index].driver.code + (engine.started
+        ? ' ' + formatGap(race ? to.gapM / engine.referencePaceMs() : to.gapS) : '');
     setText(this.gapAhead, gap(ahead));
     setText(this.gapBehind, gap(behind));
 
@@ -4178,7 +4182,7 @@ export function lapClock(
 ): { text: string; timed: boolean } {
   if (player.onOutLap) return { text: 'OUT LAP', timed: false };
   // Called in and still on track: this lap ends in the pit lane.
-  if (player.pitRequested && !player.inPitLane) return { text: 'IN LAP', timed: false };
+  if (player.pitRequested && !player.inPitLane && !engine.pitCallTooLate(player)) return { text: 'IN LAP', timed: false };
   if (player.inPitLane) return { text: 'PIT LANE', timed: false };
   return { text: formatLapTime(player.currentLapTime(engine.time)), timed: true };
 }
@@ -4804,7 +4808,7 @@ export function teamLine(
       // The one line where the game knows enough to be genuinely useful, so it
       // says all of it: what went on, where it put you, and what the job is.
       return {
-        line: stopVerdict(note) + ' ' + note.compound + 's on, you rejoin P' + ctx.position +
+        line: stopVerdict(note) + ' ' + note.compound + 's on, you rejoin P' + (note.rejoin ?? ctx.position) +
           (ctx.rival ? ' with ' + ctx.rival + ' ' + ctx.rivalGapS.toFixed(1) + ' up the road.' : '.') +
           (ctx.lapsLeft > 0 ? ' ' + ctx.lapsLeft + ' to go — get your head down.' : ''),
         tone: 'go',
