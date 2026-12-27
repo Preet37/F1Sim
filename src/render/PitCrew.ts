@@ -284,6 +284,16 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
     root.add(mesh);
   }
 
+  // A soft dark patch under each of them. Without one they hang over the road on
+  // every machine that casts no shadows, and most machines cast none.
+  const patch = footShadow();
+  const patches = new THREE.InstancedMesh(patch.geo, patch.mat, n);
+  patches.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  patches.frustumCulled = false;
+  patches.renderOrder = 1;
+  root.add(patches);
+  disposables.push(patch.geo, patch.mat, patches);
+
   // --- The release light --------------------------------------------------
   //
   // The thing the driver is actually looking at. A modern stop is released by a
@@ -599,6 +609,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
 
         _fig.makeRotationY(st.heading * outward);
         _fig.setPosition(lx, lift, lz);
+        patches.setMatrixAt(i, _tool.copy(_fig).setPosition(lx, lift + 0.03, lz).premultiply(_box));
         _fig.premultiply(_box);
 
         for (let q = 0; q < CREW_INSTANCES_PER_FIGURE; q++) m.mats[q].premultiply(_fig);
@@ -629,10 +640,11 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
             } else {
               // Interpolate from the hub out to chest height in the carrier's
               // hands. `dx`/`dz` already carry him backwards.
+              carried(_pos, lx, lz, st.heading * outward);
               _pos.set(
-                hub.x + (lx - hub.x) * pull,
+                hub.x + (_pos.x - hub.x) * pull,
                 WHEEL_RADIUS_M + lift + pull * 0.42,
-                hub.z + (lz - hub.z) * pull,
+                hub.z + (_pos.z - hub.z) * pull,
               );
               _tool.identity().setPosition(_pos.x, _pos.y, _pos.z);
               wheels.setMatrixAt(ci, _tool.premultiply(_box));
@@ -645,11 +657,11 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
             if (fitted) {
               wheels.setMatrixAt(4 + ci, ZERO);
             } else {
-              const startX = st.x * outward;
+              carried(_pos, st.x * outward, st.z, st.heading * outward);
               _pos.set(
-                startX + (hub.x - startX) * fit,
+                _pos.x + (hub.x - _pos.x) * fit,
                 WHEEL_RADIUS_M + lift + (1 - fit) * 0.40,
-                st.z + (hub.z - st.z) * fit,
+                _pos.z + (hub.z - _pos.z) * fit,
               );
               _tool.identity().setPosition(_pos.x, _pos.y, _pos.z);
               wheels.setMatrixAt(4 + ci, _tool.premultiply(_box));
@@ -667,6 +679,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       }
 
       crew.done();
+      patches.instanceMatrix.needsUpdate = true;
       guns.instanceMatrix.needsUpdate = true;
       wheels.instanceMatrix.needsUpdate = true;
       jacks.instanceMatrix.needsUpdate = true;
@@ -707,6 +720,27 @@ const HUB = [
 ];
 
 const _hub = { x: 0, z: 0 };
+
+function footShadow(): { geo: THREE.BufferGeometry; mat: THREE.Material } {
+  const geo = new THREE.RingGeometry(0, 0.5, 20, 4);
+  const at = geo.getAttribute('position');
+  const colour = new Float32Array(at.count * 4);
+  for (let i = 0; i < at.count; i++) {
+    const out = Math.min(1, Math.hypot(at.getX(i), at.getY(i)) * 2);
+    colour[i * 4 + 3] = 0.75 * (1 - out) ** 1.5;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colour, 4));
+  return {
+    // Longer than it is wide, and forward of the feet, where a bent back is.
+    geo: geo.scale(1.1, 1.5, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.1),
+    mat: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
+  };
+}
+
+/** Where a wheel is while somebody holds it: in front of their chest, not through it. */
+function carried(out: THREE.Vector3, x: number, z: number, heading: number): void {
+  out.set(x + Math.sin(heading) * 0.4, 0, z + Math.cos(heading) * 0.4);
+}
 
 function hubOf(corner: number, outward: number): { x: number; z: number } {
   const h = HUB[corner] ?? HUB[0];

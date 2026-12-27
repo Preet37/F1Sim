@@ -23,6 +23,7 @@
     grid-template-areas:
       'view side'
       'transport side';
+    grid-template-rows: auto 1fr;
     align-items: start;
   }
   .cc-view { grid-area: view; }
@@ -43,6 +44,9 @@
   position: relative;
   aspect-ratio: 16 / 10;
   min-height: 240px;
+  /* The buttons that run the stop have to be on the screen with it. */
+  max-height: calc(100vh - 385px);
+  width: 100%;
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
@@ -165,7 +169,7 @@
 
 .cc-row {
   display: grid;
-  grid-template-columns: 2.4rem 1fr 4rem;
+  grid-template-columns: 5.4rem 1fr 4rem;
   grid-template-areas: 'corner track time' '. problem problem';
   align-items: center;
   gap: 4px 9px;
@@ -174,7 +178,6 @@
 
 .cc-corner {
   grid-area: corner;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
   color: var(--ink-2);
 }

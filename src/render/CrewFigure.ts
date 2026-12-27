@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PartsBin, chamferBox, chamferCylinder } from './ChamferKit';
 
 /**
@@ -720,13 +721,28 @@ export function crewToolGeometries(detail: CrewDetail): {
 
   // The tyre: a 720mm slick on a rim, axis along X so it rolls the right way
   // when it is held at a hub.
+  // It is the biggest round thing in the picture, so it gets the sides to be
+  // round on every machine: eight of them made it a grey nut.
   const tyreBin = new PartsBin();
-  const rubber = chamferCylinder(0.36, 0.34, detail.round, 0.05);
-  tyreBin.addAt(rubber, wt(0.06), new THREE.Matrix4().makeRotationZ(Math.PI / 2));
-  rubber.dispose();
-  const rim = chamferCylinder(0.202, 0.35, detail.round, 0.02);
-  tyreBin.addAt(rim, wt(0.75), new THREE.Matrix4().makeRotationZ(Math.PI / 2));
-  rim.dispose();
+  const onSide = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
+  const turned = (profile: readonly (readonly [number, number])[], weight: number): void => {
+    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28).toNonIndexed();
+    g.deleteAttribute('uv');
+    const smooth = toCreasedNormals(g, (36 * Math.PI) / 180);
+    tyreBin.addAt(smooth, wt(weight), onSide);
+    smooth.dispose();
+  };
+  turned([[0.232, -0.155], [0.30, -0.17], [0.342, -0.15], [0.36, -0.10], [0.36, 0.10], [0.342, 0.15],
+    [0.30, 0.17], [0.232, 0.155]], 0.035);
+  // The painted band on the sidewall, the rim's lip, the dish behind it and the nut.
+  for (const s of [-1, 1]) {
+    const flip = (pts: readonly (readonly [number, number])[]): (readonly [number, number])[] =>
+      (s > 0 ? pts : [...pts].reverse()).map(([r, y]) => [r, y * s] as const);
+    turned(flip([[0.296, 0.1725], [0.274, 0.167]]), 0.62);
+    turned(flip([[0.234, 0.156], [0.226, 0.166], [0.214, 0.156]]), 0.5);
+    turned(flip([[0.216, 0.157], [0.19, 0.112], [0.06, 0.092], [0.052, 0.128], [0, 0.128]]), 0.1);
+    turned(flip([[0.036, 0.127], [0.03, 0.152], [0, 0.152]]), 0.7);
+  }
 
   // The jack: a long handle with the lifting arm and the nose hook on the end.
   const jackBin = new PartsBin();

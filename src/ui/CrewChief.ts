@@ -1,7 +1,7 @@
 import './crewchief.css';
 import { PitStopStage, type StopView } from '../render/PitStopStage';
 import {
-  PIT_CREW, PIT_CREW_SIZE, WHEEL_CORNERS,
+  PIT_CREW, PIT_CREW_SIZE, WHEEL_CORNERS, type WheelCorner,
   type PitProblem, type PitRole,
 } from '../race/PitStopChoreography';
 
@@ -46,15 +46,15 @@ import {
 
 /** What each role does, in the fewest words that are still true. */
 const ROLE_NOTE: Record<PitRole, string> = {
-  'gun': 'On the single centre-lock nut with the gun. Off, then back on.',
-  'wheel-off': 'Takes the used wheel and walks it rearwards out of the arch.',
-  'wheel-on': 'Holds the new tyre at hub height and swings it on.',
-  'front-jack': 'Steps in front of the car as it arrives. The driver aims at him.',
-  'rear-jack': 'Comes in from behind the moment the car has passed him.',
-  'spare-jack': 'Stood off with the second jack, in case the first is knocked out.',
-  'stabiliser': 'Hands on the sidepod, holding the car against the guns’ torque.',
-  'front-wing': 'On the nose. Adjusts the flap, or changes the whole assembly.',
-  'spotter': 'Watching up the lane for the car the driver cannot see.',
+  'gun': 'One big nut holds each wheel. Off with the gun, then back on.',
+  'wheel-off': 'Pulls the used wheel off and carries it away.',
+  'wheel-on': 'Holds the new wheel ready and pushes it on.',
+  'front-jack': 'Stands where the nose should stop, then lifts the front.',
+  'rear-jack': 'Steps in behind the car and lifts the back.',
+  'spare-jack': 'Waits with a second jack in case the first one fails.',
+  'stabiliser': 'Holds the car still while the guns are pulling at it.',
+  'front-wing': 'Adjusts the front wing, or changes the whole nose.',
+  'spotter': 'Watches the pit lane for cars the driver cannot see.',
 };
 
 /** The order the legend reads in: the wheels first, because they are the stop. */
@@ -64,17 +64,21 @@ const ROLE_ORDER: PitRole[] = [
   'stabiliser', 'front-wing', 'spotter',
 ];
 
+const WHEEL_NAME: Record<WheelCorner, string> = {
+  FL: 'Front left', FR: 'Front right', RL: 'Rear left', RR: 'Rear right',
+};
+
 /** What went wrong, in the words a race engineer would use on the radio. */
 const PROBLEM_NOTE: Record<PitProblem, string> = {
-  'gun-slip': 'The gun did not engage first time and had to be re-seated.',
+  'gun-slip': 'The gun slipped off the nut and had to go back on.',
   'cross-thread': 'The nut went on crooked. It had to come off and go back on.',
-  'wheel-late': 'The new wheel was not at the hub when the old one came off.',
+  'wheel-late': 'The new wheel was not ready when the old one came off.',
   'jack': 'The jack did not lift. The spare came in.',
-  'held': 'Nothing wrong with the stop — the light was held for traffic.',
+  'held': 'A good stop, but the light was held for a car going past.',
 };
 
 const CAMERAS = [
-  { id: 'three-quarter', label: 'Three-quarter' },
+  { id: 'three-quarter', label: 'Behind' },
   { id: 'overhead', label: 'Overhead' },
   { id: 'front-corner', label: 'Driver’s view' },
   { id: 'low', label: 'Left front' },
@@ -227,14 +231,14 @@ export function buildCrewChief(
   const side = el('div', 'cc-side', root);
 
   const timeline = el('div', 'cc-timeline', side);
-  el('h3', 'cc-h', timeline, 'Four corners, four independent races');
+  el('h3', 'cc-h', timeline, 'Four wheels, and the slowest one decides');
   el('p', 'cc-note', timeline,
-    'The light goes green when the LAST gun reports, not the average. '
-    + 'Three quick corners and one slow one is a slow stop.');
+    'The car may only go when the last wheel is tight. Three quick ones and one slow one '
+    + 'is a slow stop.');
 
   const rows = WHEEL_CORNERS.map((corner) => {
     const row = el('div', 'cc-row', timeline);
-    el('div', 'cc-corner', row, corner);
+    el('div', 'cc-corner', row, WHEEL_NAME[corner]);
     const track = el('div', 'cc-track', row);
     const fill = el('i', 'cc-fill', track);
     const time = el('div', 'cc-time', row, '—');
@@ -249,8 +253,7 @@ export function buildCrewChief(
   el('h3', 'cc-h', crewBox,
     `${PIT_CREW_SIZE} people over the wall`);
   el('p', 'cc-note', crewBox,
-    'Generated from the crew the simulation actually places, so this list '
-    + 'cannot drift from the people in the box above.');
+    'Everybody you can see around the car, and what they are there to do.');
   const grid = el('div', 'cc-roles', crewBox);
   for (const role of ROLE_ORDER) {
     const count = PIT_CREW.filter((s) => s.role === role).length;
@@ -258,15 +261,15 @@ export function buildCrewChief(
     const card = el('div', 'cc-role', grid);
     const head = el('div', 'cc-role-head', card);
     el('span', 'cc-role-n', head, String(count));
-    el('span', 'cc-role-name', head, role.replace(/-/g, ' '));
+    el('span', 'cc-role-name', head, role === 'gun' ? 'Wheel gun' : (role[0].toUpperCase() + role.slice(1)).replace(/-/g, ' '));
     el('p', 'cc-role-note', card, ROLE_NOTE[role]);
   }
 
   // --- the tick -----------------------------------------------------------
   const PHASE_LABEL: Record<string, string> = {
-    waiting: 'CREW SET', 'penalty-hold': 'PENALTY — HANDS OFF',
-    jacking: 'JACKS IN', wheels: 'GUNS ON', dropping: 'CAR DOWN',
-    held: 'HELD', released: 'GREEN',
+    waiting: 'Ready', 'penalty-hold': 'Serving a penalty',
+    jacking: 'Lifting', wheels: 'Changing wheels', dropping: 'Down',
+    held: 'Waiting for traffic', released: 'Go',
   };
 
   let lastResult: unknown = null;
@@ -309,9 +312,8 @@ export function buildCrewChief(
     }
     verdict.textContent = v.t >= r.stationaryS
       ? (r.problem
-        ? `${r.stationaryS.toFixed(2)}s — held up by the ${slowest.corner}.`
-        : `${r.stationaryS.toFixed(2)}s, clean. Every corner inside `
-          + `${slowest.doneS.toFixed(2)}s.`)
+        ? `${r.stationaryS.toFixed(2)} seconds, held up by the ${WHEEL_NAME[slowest.corner].toLowerCase()}.`
+        : `${r.stationaryS.toFixed(2)} seconds. Nothing went wrong.`)
       : '';
   };
 

@@ -150,7 +150,7 @@ async function main(): Promise<void> {
   // Let the stop run so the bars have something in them, then park it.
   await new Promise((r) => setTimeout(r, 3500));
 
-  const cameras = ['Three-quarter', 'Overhead', 'Driver’s view', 'Left front'];
+  const cameras = ['Behind', 'Overhead', 'Driver’s view', 'Left front'];
   for (const cam of cameras) {
     await clickText(page, cam);
     // Replay from the top at quarter speed and catch it mid-stop, which is the
