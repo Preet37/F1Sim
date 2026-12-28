@@ -166,9 +166,9 @@ CAST.update({
 SILVER, PEPPER, JET, SAND = (dict(rgb=(.190, .185, .180), light=(.50, .49, .48)), dict(rgb=(.050, .046, .043), light=(.30, .29, .28)), dict(rgb=(.013, .011, .011), light=(.060, .054, .054)), dict(rgb=(.200, .140, .080), light=(.44, .33, .20)))
 
 
-def shaved(tone_, mm=.0075, **k):
+def shaved(tone_, mm=.0075, n=1100):
     """Hair as short as clippers leave it."""
-    return dict(hair=dict(comb=cropped(top=mm, side=mm * .75, back=mm * .8, lift=.9, across=.2, forward=1.), **tone_, tone=two_tone(.10), fall=0., layers=layers((1100, .0062, 1, .0002, .70, .30, 1.), (1100, .0054, 1, .0005, .95, .36, 1.), fine=True), edging=dict(count=380, long=.006, a=.7)), gloss=.5, hair_rgb=tuple(z * .9 for z in tone_['rgb']))
+    return dict(hair=dict(comb=cropped(top=mm, side=mm * .75, back=mm * .8, lift=.9, across=.2, forward=1.), **tone_, tone=two_tone(.10), fall=0., layers=layers((n, .0062, 1, .0002, .70, .30, 1.), (n, .0054, 1, .0005, .95, .36, 1.), fine=True), edging=dict(count=380, long=.006, a=.7)), gloss=.5, hair_rgb=tuple(z * .9 for z in tone_['rgb']))
 
 
 def short(tone_, light=.2, **k):
@@ -194,7 +194,7 @@ CAST.update({
     'mercedes': boss('female', 54, dict(head_rectangular=.45, chin_prominent_incr=.35, nose_point_up=.25, forehead_scale_vert_incr=.2), old=.42, weight=.44, skin='middleage_caucasian_female', wear='writer', suit=(.030, .032, .038), complexion=(.52, .325, .245),
                      eyes='bluegreen', eye_sat=.7, brow='003', brow_rgb=(.045, .038, .034), brow_a=.75, **falling(dict(rgb=(.036, .032, .031), light=(.24, .23, .225)), bob(-.034), level(-.086, .026, rise=.014), .16), lines=.5, glasses=dict(wide=.0250, tall=.0175, square=3.4, thick=.0017, rgb=(.090, .012, .018))),
     'aston-martin': boss('male', 55, dict(head_round=.5, nose_volume_incr=.5, both_ear_scale_incr=.3, head_fat_incr=.35), old=.82, weight=.70, skin='old_caucasian_male', wear='agent', suit=(.026, .030, .028), complexion=(.52, .295, .215),
-                         eyes='blue', eye_sat=.7, brow='010', brow_rgb=(.30, .29, .28), brow_a=.9, **{**shaved(SILVER, .005), 'scalp': .35}, hairline=.012, beard=.6, beard_rgb=(.34, .33, .32), whiskers=dict(count=560, long=.030, lip=.45, rgb=(.30, .29, .28), light=(.62, .61, .60)), lines=1.0, flush=1.6, paint_q=66, relief_q=64),
+                         eyes='blue', eye_sat=.7, brow='010', brow_rgb=(.30, .29, .28), brow_a=.9, **{**shaved(SILVER, .005, 700), 'scalp': .35}, hairline=.012, beard=.6, beard_rgb=(.34, .33, .32), whiskers=dict(count=480, long=.030, lip=.45, rgb=(.30, .29, .28), light=(.62, .61, .60)), lines=1.0, flush=1.6, paint_q=66, relief_q=64),
     'williams': boss('female', 56, dict(head_round=.4, nose_point_up=.45, mouth_dimples_in=.5, nose_scale_vert_decr=.25, mouth_angles_up=.6, both_eye_scale_incr=.15), old=.16, weight=.46, skin='young_caucasian_female', wear='staff', complexion=(.55, .34, .25),
                      eyes='green', eye_sat=.6, brow='001', brow_rgb=(.070, .036, .022), brow_a=.8, lash=.85, **falling(dict(rgb=(.066, .029, .016), light=(.19, .095, .052)), bob(.012), level(-.185, .026, rise=0.), .22, .008), lines=.12, flush=1.2),
     'racing-bulls': boss('male', 57, dict(chin_prominent_incr=.35, nose_width2_incr=.3, head_square=.4), race=mix(caucasian=.7, african=.3), old=.14, muscle=.55, weight=.50, skin='young_caucasian_male2', wear='agent', suit=(.018, .022, .034), complexion=(.36, .205, .135),
@@ -329,7 +329,9 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
             q.tris = int(q.tris * (.62 if small else 1.))
         for q in pieces:
             if q.hangs:
-                seat(q.part, [z.part for z in pieces if not z.hangs and z.part.w[:, [BONE['thighL'], BONE['thighR']]].sum(1).mean() > .3], at)
+                legs = [z.part for z in pieces if not z.hangs and z.part.w[:, [BONE['thighL'], BONE['thighR']]].sum(1).mean() > .3]; seat(q.part, legs, at); hem = q.part.p[arm_share(q.part) < .3, 1].min()
+                for z in legs:                                    # what it covers draws back, so that fewer triangles do not bring it through
+                    z.p = z.p - z.n * (.014 * smooth(hem + .02, hem + .07, z.p[:, 1]))[:, None]
         tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_, team, prints = dress(pieces, tree, tmp, thin); parts.append(worn)
         keep(colour, f'{out}/{who}-wear.webp', 78 if small else 86); keep(bumps_, f'{out}/{who}-wear-n.webp', 86, small and (512, 512)); tinted = {}
         if team is not None:
