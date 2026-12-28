@@ -28,15 +28,15 @@ export const VOICES: Readonly<Record<string, string>> = {
   mclaren: 'boss-m', 'red-bull': 'boss-m', 'aston-martin': 'boss-m', 'racing-bulls': 'boss-m', alpine: 'boss-m', haas: 'boss-m',
   ferrari: 'boss-f', mercedes: 'boss-f', williams: 'boss-f', audi: 'boss-f', cadillac: 'boss-f',
 };
-/** How many files each voice is in. Changing one moves its scenes about, and they have to be packed again. */
+/** How many files each voice is in, one unless it says so here. Changing one moves its scenes about, and they have to be packed again. */
 const FILES: Readonly<Record<string, number>> = {
-  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, priya: 1, 'boss-m': 2, 'boss-f': 2,
+  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, 'boss-m': 2, 'boss-f': 2,
 };
 
 function packOf(voice: string, scene: string): string {
   let h = 0;
   for (let i = 0; i < scene.length; i++) h = (Math.imul(h, 31) + scene.charCodeAt(i)) >>> 0;
-  return `talk-${voice}-${1 + (h % FILES[voice])}`;
+  return `talk-${voice}-${1 + (h % (FILES[voice] ?? 1))}`;
 }
 
 /** What one voice says in a scene, or null when it cannot be said out loud from end to end. */
