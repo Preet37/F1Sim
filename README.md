@@ -79,9 +79,14 @@ promised.
 
 ![The career page before a race at Silverstone](docs/images/career.jpg)
 
-What you tell reporters comes back too. A question after the race can quote what you said
-three weeks ago, your team reads the papers, and in a bad season a film crew turns up and
-cuts your own races and your own words together.
+After a race that gives them something to ask, three reporters wait for you at a rail in the
+paddock.
+
+![Three reporters, three microphones and you](docs/images/press.jpg)
+
+What you tell them comes back. A question can quote what you said three weeks ago, the
+commentators bring it up during the next race, your team reads the papers, and in a bad season
+a film crew turns up and cuts your own races and your own words together.
 
 ![A film somebody made out of your season](docs/images/film.jpg)
 
