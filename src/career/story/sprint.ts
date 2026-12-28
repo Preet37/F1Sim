@@ -70,7 +70,7 @@ export const SPRINT: CareerEvent[] = [
     ],
   },
   {
-    id: 'sprint-two-drivers', title: 'Which one of you', speaker: 'mechanic', phase: 'post', weight: 24, place: 'garage', once: 'career',
+    id: 'sprint-two-drivers', title: 'Which one of you', speaker: 'mechanic', phase: 'post', weight: 60, place: 'garage', once: 'career',
     when: { mode: 'driver', maxSprint: 4, minFinish: 11, minLeft: 1 },
     facts: ['sprint', 'pos'],
     text: 'Near the front in the short race, and then nowhere near it in the long one. It is the same car. I know, because I looked. The crew have started a bet about which one of you turns up next weekend, and I have been sent to find out. I am not supposed to tell you that it is a bet.',

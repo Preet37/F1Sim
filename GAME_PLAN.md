@@ -1307,6 +1307,9 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 
 1.73 MB of JavaScript (535 KB compressed) in one file. Lazy-load career, press conference and livery editor screens.
 
+- **Looked at on 28 December, and left open on purpose.** The game is now 2.5 MB of code, 0.8 MB of it over the line. The conversations of a career are a quarter of that, and only two files use them (`src/career/Events.ts` and `src/audio/career.ts`), so they are what to split off.
+- **Why it is still here.** It saves a fraction of a second, once. A career that is loaded later can also fail to load: when the game was updated while the page was open, the old file is gone. Do it only together with a way to say so and try again.
+
 ---
 
 ## Found later, by playing it

@@ -76,7 +76,7 @@ export const MATE: CareerEvent[] = [
     ],
   },
   {
-    id: 'mate-turn-cold', arc: 'mate', title: 'Four conversations', speaker: 'principal', phase: 'post', weight: 16, place: 'garage',
+    id: 'mate-turn-cold', arc: 'mate', title: 'Four conversations', speaker: 'principal', phase: 'post', weight: 40, place: 'garage',
     asOwner: { speaker: 'engineer' },
     when: { after: { 'mate-wing': true }, delay: 1, teammateAhead: true, maxMateBond: 54 },
     facts: ['teammate'],

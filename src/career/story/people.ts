@@ -16,6 +16,7 @@ export const STORY_CAST = {
   designer: { name: 'Teo Lindqvist', role: 'Your chief designer', portrait: 'f1' },
   backer: { name: 'Marguerite Osei', role: 'Owner of Osei Cold Stores', portrait: 'f9' },
   producer: { name: 'Priya Raman', role: 'Makes films about people who do not win', portrait: 'producer' },
+  tabloid: { name: 'Gordon Pike', role: 'Writes for Full Course', portrait: 'tabloid' },
 } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
 
 export type StoryPerson = keyof typeof STORY_CAST;

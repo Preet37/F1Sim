@@ -10,12 +10,8 @@ export const LADDER: CareerEvent[] = [
   // --- Formula 3 ---------------------------------------------------------------
   {
     id: 'f3-arrival', title: 'Your first day', speaker: 'engineer', phase: 'opening', once: 'career', chapter: true,
-    when: { mode: 'driver', tiers: ['F3'], maxSeason: 1 },
-    recall: [
-      { when: { origin: ['mechanic'] }, text: 'They tell me you used to change wheels. Good. You will know which end to hold.' },
-      { when: { origin: ['simracer'] }, text: 'They tell me you learned this in a bedroom. The good news is that the pedals are in the same place.' },
-      { when: { origin: ['late'] }, text: 'They tell me you started late. Everybody here will mention it once. After that it is boring.' },
-    ],
+    // The other three have a first day of their own, in `origins.ts`.
+    when: { mode: 'driver', tiers: ['F3'], maxSeason: 1, origin: ['karting'] },
     text: 'I am Owen, I run your side of the garage. Every car in Formula 3 is built the same, and ours is still the one at the back, so you know what sort of team this is. The top two drivers go up at the end of the year. Tell me how you want to do this.',
     choices: [
       { text: 'Quietly. Bring it home, learn the car, and build.', hint: 'Steadier driver',
@@ -31,7 +27,7 @@ export const LADDER: CareerEvent[] = [
   },
   {
     id: 'the-letters', title: 'Nineteen letters', speaker: 'mentor', phase: 'pre', once: 'career', chapter: true,
-    when: { mode: 'driver', tiers: ['F3'], minRound: 2, maxSeason: 1 },
+    when: { mode: 'driver', tiers: ['F3'], minRound: 2, maxSeason: 1, origin: ['karting'] },
     text: 'I was clearing out the van and I found the folder. Every letter we wrote to a racing team to ask if they would look at you. Nineteen letters. Three of them wrote back, and all three said no. One spelled your name wrong. What do I do with it?',
     choices: [
       { text: 'Keep it. I want to know where it is.', hint: 'Hungrier',
