@@ -563,7 +563,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- Owning the place ----------------------------------------------------------------------------
   {
-    id: 'team-poach', title: 'Somebody is ringing your engineers', speaker: 'manager', phase: 'pre', place: 'office', weight: 25,
+    id: 'team-poach', title: 'Somebody is ringing your engineers', speaker: 'manager', phase: 'pre', place: 'office', weight: 45,
     when: { mode: 'myteam', minRound: 3 },
     text: 'Another team has offered three of our people more money than I thought existed. They have not said yes. They have not said no either.',
     choices: [
