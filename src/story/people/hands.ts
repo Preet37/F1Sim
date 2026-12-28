@@ -10,6 +10,7 @@ export const IDLE = {
   clasp: A([-0.235, -0.80, 0.34], [-0.70, -0.62, 0.34], [-0.15, -0.35, -1], 0.75, 0.42, 0.50, 0.30),
   claspOver: A([-0.225, -0.785, 0.415], [-0.80, -0.55, 0.12], [-0.10, -0.35, -1], 0.75, 0.40, 0.46, 0.30),
   hip: A([0.04, -0.665, 0.10], [-0.55, -0.45, 0.72], [-0.85, 0.1, -0.50], 1.6, 0.30, 0.36, 0.10),
+  belt: A([-0.10, -0.715, 0.24], [-0.50, -0.80, 0.30], [-0.62, 0.05, -0.80], 1.25, 0.34, 0.42, 0.08),
   behind: A([-0.20, -0.80, -0.36], [-0.80, -0.55, -0.10], [0, 0.1, -1], 0.5, 0.45, 0.5, 0.3),
   under: A([-0.36, -0.40, 0.50], [-1, 0.10, -0.12], [-0.05, -0.55, -0.85], 0.75, 0.25, 0.28, 0.25),
   over: A([-0.35, -0.36, 0.585], [-1, 0.16, -0.25], [0.0, -0.25, -1], 0.75, 0.30, 0.34, 0.25),
@@ -34,13 +35,13 @@ export const TALK: Record<string, { arm: Arm; both?: boolean; size?: number; bea
 export type Gesture = keyof typeof TALK;
 
 /** Both arms, left then right. */
-export type Stand = 'hang' | 'clasp' | 'hip' | 'behind' | 'fold' | 'lap' | 'knot';
+export type Stand = 'hang' | 'clasp' | 'hip' | 'hipLeft' | 'belt' | 'behind' | 'fold' | 'lap' | 'knot';
 export const STANDS: Record<Stand, [Arm, Arm]> = {
-  hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], behind: [IDLE.behind, IDLE.behind], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot],
+  hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], hipLeft: [IDLE.hip, IDLE.hang], belt: [IDLE.belt, IDLE.hang], behind: [IDLE.behind, IDLE.behind], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot],
 };
 
-/** Which of them suit whom, and how each likes to stand. */
-export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: number }> = {
+/** Which of them suit whom, and how each likes to stand. `loose` puts the weight well over one leg, and looks round now and then. */
+export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: number; loose?: boolean }> = {
   owen: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
   ruth: { stand: ['clasp', 'clasp', 'hang'], talk: ['calm', 'pinch', 'one', 'offer', 'blade'], lively: 0.5 },
   ivan: { stand: ['fold', 'hang'], talk: ['blade', 'offer', 'one', 'calm', 'self'], lively: 0.7 },
@@ -56,7 +57,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   producer: { stand: ['hang', 'hip', 'clasp'], talk: ['cup', 'open', 'offer', 'roll', 'self', 'pinch'], lively: 0.9 },
   tabloid: { stand: ['hang', 'hip'], talk: ['blade', 'one', 'open', 'aside'], lively: 1.0 },
   cub: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'pinch', 'offer', 'cup'], lively: 1.1 },
-  you: { stand: ['hang', 'hang', 'hip'], talk: ['offer', 'calm'], lively: 0.4 },
+  you: { stand: ['hip', 'belt', 'hipLeft'], talk: ['offer', 'calm'], lively: 0.4, loose: true },
 };
 
 /** Movements that are asked for. */
