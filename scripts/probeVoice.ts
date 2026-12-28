@@ -205,8 +205,9 @@ const RACES: (VoiceRaceOptions & { name: string })[] = [
     name: 'Monza, six laps, the player on pole', circuit: 'monza', laps: 6, seed: 4, player: 0,
     stage: once([
       // As if somebody had driven into it, because it is the hit that the wall talks about.
-      [170, (e, me) => { (e as unknown as { applyContactDamage(c: CarEntry, impact: number, zone: 'front'): void }).applyContactDamage(me, 0.8, 'front'); }],
-      [220, (_, me) => { me.penalties.push({ kind: 'time-5s', reason: 'Speeding in the pit lane', lap: 3, timeS: 5, served: false }); me.penaltySeconds += 5; }],
+      // After the first quiet lap: that comes at 179 s with the 2026 car, and came at 168 before.
+      [190, (e, me) => { (e as unknown as { applyContactDamage(c: CarEntry, impact: number, zone: 'front'): void }).applyContactDamage(me, 0.8, 'front'); }],
+      [240, (_, me) => { me.penalties.push({ kind: 'time-5s', reason: 'Speeding in the pit lane', lap: 3, timeS: 5, served: false }); me.penaltySeconds += 5; }],
     ]),
   },
   { name: 'Spa, five laps, and it rains', circuit: 'spa', laps: 5, seed: 23, player: 6, rainAt: 200 },
