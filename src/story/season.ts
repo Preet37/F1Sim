@@ -50,4 +50,10 @@ export function needPlace(gap: number): NeedPlace {
 
 export const needOf = (save: StorySave): NeedPlace => needPlace(save.gap);
 
+/** What the last race asks for is settled before its chapter begins, so that the scene in front of it knows. */
+export function settleNeed(save: StorySave): void {
+  save.flags = save.flags.filter((f) => !NEED_PLACES.some((p) => f === 'need-' + p));
+  save.flags.push('need-' + needOf(save));
+}
+
 export const ORDINALS: Record<NeedPlace, string> = { 4: '4th', 5: '5th', 6: '6th', 8: '8th' };

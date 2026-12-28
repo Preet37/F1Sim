@@ -1,4 +1,4 @@
-"""The five places the story is told in. See kit.py for what they are made of.
+"""The places the story is told in, and the podium. See kit.py for what they are made of.
 
     SETS_DATA=... python sets.py garage OUT [look|bake] [light] [samples]
 
@@ -119,7 +119,7 @@ def garage():
     for sx in (-1.93, -.47):
         box(sx, 6.6, 0, .08, .16, 2.3, paint(STEEL, .35, .8))
     # The team's board across the back, and a line of light under it.
-    sheet(1.55, 6.585, 2.32, 5.0, .86, sign(1500, 258, board('KESTREL', size=170), lit=.12))
+    sheet(1.55, 6.585, 2.32, 5.0, .86, sign(1500, 258, board('KESTREL', size=170), lit=.12, team=True))
     box(1.55, 6.57, 2.25, 5.1, .03, .03, glow(ICE, 7, 3)); box(-4.68, .6, 2.42, .03, 11.6, .03, glow(ICE, 5, 2.4)); box(4.68, .6, 2.42, .03, 11.6, .03, glow(ICE, 5, 2.4))
     for y in (-3.6, -1.2, 1.2, 3.6):
         for sx in (-1, 1):
@@ -188,6 +188,9 @@ def garage_light(kind):
         world('autumn_field', .75, 200); sun(158, 40, 3.3, (1, .95, .86), 1); lamp(0, -7.0, 2.2, 8, 3, 160, (.86, .93, 1), at=(-.5, 1, 1), key=True)
     elif kind == 'grey':
         world('farmland_overcast', .62, 0); lamp(0, -7.0, 2.2, 8, 3, 95, (.80, .89, 1), at=(-.5, 1, 1), key=True)
+    elif kind == 'dusk':
+        # After hours: the big lights are off, and somebody has left one on over the bench.
+        dim(COOL, .03); world(plain=(.003, .005, .011)); lamp(0, -24, 14, 30, 2, 2600, (.9, .95, 1), at=(0, -10, 0)); lamp(-2.75, -.3, 2.5, .35, .35, 58, WARM, at=(-1.75, -.5, .9), key=True); lamp(1.2, -5.2, 3.3, 4, .5, 16, (.70, .84, 1), at=(1.2, 0, .4), key=True); return
     else:
         world(plain=(.004, .006, .012)); lamp(0, -24, 14, 30, 2, 9000, (.9, .95, 1), at=(0, -10, 0)); lamp(0, -7.4, 3.2, 7, 1, 45, (.80, .89, 1), at=(-.5, 1, 1), key=True)
     lamp(-2.9, 1, 3.3, .5, 8, 170, COOL, key=True); lamp(1.35, .5, 2.8, 2.2, 6.5, 150, COOL)
@@ -234,7 +237,7 @@ def window(x0, x1, y, z0, z1, blind=.0):
 def office():
     """Ruth sits with her back to the window. The driver's chair is at y -.75."""
     box(0, 0, -.1, 5.6, 5.4, .1, tile('dirty_carpet', 2.2, (.42, .50, .60)), big=True)
-    wall = tile('painted_plaster_wall', 2.6, (.86, .84, .79)); panel = tile('oak_wood_planks', 1.8, (.62, .50, .42), .7)
+    wall = tile('painted_plaster_wall', 2.6, (.86, .84, .79)); panel = tile('oak_wood_planks', 1.8, (.50, .44, .38), .8)
     box(-2.75, 0, 0, .1, 5.4, 2.55, wall, big=True); box(2.75, 0, 0, .1, 5.4, 2.55, wall, big=True); box(0, -2.65, 0, 5.6, .1, 2.55, wall, big=True)
     # The window wall: panelled to the sill.
     box(0, 2.65, 0, 5.6, .1, .92, panel, big=True); box(0, 2.65, 2.22, 5.6, .1, .33, wall, big=True); box(-2.3, 2.65, .92, 1.0, .1, 1.3, wall, big=True); box(2.3, 2.65, .92, 1.0, .1, 1.3, wall, big=True)
@@ -243,13 +246,13 @@ def office():
     for sx in (-2.69, 2.69):
         box(sx, 0, 0, .02, 5.3, .10, paint((.80, .79, .76), .5), edge=0)
     # Her desk, and what is always on it.
-    d = tile('oak_wood_planks', 1.3, (.50, .34, .25), .45)
+    d = tile('oak_wood_planks', 1.3, (.27, .205, .155), .75)
     box(0, .72, .72, 1.75, .82, .042, d, edge=.008); box(-.78, .72, 0, .05, .72, .72, d); box(.78, .72, 0, .05, .72, .72, d); box(0, 1.02, .22, 1.5, .03, .5, d); box(.56, .72, .30, .40, .70, .42, d)
     for k in range(2):
         box(.56, .362, .32 + k * .2, .37, .02, .185, d); tube(.52, .345, .41 + k * .2, .010, .08, paint((.6, .45, .2), .3, 1), lie=1, sides=8)
     prop('desk_lamp_arm_01', -.62, .88, .762, 205, size=.62, tris=2600); prop('stationery_supplies', .66, 1.0, .762, 90, tris=900); prop('binder_notebook', .30, .92, .762, 8, tris=700, size=.6); prop('mantel_clock_01', .05, 1.02, .762, 180, tris=1600, size=.55)
     box(-.10, .62, .7625, .21, .297, .003, paint((.86, .85, .81), .8), 6, edge=0); box(-.115, .625, .7655, .21, .297, .003, paint((.88, .87, .84), .8), -9, edge=0); prop('tea_set_01', -.43, .62, .762, 30, tris=1500, size=.36)
-    prop('modern_arm_chair_01', 0, 1.62, 0, 180, tris=2600, cell=512, size=.92); prop('dining_chair_02', .02, -.98, 0, 0, tris=2200, cell=512)
+    prop('modern_arm_chair_01', 0, 1.68, 0, 0, tris=2600, cell=512, size=.92); prop('dining_chair_02', .02, -.98, 0, 180, tris=2200, cell=512)
     # The cabinet her father built for cups. It holds paper.
     box(-2.43, .55, 0, .46, 1.7, .78, d); box(-2.62, .55, .78, .06, 1.7, 1.36, d); box(-2.43, .55, 2.10, .46, 1.72, .04, d)
     for sy in (-.29, 1.38):
@@ -270,7 +273,7 @@ def office():
     prop('sofa_02', 2.25, .75, 0, -90, tris=1800, cell=512); prop('side_table_01', 2.42, -.55, 0, -90, tris=1000)
     tube(2.42, -.55, .55, .07, .20, paint((.12, .20, .22), .3), sides=16, top=.045); tube(2.42, -.55, .78, .16, .20, glow(WARM, 6, 1.6), sides=20, top=.11, ring=True)
     # The door, and its handle.
-    box(1.55, -2.585, 0, .92, .05, 2.06, tile('oak_wood_planks', 1.8, (.52, .42, .36), .7)); tube(1.18, -2.54, 1.0, .012, .12, paint(STEEL, .25, 1), lie=1, sides=8)
+    box(1.55, -2.585, 0, .92, .05, 2.06, tile('oak_wood_planks', 1.8, (.40, .34, .30), .8)); tube(1.18, -2.54, 1.0, .012, .12, paint(STEEL, .25, 1), lie=1, sides=8)
     prop('calathea_orbifolia_01', -2.2, 2.1, .0, 40, tris=2400, only=None, size=.55); box(-2.2, 2.1, 0, .32, .32, .30, paint((.62, .60, .56), .6))
     prop('drawer_cabinet', -1.2, -2.35, 0, 180, tris=2600, cell=512, size=.8)
     # Outside: the lorries, and the lights of the paddock coming on.
@@ -279,17 +282,54 @@ def office():
         box(-12 + i * 4.9, 11 + (i % 2) * 1.5, -1.0, 4.4, 3.4, 3.3 + (i % 3) * .3, paint(((.34, .35, .37), (.03, .07, .12), (.22, .07, .03), (.34, .35, .37), (.04, .11, .09), (.22, .22, .24))[i], .4))
         box(-12 + i * 4.9, 9.25 + (i % 2) * 1.5, 1.5, 4.4, .05, .12, paint(DARK, .3), edge=0); box(-12 + i * 4.9, 9.28 + (i % 2) * 1.5, -.9, 4.2, .05, .7, paint(DARK, .3), edge=0)
         for k in range(3):
-            box(-13.3 + i * 4.9 + k * 1.2, 9.27 + (i % 2) * 1.5, .5, .75, .03, .8, glow(WARM, .9, .8) if (i + k) % 3 else paint(DARK, .2), edge=0)
+            sheet(-13.3 + i * 4.9 + k * 1.2, 9.25 + (i % 2) * 1.5, .5, .75, .8, sign(200, 300, inside(i * 3 + k, False), lit=.8, rough=.1) if (i + k) % 3 else paint(DARK, .2)); box(-13.3 + i * 4.9 + k * 1.2, 9.28 + (i % 2) * 1.5, .46, .82, .03, .88, paint(DARK, .4), edge=0)
     for i in range(12):
         ball(-11 + i * 2, 7.4, 2.35 - .12 * math.sin(i * 1.1) ** 2, .05, glow(WARM, 40, 6), detail=1)
 
 
 def office_light(kind):
-    world('belfast_sunset', .85, 180); sun(12, 7, 1.4, (1, .55, .30), 3); lamp(0, 2.5, 1.7, 3.4, 1.0, 26, (1, .72, .52), at=(0, -.6, .9))
-    lamp(-.42, .62, 1.18, .16, .16, 7, (1, .74, .44), at=(-.1, .7, .7)); lamp(0, -.4, 2.5, 1.2, 1.2, 46, (1, .86, .70), key=True); lamp(2.42, -.55, 1.05, .2, .2, 7, WARM, at=(2.0, .2, .8))
+    world('belfast_sunset', .85, 180); sun(12, 7, 1.4, (1, .55, .30), 3); lamp(0, 2.5, 1.7, 3.4, 1.0, 22, (1, .76, .60), at=(0, -.6, .9))
+    lamp(-.42, .62, 1.18, .16, .16, 2.2, (1, .74, .44), at=(-.1, .7, .7)); lamp(0, -.4, 2.5, 1.2, 1.2, 62, (1, .90, .80), key=True); lamp(2.42, -.55, 1.05, .2, .2, 7, WARM, at=(2.0, .2, .8))
 
 
 # --- the paddock --------------------------------------------------------
+
+def inside(kind, low):
+    """What is behind a window: a lounge from the pavement, or a ceiling and the tops of things from below. Out of focus, with the sky on the glass."""
+    from PIL import ImageFilter
+    def draw(d, w, h, f):
+        r = random.Random(kind * 7 + low); on = r.random() < .8; k = 1. if on else .22
+        ink = lambda *c: tuple(int(min(255, v * k)) for v in c); wall = r.choice(((176, 150, 118), (150, 146, 140), (188, 166, 138), (120, 130, 138)))
+        im = Image.new('RGB', (w, h), ink(*wall)); g = ImageDraw.Draw(im); top, foot = (h * .24, h * .74) if low else (h * .62, h * 1.1); a, b = w * .16, w * .84
+        g.polygon([(0, 0), (w, 0), (b, top), (a, top)], ink(150, 142, 130)); g.polygon([(0, 0), (a, top), (a, foot), (0, h)], ink(*(int(v * .72) for v in wall))); g.polygon([(w, 0), (b, top), (b, foot), (w, h)], ink(*(int(v * .82) for v in wall)))
+        g.polygon([(0, h), (w, h), (b, foot), (a, foot)], ink(74, 58, 46))
+        for i in range(3):
+            y = top * (.12 + i * .32); q = .34 - .08 * i
+            for x in (.5 - q * .62, .5 + q * .62):
+                g.ellipse((w * x - 13 + i * 3, y - 5 + i, w * x + 13 - i * 3, y + 6 - i), ink(255, 236, 196))
+        if r.random() < .6:
+            x = w * r.uniform(.24, .5); g.rectangle((x, top + (foot - top) * .16, x + w * .30, top + (foot - top) * .50), ink(24, 46, 70)); g.rectangle((x + 5, top + (foot - top) * .20, x + w * .30 - 5, top + (foot - top) * .46), ink(84, 150, 196))
+        else:
+            for j in range(3):
+                y = top + (foot - top) * (.16 + .2 * j); g.rectangle((a + 8, y, b - 8, y + 4), ink(70, 52, 38))
+                for i in range(9):
+                    x = a + 12 + (b - a - 30) * i / 9; g.rectangle((x, y - r.uniform(10, 26), x + r.uniform(7, 15), y), ink(*r.choice(((120, 40, 34), (40, 60, 92), (200, 190, 170), (60, 74, 60)))))
+        if low:
+            g.rounded_rectangle((w * .08, h * .66, w * .60, h * .86), 14, ink(66, 70, 78)); g.rounded_rectangle((w * .08, h * .58, w * .60, h * .70), 12, ink(80, 85, 94))
+            for _ in range(r.choice((0, 1, 1, 2))):
+                x, s = w * r.uniform(.3, .8), h * .055; y = h * r.uniform(.40, .46); c = ink(*r.choice(((34, 40, 54), (150, 150, 154), (92, 30, 26)))); g.ellipse((x - s * .72, y - s * 2, x + s * .72, y - s * .1), ink(120, 82, 62)); g.rounded_rectangle((x - s * 1.5, y, x + s * 1.5, y + h * .22), 12, c); g.rectangle((x - s * 1.0, y + h * .21, x + s * 1.0, y + h * .44), ink(26, 28, 36))
+        im = im.filter(ImageFilter.GaussianBlur(3.2)); g = ImageDraw.Draw(im)
+        if not low and r.random() < .55:
+            for y in range(0, int(h * r.uniform(.4, .95)), 9):
+                g.rectangle((0, y, w, y + 5), ink(196, 188, 172))
+        # The sky, on the glass.
+        sky = Image.new('RGB', (w, h), (120, 146, 176)); mask = Image.new('L', (w, h)); q = ImageDraw.Draw(mask); q.rectangle((0, 0, w, h), 26); q.polygon([(w * .30, 0), (w * .72, 0), (w * .22, h), (-w * .2, h)], 62); q.polygon([(w * .82, 0), (w * .94, 0), (w * .44, h), (w * .32, h)], 52)
+        d._image.paste(Image.composite(sky, im, mask.filter(ImageFilter.GaussianBlur(5))))
+    return draw
+
+
+PANES = {}
+
 
 def motorhome(side, y, w, tone, r, h=6.0, name=None):
     """A team's house on wheels: glass below, windows above, an awning, a light over the door."""
@@ -300,15 +340,16 @@ def motorhome(side, y, w, tone, r, h=6.0, name=None):
     for i in range(n):
         u = y - (w - 1.2) / 2 + q * (i + .5)
         for z, t in ((.12, 2.62), (3.45, 1.9)):
-            box(f - side * .012, u, z, .05, q - .10, t, k); box(f - side * .042, u, z + .05, .012, q - .2, t - .1, glow(WARM if r.random() < .75 else COOL, r.choice((.35, .8, 1.3)), r.choice((.30, .55, .85))) if r.random() < .72 else paint((.025, .035, .05), .06), edge=0)
-            if z < 1 and r.random() < .6:
-                box(f - side * .055, u + r.uniform(-.2, .2), .17, .01, .34, 1.25, paint((.03, .03, .035), .8), edge=0)
+            low = z < 1; which = (r.randrange(7), low)
+            if which not in PANES:
+                PANES[which] = sign(200, 400 if low else 300, inside(*which), lit=.55, rough=.08)
+            box(f - side * .012, u, z, .05, q - .10, t, k); sheet(f - side * .042, u, z + .05, q - .2, t - .1, PANES[which], turn)
     box(f - side * 1.15, y, 2.86, 2.4, w * .62, .07, white)
     for s in (-1, 1):
         box(f - side * 2.25, y + s * w * .29, 0, .07, .07, 2.86, k)
     box(f - side * 1.15, y, 2.83, 1.2, w * .4, .02, glow(WARM, 5, 2.4), edge=0)
     if name:
-        sheet(f - side * .14, y, h - 1.0 if h > 6 else 5.42, 3.2, .55, sign(700, 120, name, lit=.7), turn)
+        sheet(f - side * .14, y, h - 1.0 if h > 6 else 5.42, 3.2, .55, sign(700, 120, name, lit=.7, team=True), turn)
 
 
 def bush(x, y, s, r):
@@ -326,7 +367,7 @@ def paddock():
     prop('outdoor_table_chair_set_01', -3.3, 3.1, 0, 20, tris=2600, cell=512); prop('outdoor_table_chair_set_01', -3.2, .6, 0, -12, tris=2600, cell=512); prop('outdoor_table_chair_set_01', 3.3, 4.6, 0, 170, tris=2600, cell=512)
     for x, y in ((-2.1, 5.6), (2.2, 6.6), (-2.1, 9.2), (2.2, 10.4), (-2.1, 14), (2.2, 15), (-2.2, -1.7), (2.35, 1.1)):
         bush(x, y, r.uniform(.95, 1.15), r)
-    prop('CoffeeCart_01', 3.5, 8.2, 0, -90, tris=3000, cell=512); prop('metal_trash_can', -2.2, 7.4, 0, 90, tris=1400); prop('street_lamp_02', 2.5, -2.4, 0, 180, tris=1800, size=1.9)
+    prop('CoffeeCart_01', 3.5, 8.2, 0, -90, tris=3000, cell=512); prop('metal_trash_can', -2.2, 7.4, 0, 90, tris=1400)
     stack(-4.0, 6.7, 4); stack(-4.05, 7.55, 3); prop('industrial_storage_cart', 2.9, 13.2, 0, 80, tris=2200)
     # Lights on a wire, all the way down, and the harbour at the end of it.
     for s in (-1, 1):
@@ -355,7 +396,7 @@ def walker(x, y, r):
 
 def paddock_light(kind):
     if kind == 'day':
-        world('simons_town_harbour', .85, 170); sun(-38, 46, 3.6, (1, .95, .87), 1); lamp(0, 1, 7, 6, 8, 60, (.80, .90, 1))
+        world('simons_town_harbour', 2.1, 170); sun(-38, 46, 6.2, (1, .95, .87), 1); lamp(0, 1, 7, 6, 8, 120, (.80, .90, 1))
     elif kind == 'dusk':
         world('venice_sunset', 1.1, 185); sun(-24, 9, 2.1, (1, .58, .32), 2); lamp(-1.2, -2, 3.4, 1.4, 1.4, 34, (1, .80, .60), at=(0, .8, 1.3), key=True)
     else:
@@ -376,8 +417,9 @@ def medical():
     for sx in (-.92, .92):
         for sy in (-.38, .38):
             tube(x0 + sx, y0 + sy, .10, .018, .36, m, sides=8); ball(x0 + sx, y0 + sy, .055, .05, paint(DARK, .4), detail=1)
-    box(x0, y0, .44, 2.02, .90, .06, m); box(x0 + .28, y0, .50, 1.42, .86, .15, paint((.80, .82, .83), .75), edge=.03); box(x0 - .74, y0, .53, .84, .86, .15, paint((.80, .82, .83), .75), edge=.03, tip=(0, 42))
-    box(x0 + .42, y0, .645, 1.16, .92, .045, paint((.22, .42, .48), .85), edge=.018); box(x0 + .42, y0 - .46, .40, 1.14, .025, .27, paint((.22, .42, .48), .85), edge=.01); box(x0 - .78, y0, .92, .16, .62, .30, paint((.86, .87, .88), .8), edge=.055, tip=(0, 42))
+    box(x0, y0, .44, 2.02, .90, .06, m); box(x0 + .28, y0, .50, 1.42, .86, .15, paint((.80, .82, .83), .75), edge=.03); box(x0 - .732, y0, .781, .84, .86, .15, paint((.80, .82, .83), .75), edge=.03, tip=(0, 42))
+    spread = paint((.22, .42, .48), .9); cloth(x0 + .50, y0, .65, 1.02, .90, .27, spread, seed=4); cloth(x0 + .02, y0, .665, .20, .90, .16, paint((.84, .86, .87), .85), seed=9, folds=.8)
+    soft(x0 - .81, y0, 1.045, .36, .64, .16, paint((.86, .87, .88), .85), tip=(0, 42))
     for sx in (-1.03, 1.03):
         box(x0 + sx, y0, .35, .03, .92, .55 if sx > 0 else .85, m)
     # A rail with a curtain, a monitor on a stand, a drip, a trolley.
@@ -390,7 +432,7 @@ def medical():
     cupboards(2.36, .55, 3, -90, 2, .89); box(2.52, .55, 1.55, .34, 2.2, .62, paint((.72, .74, .75), .4))
     for i in range(3):
         box(2.345, -.18 + i * .73, 1.57, .012, .70, .58, paint((.80, .82, .83), .35)); box(2.33, .08 + i * .73, 1.62, .016, .02, .16, paint(STEEL, .3, 1), edge=0)
-    prop('wheelchair_01', 1.75, 1.95, 0, 200, tris=3600, cell=512); prop('metal_stool_02', -1.15, -.55, 0, 0, tris=1200); prop('wall_clock', 1.6, 2.57, 1.72, 180, tris=900, stand=False) ; prop('vintage_crutches_01', 2.55, -1.2, 0, 90, tris=1200)
+    prop('wheelchair_01', 1.75, 1.95, 0, 200, tris=3600, cell=512); prop('metal_stool_02', -2.3, -.55, 0, 0, tris=1200); prop('wall_clock', 1.6, 2.57, 1.72, 180, tris=900, stand=False) ; prop('vintage_crutches_01', 2.55, -1.2, 0, 90, tris=1200)
     prop('plastic_monobloc_chair_01', -2.2, -1.5, 0, 60, tris=1200)
     def eye(d, w, h, f):
         d.rectangle((0, 0, w, h), (232, 234, 232))
@@ -524,8 +566,90 @@ def shed_light(kind):
 
 # --- where people stand, and where to look from -------------------------
 
+# --- the podium ---------------------------------------------------------
+
+BRANDS = (('CARBIDE', (12, 58, 92), (255, 255, 255)), ('ORBITAL', (150, 22, 28), (255, 255, 255)), ('AERONOVA', (222, 82, 26), (22, 22, 26)), ('KRONOS', (236, 238, 242), (24, 26, 32)), ('NORDVEK', (24, 44, 120), (255, 255, 255)), ('SPECTRA', (74, 32, 122), (255, 255, 255)), ('HYPERDRIVE', (14, 124, 122), (255, 255, 255)))
+
+
+def podium():
+    """A balcony over the pit lane, six metres up. The crowd is out at -y, and the game puts it there."""
+    dark = paint((.030, .034, .042), .5); trim = paint(STEEL, .25, 1); carpet = paint((.16, .165, .175), .95); white = paint(WHITE, .45)
+    box(0, .1, -.35, 12, 5.8, .35, carpet, big=True); box(0, -2.84, -.62, 12.3, .16, .70, white, big=True)
+    # The steps: the winner in the middle, second on their right.
+    def step(x, w, h, n):
+        box(x, .55, 0, w, 1.5, h, white, big=True); box(x, .55, h, w + .02, 1.52, .025, dark); box(x, -.215, .02, w - .06, .02, h - .05, dark)
+        k = min(.40, h - .10); sheet(x, -.232, (h - k) / 2 + .01, k * 1.2, k, sign(192, 160, lambda d, a, b, f: (d.rectangle((0, 0, a, b), (32, 35, 41)), d.text((a / 2, b * .52), n, (240, 242, 245), f(int(b * .98)), anchor='mm')), lit=.25))
+    step(0, 1.60, .74, '1'); step(-1.62, 1.60, .52, '2'); step(1.62, 1.60, .36, '3')
+    # Behind them: the name of the place, and who paid for it.
+    def wall(x, y, turn, w, cols, seed):
+        a = math.radians(turn); at = lambda u, v: (x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a))
+        box(*at(0, .06), 0, w, .12, 3.7, dark, turn, big=True); r = random.Random(seed); cw = w / cols
+        for j in range(6):
+            for i in range(cols):
+                n, back, ink = BRANDS[(i * 2 + j * 3 + seed) % 7]
+                draw = lambda d, a_, b_, f, n=n, ink=ink: (d.rectangle((0, 0, a_, b_), (26, 29, 35)), d.text((a_ / 2, b_ * .5), n, (226, 230, 236), f(int(b_ * (.46 if len(n) < 9 else .40))), anchor='mm'))
+                sheet(*at((i - (cols - 1) / 2) * cw, -.006), .16 + j * .435, cw - .10, .36, SIGNS_OF(n, draw), turn)
+    kept = {}
+    def SIGNS_OF(n, draw):
+        if n not in kept:
+            kept[n] = sign(320, 96, draw, lit=.12)
+        return kept[n]
+    wall(0, 2.35, 0, 7.2, 5, 0); wall(-4.55, 1.55, 32, 2.6, 2, 2); wall(4.55, 1.55, -32, 2.6, 2, 4)
+    sheet(0, 2.32, 2.80, 6.9, .78, sign(1700, 192, board('F1 SIM', size=120), lit=.5, team=True))
+    box(0, 2.31, 2.74, 7.1, .03, .03, glow(ICE, 7, 3)); box(0, 2.31, 3.62, 7.1, .03, .03, glow(ICE, 7, 3))
+    # The roof over it, with its lamps.
+    box(0, .75, 3.9, 11.6, 4.3, .22, white, big=True); box(0, -1.42, 3.78, 11.7, .10, .42, dark, big=True); box(0, -1.48, 3.84, 11.6, .03, .05, glow(ICE, 6, 2.6))
+    for sx in (-5.5, 5.5):
+        box(sx, -1.2, 0, .24, .24, 3.9, trim); box(sx, 2.6, 0, .3, .3, 3.9, white, big=True)
+    for i in range(5):
+        box(-4 + i * 2, .2, 3.86, 1.1, .16, .04, glow(COOL, 16, 5))
+    # The rail, and glass under it.
+    box(0, -2.70, 1.06, 11.9, .09, .05, trim)
+    for i in range(9):
+        x = -5.9 + i * 1.475; box(x, -2.70, 0, .05, .06, 1.06, trim)
+    for i in range(3):
+        n = BRANDS[(i * 3 + 1) % 7]; sheet(-3.7 + i * 3.7, -2.925, -.56, 3.5, .58, sign(720, 118, lambda d, a, b, f, n=n: (d.rectangle((0, 0, a, b), n[1]), d.text((a / 2, b * .5), n[0], n[2], f(int(b * .74)), anchor='mm')), lit=.1))
+    # The tables that the cups wait on.
+    for x in (-4.1, 4.1):
+        box(x, 1.0, 0, .9, .5, .92, white); box(x, 1.0, .92, .98, .58, .03, dark)
+    # Down there: the pit lane, its wall, the straight, and the stand on the other side.
+    g = -6.4; box(0, -9, g - .3, 170, 12, .3, tile('asphalt_pit_lane', 4, (.8, .8, .82), .9), big=True); box(0, -28, g - .3, 170, 26, .3, tile('asphalt_02', 5, (.62, .63, .66), .9), big=True)
+    box(0, -4.0, g, 170, 1.2, 5.2, white, big=True); box(0, -15.2, g, 170, .4, 1.1, white, big=True); box(0, -41.5, g, 170, .5, 1.2, white, big=True)
+    # The building it belongs to: two floors of glass on either side, and a roof along the top.
+    pane = paint((.035, .055, .075), .08)
+    for sx in (-1, 1):
+        box(sx * 46, 3.2, -.35, 79.6, 4.6, .35, white, big=True); box(sx * 46, 4.2, 3.9, 80, 8, .4, white, big=True); box(sx * 46, 4.6, 0, 79.6, .3, 3.9, pane, big=True)
+        for i in range(27):
+            box(sx * (7.2 + i * 3), 4.40, 0, .10, .16, 3.9, trim)
+        box(sx * 46, .95, 1.02, 79.6, .06, .06, trim, edge=0); box(sx * 46, .95, 0, 79.6, .02, 1.0, paint((.30, .40, .45), .1), edge=0)
+        box(sx * 5.95, 2.6, 0, .16, 4.2, 3.9, white, big=True)
+    box(0, 5.6, 4.3, 172, 9, .5, dark, big=True); box(0, 1.08, 4.42, 172, .08, .10, glow(ICE, 3, 1.6), edge=0)
+    for i in range(17):
+        box(-80 + i * 10, -4.62, g, 7.6, .06, 3.7, paint((.02, .022, .026), .3)); box(-80 + i * 10, -4.63, g + .1, 3.4, .06, 2.4, paint((.16, .17, .19), .5, .3)); box(-80 + i * 10, -4.64, g + 3.35, 7.2, .04, .10, glow(COOL, 9, 3), edge=0); box(-80 + i * 10, -4.62, g + 4.0, 9.4, .05, .7, paint(BRANDS[i % 7][1] and tuple((v / 255) ** 2.2 for v in BRANDS[i % 7][1]), .5))
+    for row in range(14):
+        box(0, -45 - row * 1.0, g, 150, 1.0, 1.6 + row * .62, paint((.30, .32, .35), .85), big=True)
+    box(0, -54, g + 14.2, 154, 17, .3, white, big=True)
+    for i in range(12):
+        box(-77 + i * 14, -60, g, .5, .5, 14.2, trim)
+    for i in range(9):
+        n, back, ink = BRANDS[(i * 2) % 7]; box(-68 + i * 17, -41.2, g + .12, 16.4, .05, 1.0, paint(tuple((v / 255) ** 2.2 for v in back), .5))
+    box(0, -120, g - .6, 500, 118, .3, tile('leafy_grass', 9, (.5, .55, .42), 1), big=True)
+
+
+def podium_light(kind):
+    if kind == 'day':
+        world('kloofendal_48d_partly_cloudy_puresky', 1.25, 120); sun(-28, 44, 5.4, (1, .95, .87), 1); lamp(0, -2.2, 3.4, 8, 1.2, 120, (.95, .97, 1), at=(0, .8, 1.4), key=True)
+    elif kind == 'grey':
+        world('overcast_soil_puresky', 1.1, 60); lamp(0, -2.2, 3.4, 8, 1.2, 160, (.95, .97, 1), at=(0, .8, 1.4), key=True)
+    else:
+        world(plain=(.005, .008, .018)); lamp(0, -2.2, 3.4, 8, 1.2, 260, (.96, .97, 1), at=(0, .8, 1.4), key=True); lamp(-34, -36, 22, 16, 3, 24000, (.92, .95, 1), at=(-10, -30, -6)); lamp(34, -36, 22, 16, 3, 24000, (.92, .95, 1), at=(10, -30, -6))
+
+
 SETS = dict(
-    garage=dict(build=garage, light=garage_light, lights=('day', 'grey', 'night'),
+    podium=dict(build=podium, light=podium_light, lights=('day', 'grey', 'night'),
+                marks=dict(driver=(0, .45, 180), a=(-1.62, .45, 180), b=(1.62, .45, 180), door=(4.4, 1.9, 230)),
+                eyes=[((1.4, -7.5, .4), (0, .5, 1.7), 30), ((-3.2, -2.2, 1.3), (.3, .6, 1.9), 26), ((1.5, 3.2 - 1.2, 3.0), (-.6, -14, -3.5), 20), ((0, -30, 0), (0, .5, 1.6), 40)]),
+    garage=dict(build=garage, light=garage_light, lights=('day', 'grey', 'night', 'dusk'),
                 marks=dict(driver=(-1.55, -1.55, 0), a=(-1.75, .45, 180), b=(-.55, .75, 205), door=(-1.2, 8.3, 180)),
                 eyes=[((-1.1, -3.1, 1.62), (-1.75, .45, 1.5), 40), ((-2.7, 1.9, 1.7), (-1.5, -1.6, 1.45), 35), ((-4.0, -4.3, 1.9), (1.2, 2.6, 1.0), 24)]),
     office=dict(build=office, light=office_light, lights=('dusk',),
@@ -554,6 +678,9 @@ if __name__ == '__main__':
             for i, (at, to, lens) in enumerate(it['eyes']):
                 c = bpy.data.cameras.new('c'); c.lens = lens; o = bpy.data.objects.new('c', c); o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); C.collection.objects.link(o); scene.camera = o
                 scene.render.filepath = f'{out}/{name}-{light}-{i}.png'; bpy.ops.render.render(write_still=True); print('looked', light, i, flush=True)
+    elif job == 'head':
+        import pack
+        pack.lamps_only(name, it, f'{out}/{name}.bin')
     else:
         import pack
         pack.extras(name, it, lights, out)

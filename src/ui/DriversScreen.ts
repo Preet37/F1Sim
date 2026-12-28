@@ -57,7 +57,7 @@ function driverCard(rack: HTMLElement, row: DriverRow, spec: DriversScreenSpec):
   const card = el('section', 'who-card' + (row.active ? ' on' : ''), rack);
   card.style.setProperty('--card-me', hex(p.helmet.base));
   const top = el('div', 'who-top', card);
-  el('div', 'who-art', top).appendChild(framed(driverPicture(p.helmet, { ...PLAIN, number: p.raceNumber, pose: 'arms' })));
+  el('div', 'who-art', top).appendChild(framed(driverPicture(p.helmet, { ...PLAIN, number: p.raceNumber, pose: 'arms', face: p.face })));
   const id = el('div', 'who-id', top);
   if (row.active) el('div', 'who-now', id, 'Playing now');
   el('h2', 'who-name', id, p.firstName + ' ' + p.lastName);

@@ -28,7 +28,7 @@ import { PostFX } from './PostFX';
 import { Cascades } from './Cascades';
 import { LiveReflections } from './LiveReflections';
 import { Ripples } from './Ripples';
-import { setAdvancedSurfaces } from './SurfaceDetail';
+import { setAdvancedSurfaces, setGroundRush } from './SurfaceDetail';
 import {
   AutoTierPolicy, DEFAULT_GRAPHICS, applyOverrides, readDeviceSignals, resolveGraphics,
   tierNoticeFor,
@@ -42,6 +42,10 @@ import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
 import { VergeField } from './VergeField';
+import { prepareWorld } from './WorldAssets';
+import type { GhostPose } from '../race/GhostLap';
+import { GhostCar } from './GhostCar';
+import { setFine } from './Finish';
 import { PlanarReflection } from './PlanarReflection';
 import { CarShadows } from './CarShadows';
 import { recallFrame, rememberFrame } from './FrameMemory';
@@ -230,7 +234,10 @@ export class Renderer {
    * A first shower must not be the moment a picture is downloaded and filtered.
    */
   prepareSky(def: { id: string; ambience: string }): Promise<void> {
-    return this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night');
+    return Promise.all([
+      this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night'),
+      prepareWorld(def.id, this.features.detail === 'low', this.features.shadows ? this.renderer.capabilities.getMaxAnisotropy() : 2),
+    ]).then(() => undefined);
   }
 
   /** The chequered flag is out for the player. */
@@ -418,6 +425,7 @@ export class Renderer {
     const known = this.tierPref === 'auto' ? recallFrame() : null;
     if (known) this.features = applyOverrides(known.tier, this.features.detectedTier, true, this.prefs);
     this.quality = this.features.tier;
+    setFine(this.features.shadows);
     this.builtDetail = this.features.detail;
     // The tier we start on is the one a demotion is measured against, so the
     // policy has to be told it rather than assuming `high`.
@@ -640,6 +648,7 @@ export class Renderer {
     const prev = this.features;
     this.features = next;
     this.quality = next.tier;
+    setFine(next.shadows);
 
     if (next.shadows !== prev.shadows) {
       this.renderer.shadowMap.enabled = next.shadows;
@@ -1383,6 +1392,9 @@ export class Renderer {
       this.floodlights.dispose();
       this.floodlights = null;
     }
+    this.ghost = null;
+    this.ghostCar?.dispose();
+    this.ghostCar = null;
     this.carShadows?.dispose();
     this.carShadows = null;
     if (this.safetyCar) {
@@ -1657,6 +1669,7 @@ export class Renderer {
     this.drainImpacts(engine);
     this.drainDebris(engine);
     this.syncCars(sceneDt, engine, focusCar);
+    this.syncGhost(sceneDt, engine, focusCar);
     this.wreckage?.advance(sceneDt);
     this.director.update(dt, focusCar, engine.track, engine.world);
 
@@ -1828,17 +1841,29 @@ export class Renderer {
     return hide;
   }
 
+  private readonly lastEye = new THREE.Vector3();
+
   /** Rain rings, live paint reflections, and the numbers the post chain needs. */
   private syncFx(dt: number, engine: RaceEngine, focusCar: CarEntry, cam: THREE.PerspectiveCamera): void {
     const w = engine.weather;
     const high = this.quality === 'high';
     this.ripples.update(this.renderer, dt, this.quality === 'low' ? 0 : clamp01(w.rainRate * 1.4));
     setAdvancedSurfaces(high && this.post.fx ? 1 : 0, this.sunDir);
+    // How far the ground goes by under this frame. A slow frame shows no more of it than a
+    // sixtieth of a second, and a cut to another camera is not a movement.
+    const dx = cam.position.x - this.lastEye.x, dz = cam.position.z - this.lastEye.z;
+    if (dt >= 1e-4) {
+      const k = Math.hypot(dx, dz) > 25 ? 0 : Math.min(1, 1 / 60 / dt);
+      setGroundRush(dx * k, dz * k);
+      this.lastEye.copy(cam.position);
+    }
     this.effects.setVolumes(this.post.fx);
     for (const v of this.verges) {
       v.root.visible = this.quality !== 'low';
       v.update(dt, cam.position);
     }
+
+    this.trackMeshes?.trees?.update(dt, cam.position, high ? 72 : 44);
 
     // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
     if (high && this.sun.shadow.map) {
@@ -2149,6 +2174,20 @@ export class Renderer {
       hub.rotation.z = -side * collapse * 0.42;
       hub.rotation.x = collapse * 0.10;
     }
+  }
+
+  /** Your best lap, where it is now. Null when there is nobody to race. */
+  ghost: GhostPose | null = null;
+  private ghostCar: GhostCar | null = null;
+
+  private syncGhost(dt: number, engine: RaceEngine, focusCar: CarEntry): void {
+    if (!this.ghost && !this.ghostCar) return;
+    if (!this.ghostCar) {
+      const ambience = engine.track.def.ambience;
+      this.ghostCar = new GhostCar(this.features.detail === 'low', ambience === 'night' ? 0.55 : 1.5);
+      this.scene.add(this.ghostCar.root);
+    }
+    this.ghostCar.update(engine.track, this.ghost, { x: focusCar.renderX, z: focusCar.renderZ }, dt);
   }
 
   /** Copies simulation state onto the visuals. */

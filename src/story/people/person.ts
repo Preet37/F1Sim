@@ -23,6 +23,8 @@ export interface PersonOptions {
   team?: TeamLook;
   /** For the driver: the helmet they designed. */
   helmet?: HelmetDesign;
+  /** So that two of the same figure do not move as one. */
+  seed?: string;
   /** For the driver: no helmet, but this face. See `driver.ts` for what there is. */
   face?: DriverFace;
 }
@@ -82,7 +84,7 @@ export class Person implements Actor {
   private readonly seat: number;
 
   constructor(readonly id: CastId, figure: Figure, private readonly skin: Skin, body: Body, options: PersonOptions = {}) {
-    this.r = seeded(id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = options.seat ?? 0.46; this.sling = options.sling ?? false;
+    this.r = seeded(options.seed ?? id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = options.seat ?? 0.46; this.sling = options.sling ?? false;
     this.jaw = figure.header.jaw * Math.PI / 180;
     this.drift = Array.from({ length: 10 }, () => new Drift(this.r));
     this.feet = [beside(this.place, 0), beside(this.place, 1)];
@@ -126,6 +128,9 @@ export class Person implements Actor {
       case 'show': if (prop) this.hold(prop); return go(3.2);
       case 'point': return go(2.0);
       case 'handshake': return go(2.4);
+      case 'lift': return go(3.4);
+      case 'wave': return go(4.2);
+      case 'spray': return go(6.5);
       case 'lookaway': { const s = go(2.6); this.doing!.away = (this.r() < 0.5 ? -1 : 1) * (0.55 + 0.25 * this.r()); return s; }
       default: return 0;
     }
@@ -282,7 +287,14 @@ export class Person implements Actor {
     const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u)), turnTo = clamp(this.look2.yaw.x, -0.9, 0.9);
     const aim = (a: Arm): Arm => { const b = [...a] as Arm, side = i ? -1 : 1, y = turnTo * 0.55 * side, c = Math.cos(y), s = Math.sin(y); for (const k of [0, 3, 6]) { const x = b[k], z = b[k + 2]; b[k] = x * c + z * s; b[k + 2] = z * c - x * s; } return b; };
     const hold = this.held && HOLDS[this.held.kind];
-    if (d.act === 'give') {
+    if (d.act === 'lift') {
+      const a = [...(this.held?.kind === 'cup' ? DO.liftWide : DO.lift)] as Arm; a[1] += 0.05 * Math.sin(u * 5.2) * ease(0.7, 1.1, u); if (this.held || i === 1) to = mixArm(to, a, inout);
+    } else if (d.act === 'wave') {
+      if (i === 1) { const a = [...DO.wave] as Arm, s = Math.sin(u * 6.4); a[0] += 0.13 * s; a[3] += 0.30 * s; to = mixArm(to, a, inout); }
+    } else if (d.act === 'spray') {
+      const a = [...DO.spray] as Arm, shake = 1 - ease(1.2, 1.7, u); a[1] += 0.13 * Math.sin(u * 46) * shake + 0.05 * Math.sin(u * 3.1) * (1 - shake); a[2] -= 0.12 * shake; a[0] += (i ? 1 : -1) * 0.10 * Math.sin(u * 2.3) * (1 - shake);
+      return [mixArm(to, a, inout), 30];
+    } else if (d.act === 'give') {
       if (hold?.other || i === 1) to = mixArm(to, hold?.other ? push(i === 1 ? hold.arm : hold.other, 0.24) : aim(DO.reach), inout);
       if (u > n * 0.66 && !d.done && i === 1) { d.done = true; this.hold(null); }
     } else if (d.act === 'take') {

@@ -2,6 +2,7 @@ import { coerceHelmet, defaultHelmet, driverCode, type HelmetDesign } from '../c
 import type { CareerState } from '../career/CareerState';
 import { SaveManager, type SaveSlotInfo } from '../career/SaveManager';
 import { sortedStandings } from '../career/Season';
+import type { DriverFace } from '../story/people/driver';
 
 /**
  * WHO IS PLAYING — the one module that answers it.
@@ -101,6 +102,8 @@ export interface DriverProfile {
   nationality: string;
   raceNumber: number;
   helmet: HelmetDesign;
+  /** Who is under it. Null is a helmet that stays on; missing is somebody who was never asked. */
+  face?: DriverFace | null;
   createdAt: string;
   lastPlayedAt: string;
   /**
@@ -250,7 +253,7 @@ export class ProfileStore {
    */
   create(id: {
     firstName: string; lastName: string; nationality: string;
-    raceNumber: number; helmet?: HelmetDesign;
+    raceNumber: number; helmet?: HelmetDesign; face?: DriverFace | null;
   }): DriverProfile {
     const stamp = this.now().toISOString();
     const seed = (Math.random() * 0x7fffffff) | 0;
@@ -263,6 +266,7 @@ export class ProfileStore {
       nationality: id.nationality,
       raceNumber: id.raceNumber,
       helmet: id.helmet ? { ...id.helmet } : defaultHelmet(seed),
+      ...(id.face === undefined ? {} : { face: id.face && { ...id.face } }),
       createdAt: stamp,
       lastPlayedAt: stamp,
       // A driver made on a machine that has already watched the titles does not
@@ -559,6 +563,13 @@ function summarise(id: string, state: CareerState, savedAt: string): CareerSumma
   };
 }
 
+/** A face that cannot be read is a helmet. One that no longer exists is settled where it is drawn. */
+function coerceFace(raw: unknown): DriverFace | null {
+  const f = raw as Partial<DriverFace> | null;
+  return f && typeof f.id === 'string' && typeof f.hair === 'string' && typeof f.hairColour === 'string'
+    ? { id: f.id, hair: f.hair, hairColour: f.hairColour } : null;
+}
+
 /** Normalises whatever came back off disk into a profile that can be drawn. */
 function coerceProfile(raw: Partial<DriverProfile>, i: number): DriverProfile {
   const lastName = typeof raw.lastName === 'string' && raw.lastName ? raw.lastName : 'Carter';
@@ -571,6 +582,7 @@ function coerceProfile(raw: Partial<DriverProfile>, i: number): DriverProfile {
     nationality: typeof raw.nationality === 'string' ? raw.nationality : 'United Kingdom',
     raceNumber: Number.isFinite(raw.raceNumber) ? Number(raw.raceNumber) : 47,
     helmet: coerceHelmet(raw.helmet, i * 7919 + 13),
+    ...(raw.face === undefined ? {} : { face: coerceFace(raw.face) }),
     createdAt: stamp,
     lastPlayedAt: typeof raw.lastPlayedAt === 'string' ? raw.lastPlayedAt : stamp,
     introSeen: raw.introSeen === true,

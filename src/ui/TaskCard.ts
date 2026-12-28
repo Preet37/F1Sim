@@ -32,6 +32,10 @@ export interface TaskCardOptions<T> {
     text: () => string;
     actions: { label: string; cls: string; key?: boolean; run: () => void }[];
   };
+  /** One of them has been done, rather than skipped. */
+  onWon?: () => void;
+  /** All of them are over. */
+  onEnd?: () => void;
 }
 
 /** How long the words stay up before the card shrinks to one line, ms. */
@@ -100,6 +104,7 @@ export class TaskCard<T extends object> {
       const won = task.won?.();
       if (won) this.text.textContent = won;
       this.praise = now + (won ? 5500 : 1100);
+      this.opts.onWon?.();
       return;
     }
     // The words change if they pick up a pad half way through, or a lap is done.
@@ -158,6 +163,7 @@ export class TaskCard<T extends object> {
     this.lastShort = '';
     if (this.at < this.opts.tasks.length) return;
     const { end } = this.opts;
+    this.opts.onEnd?.();
     this.root.classList.remove('is-done', 'is-small');
     this.root.classList.add('is-over');
     this.count.textContent = this.opts.label;

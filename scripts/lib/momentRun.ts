@@ -2,6 +2,7 @@ import { AIVehicleController, type AIDifficultyId } from '../../src/ai/AIVehicle
 import { PHYSICS_DT } from '../../src/core/SimClock';
 import { loopDelta } from '../../src/core/MathUtils';
 import { RaceEngine } from '../../src/race/RaceEngine';
+import type { ErsMode } from '../../src/physics/VehiclePhysics';
 import type { CarEntry } from '../../src/race/CarEntry';
 import type { Moment, Line } from '../../src/story/types';
 import type { StorySave } from '../../src/story/contracts';
@@ -17,12 +18,77 @@ import { MomentDirector, momentSession } from '../../src/story/MomentDirector';
  */
 export interface Player {
   name: string;
-  level: AIDifficultyId;
+  level: number;
   /** Seconds after the first rain that this driver asks for the pits. Never, when it is not set. */
   boxAfterRainS?: number;
 }
 
-export interface MomentRun { engine: RaceEngine; director: MomentDirector; crashed: string }
+/**
+ * How a person gets past. The computer queues: it lifts for the car in front,
+ * and lets a car it is two seconds a lap quicker than hold it up for a race.
+ * Somebody with a pad in their hands drives their own lap, pulls out when they
+ * are close, and brakes late next to the other one. This is that, and no more:
+ * it still does not drive into the back of anybody.
+ */
+class Pass {
+  private target = -1;
+  private side = 1;
+
+  /** Where across the road to be, or null for the driver's own line. */
+  lane(car: CarEntry, engine: RaceEngine): number | null {
+    const { ahead, localYellow, neutralised } = car.perception;
+    if (!ahead || ahead.limping || localYellow || neutralised || car.inPitLane || ahead.gapM > 32) { this.target = -1; return null; }
+    const { track } = engine;
+    const half = track.halfWidthAt(car.s) - 1.4;
+    // In the middle of a corner there is one line.
+    if (Math.abs(track.lineCurvature[track.indexAt(car.s)]) > 0.006) return null;
+    if (this.target !== ahead.index) {
+      this.target = ahead.index;
+      // The inside of the next corner, unless they are on it already.
+      let bend = 0;
+      for (let d = 0; d < 400 && bend === 0; d += 20) {
+        const k = track.lineCurvature[track.indexAt(car.s + d)];
+        if (Math.abs(k) > 0.006) bend = Math.sign(k);
+      }
+      this.side = bend || 1;
+      if (this.side * ahead.lateral > half - 2.4) this.side = -this.side;
+    }
+    // Already clear of them on one side: across the road behind them is where accidents are.
+    const apart = car.lateral - ahead.lateral;
+    if (Math.abs(apart) > 2.6) { this.side = Math.sign(apart); return null; }
+    return Math.max(-half, Math.min(half, ahead.lateral + this.side * 2.9));
+  }
+}
+
+/**
+ * The computer empties the battery out of every corner and has none left for a
+ * straight. A person who is behind somebody saves it, and presses the button
+ * when there is a run at them.
+ */
+function battery(car: CarEntry, engine: RaceEngine, usual: ErsMode): ErsMode {
+  const { ahead } = car.perception;
+  const { ersChargePercent: charge, speedMs } = car.physics;
+  const { track } = engine;
+  const flat = speedMs > 40 && Math.abs(track.lineCurvature[track.indexAt(car.s)]) < 0.002
+    && track.targetSpeed[track.indexAt(car.s + speedMs * 1.5)] > speedMs;
+  if (!ahead || ahead.gapS > 2.2) return usual;
+  if (flat && ahead.gapS < 1.25 && charge > 0.1) return 'overtake';
+  return charge < 0.75 ? 'harvest' : 'balanced';
+}
+
+/** No two people are equally good, and nobody is the same twice. The runs go round these. */
+const SPREAD = [0, -8, 8, -4, 4, -12, 12];
+/** ...nor equally quick to make up their mind in the rain. */
+const HESITATION = [0, 10, -8, 5, -4, 16, -10];
+export const boxDelayFor = (p: Player, run: number): number | undefined =>
+  (p.boxAfterRainS === undefined ? undefined : Math.max(2, p.boxAfterRainS + HESITATION[run % HESITATION.length]));
+export const levelFor = (p: Player, run: number): number => Math.min(100, Math.max(0, p.level + SPREAD[run % SPREAD.length]));
+
+export interface MomentRun {
+  engine: RaceEngine; director: MomentDirector; crashed: string;
+  /** What the pit wall sent besides the story: the kinds of note, and 'question' when it asked something. */
+  wall: Set<string>;
+}
 
 /** Seconds of talk in a line, at the speed the radio speaks. */
 const spokenS = (l: Line): number => (l.wait ?? 0) + 0.5 + l.text.length / 16.8;
@@ -46,7 +112,7 @@ export function buildMoment(moment: Moment, save: StorySave, difficulty: AIDiffi
     left -= dt;
     if (left <= 0) { const f = over; over = null; f(); }
   };
-  return { engine, director, crashed: '', clock: { say } };
+  return { engine, director, crashed: '', wall: new Set(), clock: { say } };
 }
 
 export async function runMoment(
@@ -60,6 +126,12 @@ export async function runMoment(
   ai.nodeHint = engine.track.indexAt(car.s);
   const view = { ...car.perception };
   const pit = engine.track.def.pitLane;
+  const pass = new Pass();
+  const steerTo = (want: number, c: { steer: number }): void => {
+    const nudge = Math.max(-1, Math.min(1, (want - car.lateral) * 0.05));
+    c.steer = Math.max(-1, Math.min(1, c.steer - nudge));
+    car.physics.slipSteerRad -= nudge * 0.12;
+  };
   let inLane = false;
   let rainAt = -1;
   const limit = 1500 / PHYSICS_DT;
@@ -72,18 +144,23 @@ export async function runMoment(
       if (car.inPitLane && !inLane) { inLane = true; ai.onPitStopComplete(); }
       Object.assign(view, car.perception);
       view.pitThisLap = false;
+      const lane = pass.lane(car, engine);
+      if (view.ahead && !view.ahead.limping && !view.localYellow && !view.neutralised) view.ahead = null;
       ai.onConditionsChanged(engine.weather.wetness);
       const a = ai.update(PHYSICS_DT, car.physics, car.s, car.lateral, view);
       c.throttle = a.throttle; c.brake = a.brake; c.steer = a.steer;
-      c.ersMode = a.ersMode; c.drsRequested = a.drsRequested; c.gearRequest = a.gearRequest; c.reverse = a.reverse;
+      c.ersMode = battery(car, engine, a.ersMode); c.drsRequested = a.drsRequested; c.gearRequest = a.gearRequest; c.reverse = a.reverse;
       c.pitLimiter = false; c.speedLimitMs = a.speedLimitMs;
       // The computer does not go to the pit side of the road for a stop it did not plan.
       const toEntry = loopDelta(car.s, pit.entryS, engine.track.length);
       if (car.pitRequested && !car.inPitLane && toEntry >= 0 && toEntry < 300) {
-        const want = (Math.sign(pit.lateralOffsetM) || -1) * engine.track.halfWidthAt(car.s) * 0.5;
-        const nudge = Math.max(-1, Math.min(1, (want - car.lateral) * 0.05));
-        c.steer = Math.max(-1, Math.min(1, c.steer - nudge));
-        car.physics.slipSteerRad -= nudge * 0.12;
+        steerTo((Math.sign(pit.lateralOffsetM) || -1) * engine.track.halfWidthAt(car.s) * 0.5, c);
+      } else if (lane !== null) {
+        steerTo(lane, c);
+        // Not past yet, and still behind the gearbox: nobody drives into it.
+        const { ahead } = car.perception;
+        const closing = ahead ? car.physics.speedMs - ahead.speedMs : 0;
+        if (ahead && Math.abs(ahead.lateral - car.lateral) < 2.1 && ahead.gapM - 5.5 < closing * 0.7) { c.throttle = 0; c.brake = Math.max(c.brake, 0.35); }
       }
     }
     engine.step();
@@ -91,6 +168,10 @@ export async function runMoment(
     clock.say(PHYSICS_DT);
     // Promises are settled between steps, and only then.
     if (step % 6 === 0) await null;
+    if (step % 60 === 0) for (const { team } of engine.raceControl.messages) {
+      if (team) run.wall.add(team.kind);
+      if (team?.kind === 'call' && team.question) run.wall.add('question');
+    }
     if (watch?.(run, step)) break;
     if (director.result && director.quiet) break;
   }

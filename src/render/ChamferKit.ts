@@ -276,6 +276,23 @@ export function rand(seed: number): number {
   return n - Math.floor(n);
 }
 
+/** A lattice girder along x, four tubes and the zigzag between them, standing on nothing but its middle. */
+export function trussGeometry(length: number, size: number, bay: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [], h = size / 2 - 0.035, n = Math.max(2, Math.round(length / bay)), step = length / n;
+  for (const y of [-h, h]) for (const z of [-h, h]) parts.push(new THREE.BoxGeometry(length, 0.07, 0.07).translate(0, y, z));
+  const reach = Math.hypot(step, h * 2), lean = Math.atan2(h * 2, step);
+  for (let k = 0; k < n; k++) {
+    const x = -length / 2 + (k + 0.5) * step, way = k % 2 === 0 ? 1 : -1;
+    for (const s of [-h, h]) {
+      parts.push(new THREE.BoxGeometry(reach, 0.035, 0.035).rotateZ(lean * way).translate(x, 0, s));
+      parts.push(new THREE.BoxGeometry(reach, 0.035, 0.035).rotateY(lean * way).translate(x, s, 0));
+    }
+  }
+  const all = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return all;
+}
+
 /** Standard material for merged, vertex-coloured architecture. */
 export function structureMaterial(opts: {
   roughness?: number; metalness?: number; side?: THREE.Side;

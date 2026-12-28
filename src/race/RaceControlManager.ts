@@ -7,6 +7,7 @@ import type { DebrisField } from './DebrisField';
 import { Stewards, type StewardsNotice } from './Stewards';
 import { SafetyCar } from './SafetyCar';
 import type { Offence } from './DrivingStandards';
+import type { OfferAbout } from './StrategyWatch';
 
 /**
  * Race Control: flags, track limits, and penalties.
@@ -342,7 +343,7 @@ export type TeamNote =
    */
   | {
     kind: 'call'; message: string; reason: string; compound: string;
-    question: string | null; callId: number; urgent: boolean;
+    question: string | null; callId: number; urgent: boolean; about?: OfferAbout;
   }
   /** What the wall said back once the driver answered — or did not. */
   | { kind: 'reply'; outcome: 'yes' | 'no' | 'lapsed'; compound: string }
@@ -362,7 +363,25 @@ export type TeamNote =
    */
   | { kind: 'position'; gained: boolean; position: number; who: string; teammate: boolean }
   /** Fuel, as the margin in laps — the number the readout does not give. */
-  | { kind: 'fuel'; marginLaps: number };
+  | { kind: 'fuel'; marginLaps: number }
+
+  // --- The race as the pit wall sees it: `StrategyWatch` -----------------
+  /** Somebody you are racing has come in. `owed`: your own stop is still to come. `plan`: its lap, when they are far too early to answer. */
+  | { kind: 'rival-in'; who: string; ahead: boolean; teammate: boolean; owed: boolean; gapS: number; plan?: number }
+  /** They are out again. Where you would be against them if you stopped now, or where you are if you need not. Less than nothing is in front. */
+  | { kind: 'rival-out'; who: string; compound: string; deltaS: number; owed: boolean; teammate: boolean }
+  /** Your stop is coming up, and where it will put you. */
+  | { kind: 'stop-in'; laps: number; compound: string; position: number; behind: string; gapS: number }
+  /** Your place on the road, and your place once everybody has made their stops. */
+  | { kind: 'net'; position: number; net: number; toStop: number }
+  /** Your last lap against the car you are racing. Less than nothing is quicker. */
+  | { kind: 'pace'; who: string; ahead: boolean; deltaS: number; gapS: number }
+  /** The other side of the garage. */
+  | { kind: 'mate'; who: string; position: number; ahead: boolean; gapS: number; stops: number }
+  /** What the team is taking home if it ended now. */
+  | { kind: 'team-points'; points: number; rank: number; of: number }
+  /** The plan is not what it was: the tyres are going faster, or slower. */
+  | { kind: 'replan'; lap: number; was: number; compound: string };
 
 export interface RaceControlMessage {
   /** Session time the message was issued. */

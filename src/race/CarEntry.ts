@@ -371,8 +371,9 @@ export class CarEntry {
    * round again, and from then on it is a car stopped on the road.
    */
   get waitingOnGrid(): boolean {
+    // Until they touch the throttle, however far they have been pushed is not their doing.
     return this.isPlayer && this.stuckTimer < 90
-      && Math.abs(this.totalDistance - this.gridDistance) < (this.pulledAway ? 6 : 80);
+      && (!this.pulledAway || Math.abs(this.totalDistance - this.gridDistance) < 6);
   }
   /** Whether the driver has touched the throttle since the lights. Until then a shove from behind is not their stop. */
   pulledAway = false;

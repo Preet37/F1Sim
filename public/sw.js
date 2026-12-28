@@ -2,8 +2,8 @@
  * Lets the game open with no connection, once it has been played with one.
  *
  * The page itself always comes from the network when there is one, so a new
- * version is never hidden behind an old copy. Files with a hash in their name
- * can never change and come from the cache first. Everything else is shown from
+ * version is never hidden behind an old copy. Files with a hash in their name, or
+ * behind it as `?v=`, can never change and come from the cache first. Everything else is shown from
  * the cache and refreshed behind it.
  */
 const CACHE = 'f1sim-1';
@@ -30,7 +30,7 @@ async function keep(request, response, hashed) {
   }
 }
 
-const isHashed = (url) => /\/assets\/[^/]+-[\w-]{8}\.\w+$/.test(new URL(url).pathname);
+const isHashed = (url) => /\/assets\/[^/]+-[\w-]{8}\.\w+$/.test(new URL(url).pathname) || /^\?v=\w{8}$/.test(new URL(url).search);
 
 // The first visit loads the game before this file is in charge of anything.
 self.addEventListener('message', (e) => {

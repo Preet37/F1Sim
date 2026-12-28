@@ -332,6 +332,9 @@ function entryDistance(
 export type CameraShot = (eye: THREE.Vector3, look: THREE.Vector3, carY: number) =>
   { fov: number; solid: boolean; cut: number };
 
+/** Of the usual size. The chase camera's car then ends where the pedals begin. */
+const UPRIGHT_ZOOM = 0.78;
+
 export class CameraDirector {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'chase';
@@ -349,6 +352,8 @@ export class CameraDirector {
   /** How much of the shake the player wants, and how much wider a lens. */
   shakeScale = 1;
   lensOffset = 0;
+  /** Thumbs on the glass. Held upright, the car then stands above them and not under them. */
+  thumbs = false;
 
   /** Vertical shake amplitude, driven by kerbs and lock-ups. */
   private shake = 0;
@@ -872,6 +877,15 @@ export class CameraDirector {
     }
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = damp(this.camera.fov, targetFov, fovRate, dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    // An upright screen is narrower than the car at the usual distance, and the
+    // pedals would be on its wheels. From behind and above, the picture is wider.
+    const zoom = this.thumbs && this.camera.aspect < 0.8 && !this.shot
+      && (this.mode === 'chase' || this.mode === 'tv' || this.mode === 'drone') ? UPRIGHT_ZOOM : 1;
+    if (this.camera.zoom !== zoom) {
+      this.camera.zoom = zoom;
       this.camera.updateProjectionMatrix();
     }
 

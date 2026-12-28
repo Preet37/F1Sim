@@ -26,7 +26,11 @@ import { getCompound } from '../data/tires';
  */
 
 /** Wear level below which grip starts falling off sharply. */
-const CLIFF_START = 0.4;
+export const CLIFF_START = 0.4;
+
+/** Grip short on the first lap of a set, and of one that has been in the blankets for a stop. */
+const COLD_LOSS = 0.1;
+export const BLANKET_LOSS = 0.03;
 
 // ===========================================================================
 // The curves, as pure functions
@@ -65,6 +69,18 @@ export function thermalFactorOf(c: TireCompound, tempC: number): number {
   // Quadratic above the window: 20 degrees hot is survivable, 60 is not.
   const f = 1 - (excess * excess) / 5200 * c.thermalSensitivity;
   return clamp(f, 0.42, 1);
+}
+
+/** Grip vs wear: see `TireState.wearFactor`. The strategist's sums use this same curve. */
+export function wearFactorOf(w: number): number {
+  if (w >= CLIFF_START) {
+    // Gentle linear loss across the healthy range: ~6% by the cliff.
+    return 1 - (1 - w) * 0.1;
+  }
+  // Below the cliff, grip decays exponentially in how far past it we are.
+  const past = (CLIFF_START - w) / CLIFF_START; // 0 at cliff, 1 at destroyed
+  const atCliff = 1 - (1 - CLIFF_START) * 0.1;
+  return atCliff * Math.exp(-2.35 * past * past);
 }
 
 /** Grip vs standing water, interpolated through the compound's wet curve. */
@@ -277,6 +293,13 @@ export class TireState {
   flatSpotDepth = 0;
   /** What this driver and car do to the wear and the grip of any set. Set per session. */
   wearScale = 1;
+  /**
+   * How fast a set goes at this circuit over this distance: `tyreWearRate`. The
+   * strategist promises a number of laps, and this is what makes it the truth.
+   */
+  wearRate = 1;
+  /** Grip a new set is short of until it is warm. Less for one out of the blankets at a stop. */
+  coldLoss = COLD_LOSS;
   gripScale = 1;
   /** Laps completed on this set, used for warm-up. */
   lapsOnSet = 0;
@@ -323,6 +346,7 @@ export class TireState {
     this.flatSpotDepth = 0;
     this.lapsOnSet = 0;
     this.distanceOnSet = 0;
+    this.coldLoss = COLD_LOSS;
     this.tempC = blanketTempC;
     this.slipRatio = 0;
     this.slipAngle = 0;
@@ -390,7 +414,7 @@ export class TireState {
     const overheat = Math.max(0, this.tempC - c.optimalTempMaxC);
     const thermalWearMult = 1 + overheat * overheat * 0.0016;
     const wearPerSecond =
-      slipPower * c.wearRate * abrasion * thermalWearMult * this.wearScale * 7.4e-6;
+      slipPower * c.wearRate * abrasion * thermalWearMult * this.wearScale * this.wearRate * 7.4e-6;
     this.wear = Math.max(0, this.wear - wearPerSecond * dt);
 
     // --- Surface condition -------------------------------------------------
@@ -453,17 +477,7 @@ export class TireState {
    * a linear decline the player can ignore, and it is why teams pit before the
    * tire is "gone" rather than after.
    */
-  wearFactor(): number {
-    const w = this.wear;
-    if (w >= CLIFF_START) {
-      // Gentle linear loss across the healthy range: ~6% by the cliff.
-      return 1 - (1 - w) * 0.1;
-    }
-    // Below the cliff, grip decays exponentially in how far past it we are.
-    const past = (CLIFF_START - w) / CLIFF_START; // 0 at cliff, 1 at destroyed
-    const atCliff = 1 - (1 - CLIFF_START) * 0.1;
-    return atCliff * Math.exp(-2.35 * past * past);
-  }
+  wearFactor(): number { return wearFactorOf(this.wear); }
 
   /** Grip vs standing water, interpolated through the compound's wet curve. */
   wetFactor(wetness: number): number {
@@ -474,7 +488,7 @@ export class TireState {
   warmupFactor(): number {
     const need = this.compound.warmupLaps;
     if (need <= 0) return 1;
-    return 0.9 + 0.1 * smoothstep(0, need, this.lapsOnSet);
+    return 1 - this.coldLoss * (1 - smoothstep(0, need, this.lapsOnSet));
   }
 
   /** Called by the session when the car crosses the line. */

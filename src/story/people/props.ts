@@ -66,11 +66,22 @@ const MAKE: Record<Prop, () => PropModel> = {
   tin: () => {
     const o = new THREE.Group(), lid = painted('tin', 512, 360, (c, g) => { g.fillStyle = '#7d1f24'; g.fillRect(0, 0, 512, 360); g.strokeStyle = '#d8b46a'; g.lineWidth = 6; g.strokeRect(22, 22, 468, 316); g.lineWidth = 2; g.strokeRect(34, 34, 444, 292); g.fillStyle = '#e6cd95'; g.textAlign = 'center'; g.font = 'italic 600 58px serif'; g.fillText('Assorted', 256, 170); g.font = '600 40px serif'; g.fillText('BISCUITS', 256, 226); for (let i = 0; i < 130; i++) { g.fillStyle = `rgba(40,20,12,${Math.random() * 0.25})`; g.fillRect(Math.random() * 512, Math.random() * 360, 1 + Math.random() * 9, 1 + Math.random() * 2); } void c; }, 0.42);
     const box = mesh(slab(0.235, 0.170, 0.056, 0.018, 0.002), plain('tinside', 0x6d1b20, 0.4, 0.35), 0, 0, 0), top = mesh(slab(0.241, 0.176, 0.016, 0.020, 0.003), plain('tinside', 0x6d1b20, 0.4, 0.35), 0, 0, 0.026), face = mesh(new THREE.PlaneGeometry(0.222, 0.158), lid, 0, 0, 0.0345);
-    o.add(box, top, face); o.rotation.x = -Math.PI / 2; const h = new THREE.Group(); h.add(o); return { object: h, both: true, up: 0.018, ahead: 0.055 };
+    o.add(box, top, face); o.rotation.x = -Math.PI / 2; const h = new THREE.Group(); h.add(o); return { object: h, both: true, up: 0.042, ahead: 0.055 };
   },
   box: () => {
     const o = new THREE.Group(), card = painted('cardboard', 256, 256, (c, g) => { g.fillStyle = '#a57c52'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 256; i += 3) { g.fillStyle = `rgba(80,50,25,${0.03 + Math.random() * 0.06})`; g.fillRect(0, i, 256, 1); } g.fillStyle = 'rgba(214,190,150,.8)'; g.fillRect(112, 0, 32, 256); void c; }), flap = painted('cardside', 256, 256, (c, g) => { g.fillStyle = '#9c744c'; g.fillRect(0, 0, 256, 256); g.fillStyle = 'rgba(40,25,12,.75)'; g.font = '600 34px sans-serif'; g.fillText('WALT', 30, 80); g.fillRect(30, 96, 90, 3); void c; });
     o.add(mesh(new THREE.BoxGeometry(0.32, 0.20, 0.24), [flap, flap, card, flap, flap, flap])); return { object: o, both: true, up: 0.02, ahead: 0.095 };
+  },
+  /** The winner's: the same shape, half as big again, with a band of gold. */
+  cup: () => {
+    const { object } = MAKE.trophy(), o = new THREE.Group(), gold = plain('gold', 0xd8a94a, 0.2, 1); object.scale.setScalar(1.62);
+    o.add(object, mesh(turned([[0.1295, 0.452], [0.1345, 0.456], [0.1350, 0.476], [0.1310, 0.480]], 40), gold), mesh(turned([[0.0945, 0.076], [0.0965, 0.080], [0.0935, 0.088]], 40), gold)); return { object: o, both: true, up: -0.27, ahead: 0.02 };
+  },
+  /** Three litres, held in both hands with the neck pointing away. */
+  bottle: () => {
+    const o = new THREE.Group(), glass = plain('bottle', 0x0c2415, 0.12), foil = plain('foil', 0xd2a748, 0.34, 0.9), label = painted('label', 256, 128, (c, g) => { g.fillStyle = '#efe7d2'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#1c1c20'; g.textAlign = 'center'; g.font = '600 38px serif'; g.fillText('BELVAIR', 128, 62); g.font = 'italic 20px serif'; g.fillText('Grande Réserve', 128, 94); void c; }, 0.6);
+    const b = new THREE.Group(); b.add(mesh(turned([[0, -0.17], [0.050, -0.17], [0.058, -0.160], [0.060, -0.13], [0.060, 0.02], [0.054, 0.065], [0.036, 0.115], [0.021, 0.16], [0.018, 0.17]], 32), glass), mesh(turned([[0.0225, 0.135], [0.0195, 0.17], [0.0180, 0.225], [0.0205, 0.232], [0.0205, 0.244], [0, 0.246]], 24), foil));
+    const tag = mesh(new THREE.CylinderGeometry(0.0606, 0.0606, 0.09, 24, 1, true, -1.25, 2.5), label, 0, -0.06, 0); b.add(tag); b.rotation.x = 0.92; o.add(b); return { object: o, both: true, up: 0.01, ahead: 0.05 };
   },
   trophy: () => {
     const o = new THREE.Group(), silver = plain('silver', 0xd9dce2, 0.16, 1), wood = plain('wood', 0x2a1710, 0.4), cup = mesh(turned([[0, 0.07], [0.040, 0.07], [0.036, 0.078], [0.014, 0.092], [0.010, 0.118], [0.017, 0.130], [0.012, 0.140], [0.030, 0.158], [0.062, 0.195], [0.076, 0.250], [0.080, 0.300], [0.084, 0.304], [0.080, 0.306], [0.074, 0.298], [0.068, 0.24], [0.03, 0.18], [0, 0.17]], 40), silver), base = mesh(turned([[0, 0], [0.056, 0], [0.058, 0.004], [0.056, 0.05], [0.046, 0.068], [0, 0.07]], 40), wood), plate = mesh(new THREE.CylinderGeometry(0.0578, 0.0582, 0.022, 12, 1, true, -0.5, 1), silver, 0, 0.028, 0);

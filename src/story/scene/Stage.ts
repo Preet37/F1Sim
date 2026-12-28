@@ -21,13 +21,17 @@ const MOODS: Record<string, Mood> = {
   'garage-day': { exposure: 1.0, key: 2.4, keyColour: 0xf3f6ff, rim: 3.0, rimColour: 0xfff1dc, around: 1, look: look(0.3, 0, 0.35, 1.08, 0.008) },
   'garage-grey': { exposure: 1.15, key: 1.9, keyColour: 0xe6efff, rim: 2.2, rimColour: 0xd6e6ff, around: 1, look: look(0.35, -0.015, 0.35, 0.94, 0.012) },
   'garage-night': { exposure: 1.2, key: 1.6, keyColour: 0xe9f1ff, rim: 2.6, rimColour: 0xffb878, around: 1, look: look(0.45, 0, 0.42, 1.04, 0.01) },
-  'office-dusk': { exposure: 1.25, key: 1.5, keyColour: 0xffd2a4, rim: 2.2, rimColour: 0xff9d62, around: 1, look: look(0.4, 0.01, 0.38, 1.05, 0.012) },
+  'garage-dusk': { exposure: 2.4, key: 1.0, keyColour: 0xffc286, rim: 1.7, rimColour: 0x8fc4ff, around: 1, look: look(0.5, 0.01, 0.4, 1.04, 0.012) },
+  'podium-day': { exposure: 1.0, key: 2.2, keyColour: 0xfff6ea, rim: 3.0, rimColour: 0xffffff, around: 1, look: look(0.24, 0, 0.36, 1.1, 0.004) },
+  'podium-grey': { exposure: 1.1, key: 2.0, keyColour: 0xf2f6ff, rim: 2.4, rimColour: 0xdfeaff, around: 1, look: look(0.28, -0.01, 0.36, 1.0, 0.006) },
+  'podium-night': { exposure: 1.15, key: 2.0, keyColour: 0xf4f7ff, rim: 3.0, rimColour: 0xbcd4ff, around: 1, look: look(0.36, 0, 0.42, 1.08, 0.006) },
+  'office-dusk': { exposure: 1.35, key: 1.5, keyColour: 0xffe0c0, rim: 2.2, rimColour: 0xff9d62, around: 1, look: look(0.4, 0.01, 0.38, 1.05, 0.012) },
   'paddock-day': { exposure: 1.0, key: 2.4, keyColour: 0xfff3e2, rim: 3.2, rimColour: 0xffffff, around: 1, look: look(0.28, 0, 0.35, 1.06, 0.006) },
   'paddock-dusk': { exposure: 1.2, key: 1.7, keyColour: 0xffc890, rim: 3.0, rimColour: 0xff9a5a, around: 1, look: look(0.38, 0.015, 0.4, 1.06, 0.012) },
   'paddock-night': { exposure: 1.35, key: 1.3, keyColour: 0xffd5a8, rim: 2.2, rimColour: 0x9fc0ff, around: 1, look: look(0.45, 0, 0.42, 1.04, 0.014) },
   'medical-night': { exposure: 1.2, key: 1.4, keyColour: 0xe8f4ff, rim: 1.6, rimColour: 0x8fb4ff, around: 1, look: look(0.42, -0.02, 0.38, 0.92, 0.014) },
-  'shed-dusk': { exposure: 1.1, key: 2.0, keyColour: 0xffc48c, rim: 3.2, rimColour: 0xff8f4e, around: 1, look: look(0.4, 0.015, 0.4, 1.08, 0.012) },
-  'shed-day': { exposure: 1.0, key: 2.4, keyColour: 0xfff0d8, rim: 3.0, rimColour: 0xfff0d0, around: 1, look: look(0.3, 0.008, 0.36, 1.08, 0.008) },
+  'shed-dusk': { exposure: 1.75, key: 1.6, keyColour: 0xffc48c, rim: 2.4, rimColour: 0xff8f4e, around: 1, look: look(0.4, 0.015, 0.4, 1.08, 0.012) },
+  'shed-day': { exposure: 1.5, key: 2.0, keyColour: 0xfff0d8, rim: 2.4, rimColour: 0xfff0d0, around: 1, look: look(0.3, 0.008, 0.36, 1.08, 0.008) },
 };
 
 /** The most pixels a scene is drawn at. */
@@ -165,7 +169,7 @@ export class Stage {
     if (this.subject) {
       const now = this.subject(v0).sub(this.from);
       this.follow.lerp(now, 1 - Math.exp(-dt * 2.2));
-      const far = v1.copy(f.focus).add(now).distanceTo(cam.position);
+      const far = v1.copy(f.focus).add(now).distanceTo(f.eye) - (f.creep * t) / 10;
       this.focus += (far - this.focus) * (1 - Math.exp(-dt * 5));
     }
     // Held by a person, on a good head: it breathes, and it creeps in.
@@ -186,7 +190,7 @@ export class Stage {
     for (const b of this.blobs) {
       const o = b.userData.under as THREE.Object3D;
       b.visible = o.visible;
-      b.position.set(o.position.x, 0.006, o.position.z);
+      b.position.set(o.position.x, o.position.y + 0.006, o.position.z);
     }
     this.lens.render(this.scene, cam, this.focus, f.stop, this.fade, this.time);
   }

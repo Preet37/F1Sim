@@ -259,6 +259,8 @@ const BARRIER_SCRAPE_RATE = 0.5;
 const BARRIER_YAW_DAMP_RATE = 2.5;
 /** Below this speed, m/s, a car held against a wall is simply stopped. */
 const BARRIER_REST_MS = 0.4;
+/** As fast as reverse goes, m/s. */
+const REVERSE_TOP_MS = 8;
 
 /**
  * Sideslip-damper rate, 1/s, and its growth with speed. See the block in
@@ -1282,7 +1284,7 @@ export class VehiclePhysics {
     // Engages only below walking pace, as a real gearbox does, and is
     // deliberately feeble: reverse exists to recover from a spin or a gravel
     // trap, not to be driven.
-    this.inReverse = c.reverse && vx < 1.2 && vx > -8;
+    this.inReverse = c.reverse && vx < 1.2 && vx > -REVERSE_TOP_MS - 1;
 
     // --- What the drivetrain would deliver at FULL pedal, right now ---------
     //
@@ -1324,7 +1326,9 @@ export class VehiclePhysics {
       - flatOutHarvestW / HARVEST_EFFICIENCY / Math.max(vx, 8);
 
     if (this.inReverse) {
-      const reverseForce = 5200 * clamp01(Math.max(throttle, c.brake));
+      // Fades out over the last of it. A hard stop at the top speed handed the
+      // pedal back to the brakes, on and off, for as long as it was held.
+      const reverseForce = 5200 * clamp01(Math.max(throttle, c.brake)) * clamp01(REVERSE_TOP_MS + vx);
       driveForce = -reverseForce;
       this.fuelL = Math.max(0, this.fuelL - 0.004 * dt);
       this.gear = -1;
@@ -1451,8 +1455,11 @@ export class VehiclePhysics {
     const capFront = muFront * loadFront;
     const capRear = muRear * loadRear;
 
-    let fxFront = -brakeForceFront;
-    let fxRear = driveForce - brakeForceRear;
+    // A brake slows the car whichever way it is rolling. Without the sign, one
+    // pressed while it rolled back pushed it back harder: 100 km/h in reverse.
+    const rolling = vx < 0 ? -1 : 1;
+    let fxFront = -brakeForceFront * rolling;
+    let fxRear = driveForce - brakeForceRear * rolling;
 
     frictionCircleScale(fxFront, fyFront, capFront, this.frontScale);
     frictionCircleScale(fxRear, fyRear, capRear, this.rearScale);

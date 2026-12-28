@@ -11,7 +11,7 @@ import { plainScenes } from './plainScene';
 import {
   answered, finished, keepStory, loadStory, newSave, newStory, raced, rewind, turnPage, unlocked, type StoryFile,
 } from './saveStory';
-import { NEED_PLACES, needOf } from './season';
+import { settleNeed } from './season';
 import { StoryRun } from './StoryRun';
 import type { Chapter } from './types';
 
@@ -112,6 +112,7 @@ export class StoryMode {
     });
     const list = el('div', 'story-list', body);
     CHAPTERS.forEach((c, i) => this.card(list, c, i));
+    list.querySelector('.is-next')?.scrollIntoView({ block: 'nearest' });
 
     const settings = button('btn ghost', actions, () => host.settings(() => this.open()));
     settings.textContent = 'Settings';
@@ -131,6 +132,11 @@ export class StoryMode {
       else void this.replay(i);
     });
     card.disabled = !open;
+    const still = document.createElement('img');
+    still.className = 'story-chapter-still'; still.alt = ''; still.width = 480; still.height = 270;
+    still.src = ((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/') + 'assets/story/cards/' + c.id + '.webp';
+    still.onerror = () => { still.style.visibility = 'hidden'; };
+    card.append(still);
     el('span', 'story-chapter-n', card, String(i + 1));
     const text = el('span', 'story-chapter-text', card);
     el('span', 'story-chapter-title', text, c.title);
@@ -155,7 +161,7 @@ export class StoryMode {
 
   /** From the address of the page. False when it asks for nothing. */
   openFromAddress(q: URLSearchParams): boolean {
-    const m = /^([1-8])(b?)$/.exec(q.get('story') ?? '');
+    const m = /^([1-8])([bc]?)$/.exec(q.get('story') ?? '');
     if (!m) return false;
     const i = Number(m[1]) - 1;
     const trial = structuredClone(this.file);
@@ -164,7 +170,7 @@ export class StoryMode {
     const gap = Number(q.get('gap') ?? NaN);
     if (Number.isFinite(gap)) trial.save.gap = gap;
     answered(trial, (q.get('flags') ?? '').split(',').filter(Boolean));
-    if (m[2]) trial.save.stage = 'moment';
+    if (m[2]) trial.save.stage = m[2] === 'b' ? 'moment' : 'after';
     this.trial = trial;
     this.testing = true;
     this.host.enter();
@@ -182,7 +188,7 @@ export class StoryMode {
     const { now } = this;
     const { save } = now;
     const chapter = CHAPTERS[save.chapter];
-    this.settleNeed(save);
+    if (chapter.moment.goal.kind === 'need') settleNeed(save);
 
     if (save.stage === 'before') {
       const flags = await this.scene(chapter, 'before', save);
@@ -205,13 +211,6 @@ export class StoryMode {
       answered(now, flags);
     }
     await this.finish();
-  }
-
-  /** What the last race asks for is settled when its chapter begins, and the scene before it knows. */
-  private settleNeed(save: StorySave): void {
-    if (CHAPTERS[save.chapter].moment.goal.kind !== 'need') return;
-    save.flags = save.flags.filter((f) => !NEED_PLACES.some((p) => f === 'need-' + p));
-    save.flags.push('need-' + needOf(save));
   }
 
   private async finish(): Promise<void> {

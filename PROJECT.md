@@ -274,6 +274,7 @@ Run `npm run` to list. The important ones:
 | `probe:pitrules` | Who has the crew, how long a penalty may be put off, and what happens to a stop nobody made |
 | `probe:weekend` | Practice jobs, a race left part-way, sprints, and one engine too many |
 | `probe:story` | Every scene drawn in at least 84 careers is true, finishes, and is never about somebody who has left |
+| `probe:storymoments` | The eight races of Nineteen Letters start as written, their goals can be met and missed, the radio speaks once and in order, and how often a simulated driver wins them (`-- table`) |
 | `probe:press` | The consequence printed on an answer is the one that happens |
 | `probe:cockpit` | The driver's-eye views, photographed and measured |
 | `probe:renderperf` | Real GPU, headful Chrome, actual resolution and frame time. `PERF_PAIR=` toggles a factor inside one session so contention cancels; `PERF_VIEWPORT=390x844x2` measures at the pixel count a phone draws rather than a desktop's |

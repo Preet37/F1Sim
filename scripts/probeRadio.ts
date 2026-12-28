@@ -16,14 +16,9 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core';
  * Chrome — see `audit/radio.ts` for why not a Node reimplementation — and
  * asserts:
  *
- *   PLATFORM   that synthesised speech still cannot be routed into WebAudio.
- *              The entire design is built around that being true and it should
- *              fail loudly the day it stops being true, rather than staying
- *              pessimistic forever out of habit.
- *   SILENT     that with the voice switched OFF — which is the default, and is
- *              therefore what nearly every player has — the event stream still
- *              runs and the radio card still types. The event stream and the
- *              audio switch are two different things and this is what says so.
+ *   SILENT     that with the voice switched OFF, the event stream still runs and
+ *              the radio card still types. The event stream and the audio switch
+ *              are two different things and this is what says so.
  *   BAND       that the measured -3 dB points are at 300 Hz and 3.4 kHz, not
  *              merely that filters with those numbers written on them exist.
  *              Six cascaded sections put the real edge 40% away from the
@@ -34,24 +29,20 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core';
  *              and that the bed between them sits well under both. This is the
  *              detail the whole effect rests on.
  *   DROPOUT    that a poor link actually produces silence, and how much.
- *   SPEECH     that boundary events exist, how far `onstart` leads the first
- *              audible word, and whether the fallback clock's estimator is
- *              still calibrated — three utterances a line, median taken, every
- *              sample printed, because a single sample of a short line measures
- *              the speech service's mood rather than the constant.
- *   VOICES     that ONE MALE voice is chosen, that it is the same one every
- *              time, and that it came off the preference list rather than off
- *              the front of whatever `getVoices()` happened to return.
- *   API        the event contract the HUD types against — including the ONE
- *              CLAIM the whole design rests on, that `speech` is emitted on the
- *              first `boundary` and not on `onstart`; the interrupt path, which
- *              must wait for the key-up tail before keying down again; and
- *              `speakExchange`, which is what the HUD calls for every card.
+ *   VOICE      that there are recordings, that they are ONE MAN from the first line
+ *              to the last, by the pitch of every whole line he says, and that the
+ *              clock for a line without a recording runs at his pace.
+ *   ON AIR     that a real sentence of his comes out of the headset chain loud
+ *              over the noise and with nothing left outside the band.
+ *   API        the event contract the HUD types against: that `speech` is emitted
+ *              with the first word and not with the click of the key; the interrupt
+ *              path, which must wait for the key-up tail before keying down again;
+ *              and `speakExchange`, which is what the HUD calls for every card.
  *
  *   npm run probe:radio
  *   RADIO_HEADFUL=1 npm run probe:radio     watch it, and hear it
- *   RADIO_ALLOW_NO_VOICES=1 …               accept a run on a machine with no
- *                                           system voices. Without it, no
+ *   RADIO_ALLOW_NO_VOICES=1 …               accept a run in a copy of the game that
+ *                                           has no voice files. Without it, no
  *                                           voices is a FAILURE — see below.
  */
 
@@ -71,11 +62,6 @@ interface ResponsePoint { hz: number; db: number; }
 interface TransmissionMeasurement {
   envelope: number[]; peak: number; rms: number; crest: number;
   envelopeHz: number; openAtMs: number; closeAtMs: number; totalMs: number;
-}
-interface SpeechTiming {
-  ok: boolean; reason: string; onstartMs: number; firstBoundaryMs: number;
-  lastBoundaryMs: number; onendMs: number; boundaryCount: number;
-  estimateMs: number; measuredMs: number;
 }
 
 const failures: string[] = [];
@@ -171,23 +157,6 @@ async function main(): Promise<void> {
 
   const constants = await page.evaluate(() => window.RADIO_PROBE.CONSTANTS);
 
-  // ---------------------------------------------------------------- PLATFORM
-  console.log('\nPLATFORM — what the browser will and will not let us do');
-  const api = await page.evaluate(() => window.RADIO_PROBE.probeSpeechApi());
-  const routing = api.routingHooks as string[];
-  check(api.supported === true, 'speechSynthesis present', String(api.supported));
-  check(
-    routing.length === 0,
-    'no speech->WebAudio routing',
-    routing.length === 0
-      ? 'confirmed: utterance exposes no stream, node, sink or destination'
-      : `FOUND ${routing.join(', ')} — GOOD NEWS. The voice can now be processed; `
-        + 'RadioChain should be rebuilt to carry it rather than to sit around it.',
-  );
-  check(api.hasBoundary === true, 'boundary events on utterance', String(api.hasBoundary));
-  console.log(`        utterance:  ${(api.utterKeys as string[]).join(', ')}`);
-  console.log(`        synthesis:  ${(api.synthKeys as string[]).join(', ')}`);
-
   // -------------------------------------------------------------------- BAND
   console.log('\nBAND — where the link band actually is, not where it is labelled');
   const freqs: number[] = [];
@@ -270,12 +239,11 @@ async function main(): Promise<void> {
   check(badBed > bedMean, 'poor link is noisier', `bed ${badBed.toFixed(5)} vs ${bedMean.toFixed(5)} on a good link`);
 
   // --------------------------------------------------------- THE SILENT PATH
-  // FIRST, because it is the shipped default and because it needs no voices.
-  // The radio ships OFF. If the event stream were gated on the audio switch —
-  // and it was, `speak()` returned null when disabled — the radio card would
-  // never appear for the overwhelming majority of players, and every check
-  // below this one would still be green because they all turn the voice on.
-  console.log('\nSILENT — the card with the voice switched off, which is the default');
+  // FIRST, because it needs no voices. If the event stream were gated on the audio
+  // switch — and it was, `speak()` returned null when disabled — the radio card would
+  // never appear for anybody who plays without sound, and every check below this one
+  // would still be green because they all turn the voice on.
+  console.log('\nSILENT — the card with the voice switched off');
   const silent = await page.evaluate(() => window.RADIO_PROBE.exerciseSilent());
   const silentWords = silent.events.filter((e) => e.type === 'word');
   const silentEnds = silent.events.filter((e) => e.type === 'end');
@@ -301,168 +269,67 @@ async function main(): Promise<void> {
     }
   }
 
-  // ------------------------------------------------------------------ SPEECH
-  console.log('\nSPEECH — the clock the HUD types to');
-  const voiceCount = await page.evaluate(() => window.RADIO_PROBE.waitForVoices());
-  console.log(`        ${voiceCount} voices after waiting for enumeration`);
+  // ------------------------------------------------------------------- VOICE
+  console.log('\nVOICE — the man on the pit wall');
+  const vr = await page.evaluate(() => window.RADIO_PROBE.measureVoices());
 
-  if (voiceCount === 0) {
-    // NOT A QUIET SKIP. This used to `continue` past the entire SPEECH, VOICES
-    // and API section and then print "radio: all checks passed" — a green run
-    // that had measured nothing about the half of this feature that involves a
-    // voice. A probe that reports success for work it did not do is worse than
-    // no probe, so the absence of voices is now a FAILURE unless the operator
-    // says otherwise, and says so on the command line where it is visible.
+  if (!vr.engineer || !vr.driver) {
+    // NOT A QUIET SKIP. A probe that reports success for work it did not do is worse
+    // than no probe, so the absence of voices is a FAILURE unless the operator says
+    // otherwise, and says so on the command line where it is visible.
     const allowed = !!process.env.RADIO_ALLOW_NO_VOICES;
     check(allowed, 'a voice to measure',
       allowed
-        ? 'none on this machine; RADIO_ALLOW_NO_VOICES is set, so the SPEECH, '
-          + 'VOICES and API sections below were NOT RUN'
-        : 'this browser reports no voices at all, so the boundary clock, the '
-          + 'voice assignment and the whole event contract went UNMEASURED. '
-          + 'Run on a machine with system voices, or set RADIO_ALLOW_NO_VOICES=1 '
-          + 'to accept an unmeasured run.');
-    if (allowed) notes.push('SPEECH / VOICES / API were skipped: no voices on this machine');
+        ? 'no voice files here; RADIO_ALLOW_NO_VOICES is set, so the VOICE, ON AIR and '
+          + 'API sections below were NOT RUN'
+        : 'there are no recordings in public/assets/voice, so his voice and the whole '
+          + 'event contract went UNMEASURED. Make them with tools/voice, or set '
+          + 'RADIO_ALLOW_NO_VOICES=1 to accept an unmeasured run.');
+    if (allowed) notes.push('VOICE / ON AIR / API were skipped: no voice files');
   } else {
-    // Several lines of different shapes, because one line calibrates a constant
-    // to itself. A short instruction, a long one, and one with no punctuation
-    // at all exercise the sentence-pause term independently of the length term.
-    const lines = [
-      'Box box. Soft on the left. Confirm you are coming in this lap.',
-      'Gap to the car behind is one point two.',
-      'Safety car safety car. Delta positive. Close up to the car ahead now.',
-      'Understood',
-    ];
-    let worstErr = 0;
-    let leadSeen = -1;
-    let boundaries = 0;
-
-    // EACH LINE THREE TIMES, AND THE MEDIAN.
-    //
-    // NOT A LOOSENED TOLERANCE — the bar below is still 25%,
-    // `SPEECH_CHARS_PER_SEC` is untouched, and the number this produces is
-    // LOWER than the single-sample one, not higher. It is a better measurement
-    // of the same quantity, and taking it showed what the noise actually was.
-    //
-    // Single-sample runs of "Understood" measured 427, 630 and 735 ms on an
-    // idle machine — +-25% against a 25% bar, so the check flapped red on a
-    // healthy tree. Three samples in a row measure 606 / 609 / 615. The spread
-    // was never in the estimator and never in the speech rate: it is the FIRST
-    // utterance after the synthesiser has been idle, the same cold start that
-    // makes `onstart` lead the first word by 1.9 s once and 105 ms thereafter,
-    // and which `BOUNDARY_GRACE_UNKNOWN_MS` already exists to survive. One
-    // sample of a ten-character line is mostly that overhead; the median of
-    // three outvotes it.
-    //
-    // Every sample is printed, so the spread stays visible rather than being
-    // collapsed into a number that looks more certain than it is. A check that
-    // goes red on four runs in ten of a healthy tree teaches people to ignore
-    // it, which is the same damage as a check that cannot go red at all.
-    const REPEATS = 3;
-    for (const text of lines) {
-      const samples: SpeechTiming[] = [];
-      for (let r = 0; r < REPEATS; r++) {
-        const t: SpeechTiming = await page.evaluate(
-          (x) => window.RADIO_PROBE.measureSpeechTiming(x, 1.08), text,
-        );
-        if (t.ok) samples.push(t);
-      }
-      if (!samples.length) {
-        notes.push(`speech did not complete for "${text.slice(0, 24)}..."`);
-        continue;
-      }
-      for (const t of samples) {
-        boundaries += t.boundaryCount;
-        const lead = t.firstBoundaryMs - t.onstartMs;
-        if (t.boundaryCount > 0 && lead > leadSeen) leadSeen = lead;
-      }
-      const spans = samples.map((t) => t.measuredMs).sort((a, b) => a - b);
-      const median = spans[Math.floor(spans.length / 2)];
-      const estimate = samples[0].estimateMs;
-      const err = Math.abs(estimate - median) / Math.max(median, 1);
-      if (err > worstErr) worstErr = err;
-      const first = samples[0];
-      console.log(`        "${text.slice(0, 40)}${text.length > 40 ? '...' : ''}"`);
-      console.log(`          onstart ${first.onstartMs}, first word ${first.firstBoundaryMs}, `
-        + `end ${first.onendMs}, ${first.boundaryCount} words`);
-      console.log(`          spoken ${spans.join(' / ')} ms (median ${median}), `
-        + `estimated ${Math.round(estimate)} ms (${(err * 100).toFixed(1)}% off the median)`);
-    }
-
-    check(boundaries > 0, 'boundary events fire', `${boundaries} word events across ${lines.length} lines`);
-    // NOT A CHECK. This was `check(true, 'onstart leads the first word by', ...)`
-    // — a hardcoded pass that printed a four-figure number and could not go red
-    // on any value of it, including zero. It is a MEASUREMENT, so it is printed
-    // as one. What is actually asserted about it is in the API section below:
-    // that `speech` is emitted on the first boundary rather than on `onstart`,
-    // which is the thing this number makes matter.
-    if (leadSeen >= 0) {
-      console.log(`        onstart leads the first audible word by up to ${leadSeen} ms`);
-      if (leadSeen > 250) {
-        console.log('        A typewriter started on onstart would run that far ahead of '
-          + 'the voice; TeamRadio emits `speech` on the first boundary for this reason, '
-          + 'and the API section asserts that it still does.');
-      }
-    }
-    check(worstErr < 0.25, 'fallback clock still calibrated',
-      `worst line ${(worstErr * 100).toFixed(1)}% off`);
-
-    // ---------------------------------------------------------------- VOICES
-    //
-    // ONE VOICE, AND MALE. Reported by the player, in those words, after
-    // hearing four different people — two of them women — in one garage:
+    // ONE VOICE, AND MALE. Reported by the player, in those words, after hearing four
+    // different people — two of them women — in one garage:
     //
     //   "we also need one voice and use the male one not the female one i
     //    don't like that one."
     //
-    // This section used to assert the opposite: `distinct >= 3`, "speakers are
-    // distinguishable", which the old per-speaker preference lists passed by
-    // producing exactly the thing that was then complained about. The check is
-    // now inverted, and the reason it is worth writing down is that the old one
-    // was not wrong on its own terms — it was measuring a decision nobody had
-    // checked with the person who has to listen to it.
-    console.log('\nVOICES — one voice, and it has to be the male one');
-    const vr = await page.evaluate(() => window.RADIO_PROBE.voiceReport());
-    const who = await page.evaluate(() => window.RADIO_PROBE.describeVoices());
-    console.log(`        chosen:     ${vr.name} ${vr.lang} `
-      + `(certainty: ${vr.certainty}, from ${vr.candidates} voices)`);
-    for (const [speaker, desc] of Object.entries(who)) {
-      console.log(`        ${speaker.padEnd(10)} ${desc}`);
+    // The old check looked the name of a system voice up in a list. These are our own
+    // recordings, so it can be measured: a man speaks at 85 to 155 Hz and a woman at
+    // 165 to 255, and one man does not move by half an octave from line to line unless
+    // he is shouting.
+    const mid = (v: number[]): number => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+    const pitches = vr.samples.map((s) => s.pitchHz).filter((hz) => hz > 0);
+    const pitch = mid(pitches);
+    check(vr.missing === 0, 'every whole line is recorded', `${vr.samples.length} lines, ${vr.missing} missing`);
+    check(vr.voices.length === 1, 'there is one engineer', vr.voices.join(', '));
+    check(pitch > 80 && pitch < 155, 'and he is a man', `median pitch ${pitch.toFixed(0)} Hz over ${pitches.length} lines`);
+    const strays = vr.samples.filter((s) => s.pitchHz > 0 && (s.pitchHz > 185 || Math.abs(Math.log2(s.pitchHz / pitch)) > 0.62));
+    check(strays.length <= pitches.length * 0.02, 'the same man in every line',
+      `${strays.length} lines far from his usual pitch${strays.length ? ': "' + strays[0].text + '" at ' + strays[0].pitchHz.toFixed(0) + ' Hz' : ''}`);
+    check(vr.samples.every((s) => s.peak > 0.2 && s.peak <= 1), 'no line is faint and none is clipped',
+      `peaks ${Math.min(...vr.samples.map((s) => s.peak)).toFixed(2)} to ${Math.max(...vr.samples.map((s) => s.peak)).toFixed(2)}`);
+
+    // The card types at `estimateSpeechMs` when nobody can be heard, and that has to be
+    // his pace. Every line he says whole, not four of them picked by hand.
+    const off = vr.samples.map((s) => Math.abs(s.estimateMs - s.ms) / s.ms);
+    const lean = mid(vr.samples.map((s) => s.estimateMs / s.ms));
+    check(mid(off) < 0.12 && Math.abs(lean - 1) < 0.08, 'fallback clock calibrated to him',
+      `a typical line is ${(mid(off) * 100).toFixed(1)}% off, and the clock runs at ${(lean * 100).toFixed(0)}% of his pace`);
+    const sorted = [...off].sort((a, b) => a - b);
+    check(sorted[Math.floor(sorted.length * 0.9)] < 0.25, 'and nine lines in ten are close',
+      `within ${(sorted[Math.floor(sorted.length * 0.9)] * 100).toFixed(1)}%`);
+
+    // ------------------------------------------------------------------ ON AIR
+    console.log('\nON AIR — a sentence of his, through the headset');
+    const air = await page.evaluate(() => window.RADIO_PROBE.measureOnAir());
+    if (!air) check(false, 'a sentence came out', 'nothing did');
+    else {
+      check(air.voiceDb > -26, 'he can be heard', `${air.voiceDb.toFixed(1)} dB`);
+      check(air.voiceDb - air.bedDb > 14, 'well over the noise', `noise at ${air.bedDb.toFixed(1)} dB`);
+      check(air.lowDb < -18 && air.highDb < -24, 'and only inside the band',
+        `${air.lowDb.toFixed(1)} dB below 130 Hz, ${air.highDb.toFixed(1)} dB above 6.5 kHz`);
+      check(air.peak <= 1, 'without clipping', `peak ${air.peak.toFixed(2)}`);
     }
-    const names = Object.values(who).map((d) => d.split(' [')[0]);
-    const distinct = new Set(names).size;
-    check(distinct === 1, 'every speaker uses the same voice',
-      `${distinct} distinct voice(s) across 4 speakers: ${[...new Set(names)].join(', ')}`);
-    // The four are still four people, and with one voice the ONLY thing left
-    // making them four is rate and pitch — so those must actually differ.
-    const rates = new Set(Object.values(who).map((d) => d.slice(d.indexOf('rate='))));
-    check(rates.size === 4, 'and is separated by rate and pitch',
-      `${rates.size} distinct rate/pitch pairs of 4 speakers`);
-
-    // The voice must not be one we know to be female. `certainty` says how the
-    // choice was arrived at, and only 'male' means it came off the preference
-    // list; 'unknown' is an unrecognised voice on an unrecognised platform and
-    // is reported rather than hidden, because claiming it is male would be a
-    // claim about something never measured.
-    const female = /\b(samantha|victoria|karen|moira|tessa|fiona|serena|kate|allison|ava|susan|zoe|nicky|veena|isha|shelley|flo|martha|matilda|nathalie|nora|zira|hazel|eva|linda|heera|catherine)\b/i;
-    check(!female.test(String(vr.name)), 'and it is not a known female voice',
-      `${vr.name}, certainty '${vr.certainty}'`);
-    check(vr.certainty === 'male', 'and it came off the male preference list',
-      vr.certainty === 'male'
-        ? `${vr.name} is on MALE_VOICES`
-        : `certainty is '${vr.certainty}' — MALE_VOICES matched nothing among the `
-          + `${vr.candidates} voices this platform offers, so THE RADIO IS SILENT `
-          + 'even with the setting on. That is deliberate: a voice picked because '
-          + 'it happened to be first is how a female voice gets in, and the player '
-          + "has asked twice for it not to. Add this platform's male voice to "
-          + 'MALE_VOICES.');
-    // A voice that changes between transmissions is a worse fault than any
-    // particular voice. Four resolutions, two instances, one answer.
-    check(vr.stable === true, 'and it is the same voice every time',
-      (vr.resolutions as string[]).join(' / '));
-
-    const denied = /\b(bells|boing|zarvox|trinoids|bubbles|cellos|jester|organ|whisper|wobble|bad news|albert|fred|ralph)\b/i;
-    check(!names.some((n) => denied.test(n)), 'no novelty voices chosen', names.join(', '));
 
     // ------------------------------------------------------ END TO END
     console.log('\nAPI — the event contract the HUD types against');
@@ -507,22 +374,13 @@ async function main(): Promise<void> {
     const wordCount = evs.filter((e) => e.type === 'word').length;
     const estimated = evs.filter((e) => e.type === 'word' && e.est).length;
     console.log(`        ${evs.length} events, ${wordCount} words `
-      + `(${estimated} from the fallback clock, ${wordCount - estimated} from real boundaries)`);
+      + `(${estimated} from the fallback clock, ${wordCount - estimated} from the recordings)`);
 
     // ------------------------------------------- THE CLAIM THE DESIGN RESTS ON
     //
-    // "emit `speech` on the first `boundary`, never on `onstart`". Everything
-    // in `TeamRadio` is arranged around that one sentence and NOTHING TESTED
-    // IT: the ordering checks above pass either way, because `onstart` precedes
-    // the first word too, and the only other mention of it was a `check(true,
-    // ...)` that printed a number it could not fail on.
-    //
-    // `speech` and the first real `word` are emitted from the same synchronous
-    // block inside `markSpeechStarted`/`onboundary`, so their timestamps must
-    // be a task apart at most. `onstart` fires roughly a second earlier — this
-    // run measured it at the number printed in the SPEECH section above — so
-    // moving `markSpeechStarted` into `onstart` puts three figures between
-    // them and this goes red naming the gap.
+    // `speech` belongs to the first word and not to the click of the key. The ordering
+    // checks above pass either way, so the times are compared: the two are a task or two
+    // apart at most.
     const SAME_TASK_MS = 50;
     let worstGap = -1;
     let checked = 0;
@@ -539,17 +397,14 @@ async function main(): Promise<void> {
       if (gap > worstGap) worstGap = gap;
     }
     if (checked === 0) {
-      check(false, 'speech lands on the first boundary',
-        `no transmission produced a real boundary word (${missing} ran on the `
-        + 'estimated clock), so the claim this whole class is built on went '
-        + 'unmeasured. This is the boundary-less-platform path; it is a valid '
-        + 'state for the CODE and not a valid state for the PROBE.');
+      check(false, 'speech lands on the first word',
+        `no transmission had a word from a recording (${missing} ran on the estimated `
+        + 'clock), so the claim this whole class is built on went unmeasured.');
     } else {
       check(worstGap >= 0 && worstGap < SAME_TASK_MS,
-        'speech lands on the first boundary',
+        'speech lands on the first word',
         `worst gap between \`speech\` and the first real word: ${worstGap} ms `
-        + `across ${checked} transmission(s), bar ${SAME_TASK_MS} ms. `
-        + `\`onstart\` is ${leadSeen} ms earlier than that word.`);
+        + `across ${checked} transmission(s), bar ${SAME_TASK_MS} ms`);
     }
 
     // ------------------------------------------------------------- INTERRUPT
@@ -594,17 +449,13 @@ async function main(): Promise<void> {
         `${gap} ms between one speaker finishing and the next keying down`);
     }
 
-    // ------------------------------------------------- THE DRIVER'S OWN HALF
+    // ------------------------------------------------- A HALF NOBODY SAYS
     //
-    //   "i just atp wouldn't say anything for the audio if its a conversation
-    //    because you don't need to be saying what the driver says ykwim?"
-    //
-    // The driver is the player, so his replies are never said out loud. But
-    // they are still TRANSMISSIONS: the card types them at the pace they would
-    // have been spoken at, because an exchange that flicks instantly through
-    // one side of itself reads as a fault. So the check is not "no events" —
-    // it is that the words arrived and every one of them came from the
-    // estimated clock rather than from a synthesiser.
+    // The driver's voice can be switched off on its own. Their replies are still
+    // TRANSMISSIONS: the card types them at the pace they would have been spoken at,
+    // because an exchange that flicks instantly through one side of itself reads as a
+    // fault. So the check is not "no events" — it is that the words arrived and every one
+    // of them came from the estimated clock.
     if (ex.exchangeIds.length === 2) {
       const wallWords = evs.filter((e) => e.id === ex.exchangeIds[0] && e.type === 'word');
       const drvWords = evs.filter((e) => e.id === ex.exchangeIds[1] && e.type === 'word');
@@ -615,14 +466,13 @@ async function main(): Promise<void> {
         `${drvWords.length} word events, ${drvWords.filter((e) => e.est).length} estimated`);
       check(wallWords.some((e) => e.est === false), "and the wall's half still is",
         `${wallWords.filter((e) => e.est === false).length} of ${wallWords.length} `
-        + 'words from real boundaries');
+        + 'words from the recording');
       if (drvOpen && drvEnd) {
-        // "Understood, box this lap." at the driver's rate is about 1.3 s of
-        // speech; anything near zero means the reply was skipped rather than
-        // paced, which is the failure this whole flag exists to avoid.
+        // Anything near zero means the reply was skipped rather than paced, which is the
+        // failure this exists to avoid.
         const span = drvEnd.atMs - drvOpen.atMs;
         check(span > 600, 'and it takes as long as saying it would',
-          `${span} ms from key-down to end for a ${'Understood, box this lap.'.length}-character reply`);
+          `${span} ms from key-down to end`);
       }
     }
   }

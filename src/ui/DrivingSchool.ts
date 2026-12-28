@@ -34,9 +34,14 @@ export interface SchoolOptions {
   keys: () => SchoolKeys;
   /** True when the car brakes for corners by itself. */
   autoBrake: boolean;
+  /** The engineer talks as well: which line, and whether it waits for the one before. */
+  speak: (key: string, waits: boolean) => void;
   onRace: () => void;
   onLeave: () => void;
 }
+
+/** What Owen says as each one comes up, in the same order as the steps. */
+const SAID = ['out', 'speed', 'line', 'brake', 'battery', 'drs', 'view', 'pit', 'box', 'leave'];
 
 function steps(autoBrake: boolean, k: () => SchoolKeys): Task<SchoolCar>[] {
   let slowedFrom = 0;
@@ -105,11 +110,16 @@ export class DrivingSchool {
   private readonly card: TaskCard<SchoolCar>;
 
   constructor(private readonly opts: SchoolOptions) {
+    // After a "good" the next thing waits its turn. After a skipped one it does not.
+    let praised = false;
+    const say = (what: string): void => { opts.speak('school.' + what, praised); praised = false; };
     this.card = new TaskCard({
       parent: opts.parent,
       label: 'Driving school',
       key: () => opts.keys().skip,
-      tasks: steps(opts.autoBrake, opts.keys),
+      tasks: steps(opts.autoBrake, opts.keys).map((t, i) => ({ ...t, begin: () => say(SAID[i]) })),
+      onWon: () => { say('good'); praised = true; },
+      onEnd: () => say('end'),
       end: {
         title: 'That is everything you need',
         text: () => 'Stay out as long as you like, or go and race somebody.',

@@ -12,7 +12,7 @@ import { stintLife } from '../race/Strategy';
 import type { TrackSpline } from '../track/TrackSpline';
 import { CHAPTERS, STORY_CAR } from './index';
 import type { MomentResult, StorySave } from './contracts';
-import { lapToBeat } from './lapTimes';
+import { LAP_SEED, lapToBeat } from './lapTimes';
 import { IVAN_RACES, needOf, ORDINALS, pointsFor, racePlaceFrom, type NeedPlace } from './season';
 import type { Cue, Flag, Goal, Line, Moment, Only, RadioCue } from './types';
 
@@ -74,6 +74,23 @@ const TOUCH = 0.12;
 /** ...and one harder than this is worth a word on the radio. */
 const KNOCK = 0.25;
 
+/**
+ * Above medium the others go up in smaller steps than in a whole race. This is
+ * the ninth car of ten with four laps to do something in, and at the full step
+ * the cars it has to beat are out of reach, whoever drives it.
+ */
+const levelOf = (d: AIDifficultyId): number => {
+  const l = aiLevelOf(d);
+  return l > 50 ? 50 + (l - 50) * 0.4 : l;
+};
+
+/**
+ * The harder the season left it, the less the cars in front fight the last
+ * race: levels off the difficulty for each place that can be asked for. Fourth
+ * and eighth should both be a race, not one a walk and the other a wall.
+ */
+const NEED_LEVEL: Record<NeedPlace, number> = { 8: 8, 6: 0, 5: -3, 4: -10 };
+
 /** Where the script says the accident is. */
 const CRASH_AT: Record<string, string> = { spa: 'Les Combes' };
 
@@ -127,9 +144,10 @@ export function momentSession(moment: Moment, opts: MomentOptions): {
       pitLaneStart: lap,
       mandatoryStop: false,
       noBreakdowns: true,
+      noStrategist: true,
       conditions: 'dry',
       aiDifficulty: opts.difficulty,
-      seed: opts.seed,
+      seed: lap ? LAP_SEED : opts.seed,
     },
   };
 }
@@ -165,6 +183,7 @@ export class MomentDirector {
   private readonly autopilot: AIVehicleController;
   /** The player's own aids, while the computer drives without them. */
   private aids: DriverAids | null = null;
+  private atWheel = false;
   private readonly from: number;
   private readonly length: number;
   private readonly corner: number;
@@ -181,6 +200,7 @@ export class MomentDirector {
   private wasInBox = false;
   private wasInLane = false;
   private offS = 0;
+  private laneAt = -99;
   private lockS = 0;
   private wasScoring: boolean;
   private rained = false;
@@ -189,6 +209,8 @@ export class MomentDirector {
   private lapHalf = false;
   private boxed: 'first' | 'late' | null = null;
   private ended = false;
+  /** The others have long been home, and the player is not. */
+  private late = false;
   private leaderHomeS = 0;
   private readonly lights: number;
 
@@ -203,10 +225,16 @@ export class MomentDirector {
     }));
     this.autopilot = new AIVehicleController(this.car.driver, engine.track, opts.seed ^ 0x51, 'hard');
     if (moment.start === 'rolling') this.placeRolling();
+    // On the grid the others start on what they planned, and the player on what the script says.
+    if (moment.start === 'grid' && moment.tyre) {
+      this.car.plan = [{ compound: moment.tyre.compound, pitOnLap: -1 }];
+      this.car.targetPitLap = -1;
+      engine.fitStartingTyres();
+    }
     if (moment.start === 'lap') this.placeForLap();
     this.autopilot.nodeHint = engine.track.indexAt(this.car.s);
     if (moment.power) this.hurt(moment.power);
-    if (moment.rainInS !== undefined) engine.weather.rainAt(moment.rainInS, 0.55, 22);
+    if (moment.rainInS !== undefined) engine.weather.rainAt(moment.rainInS - (this.gentle ? 14 : 0), 0.7, 22);
     if (moment.crash) {
       const car = this.find(moment.crash.car);
       if (car) this.crash = { car, state: 'waiting', atS: 0 };
@@ -288,22 +316,23 @@ export class MomentDirector {
       const script = moment.near?.find((n) => n.car === car.driver.code);
       const mine = car === this.car;
       const tyre = mine ? moment.tyre : script?.tyre ? { compound: script.tyre, ageLaps: script.ageLaps ?? 12 } : undefined;
-      this.dress(car, tyre ?? { compound: jitter(car, 3) > 0.5 ? 'hard' : 'medium', ageLaps: 11 + Math.round(9 * jitter(car, 5)) });
+      this.dress(car, tyre ?? { compound: jitter(car, 3) > 0.5 ? 'hard' : 'medium', ageLaps: 11 + Math.round(9 * jitter(car, 5)) },
+        this.gentle && script && script.gapS < 0 ? 0.08 : 0);
     }
     engine.standings.sort((a, b) => b.totalDistance - a.totalDistance);
     engine.standings.forEach((c, i) => { c.position = i + 1; });
   }
 
   /** Worn tyres, a nearly empty tank, and the stop already made. */
-  private dress(car: CarEntry, tyre: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number }): void {
+  private dress(car: CarEntry, tyre: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number }, gone = 0): void {
     const { moment, engine } = this;
     const { track } = engine;
-    const life = stintLife(car.team, car.driver, track.def)[tyre.compound];
+    const life = stintLife(car.team, car.driver, track.def, moment.of)[tyre.compound];
     const spec = getCompound(tyre.compound);
     for (const t of [car.physics.frontTires, car.physics.rearTires]) {
       t.fit(tyre.compound, (spec.optimalTempMinC + spec.optimalTempMaxC) / 2);
       // The strategist counts a life down to the cliff, at 0.4. Nobody would be left out there to fall off it.
-      t.wear = Math.max(0.5, 1 - 0.6 * (tyre.ageLaps / life));
+      t.wear = Math.max(0.5, 1 - 0.6 * (tyre.ageLaps / life)) - gone;
       t.lapsOnSet = tyre.ageLaps;
       t.distanceOnSet = tyre.ageLaps * track.length;
     }
@@ -329,11 +358,12 @@ export class MomentDirector {
   private placeForLap(): void {
     const { engine, car } = this;
     const { track } = engine;
+    const level = Math.max(0, levelOf(this.opts.difficulty) + (this.moment.rivals ?? 0));
     for (const c of engine.cars) {
       if (c === car) continue;
       c.releaseTimer = Infinity;
       c.lap = 2;
-      c.bestLapTime = c.lastLapTime = lapToBeat(c.driver.code, this.opts.difficulty);
+      c.bestLapTime = c.lastLapTime = lapToBeat(c.driver.code, level);
       const share = [track.def.sector1EndS, track.def.sector2EndS - track.def.sector1EndS, track.length - track.def.sector2EndS];
       share.forEach((m, i) => { c.bestSectors[i] = c.lastSectors[i] = c.bestLapTime * (m / track.length); });
     }
@@ -347,6 +377,16 @@ export class MomentDirector {
     car.servicedThisVisit = false;
     car.onOutLap = true;
     car.pulledAway = true;
+    this.readyForLap();
+  }
+
+  /**
+   * Everything a flying lap needs. Also given again after a lap that was
+   * deleted: a second try on worn tyres and an empty battery is two and a half
+   * seconds slower, which is no second try.
+   */
+  private readyForLap(): void {
+    const { car } = this;
     const tyre = this.moment.tyre ?? { compound: 'soft', ageLaps: 0 };
     const spec = getCompound(tyre.compound);
     for (const t of [car.physics.frontTires, car.physics.rearTires]) {
@@ -356,15 +396,25 @@ export class MomentDirector {
     car.compound = tyre.compound;
     car.physics.fuelL = 6;
     car.setup.fuelLoadL = 6;
+    car.physics.batteryJ = car.physics.spec.batteryCapacityJ;
   }
+
+  /**
+   * Easy and beginner. The computer is not slower than its slowest, and in this
+   * car that is not slow enough to pass. So the tyres of the cars in front are
+   * nearer their end, and there is a little longer to make up your mind about
+   * the rain before the pit lane goes by.
+   */
+  private get gentle(): boolean { return aiLevelOf(this.opts.difficulty) <= 25; }
 
   /** The difficulty the player chose, moved as far as this moment needs. */
   setLevel(difficulty: AIDifficultyId): void {
     const { moment, engine } = this;
     if (moment.start === 'lap') return;
+    const ask = moment.goal.kind === 'need' ? NEED_LEVEL[this.need] : 0;
     for (const c of engine.cars) {
       const own = moment.near?.find((n) => n.car === c.driver.code)?.level ?? moment.rivals ?? 0;
-      c.ai?.setDifficulty(Math.min(100, Math.max(0, aiLevelOf(difficulty) + own)));
+      c.ai?.setDifficulty(Math.min(100, Math.max(0, levelOf(difficulty) + own + ask)));
     }
   }
 
@@ -397,8 +447,9 @@ export class MomentDirector {
   drive(dt: number, out: VehicleControls): boolean {
     const { car, engine } = this;
     if (this.handover <= 0) {
-      if (this.aids) {
-        engine.playerAids = this.aids;
+      if (this.atWheel) {
+        this.atWheel = false;
+        engine.playerAids = this.aids ?? engine.playerAids;
         this.aids = null;
         // The computer steers by the slip of the tyre. Left set, it would hold the wheel against a player without aids.
         car.physics.slipSteerRad = 0;
@@ -406,6 +457,7 @@ export class MomentDirector {
       }
       return false;
     }
+    this.atWheel = true;
     // The aids are for the player's hands, and would correct the computer's.
     if (engine.playerAids !== NO_AIDS) { this.aids = engine.playerAids; engine.playerAids = NO_AIDS; }
     const c = this.autopilot.update(dt, car.physics, car.s, car.lateral, car.perception);
@@ -453,8 +505,14 @@ export class MomentDirector {
     const { car } = this;
     if (c.retired || c.disqualified) return false;
     // A car that has had the flag a lap down has not beaten anybody still going.
-    if (!car.finished) return c.finished ? c.lap > car.lap : c.totalDistance > car.totalDistance;
+    if (!car.finished && !c.finished) {
+      // Side by side, as on every row of the grid: whoever was in front stays in front.
+      return c.totalDistance > car.totalDistance || (c.totalDistance === car.totalDistance && c.position < car.position);
+    }
+    if (!car.finished) return c.lap > car.lap;
     if (c.finished && c.lap !== car.lap) return c.lap > car.lap;
+    // Still going, and further than a player who had the flag a lap down.
+    if (!c.finished && this.lead(c) < 0) return true;
     const theirs = c.finished ? c.finishTime : car.finishTime + Math.max(0.05, this.lead(c) / this.pace);
     return theirs + c.penaltySeconds < car.finishTime + car.penaltySeconds;
   }
@@ -478,7 +536,9 @@ export class MomentDirector {
   private watch(dt: number): void {
     const { car, engine } = this;
     if (this.ended || this.handover > 0) return;
-    const off = !car.inPitLane && Math.abs(car.lateral) > engine.track.halfWidthAt(car.s) + 1.2;
+    // The way out of the pits runs beside the road for a while.
+    if (car.inPitLane) this.laneAt = this.t;
+    const off = this.t - this.laneAt > 8 && Math.abs(car.lateral) > engine.track.halfWidthAt(car.s) + 1.2;
     this.offS = off ? this.offS + dt : 0;
     this.lockS = car.physics.wheelsLocked && car.physics.speedMs > 20 ? this.lockS + dt : 0;
     if (this.lockS > 0.35) this.fire('lockup');
@@ -530,6 +590,11 @@ export class MomentDirector {
       const flag = 'passed-' + c.driver.code;
       if (this.lead(c) > 0 || c.retired) this.flags.add(flag); else this.flags.delete(flag);
     }
+    // Nobody is told about the car behind when it is not behind any more.
+    for (const c of this.beganBehind) {
+      const flag = 'lost-' + c.driver.code;
+      if (this.aheadOfMe(c) || c.retired) this.flags.add(flag); else this.flags.delete(flag);
+    }
 
     const scoring = this.placeOnRoad() <= 10;
     if (this.wasScoring && !scoring && !car.inPitLane) this.fire('pointsLost');
@@ -543,7 +608,8 @@ export class MomentDirector {
     else {
       const end = moment.of * this.length;
       if (car.totalDistance - this.from > (end - this.from) / 2) this.fire('halfway');
-      if (car.lap === moment.of) this.fire('lastLap');
+      // Not said late: words that had to wait for a place may be waiting still at the last corner.
+      if (car.lap === moment.of && car.s < this.length / 2) this.fire('lastLap');
     }
 
     for (const r of moment.radio) {
@@ -576,7 +642,9 @@ export class MomentDirector {
       if (!car.currentLapInvalidated) this.fire('halfway');
     }
     if (car.currentLapInvalidated) this.fire('offTrack');
-    this.tries = Math.max(0, car.lap - 1);
+    const tries = Math.max(0, car.lap - 1 - (car.bestLapTime > 0 ? 1 : 0));
+    if (tries > this.tries && tries < LAP_TRIES) this.readyForLap();
+    this.tries = tries;
   }
 
   /** The accident that has to happen. */
@@ -632,7 +700,7 @@ export class MomentDirector {
     const { car, moment } = this;
     const g = v.goal;
     const over = this.ended;
-    const out = car.retired;
+    const out = car.retired || this.late;
     const set = (yes: boolean, note = ''): void => {
       v.note = note;
       v.state = over ? (yes ? 'done' : 'missed') : yes ? 'on' : 'off';
@@ -663,13 +731,14 @@ export class MomentDirector {
         if (!c) { set(g.kind === 'ahead' && !out); return; }
         const gap = this.gapTo(c);
         const leading = c.retired || !this.beats(c);
-const yes = leading === (g.kind === 'ahead');
-        const note = c.retired ? 'Out' : Math.abs(gap) < 0.05 ? 'side by side' : yes ? 'by ' + Math.abs(gap).toFixed(1) + ' s' : Math.abs(gap).toFixed(1) + ' s short';
+        const yes = leading === (g.kind === 'ahead');
+        const s = Math.abs(gap).toFixed(1) + ' s';
+        const note = c.retired ? 'Out' : Math.abs(gap) < 0.05 ? 'Side by side' : yes ? 'by ' + s : s + ' short';
         set(!out && yes && !(g.kind === 'behind' && c.retired), over ? '' : note);
         return;
       }
       case 'clean': {
-        const bad = moment.start === 'lap' ? this.tries > 0 || car.currentLapInvalidated : this.hits + (g.walls ? this.walls : 0) > 0;
+        const bad = moment.start === 'lap' ? this.tries > 0 || (!car.onOutLap && car.currentLapInvalidated) : this.hits + (g.walls ? this.walls : 0) > 0;
         if (v.state === 'missed') return;
         v.state = bad || out ? 'missed' : over ? 'done' : 'on';
         return;
@@ -707,17 +776,19 @@ const yes = leading === (g.kind === 'ahead');
     const lap = moment.start === 'lap';
     const lapDone = lap && (car.bestLapTime > 0 || this.tries >= LAP_TRIES);
     if (this.engine.raceControl.raceFinished) this.leaderHomeS ||= this.t;
-    const alone = this.leaderHomeS > 0 && this.t - this.leaderHomeS > HOME_S;
-    if (!car.finished && !car.retired && !lapDone && !alone) return;
+    const late = this.leaderHomeS > 0 && this.t - this.leaderHomeS > HOME_S;
+    if (!car.finished && !car.retired && !lapDone && !late) return;
+    this.late = late && !car.finished && !lapDone;
     this.ended = true;
     this.judge();
     const [goal, ...extra] = this.goals.map((g) => g.state === 'done');
-    const place = car.retired || alone ? null : this.placeOnRoad();
+    const place = car.retired || this.late ? null : this.placeOnRoad();
     for (const a of moment.after) {
       const c = a.car ? this.find(a.car) : undefined;
-      const yes = a.when === 'goal' ? goal : a.when === 'missed' ? !goal
+      const yes = a.when === 'goal' ? goal : a.when === 'missed' ? !goal : a.when === 'out' ? car.retired
         : a.when === 'extra0' ? extra[0] : a.when === 'extra1' ? extra[1]
-          : c !== undefined && !car.retired && (this.beats(c) === (a.when === 'behindCar'));
+          // A car that is out was neither passed nor followed home.
+          : c !== undefined && !c.retired && place !== null && (this.beats(c) === (a.when === 'behindCar'));
       if (yes) this.flags.add(a.flag);
     }
     this.result = {

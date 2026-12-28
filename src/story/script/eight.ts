@@ -31,9 +31,9 @@ export const EIGHT: Chapter = {
   },
   moment: {
     id: 'eight', circuit: 'jeddah', title: 'Eighth is alive',
-    brief: 'Six laps of the last race. Sixty-one jobs, and one car.',
-    start: 'rolling', lap: 45, of: 50, place: 9, light: 'night',
-    near: [{ car: 'WHI', gapS: -7.5, tyre: 'medium', ageLaps: 24 }, { car: 'VAS', gapS: -5.6, tyre: 'hard', ageLaps: 26 }, { car: 'TAN', gapS: -4.2, tyre: 'medium', ageLaps: 24 }, { car: 'LIN', gapS: -2.8, tyre: 'hard', ageLaps: 27 }, { car: 'MBE', gapS: -1.4, tyre: 'hard', ageLaps: 27 }, { car: 'NOV', gapS: 2.2 }],
+    brief: 'Four laps of the last race. Sixty-one jobs, and one car.',
+    start: 'rolling', lap: 47, of: 50, place: 9, light: 'night',
+    near: [{ car: 'WHI', gapS: -6.0, tyre: 'medium', ageLaps: 24, level: -42 }, { car: 'VAS', gapS: -4.8, tyre: 'hard', ageLaps: 26, level: -40 }, { car: 'TAN', gapS: -3.7, tyre: 'medium', ageLaps: 24, level: -35 }, { car: 'LIN', gapS: -2.5, tyre: 'hard', ageLaps: 27, level: -40 }, { car: 'MBE', gapS: -1.3, tyre: 'hard', ageLaps: 27, level: -40 }, { car: 'NOV', gapS: 2.2, level: -10 }],
     tyre: { compound: 'soft', ageLaps: 5 },
     goal: { kind: 'need', label: 'Finish {need} or better' },
     extra: [{ kind: 'ahead', car: 'WHI', label: 'Finish ahead of Rory' }, { kind: 'place', place: 3, label: 'Finish on the podium' }],

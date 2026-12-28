@@ -2,14 +2,17 @@ import type { RaceEngine } from '../race/RaceEngine';
 import type { CarEntry } from '../race/CarEntry';
 import { clamp01 } from '../core/MathUtils';
 import { TeamRadio } from './TeamRadio';
+import { Booth } from './Booth';
+import type { StoryVoices } from './Speak';
+import { VoiceBank } from './VoiceBank';
 import { noiseBuffer } from './Noise';
 import { EngineSound, type Listener } from './EngineSound';
 import { Surround } from './Surround';
 import { DEFAULT_MIX, gainOf, type MixChannel, type MixLevels } from './Mix';
 
 /**
- * Procedural audio. Every sound in this game is synthesised at runtime from the
- * simulation's own state — there is not a single audio file in the project.
+ * Procedural audio. Every sound the CARS and the PLACE make is synthesised at runtime from
+ * the simulation's own state. The only recordings are people talking: see `VoiceBank`.
  *
  * That is a deliberate choice rather than a shortcut. A sampled engine loop is
  * recorded at a handful of rpm and crossfaded between them, so it lies about
@@ -163,7 +166,7 @@ export class AudioEngine {
    *
    *   own, rivals, track, crowd ──► gameBus ──► duck ──► world ──┐
    *                                                              ├──► master ──► compressor ──► out
-   *   radioBus, menuBus ─────────────────────────────────────────┘
+   *   radioBus, boothBus, menuBus ───────────────────────────────┘
    *
    * `world` shuts when the race is paused. The menus are outside it, so the
    * pause menu's own buttons can still be heard.
@@ -174,13 +177,16 @@ export class AudioEngine {
   private gameBus!: GainNode;
   private world!: GainNode;
   /** One per slider in the settings. */
-  private readonly buses = {} as Record<Exclude<MixChannel, 'radio'>, GainNode>;
+  private readonly buses = {} as Record<Exclude<MixChannel, 'radio' | 'commentary'>, GainNode>;
   private mix: MixLevels = { ...DEFAULT_MIX };
   private paused = false;
-  /** Pulled down while the radio is live. 1 is unducked. */
+  /** Pulled down while somebody is talking. 1 is not at all. */
   private duck!: GainNode;
+  /** How far each of the two who can talk wants it down. The deeper one wins. */
+  private readonly ducked = { radio: 0, booth: 0 };
   /** The radio's own noise bed and squelch, outside the ducking. */
   private radioBus!: GainNode;
+  private boothBus!: GainNode;
   private master!: GainNode;
   private reverbSend!: GainNode;
   private readonly echoes = {} as Record<'engine' | 'rivals' | 'track', GainNode>;
@@ -194,6 +200,33 @@ export class AudioEngine {
    * `build`. It stays silent until then.
    */
   readonly radio = new TeamRadio();
+  /** Every recording of somebody talking. */
+  readonly voices = new VoiceBank();
+  /** The two commentators. */
+  readonly booth = new Booth(this.voices);
+
+  /** The people in the story, once there is one. */
+  private story: StoryVoices | null = null;
+
+  /**
+   * Gives the story's voices somewhere to be heard. They come in from outside because
+   * they bring the whole script with them, and a quick race has no use for it.
+   */
+  host(story: StoryVoices): void {
+    this.story = story;
+    if (this.ctx) story.attach(this.ctx, this.master, this.radioBus, (depth, tau) => this.setDuck('radio', depth, tau));
+  }
+
+  /**
+   * Where a scene puts the sound of its room and its music. Null until there is any sound.
+   *
+   * The quiet behind the menus stops: the scene brings its own. The next screen puts it back.
+   */
+  readonly room = (): { ctx: BaseAudioContext; out: AudioNode } | null => {
+    if (!this.ctx) return null;
+    this.menu?.set(false);
+    return { ctx: this.ctx, out: this.master };
+  };
 
   /** The player's engine and everybody else's. See `EngineSound`. */
   private engines: EngineSound | null = null;
@@ -301,16 +334,14 @@ export class AudioEngine {
     this.radioBus.gain.value = gainOf(this.mix.radio);
     this.radioBus.connect(this.master);
 
-    // Hands the radio its context, its bus and the ducking hook. It does NOT
-    // build the link's twelve nodes — see `TeamRadio.attach`. The spoken radio
-    // is off by default, and six biquads, a 2x oversampled WaveShaper, a
-    // compressor, a looping noise source and an oscillator running in every
-    // session of every player who never turned it on is a cost with no buyer.
-    // The chain is built on the first `setEnabled(true)` and kept after that.
-    this.radio.attach(ctx, this.radioBus, (depth, tau) => {
-      this.ramp(this.duck.gain, 1 - clamp01(depth), tau);
-    });
-    this.radio.setVolume(this.muted ? 0 : this.volume * this.mix.radio);
+    this.boothBus = ctx.createGain();
+    this.boothBus.gain.value = gainOf(this.mix.commentary);
+    this.boothBus.connect(this.master);
+
+    this.voices.attach(ctx);
+    this.radio.attach(ctx, this.radioBus, (depth, tau) => this.setDuck('radio', depth, tau), this.voices);
+    this.booth.attach(ctx, this.boothBus, (depth, tau) => this.setDuck('booth', depth, tau));
+    if (this.story) this.host(this.story);
 
     const convolver = ctx.createConvolver();
     convolver.buffer = reverbIR(ctx, 1.1, 3.2);
@@ -382,15 +413,17 @@ export class AudioEngine {
     for (const n of [this.squeal, this.scrub, this.wind]) n.start();
   }
 
+  /** Turns the race down under a voice, and back up when nobody is talking. */
+  private setDuck(who: 'radio' | 'booth', depth: number, tau: number): void {
+    this.ducked[who] = clamp01(depth);
+    this.ramp(this.duck.gain, 1 - Math.max(this.ducked.radio, this.ducked.booth), tau);
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
     if (this.ctx) this.ramp(this.master.gain, this.level, 0.08);
-    // The radio is NOT cancelled here. Silencing the game must not take the
-    // radio card off the screen — the words are the feature and the voice is a
-    // garnish on it, and a player who has slid the master volume to zero has
-    // asked for the first and not the second. `setVolume` has already pushed
-    // zero onto the utterance, which is not in this graph and cannot be reached
-    // by `master.gain`, so nothing is audible either way.
+    // The radio is NOT cancelled here. Silencing the game must not take the radio card off
+    // the screen: the words are the feature, and the voice is on top of them.
   }
 
   /** True once the browser has actually let the sound start. */
@@ -401,29 +434,27 @@ export class AudioEngine {
   /** What the whole game is playing at. */
   private get level(): number { return this.enabled && !this.muted ? this.volume : 0; }
 
+  /** Muted by the player, or turned all the way down. */
+  get silenced(): boolean { return this.level <= 0; }
+
   /** Everything off and back on, without losing where the sliders were. */
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.ctx) this.ramp(this.master.gain, this.level, 0.05);
-    this.radio.setVolume(this.muted ? 0 : this.volume * this.mix.radio);
     return this.muted;
   }
 
   setVolume(v: number): void {
     this.volume = clamp01(v);
     if (this.ctx) this.ramp(this.master.gain, this.level, 0.08);
-    // The voice is not in our graph and the master gain cannot touch it, so the
-    // volume has to be pushed onto the utterance separately or turning the game
-    // down would leave the radio at full blast.
-    this.radio.setVolume(this.muted ? 0 : this.volume * this.mix.radio);
   }
 
   /** The player's own balance between the parts. */
   setMix(mix: Readonly<MixLevels>): void {
     this.mix = { ...mix };
-    this.radio.setVolume(this.muted ? 0 : this.volume * mix.radio);
     if (!this.ctx) return;
     this.ramp(this.radioBus.gain, gainOf(mix.radio), 0.06);
+    this.ramp(this.boothBus.gain, gainOf(mix.commentary), 0.06);
     for (const id of Object.keys(this.buses) as (keyof typeof this.buses)[]) {
       this.ramp(this.buses[id].gain, gainOf(mix[id]), 0.06);
     }
@@ -441,6 +472,7 @@ export class AudioEngine {
     const g = gainOf(this.mix[channel]);
     if (g <= 0) return;
     if (channel === 'menu') { this.playUiConfirm(); return; }
+    if (channel === 'commentary') { this.tone(520, 0.12, 0.08 * g, 'sine', direct); this.tone(780, 0.18, 0.06 * g, 'sine', direct); return; }
     if (channel === 'radio') { this.burst(1700, 0.22, 0.12 * g, 'bandpass', 1.4, 0, direct); this.tone(1250, 0.09, 0.05 * g, 'square', direct); return; }
     if (channel === 'track') { this.burst(1050, 0.6, 0.2 * g, 'bandpass', 9, 0, direct); this.burst(700, 0.7, 0.1 * g, 'lowpass', 1, 0, direct); return; }
     if (channel === 'crowd') { this.surround?.sample(direct, g); return; }
@@ -448,9 +480,15 @@ export class AudioEngine {
     this.sweep(channel === 'engine' ? 210 : 150, channel === 'engine' ? 520 : 330, 0.8, 0.12 * g, direct);
   }
 
+  private hush(): void {
+    this.radio.cancelAll();
+    this.booth.stop();
+    this.story?.stop();
+  }
+
   /** Stops the race being heard and leaves the menus alone. */
   setPaused(paused: boolean): void {
-    if (paused && !this.paused) this.radio.cancelAll();
+    if (paused && !this.paused) this.hush();
     this.paused = paused;
     if (this.ctx) this.ramp(this.world.gain, paused ? 0 : 1, paused ? 0.05 : 0.12);
   }
@@ -463,14 +501,11 @@ export class AudioEngine {
   /**
    * Silences everything without tearing the graph down, for a hidden tab.
    *
-   * The radio has to be cancelled explicitly rather than relying on the
-   * suspend. `speechSynthesis` is not part of the AudioContext, so suspending
-   * the context stops the engine and leaves the race engineer talking over the
-   * pause menu — which is exactly the sort of thing that only shows up once
-   * somebody pauses mid-transmission.
+   * Whoever is talking is cut off, not held: a sentence that carries on where it was a
+   * minute later is about a race that has moved on.
    */
   setSuspended(suspended: boolean): void {
-    if (suspended) this.radio.cancelAll();
+    if (suspended) this.hush();
     if (!this.ctx) return;
     if (suspended) void this.ctx.suspend();
     else void this.ctx.resume();
@@ -857,6 +892,7 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.booth.stop();
     this.radio.dispose();
     this.engines?.dispose();
     if (!this.ctx) return;

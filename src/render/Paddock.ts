@@ -8,7 +8,10 @@ import {
   type CrewDetail, type PostureName,
 } from './CrewFigure';
 import { crewMaterial, standingCrew, type Standing } from './CrewBody';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { crowdGeometry, crowdMaterial, fill, seated } from './Crowd';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
+import { crowdSheet } from './WorldAssets';
+import { wear } from './Wear';
 import { lookOf } from '../data/tracks/looks';
 import { buildPlinths, standFloor } from './Terraces';
 import { TEAMS, type Team } from '../data/teams';
@@ -135,6 +138,18 @@ const MONITOR_TINT = 0x030a12;
  * headless simulation can use it without pulling in Three.js.
  */
 export { isPaddockGround };
+
+/** Says whether a spot is in the yard behind the garages, where nothing grows. */
+export function paddockYard(track: TrackSpline): (x: number, z: number) => boolean {
+  if (track.def.scenery === 'street') return () => false;
+  const pit = pitLaneGeometry(track.def, track.length), bays = PIT_GARAGE_COUNT / 2;
+  const i = track.indexAt((((pit.rowAnchorS - ((bays - 1) * BAY_PITCH) / 2) % track.length) + track.length) % track.length);
+  return (x, z) => {
+    const dx = x - track.px[i], dz = z - track.pz[i];
+    const out = (dx * track.nx[i] + dz * track.nz[i]) * pit.sign, along = dx * track.tx[i] + dz * track.tz[i];
+    return out > pit.garageFace - 4 && out < pit.garageFace + BAY_DEPTH + 72 && Math.abs(along) < (BAY_PITCH * bays + 46) / 2;
+  };
+}
 
 /**
  * The team boards over each garage, as one texture atlas.
@@ -1113,9 +1128,39 @@ export function buildPaddock(
       yardDepth -= 4;
     }
     if (yardDepth > 8) {
-      const yard = chamferBox(rowLen + 40, 0.1, yardDepth, 0.05);
-      back.add(yard, TARMAC, 0, 0.03, BAY_DEPTH + 7 + yardDepth * 0.5);
+      const wide = rowLen + 40, z0 = BAY_DEPTH + 7;
+      const yard = chamferBox(wide, 0.1, yardDepth, 0.05);
+      back.add(yard, TARMAC, 0, 0.03, z0 + yardDepth * 0.5);
       yard.dispose();
+      // Where the hill falls away the yard stands on a wall, and has a railing.
+      const v = new THREE.Vector3();
+      const fall = (x: number, z: number): number => {
+        v.set(x, 0, z).applyMatrix4(m);
+        return groundAt ? v.y - groundAt(v.x, v.z) : 0;
+      };
+      const edge = (x0: number, za: number, x1: number, zb: number): void => {
+        const length = Math.hypot(x1 - x0, zb - za), n = Math.max(1, Math.round(length / 6)), along = x0 !== x1;
+        for (let i = 0; i < n; i++) {
+          const a = i / n, b = (i + 1) / n, deep = Math.max(fall(x0 + (x1 - x0) * a, za + (zb - za) * a), fall(x0 + (x1 - x0) * b, za + (zb - za) * b));
+          if (deep < 0.25) continue;
+          const x = x0 + (x1 - x0) * (a + b) / 2, z = za + (zb - za) * (a + b) / 2, l = length / n, shade = 0.86 + 0.14 * rand(i * 3.7 + length);
+          const put = (w: number, h: number, d: number, y: number, colour: number): void => {
+            const g = chamferBox(along ? w : d, h, along ? d : w, D.trim * 2);
+            back.add(g, new THREE.Color(colour).multiplyScalar(shade).getHex(), x, y, z);
+            g.dispose();
+          };
+          put(l - 0.03, deep + 0.8, 0.5, 0.05 - (deep + 0.8) / 2, CONCRETE_DARK);
+          put(l, 0.22, 0.72, 0.12, CONCRETE);
+          if (deep > 1) {
+            put(l, 0.06, 0.06, 1.25, STEEL);
+            put(l, 0.04, 0.04, 0.72, STEEL);
+            put(0.07, 1.1, 0.07, 0.7, STEEL_DARK);
+          }
+        }
+      };
+      edge(-wide / 2, z0 + yardDepth, wide / 2, z0 + yardDepth);
+      edge(-wide / 2, z0, -wide / 2, z0 + yardDepth);
+      edge(wide / 2, z0, wide / 2, z0 + yardDepth);
     }
 
     // Hospitality units, one per team: a two-storey motorhome with a glazed
@@ -1260,7 +1305,7 @@ export function buildPaddock(
     geometries.push(geo);
   };
 
-  publish(solid, structureMaterial({ roughness: 0.78, metalness: 0.1 }));
+  publish(solid, wear(structureMaterial({ roughness: 0.78, metalness: 0.1 }), quality, { top: 'slabs' }));
   for (const who of ['staff', 'crew'] as const) {
     const these = people.filter((p) => (p.posture.kneel > 0 ? 'crew' : 'staff') === who);
     if (these.length === 0) continue;
@@ -1337,8 +1382,9 @@ export function buildPaddock(
     // world model both the renderer and the race engine read.
     const items = world.scenery.filter((it) => it.kind === 'mainstand');
     const opts = grandstandPreset('main', quality, 3, lookOf(track.def.id).stands);
-    const geo = buildGrandstandGeometry(opts);
-    const mat = structureMaterial({ roughness: 0.8, metalness: 0.06 });
+    const watching = crowdSheet();
+    const geo = buildGrandstandGeometry(opts, !watching);
+    const mat = wear(structureMaterial({ roughness: 0.8, metalness: 0.06 }), quality, { top: 'ribs', seats: opts.seatColour });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length));
     const m = new THREE.Matrix4();
     let placed = 0;
@@ -1362,6 +1408,12 @@ export function buildPaddock(
     root.add(mesh);
     geometries.push(geo);
     materials.push(mat);
+    if (watching && placed > 0) {
+      const people = crowdGeometry(seated(opts, FRONT_ROW_M, quality)), dress = crowdMaterial(watching, quality, track.def.ambience === 'night');
+      root.add(...fill(mesh, people, dress, 60));
+      geometries.push(people);
+      materials.push(dress);
+    }
     const plinths = groundAt ? buildPlinths(items, groundAt, () => (track.def.ambience === 'night' ? 0.4 : 1)) : null;
     if (plinths) {
       root.add(...plinths.meshes);

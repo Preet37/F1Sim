@@ -7,7 +7,7 @@
     <set>-<light>.bin   light on everything else, by vertex
     <set>-<light>-around.webp   the room seen from where people stand, to light them by
     <set>-<light>-sky.webp      what is above everything outside, where there is an outside
-    tile-<name>-d|n.webp        a photographed surface: colour with roughness in alpha, bumps
+    tile-<name>-d|n.webp        a photographed surface: colour; bumps in red and green, roughness in blue
 
 Light is stored as its square root over RANGE, so eight bits are enough.
 """
@@ -91,11 +91,24 @@ def store(v):
 
 
 def soften(px, cover):
-    """Takes the grain out of baked light, without crossing from one surface to the next."""
-    import cv2
-    img = np.log1p(px.astype('f4')); img[~cover] = 0
-    out = cv2.bilateralFilter(img, 9, .16, 3.2); out = cv2.bilateralFilter(out, 9, .10, 4)
-    return np.expm1(out)
+    """Clears the grain from a picture of light, with the filter Cycles has for its own pictures."""
+    import ctypes, glob, cv2
+    img = np.ascontiguousarray(px, 'f4').copy(); h, w = img.shape[:2]
+    # Past the edge of an island goes what is just inside it, so that no wall darkens at a corner.
+    _, at = cv2.distanceTransformWithLabels((~cover).astype('u1'), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    colour = np.zeros((at.max() + 1, 3), 'f4'); colour[at[cover]] = img[cover]; img = np.ascontiguousarray(colour[at])
+    lib = ctypes.CDLL(glob.glob(os.path.join(bpy.utils.resource_path('LOCAL'), '..', 'lib', 'libOpenImageDenoise.so.*'))[0]); P, Z = ctypes.c_void_p, ctypes.c_size_t
+    lib.oidnNewDevice.restype = lib.oidnNewFilter.restype = P; lib.oidnNewDevice.argtypes = [ctypes.c_int]; lib.oidnNewFilter.argtypes = [P, ctypes.c_char_p]; lib.oidnSetSharedFilterImage.argtypes = [P, ctypes.c_char_p, P, ctypes.c_int, Z, Z, Z, Z, Z]
+    for f in ('oidnCommitDevice', 'oidnCommitFilter', 'oidnExecuteFilter', 'oidnReleaseFilter', 'oidnReleaseDevice'):
+        getattr(lib, f).argtypes = [P]
+    lib.oidnGetDeviceError.argtypes = [P, ctypes.POINTER(ctypes.c_char_p)]
+    d = lib.oidnNewDevice(1); lib.oidnCommitDevice(d); f = lib.oidnNewFilter(d, b'RT'); out = np.zeros_like(img)
+    for name, q in ((b'color', img), (b'output', out)):
+        lib.oidnSetSharedFilterImage(f, name, q.ctypes.data, 3, w, h, 0, 0, 0)
+    lib.oidnSetFilterBool.argtypes = [P, ctypes.c_char_p, ctypes.c_bool]; lib.oidnSetFilterBool(f, b'hdr', True); lib.oidnCommitFilter(f); lib.oidnExecuteFilter(f); why = ctypes.c_char_p()
+    if lib.oidnGetDeviceError(d, ctypes.byref(why)):
+        raise RuntimeError(why.value)
+    lib.oidnReleaseFilter(f); lib.oidnReleaseDevice(d); return np.clip(out, 0, None)
 
 
 def bake(name, it, lights, out, samples):
@@ -114,10 +127,10 @@ def bake(name, it, lights, out, samples):
     me = big.data; lm = me.uv_layers.new(name='lm'); me.uv_layers.active = lm
     bpy.ops.object.select_all(action='DESELECT'); big.select_set(True); C.view_layer.objects.active = big
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0, scale_to_bounds=False, correct_aspect=False)
-    bpy.ops.object.mode_set(mode='OBJECT'); shrink_far(me); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=.004, rotate=False); bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.mode_set(mode='OBJECT'); shrink_far(me, np.mean([it['marks']['a'][:2], it['marks']['driver'][:2]], 0)); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=.004, rotate=False); bpy.ops.object.mode_set(mode='OBJECT')
     said('unwrapped')
     places, _ = props_picture([m for m in small['prop'].data.materials] if 'prop' in small else [], out, name); prints = signs_picture(out, name)
-    head, blob = dict(groups=[], tiles=[], marks={k: list(v) for k, v in it['marks'].items()}, lights={}), bytearray()
+    head, blob = dict(boards=[prints[i] for i in BOARDS], groups=[], tiles=[], marks={k: list(v) for k, v in it['marks'].items()}, lights=lamps_of(it), dims=dims_of(it)), bytearray()
 
     def put(a):
         blob.extend(b'\0' * (-len(blob) % 4)); at = len(blob); blob.extend(a.tobytes()); return [at, int(a.size)]
@@ -137,18 +150,45 @@ def bake(name, it, lights, out, samples):
         said('surfaces lit'); s.render.bake.target = 'VERTEX_COLORS'; buf = bytearray()
         for k, o in small.items():
             a = o.data.color_attributes.get('lit') or o.data.color_attributes.new(name='lit', type='FLOAT_COLOR', domain='CORNER'); o.data.color_attributes.active_color = a
-            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); C.view_layer.objects.active = o; s.cycles.samples = samples * 2
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); C.view_layer.objects.active = o; s.cycles.samples = samples * 3
             bpy.ops.object.bake(type='DIFFUSE')
             c = np.empty(len(o.data.loops) * 4, 'f4'); a.data.foreach_get('color', c); buf += store(even(o, c.reshape(-1, 4)[:, :3])[order[k]]).tobytes()
         open(f'{out}/{name}-{light}.bin', 'wb').write(buf)
         around(s, it, f'{out}/{name}-{light}-around.webp', samples)
-        head['lights'][light] = [dict(l) for l in LAMPS]; said('lit', name, light)
+        said('lit', name, light)
     raw = json.dumps(head, separators=(',', ':')).encode(); raw += b' ' * (-len(raw) % 4)
     open(f'{out}/{name}.bin', 'wb').write(struct.pack('<I', len(raw)) + raw + bytes(blob))
 
 
-def shrink_far(me):
-    """A stand across the pit lane needs less of the picture than the floor under your feet."""
+def dims_of(it):
+    found = {}
+    for light in it['lights']:
+        dark(); it['light'](light)
+        if DIMS:
+            found[light] = list(DIMS[0])
+    return found
+
+
+def lamps_of(it):
+    """Every light of a place, whichever of them is being worked out now."""
+    found = {}
+    for light in it['lights']:
+        dark(); it['light'](light); found[light] = [dict(l) for l in LAMPS]
+    return found
+
+
+def lamps_only(name, it, path):
+    """Writes the marks and the lamps again, into a place that is already lit."""
+    import gzip
+    raw = open(path, 'rb').read(); packed = raw[:2] == b'\x1f\x8b'; raw = gzip.decompress(raw) if packed else raw; n = struct.unpack('<I', raw[:4])[0]; head = json.loads(raw[4:4 + n])
+    head['lights'] = lamps_of(it); head['dims'] = dims_of(it); head['boards'] = [signs_picture(os.path.dirname(path), name)[i] for i in BOARDS]; head['marks'] = {k: list(v) for k, v in it['marks'].items()}
+    new = json.dumps(head, separators=(',', ':')).encode(); new += b' ' * (-len(new) % 4); new = struct.pack('<I', len(new)) + new + raw[4 + n:]
+    open(path, 'wb').write(gzip.compress(new, 9, mtime=0) if packed else new); print(name, list(head['lights']))
+
+
+def shrink_far(me, here):
+    """A stand across the pit lane needs less of the picture than the floor under your feet, and the far side of a wall none."""
+    eyes = np.array([(here[0] + i * 1.6, here[1] + j * 1.6, k) for i in range(-3, 4) for j in range(-3, 4) for k in (.5, 1.6, 2.5)], 'f4')
     lm = me.uv_layers['lm']
     uv = np.empty(len(me.loops) * 2, 'f4'); lm.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
     p = np.empty(len(me.vertices) * 3, 'f4'); me.vertices.foreach_get('co', p); p = p.reshape(-1, 3); vi = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', vi)
@@ -169,6 +209,9 @@ def shrink_far(me):
         groups.setdefault(find(t), []).append(t)
     for ts in groups.values():
         c = a[ts].reshape(-1, 3); near = np.sqrt((np.clip(np.maximum(c.min(0), -c.max(0)), 0, None)[:2] ** 2).sum()); want = 1 / (1 + max(0, near - 3) * .35)
+        out = np.cross(a[ts][:, 1] - a[ts][:, 0], a[ts][:, 2] - a[ts][:, 0]); mid = a[ts].mean(1)
+        if ((eyes[:, None] - mid[None]) * out[None]).sum(2).max() <= 0:
+            want = .02
         k = want * math.sqrt(world_[ts].sum() / drawn[ts].sum()) * .02; l = tri[ts].ravel(); m = uv[l].mean(0); uv[l] = (uv[l] - m) * k + m
     lm.data.foreach_set('uv', uv.ravel())
 
@@ -242,12 +285,12 @@ def extras(name, it, lights, out):
         tex = json.loads(m['spec'])['tex']; f = f'{out}/tile-{tex}'
         if os.path.exists(f + '-d.webp'):
             continue
-        d = Image.open(f'{DATA}{tex}/d.jpg').convert('RGB').resize((1024, 1024), Image.LANCZOS); r = next((q for q in ('r', 'rough', 'arm', 'a') if os.path.exists(f'{DATA}{tex}/{q}.jpg')), None)
-        rough = Image.new('L', (1024, 1024), 255) if r is None else Image.open(f'{DATA}{tex}/{r}.jpg').convert('RGB').getchannel(1).resize((1024, 1024), Image.LANCZOS)
-        d.putalpha(rough); d.save(f + '-d.webp', quality=74, method=6, exact=True)
-        n = next((q for q in ('n', 'nor') if os.path.exists(f'{DATA}{tex}/{q}.jpg')), None)
-        if n:
-            Image.open(f'{DATA}{tex}/{n}.jpg').convert('RGB').resize((512, 512), Image.LANCZOS).save(f + '-n.webp', quality=72, method=6)
+        size = (1024, 1024); d = Image.open(f'{DATA}{tex}/d.jpg').convert('RGB').resize(size, Image.LANCZOS); d.save(f + '-d.webp', quality=78, method=6)
+        r = next((q for q in ('r', 'a') if os.path.exists(f'{DATA}{tex}/{q}.jpg')), None); n = next((q for q in ('n',) if os.path.exists(f'{DATA}{tex}/{q}.jpg')), None)
+        rough = Image.new('L', size, 255) if r is None else Image.open(f'{DATA}{tex}/{r}.jpg').convert('RGB').getchannel(1).resize(size, Image.LANCZOS)
+        # Two numbers say which way a bump faces; the third is how rough it is there.
+        x, y, _ = (Image.open(f'{DATA}{tex}/{n}.jpg').convert('RGB').resize(size, Image.LANCZOS) if n else Image.new('RGB', size, (128, 128, 255))).split()
+        Image.merge('RGB', (x, y, rough)).save(f + '-n.webp', quality=80, method=6)
         print(tex, 'rough', r, 'bumps', n, flush=True)
     for light in lights:
         dark(); it['light'](light); t = C.scene.world.node_tree; e = next((n for n in t.nodes if n.type == 'TEX_ENVIRONMENT'), None); bg = next(n for n in t.nodes if n.type == 'BACKGROUND')

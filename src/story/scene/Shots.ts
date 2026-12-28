@@ -29,12 +29,18 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   paddock: [[2.0, -4.2, 1.75], [-0.7, 3.4, 1.35], 27],
   medical: [[2.2, -2.2, 1.6], [-1.4, 1.0, 0.95], 23],
   shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
+  podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
 };
 
 const up = new THREE.Vector3(0, 1, 0);
 const fovOf = (lens: number): number => (2 * Math.atan(10.1 / lens) * 180) / Math.PI;
 
-export interface Who { eyes: THREE.Vector3; }
+/** Three ways to look at a face: three quarters on; closer, and nearly straight; and from lower down, further round. */
+const TAKES = [
+  { turns: [22, 30, 14, 40, 6, -16, -28, 55], fars: [1.25, 1.05, 1.45], rise: -0.02, fov: 22 },
+  { turns: [12, 7, 18, 26, -8, 34, -20], fars: [1.12, 1.28, 0.98], rise: 0.03, fov: 18.5 },
+  { turns: [46, 38, 54, 30, 22, 62, -20], fars: [1.42, 1.25, 1.1], rise: -0.17, fov: 24 },
+];
 
 export class Shots {
   /** Which side of the line the camera keeps to. */
@@ -93,15 +99,15 @@ export class Shots {
     return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 4, creep: 0.35 };
   }
 
-  /** The face of `who`, from near where `to` is. */
-  close(who: THREE.Vector3, to: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean, tight = false): Framing {
-    const s = this.side * (fromDriver ? 1 : -1);
-    const eye = this.pick(to, who, [22, 30, 14, 40, 6, -16, -28, 55].map((t) => t * s), tight ? [0.95, 1.15] : [1.25, 1.05, 1.45], -0.02, others);
+  /** The face of `who`, from near where `to` is. `take` counts how often they have been looked at: the camera does not go back to the same spot every time. */
+  close(who: THREE.Vector3, to: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean, take = 0): Framing {
+    const s = this.side * (fromDriver ? 1 : -1), { turns, fars, rise, fov } = TAKES[take % TAKES.length];
+    const eye = this.pick(to, who, turns.map((t) => t * s), fars, rise, others);
     // The face sits to one side, looking into the empty part of the picture.
     const right = who.clone().sub(eye).cross(up).normalize();
     const looks = Math.sign(right.dot(to.clone().sub(who))) || 1;
     const aim = who.clone().addScaledVector(right, looks * 0.085).add(new THREE.Vector3(0, -0.055, 0));
-    return { eye, aim, fov: tight ? 19 : 22, focus: who, stop: 2, creep: 0.09 };
+    return { eye, aim, fov, focus: who, stop: 2, creep: 0.09 };
   }
 
   /** Past one person, at the other. */

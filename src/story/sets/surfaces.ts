@@ -6,7 +6,18 @@ import * as THREE from 'three';
  * room itself would show in them.
  */
 
-export interface Lit { range: number; lightMap: THREE.Texture; around: THREE.Texture }
+export interface Lit {
+  range: number; lightMap: THREE.Texture; around: THREE.Texture;
+  /** Whoever's room it is now, when it is not Kestrel's. */
+  repaint: boolean; team: THREE.Color; accent: THREE.Color;
+  /** Lamps of this colour (three numbers) are down to this share of themselves (the fourth). */
+  dim?: number[];
+}
+
+/** Kestrel's navy, its walls, drawers and floor lines, and its ice blue, as the packer writes them: the square root, in 255ths. */
+const NAVY = 'vec3( 27.9, 63.5, 93.7 )', WALL = 'vec3( 80.6, 103.6, 123.6 )', DRAWER = 'vec3( 36.1, 74.3, 105.1 )', LINE = 'vec3( 139.7, 216.4, 248.5 )', ICE = 'vec3( 132.5, 211.8, 255.0 )';
+const swap = (from: string, to: string, into: string): string =>
+  `{ vec3 off = abs( look.rgb * 255.0 - ${from} ); if ( max( off.r, max( off.g, off.b ) ) < 1.6 ) ${into} = ${to}; }`;
 
 type From = 'map' | 'vertex';
 
@@ -42,23 +53,25 @@ function given(m: THREE.MeshStandardMaterial, lit: Lit, from: From, key: string,
   return m;
 }
 
-/** A photographed surface that repeats. How rough it is, is in the picture's alpha. */
+/** A photographed surface that repeats. Its second picture is bumps in red and green, and roughness in blue. */
 export function tileMaterial(lit: Lit, map: THREE.Texture, bumps: THREE.Texture, t: { tint: number[]; rough: number; metal: number | null }): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ map, normalMap: bumps, roughness: Math.min(1, t.rough * 1.1), metalness: t.metal ?? 0 });
   m.color.setRGB(t.tint[0], t.tint[1], t.tint[2], THREE.LinearSRGBColorSpace);
   return given(m, lit, 'map', 'tile', (s) => {
     s.fragmentShader = s.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat worn = diffuseColor.a;\ndiffuseColor.a = 1.0;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * worn, 0.06, 1.0 );');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( roughness * texture2D( normalMap, vNormalMapUv ).b, 0.06, 1.0 );')
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps
+        .replace(/vec3 mapN = texture2D\( normalMap, vNormalMapUv \)\.xyz \* 2\.0 - 1\.0;/, 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;\nmapN.z = sqrt( max( 0.05, 1.0 - dot( mapN.xy, mapN.xy ) ) );'));
   });
 }
 
 /** Painted things: colour, roughness and metal on the vertex. */
 export function flatMaterial(lit: Lit, big: boolean): THREE.Material {
-  return given(new THREE.MeshStandardMaterial(), lit, big ? 'map' : 'vertex', 'flat', (s) => {
+  return given(new THREE.MeshStandardMaterial(), lit, big ? 'map' : 'vertex', lit.repaint ? 'flat-team' : 'flat', (s) => {
+    s.uniforms.uTeam = { value: lit.team }; s.uniforms.uAccent = { value: lit.accent };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 look;\nvarying vec3 vTint;\nvarying vec2 vRm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = look.rgb * look.rgb;\nfloat rm = floor( look.a * 255.0 + 0.5 );\nvRm = vec2( floor( rm / 16.0 ), mod( rm, 16.0 ) ) / 15.0;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 look;\nuniform vec3 uTeam, uAccent;\nvarying vec3 vTint;\nvarying vec2 vRm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = look.rgb * look.rgb;\n' + (lit.repaint ? swap(NAVY, 'uTeam', 'vTint') + swap(WALL, 'mix( vec3( 0.16 ), uTeam, 0.3 )', 'vTint') + swap(DRAWER, 'uTeam * 1.2 + 0.012', 'vTint') + swap(LINE, 'uAccent', 'vTint') : '') + '\nfloat rm = floor( look.a * 255.0 + 0.5 );\nvRm = vec2( floor( rm / 16.0 ), mod( rm, 16.0 ) ) / 15.0;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint;\nvarying vec2 vRm;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;')
@@ -86,10 +99,10 @@ export function signMaterial(lit: Lit, map: THREE.Texture): THREE.Material {
 }
 
 /** Lamps: only their colour. */
-export function glowMaterial(level: number): THREE.Material {
+export function glowMaterial(lit: Lit): THREE.Material {
   return new THREE.ShaderMaterial({
-    uniforms: { uLevel: { value: level } },
-    vertexShader: 'attribute vec4 look;\nvarying vec3 vGlow;\nuniform float uLevel;\nvoid main() { vGlow = look.rgb * look.rgb * ( look.a * 255.0 / 32.0 ) * uLevel; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    uniforms: { uAccent: { value: lit.accent }, uDim: { value: new THREE.Vector4(...(lit.dim ?? [9, 9, 9, 1])) } },
+    vertexShader: 'attribute vec4 look;\nvarying vec3 vGlow;\nuniform vec3 uAccent;\nuniform vec4 uDim;\nvoid main() { vec3 c = look.rgb * look.rgb; if ( distance( c, uDim.rgb ) < 0.03 ) c *= uDim.a; ' + (lit.repaint ? swap(ICE, 'uAccent', 'c') : '') + ' vGlow = c * ( look.a * 255.0 / 32.0 ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: 'varying vec3 vGlow;\nvoid main() { gl_FragColor = vec4( vGlow, 1.0 ); }',
   });
 }

@@ -58,6 +58,7 @@ export class MomentHud {
     el('div', 'moment-number', this.title, this.number + ' · ' + this.chapter.title);
     el('div', 'moment-name', this.title, this.chapter.moment.title);
     el('div', 'moment-text', this.title, goal);
+    this.title.classList.toggle('is-grid', this.chapter.moment.start === 'grid');
     this.title.hidden = false;
   }
 
@@ -159,7 +160,7 @@ export class MomentHud {
 /** Plain words for the end of a race. */
 export function headline(r: MomentResult, lap: boolean, out: string): string {
   if (r.place === null) return out ? 'Out of the race' : 'Not home in time';
-  if (lap) return r.place >= 18 ? 'No time that counts' : 'You start ' + nth(r.place);
+  if (lap) return out || 'You start ' + nth(r.place);
   return r.place === 1 ? 'You won' : 'You finished ' + nth(r.place);
 }
 

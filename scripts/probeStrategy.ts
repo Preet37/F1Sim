@@ -97,10 +97,9 @@ for (const def of CIRCUITS) {
     check(recommended.length === 1,
       `${def.id}/${driver.code}: ${recommended.length} options are labelled RECOMMENDED`);
     if (recommended.length === 1) {
-      const within = options.filter((o) => o.strain <= 1);
-      const want = within.length > 0
-        ? within.reduce((a, b) => (a.pitCostS <= b.pitCostS ? a : b))
-        : options.reduce((a, b) => (a.strain <= b.strain ? a : b));
+      // The race that is over first, tyres and stops together. It was the fewest stops that
+      // stayed inside the tyres' life, from before a set really wore out.
+      const want = options.reduce((a, b) => (a.raceCostS <= b.raceCostS ? a : b));
       check(recommended[0].id === want.id,
         `${def.id}/${driver.code}: recommends ${recommended[0].id}, model prefers ${want.id}`);
       if (recommended[0].stops === 1) recommendedOneStop++; else recommendedTwoStop++;

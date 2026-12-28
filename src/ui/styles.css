@@ -1130,6 +1130,8 @@ canvas#view {
   background: rgba(255, 255, 255, 0.4);
 }
 .hud-deltafill { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.timing-deltarow { display: flex; align-items: baseline; gap: 7px; }
+.hud-ghost { font-size: 12px; font-weight: 600; color: #a9dcff; }
 .hud-deltafill.good { background: var(--good); }
 .hud-deltafill.bad { background: var(--bad); }
 
@@ -1229,8 +1231,10 @@ canvas#view {
   width: 148px;
   min-width: 0;
 }
-.hud-tyreheader { display: flex; justify-content: space-between; align-items: center; }
+.hud-tyreheader { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; column-gap: 8px; }
 .hud-compound { font-size: 13px; font-weight: 700; }
+.hud-tyreplan { font-size: 12px; font-weight: 600; color: #d5dde7; white-space: nowrap; }
+.hud-tyreplan b { font-weight: 800; }
 .hud-tyregrid { margin-top: 5px; display: flex; flex-direction: column; gap: 4px; }
 .hud-tyrewrap { display: flex; align-items: center; gap: 6px; }
 .hud-tyrelabel { font-size: 12px; font-weight: 500; color: #aeb8c5; width: 31px; }
@@ -2252,9 +2256,10 @@ canvas#view {
   border: 2px solid rgba(255, 255, 255, 0.55);
 }
 
+/* The pedals have no place or size here. `TouchPads.ts` works out where they go and
+   `Hud.placePads` writes it, so what is drawn is what answers. */
 .touch-pad {
   position: absolute;
-  bottom: calc(24px + var(--safe-b));
   border-radius: 12px;
   border: 1.5px solid rgba(255, 255, 255, 0.17);
   background: rgba(255, 255, 255, 0.06);
@@ -2266,22 +2271,22 @@ canvas#view {
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.6);
 }
-.touch-throttle {
-  right: calc(18px + var(--safe-r));
-  width: 22vw; max-width: 150px; height: 34vh; max-height: 210px;
-}
 .touch-pad.touch-throttle.active { background: rgba(61, 220, 132, 0.3); border-color: var(--good); color: #fff; }
-.touch-brake {
-  right: calc(48px + var(--safe-r) + 22vw);
-  width: 16vw; max-width: 110px; height: 26vh; max-height: 160px;
-}
 .touch-pad.touch-brake.active { background: rgba(255, 77, 79, 0.3); border-color: var(--bad); color: #fff; }
-.touch-reverse {
-  right: calc(18px + var(--safe-r));
-  bottom: calc(64px + var(--safe-b) + 34vh);
-  width: 22vw; max-width: 150px; height: 46px;
+
+/* Where the stick waits for a thumb. It starts wherever the thumb lands, so this
+   only says which side of the screen that is. */
+.touch-rest {
+  position: absolute; display: none; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, 0.34);
+  background: rgba(15, 18, 24, 0.22);
+  font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
-.touch-reverse.active { background: rgba(255, 176, 46, 0.32); border-color: var(--warn); color: #fff; }
+/* Measured, never seen: how much of each edge a notch or a home bar has. */
+.touch-safe {
+  position: absolute; visibility: hidden; width: 0; height: 0;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
 
 /* --- Start gantry ---------------------------------------------------------
    Five columns of two bulbs, centred above the horizon. Positioned high in the
@@ -2829,15 +2834,12 @@ canvas#view {
   .hud-tyretemp { width: 30px; font-size: 11px; }
   .hud-fuelrow { font-size: 11px; }
 
-  /* Clear of the weather bug and of the notice rail above it, both of which
-     reach x=270 on this screen. It used to sit at x=152 and overlap both — a
-     fault the eye forgives at 58px wide and the measurement in
-     `shoot:panels` does not. Its neighbours here are the camera buttons at
-     x=216, so it goes to the right of them, on the one strip of floor in the
-     bottom band that nothing else wants. */
+  /* Beside the map, as it is on an upright phone. It stood at x=440 before, right
+     of the buttons, which is clear of every other panel and squarely on top of
+     your own car in the chase view. */
   .hud-damage {
-    top: auto; right: auto;
-    left: calc(440px + var(--safe-l)); bottom: calc(6px + var(--safe-b));
+    top: auto; left: auto;
+    right: calc(124px + var(--safe-r)); bottom: calc(6px + var(--safe-b));
     width: 58px; padding: 4px 5px 5px;
   }
   .hud-damagetitle { font-size: 11px; }
@@ -6138,65 +6140,248 @@ table.standings tr.me td.who { font-weight: 700; }
 /* On a phone                                                             */
 /* ===================================================================== */
 
-/* DRS and the battery stand over the brake pedal, where the right thumb is. */
-.touch-drs, .touch-battery {
-  height: 46px;
-  width: 16vw; max-width: 110px;
-  right: calc(48px + var(--safe-r) + 22vw);
-  letter-spacing: 0;
-  font-size: 13px;
-  color: #dfe5ec;
-  background: rgba(15, 18, 24, .72);
-}
-.touch-drs { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 8px); }
-.touch-battery { bottom: calc(24px + var(--safe-b) + min(26vh, 160px) + 62px); white-space: pre-line; line-height: 1.2; text-align: center; }
-.touch-drs.active { background: var(--good); border-color: var(--good); color: #08130c; }
-.touch-battery.ers-push, .touch-battery.ers-overtake { color: #ffd23a; border-color: rgba(255, 210, 58, .6); }
-
-/* Over the road, and only while the car is standing still. */
-.touch-reverse {
-  right: 50%; bottom: calc(42vh + var(--safe-b));
-  width: 130px; max-width: none; transform: translateX(50%);
-  background: rgba(15, 18, 24, .8); color: #fff; letter-spacing: 0; font-size: 14px;
-}
-.touch-throttle, .touch-brake { letter-spacing: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); background: rgba(15, 18, 24, .34); border-color: rgba(255, 255, 255, .4); }
-
+.hud-fuelrow:has(.hud-fueldelta:empty) { display: none; }
 @media (max-height: 470px), (max-width: 620px) {
   /* A dry track says nothing worth the room on a phone. */
   .hud-weather.is-dry { display: none; }
 }
-.hud-fuelrow:has(.hud-fueldelta:empty) { display: none; }
-
 @media (max-height: 470px) {
   .hud-weather { bottom: calc(92px + var(--safe-b)); }
-  /* The pedals have the bottom right corner, so the map goes under the running order. */
-  .hud.is-touch .hud-map { left: calc(10px + var(--safe-l)); right: auto; top: calc(166px + var(--safe-t)); bottom: auto; }
-  .hud.is-touch.pit-open .hud-map { display: none; }
-  .hud.is-touch .hud-damage { left: calc(156px + var(--safe-l)); }
-  .hud.is-touch.pit-open .hud-damage { display: none; }
-  /* A message needs the same strip of glass. It is read and gone; the map and a
-     diagram that says OK can wait for it. A damaged car keeps its diagram. */
-  .hud.is-touch:has(.hud-alerts > *, .hud-neutral-cue:not([style*='none']), .hud-pit-cue:not([style*='none']), .hud-pitslot .is-folded:not([style*='none'])) :is(.hud-map, .hud-damage:not(:has(.dmg-text-damaged, .dmg-text-critical))) { display: none; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
   .hud-gaps { gap: 6px; }
   .hud-gapvalue { font-size: 11.5px; }
-  /* The running order, the messages under it and the buttons take the whole
-     height. In the school there is no running order, so there is a map. */
-  .hud.is-touch .hud-map { display: none; }
-  #app.in-school .hud.is-touch:not(.pit-open) .hud-map { display: block; left: calc(10px + var(--safe-l)); right: auto; top: calc(84px + var(--safe-t)); bottom: auto; width: 92px; }
-  .touch-drs, .touch-battery { width: 74px; }
-  /* Messages stop above the buttons for the right thumb. */
-  .hud.is-touch .hud-notices { right: calc(78px + var(--safe-r)); }
-  .hud.is-touch:not(.pit-open) .hud-notices { bottom: calc(300px + var(--safe-b)); }
-  .hud.is-touch.pit-open .touch-drs, .hud.is-touch.pit-open .touch-battery { display: none; }
-  .hud.is-touch .hud-weather { bottom: calc(250px + var(--safe-b)); }
-  .hud.is-touch.pit-open .hud-weather { display: none; }
   /* Below the running order, not across the names in it. */
   .hud-startlights { top: calc(352px + var(--safe-t)); }
   .hud-help { width: max-content; }
-  .touch-reverse { left: calc(80px + var(--safe-l)); right: auto; bottom: calc(126px + var(--safe-b)); width: 96px; transform: none; }
-  .hud.is-touch .hud-damage { left: calc(10px + var(--safe-l)); right: auto; bottom: calc(116px + var(--safe-b)); }
+}
+
+/* NOTHING STANDS IN FRONT OF THE CAR.
+
+   Everything from here on is for a screen that is being touched, and it has one
+   rule: the player's own car and the road straight ahead of it are the picture,
+   in every camera, and no panel or button goes there. In the chase view the car
+   is a quarter of the screen's height either side of the middle. What is left is
+   a column down each edge and the sky.
+
+   `--pad-l`, `--pad-r` and `--pad-top` are how far the thumbs' pads reach in from
+   the left, from the right and up from the bottom. `Hud.placePads` writes them
+   from the same rectangles that a thumb is tested against. */
+.touch-throttle, .touch-brake { letter-spacing: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); background: rgba(15, 18, 24, .34); border-color: rgba(255, 255, 255, .4); }
+.touch-drs, .touch-battery {
+  --pad-h: calc(var(--pad-top) - 10px - var(--safe-b));
+  right: calc(var(--pad-r) + 8px); width: 78px; height: calc((var(--pad-h) - 8px) / 2);
+  letter-spacing: 0; font-size: 11.5px; line-height: 1.3; text-align: center; white-space: pre-line;
+  color: #dfe5ec; background: rgba(15, 18, 24, .62);
+}
+.touch-drs { bottom: calc(14px + var(--safe-b) + var(--pad-h) / 2); font-size: 13px; }
+.touch-battery { bottom: calc(10px + var(--safe-b)); }
+/* Both pedals are on the right here, so the two buttons lie along the top of them. The
+   cameras over the driver's head have a mirror beside the pedal, so there as well. The
+   driver's own eye has its mirror above the pedals instead, and keeps them at the side. */
+.hud[data-steer='stick']:not([data-camera='driver']) :is(.touch-drs, .touch-battery),
+.hud:is([data-camera='cockpit'], [data-camera='onboard-t']) :is(.touch-drs, .touch-battery) {
+  --row: calc(max(var(--pad-r), 190px + var(--safe-r)) - 10px - var(--safe-r));
+  bottom: calc(var(--pad-top) + 8px); height: 38px; line-height: 1.2; font-size: 11.5px;
+  right: calc(10px + var(--safe-r)); width: calc((var(--row) - 8px) / 2);
+}
+.hud[data-steer='stick']:not([data-camera='driver']) .touch-drs,
+.hud:is([data-camera='cockpit'], [data-camera='onboard-t']) .touch-drs { right: calc(18px + var(--safe-r) + (var(--row) - 8px) / 2); }
+.touch-drs.armed { border-color: var(--good); color: #a5f3c5; }
+.touch-drs.active { background: var(--good); border-color: var(--good); color: #08130c; }
+.touch-battery.ers-push, .touch-battery.ers-overtake { color: #ffd23a; border-color: rgba(255, 210, 58, .6); }
+
+/* A tablet has room for the panels a desktop has. The thumbs only want the corners. */
+@media (min-width: 621px) and (min-height: 471px) {
+  .hud.is-touch .hud-map { left: calc(var(--pad-l) + 8px); right: auto; bottom: calc(10px + var(--safe-b)); width: 150px; height: auto; }
+  .hud.is-touch .hud-notices { bottom: calc(var(--pad-top) + 8px); }
+}
+
+/* The parts of a phone that are the same whichever way up it is. */
+@media (max-height: 470px) and (orientation: landscape), (max-width: 620px) and (orientation: portrait) {
+  /* The two buttons on the glass say it. */
+  .hud.is-touch :is(.hud-ersbadge, .hud-drs) { display: none; }
+  .hud.is-touch .tower-fastest { display: none !important; }
+  .hud.is-touch .hud-damage { display: none; }
+  .hud.is-touch.is-hurt .hud-damage { display: block; }
+
+  /* The messages, in the sky. They start at the top and grow down, so there is no
+     fade at that end and nothing to slide in from. */
+  .hud.is-touch:not(.pit-open) .hud-notices {
+    --slide: 0px; padding-left: 0;
+    width: auto; max-width: 360px; margin-inline: auto;
+    justify-content: flex-start; gap: 5px;
+    -webkit-mask-image: none; mask-image: none;
+  }
+  .hud.is-touch .hud-alerts { gap: 5px; }
+  .hud.is-touch .hud-radiocard { --radio-h-max: 0px; width: 100%; height: auto; align-self: stretch; padding: 5px 9px 7px; }
+  .hud.is-touch .radio-rule { margin: 4px 0; }
+  /* A question has two buttons under it, so it keeps the one line that asks it. */
+  .hud.is-touch .hud-radiocard:has(.radio-choice:not([style*='none'])) .radio-turn:nth-child(n+2) { display: none !important; }
+  .hud.is-touch .radio-btn { min-height: 32px; font-size: 13px; }
+  .hud.is-touch .timing-small { gap: 7px; }
+  .hud.is-touch .timing-item { gap: 3px; }
+  .hud.is-touch :is(.timing-label, .timing-value) { font-size: 11px; }
+}
+
+/* --- Held sideways ---------------------------------------------------- */
+@media (max-height: 470px) and (orientation: landscape) {
+  /* On the page and not on the display, because the driving school's card and the
+     story's stand beside it. */
+  #app:has(> .hud.is-touch) {
+    --col-l: clamp(168px, 29vw, 232px);
+    --col-r: clamp(138px, 23.5vw, 198px);
+    --strip-l: calc(18px + var(--col-l) + var(--safe-l));
+    --strip-r: calc(76px + var(--col-r) + var(--safe-r));
+    /* From the bottom: the sky ends about here, and the cars ahead begin. */
+    --sky: 62vh;
+  }
+
+  /* The left column: the running order, the tyres and the gaps, the left thumb. */
+  .hud.is-touch .hud-tower, .hud.is-touch .hud-tower.is-timed { width: var(--col-l); max-width: none; }
+  .hud.is-touch .hud-carstate {
+    left: calc(10px + var(--safe-l)); right: auto; top: auto; bottom: calc(var(--pad-top) + 6px);
+    width: calc(var(--col-l) * 0.57 - 3px);
+  }
+  .hud.is-touch .hud-gaps {
+    left: calc(13px + var(--safe-l) + var(--col-l) * 0.57); right: auto; top: auto; bottom: calc(var(--pad-top) + 6px);
+    width: calc(var(--col-l) * 0.43 - 3px); max-width: none; box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 1px; padding: 3px 8px;
+  }
+  .hud.is-touch .hud-gap { text-align: left; }
+  .hud.is-touch .hud-gapvalue { font-size: 12px; }
+  /* Beside the left thumb: the circuit, until something on the car is broken. */
+  .hud.is-touch .hud-map {
+    left: calc(var(--pad-l) + 8px); right: auto; top: auto; bottom: calc(10px + var(--safe-b));
+    width: calc(var(--col-l) + 2px + var(--safe-l) - var(--pad-l)); max-height: calc(var(--pad-top) - 10px - var(--safe-b));
+    overflow: hidden; box-sizing: border-box;
+  }
+  .hud.is-touch.is-hurt .hud-map { display: none; }
+  .hud.is-touch .hud-damage { left: calc(var(--pad-l) + 8px); right: auto; top: auto; bottom: calc(10px + var(--safe-b)); }
+  .hud.is-touch .hud-damage svg { width: 100%; height: calc(var(--pad-top) - 84px - var(--safe-b)); }
+
+  /* The right column: the times, the speed, the right thumb, and the three buttons
+     down the side of it. */
+  .hud.is-touch .hud-timing { width: var(--col-r); top: calc(6px + var(--safe-t)); }
+  .hud.is-touch .timing-lap.is-untimed { font-size: 18px; line-height: 1.17; }
+  .hud.is-touch .timing-sector { padding-top: 1px; padding-bottom: 2px; }
+  .hud.is-touch .hud-wheel { width: var(--col-r); top: calc(110px + var(--safe-t)); }
+  .hud.is-touch .hud-buttons {
+    left: auto; right: calc(16px + var(--col-r) + var(--safe-r)); top: calc(6px + var(--safe-t)); bottom: auto;
+    width: 52px; flex-direction: column; gap: 5px;
+  }
+  .hud.is-touch .hud-btn { box-sizing: border-box; min-width: 0; width: 52px; height: 34px; padding: 0 2px; white-space: normal; text-align: center; line-height: 1.1; }
+  .hud.is-touch .hud-weather {
+    left: auto; right: calc(16px + var(--col-r) + var(--safe-r)); top: calc(123px + var(--safe-t)); bottom: auto;
+    width: 52px; box-sizing: border-box; padding: 2px; gap: 0; justify-content: center;
+  }
+  .hud.is-touch .weather-pill { white-space: normal; text-align: center; font-size: 11px; line-height: 1.1; padding: 3px 1px; border-radius: 6px; }
+  .hud.is-touch :is(.weather-glyph, .weather-temps) { display: none; }
+
+  /* The strip of sky between them. */
+  .hud.is-touch .hud-controls { left: var(--strip-l); right: var(--strip-r); width: auto; max-width: 360px; margin-inline: auto; transform: none; }
+  .hud.is-touch .hud-startlights { left: calc((var(--strip-l) + 100vw - var(--strip-r)) / 2); }
+  .hud.is-touch:not(.pit-open) .hud-notices {
+    left: var(--strip-l); right: var(--strip-r); top: max(var(--strip-rail, 0px), calc(6px + var(--safe-t))); bottom: var(--sky);
+  }
+  .hud.is-touch ~ .render-tier-notice {
+    left: var(--strip-l) !important; right: var(--strip-r); max-width: 360px !important; margin-inline: auto; transform: none !important;
+    top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); bottom: auto !important; padding: 6px 12px !important;
+  }
+  .hud.is-touch .hud-subtitle {
+    top: auto; bottom: calc(3px + var(--safe-b)); left: var(--strip-l); right: calc(var(--pad-r) + 94px);
+    transform: none; width: auto; max-width: none; font-size: 11.5px; line-height: 1.25;
+  }
+  .hud.is-touch[data-steer='stick'] .hud-subtitle { right: calc(var(--pad-r) + 8px); }
+
+  /* The driver's own eye has its mirrors half way up, one under each column. */
+  .hud.is-touch[data-camera='driver'] :is(.hud-carstate, .hud-gaps) { display: none; }
+  .hud.is-touch[data-camera='driver'] .timing-small { display: none; }
+  .hud.is-touch[data-camera='driver'] .hud-wheel { top: calc(82px + var(--safe-t)); }
+
+  /* With mirrors in shot there is only room for the words of it. */
+  .hud.is-touch[data-mirrors] .hud-damage svg { display: none; }
+  .hud.is-touch:is([data-camera='cockpit'], [data-camera='onboard-t']).is-hurt .hud-gaps { display: none; }
+  .hud.is-touch:is([data-camera='cockpit'], [data-camera='onboard-t']) .hud-damage {
+    left: calc(13px + var(--safe-l) + var(--col-l) * 0.57); bottom: calc(var(--pad-top) + 6px); width: calc(var(--col-l) * 0.43 - 3px); box-sizing: border-box;
+  }
+
+  /* A stop being chosen has the left column to itself. */
+  .hud.is-touch.pit-open :is(.hud-tower, .hud-carstate, .hud-gaps) { display: none; }
+  .hud.is-touch.pit-open .hud-notices, .hud.is-touch.pit-open[data-mirrors] .hud-notices {
+    --rail-w: min(270px, calc(50vw - 27vh - 12px - var(--safe-l)));
+    top: calc(6px + var(--safe-t)); bottom: calc(var(--pad-top) + 6px);
+  }
+
+  /* The list of controls is read before there is a race to watch, over the running
+     order and never over the car. */
+  .hud.is-touch { --help-w: min(312px, calc(50vw - 27vh - 14px - var(--safe-l))); }
+  .hud.is-touch:has(.hud-help.visible) { --strip-l: calc(18px + var(--help-w) + var(--safe-l)); }
+  .hud.is-touch .hud-help {
+    left: calc(10px + var(--safe-l)); top: calc(6px + var(--safe-t)); transform: none; box-sizing: border-box;
+    width: var(--help-w); max-height: calc(100vh - var(--pad-top) - 12px); padding: 8px 10px;
+  }
+  .hud.is-touch .help-title { display: none; }
+  .hud.is-touch .help-grid { grid-template-columns: auto 1fr; gap: 3px 8px; line-height: 1.2; }
+  .hud.is-touch:has(.hud-help.visible) :is(.hud-tower, .hud-carstate, .hud-gaps) { visibility: hidden; }
+}
+/* The narrow ones: no room for the commentary under the car, so it has the sky. */
+@media (max-height: 470px) and (orientation: landscape) and (max-width: 740px) {
+  .hud.is-touch .cue-tag { display: none; }
+  /* The newest bulletin only. The line under them says what to do about it. */
+  .hud.is-touch .hud-control:has(~ .hud-control) { display: none; }
+  .hud.is-touch .hud-fuelrow > :first-child { font-size: 0; }
+  .hud.is-touch .hud-fuelrow > :first-child::before { content: 'Fuel'; font-size: 11px; }
+  .hud.is-touch .help-grid { font-size: 11px; line-height: 1.15; gap: 3px 6px; }
+  .hud.is-touch .help-grid .k { min-width: 0; padding: 1px 5px; }
+  .hud.is-touch .hud-subtitle, .hud.is-touch[data-steer='stick'] .hud-subtitle { top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); bottom: auto; right: var(--strip-r); }
+}
+
+/* --- Held upright ----------------------------------------------------- */
+@media (max-width: 620px) and (orientation: portrait) {
+  /* The panels stop where the road starts, about a quarter of the way down. Messages
+     and buttons hang under them, and `--cols-bottom` is where that is. */
+  .hud.is-touch .hud-carstate { top: auto; bottom: 72vh; left: calc(10px + var(--safe-l)); right: auto; width: 192px; box-sizing: border-box; }
+  .hud.is-touch .hud-timing { top: calc(8px + var(--safe-t)); }
+  .hud.is-touch .timing-sector { padding-top: 1px; padding-bottom: 2px; }
+  .hud.is-touch .hud-wheel { top: calc(118px + var(--safe-t)); }
+  .hud.is-touch .hud-gaps { top: calc(200px + var(--safe-t)); }
+  .hud.is-touch .hud-map { display: none; }
+  .hud.is-touch .timing-lap.is-untimed { font-size: 17px; line-height: 1.17; }
+  .hud.is-touch .hud-buttons { top: calc(var(--cols-bottom, 236px) + 6px); bottom: auto; gap: 5px; }
+  .hud.is-touch .hud-btn { box-sizing: border-box; min-width: 0; width: 56px; height: 34px; padding: 0 2px; white-space: normal; text-align: center; line-height: 1.1; }
+  .hud.is-touch .hud-weather { top: calc(var(--cols-bottom, 236px) + 126px); bottom: auto; left: auto; right: calc(10px + var(--safe-r)); padding: 4px 6px; gap: 0; }
+  .hud.is-touch :is(.weather-glyph, .weather-temps) { display: none; }
+  .hud.is-touch .hud-damage { top: calc(var(--cols-bottom, 236px) + 134px); bottom: auto; left: calc(10px + var(--safe-l)); right: auto; }
+  .hud.is-touch .hud-startlights { top: calc(var(--cols-bottom, 236px) + 8px); }
+  .hud.is-touch:not(.pit-open) .hud-notices {
+    left: calc(10px + var(--safe-l)); right: calc(74px + var(--safe-r)); margin-inline: 0;
+    top: var(--strip-rail, 242px); bottom: 48vh;
+  }
+  .hud.is-touch .hud-subtitle {
+    left: calc(10px + var(--safe-l)); right: calc(74px + var(--safe-r)); top: var(--strip-top, 242px); bottom: auto;
+    transform: none; width: auto; max-width: none; font-size: 11.5px; line-height: 1.25;
+  }
+  .hud.is-touch ~ .render-tier-notice {
+    left: 10px !important; right: 74px; top: var(--strip-top, 242px); bottom: auto !important;
+    transform: none !important; max-width: none !important; padding: 6px 12px !important;
+  }
+  /* Between the two pads, where the car is not. */
+  .hud.is-touch[data-steer][data-camera] :is(.touch-drs, .touch-battery) {
+    left: calc(var(--pad-l) + 8px); right: calc(var(--pad-r) + 8px); width: auto; height: calc((var(--pad-h) - 8px) / 2); font-size: 11.5px;
+  }
+  .hud.is-touch[data-steer][data-camera] .touch-drs { bottom: calc(14px + var(--safe-b) + var(--pad-h) / 2); }
+  .hud.is-touch[data-steer][data-camera] .touch-battery { bottom: calc(10px + var(--safe-b)); }
+
+  .hud.is-touch.pit-open :is(.hud-tower, .hud-carstate) { display: none; }
+  .hud.is-touch.pit-open .hud-notices, .hud.is-touch.pit-open[data-mirrors] .hud-notices {
+    top: calc(6px + var(--safe-t)); bottom: 62vh; right: auto; width: calc(100vw - 196px + var(--slide)); --rail-w: calc(100vw - 196px);
+  }
+  .hud.is-touch .hud-help {
+    left: 10px; right: 10px; top: calc(6px + var(--safe-t)); transform: none; width: auto; max-height: 60vh; box-sizing: border-box; padding: 10px 12px;
+  }
+  .hud.is-touch .help-title { display: none; }
+  .hud.is-touch:has(.hud-help.visible) :is(.hud-tower, .hud-carstate, .hud-gaps, .hud-timing, .hud-wheel) { visibility: hidden; }
 }
 
 /* Moving round the menus with a pad or the arrow keys. */
@@ -6207,3 +6392,19 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (min-aspect-ratio: 21 / 10) and (min-width: 1800px) {
   .hud { left: calc((100vw - 177.78vh) / 2); right: calc((100vw - 177.78vh) / 2); }
 }
+
+/* ===================================================================== */
+/* The commentary, in writing                                             */
+/* ===================================================================== */
+
+/* One small line along the bottom edge, below the car in every camera. It has no box,
+   because a box down there is a stripe across the road. */
+.hud-subtitle {
+  position: absolute; left: 50%; bottom: calc(8px + var(--safe-b));
+  transform: translateX(-50%); width: max-content; max-width: min(720px, 54vw);
+  text-align: center; text-wrap: balance; pointer-events: none;
+  font-size: 13px; line-height: 1.35; color: #fff;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.95), 0 1px 6px rgba(0, 0, 0, 0.8);
+}
+.subtitle-who { display: inline; margin-right: 6px; font-weight: 700; color: #aeb8c5; }
+.subtitle-text { display: inline; font-weight: 500; }

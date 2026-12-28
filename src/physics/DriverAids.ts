@@ -222,7 +222,9 @@ export function applyDriverAids(
   }
 
   // --- Anti-lock -----------------------------------------------------------
-  if (aids.abs && c.brake > 0) c.brake = Math.min(c.brake, car.brakeLimitFraction * 0.97);
+  // In reverse the brake is what drives the car, and at a standstill the limit is
+  // a sixth of the pedal: it could not back out of anything.
+  if (aids.abs && c.brake > 0 && !(c.reverse && vx < 1.2)) c.brake = Math.min(c.brake, car.brakeLimitFraction * 0.97);
 
   // --- Traction control ----------------------------------------------------
   if ((aids.traction > 0 || led) && c.throttle > 0 && !car.inReverse) {

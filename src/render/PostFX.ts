@@ -427,8 +427,7 @@ const GRADE_SHADER = {
     uAspect: { value: 1.6 },
     /** Overall AO strength; 0 disables the taps entirely. */
     uAO: { value: 0.0 },
-    /** AO sampling radius in metres. */
-    uAORadius: { value: 0.5 },
+    tContact: { value: null as THREE.Texture | null },
     /** One over the render target size, in pixels. */
     uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     /**
@@ -495,7 +494,7 @@ const GRADE_SHADER = {
     uniform float uProjScale;
     uniform float uAspect;
     uniform float uAO;
-    uniform float uAORadius;
+    uniform sampler2D tContact;
     uniform vec2 uTexel;
     uniform float uGradeOn;
     uniform vec3 uBalance;
@@ -513,11 +512,10 @@ const GRADE_SHADER = {
     }
 
     /** Depth buffer value to distance from the eye, in metres. */
-    // Tap spacing is what separates a smear from a row of ghosts: 0.02 of the
-    // frame over fourteen taps stays under three pixels at 1920. probe:effects
-    // holds it there.
+    // Tap spacing is what separates a smear from a row of ghosts. It is a pixel and
+    // a half up to 2100 across, and under three at 4K. probe:effects holds it there.
     const float MAX_BLUR = 0.02;
-    const int BLUR_TAPS = 14;
+    const int BLUR_TAPS = 28;
 
     ${FX_DEPTH}
 
@@ -528,123 +526,6 @@ const GRADE_SHADER = {
       // instead of a division by zero.
       d = min(d, 0.9999999);
       return (uNear * uFar) / (uFar - d * (uFar - uNear));
-    }
-
-    /**
-     * Screen-space ambient occlusion from depth alone.
-     *
-     * The naive version of this — "count how many neighbours are nearer than I
-     * am" — does not work, and it is worth saying why, because it is the
-     * version everybody writes first and it is what the first attempt here did.
-     * A flat panel seen at a grazing angle has an enormous depth gradient
-     * across it: at 30 degrees, neighbours half a metre away in screen space
-     * are a quarter of a metre nearer the camera. The naive test calls that
-     * occlusion, so every flank of the car acquires a grey wash that swims
-     * about as the camera moves, and the actual creases are lost inside it.
-     *
-     * The fix is to measure depth against the LOCAL SURFACE PLANE rather than
-     * against the centre depth. Two derivatives give the plane's slope in
-     * screen space for free — no normal buffer, no second geometry pass — and
-     * the test becomes "is this neighbour in front of the plane I am lying on?"
-     * A flat panel then reports exactly zero occlusion at any angle, and only
-     * genuine geometry sticking out above the surface darkens anything.
-     *
-     * The far rejection is the other essential term: a neighbour several metres
-     * nearer is a different object, not a crease, and counting it draws a dark
-     * halo around every car against the sky.
-     */
-    float ambientOcclusion(vec2 uv, float centre, vec2 texel) {
-      // The plane fit is done in INVERSE depth, and that is not a detail.
-      //
-      // For a planar surface under a perspective projection, 1/z is an exactly
-      // linear function of screen position; z itself is not. Fitting a plane to
-      // z and extrapolating it a few hundred pixels — which is what a
-      // half-metre radius amounts to in the near field — therefore misses by a
-      // margin that grows with the offset, and the miss is read as occlusion.
-      // Since the screen radius shrinks with distance, that error shrinks too,
-      // so the road picked up a wash of false occlusion nearby which faded out
-      // further away: a perfectly straight horizontal band across the middle of
-      // every chase and onboard shot. In 1/z the fit is exact at any angle and
-      // any distance, and a flat road reports zero.
-      float invC = 1.0 / centre;
-      float didx = dFdx(invC);
-      float didy = dFdy(invC);
-      // Derivatives explode across a silhouette. Clamp to a slope no real
-      // surface plausibly has, so a pixel on the edge of the car predicts a
-      // sane plane instead of a wall.
-      //
-      // The limit is a CONSTANT in inverse-depth space, and that matters. For a
-      // plane, d(1/z) per pixel is the same number everywhere on it — that is
-      // the property this whole approach rests on — so a limit that scales with
-      // 1/z inevitably drops below the road's own constant gradient at some
-      // depth, starts clamping, and produces false occlusion from there to the
-      // horizon. The boundary lands at one particular depth, which draws a
-      // perfectly straight horizontal line across the image: the same seam the
-      // linear-depth fit produced, moved rather than removed. A fixed limit has
-      // no such crossover, and it still rejects silhouettes easily, because a
-      // silhouette jumps 1/z by two orders of magnitude more than this in a
-      // single pixel.
-      const float LIM = 0.02;
-      didx = clamp(didx, -LIM, LIM);
-      didy = clamp(didy, -LIM, LIM);
-
-      // Twelve taps on a spiral. The rotation comes from a 2x2 ordered pattern
-      // rather than a hash: it decorrelates neighbouring pixels enough to break
-      // the twelve-spoke banding, but repeats every two pixels, so what is left
-      // reads as a fine even texture instead of the salt-and-pepper noise a
-      // per-pixel random rotation leaves behind.
-      const int TAPS = 12;
-      vec2 pix = floor(gl_FragCoord.xy);
-      float ord = mod(pix.x, 2.0) + 2.0 * mod(pix.y, 2.0);
-      float rot = ord * 1.5707963;
-      float ca = cos(rot), sa = sin(rot);
-
-      // World radius to screen radius. Beyond this depth the footprint is
-      // sub-pixel and the taps just read the centre back, so it is faded out.
-      float rUv = uAORadius * uProjScale / max(centre, 0.35);
-      float occ = 0.0;
-
-      for (int i = 0; i < TAPS; i++) {
-        float fi = float(i);
-        float a = fi * 2.399963;                 // golden angle
-        float r = sqrt((fi + 0.5) / float(TAPS)); // uniform disc coverage
-        vec2 o = vec2(cos(a), sin(a)) * r;
-        o = vec2(o.x * ca - o.y * sa, o.x * sa + o.y * ca) * rUv;
-        o.x /= uAspect;
-
-        // Where the local plane says this neighbour should be.
-        // Whole pixels: the depth read is one pixel's, and on ground seen edge-on
-        // half a row is a metre, which drew dotted rows across every flat surface.
-        vec2 dp = floor(o / texel + 0.5);
-        float predictedInv = invC + didx * dp.x + didy * dp.y;
-        float predicted = 1.0 / max(predictedInv, 1e-4);
-
-        float d = linearDepth(uv + dp * texel);
-        float diff = predicted - d;
-        // Ramp in from 30mm, so shading noise and depth precision do not
-        // register, and out again past 0.9m, beyond which it is another object.
-        //
-        // 30mm rather than 15mm, and this is a measured change. Twelve taps is
-        // a coarse estimator: the per-pixel variance in the result is large, and
-        // the 2x2 rotation below turns that variance into a fixed fine pattern
-        // rather than removing it. On a surface that should report exactly zero
-        // — a flat road — the estimate still wanders, because the road is a
-        // tessellated sweep and the plane fit is only exact WITHIN a triangle,
-        // not across an edge. With the ramp opening at 15mm those sub-centimetre
-        // facet steps cleared it, and the asphalt picked up a fine crawling
-        // texture worth about 0.7 of a display level. Nothing that is genuinely
-        // a crevice is under 30mm deep.
-        occ += smoothstep(0.030, 0.15, diff) * (1.0 - smoothstep(0.35, 0.9, diff));
-      }
-
-      occ /= float(TAPS);
-      // Fade the whole effect out with distance: at 65m a half-metre radius is
-      // a couple of pixels and all it contributes is noise. It used to run to
-      // 90m, which is well past the range at which the footprint stops
-      // resolving, so the last forty metres of every straight was paying for
-      // noise and getting no occlusion.
-      occ *= 1.0 - smoothstep(30.0, 65.0, centre);
-      return clamp(occ, 0.0, 1.0);
     }
 
     /** How far this pixel has moved across the screen since the last frame. */
@@ -702,17 +583,23 @@ const GRADE_SHADER = {
       return clamp(uv + bend, vec2(0.0005), vec2(0.9995));
     }
 
-    /** Half-size smoke, taking only samples from the same side of an edge. */
-    vec4 smokeAt(vec2 uv) {
+    /**
+     * The smoke and the contact shading are drawn at half the size. This takes the four
+     * nearest of each that are on the same side of an edge as this point.
+     */
+    vec4 smokeAt(vec2 uv, out float ao) {
       float z = linearDepth(uv);
       vec4 sum = vec4(0.0);
       float weight = 0.0;
+      ao = 0.0;
       for (int i = 0; i < 4; i++) {
         vec2 q = uv + (vec2(float(i & 1), float(i >> 1)) - 0.5) * uSmokeTexel;
         float w = 1.0 / (0.02 + abs(linearDepth(q) - z) / z);
         sum += texture2D(tSmoke, q) * w;
+        ao += texture2D(tContact, q).r * w;
         weight += w;
       }
+      ao /= weight;
       return sum / weight;
     }
 
@@ -732,12 +619,16 @@ const GRADE_SHADER = {
 
       vec3 colour;
       if (far > 0.0007) {
-        float jitter = dither(gl_FragCoord.xy + uTime * 60.0) - 0.5;
+        // As many looks as it is long, one every pixel and a half, and evenly spaced.
+        // It used to be fourteen whatever the length, shaken about to hide the gaps, and
+        // at speed that was grain that crawled over everything but the middle of the road.
+        int taps = int(clamp(ceil(length(smear / uTexel) / 1.5), 4.0, float(BLUR_TAPS)));
         float z = linearDepth(at);
         vec3 sum = vec3(0.0);
         float weight = 0.0;
         for (int i = 0; i < BLUR_TAPS; i++) {
-          vec2 q = at + smear * ((float(i) + 0.5 + jitter) / float(BLUR_TAPS) - 0.5);
+          if (i >= taps) break;
+          vec2 q = at + smear * ((float(i) + 0.5) / float(taps) - 0.5);
           // Something nearer than this point is in front of it, not part of its
           // smear: without this the car bleeds into the road it is driving on.
           float w = 1.0 - smoothstep(0.3, 0.9 + z * 0.03, z - linearDepth(q));
@@ -794,9 +685,9 @@ const GRADE_SHADER = {
       // Ambient occlusion. Applied before the vignette and after the blur, so
       // that at speed the periphery smears an already-occluded image rather
       // than acquiring crisp AO on top of a smeared one.
+      float ao;
+      vec4 smoke = smokeAt(vUv, ao);
       if (uAO > 0.001) {
-        float centre = linearDepth(vUv);
-        float ao = ambientOcclusion(vUv, centre, uTexel);
         // Occlusion attenuates ambient light, which is roughly proportional to
         // how little of the pixel's brightness came from the key light. Rather
         // than track that, this leans on luminance: a blown highlight is
@@ -810,7 +701,6 @@ const GRADE_SHADER = {
 
       // Smoke goes on after the contact shading: it hides a crease, it does not
       // have one. Light shafts are in the air in front of both.
-      vec4 smoke = smokeAt(vUv);
       colour = colour * (1.0 - smoke.a) + smoke.rgb;
       if (uShaftColor.r > 0.0) {
         vec2 o = uSmokeTexel * 2.0;
@@ -1216,15 +1106,10 @@ export class PostFX {
     this.grade.uniforms.tBloom.value = this.bloom.texture;
     this.grade.uniforms.uBloom.value = BLOOM_STRENGTH;
     this.grade.uniforms.tSmoke.value = this.fx.smoke.texture;
+    this.grade.uniforms.tContact.value = this.fx.contact.texture;
     this.grade.uniforms.tMirror.value = this.fx.mirror.texture;
     this.grade.uniforms.tShafts.value = this.fx.shafts.texture;
     this.cut = true;
-    // 0.6, down from 0.85. The occlusion this pass produces is a twelve-tap
-    // estimate with no blur after it, so its noise scales with its strength;
-    // measured against a frame with the pass disabled it was contributing
-    // around forty per cent of all the high-frequency variance on the road.
-    // What it is FOR — stopping objects floating — is carried by the strong
-    // contacts, and those survive at 0.6 with the noise cut by a third.
     this.aoStrength = 0.6;
     this.grade.uniforms.uAO.value = this.aoStrength;
     // Whatever grade was in force before the chain was rebuilt. The Video tab

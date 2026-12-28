@@ -56,6 +56,12 @@ public/assets/materials/manifest.json
 !public/assets/story/
 public/assets/story/*
 !public/assets/story/people/
+!public/assets/story/sets/
+!public/assets/story/cards/
+!public/assets/world/
+!public/assets/voice/
+# Finished recordings, kept so that only changed lines are made again.
+tools/voice/.cache/
 
 # THIRD-PARTY ARTWORK. Issue #36.
 #

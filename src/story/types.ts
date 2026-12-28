@@ -9,7 +9,7 @@
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */
@@ -26,15 +26,16 @@ export type Mood =
  *   react  somebody who is not speaking (`on`)
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
-export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'box' | 'pen';
+export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
 
 /**
  * Something remembered: an answer, or how a race went.
  *
- * Three kinds are never written in the script. The race director sets
- * `passed-<CODE>` while the player is ahead of a car it started behind, the
- * goal's flags before the `flag` cue is read, and `need-<place>` for the place
- * the last race asks for.
+ * Four kinds are never written in the script. The race director sets
+ * `passed-<CODE>` while the player is ahead of a car it started behind,
+ * `lost-<CODE>` while a car that started behind the player is not behind any
+ * more, the goal's flags before the `flag` cue is read, and `need-<place>` for
+ * the place the last race asks for.
  */
 export type Flag = string;
 
@@ -61,7 +62,7 @@ export interface Line {
 
 /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
 export interface Act {
-  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway';
+  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway' | 'lift' | 'wave' | 'spray';
   who: CastId;
   prop?: Prop;
   shot?: Shot;
@@ -72,6 +73,8 @@ export interface Act {
 export interface Answer {
   /** What the driver says, aloud, when it is picked. It is also the button. */
   say: string;
+  /** What it is likely to do, under the button. Only the career says. */
+  hint?: string;
   sets?: Flag[];
   then: Line[];
 }
@@ -141,8 +144,8 @@ export interface Moment {
   goal: Goal;
   extra: Goal[];
   radio: RadioCue[];
-  /** Flags for how it went, first match wins in each group. */
-  after: { flag: Flag; when: 'goal' | 'missed' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar'; car?: string }[];
+  /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. */
+  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar'; car?: string }[];
 }
 
 export interface Chapter {

@@ -1,6 +1,6 @@
 import { clamp, clamp01 } from '../core/MathUtils';
 import { getCompound, WET_COMPOUNDS, type CompoundId } from '../data/tires';
-import { RACE_PACE_SLIP_POWER, steadyGrip } from '../physics/TireModel';
+import { BLANKET_LOSS, CLIFF_START, RACE_PACE_SLIP_POWER, steadyGrip, wearFactorOf } from '../physics/TireModel';
 import type { Team } from '../data/teams';
 import type { Driver } from '../data/teams';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
@@ -36,12 +36,10 @@ import type { StintPlan } from './CarEntry';
  *
  * What is NOT here, and is deliberately absent rather than invented:
  *
- *   A LAP-TIME MODEL. Nothing in this game converts grip, fuel mass and
- *   compound into a predicted lap time, so no option carries a "this is 4.2s
- *   faster over the race" claim. Two stops buys grip and costs a pit loss, and
- *   the honest way to say that is to state both quantities and let the driver
- *   weigh them. A fabricated delta would look far more authoritative and be
- *   worth nothing.
+ *   A PREDICTED LAP TIME. What there is instead is a DIFFERENCE: what a set
+ *   gives away as it wears, from the curve the car's own tyres are on, against
+ *   what a stop costs. That is enough to say which plan is over first, and it is
+ *   the only thing it is used for.
  *
  *   A WEATHER FORECAST. That is no longer true, and the paragraph that used to
  *   sit here said so plainly enough that it is worth recording what changed.
@@ -64,17 +62,104 @@ export interface StintLife {
 }
 
 /**
- * Laps of useful life per compound for one car on one circuit.
+ * Laps of useful life per compound for one car on one circuit, over a race of
+ * this many laps: how long before the tyre reaches the cliff.
  *
  * The medium is the reference and the other two are ratios of it, which is how
  * the engine has always expressed it. The clamp is what keeps a low-abrasion
  * circuit from producing a tyre that outlasts the race and a high-abrasion one
  * from producing a four-lap stint.
+ *
+ * A PROMISE THE ROAD KEEPS. For a long time nothing did: these were numbers on a
+ * screen, and the tyre model wore a set of softs at half a percent a lap, which
+ * is a hundred and fifty laps. No set was ever worn out, nobody ever had to
+ * stop, and the only reason anybody fitted a hard was a rule. `tyreWearRate`
+ * below is what the car's own tyres now turn at, so that a set really is
+ * finished when this says it is. `probe:tyrelife` drives them there.
  */
-export function stintLife(team: Team, driver: Driver, track: TrackDefinition): StintLife {
-  const wearMult = team.performance.tireWearMult * track.surfaceAbrasion;
-  const medium = clamp(30 / wearMult * (0.85 + driver.tyreManagement * 0.3), 12, 46);
+export function stintLife(team: Team, driver: Driver, track: TrackDefinition, laps = track.raceLaps): StintLife {
+  const medium = mediumLife(team.performance.tireWearMult, driver.tyreManagement, track) / wearPace(laps, track);
   return { soft: medium * 0.66, medium, hard: medium * 1.45 };
+}
+
+function mediumLife(wearMult: number, tyreManagement: number, track: TrackDefinition): number {
+  return clamp(30 / (wearMult * track.surfaceAbrasion) * (0.85 + tyreManagement * 0.3), 12, 46);
+}
+
+/**
+ * How much faster tyres go in a race that is not the full distance.
+ *
+ * Ten laps on tyres made for fifty is a race without tyres in it. Shortened, the
+ * race keeps its shape: a third of the distance still asks which set to start
+ * on, and whether stopping first is worth it. A race with no compulsory stop is
+ * one a set of mediums can finish.
+ */
+export function wearPace(laps: number, track: TrackDefinition): number {
+  const full = track.raceLaps;
+  if (laps <= 0 || laps >= full) return 1;
+  const pace = Math.min(3, Math.pow(full / laps, 0.75));
+  return carriesSecondCompoundRule(laps, full) ? pace : clamp(mediumLife(1, 0.75, track) / (laps * 1.12), 1, pace);
+}
+
+/**
+ * Wear a racing lap of each circuit puts into a set at the tyre model's own
+ * rate, as a share of its life: the field's median over the first laps of a
+ * race, on every circuit. What a corner takes out of a tyre is physics and comes
+ * out of the driving; this only sets the clock it runs on.
+ */
+const LAP_WEAR: Readonly<Record<string, number>> = {
+  bahrain: 0.095, jeddah: 0.113, monaco: 0.074, silverstone: 0.116, redbullring: 0.074, spa: 0.132,
+  zandvoort: 0.097, monza: 0.082, suzuka: 0.124, cota: 0.110, interlagos: 0.087,
+};
+
+/** What the tyres of every car turn at in a race of this many laps here. */
+export function tyreWearRate(track: TrackDefinition, laps = track.raceLaps): number {
+  return (1 - CLIFF_START) / (LAP_WEAR[track.id] ?? 0.1) * wearPace(laps, track);
+}
+
+/** How fast this driver uses tyres, 1 being the usual driver. The same expression as the stint lengths above. */
+export const driverWear = (tyreManagement: number): number => 1.075 / (0.85 + 0.3 * tyreManagement);
+
+/**
+ * Lap time a set gives away against a new medium, as a share of the lap: read
+ * off the race itself, the leaders of three whole fields on one kind of tyre.
+ * On the road the soft runs further below its window than the others, and that is
+ * why the difference is smaller than the grip of a warm one would say.
+ */
+const COMPOUND_PACE: Readonly<Record<'soft' | 'medium' | 'hard', number>> = { soft: -0.0045, medium: 0, hard: 0.0045 };
+
+/** Seconds a stint of `laps` on this compound costs against that many on new mediums. */
+function stintCosts(compound: 'soft' | 'medium' | 'hard', life: number, laps: number, lapS: number): Float64Array {
+  const out = new Float64Array(laps + 1);
+  for (let i = 0; i < laps; i++) {
+    const grip = wearFactorOf(Math.max(0, 1 - (1 - CLIFF_START) * (i + 0.5) / life));
+    out[i + 1] = out[i] + lapS * (COMPOUND_PACE[compound] + Math.pow(grip, -LAP_TIME_GRIP_EXPONENT) - 1);
+  }
+  return out;
+}
+
+/**
+ * The best laps to stop on for this order of tyres, and what the race then costs
+ * against one on new mediums all the way. Every split is tried: there are not
+ * many.
+ */
+function bestSplit(
+  compounds: readonly ('soft' | 'medium' | 'hard')[], laps: number, life: StintLife, lapS: number, stopS: number,
+): { ends: number[]; costS: number } {
+  const n = compounds.length, costs = compounds.map((c) => stintCosts(c, life[c], laps, lapS));
+  let best = Infinity, ends: number[] = [];
+  const cold = lapS * (Math.pow(1 - BLANKET_LOSS, -LAP_TIME_GRIP_EXPONENT) - 1);
+  const go = (i: number, from: number, cost: number, at: number[]): void => {
+    if (cost >= best) return;
+    if (i === n - 1) {
+      const all = cost + costs[i][laps - from];
+      if (all < best) { best = all; ends = at; }
+      return;
+    }
+    for (let to = from + 1; to <= laps - (n - 1 - i); to++) go(i + 1, to, cost + costs[i][to - from] + stopS + cold, [...at, to]);
+  };
+  go(0, 0, 0, []);
+  return { ends, costS: best };
 }
 
 /**
@@ -110,67 +195,56 @@ export interface StrategyOption {
   pitCostS: number;
   /** How much of each stint's life the plan actually asks for, 0..1+. */
   strain: number;
+  /** Seconds over the race against one on new mediums all the way, stops and all. Only differences mean anything. */
+  raceCostS: number;
 }
 
 /**
  * The strategies worth offering for this car, this circuit, this distance.
  *
  * Three of them, always in the same order, so the cards do not move about
- * between circuits: a one-stop, a two-stop, and an aggressive two-stop that
- * starts on the soft. Which one carries the RECOMMENDED label is decided by
- * the tyre model — whether the distance can actually be covered in two stints
- * of this car's tyre life — and that is the same test the engine's own planner
- * makes.
+ * between circuits: the best race with one stop, the best with two that starts
+ * steadily, and the best with two that starts on the soft. Which tyres those are
+ * and which laps they stop on is worked out from the tyre itself: what a lap
+ * costs as a set goes off, against what a stop costs here. The quickest of them
+ * is the recommendation.
  *
- * `strain` is the number the recommendation turns on: the fraction of a
- * compound's useful life each stint asks for. Above 1.0 the plan is running
- * tyres past the cliff and the lap times fall away; the strategist will not
- * recommend one of those, and the card says so.
+ * `strain` is the fraction of a compound's useful life the hardest stint asks
+ * for. Above 1.0 the plan runs a set past the cliff, and the card says so.
  */
 export function strategyOptions(
   team: Team, driver: Driver, track: TrackDefinition, laps: number,
 ): StrategyOption[] {
-  const life = stintLife(team, driver, track);
+  const life = stintLife(team, driver, track, laps);
   const loss = pitLossS(team, track);
 
-  const build = (
-    id: string, compounds: CompoundId[], fractions: number[], why: string,
-  ): StrategyOption => {
-    // Stops are placed by splitting the distance in the proportions given, then
-    // rounded onto laps that exist. A one-lap race has no room for a stop and
-    // the clamp is what stops the plan asking for lap zero.
-    const stints: Stint[] = [];
-    let used = 0;
-    let strain = 0;
-    for (let i = 0; i < compounds.length; i++) {
-      const isLast = i === compounds.length - 1;
-      const want = isLast ? laps - used : Math.round(laps * fractions[i]);
-      const len = Math.max(1, want);
-      const pitOnLap = isLast ? -1 : clamp(used + len, 1, Math.max(1, laps - 1));
-      stints.push({ compound: compounds[i], laps: len, pitOnLap });
-      used = pitOnLap > 0 ? pitOnLap : laps;
-      strain = Math.max(strain, len / lifeOf(life, compounds[i]));
+  /** The quickest of these orders of tyres over this distance, on the laps that suit it. */
+  const build = (id: string, orders: readonly ('soft' | 'medium' | 'hard')[][], why: string): StrategyOption => {
+    let pick = orders[0], split = { ends: [] as number[], costS: Infinity };
+    for (const o of orders) {
+      const at = bestSplit(o, Math.max(laps, o.length), life, track.referencePoleTimeS, loss);
+      if (at.costS < split.costS) { split = at; pick = o; }
     }
+    const stints: Stint[] = pick.map((compound, i) => {
+      const from = i === 0 ? 0 : split.ends[i - 1], to = split.ends[i] ?? laps;
+      return { compound, laps: to - from, pitOnLap: i === pick.length - 1 ? -1 : to };
+    });
     return {
-      id, label: '', stops: compounds.length - 1, stints, why,
-      pitCostS: (compounds.length - 1) * loss,
-      strain,
+      id, label: '', stops: pick.length - 1, stints, why,
+      pitCostS: (pick.length - 1) * loss,
+      strain: stints.reduce((a, s) => Math.max(a, s.laps / lifeOf(life, s.compound)), 0),
+      raceCostS: split.costS,
     };
   };
 
   const options = [
-    build('one-stop', ['medium', 'hard'], [0.42], 'Fewest stops, longest stints. The hard will carry it if you look after it.'),
-    build('two-stop', ['medium', 'hard', 'medium'], [0.32, 0.34], 'Fresh rubber twice. Costs a second stop and buys grip everywhere else.'),
-    build('aggressive', ['soft', 'medium', 'hard'], [0.22, 0.38], 'Soft off the line for track position, then convert. Hardest on the tyres.'),
+    build('one-stop', [['medium', 'hard'], ['soft', 'hard'], ['soft', 'medium'], ['hard', 'medium']], 'Fewest stops, longest stints.'),
+    build('two-stop', [['medium', 'hard', 'medium'], ['medium', 'medium', 'hard'], ['medium', 'medium', 'soft'], ['medium', 'hard', 'hard']], 'Fresh rubber twice. Costs a second stop and buys grip everywhere else.'),
+    build('aggressive', [['soft', 'medium', 'hard'], ['soft', 'hard', 'medium'], ['soft', 'medium', 'medium'], ['soft', 'soft', 'medium']], 'Soft off the line for track position, then convert.'),
   ];
 
-  // The recommendation: the cheapest plan that does not ask a tyre to go past
-  // its cliff. If every plan does — a very abrasive circuit, or a long race —
-  // the least strained one wins, and its card says what it is asking for.
-  const within = options.filter((o) => o.strain <= 1);
-  const pick = within.length > 0
-    ? within.reduce((a, b) => (a.pitCostS <= b.pitCostS ? a : b))
-    : options.reduce((a, b) => (a.strain <= b.strain ? a : b));
+  // The recommendation: the one that is over first.
+  const pick = options.reduce((a, b) => (a.raceCostS <= b.raceCostS ? a : b));
 
   for (const o of options) {
     o.label = o === pick ? 'RECOMMENDED'
@@ -217,6 +291,27 @@ export function plannedStrategy(
 
 function lifeOf(life: StintLife, c: CompoundId): number {
   return c === 'soft' ? life.soft : c === 'hard' ? life.hard : life.medium;
+}
+
+/**
+ * A plan for one of the computer's cars: the quickest races there are here, near
+ * enough to one another, shared out over the field. Nobody has told the others.
+ */
+export function fieldPlan(team: Team, driver: Driver, track: TrackDefinition, laps: number, twoKinds: boolean, roll: (n: number) => number): StintPlan[] {
+  const life = stintLife(team, driver, track, laps), loss = pitLossS(team, track), S = 'soft', M = 'medium', H = 'hard';
+  const orders: ('soft' | 'medium' | 'hard')[][] = [[M, H], [S, H], [S, M], [H, M], [H, S], [M, S], [S, M, M], [S, M, H], [S, H, M], [M, H, M], [M, M, S], [S, S, M]];
+  if (!twoKinds) orders.push([S], [M], [H]);
+  const all = orders.filter((o) => o.length <= laps).map((order) => {
+    // Everybody guesses the tyres and the traffic a little differently.
+    const at = bestSplit(order, laps, life, track.referencePoleTimeS, loss);
+    return { order, at, wants: at.costS + (roll(order.length * 7 + (order[0] === S ? 1 : order[0] === M ? 2 : 3) + (order.at(-1) === H ? 40 : 0)) - 0.5) * 14 };
+  }).sort((a, b) => a.wants - b.wants)[0];
+  return all.order.map((compound, i) => ({ compound, pitOnLap: all.at.ends[i] ?? -1 }));
+}
+
+/** The softest set that still has the distance in it: for a stop nobody had planned. */
+export function tyreFor(lapsLeft: number, life: StintLife): CompoundId {
+  return life.soft >= lapsLeft ? 'soft' : life.medium >= lapsLeft ? 'medium' : 'hard';
 }
 
 /** The option, in the form `CarEntry.plan` is written in. */
@@ -483,6 +578,9 @@ export function crossoverCandidates(
 ): CompoundId[] {
   const want = conditionsCompound(wetness, trackTempC, dryPreference);
   if (want === current) return [current];
+  // One dry tyre for another is the plan's business and not the weather's. Asked here, a car
+  // on mediums with softs to come is told on lap two that softs are quicker, and stops.
+  if (!isWetCompound(want) && !isWetCompound(current)) return [current];
   if (available.includes(want)) return [current, want];
   // The tyre the conditions want is barred by the two-compound rule. Anything
   // legal in the same family will do — a hard instead of a medium costs a
