@@ -92,13 +92,35 @@ export interface RearLightInputs {
   harvestFrac: number;
   /** False for a car that has been recovered off the circuit. */
   running: boolean;
+  /** A 2026 car with less electric power than whoever is behind it may expect. */
+  warning?: ElectricWarning;
 }
+
+/**
+ * A 2026 car can stop pulling in the middle of a straight with nobody on the
+ * brakes, so its light says so to the car behind, on any tyre: one blink for less
+ * electric power, two for none, and a fast flash while it is charging. As
+ * described by Formula 1 and the press for 2026. That it is repeated once a second
+ * is the game's own choice.
+ */
+export type ElectricWarning = 'less' | 'none' | 'charging' | null;
+
+/** What to warn of. Only flat out and at speed: anywhere else a car may well be slow. */
+export function electricWarning(throttle: number, speedMs: number, deployW: number, harvestW: number, maxW: number): ElectricWarning {
+  if (throttle < 0.9 || speedMs < 60) return null;
+  if (harvestW > maxW * 0.05) return 'charging';
+  return deployW < maxW * 0.05 ? 'none' : deployW < maxW * 0.5 ? 'less' : null;
+}
+
+const BLINK_S = 0.12;
 
 export interface RearLightState {
   /** The lamp is switched on at all. */
   on: boolean;
   /** It is in its flashing mode rather than steady. */
   flashing: boolean;
+  /** Dark, but for this many blinks a second. */
+  blinks?: number;
 }
 
 /**
@@ -131,6 +153,9 @@ export function rearLightState(i: RearLightInputs): RearLightState {
   // The flash is a property of the lamp, so it can only happen while the lamp
   // is on. A car on slicks in the dry recovering hard under braking shows
   // nothing, which is what a dry race looks like.
+  if (!on && i.warning) {
+    return { on: true, flashing: i.warning === 'charging', blinks: i.warning === 'less' ? 1 : i.warning === 'none' ? 2 : 0 };
+  }
   return { on, flashing: on && i.harvestFrac >= HARVEST_FLASH_FRAC };
 }
 
@@ -146,6 +171,10 @@ export function rearLightState(i: RearLightInputs): RearLightState {
  */
 export function rearLightLevel(state: RearLightState, timeS: number): number {
   if (!state.on) return 0;
+  if (state.blinks) {
+    const t = timeS % 1;
+    return t < state.blinks * 2 * BLINK_S && t % (2 * BLINK_S) < BLINK_S ? 1 : 0;
+  }
   if (!state.flashing) return 1;
   const phase = (timeS * REAR_LIGHT_FLASH_HZ) % 1;
   return phase < 0.5 ? 1 : 0.18;

@@ -23,7 +23,7 @@ import { ResolutionScaler } from './ResolutionScaler';
 import { CameraDirector } from './CameraDirector';
 import { HelmetView } from './HelmetView';
 import { EffectsDirector } from './EffectsDirector';
-import { rearLightState, rearLightLevel } from './RearLight';
+import { electricWarning, rearLightState, rearLightLevel } from './RearLight';
 import { EnvProbe } from './EnvProbe';
 import { setSurfaceWetness } from './SurfaceDetail';
 import { PostFX } from './PostFX';
@@ -2647,8 +2647,13 @@ export class Renderer {
         lowVisibility: engine.raceControl.lowVisibility,
         harvestFrac: clamp01(p.ersHarvestW / Math.max(1, p.spec.maxHarvestW)),
         running: !(car.retired && car.recovered),
+        warning: p.spec.rules === 'f1'
+          ? electricWarning(car.appliedControls.throttle, p.speedMs, p.ersDeployW, p.ersHarvestW, p.spec.ersPowerW) : null,
       });
       v.setRainLight(lit.on, rearLightLevel(lit, this.wheelSpin));
+      // Amber on both mirrors, flashing, for a car that is nearly standing on the track.
+      v.setMirrorLights(p.spec.rules === 'f1' && p.speedKph < 20 && engine.started && !car.inPitLane
+        && !(car.retired && car.recovered) && this.wheelSpin % 0.5 < 0.25);
 
       // The driver's own car, seen from inside it, is shaded by its real parts.
       const joined = !!shadows && intact && !inside;

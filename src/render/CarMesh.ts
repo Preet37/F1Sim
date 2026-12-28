@@ -15,7 +15,7 @@ import {
   buildSidewallBands, sidewallMaterial, tyreProfile, wheelPhase,
 } from './TyreTexture';
 import type { CompoundId } from '../data/tires';
-import { buildCockpit, type CockpitVisual } from './CockpitMesh';
+import { buildCockpit, MIRROR_GLASS_Z, MIRROR_X, MIRROR_Y, type CockpitVisual } from './CockpitMesh';
 import type { WheelDetail } from './SteeringWheel';
 import { carbonWeaveMap, disposeDetailMaps } from './DetailMaps';
 
@@ -106,6 +106,8 @@ export interface CarVisual {
    * not here and not by the caller. See that file for the articles.
    */
   setRainLight(on: boolean, brightness: number): void;
+  /** The amber lights on the mirrors of a 2026 car. */
+  setMirrorLights(on: boolean): void;
   /** The bodywork that can be knocked off, by name. */
   bodyParts: Record<BodyPartId, BodyPart>;
   /** Rolling radius, so the renderer knows the wheel's resting height. */
@@ -1728,6 +1730,17 @@ export function buildCar(
     rainLights.push(m);
   }
 
+  const amberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.0, 0.05) });
+  const amberGeo = new THREE.BoxGeometry(0.018, 0.05, 0.012);
+  const mirrorLights = new THREE.Group();
+  for (const side of [1, -1]) {
+    const m = new THREE.Mesh(amberGeo, amberMat);
+    m.position.set(side * (MIRROR_X + 0.075), MIRROR_Y, MIRROR_GLASS_Z);
+    mirrorLights.add(m);
+  }
+  mirrorLights.visible = false;
+  root.add(mirrorLights);
+
   return {
     paint: shellMat as THREE.MeshPhysicalMaterial,
     updateDetail(distance: number, intact = false): void {
@@ -1782,6 +1795,7 @@ export function buildCar(
     brakeGlow,
     actuation: act,
     rainLights,
+    setMirrorLights(on: boolean): void { mirrorLights.visible = on; },
     setRainLight(on: boolean, brightness: number): void {
       // One material, three lenses — they are one circuit on a real car too.
       //
@@ -1848,6 +1862,8 @@ export function buildCar(
       // counts live geometries across a session teardown and caught this the
       // moment it was added, which is exactly what it is for.
       rainLightMat.dispose();
+      amberMat.dispose();
+      amberGeo.dispose();
       for (const g of lensCache.values()) g.dispose();
       // The band materials are shared across the whole field and owned by
       // TyreTexture's cache, so they are emphatically NOT disposed here.
