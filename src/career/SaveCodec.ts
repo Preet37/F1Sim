@@ -303,6 +303,9 @@ function backfill(state: CareerState): void {
     if (t.done !== undefined) t.done = Array.isArray(t.done) ? t.done.filter((id) => !!stepById(id)) : [];
     if (t.aeroLog !== undefined && !(t.aeroLog && [t.aeroLog.season, t.aeroLog.period, t.aeroLog.hours, t.aeroLog.runs].every(Number.isFinite))) delete t.aeroLog;
     if (t.halfTime !== undefined && !(t.halfTime && Number.isFinite(t.halfTime.season) && Number.isFinite(t.halfTime.place))) delete t.halfTime;
+    if (t.deal !== undefined && !(t.deal && typeof t.deal.driverId === 'string' && [t.deal.mood, t.deal.fairUsd, t.deal.rtg].every(Number.isFinite) && Array.isArray(t.deal.why))) delete t.deal;
+    if (t.talks !== undefined && !(t.talks && Number.isFinite(t.talks.round) && typeof t.talks.with === 'object' && t.talks.with)) delete t.talks;
+    if (t.scouted !== undefined && !Array.isArray(t.scouted)) delete t.scouted;
     if (t.rivalParts !== undefined && !Array.isArray(t.rivalParts)) delete t.rivalParts;
     // A part of the car that nobody worked on before has no work in it, which is not the same as nothing written down.
     for (const team of state.world?.tiers?.F1?.teams ?? []) if (team.upgrades) team.upgrades = { ...emptyUpgrades(), ...team.upgrades };

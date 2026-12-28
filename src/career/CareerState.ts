@@ -15,6 +15,7 @@ import type { EngineLog } from './Engines';
 import type { HeadNews } from './Heads';
 import type { TeamRules } from './TeamRules';
 import type { AeroLog } from './DevTree';
+import type { DriverDeal, Talk } from './Contracts';
 import type { JobId } from './PracticeJobs';
 import type { SeasonTables } from './DriverRecords';
 
@@ -75,8 +76,10 @@ export const SAVE_VERSION = 2;
  *    before that is given the numbers that were constants, so nothing changes for it.
  * 9: the development tree, wind tunnel hours and the test house. A team from before that has
  *    an empty plot and a tree with nothing built, and keeps every upgrade it had.
+ * 10: the second driver's mood and deal, offers and scouts. A driver from before that starts out
+ *    content with what they are paid.
  */
-export const SAVE_MINOR = 9;
+export const SAVE_MINOR = 10;
 
 /** The player, as a driver. Mirrors `WorldDriver` because they are one. */
 export interface PlayerProfile {
@@ -306,6 +309,12 @@ export interface MyTeamState {
   word?: HeadNews[];
   /** The heads who have introduced themselves. */
   met?: string[];
+  /** How the second driver feels about the team. Missing until the first race after an update. */
+  deal?: DriverDeal;
+  /** Offers made since the last race. */
+  talks?: { season: number; round: number; with: Record<string, Talk> };
+  /** New drivers a scout has watched. */
+  scouted?: string[];
   /** Monotonic, so no two projects in a career ever share an id. */
   nextProjectId: number;
 

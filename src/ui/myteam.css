@@ -233,6 +233,23 @@
 .tm-sum.bad .tm-sum-value { color: var(--bad); }
 .tm-sum-note { font-size: 14px; line-height: 1.4; color: var(--ink-3); margin-top: 2px; }
 .tm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 14px; }
+/* An offer to a driver, here and in the driver market. */
+.tm-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+.of { display: flex; flex-direction: column; gap: 12px; }
+.of-title { margin: 0; font-size: 17px; font-weight: 700; }
+.of .of-pay { font-size: 21px; font-weight: 750; }
+.of .tr-slider { margin: -8px 0; }
+.of .tm-seg { align-self: stretch; background: var(--carbon-0); }
+.of .tm-seg button { flex: 1; padding: 0 8px; }
+.of-said { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 10px; background: var(--row); font-size: 15px; line-height: 1.4; }
+.of-said:empty { display: none; }
+.of-said b { font-size: 17px; }
+.of-said.no { box-shadow: inset 4px 0 0 #ff7a6d; }
+.of-said.counter { box-shadow: inset 4px 0 0 var(--warn); }
+.of-said .btn { margin-top: 8px; }
+.of-why { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink-2); }
+.of-why .up { color: var(--good); }
+.of-why .down { color: var(--bad); }
 .tm-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .tm-bar { display: flex; flex-direction: column; gap: 5px; padding: 3px 0; }
 .tm-key { font-size: 14px; color: var(--ink-3); }

@@ -1,11 +1,12 @@
 import './driver.css';
 import type { Career } from '../career/Career';
 import { tierRacedBy } from '../career/DriverRecords';
-import { drivingProfile, marketRows, ratingsFor, sortMarket, type MarketEntry, type MarketSort } from '../career/DriverRatings';
+import { drivingProfile, ratingsFor, type MarketEntry, type MarketSort } from '../career/DriverRatings';
+import { SCOUT_USD, moodWord } from '../career/Contracts';
 import { nationOf } from '../career/Identity';
 import { engineOffers } from '../career/MyTeam';
 import { TIER_CAR, findDriver, raceSeats, type WorldDriver } from '../career/World';
-import { ask } from './Dialog';
+import { offerPanel } from './OfferPanel';
 import { money } from './CareerStory';
 import { nationPlateSvg } from './DriverPortrait';
 import { driverArt, driverIcon, driverLook } from './PeopleScreen';
@@ -16,8 +17,8 @@ import { sortedStandings } from '../career/Season';
  * The driver market: every driver in the championship and what they would cost.
  *
  * One market for both kinds of career. A driver opens it to see where they
- * stand; an owner opens the same one and can sign somebody from it. The terms
- * are on the page before the button is pressed, because the button spends them.
+ * stand; an owner opens the same one and can make somebody an offer. What it costs
+ * is on the page before the button is pressed, because a yes is paid at once.
  */
 
 export type MarketPool = 'racing' | 'free';
@@ -52,7 +53,7 @@ export function buildDriverMarket(parent: HTMLElement, opts: MarketOptions): voi
   const { career } = opts;
   const free = career.myTeam !== null && opts.pool === 'free';
   const rows = free
-    ? sortMarket(marketRows(career.driverMarket(), career.state.seed, (d) => without(career, d)), opts.sort)
+    ? career.freeDrivers(opts.sort, (d) => without(career, d))
     : career.market(opts.sort);
   const me = rows.find((r) => r.isPlayer) ?? null;
   const selected = rows.find((r) => r.driver.id === opts.selected) ?? rows.find((r) => !r.isPlayer) ?? me;
@@ -79,9 +80,12 @@ export function buildDriverMarket(parent: HTMLElement, opts: MarketOptions): voi
   if (selected) driverCard(el('div', 'dm-side', stage), selected, opts);
 }
 
+/** A number for somebody the paddock knows, and a range for somebody nobody has watched. */
+const ratingText = (row: MarketEntry): string => row.guess ? row.guess[0] + '\u2013' + row.guess[1] : String(row.ratings.rtg);
+
 /** What somebody without a race seat is doing instead. */
 function without(career: Career, d: WorldDriver): string {
-  return findDriver(career.world, d.id) ? 'Reserve, ' + TIER_CAR[d.tier].shortName : 'Free agent';
+  return findDriver(career.world, d.id) ? 'Reserve, ' + TIER_CAR[d.tier].shortName : career.unscouted(d) ? 'New, never watched' : 'Free agent';
 }
 
 function marketRow(parent: HTMLElement, row: MarketEntry, on: boolean, opts: MarketOptions): void {
@@ -97,7 +101,7 @@ function marketRow(parent: HTMLElement, row: MarketEntry, on: boolean, opts: Mar
   el('b', '', name, d.firstName + ' ' + d.lastName + (row.isPlayer ? ' (you)' : ''));
   el('span', 'dm-under', name, where);
   el('span', 'dm-team', b, where);
-  el('span', 'dm-num', b, String(row.ratings.rtg));
+  el('span', 'dm-num', b, ratingText(row));
   el('span', 'dm-num', b, money(row.marketValueUsd));
   el('span', 'dm-num fame', b, String(row.acclaim));
 }
@@ -121,14 +125,14 @@ function driverCard(parent: HTMLElement, row: MarketEntry, opts: MarketOptions):
 
   const inside = el('div', 'dm-inside', c);
   const seats = raceSeats(career.world, d.tier);
-  const p = drivingProfile(d, seats.length > 0 ? seats : [d]);
-  el('p', 'dm-style', inside, p.style + '. ' + p.text);
+  const p = row.guess ? null : drivingProfile(d, seats.length > 0 ? seats : [d]);
+  el('p', 'dm-style', inside, p ? p.style + '. ' + p.text : 'New to racing at this level. Nobody here knows how good they are.');
 
   const tier = tierRacedBy(s, d.id);
   const at = tier && !d.reserve ? sortedStandings(s.season.tiers[tier]).findIndex((e) => e.driverId === d.id) + 1 : 0;
   const seated = !d.reserve && d.teamId !== '';
   facts(inside, [
-    ['Rating', String(row.ratings.rtg)],
+    ['Rating', row.guess ? 'Between ' + row.guess[0] + ' and ' + row.guess[1] : String(row.ratings.rtg)],
     ...(at > 0 && career.round > 0 ? [['Championship', ordinal(at) + ' in ' + TIER_CAR[d.tier].shortName] as [string, string]] : []),
     ...(seated && !row.isPlayer ? [['Contract to the end of', String(s.season.year + Math.max(1, d.contractYears) - 1)] as [string, string]] : []),
     // Below Formula 1 the figure is what it would cost to hire them away, and
@@ -149,38 +153,20 @@ function driverCard(parent: HTMLElement, row: MarketEntry, opts: MarketOptions):
   }
 }
 
-/** What signing somebody costs, and the button that does it. */
+/** An offer for the second car. Somebody new can be watched first. */
 function terms(parent: HTMLElement, row: MarketEntry, opts: MarketOptions): void {
   const { career } = opts;
-  const d = row.driver;
-  const mate = career.teammate();
-  const box = el('div', 'dm-terms', parent);
-  if (mate?.id === d.id) {
-    el('p', 'pf-text', box, 'Already in your second car.');
-    return;
+  if (row.guess) {
+    const box = el('div', 'dm-terms', parent);
+    el('p', 'pf-text', box, 'A scout can go and watch them. Then you know the exact rating before you pay for a contract.');
+    const go = button('btn dm-sign', box, () => {
+      const r = career.scout(row.driver);
+      if (r.ok) opts.onChange(); else note.textContent = r.reason;
+    });
+    go.textContent = 'Send a scout for ' + money(SCOUT_USD);
+    const note = el('p', 'pf-small', box);
   }
-  const t = career.signingTerms(d);
-  el('h3', 'dm-terms-title', box, 'To sign them now');
-  facts(box, [
-    ['Price to buy them out', t.buyoutUsd > 0 ? money(t.buyoutUsd) : 'Nothing, they have no seat'],
-    ['Pay for the rest of the season', money(t.salaryUsd)],
-    ['You pay today', money(t.totalUsd)],
-    ['In the bank', money(career.myTeam?.cashUsd ?? 0)],
-  ]);
-  const go = button('btn primary dm-sign', box, () => {
-    const out = mate ? ` ${mate.firstName} ${mate.lastName} loses the seat and becomes a reserve.` : '';
-    void ask(`Sign ${d.firstName} ${d.lastName}?`,
-      `You pay ${money(t.totalUsd)} today, for a contract to the end of ${career.season.year + 1}.${out}`, 'Sign them')
-      .then((yes) => {
-        if (!yes) return;
-        const r = career.signTeammate(d);
-        if (r.ok) opts.onChange();
-        else note.textContent = r.reason;
-      });
-  });
-  go.textContent = `Sign for ${money(t.totalUsd)}`;
-  go.disabled = !t.ok;
-  const note = el('p', 'pf-small', box, t.ok ? 'Paid from your cash. Drivers do not count towards the cost cap.' : t.reason);
+  offerPanel(el('div', 'dm-terms', parent), career, row.driver, opts.onChange);
 }
 
 /** The two deals an owner has to keep alive: the second driver and the engine. */
@@ -192,21 +178,23 @@ function deals(page: HTMLElement, opts: MarketOptions): void {
 
   const mate = career.teammate();
   if (mate) {
-    const due = mate.contractYears <= 1;
     const box = card(row, 'Your second driver');
     const who = el('div', 'dm-deal-who', box);
     who.style.setProperty('--team', driverLook(career, mate).colour);
     el('span', 'dm-deal-pic', who).appendChild(driverArt(career, mate, { crop: 'face' }));
     const text = el('div', '', who);
     el('div', 'dm-deal-name', text, mate.firstName + ' ' + mate.lastName);
-    el('div', 'pf-small', text, `Rated ${ratingsFor(mate).rtg}`);
+    el('div', 'pf-small', text, `Rated ${ratingsFor(mate).rtg}. ${moodWord(career.driverDeal()!.mood)}.`);
     facts(box, [
       ['Contract to the end of', String(s.season.year + Math.max(1, mate.contractYears) - 1)],
       ['Pay for a year', money(mate.salaryUsd)],
-      ...(due ? [['New deal', `To the end of ${s.season.year + 2}, for ${money(Math.round(mate.salaryUsd * 1.08))} a year`] as [string, string]] : []),
     ]);
-    renew(box, due, `Renew ${mate.lastName}`, 'You can renew in the last season of the contract. Nothing to pay up front.',
-      () => career.renewTeammate(), opts);
+    const talk = button('btn ghost dm-renew', box, () => {
+      // They are in the list of people who race.
+      if (opts.pool === 'free') opts.onPool('racing');
+      opts.onSelect(mate.id);
+    });
+    talk.textContent = 'Talk about a new deal';
   }
 
   const engine = engineOffers(t.teamId, s.season.year, s.narrative.reputation).find((o) => o.unit.id === t.powerUnitId);

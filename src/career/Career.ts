@@ -28,6 +28,10 @@ import {
 import {
   ENGINE_SHARE, GRID_DROP, enginesAllowed, fitEngine, gridDrop, newEngines, nextEngineRound, runEngine, type EngineLog,
 } from './Engines';
+import {
+  LEAVES_UNDER, SCOUT_USD, TRIES, answerTo, sameDeal, beginner, guessOf, isBeginner, moodAfter, moodAfterRace, newDeal, payShareOf, wishOf,
+  type Answer, type DriverDeal, type Offer, type Talk, type Talks,
+} from './Contracts';
 import { REAL_SEASON, capOf, readRules, rivalFactor, rulesOf, type TeamRules } from './TeamRules';
 import { NEWS_KEPT, type HeadNews } from './Heads';
 import { getCircuit } from '../data/tracks/circuits';
@@ -63,7 +67,7 @@ import {
   ACCOLADES, HISTORY_LIMIT, RATING_KEYS, RECOGNITION_PERKS, accoladeProgress, accoladeReward,
   accoladeRewardText, applyMove, buildMarket,
   buyoutUsd, capsFor, emptyRatingsState, levelToPoints, moveForRound, newContractGoal,
-  ratingsFor, recognitionFor, recordRoundInRecord, recordSeasonInRecord, sortMarket,
+  marketRows, marketValueUsd, ratingsFor, recognitionFor, recordRoundInRecord, recordSeasonInRecord, sortMarket,
   type AccoladeProgress, type ContractGoal, type DriverRatings, type MarketEntry,
   type MarketSort, type PerkId, type RatingKey, type RatingMove, type RatingsState,
   type RecognitionSplit,
@@ -625,6 +629,7 @@ export class Career {
     this.applyRoundToRatings(result, this.standing().points - pointsBefore);
     delete this.state.narrative.flags.simulatorPrepared;
     this.state.prepSlotsLeft = this.prepSlotsForNextRound();
+    this.mateAfterRace(result);
     // The factory runs on the same clock as the championship.
     const deliveries = this.advanceFactory();
     const engineNews = this.wearEngine(result);
@@ -944,8 +949,7 @@ export class Career {
       s.seasonsInTier = 0;
       this.nudgeStanding({ reputation: 10 });
     } else s.seasonsInTier++;
-    // An owner's second driver never leaves because nobody asked them to stay.
-    this.keepTeammate();
+    const left = this.keepTeammate();
     this.syncPlayerIntoWorld();
 
     const report = runOffSeason(s.world, s.season, this.chance('winter'), {
@@ -1032,7 +1036,7 @@ export class Career {
     // The winter, as news. `runOffSeason` has always returned every promotion,
     // retirement and signing it made; until now they were rendered as a list of
     // ids on one screen and thrown away.
-    this.recentStories = offSeasonStories(s, report);
+    this.recentStories = [...offSeasonStories(s, report), ...(left ? [left] : [])];
     return { report, summary, promoted, moved, team: teamReport, stories: this.recentStories };
   }
 
@@ -1787,14 +1791,45 @@ export class Career {
     // years rather than offering the same eight people for a decade.
     const fresh = generateFreeAgents(
       new Rng((this.state.seed ^ 0x63a1d7f5) + this.state.season.year * 7919),
-      6, this.state.season.year)
+      15, this.state.season.year)
+      // Six of every kind, and then only more of the young ones.
+      .filter((d, i) => i < 6 || isBeginner(d))
       // The pool a new team picks from uses the same numbered ids. Sharing them made
       // whoever is number one here pass for the driver already in the second car.
-      .map((d) => ({ ...d, id: d.id.replace('agent-', 'free-') }));
+      .map((d) => ({ ...d, id: d.id.replace('agent-', 'free-') }))
+      .map((d) => isBeginner(d) ? beginner(d, this.state.seed) : d);
     const names = new Set(TIER_ORDER.flatMap((tier) => world.tiers[tier].drivers)
       .map((d) => d.firstName + ' ' + d.lastName));
     const unknown = fresh.filter((d) => !names.has(d.firstName + ' ' + d.lastName));
     return [...seatless, ...unknown].sort((a, b) => b.skill - a.skill);
+  }
+
+  /** True for somebody new whom nobody from this team has watched. */
+  unscouted(d: WorldDriver): boolean {
+    return !!this.state.team && d.id.startsWith('free-') && isBeginner(d)
+      && !this.state.team.scouted?.includes(d.id) && !findDriver(this.state.world, d.id);
+  }
+
+  /** The people who are free to sign. Of a beginner there is only a guess, and everything shown is worked out from it. */
+  freeDrivers(sort: MarketSort, where: (d: WorldDriver) => string): MarketEntry[] {
+    const rows = marketRows(this.driverMarket(), this.state.seed, where).map((row) => {
+      if (!this.unscouted(row.driver)) return row;
+      const guess = guessOf(row.driver, this.state.seed), ratings = { ...row.ratings, rtg: Math.round((guess[0] + guess[1]) / 2) };
+      return { ...row, ratings, guess, acclaim: 0, marketValueUsd: marketValueUsd(row.driver, ratings) };
+    });
+    return sortMarket(rows, sort);
+  }
+
+  /** Pays somebody to go and watch a beginner. */
+  scout(driver: WorldDriver): { ok: boolean; reason: string } {
+    const t = this.state.team;
+    if (!t || !this.unscouted(driver)) return { ok: false, reason: 'Everybody knows how good they are.' };
+    const check = this.canCommit(SCOUT_USD, { underCap: false });
+    if (!check.ok) return { ok: false, reason: check.reason };
+    t.cashUsd -= SCOUT_USD;
+    t.ledger.salariesUsd += SCOUT_USD;
+    (t.scouted ??= []).push(driver.id);
+    return { ok: true, reason: '' };
   }
 
   /** The circuits still to come this season, or all of them once it is over. */
@@ -2298,17 +2333,6 @@ export class Career {
     });
   }
 
-  /** Another deal for the driver in the second car, at what they are worth now. */
-  renewTeammate(years = 2): { ok: boolean; reason: string } {
-    const t = this.state.team;
-    const mate = this.teammate();
-    if (!t || !mate) return { ok: false, reason: 'There is nobody in the second car.' };
-    if (mate.contractYears > 1) return { ok: false, reason: 'They have ' + mate.contractYears + ' seasons left on their deal.' };
-    mate.contractYears = years + 1;
-    mate.salaryUsd = Math.round(mate.salaryUsd * 1.08);
-    return { ok: true, reason: '' };
-  }
-
   /** A longer deal with the engine supplier the team already has. */
   renewPowerUnit(years = 3): { ok: boolean; reason: string } {
     const t = this.state.team;
@@ -2321,45 +2345,118 @@ export class Career {
   }
 
   /**
-   * An owner's second driver stays on for a year when nobody has dealt with
-   * their contract, instead of being replaced by a stranger over the winter.
+   * An owner's second driver stays on for a year when nobody has dealt with their contract,
+   * unless they want to leave. Then the best of the free drivers who would come takes the seat,
+   * so that there are always two cars. Returns what the papers say about it.
    */
-  private keepTeammate(): void {
-    const mate = this.state.team ? this.teammate() : null;
-    if (mate && mate.contractYears <= 1) {
+  private keepTeammate(): Story | null {
+    const t = this.state.team, mate = t ? this.teammate() : null;
+    if (!t || !mate || mate.contractYears > 1) return null;
+    if (this.driverDeal()!.mood >= LEAVES_UNDER) {
       mate.contractYears = 2;
       mate.salaryUsd = Math.round(mate.salaryUsd * 1.08);
+      return null;
     }
+    const free = this.driverMarket().filter((d) => d.salaryUsd <= Math.max(4_000_000, mate.salaryUsd));
+    const next = free.find((d) => this.talksWith(d).short <= 0 && !this.unscouted(d))
+      ?? free.sort((a, b) => a.salaryUsd - b.salaryUsd)[0];
+    if (!next) { mate.contractYears = 2; return null; }
+    const signed = this.takeSecondSeat(next);
+    signed.contractYears = 2;
+    t.deal = newDeal(signed);
+    const name = (d: WorldDriver): string => d.firstName + ' ' + d.lastName;
+    return {
+      kind: 'transfer', weight: 'story', mine: true, headline: `${name(mate)} has left the team`,
+      detail: `The contract was over and the mood was low. ${name(signed)} drives the second car next season.`,
+      about: { driverIds: [mate.id, signed.id], teamIds: [t.teamId] },
+    };
   }
 
-  /**
-   * What it takes to put somebody in the second car, and whether they will come.
-   *
-   * A driver with a seat has to be bought out of it, and the better they are the
-   * better the team they want: results and reputation are what get a yes.
-   */
-  signingTerms(driver: WorldDriver): {
-    ok: boolean; reason: string; buyoutUsd: number; salaryUsd: number; totalUsd: number;
-  } {
-    const t = this.state.team;
-    const seated = !driver.reserve && driver.teamId !== '' && driver.teamId !== t?.teamId;
-    const rounds = this.calendar.length;
-    const left = Math.max(0.25, (rounds - this.round) / Math.max(1, rounds));
-    const buyout = seated ? buyoutUsd(driver) : 0;
-    const salary = Math.round(driver.salaryUsd * left);
-    const terms = { buyoutUsd: buyout, salaryUsd: salary, totalUsd: buyout + salary };
-    if (!t) return { ok: false, reason: 'Not a My Team career.', ...terms };
-    if (driver.id === t.teammateDriverId) return { ok: false, reason: 'Already in your second car.', ...terms };
+  /** How the second driver feels. One from before anybody asked is content with what they are paid. */
+  driverDeal(): DriverDeal | null {
+    const t = this.state.team, mate = t ? this.teammate() : null;
+    if (!t || !mate) return null;
+    if (t.deal?.driverId !== mate.id) t.deal = newDeal(mate);
+    return t.deal;
+  }
+
+  /** The race, as the second driver will remember it. */
+  private mateAfterRace(result: RoundResult): void {
+    const deal = this.driverDeal(), mate = this.teammate();
+    if (!deal || !mate || !result.order.includes(mate.id)) return;
+    const placeOf = (id: string): number | null =>
+      result.order.includes(id) && !result.retired.includes(id) && !result.disqualified?.includes(id) ? result.order.indexOf(id) + 1 : null;
+    const place = placeOf(mate.id), mine = placeOf(this.state.playerDriverId);
+    moodAfterRace(deal, {
+      place, behindOwner: place !== null && mine !== null && mine < place,
+      expected: teamsByPace(this.state.world, 'F1').findIndex((x) => x.id === this.state.teamId) * 2 + 1.5,
+      scoring: TIER_CAR.F1.points.length, payShare: payShareOf(deal, mate),
+    });
+  }
+
+  /** What there is to talk about with a driver, and how attractive this team is to them. */
+  private talksWith(driver: WorldDriver): Talks {
+    const t = this.state.team!, mine = driver.id === t.teammateDriverId;
+    const seated = !driver.reserve && driver.teamId !== '' && !mine;
     const teams = teamsByPace(this.state.world, 'F1');
     const share = 1 - teams.findIndex((x) => x.id === t.teamId) / Math.max(1, teams.length - 1);
     const pull = this.state.narrative.reputation * 0.35 + share * 40;
+    // The better they are the better the team they want. Whoever is here already knows this one.
     const need = (ratingsFor(driver).rtg - (seated ? 66 : 74)) * 1.7;
-    if (need > pull) {
-      return { ok: false, ...terms,
-        reason: driver.lastName + ' wants a faster car, or a team with a bigger name.' };
+    return {
+      driver, seed: this.state.seed, year: this.season.year, ownerRtg: this.ratings().rtg,
+      short: mine ? Math.min(0, need - pull) : need - pull, mood: mine ? this.driverDeal()!.mood : null,
+      atLeastUsd: mine && driver.contractYears > 1 ? driver.salaryUsd : undefined,
+    };
+  }
+
+  /** What an offer costs today if it is accepted. Somebody with a seat has to be bought out of it. */
+  offerCost(driver: WorldDriver, payUsd: number): { buyoutUsd: number; seasonUsd: number; totalUsd: number } {
+    const mine = driver.id === this.state.team?.teammateDriverId, rounds = this.calendar.length;
+    const seated = !driver.reserve && driver.teamId !== '' && !mine;
+    const left = mine ? Math.max(0, rounds - this.round) / Math.max(1, rounds) : Math.max(0.25, (rounds - this.round) / Math.max(1, rounds));
+    const buyout = seated ? buyoutUsd(driver) : 0;
+    // This season's pay was in the first bill of the year, so only a rise is new.
+    const season = Math.round(Math.max(0, mine ? payUsd - driver.salaryUsd : payUsd) * left);
+    return { buyoutUsd: buyout, seasonUsd: season, totalUsd: buyout + season };
+  }
+
+  /** Where the talks with a driver stand since the last race. */
+  talkWith(driver: WorldDriver): Talk | null {
+    const k = this.state.team?.talks;
+    return k && k.season === this.season.year && k.round === this.round ? k.with[driver.id] ?? null : null;
+  }
+
+  /**
+   * Makes an offer to the second driver, or to somebody who could take the seat.
+   *
+   * A yes is signed and paid at once. Every other answer uses up a try, and after three nobody
+   * listens until the next race. What they asked for themselves is accepted at any time.
+   */
+  makeOffer(driver: WorldDriver, offer: Offer): { ok: boolean; reason: string; answer?: Answer } {
+    const t = this.state.team;
+    if (!t) return { ok: false, reason: 'Not a My Team career.' };
+    const cost = this.offerCost(driver, offer.payUsd), check = this.canCommit(cost.totalUsd, { underCap: false });
+    if (!check.ok) return { ok: false, reason: check.reason };
+    const talks = this.talksWith(driver), before = this.talkWith(driver);
+    const asked = before?.answer.kind === 'counter' ? before.answer.offer : undefined;
+    if ((before?.tries ?? 0) >= TRIES && !(asked && sameDeal(offer, asked))) return { ok: false, reason: 'No more talks before the next race.' };
+    const answer = answerTo(talks, offer, asked);
+    if (t.talks?.season !== this.season.year || t.talks.round !== this.round) t.talks = { season: this.season.year, round: this.round, with: {} };
+    if (answer.kind !== 'yes') {
+      t.talks.with[driver.id] = { tries: (before?.tries ?? 0) + 1, offer: { ...offer }, answer };
+      return { ok: true, reason: '', answer };
     }
-    const check = this.canCommit(terms.totalUsd, { underCap: false });
-    return { ok: check.ok, reason: check.ok ? '' : check.reason, ...terms };
+    const mine = driver.id === t.teammateDriverId, mood = moodAfter(talks, offer), fair = wishOf(talks).payUsd;
+    const signed = mine ? driver : this.takeSecondSeat(driver);
+    signed.contractYears = mine ? offer.years + 1 : offer.years;
+    signed.salaryUsd = offer.payUsd;
+    t.cashUsd -= cost.totalUsd;
+    t.ledger.salariesUsd += cost.totalUsd;
+    t.deal = { ...newDeal(signed, fair, offer.numberOne, mood), why: [{ text: 'Signed a new deal', by: 0 }] };
+    delete t.talks.with[driver.id];
+    this.refreshGrid();
+    return { ok: true, reason: '', answer };
   }
 
   /** Finds somebody for a seat a rival team has just lost. */
@@ -2408,14 +2505,8 @@ export class Career {
    * arrival in Formula 3 follows, and the reason a career's world never quietly
    * loses people.
    */
-  signTeammate(driver: WorldDriver, years = 2): { ok: boolean; reason: string } {
-    const t = this.state.team;
-    if (!t) return { ok: false, reason: 'Not a My Team career.' };
-    const terms = this.signingTerms(driver);
-    if (!terms.ok) return { ok: false, reason: terms.reason };
-
-    const f1 = this.state.world.tiers.F1;
-    const current = this.teammate();
+  private takeSecondSeat(driver: WorldDriver): WorldDriver {
+    const t = this.state.team!, current = this.teammate();
     if (current) { current.reserve = true; current.contractYears = 0; }
 
     let signed = findDriver(this.state.world, driver.id);
@@ -2423,19 +2514,14 @@ export class Career {
     if (signed) transfer(this.state.world, driver.id, t.teamId, 'F1');
     else {
       signed = { ...driver, tier: 'F1', teamId: t.teamId };
-      f1.drivers.push(signed);
+      this.state.world.tiers.F1.drivers.push(signed);
     }
     signed.reserve = false;
-    signed.contractYears = years;
     this.giveNumber(signed);
     this.enterStandings(signed);
     if (from) this.refillSeat(from);
-
-    t.cashUsd -= terms.totalUsd;
-    t.ledger.salariesUsd += terms.totalUsd;
     t.teammateDriverId = signed.id;
-    this.refreshGrid();
-    return { ok: true, reason: '' };
+    return signed;
   }
 
   /** Repaints the car. Reaches `team.colour`, which is what `CarMesh` paints. */

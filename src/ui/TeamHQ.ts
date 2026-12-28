@@ -21,6 +21,8 @@ import { helmetForDriver } from '../career/Identity';
 import { getCircuit } from '../data/tracks/circuits';
 import type { BuildingId } from '../render/factory/Buildings';
 import { ask } from './Dialog';
+import { moodOf, offerPanel } from './OfferPanel';
+import { LEAVES_UNDER, moodWord } from '../career/Contracts';
 
 /**
  * TEAM HQ: where an owner runs the team between races.
@@ -43,8 +45,8 @@ const TABS: readonly [HqTab, string][] = [
 ];
 
 /** Kept while the game is open, so coming back from another screen returns to the same page. */
-const place: { tab: HqTab; view: UpgradesView; building: BuildingId | null; careerSeed: number } = {
-  tab: 'overview', view: { department: 'aero' }, building: null, careerSeed: -1,
+const place: { tab: HqTab; view: UpgradesView; building: BuildingId | null; talk: boolean; careerSeed: number } = {
+  tab: 'overview', view: { department: 'aero' }, building: null, talk: false, careerSeed: -1,
 };
 
 export interface TeamHQOptions {
@@ -67,6 +69,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
     place.tab = 'overview';
     place.view = { department: 'aero' };
     place.building = null;
+    place.talk = false;
   }
   if (opts.tab) place.tab = opts.tab;
 
@@ -248,6 +251,12 @@ function nextStep(
       why: 'A test house costs ' + usd(FIRST_BUILDING_USD) + '. Now the car stops in ' + raceIn(career.stopsWith('durability')) + '.',
       from: HEADS.durability, says: headToday(career, 'durability')?.text,
       button: 'See the test house', go: () => choose('durability') };
+  }
+  const deal = career.driverDeal();
+  if (mate && deal && deal.mood < LEAVES_UNDER) {
+    return { title: mate.firstName + ' ' + mate.lastName + ' wants to leave',
+      why: 'When the contract ends they go. A better deal can change that.',
+      button: 'See contracts', go: () => show('contracts') };
   }
   if (mate && (mate.contractYears <= 0 || (mate.contractYears === 1 && left <= 5))) {
     return { title: mate.firstName + ' ' + mate.lastName + ' needs a new contract',
@@ -452,7 +461,7 @@ function paintDrivers(host: HTMLElement, career: Career, onDriver?: (id: string)
   };
   const me = career.state.player;
   row(career.state.playerDriverId, me.firstName + ' ' + me.lastName, 'You', playerHelmet(career.state));
-  if (mate) row(mate.id, mate.firstName + ' ' + mate.lastName, 'Your teammate');
+  if (mate) row(mate.id, mate.firstName + ' ' + mate.lastName, 'Your teammate, ' + moodWord(career.driverDeal()!.mood).toLowerCase());
 }
 
 // ===========================================================================
@@ -463,7 +472,7 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
   const { career, routes } = opts;
   const t = career.myTeam!;
   const team = career.myTeamRecord()!;
-  const cols = el('div', 'tm-two', host);
+  const cols = el('div', 'tm-three', host);
 
   const mate = career.teammate();
   const d = card(cols, 'Your teammate');
@@ -478,20 +487,14 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
     fact(facts, 'Pay', usd(mate.salaryUsd) + ' a year');
     const e = career.season.tiers.F1.standings.find((x) => x.driverId === mate.id);
     fact(facts, 'This season', (e?.points ?? 0) + ' points');
-    if (mate.contractYears <= 1) {
-      fact(facts, 'New deal', 'To the end of ' + (career.season.year + 2) + ', for '
-        + usd(Math.round(mate.salaryUsd * 1.08)) + ' a year');
-    }
+    moodOf(d, career);
   }
-  const said = el('div', 'tm-said', d);
   const row = el('div', 'tm-step', d);
-  if (mate && mate.contractYears <= 1) {
-    btn(row, 'Offer two more years', 'btn', () => {
-      const r = career.renewTeammate(2);
-      if (r.ok) refresh(); else said.textContent = r.reason;
-    });
-  }
+  // Nothing has to be signed most of the year, so the offer stays folded until somebody asks for it.
+  const talk = !!mate && (place.talk || mate.contractYears <= 1 || !!career.talkWith(mate) || career.driverDeal()!.mood < 42);
+  if (mate && !talk) btn(row, 'Talk about a new deal', 'btn', () => { place.talk = true; refresh(); });
   if (routes.market) btn(row, 'Look for another driver', 'btn ghost', routes.market);
+  if (mate && talk) offerPanel(card(cols, ''), career, mate, () => { place.talk = false; refresh(); });
 
   const e = card(cols, 'Your engine');
   const mine = career.engineOffers().find((x) => x.unit.id === t.powerUnitId);

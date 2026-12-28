@@ -6,6 +6,8 @@ import {
   AMBITION, COST_CAP_USD, DEPARTMENT_IDS, PRIZE_MONEY_USD, STARTING_BUDGET_USD, breachPenaltyFor, defaultDepartments, engineOffers,
   factoryAnnualCostUsd, prizeMoneyFor, projectRounds, qcFailureChance,
 } from '../src/career/MyTeam';
+import { SCOUT_USD, type Offer } from '../src/career/Contracts';
+import { ratingsFor } from '../src/career/DriverRatings';
 import { BEFORE_RULES, BUDGET_MIN_USD, PRESETS, REAL_SEASON, readRules, type TeamRules } from '../src/career/TeamRules';
 import { decode, encode } from '../src/career/SaveCodec';
 import { seasonComplete } from '../src/career/Season';
@@ -17,6 +19,8 @@ import { seasonComplete } from '../src/career/Season';
  *           says the thing that is true today.
  *   TREE    every step can be reached, nothing is a dead end, the hours go by the table, and the
  *           other teams find something too.
+ *   DRIVERS an offer can be won and lost, the money adds up, there are always two cars, and
+ *           nobody knows how good a beginner is before a scout has been there.
  *   RULES   a career from before there was a choice goes on to the last dollar as it was, every
  *           choice does what it says, and nobody goes broke for having picked one.
  *
@@ -264,6 +268,84 @@ console.log('\nTREE');
   const still = after('still', 1), one = after('normal', 1), quick = after('fast', 1), long = after('fast', 12);
   check(still.every((d) => d === 0) && mean(one) > 0 && mean(quick) > mean(one), 'the others stand still, improve, or improve fast, as chosen', (mean(one) * 52).toFixed(2) + ' s and ' + (mean(quick) * 52).toFixed(2) + ' s a lap in a season');
   check(Math.max(...long) < 0.04, 'and they never run away', (Math.max(...long) * 52).toFixed(1) + ' s at most after twelve seasons');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\nDRIVERS');
+{
+  const say = { yes: 0, no: 0, counter: 0 };
+  let agreed = 0, again = 0, books = 0, refused = 0;
+  const quoted: string[] = [];
+  for (let seed = 51; seed < 57; seed++) {
+    const c = found(seed, PRESETS.rich.rules), t = c.myTeam!;
+    const tries = [[[0.5, 2, false], [0.95, 1, false], [1.05, 3, true]], [[1.45, 2, false], [1.6, 2, true]]] as const;
+    for (const [i, d] of c.driverMarket().entries()) {
+      for (const [much, years, numberOne] of tries[i % 2]) {
+        if (t.teammateDriverId === d.id) break;
+        const offer: Offer = { payUsd: Math.round(d.salaryUsd * much / 1e5) * 1e5, years, numberOne }, cash = t.cashUsd, paid = t.ledger.salariesUsd;
+        const r = c.makeOffer(d, offer);
+        books = Math.max(books, Math.abs((cash - t.cashUsd) - (t.ledger.salariesUsd - paid)));
+        if (!r.ok) { refused++; continue; }
+        say[r.answer!.kind]++;
+        if (r.answer!.kind !== 'yes') quoted.push(r.answer!.reason);
+        if (r.answer!.kind === 'counter') { if (c.makeOffer(d, r.answer!.offer).answer?.kind === 'yes') agreed++; else again++; }
+      }
+    }
+    const f1 = c.world.tiers.F1, seats = f1.teams.map((x) => f1.drivers.filter((d) => d.teamId === x.id && !d.reserve && !d.retired).length);
+    if (seats.some((n) => n !== 2)) again++;
+  }
+  check(say.yes > 0 && say.no > 0 && say.counter > 0, 'an offer can be won, lost, or answered with another one', `${say.yes} yes, ${say.no} no, ${say.counter} counter-offers`);
+  check(agreed > 0 && again === 0, 'what they ask for is always accepted, and every team keeps two drivers', agreed + ' times');
+  check(books === 0, 'what a driver costs leaves the bank once and is in the books once');
+  check(quoted.every((q) => !/["\u201c\u201d]|\bI\b|\bmy\b/.test(q)), 'no driver is ever quoted', [...new Set(quoted)].join(' '));
+}
+{
+  const c = found(58, PRESETS.rich.rules), d = c.driverMarket().find((x) => !c.unscouted(x))!, low: Offer = { payUsd: 100_000, years: 2, numberOne: false };
+  const kinds = [1, 2, 3, 4].map(() => c.makeOffer(d, low).ok);
+  check(kinds.join() === 'true,true,true,false', 'after three offers nobody listens');
+  race(c);
+  check(c.makeOffer(d, low).ok && JSON.stringify(reload(c).myTeam) === JSON.stringify(c.myTeam), 'until the next race, and the talks are in the save');
+}
+{
+  const end = (payUsd: number, numberOne: boolean): number => {
+    const c = found(59), mate = c.teammate()!;
+    mate.salaryUsd = payUsd;
+    c.driverDeal()!.fairUsd = 5_000_000;
+    c.driverDeal()!.numberOne = numberOne;
+    for (let i = 0; i < 12; i++) {
+      const r = c.simulatePlayerRound(), me = c.state.playerDriverId;
+      // The owner drives in front of them every time.
+      r.order = [me, ...r.order.filter((id) => id !== me)];
+      r.retired = r.retired.filter((id) => id !== me);
+      c.recordPlayerRound(r);
+    }
+    return c.driverDeal()!.mood;
+  };
+  const fair = end(5_000_000, false), poor = end(2_500_000, false), promised = end(5_000_000, true);
+  check(poor < fair && promised < fair, 'mood goes by results, pay and promises', `fair pay ${fair.toFixed(0)}, half pay ${poor.toFixed(0)}, a broken promise ${promised.toFixed(0)}`);
+
+  const seen = (mood: number, year: boolean): { stays: boolean; two: boolean; left: boolean } => {
+    const c = found(60), was = c.teammate()!.id;
+    while (!seasonComplete(c.world, c.season, c.tier)) race(c);
+    c.teammate()!.contractYears = year ? 1 : 2;
+    c.driverDeal()!.mood = mood;
+    const out = c.endSeason(), f1 = c.world.tiers.F1;
+    return { stays: c.teammate()!.id === was, two: f1.drivers.filter((x) => x.teamId === c.myTeam!.teamId && !x.reserve && !x.retired).length === 2, left: out.stories.some((s) => /has left the team/.test(s.headline)) };
+  };
+  const angry = seen(10, true), bound = seen(10, false), happy = seen(70, true);
+  check(!angry.stays && angry.two && angry.left && bound.stays && happy.stays, 'an unhappy driver leaves when the contract is over, and never leaves an empty car');
+}
+{
+  const c = found(61), t = c.myTeam!, young = c.driverMarket().filter((d) => c.unscouted(d)), where = (): string => '';
+  const rows = c.freeDrivers('rating', where).filter((r) => r.guess);
+  check(young.length >= 3 && rows.length === young.length && rows.every((r) => { const real = ratingsFor(r.driver).rtg; return r.guess![0] <= real && real <= r.guess![1] && r.ratings.rtg === Math.round((r.guess![0] + r.guess![1]) / 2); }),
+    'a beginner is a range, and the real number is somewhere in it', rows.map((r) => r.guess!.join('-') + ' is ' + ratingsFor(r.driver).rtg).join(', '));
+  const cash = t.cashUsd, d = young[0];
+  check(c.scout(d).ok && !c.unscouted(d) && cash - t.cashUsd === SCOUT_USD && !c.scout(d).ok, 'a scout makes it one number, once');
+  check(!reload(c).unscouted(d), 'and that is in the save');
+  let best = 0, worst = 99;
+  for (let s = 100; s < 160; s++) for (const x of found(s).driverMarket()) if (x.experience === 0) { best = Math.max(best, ratingsFor(x).rtg); worst = Math.min(worst, ratingsFor(x).rtg); }
+  check(best - worst >= 20, 'and it is worth knowing: they are not all the same', worst + ' to ' + best);
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nprobe:team OK');
