@@ -107,12 +107,12 @@ def edging(spec, part, style, tile, seed=4):
 def whiskers(spec, part, tile, seed=9):
     """A beard or a moustache, of the same fine hairs as the hairline. They grow on skin that moves, so they move with it."""
     from mathutils.kdtree import KDTree
-    e = {**dict(count=700, long=.012, beard=1., tache=1., wide=(.004, .007)), **spec['whiskers']}; r = np.random.RandomState(seed); S = Scalp(spec, part); beard, tache, _ = hair_masks(part.rest, part.J, 0.); S.mask = np.maximum(beard * (e['beard'] > 0), tache * (e['tache'] > 0)); n = e['count']
+    e = {**dict(count=700, long=.012, beard=1., tache=1., wide=(.0048, .0084)), **spec['whiskers']}; r = np.random.RandomState(seed); S = Scalp(spec, part); beard, tache, _ = hair_masks(part.rest, part.J, 0.); S.mask = np.maximum(beard * (e['beard'] > 0), tache * (e['tache'] > 0)); n = e['count']
     pos, m = S.roots(r, n, smooth(.12, .5, beard) * e['beard'] + smooth(.2, .6, tache) * e['tache'] * 1.6); q = S.local(pos); lip = smooth(-.070, -.062, q[:, 1]) * smooth(.040, .034, np.abs(q[:, 0])); d = np.stack([q[:, 0] * 6 + np.sign(q[:, 0]) * .9 * lip, -np.ones(n), .28 - .2 * lip], 1); low = smooth(-.070, -.105, q[:, 1])
     length = e['long'] * r.uniform(.55, 1.1, n) * (.45 + .55 * smooth(.2, .8, m)) * (1 - lip + lip * e.get('lip', .9)) * (.55 + .45 * np.maximum(low, lip)); layer = dict(off=.0004, mess=.2, rand=(np.zeros(n), np.zeros(n), np.ones(n), r.normal(size=(n, 3)) * .15))
-    L, Nn, D = S.lay(r, pos, unit_rows(d + r.normal(size=(n, 3)) * .22), length, np.full(n, .42) * r.uniform(.6, 1.3, n), layer, dict(fall=.35), 2); i = r.randint(0, 4, n); flip = np.where(r.rand(n) < .5, -1, 1); base, light = np.array(e['rgb']), np.array(e['light']); rgb = base + (light - base) * (r.rand(n) ** 1.6)[:, None]
+    L, Nn, D = S.lay(r, pos, unit_rows(d + r.normal(size=(n, 3)) * .22), length, np.full(n, .42) * r.uniform(.6, 1.3, n), layer, dict(fall=.35), 1); i = r.randint(0, 4, n); flip = np.where(r.rand(n) < .5, -1, 1); base, light = np.array(e['rgb']), np.array(e['light']); rgb = base + (light - base) * (r.rand(n) ** 1.6)[:, None]
     q = S.sheet('fur', L, Nn, D, r.uniform(*e['wide'], n), .3, r.normal(size=n) * .2, lambda s, t: tile(i, (s * flip * .5 + .5) * .96 + .02, np.full(n, .01 + .98 * t)), lambda t: np.c_[rgb * (.55 + .45 * t), .92 * smooth(.05, .5, m)])
-    k = KDTree(len(part.p)); [k.insert(z, j) for j, z in enumerate(part.p.tolist())]; k.balance(); at = np.array([k.find(z)[1] for z in pos.tolist()]); q.shapes = {name: np.tile(delta[at], (6, 1)) for name, delta in part.shapes.items()}; return q
+    k = KDTree(len(part.p)); [k.insert(z, j) for j, z in enumerate(part.p.tolist())]; k.balance(); at = np.array([k.find(z)[1] for z in pos.tolist()]); q.shapes = {name: np.tile(np.round(delta[at] / .0002) * .0002, (4, 1)) for name, delta in part.shapes.items()}; return q
 
 
 def lone(pos):

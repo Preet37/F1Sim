@@ -432,17 +432,22 @@ def tuck(v, f, t, uv):
     return v, drop
 
 
+def open_edge(p, tri):
+    """Which vertices are where a surface ends, whatever its picture does there."""
+    key = np.unique(np.round(p, 6), axis=0, return_inverse=True)[1].ravel(); t = key[tri]; e, n = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0, return_counts=True); return np.isin(key, e[n == 1])
+
+
 def head(spec, v, w, M):
     """The skin of the head, neck and whatever an open collar shows, with every face shape."""
     J = {**joints(v), 'ears': ears_of(v)}; race = max(spec['race'], key=spec['race'].get); f, t = faces_of(BASE); uv = BASE.uvs.reshape(-1, 2); body_f = [i for i, a in enumerate(f) if max(a) < CHEST]
     f, t = [f[i] for i in body_f], [t[i] for i in body_f]; v, drop = tuck(v, f, t, uv); posed = lambda q: skin(q, w, M) * .1; p = posed(v)
     cover = (share(w, *FACE, 'neck') > .5) | ((v[:, 1] > J['upperarm01.L____head'][1] - spec.get('open', .1) * 10) & (np.abs(v[:, 0]) < 1.1))
     pick = [i for i, a in enumerate(f) if i not in drop and all(cover[k] for k in a)]
-    f, t = [f[i] for i in pick], [t[i] for i in pick]; cuv, ok = head_uv(uv, t); f, t, cuv = ([a for a, k in zip(q, ok) if k] for q in (f, t, cuv))
+    skin_n = vertex_normals(p, np.array(fan(f))); f, t = [f[i] for i in pick], [t[i] for i in pick]; cuv, ok = head_uv(uv, t); spec['faces'] = {body_f[i] for i, k in zip(pick, ok) if k}; f, t, cuv = ([a for a, k in zip(q, ok) if k] for q in (f, t, cuv))
     fine = Finer(f, len(v)); old = fine.corners([uv[q] for q in t]); cuv = fine.corners(cuv); deltas = {k: fine(posed(v + d) - p) for k, d in shape_deltas(v, race).items()}
     P, rest, ww = fine(p), fine(v * .1), to_rig(fine(w).clip(0)); ff = fine.faces
     corner = np.concatenate([np.c_[a, b] for a, b in zip(cuv, old)]); src, both, tri = split(ff, np.split(corner, np.cumsum([len(q) for q in cuv])[:-1]))
-    nrm = vertex_normals(P, np.array(fan(ff)))[src]
+    nrm = vertex_normals(P, np.array(fan(ff)))[src]; rim = open_edge(P[src], tri) & (P[src, 1] < P[:, 1].mean()); nrm[rim] = unit_rows(fine(skin_n))[src][rim]      # the skin goes on below it, in another piece
     part = Part('head', P[src], nrm, both[:, :2], tri, ww[src], {k: d[src] for k, d in deltas.items()}, src=src)
     part.rest, part.ouv, part.J = rest[src], both[:, 2:], J
     return part
@@ -645,8 +650,8 @@ def teeth(v, w, M):
     return done[0].join(*done[1:-1]), done[-1]
 
 
-def cheeks(v, M, face_tree):
-    """The dark behind the teeth: a bag as wide as they are, its lower half hung from the jaw."""
+def cheeks(v, M, *faces):
+    """The dark behind the teeth: a bag as wide as they are, its lower half hung from the jaw. `faces` are the skin at rest, and as it is when it smiles."""
     k = Pack('proxies/teeth_teeth_base.pack'); q = fit(k, v) * .1; lo, hi = q.min(0), q.max(0); mid = (lo + hi) / 2; n, m = 14, 8; ps = []
     for j in range(m + 1):
         e = math.pi * j / m
@@ -658,9 +663,10 @@ def cheeks(v, M, face_tree):
         t, nr = t[:, ::-1], -nr
     k = smooth(mid[1] + .004, mid[1] - .004, ps[:, 1]); H = M[NAMES.index('head')]; ps = (np.c_[ps * 10, np.ones(len(ps))] @ H.T)[:, :3] * .1
     for i, q in enumerate(ps):                                    # never through the face, or the lips
-        at, m_, _, _ = face_tree.find_nearest(Vector(q)); gap = (Vector(q) - at).dot(m_)
-        if gap > -.0065:
-            ps[i] = np.array(q) - np.array(m_) * (gap + .0065)
+        for deep, tree in zip((.0065, .0100, .0100, .0080), faces):
+            at, m_, _, _ = tree.find_nearest(Vector(ps[i])); gap = (Vector(ps[i]) - at).dot(m_)
+            if gap > -deep:
+                ps[i] = ps[i] - np.array(m_) * (gap + deep)
     ww = np.zeros((len(ps), len(RIG))); ww[:, BONE['jaw']] = k; ww[:, BONE['head']] = 1 - k
     glow = smooth(hi[2] - .04, hi[2], ps[:, 2])[:, None]
     return Part('mouth', ps, nr, np.zeros((len(ps), 2)), t, ww, extra=np.array([.10, .022, .020]) * (.12 + .88 * glow))

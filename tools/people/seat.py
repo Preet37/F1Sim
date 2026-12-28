@@ -7,7 +7,7 @@ import math
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.geometry import convex_hull_2d
-from figure import BONE, RIG, smooth, tree_of
+from figure import BONE, Part, RIG, smooth, tree_of
 from outfits import arm_share
 
 # How the bones are turned in a chair, as `src/story/people/person.ts` turns them.
@@ -54,6 +54,8 @@ def seat(coat, under, at, gap=.009):
         for c, x in zip(map(tuple, cell), r):
             inner[c] = min(inner.get(c, 9.), x)
         want += np.minimum(r - [inner[tuple(c)] for c in cell], .006); p[k, :2] += (d * (want / r.clip(1e-4) - 1)[:, None]) * on[k][:, None]
+    else:                                                         # a jacket: its back stays with the back, whatever the legs do
+        thighs = [BONE['thighL'], BONE['thighR']]; z = coat.p[:, 2] - (at[thighs[0], 2] + at[thighs[1], 2]) / 2; back = mine * smooth(.05, -.01, z); q = Part(coat.name, coat.p, coat.n, coat.uv, coat.tri, coat.w.copy()); q.w[:, BONE['hips']] += (coat.w[:, thighs] * back[:, None]).sum(1); q.w[:, thighs] *= 1 - back[:, None]; p = move(q)
     # Folds have no corners: the movement is spread over the cloth, and then nothing may show through.
     _, same = np.unique(np.round(coat.p, 5), axis=0, return_inverse=True); same = same.ravel(); n = same.max() + 1; e = same[np.concatenate([coat.tri[:, [0, 1]], coat.tri[:, [1, 2]], coat.tri[:, [2, 0]]])]; e = np.concatenate([e, e[:, ::-1]]); many = np.bincount(e[:, 0], minlength=n).clip(1)
     first = np.zeros(n, int); first[same] = np.arange(len(same)); body = tree_of(*((z, q.tri) for z, q in zip(low, under))); near = mine & (coat.p[:, 1] < at[BONE['thighL'], 1] + .16)

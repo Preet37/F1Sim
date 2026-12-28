@@ -268,14 +268,14 @@ def hands(v, w, M, spec, sleeves, throat=None):
         d1, d2 = (v - a) @ (b - a) / ((b - a) @ (b - a)), (v - b) @ (c - b) / ((c - b) @ (c - b)); arm = share(w, 'upperarm', 'lowerarm', 'wrist', 'metacarpal', 'finger') > .6; k = np.where(sg & arm, np.where(d1 < 1, d1, 1 + np.maximum(d2, 0)), k)
     ok = [i for i, a in enumerate(f) if max(a) < CHEST and min(k[j] for j in a) > sleeves]
     if throat:
-        m = np.array([p[list(a)].mean(0) for a in f]); more = [i for i in np.flatnonzero((m[:, 1] > throat[0]) & (m[:, 1] < throat[1]) & (np.abs(m[:, 0]) < .085) & (m[:, 2] > .0)) if max(f[i]) < CHEST]; ok += more; at = np.unique([j for i in more for j in f[i]]); p[at] -= .0025 * vertex_normals(p, np.array(fan(f)))[at]      # behind the neck's own skin
-    fine = Finer([f[i] for i in ok], len(p)); cuv = fine.corners([np.stack([uv[t[i]][:, 0], 1 - uv[t[i]][:, 1]], 1) for i in ok]); p, ww = fine(p), to_rig(fine(w).clip(0)); n = vertex_normals(p, np.array(fan(fine.faces))); src, cuv, tri = split(fine.faces, cuv)
+        m = np.array([p[list(a)].mean(0) for a in f]); more = [i for i in np.flatnonzero((m[:, 1] > throat[0]) & (m[:, 1] < throat[1]) & (np.abs(m[:, 0]) < .085) & (m[:, 2] > .0)) if max(f[i]) < CHEST and i not in spec['faces']]; ok += more                      # from where the neck's own skin ends
+    whole = vertex_normals(p, np.array(fan([a for a in f if max(a) < CHEST]))); fine = Finer([f[i] for i in ok], len(p)); cuv = fine.corners([np.stack([uv[t[i]][:, 0], 1 - uv[t[i]][:, 1]], 1) for i in ok]); p, ww = fine(p), to_rig(fine(w).clip(0)); n = unit_rows(fine(whole)); src, cuv, tri = split(fine.faces, cuv)
     q = Part('wear', p[src], n[src], cuv.copy(), tri, ww[src]); q.ouv = cuv; img = picture(DATA + 'textures/skin_' + spec['skin'] + '.jpg'); lin = linear(img)
     def paint(c):
         col = c.of(lin); ref = np.median(col, 0); aim = np.array(spec.get('complexion', (.47, .285, .205))) * [.98, .94, .92]; col = aim * (col / ref) ** 1.15
         palm = smooth(.1, .8, -(c.n[:, 0] * np.sign(c.x))) * (c.w[:, [i for i, b in enumerate(RIG) if b[0][:-1] in ('hand', 'thumb', 'index', 'middle', 'ring', 'thumbTip', 'indexTip', 'middleTip', 'ringTip')]].sum(1)); col = col * np.stack([1 + .04 * palm, 1 - .10 * palm, 1 - .10 * palm], -1)
         big = c.of(img).mean(-1); veins = c.cloud(60, 3) * .05; slope = np.zeros((len(col), 2)); return col * (1 + veins)[:, None] * (.9 + .2 * (big - big.mean()))[:, None], slope, .60
-    return Piece(q, paint, spec.get('hand_tris', 1900), size=1.35, skin=1., grain=.003, weave=.35)
+    return Piece(q, paint, spec.get('hand_tris', 1900), size=1.35, skin=1., grain=.003, weave=.35, lock=edges(q) if throat else None)
 
 
 def shoes(kind, v, w, M, tint, shine=.42, bump=None, even=False):
@@ -288,7 +288,7 @@ def shoes(kind, v, w, M, tint, shine=.42, bump=None, even=False):
 
 def edges(q):
     """Which vertices are on an open edge: a hem has to stay whole when the rest is thinned."""
-    key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); t = key[q.tri]; e, n = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0, return_counts=True); return np.isin(key, e[n == 1])
+    return open_edge(q.p, q.tri)
 
 
 def snug(q, v, M, off, k=.10, to=.40):

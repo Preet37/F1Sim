@@ -55,6 +55,8 @@ export interface PersonOptions {
 /** Skin and clothes. On clothes `extra.x` says where the hands are. */
 export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.relief, roughness: 1, metalness: 0 });
+  // The inside of a jacket shows where it stands off a lap. Its shadow is still thrown by its far side.
+  if (!o.skin) { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; }
   m.onBeforeCompile = (s: Shader) => {
     s.uniforms.fineMap = { value: p.fine };
     s.uniforms.fineScale = { value: o.fineScale };
