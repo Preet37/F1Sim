@@ -6384,6 +6384,20 @@ table.standings tr.me td.who { font-weight: 700; }
   .hud.is-touch:has(.hud-help.visible) :is(.hud-tower, .hud-carstate, .hud-gaps, .hud-timing, .hud-wheel) { visibility: hidden; }
 }
 
+/* A narrow phone: two columns with a gap between them. At their own widths the speed
+   stood on the last letters of the running order. */
+@media (max-width: 389px) and (orientation: portrait) {
+  .hud.is-touch :is(.hud-tower, .hud-tower.is-timed, .hud-carstate) { width: calc((100vw - 26px) * 0.51); max-width: none; box-sizing: border-box; }
+  .hud.is-touch :is(.hud-timing, .hud-wheel, .hud-gaps) { width: calc((100vw - 26px) * 0.49); min-width: 0; max-width: none; box-sizing: border-box; }
+  /* Down to where the column beside it ends. */
+  .hud.is-touch .hud-carstate { bottom: min(72vh, calc(100vh - 232px - var(--safe-t))); }
+  /* A flag is two lines and not four, or the cars go under the tyres. */
+  .hud.is-touch .tower-flagband { padding-inline: 2px; }
+  .hud.is-touch :is(.flagband-label, .flagband-cause) { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
+  .hud.is-touch .flagband-label { font-stretch: 100%; }
+  .hud.is-touch .flagband-cause { font-stretch: 85%; }
+}
+
 /* Moving round the menus with a pad or the arrow keys. */
 .pad-nav :focus { outline: 3px solid #fff; outline-offset: 3px; }
 .card[role='button']:focus-visible, .tyre-chip:focus-visible, .circuit-card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
