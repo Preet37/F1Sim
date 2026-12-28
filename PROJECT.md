@@ -194,7 +194,11 @@ src/
     TrackMesh.ts          Road, kerbs, shoulders, run-off. Owns Y_ROAD/carGroundY
     Terrain.ts            Height field beyond the circuit
     CameraDirector.ts     All camera modes incl. driver's eye
-    CockpitMesh.ts        Halo, wheel, mirrors, driver's eye constants
+    CockpitMesh.ts        Inside the car: wheel, arms, mirrors, driver's eye constants
+    SteeringWheel.ts      The wheel's shape (WheelLayout: where things are, WheelPrint: its lettering,
+                          WheelScreen: its live display)
+    DriverArms.ts         Gloves, sleeves and legs, posed to the wheel (see tools/car/README.md)
+    HelmetView.ts         The edge and tint of the visor, in the helmet view
     PostFX.ts             Bloom, grade, AO, FXAA
     Weather/Rain.ts, ParticleSystem.ts, SkidMarks.ts, SurfaceDetail.ts
   career/
