@@ -322,6 +322,7 @@ export class Hud {
   private lastAdvice = '';
   private readonly advisedAt = new Map<string, number>();
   private scratchedAt = -1e9;
+  private mateScratchedAt = -1e9;
   /** Signature of what is pinned to the rail, for `enforceRailBudget`. */
   private lastPinned = '';
   /** Which team the portraits and the radio mark were drawn for. */
@@ -1241,6 +1242,7 @@ export class Hud {
       this.lastAdvice = '';
       this.advisedAt.clear();
       this.scratchedAt = -1e9;
+      this.mateScratchedAt = -1e9;
       this.lastBias = -1;
       this.lastNeutral = 'none';
       this.lastSessionFlag = 'green';
@@ -1313,7 +1315,7 @@ export class Hud {
       setText(this.overrideState, override === 'on' ? 'On' : override === 'used' ? 'Used'
         : override === 'off' ? 'Under 1 second' : this.overrideKey ? 'Hold ' + this.overrideKey : 'Ready');
     }
-    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode);
+    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode + (override === null ? '' : ' has-override'));
 
     // The brake knob, shown in place of the battery for a moment after a click.
     const bias = p.brakeBiasFront;
@@ -1833,9 +1835,10 @@ export class Hud {
         // Places still change after the flag, as the others come in. Nobody passed anybody.
         if (m.team.kind === 'position' && player.finished) continue;
         // One bang can mark four parts of the car. That is one sentence.
-        if (m.team.kind === 'damage' && about === player && m.team.health >= 0.5) {
-          if (engine.time - this.scratchedAt < SCRATCH_AGAIN_S) continue;
-          this.scratchedAt = engine.time;
+        if (m.team.kind === 'damage' && m.team.health >= 0.5) {
+          const mine = about === player;
+          if (engine.time - (mine ? this.scratchedAt : this.mateScratchedAt) < (mine ? SCRATCH_AGAIN_S : MATE_AGAIN_S)) continue;
+          if (mine) this.scratchedAt = engine.time; else this.mateScratchedAt = engine.time;
         }
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
         this.raiseCard(player, said.turns, said.tone, false, false, noteHolds(m.team, engine, player, said.turns));
@@ -3717,6 +3720,8 @@ const POLITE_MS = 4500;
 /** Before the same advice about stopping is worth saying again. */
 const ADVICE_AGAIN_S = 45;
 const SCRATCH_AGAIN_S = 25;
+/** About the teammate there is one sentence, and it names no part of the car. */
+const MATE_AGAIN_S = 200;
 /** Which of the calls that are waiting goes first, and which is dropped last. */
 const RANK: Readonly<Record<AlertTone, number>> = { info: 0, go: 1, warn: 1, urgent: 2 };
 
