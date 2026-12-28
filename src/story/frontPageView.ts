@@ -19,13 +19,13 @@ export function layPaper(body: HTMLElement, page: FrontPage): void {
   img.onerror = () => { frame.remove(); };
   frame.append(img);
   el('figcaption', '', figure, page.caption);
-  const text = el('div', 'paper-text', cols);
-  for (const p of page.pieces) el('p', '', text, p);
-  el('div', 'paper-by', text, 'Hanne Lund');
   if (page.aside) {
-    const aside = el('aside', 'paper-aside', text);
+    const aside = el('aside', 'paper-aside', figure);
     el('h3', '', aside, page.aside.headline);
     el('p', '', aside, page.aside.text);
   }
+  const text = el('div', 'paper-text', cols);
+  for (const p of page.pieces) el('p', '', text, p);
+  el('div', 'paper-by', text, 'Hanne Lund');
   el('div', 'paper-foot', sheet, page.foot);
 }

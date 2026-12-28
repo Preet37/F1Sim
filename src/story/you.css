@@ -1,0 +1,17 @@
+/* The page before the first chapter. */
+.you { display: grid; grid-template-columns: minmax(260px, 0.8fr) 1.2fr; gap: clamp(20px, 4vw, 64px); align-items: center; max-width: 1180px; margin: 0 auto; min-height: 100%; }
+.you-picture { position: relative; align-self: stretch; min-height: min(62vh, 560px); max-height: 640px; border-radius: 14px; overflow: hidden; background: radial-gradient(120% 90% at 50% 22%, #21506f, #0c1b28 62%, #080d13); }
+.you-who { font-size: 16px; color: #aab4c1; }
+.you-name { margin: 2px 0 6px; font-size: clamp(32px, 4.2vw, 56px); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.you-role { margin: 0 0 clamp(14px, 3vh, 26px); font-size: clamp(16px, 1.4vw, 19px); line-height: 1.4; color: #9fd3f5; }
+.you-part { margin-bottom: clamp(10px, 2.2vh, 18px); }
+.you-part h3 { margin: 0 0 2px; font-size: 17px; font-weight: 650; }
+.you-part p { margin: 0; max-width: 60ch; font-size: 17px; line-height: 1.45; color: #cfd6df; text-wrap: pretty; }
+.you-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: clamp(12px, 2.6vh, 24px); }
+.you-voice-name { font-size: 17px; font-weight: 650; }
+.you-voices { display: flex; gap: 8px; }
+.you-pick.on { background: #f2f4f7; color: #0b1016; border-color: #f2f4f7; }
+@media (max-width: 760px) {
+  .you { grid-template-columns: 1fr; align-items: start; }
+  .you-picture { min-height: 0; height: 34vh; }
+}

@@ -277,7 +277,21 @@ function standing(chapter: number, save: StorySave): string {
 }
 
 /** The page for a chapter that is over. */
-export function frontPage(chapter: number, save: StorySave): FrontPage {
+/**
+ * The paper uses names. The driver has a whole one the first time, the last one
+ * where the story comes back to them, and is number nineteen in between.
+ */
+function named(pieces: string[], name: { firstName: string; lastName: string } | undefined): string[] {
+  if (!name) return pieces;
+  let known = false;
+  return pieces.map((p) => p.replace(/\b[Nn]umber nineteen\b/, () => {
+    const say = known ? name.lastName : name.firstName + ' ' + name.lastName;
+    known = true;
+    return say;
+  }));
+}
+
+export function frontPage(chapter: number, save: StorySave, name?: { firstName: string; lastName: string }): FrontPage {
   const paper = PAPERS[chapter], place = save.places[chapter] ?? null;
   const page = paper.pages.find((p) => fits(p, save, place)) ?? paper.pages[paper.pages.length - 1];
   const race = place === null ? null : racePlaceFrom(place);
@@ -290,7 +304,8 @@ export function frontPage(chapter: number, save: StorySave): FrontPage {
   const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k]);
   const say = (s: Slot): string => fill(typeof s === 'string' ? s : (s.find((p) => fits(p, save, place)) ?? s[s.length - 1]).text);
   return {
-    day: paper.day, headline: big(fill(page.headline)), pieces: page.pieces.map(say),
-    photo: 'assets/story/cards/' + paper.photo + '.webp', caption: paper.caption, aside: paper.aside, foot: standing(chapter, save),
+    day: paper.day, headline: big(fill(page.headline)), pieces: named(page.pieces.map(say), name),
+    photo: 'assets/story/cards/' + paper.photo + '.webp', caption: paper.caption,
+    aside: paper.aside && { ...paper.aside, text: named([paper.aside.text], name)[0] }, foot: standing(chapter, save),
   };
 }

@@ -16,6 +16,7 @@ import {
 import { settleNeed, settleTable } from './season';
 import { bridgeTo } from './bridge';
 import { layBridge } from './bridgeView';
+import { layYou, type You } from './youView';
 import { StoryRun } from './StoryRun';
 import type { Chapter } from './types';
 
@@ -43,6 +44,10 @@ export interface StoryHost {
   difficulty: () => AIDifficultyId;
   /** The driver the player has made, when there is one. */
   name: () => MomentOptions['name'];
+  /** Drawing them, and their voice. */
+  you: Omit<You, 'name'>;
+  /** The page where a driver is made or changed. */
+  editDriver: (back: () => void) => void;
   paused: () => boolean;
   /** Stops the world, with the picture still up. */
   freeze: () => void;
@@ -120,7 +125,7 @@ export class StoryMode {
       const { body, actions } = this.host.page({
         title: last ? 'Last time' : CHAPTERS[chapter].title, where: 'Story', sub: '', back: () => { resolve(false); this.host.menu(); },
       });
-      layPaper(body, frontPage(chapter, save));
+      layPaper(body, frontPage(chapter, save, this.host.name()));
       const list = button('btn ghost', actions, () => { resolve(false); this.open(); });
       list.textContent = 'All chapters';
       el('div', 'actionbar-spacer', actions);
@@ -153,8 +158,21 @@ export class StoryMode {
     settings.textContent = 'Settings';
     el('div', 'actionbar-spacer', actions);
     if (over) return;
-    const go = button('btn primary', actions, () => void this.play());
+    const go = button('btn primary', actions, () => { if (fresh) this.whose(); else void this.play(); });
     go.textContent = fresh ? 'Start the story' : 'Continue';
+    go.focus({ preventScroll: true });
+  }
+
+  /** Before the first chapter: whose story it is. */
+  private whose(): void {
+    const { host } = this, name = host.name();
+    const { body, actions } = host.page({ title: 'This story is about you', where: 'Story', sub: '', back: () => this.open() });
+    layYou(body, { ...host.you, name: name ? { first: name.firstName, last: name.lastName } : null });
+    const edit = button('btn ghost', actions, () => host.editDriver(() => this.whose()));
+    edit.textContent = name ? 'Change driver' : 'Make your driver';
+    el('div', 'actionbar-spacer', actions);
+    const go = button('btn primary', actions, () => void this.play());
+    go.textContent = 'Start chapter one';
     go.focus({ preventScroll: true });
   }
 
@@ -163,7 +181,8 @@ export class StoryMode {
     const open = unlocked(file, i), done = finished(file, i);
     const here = open && !done;
     const card = button('story-chapter' + (done ? ' is-done' : here ? ' is-next' : ''), list, () => {
-      if (here) void this.play();
+      if (here && i === 0) this.whose();
+      else if (here) void this.play();
       else void this.replay(i);
     });
     card.disabled = !open;

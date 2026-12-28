@@ -131,14 +131,15 @@ import { hasActor } from './story/people';
 import { effectNotes } from './story/pressScene';
 import { playPress } from './story/pressTalk';
 import { stagedScenes } from './story/ScenePlayer';
-import { StoryMode } from './story/StoryMode';
+import { StoryMode, type StoryHost } from './story/StoryMode';
 import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
 import { clearPitOrder } from './race/PitStop';
 import { ProfileStore } from './profile/ProfileStore';
 import { buildMainMenu, MENU_ICONS, type MenuTile } from './ui/MainMenu';
 import { buildDriversScreen } from './ui/DriversScreen';
-import { helmetForDriver } from './career/Identity';
+import { defaultHelmet, helmetForDriver } from './career/Identity';
+import { framed } from './ui/profileKit';
 import { DRIVER_STORIES } from './data/gridStories';
 import { buildSettingsScreen, type SettingsTab, type SettingsTabId } from './ui/SettingsScreen';
 import { applyIdentityColours, rigColours } from './ui/frontendKit';
@@ -1661,7 +1662,7 @@ class Game {
    * frame around it: on a first run it says welcome and the button says "Start
    * driving"; from the rack it says edit and the button says "Save driver".
    */
-  private showDriverCreate(opts: { firstRun?: boolean; editing?: string }): void {
+  private showDriverCreate(opts: { firstRun?: boolean; editing?: string; back?: () => void }): void {
     this.setScreen('driver-create');
     const editing = opts.editing ? this.profiles.get(opts.editing) : null;
     const first = opts.firstRun === true;
@@ -1677,7 +1678,7 @@ class Game {
           ? 'Your name goes on the timing tower and your helmet goes in the car. '
             + 'There is no account, and nothing leaves this device.'
           : 'Somebody else to play as, with their own helmet, record and careers.',
-      back: first ? undefined : () => this.showDrivers(),
+      back: first ? undefined : opts.back ?? (() => this.showDrivers()),
     });
     this.screenRoot.classList.add('frontdoor');
     applyIdentityColours(this.screenRoot, editing?.helmet ?? null);
@@ -1725,7 +1726,7 @@ class Game {
             face: id.face,
           });
           if (this.career && this.profiles.active?.id === editing.id) this.career.state.player.face = id.face;
-          this.showDrivers();
+          (opts.back ?? (() => this.showDrivers()))();
           return;
         }
         this.profiles.create(id);
@@ -1734,7 +1735,7 @@ class Game {
         if (this.settings.introSeen) this.profiles.noteIntroSeen(this.profiles.active!.id);
         this.dropCareer();
         this.forgetWeekend();
-        this.showMenu();
+        (opts.back ?? (() => this.showMenu()))();
       },
     });
 
@@ -5579,6 +5580,25 @@ class Game {
   }
   private readonly speakStory: Speak = (line) => this.people().speak(line);
 
+  /** The player's own driver in Kestrel's colours, and the voice they speak with. */
+  private storyYou(): StoryHost['you'] {
+    const game = this;
+    return {
+      draw: (at) => {
+        const p = game.profiles.active, team = getTeam('kestrel');
+        const helmet = p?.helmet ?? defaultHelmet(19);
+        const look = { colour: team.colour, accent: team.accent, name: 'KESTREL', number: 19 };
+        buildDriverView(at, () => {
+          const picture = framed(driverPicture(helmet, { suit: team.colour, accent: team.accent, number: 19, pose: 'arms' }));
+          picture.classList.add('portrait');
+          return picture;
+        }).show(p?.face ?? null, look, helmet);
+      },
+      get voice() { return game.settings.voices.driver; },
+      setVoice: (v) => { game.settings.voices.driver = v; game.saves.saveSettings(game.settings); },
+    };
+  }
+
   /** Nineteen Letters. It knows its own order; this lends it the game. */
   private readonly story = new StoryMode({
     app: document.getElementById('app') as HTMLElement,
@@ -5588,6 +5608,11 @@ class Game {
     name: () => {
       const p = this.profiles.active;
       return p ? { firstName: p.firstName, lastName: p.lastName, code: p.code, nationality: p.nationality } : undefined;
+    },
+    you: this.storyYou(),
+    editDriver: (back) => {
+      const p = this.profiles.active;
+      this.showDriverCreate({ editing: p?.id, back });
     },
     paused: () => this.clock.paused,
     freeze: () => { this.clock.paused = true; this.input.menuOpen = true; this.syncAudio(); },
@@ -5610,6 +5635,7 @@ class Game {
   }, {
     playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
       low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, face: () => this.profiles.active?.face, speak: this.speakStory, sound: this.audio.room,
+      you: () => { const p = this.profiles.active; return p ? p.firstName + ' ' + p.lastName : undefined; },
     }),
     speak: this.speakStory,
   });

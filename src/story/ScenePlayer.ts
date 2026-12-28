@@ -57,6 +57,8 @@ export interface SceneOptions {
   face?: () => DriverFace | null | undefined;
   /** For somebody who is not in the story's own cast. */
   name?: (id: string) => string | undefined;
+  /** The player's own name, for the first thing they say in a scene. */
+  you?: () => string | undefined;
   /** Moves the furniture before anybody comes in: where people stand, and what stands between them. */
   arrange?: (place: Place, scene: THREE.Scene) => void;
   /** What an answer leads to, when only the game knows. */
@@ -509,11 +511,11 @@ class ScenePlay {
   private write(l: Line): void {
     this.words.replaceChildren();
     this.words.classList.toggle('is-you', l.who === 'you');
-    const known = this.options.name?.(l.who), first = !known && l.who !== 'you' && !this.met.has(l.who);
+    const known = this.options.name?.(l.who), first = !this.met.has(l.who) && (l.who === 'you' ? !!this.options.you?.() : !known);
     // The first time in a scene somebody has a whole name, and a reason to be there.
     this.met.add(l.who);
-    const who = el('span', 'scene-who' + (first ? ' is-new' : ''), this.words, l.who === 'you' ? 'You' : known ?? (first ? CAST[l.who].name : CAST[l.who].name.split(' ')[0]));
-    if (first) el('span', 'scene-role', who, CAST[l.who].role);
+    const who = el('span', 'scene-who' + (first ? ' is-new' : ''), this.words, l.who === 'you' ? (first ? this.options.you!()! : 'You') : known ?? (first ? CAST[l.who].name : CAST[l.who].name.split(' ')[0]));
+    if (first) el('span', 'scene-role', who, l.who === 'you' ? 'You' : CAST[l.who].role);
     el('span', 'scene-line', this.words, l.text);
   }
 
