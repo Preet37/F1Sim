@@ -106,13 +106,25 @@ function steps(autoBrake: boolean, k: () => SchoolKeys): Task<SchoolCar>[] {
   ];
 }
 
+/** Pictures that have to be drawn before anybody says anything. */
+const FIRST_FRAMES = 8;
+
 export class DrivingSchool {
   private readonly card: TaskCard<SchoolCar>;
+  /** What was said before there was a picture. It is held back until the car can be seen. */
+  private early: (() => void) | null = null;
+  private frames = 0;
 
   constructor(private readonly opts: SchoolOptions) {
     // After a "good" the next thing waits its turn. After a skipped one it does not.
     let praised = false;
-    const say = (what: string): void => { opts.speak('school.' + what, praised); praised = false; };
+    const say = (what: string): void => {
+      const waits = praised;
+      praised = false;
+      const now = (): void => opts.speak('school.' + what, waits);
+      // The first pictures of a circuit can take seconds, and a line would be over, or too old, by then.
+      if (this.frames < FIRST_FRAMES) this.early = now; else now();
+    };
     this.card = new TaskCard({
       parent: opts.parent,
       label: 'Driving school',
@@ -134,7 +146,10 @@ export class DrivingSchool {
   }
 
   /** Once a frame while the session is on screen. */
-  update(car: SchoolCar, now: number): void { this.card.update(car, now); }
+  update(car: SchoolCar, now: number): void {
+    if (++this.frames === FIRST_FRAMES) { this.early?.(); this.early = null; }
+    this.card.update(car, now);
+  }
 
   /** The pad's way past a step. */
   press(): void { this.card.press(); }
