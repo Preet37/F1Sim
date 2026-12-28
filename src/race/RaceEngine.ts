@@ -2717,6 +2717,8 @@ export class RaceEngine {
     // 16 of its rows, and by `probe:finish` §4 as seven scored laps after the
     // flag across five races. Issue #44.
     if (this.config.kind === 'race' && car.finished) return;
+    // Nor does a timed session start anybody on another lap once the clock has run out.
+    if (this.clockOut && !car.onFinalLap) return;
 
     car.completeLap(this.time);
     // The flag at the end of a timed session: that was the last one.
@@ -4225,7 +4227,8 @@ export class RaceEngine {
         car.servicedThisVisit = true;
         // The lap out of the garage is an out-lap and must not be timed.
         car.onOutLap = true;
-        const compound = this.compoundForStint(car);
+        // The set they have been holding, whatever the sky has done since.
+        const compound = box.fitting ?? this.compoundForStint(car);
         box.fitting = null;
         car.serviceInBox(compound, 0, this.weather.trackTempC + 40);
         car.physics.frontTires.coldLoss = car.physics.rearTires.coldLoss = BLANKET_LOSS;
@@ -4842,7 +4845,10 @@ export class RaceEngine {
       }
     }
     const held = car.perception.hazard;
-    const queued = held !== null && held.gapM < QUEUE_AHEAD_M && held.speedMs < 12;
+    // A wreck is not a queue, and nor is a car that has been stood there for a while.
+    const ahead = held !== null ? this.cars[held.index] : null;
+    const queued = held !== null && ahead !== null && !ahead.retired && ahead.stuckTimer < 3
+      && held.gapM < QUEUE_AHEAD_M && held.speedMs < 12;
     if (!trying || queued || car.inPitLane || car.failing !== null || moved > PLAYER_STUCK_M) {
       this.playerStuckAt.set(at.x, at.y);
       this.playerStuckS = 0;
@@ -4858,6 +4864,8 @@ export class RaceEngine {
     this.rescueS += dt;
     car.physics.stop();
     car.stuckTimer = 0;
+    // They have it. It is not stranded while they wait for a gap.
+    car.strandedTotalS = 0;
     if (this.rescueS < RESCUE_WORK_S) return;
     const s = this.rescueSpot(car);
     if (s < 0 && this.rescueS < RESCUE_WAIT_MAX_S) return;
