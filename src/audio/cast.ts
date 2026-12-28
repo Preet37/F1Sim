@@ -74,8 +74,9 @@ const WOMAN = { af_heart: 0.7, af_bella: 0.3 };
 export const HEADSET = { kbps: 15, rate: 16000, low: 4200 } as const;
 const RADIO = { accent: 'en-gb', ...HEADSET } as const;
 const BOOTH = { kbps: 22, rate: 24000 } as const;
-/** A career has hours of talk in it, so each hour has to be smaller. */
-const TALK = { accent: 'en-gb', kbps: 22, rate: 24000 } as const;
+/** A career has hours of talk in it, so each hour is kept smaller, whoever is talking. */
+export const CAREER = { kbps: 22, rate: 24000 } as const;
+const TALK = { accent: 'en-gb', ...CAREER } as const;
 const SCENE = { accent: 'en-gb', kbps: 32, rate: 24000 } as const;
 
 const helmet = (up: number) => ({
@@ -137,12 +138,7 @@ export const CAST = {
   /** Every sentence is good news. */
   dominic: { mix: { hm_psi: 0.35, am_adam: 0.25, zm_yunyang: 0.4 }, ...SCENE, styles: moods(1.02, 1, 1.15) },
 
-  // --- In a career. Walt, Dominic and Hanne are the same people there.
-  /** Inés Calder, thirty-one, from Vigo. Short sentences, and she never raises her voice. */
-  ines: {
-    mix: { ef_dora: 0.55, bf_emma: 0.45 }, ...TALK, styles: moods(0.99, 0.97, 0.9),
-    sounds: [['ɹ', 'ɾ'], ['z', 's']],
-  },
+  // --- In a career. Owen, Walt, Dominic and Hanne are the same people there.
   /** Joss Pell, twenty-four, from Leeds. Says sorry before he says anything else. */
   joss: { mix: { am_echo: 0.5, bm_daniel: 0.5 }, ...TALK, throat: 1.05, styles: moods(1.13, 1.08, 1.15) },
   /** Nuno Sá, fifty-two, from Porto. Quiet, and up at five. */
@@ -154,6 +150,12 @@ export const CAST = {
   teo: { mix: { af_nova: 0.5, bf_lily: 0.5 }, ...TALK, throat: 1.03, styles: moods(1.15, 1.04, 1.2) },
   /** Marguerite Osei, sixty-eight, from Kumasi. Direct, and never late. */
   marguerite: { mix: { af_sarah: 0.45, af_alloy: 0.55 }, ...TALK, throat: 0.92, age: 0.35, styles: moods(0.96, 0.9, 1.05) },
+  /** Priya Raman, thirty-six, from Leicester. Makes films, and has a day to make this one in. */
+  priya: { mix: { hf_beta: 0.45, bf_emma: 0.55 }, ...TALK, throat: 1.01, styles: moods(1.12, 1, 1.25) },
+  /** Gordon Pike, fifty-five. Writes for the paper that people read on the train. */
+  gordon: { mix: { bm_fable: 0.4, em_santa: 0.6 }, ...TALK, throat: 0.93, age: 0.3, styles: moods(1.06, 0.97, 1.2) },
+  /** Tomasz Wren, twenty-one. It is his first season, and he has written his questions down. */
+  tomasz: { mix: { am_liam: 0.35, bm_lewis: 0.25, jm_kumo: 0.4 }, ...TALK, throat: 1.07, styles: moods(1.09, 1.12, 1.1) },
   /** Whoever runs a team: the men, and the women. */
   'boss-m': { mix: { bm_daniel: 0.45, am_michael: 0.55 }, ...TALK, throat: 0.96, styles: moods(1.02, 0.95, 0.95) },
   'boss-f': { mix: { af_aoede: 0.5, bf_alice: 0.5 }, ...TALK, styles: moods(1.02, 0.98, 1) },

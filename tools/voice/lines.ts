@@ -1,4 +1,4 @@
-import { CAST, HEADSET, type VoiceSpec } from '../../src/audio/cast';
+import { CAREER, CAST, HEADSET, type VoiceSpec } from '../../src/audio/cast';
 import { FIRST_NAMES, SURNAMES } from '../../src/audio/names';
 import { PLACES, clipOf, slotClip, slug, type Phrase, type Reading, type SlotKind, type Speaker } from '../../src/audio/phrases';
 import { CIRCUIT_NAMES, TEAM_NAMES, CORNERS, PARTS, WHYS } from '../../src/audio/said';
@@ -27,6 +27,8 @@ export interface Job {
   mouth?: true;
   /** Heard through a headset, so it can be kept as small as the radio lines are. */
   headset?: true;
+  /** Said in a career, where there is a great deal of it. */
+  career?: true;
 }
 
 const jobs: Job[] = [];
@@ -168,9 +170,9 @@ for (const { circuit, key, text } of CORNERS) {
 
 for (const l of storyLines()) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], ...(l.headset ? { headset: true } : { mouth: true }) });
 
-for (const l of talkLines()) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], mouth: true });
+for (const l of talkLines()) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], mouth: true, career: true });
 const voices: Readonly<Record<string, VoiceSpec>> = CAST;
 for (const j of jobs) for (const p of j.parts) if (typeof p.text !== 'string') throw new Error(j.pack + ': a part with no words');
 for (const j of jobs) if (!voices[j.voice]?.styles[j.style]) throw new Error(`${j.voice} cannot speak "${j.style}": ${j.parts.map((p) => p.text).join('')}`);
 void clipOf; void slug;
-process.stdout.write(JSON.stringify({ voices, headset: HEADSET, jobs }));
+process.stdout.write(JSON.stringify({ voices, headset: HEADSET, career: CAREER, jobs }));
