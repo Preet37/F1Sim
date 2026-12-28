@@ -17,6 +17,7 @@ import { buildPlinths, standFloor } from './Terraces';
 import { TEAMS, type Team } from '../data/teams';
 import { getCompound } from '../data/tires';
 import { gantryGeometry } from './PitKit';
+import { Vec2 } from '../core/MathUtils';
 import {
   isPaddockGround,
   pitLaneGeometry,
@@ -86,6 +87,7 @@ export interface PaddockScene {
  * in it.
  */
 const BAY_PITCH = PIT_BAY_PITCH_M;
+const _at = new Vec2();
 /** Garages in the row, whether or not there is a team for every one of them. */
 const BAYS = PIT_GARAGE_COUNT / 2;
 /**
@@ -553,14 +555,14 @@ export function buildPaddock(
     const i = track.indexAt(s);
     const tx = track.tx[i], tz = track.tz[i];
     const nx = track.nx[i], nz = track.nz[i];
-    const ox = track.px[i] + nx * lateral;
-    const oz = track.pz[i] + nz * lateral;
-    const heightAt = (at: number): number => track.elevation[track.indexAt((at + track.length) % track.length)];
+    // Where the boxes are painted, and not at the last node of the track before that: those are three metres apart.
+    const { x: ox, y: oz } = track.toWorld(s, lateral, _at);
+    const heightAt = (at: number): number => track.elevationAt(at);
     const climb = reach > 0 ? -dir * (heightAt(s + reach) - heightAt(s - reach)) / (2 * reach) : 0;
     const m = new THREE.Matrix4();
     m.set(
       -dir * tx, 0, dir * nx, ox,
-      climb, 1, 0, track.elevation[i],
+      climb, 1, 0, heightAt(s),
       -dir * tz, 0, dir * nz, oz,
       0, 0, 0, 1,
     );
@@ -769,10 +771,10 @@ export function buildPaddock(
     for (const slot of low ? [] : [k * 2, k * 2 + 1]) {
       const at = pit.boxS(slot), i = track.indexAt(at), lat = dir * (pit.divider + pit.garageFace) / 2;
       const [nx, nz, tx, tz] = [track.nx[i], track.nz[i], track.tx[i], track.tz[i]];
-      const side = tz * nx * dir - tx * nz * dir >= 0 ? 1 : -1;
+      const side = tz * nx * dir - tx * nz * dir >= 0 ? 1 : -1, { x, y: z } = track.toWorld(at, lat, _at);
       const g = gantryGeometry(2.6, accent.getHex(), side);
       g.applyMatrix4(new THREE.Matrix4().set(
-        tz, 0, tx, track.px[i] + nx * lat, 0, 1, 0, track.elevation[i] + PIT_APRON_HEIGHT_M, -tx, 0, tz, track.pz[i] + nz * lat, 0, 0, 0, 1,
+        tz, 0, tx, x, 0, 1, 0, track.elevationAt(at) + PIT_APRON_HEIGHT_M, -tx, 0, tz, z, 0, 0, 0, 1,
       ));
       solid.addPrepared(g);
     }
