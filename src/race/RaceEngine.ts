@@ -4843,7 +4843,8 @@ export class RaceEngine {
    * Not for a car held up by another car. A queue at a hairpin is a queue.
    */
   private watchForStuckPlayer(car: CarEntry, dt: number): void {
-    const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3;
+    // Backing out of it is what helps, so a car in reverse is not a stuck one.
+    const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3 && !this.playerControls.reverse;
     // Ground covered, not speed: a car grinding along a wall creeps at two or
     // three metres a second for as long as the throttle is down.
     const at = car.physics.position;
