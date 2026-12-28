@@ -3704,6 +3704,8 @@ const TALK: ReadonlySet<TeamNote['kind']> = new Set<TeamNote['kind']>([
 
 /** Whether something from the wall is still so when there is room to say it. */
 function noteHolds(n: TeamNote, engine: RaceEngine, player: CarEntry, ex: readonly RadioTurn[]): () => boolean {
+  // The place can have changed again since the wall saw it change.
+  if (n.kind === 'position') return () => player.position === n.position;
   const place = placeHolds(player, ex);
   if (!TALK.has(n.kind)) return place;
   const mate = n.kind === 'mate' ? engine.cars.find((c) => c !== player && c.team === player.team) : undefined;
