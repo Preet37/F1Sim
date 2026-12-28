@@ -96,6 +96,8 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     // The bottom of a pore neither shines nor sees much sky.
     f = f.replace('#include <roughnessmap_fragment>', `cavity = ( texture2D( fineMap, vNormalMapUv * fineScale ).b * 2.0 - 1.0 ) * kind.x;
       float roughnessFactor = saturate( texture2D( normalMap, vNormalMapUv ).b - 0.10 * cavity ); diffuseColor.rgb *= 1.0 + 0.10 * cavity;`);
+    // It is dark up a sleeve.
+    if (!o.skin) f = f.replace('#include <opaque_fragment>', 'if ( ! gl_FrontFacing ) outgoingLight *= 0.12;\n#include <opaque_fragment>');
     // And where a shadow ends on skin, it ends in red.
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? bleed( $1 ) : vec3( 1.0 );'));
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;

@@ -34,7 +34,7 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
 /** Somebody whole, and their pictures. */
 async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
   if (id !== 'you' || !face) { const figure = await figureOf(id); return { figure, look: await pictures(id, id, figure) }; }
-  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = assembled(suit, own, hair, dyeOf(f.hairColour));
+  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = assembled(suit, own, hair, dyeOf(f.hairColour, f.hair));
   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
 }
 
