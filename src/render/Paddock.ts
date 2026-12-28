@@ -17,6 +17,7 @@ import { buildPlinths, standFloor } from './Terraces';
 import { TEAMS, type Team } from '../data/teams';
 import { getCompound } from '../data/tires';
 import { gantryGeometry } from './PitKit';
+import { coveredCar, noseCone } from './GarageKit';
 import { Vec2 } from '../core/MathUtils';
 import {
   isPaddockGround,
@@ -727,21 +728,19 @@ export function buildPaddock(
     }
     monitor.dispose();
 
-    // A spare chassis on stands under a cover. The strongest single cue that
-    // a garage is a garage and not an alcove: something car-shaped, up off
-    // the floor, with the crew's kit around it.
+    // A spare car under a dust sheet. The strongest single cue that
+    // a garage is a garage and not an alcove: something car-shaped, with
+    // the crew's kit around it. In the middle: the two that race park either side.
     if (!low) {
-      const cover = chamferBox(1.85, 0.62, 4.6, 0.12);
-      bay.add(cover, 0xdfe3e8, 5.6, 1.05, z0 + 6.4);
+      const cover = coveredCar();
+      bay.add(cover, 0xc9ced4, 0, FLOOR_TOP, z0 + 7.3, Math.PI);
       cover.dispose();
-      const nose = chamferBox(1.1, 0.34, 1.5, 0.1);
-      bay.add(nose, accent.getHex(), 5.6, 0.98, z0 + 3.6);
-      nose.dispose();
-      const stand = chamferBox(0.5, 0.75, 0.5, D.trim);
-      for (const dz of [-1.7, 1.7]) {
-        bay.add(stand, STEEL_DARK, 5.6, 0.37, z0 + 6.4 + dz);
-      }
-      stand.dispose();
+      // Its nose is off, and on a stand of its own.
+      const nose = noseCone(), stand = chamferBox(0.42, 0.62, 0.3, D.trim), top = chamferBox(0.6, 0.05, 0.5, D.trim);
+      bay.add(nose, accent.getHex(), 2.5, FLOOR_TOP + 0.86, z0 + 8.6, Math.PI * 0.8);
+      bay.add(stand, STEEL_DARK, 2.73, FLOOR_TOP + 0.31, z0 + 8.28);
+      bay.add(top, STEEL_DARK, 2.73, FLOOR_TOP + 0.65, z0 + 8.28);
+      for (const g of [nose, stand, top]) g.dispose();
     }
 
     toolCabinet(bay, accent, -half + 6.9, FLOOR_TOP, z1 - 0.6);
