@@ -595,6 +595,14 @@ export class ParticleSystem {
       0.7 + Math.random() * 0.6, 0.07, 0.42 + Math.random() * 0.25, grey, grey, grey, 0.1, 0.8, 0.15);
   }
 
+  /** Off the back wheels as a car leaves its box: thrown out behind them, low, and paler than a locked tyre's. */
+  emitLaunchSmoke(x: number, y: number, z: number, backX: number, backZ: number, hard: number): void {
+    if (Math.random() > this.density) return;
+    const grey = 0.58 + Math.random() * 0.14, j = (): number => Math.random() - 0.5, out = 1.2 + Math.random() * 2.2 * hard;
+    this.soft.spawn(x + j() * 0.3, y + 0.08, z + j() * 0.3, backX * out + j() * 0.9, 0.25 + Math.random() * 0.45, backZ * out + j() * 0.9, this.time,
+      0.8 + Math.random() * 0.7, 0.26, 1.5 + hard * 1.1, grey, grey * 0.99, grey * 0.98, 0.25, 1.6, 0.15 + hard * 0.13);
+  }
+
   /** Dust and grass thrown up by a car that has run wide. */
   emitDust(
     x: number, y: number, z: number,
