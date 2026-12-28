@@ -42,6 +42,9 @@ const SKIN_DIRECT = /* glsl */`
   // Cloth: a little light caught by the fibres that stand up at the edge.
   float edge = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
   reflectedLight.directDiffuse += directLight.color * lit * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 + edge * 0.8 * ( 1.0 - bare ) );
+#ifdef BARE
+  reflectedLight.directDiffuse += directLight.color * vec3( 0.10, 0.018, 0.010 ) * thin * saturate( - hard );
+#endif
 }
 `;
 
@@ -70,7 +73,7 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
       .replace('#include <common>', `#include <common>
         varying vec4 kind; attribute vec4 extra;
         #ifdef BARE
-        varying float within; varying float cheek;
+        varying float within; varying float cheek; varying float thin;
         uniform vec4 eyeballs[2]; uniform vec2 shut; uniform float lips;
         #endif`)
       .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
@@ -81,6 +84,8 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
         float other = abs( m.y ) < 0.001 ? abs( normal.y ) : - sign( m.y ) * normal.y;
         within = step( abs( m.x ), 0.036 ) * ( 1.0 - smoothstep( 0.006, 0.010, abs( m.y ) ) ) * step( -0.030, m.z ) * saturate( max( step( -0.1, other ) * ( 0.3 - normal.z ) / 0.5, ( other - 0.45 ) / 0.3 ) );
         cheek = step( abs( m.x ), 0.065 ) * step( abs( m.y ), 0.035 ) * step( -0.050, m.z );
+        // Ears are thin enough for a lamp behind them to be seen through them.
+        thin = smoothstep( 0.070, 0.084, abs( position.x ) );
         // A lid slides over the eye. Moved in a straight line it would cut through it. What is behind the eye stays there, but for the corners.
         for ( int i = 0; i < 2; i ++ ) {
           vec3 d = transformed - eyeballs[i].xyz; float r = length( d );
@@ -93,6 +98,7 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     f = f.replace('#include <common>', `#include <common>
       varying vec4 kind; uniform sampler2D fineMap; uniform float fineScale; uniform float fineAmount; vec3 softNormal; float cavity;
       vec3 bleed( float s ) { return mix( vec3( s ), vec3( pow( s, 0.55 ), s, s * ( 0.75 + 0.25 * s ) ), kind.x ); }`);
+    if (o.skin) f = '#define BARE\nvarying float thin;\n' + f;
     if (o.dye) f = 'uniform sampler2D dyeMap; uniform vec4 dyeTone;\n' + f.replace('#include <map_fragment>', `#include <map_fragment>
       vec2 grown = texture2D( dyeMap, vMapUv ).rg;
       diffuseColor.rgb = mix( diffuseColor.rgb, dyeTone.rgb * 0.75 + 0.008, saturate( grown.r * 1.05 ) );
@@ -149,11 +155,11 @@ export function eyeMaterial(map: THREE.Texture, u: EyeUniforms): THREE.MeshStand
       // Under the lids the ball draws back a little, or its edge would come out beside them. Under lids that meet, all of it does.
       float out_ = max( d.y - lids[side].x, lids[side].y - d.y ) + 0.0035 * smoothstep( 0.0125, 0.0165, abs( d.x ) ) + 0.0060 * smoothstep( 0.0014, 0.0, lids[side].x - lids[side].y );
       transformed = balls[side].xyz + ( position - balls[side].xyz ) * ( 1.0 - 0.16 * smoothstep( 0.0008, 0.0050, out_ ) );`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 under; float shade;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 under; float shade; float tide;')
       .replace('#include <map_fragment>', `#include <map_fragment>
       float along = under.x / 0.0160; float arch = sqrt( max( 0.0, 1.0 - along * along ) );
       float mid = mix( under.w, under.z, 0.35 );
-      float top = mid + ( under.z - mid ) * arch, low = mid + ( under.w - mid ) * arch;
+      float top = mid + ( under.z - mid ) * arch, low = mid + ( under.w - mid ) * arch; tide = low;
       shade = 1.0 - 0.72 * smoothstep( -0.0050, 0.0004, under.y - top );
       shade *= 1.0 - 0.45 * smoothstep( -0.0024, 0.0004, low - under.y );
       shade *= 1.0 - 0.40 * smoothstep( 0.55, 1.0, abs( along ) );
@@ -165,7 +171,9 @@ export function eyeMaterial(map: THREE.Texture, u: EyeUniforms): THREE.MeshStand
       vec3 bounce = reflect( - geometryViewDir, geometryNormal );
       float window = smoothstep( 0.972, 0.990, dot( bounce, normalize( vec3( -0.42, 0.62, 0.66 ) ) ) );
       vec3 around = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) / max( material.diffuseColor, vec3( 0.03 ) );
-      reflectedLight.indirectSpecular += window * around * 0.55 * smoothstep( 0.35, 0.7, shade );`);
+      reflectedLight.indirectSpecular += window * around * 0.55 * smoothstep( 0.35, 0.7, shade );
+      // Water stands along the lower lid.
+      float tear = under.y - tide; reflectedLight.indirectSpecular += around * 0.30 * smoothstep( -0.0003, 0.0001, tear ) * ( 1.0 - smoothstep( 0.0004, 0.0009, tear ) ) * ( 1.0 - smoothstep( 0.8, 1.0, abs( along ) ) );`);
   };
   return m;
 }
@@ -200,33 +208,48 @@ const HAIR_DIRECT = /* glsl */`
 
 export interface HairLook { tone: number[]; light: number[]; gloss: number }
 
-/** Ribbons of strands. `extra`: how bright, how many of its strands are the light colour, nothing, and how deep in the hair it lies. */
-export function hairMaterial(map: THREE.Texture, look: HairLook): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42 });
-  m.alphaToCoverage = true;
+/** How solid a strand is before it hides what is behind it. */
+const HAIR_CUT = 0.55;
+
+/**
+ * Ribbons of strands. `extra`: how bright, how many of its strands are the light colour, nothing, and how deep in the hair it lies.
+ *
+ * Drawn twice: first what is solid, into the depth, then with `soft` the thin ends over it, blended. Cut off at one
+ * number, hair has stairs for an edge, on a computer that takes one sample a pixel most of all.
+ */
+export function hairMaterial(map: THREE.Texture, look: HairLook, soft = false): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0, side: THREE.DoubleSide, ...(soft ? { transparent: true, depthWrite: false, forceSinglePass: true } : { alphaTest: HAIR_CUT }) });
+  m.alphaToCoverage = !soft;
   m.onBeforeCompile = (s: Shader) => {
     s.uniforms.gloss = { value: look.gloss }; s.uniforms.toneOf = { value: new THREE.Color().setRGB(look.tone[0], look.tone[1], look.tone[2], THREE.LinearSRGBColorSpace) }; s.uniforms.lightOf = { value: new THREE.Color().setRGB(look.light[0], look.light[1], look.light[2], THREE.LinearSRGBColorSpace) };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec4 dye;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; attribute vec4 along; varying vec4 dye; varying vec3 vAlong;')
+      .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+        vec4 runs = vec4( along.xyz, 0.0 );
+        #ifdef USE_SKINNING
+        runs = skinMatrix * runs;
+        #endif
+        vAlong = ( modelViewMatrix * vec4( runs.xyz, 0.0 ) ).xyz;`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ndye = extra;');
     // Looked up a little way out from the head, or every lock would throw a hard shadow on the next.
     s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replaceAll('shadowWorldNormal *', 'shadowWorldNormal * 0.028 + shadowWorldNormal *'));
     let f = s.fragmentShader;
-    f = f.replace('#include <common>', '#include <common>\nvarying vec4 dye; uniform float gloss; uniform vec3 toneOf; uniform vec3 lightOf; vec3 strand; float jitter; float shine; float depthIn;')
+    f = f.replace('#include <common>', '#include <common>\nvarying vec4 dye; varying vec3 vAlong; uniform float gloss; uniform vec3 toneOf; uniform vec3 lightOf; vec3 strand; float jitter; float shine; float depthIn;')
       .replace('#include <map_fragment>', `vec4 lock_ = texture2D( map, vMapUv );
         // Small on the screen, a lock is thinner than it should be; this keeps it as full as it is close up.
         float px = max( length( dFdx( vMapUv * vec2( 1024.0, 512.0 ) ) ), length( dFdy( vMapUv * vec2( 1024.0, 512.0 ) ) ) );
-        diffuseColor.a = saturate( lock_.a * ( 1.0 + 0.30 * clamp( log2( max( px, 1.0 ) ), 0.0, 3.0 ) ) );
-        depthIn = dye.a; jitter = ( lock_.g - 0.6 ) * 0.40; shine = lock_.g;
+        diffuseColor.a = saturate( lock_.a * ( 1.0 + 0.30 * clamp( log2( max( px, 1.0 ) ), 0.0, 3.0 ) ) );${soft ? `
+        if ( diffuseColor.a < 0.03 || diffuseColor.a > ${(HAIR_CUT + 0.25).toFixed(2)} ) discard;
+        diffuseColor.a = saturate( diffuseColor.a / ${HAIR_CUT.toFixed(2)} );` : ''}
+        depthIn = dye.a; jitter = ( lock_.g - 0.6 ) * 0.24; shine = lock_.g;
         // Grey comes strand by strand; far off, where they run together, as a mean.
         float pale = mix( smoothstep( lock_.r - 0.10, lock_.r + 0.10, dye.g ), dye.g, saturate( ( px - 1.5 ) * 0.4 ) );
-        diffuseColor.rgb = mix( toneOf, lightOf, pale ) * ( 0.4 + 1.2 * dye.r ) * ( 0.40 + 0.95 * lock_.g ) * ( 0.25 + 0.75 * depthIn );`)
+        diffuseColor.rgb = mix( toneOf, lightOf, pale ) * ( 0.4 + 1.2 * dye.r ) * ( 0.34 + 1.05 * lock_.g ) * ( 0.25 + 0.75 * depthIn );`)
       // The ribbons are flat but the hair is not: they are lit as the round thing they make up.
       .replace('#include <normal_fragment_begin>', `float faceDirection = 1.0;
         vec3 normal = normalize( vNormal );
         if ( dot( normal, normalize( vViewPosition ) ) < 0.0 ) normal = normalize( normal + normalize( vViewPosition ) * 0.6 );
         vec3 nonPerturbedNormal = normal;
-        { vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ); vec2 a = dFdx( vMapUv ), b = dFdy( vMapUv );
-          vec3 t = cross( q1, normal ) * a.y + cross( normal, q0 ) * b.y; strand = length( t ) > 0.0 ? normalize( t ) : vec3( 0.0, 1.0, 0.0 ); }`);
+        strand = normalize( vAlong + vec3( 0.0, 1e-4, 0.0 ) );`);
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;
     const a = chunk.indexOf('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );');
     const b = chunk.indexOf('void RE_IndirectDiffuse_Physical');
@@ -235,6 +258,7 @@ export function hairMaterial(map: THREE.Texture, look: HairLook): THREE.MeshStan
     f = f.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 0.35 * depthIn; reflectedLight.indirectDiffuse *= 0.4 + 0.6 * depthIn;');
     s.fragmentShader = f;
   };
+  m.customProgramCacheKey = () => 'hair' + (soft ? 1 : 0);
   return m;
 }
 

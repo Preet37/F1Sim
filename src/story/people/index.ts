@@ -58,9 +58,10 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   body.clothes = Clothes.of(figure.parts.get('wear')!.geometry, figure.header.bones);
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0003); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone()), shut = new THREE.Vector2();
+  const dye = figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 };
   const make: Record<string, () => THREE.Material> = {
     head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut }, lips: { value: figure.lips } }; return m; },
-    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
+    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, dye),
     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, ...(own ? { tone: own.skin } : {}) }),
   };
@@ -70,6 +71,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
     s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear' || name === 'lid'; s.receiveShadow = name !== 'fur' && name !== 'edge' && name !== 'mouth'; if (name === 'fur' || name === 'edge') s.renderOrder = 1;
     if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); if (part.shapes.includes('seat')) lap.push({ influences: s.morphTargetInfluences, at: part.shapes.indexOf('seat') }); else morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
     object.add(s);
+    if (name === 'hair') { const over = new THREE.SkinnedMesh(part.geometry, hairMaterial(hair, dye, true)); materials.push(over.material); over.name = 'hair-ends'; over.bind(body.skeleton, new THREE.Matrix4()); over.frustumCulled = false; over.receiveShadow = true; over.renderOrder = 1; object.add(over); }
   }
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest, shut,
