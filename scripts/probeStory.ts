@@ -27,6 +27,7 @@ import {
 } from '../src/career/Events';
 import { characterOf, characters, type CharacterView } from '../src/career/Characters';
 import { PRESS_QUESTIONS, pressQuestions } from '../src/career/PressRoom';
+import { KIND_OF } from '../src/career/Said';
 import { SCENES } from '../src/career/story';
 import { DEPTH, MENTIONED } from '../src/career/story/depth';
 import * as PEOPLE from '../src/career/story/profiles';
@@ -61,7 +62,7 @@ const SPEAKERS = new Set<string>([...Object.keys(STORY_CAST), 'principal', 'f1pr
 const HEARERS = new Set<string>([...SPEAKERS, 'rival', 'teammate']);
 /** Where a screen puts somebody when a scene does not say. */
 const USUALLY: Record<string, string> = {
-  principal: 'office', f1principal: 'office', backer: 'office', manager: 'paddock', journalist: 'press', mentor: 'kart',
+  principal: 'office', f1principal: 'office', backer: 'office', manager: 'paddock', journalist: 'press', mentor: 'kart', producer: 'paddock',
 };
 const WORDS = new Set(['first', 'last', 'sprint', 'age', 'team', 'f1team', 'bigteam', 'boss', 'engineer', 'teammate',
   'oldmate', 'rival', 'exrival', 'exmate', 'pos', 'posth', 'table', 'tableth', 'points', 'left', 'leftraces', 'wins', 'podiums',
@@ -382,7 +383,22 @@ const PROMISE: { [K in keyof When]?: (v: never, t: Truth, c: Career) => boolean 
   minMateBond: (v: number, t, c) => (c.state.narrative.bonds?.[t.mate ?? ''] ?? 50) >= v,
   maxMateBond: (v: number, t, c) => (c.state.narrative.bonds?.[t.mate ?? ''] ?? 50) <= v,
   broke: (v: boolean, _t, c) => ((c.state.team?.cashUsd ?? 0) < 0) === v,
+  // What was said to the press, from the probe's own list of the answers it gave.
+  said: (v: string[], t, c) => (spoken.get(c) ?? []).some((q) => q.race === t.results.length && q.year === c.state.season.year && v.includes(KIND_OF.get(q.id) ?? 'plain')),
+  saidThis: (v: string[], t, c) => (spoken.get(c) ?? []).some((q) => q.race === t.results.length && q.year === c.state.season.year && v.includes(q.id)),
+  quiet: (v: number, _t, c) => (silent.get(c) ?? 0) >= v,
+  tape: (v: string, t) => v !== 'mate' || t.results.some((r) => r.retired.includes(t.mate!)),
+  bad: (v: string, t, c) => {
+    const out = t.today!.retired.includes(t.me);
+    const low = t.at > 0 && t.at - (c.lastRace?.expected ?? 99) >= 6;
+    const last = t.at > 1 && !t.today!.order.some((id) => finishOf(t.today!, id) > t.at);
+    return ({ out, low, last, any: out || low || last } as Record<string, boolean>)[v];
+  },
 };
+
+/** Every answer this probe has given to a reporter, and races in a row without one. */
+const spoken = new Map<Career, { year: number; race: number; id: string; text: string }[]>();
+const silent = new Map<Career, number>();
 
 /** Races in the points since a scene was answered this season. */
 function pointsSince(c: Career, t: Truth, id: string): number {
@@ -793,20 +809,29 @@ for (let c = 0; c < AT_MOST; c++) {
       if (spender) career.state.team!.cashUsd -= 14_000_000;
       const r = shaped(career, luck, rng, season);
       career.recordPlayerRound(r);
-      const post = talk('post', where, r);
-      note(post);
-      if (post) check(career.storyMoment('pre') === null || career.seasonComplete, 'two people between two races', where);
-      quiet = pre || post ? 0 : quiet + 1;
-      count.longestQuiet = Math.max(count.longestQuiet, quiet);
 
       // The room asks about the story too, and each of those only once.
-      for (const q of pressQuestions(career, r)) {
+      const mute = c % 5 === 4 ? guard % 7 < 5 : rng.chance(0.1);
+      const list = spoken.get(career) ?? [];
+      spoken.set(career, list);
+      for (const q of mute ? [] : pressQuestions(career, r)) {
         for (const line of [q.text, ...q.answers.map((x) => x.text)]) check(!/[{}—;]|undefined|NaN| {2}/.test(line), 'a broken question', where + ': ' + line);
+        const a = q.answers[rng.int(0, q.answers.length)];
+        career.answerPress(r, q, a);
+        list.push({ year: career.state.season.year, race: r.round + 1, id: a.id, text: a.text });
         if (!PRESS_QUESTIONS.find((x) => x.id === q.id)?.once) continue;
         check(!heard.has('press ' + q.id), 'the same thing twice', where + ' ' + q.id);
         heard.set('press ' + q.id, 1);
         pressed.add(q.id);
       }
+      silent.set(career, mute ? (silent.get(career) ?? 0) + 1 : 0);
+      career.leaveCircuit();
+
+      const post = talk('post', where, r);
+      note(post);
+      if (post) check(career.storyMoment('pre') === null || career.seasonComplete, 'two people between two races', where);
+      quiet = pre || post ? 0 : quiet + 1;
+      count.longestQuiet = Math.max(count.longestQuiet, quiet);
 
       const at = finishOf(r, career.state.playerDriverId);
       if (at === 1) had.add(career.tier + 'win');
@@ -832,6 +857,8 @@ for (let c = 0; c < AT_MOST; c++) {
           if (c % 4 === 1) {
             const re: Career = new Career(back.state);
             firsts.set(re, had);
+            spoken.set(re, spoken.get(career) ?? []);
+            silent.set(re, silent.get(career) ?? 0);
             career = re;
             bootstraps++;
           }

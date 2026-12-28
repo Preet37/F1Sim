@@ -210,7 +210,7 @@ export const INES: CareerEvent[] = [
     ],
   },
   {
-    id: 'ines-together', arc: 'ines', title: 'On the same side again', speaker: 'engineer', fromAway: true, phase: 'pre', chapter: true, ends: true,
+    id: 'ines-together', arc: 'ines', title: 'On the same side again', speaker: 'engineer', fromAway: true, phase: 'pre', weight: 24, chapter: true, ends: true,
     when: { mode: 'driver', after: { 'ines-goes': true, 'joss-first': true, 'ines-call': true, 'ines-seat': true }, delay: 0, laterSeason: true, atBigteam: true, flag: 'ines-away' },
     facts: ['bigteam'],
     text: 'So you signed for us. I found out from the seat fitting. A man came past my window carrying a mould of your back, and I thought, I know that back. I asked for your car. They said yes. I had already moved the chairs.',

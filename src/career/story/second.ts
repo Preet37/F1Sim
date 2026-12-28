@@ -241,7 +241,7 @@ const NOISE: CareerEvent[] = [
     ],
   },
   {
-    id: 'noise-stopped', arc: 'noise', title: 'Who looks after it now?', speaker: 'mechanic', phase: 'post', weight: 60,
+    id: 'noise-stopped', arc: 'noise', title: 'Who looks after it now?', speaker: 'mechanic', phase: 'post', weight: 96,
     when: { after: { 'noise-ask': true }, delay: 1, retired: true },
     text: 'She came. Beatriz. She stood by the left rear, and we waited for you, and you did not come round. Then the truck came. She did not laugh. She walked round the car two times, as she does with a cow. She put her hand flat on the engine cover, and she left it there. Then she asked me who looks after it now.',
     choices: [

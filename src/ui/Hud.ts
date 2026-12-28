@@ -202,6 +202,8 @@ export class Hud {
   private pitCue!: HTMLElement;
   private pitCueText!: HTMLElement;
   /** The stop, one instruction at a time, top centre. */
+  /** Somebody is being taught to drive, on a card of their own. */
+  lesson = false;
   private pitGuideEl!: HTMLElement;
   private pitGuideTitle!: HTMLElement;
   private pitGuideSub!: HTMLElement;
@@ -1496,7 +1498,9 @@ export class Hud {
     let cls = 'hud-pit-cue';
 
     // While there is a stop on, the strip at the top is the whole story.
-    const guide = pitGuide(engine, player);
+    const said = pitGuide(engine, player);
+    // A lesson's own card says how to get out of the garage. Twice is in the way.
+    const guide = this.lesson && said?.tone === 'go' && said.leaving ? null : said;
     setStyle(this.pitGuideEl, 'display', guide ? 'block' : 'none');
     if (guide) {
       setClass(this.pitGuideEl, 'hud-pitguide is-' + guide.tone + (guide.leaving ? ' is-leaving' : ''));
@@ -2633,6 +2637,9 @@ export class Hud {
     this.raiseCard(player, turns, tone, false, now);
   }
 
+  /** Everything the player's driver has said on the radio since somebody last emptied this. */
+  readonly driverSaid: string[] = [];
+
   /** Whether the driver's own half is said out loud, or only shown. */
   driverSpeaks = false;
 
@@ -2766,6 +2773,7 @@ export class Hud {
       }
       return;
     }
+    if (!as) for (const t of ex) if (t.who === 'driver' && !t.quiet) this.driverSaid.push(t.line);
     this.cardUrgent = urgent || asking || now;
     for (const t of this.radioTimers) window.clearTimeout(t);
     this.radioTimers.length = 0;

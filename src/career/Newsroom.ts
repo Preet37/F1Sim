@@ -5,7 +5,11 @@ import {
 } from './Season';
 import type { CareerState } from './CareerState';
 import { AMBITION, DEPARTMENT_NAME, type DepartmentId } from './MyTeam';
+import { atCircuit } from './PressRoom';
+import { REPORTERS, writtenBy } from './Reporters';
+import { loudest, saidThisSeason, type SaidKind } from './Said';
 import { aimToday } from './story/aim';
+import { ordinal } from './story/facts';
 import { isStoryPerson, STORY_CAST } from './story/people';
 
 /**
@@ -68,9 +72,12 @@ export type StoryKind =
   | 'transfer'    // somebody moved
   | 'departure'   // somebody left the sport
   | 'rival'       // a story about a team that is not yours
+  | 'quote'       // what the player said to a reporter, word for word
   | 'warning';    // something the player has to act on
 
 export interface Story {
+  /** Who wrote it, for a piece somebody would sign. */
+  by?: string;
   kind: StoryKind;
   weight: StoryWeight;
   /** The line itself. One sentence, in the register of a timing screen. */
@@ -90,6 +97,7 @@ export interface Story {
  * then it is not. Latest first, and never more than two at once.
  */
 export function storyNews(state: CareerState, round: number): Story[] {
+  const quote = quoteNews(state, round);
   const said: Story[] = (state.narrative.news ?? [])
     .filter((h) => h.year === state.season.year && h.round === round && h.tier === state.tier)
     .slice(-2).reverse()
@@ -99,7 +107,47 @@ export function storyNews(state: CareerState, round: number): Story[] {
       about: { driverIds: [state.playerDriverId], teamIds: [state.teamId] },
     }));
   const aim = aimNews(state);
-  return aim ? [...said, aim] : said;
+  return [...(quote ? [quote] : []), ...said, ...(aim ? [aim] : [])];
+}
+
+/** What a paper makes of each sort of remark. The words between the marks are always the player's own. */
+const PAPER: Record<SaidKind, (who: string, q: string) => string> = {
+  blame: (who, q) => `"${inner(q)}" ${who} on the team`,
+  crew: (who, q) => `"${inner(q)}" ${who} thanks the crew`,
+  own: (who, q) => `"${inner(q)}" ${who} takes the blame`,
+  mock: (who, q) => `"${inner(q)}" ${who} starts something`,
+  kind: (who, q) => `"${inner(q)}" Kind words from ${who}`,
+  promise: (who, q) => `"${inner(q)}" ${who} makes a promise`,
+  boast: (who, q) => `"${inner(q)}" ${who} is not shy`,
+  joke: (who, q) => `"${inner(q)}" ${who} makes the room laugh`,
+  plain: (who, q) => `${who}: "${inner(q)}"`,
+};
+
+/** A quotation inside a quotation, as a paper sets it. */
+export const inner = (t: string): string => t.replace(/"/g, '\'');
+
+/**
+ * The one thing the player said on Sunday that everybody repeats on Monday.
+ *
+ * A hot answer is the front page, whoever won. A warm or a quiet one is a small
+ * item. An answer that names another driver stays in the room: with quotation
+ * marks round it, somebody would read it as that driver's.
+ */
+function quoteNews(state: CareerState, round: number): Story | null {
+  const field = state.world.tiers[state.tier].drivers.filter((d) => d.id !== state.playerDriverId).map((d) => d.lastName);
+  const named = (t: string): boolean => field.some((n) => t.includes(n));
+  const best = loudest(saidThisSeason(state).filter((q) => q.round === round && !named(q.text)));
+  if (!best) return null;
+  const who = state.player.lastName;
+  const day = best.pos > 0 ? `${who} had just finished ${ordinal(best.pos)}` : `${who} had just failed to finish`;
+  const where = atCircuit(best.circuit);
+  return {
+    kind: 'quote', mine: true, weight: best.tone === 'hot' ? 'lead' : best.tone === 'sharp' ? 'story' : 'brief',
+    headline: PAPER[best.kind](who, best.text),
+    detail: named(best.question) ? `Said to reporters ${where}. ${day}.` : `Asked ${where}: "${inner(best.question)}" ${day}.`,
+    by: `${REPORTERS[writtenBy(best.tone)].name}, ${REPORTERS[writtenBy(best.tone)].outlet}`,
+    about: { driverIds: [state.playerDriverId], teamIds: [state.teamId] },
+  };
 }
 
 const pointsWord = (n: number): string => n + (n === 1 ? ' point' : ' points');

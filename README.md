@@ -73,6 +73,14 @@ do, a qualifying hour, a sprint on some weekends, and a race. Between races peop
 you: your engineer, your team boss, your rivals, a journalist. They keep count of what you
 promised.
 
+![The career page before a race at Silverstone](docs/images/career.jpg)
+
+What you tell reporters comes back too. A question after the race can quote what you said
+three weeks ago, your team reads the papers, and in a bad season a film crew turns up and
+cuts your own races and your own words together.
+
+![A film somebody made out of your season](docs/images/film.jpg)
+
 ### My Team
 
 Own the team and drive for it. You choose the colours, buy an engine, hire a second driver,
@@ -90,6 +98,8 @@ others race.
 
 An empty circuit and ten short lessons: getting out of the garage, braking, the battery,
 DRS, and a full pit stop.
+
+![The first lesson](docs/images/school.jpg)
 
 ### Paddock and Drivers
 

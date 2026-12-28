@@ -6,8 +6,12 @@ import { JUNIOR_SEASONS, expectedFinish } from './Goals';
 import { sprintPoints, type RoundResult } from './Season';
 import { emptyUpgrades, findDriver, findTeam, UPGRADE_LIMIT, type TeamUpgrades } from './World';
 import { SCENES } from './story';
+import { inner } from './Newsroom';
+import { atCircuit } from './PressRoom';
+import { loudest, saidLast, type Said, type SaidKind } from './Said';
+import { editOf, tapeFor, type TapeFrame } from './Tape';
 import { aimOn, aimWords } from './story/aim';
-import { betterTeam, storyFacts, WINTER, type Parted, type StoryFacts } from './story/facts';
+import { betterTeam, placeIn, storyFacts, WINTER, type Parted, type StoryFacts } from './story/facts';
 import { slipsFor, type Slip } from './story/sheet';
 import { AWAY, isStoryPerson, STORY_CAST, type StoryPerson } from './story/people';
 import {
@@ -70,6 +74,10 @@ export interface StoryMoment {
   arc?: { id: ArcId; name: string; scene: number };
   /** What the player did last time, for a line above a scene that follows from it. */
   recap?: string;
+  /** What the player told a reporter, word for word, when that is what the scene is about. */
+  said?: string;
+  /** A piece of film that is shown before anybody speaks. */
+  tape?: TapeFrame[];
 }
 
 /** Races between two scenes of the same story, unless a scene says otherwise. */
@@ -77,7 +85,9 @@ const ARC_DELAY = 2;
 /** Stories going at once. More than this and none of them is followed. */
 const OPEN_ARCS = 2;
 /** How likely a one-off is, by races since anybody last spoke. */
-const CHATTER = { pre: [0, 0, 0.32, 0.8], post: [0, 0, 0.06, 0.15] } as const;
+const CHATTER = { pre: [0, 0, 0.2, 0.6], post: [0, 0, 0.05, 0.12] } as const;
+/** The chance that somebody comes back to what the player told a reporter, and a long story waits a race for it. */
+const ECHO = 0.3;
 /** The chance of a word about the circuit, for as long as it has not been said. */
 const HERE = 0.15;
 /** Seasons before a story about a teammate or a rival can start with somebody new. */
@@ -229,7 +239,23 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
   atBigteam: (v, f) => (f.s.teamId === f.bigteam) === v,
   bigteamHere: (v, f) => (f.s.teamId !== f.bigteam
     && f.s.world.tiers[f.s.tier].teams.some((t) => t.id === f.bigteam)) === v,
+
+  said: (v, f) => saidOf(f, v) !== undefined,
+  saidThis: (v, f) => saidLast(f.s).some((q) => v.includes(q.id)),
+  quiet: (v, f) => (f.n.quiet?.races ?? 0) >= v,
+  bottom: (v, f) => (expectedFinish(f.s) > f.s.world.tiers[f.s.tier].drivers.filter((d) => !d.reserve && !d.retired).length / 2) === v,
+  tape: (v, f) => editOf(f.s)?.kind === v,
+  bad: (v, f) => {
+    const out = f.result?.retired.includes(f.s.playerDriverId) ?? false;
+    const last = f.at > 1 && f.result!.order.every((id, i) => i < f.at || placeIn(f.result!, id) === 0);
+    const low = f.at > 0 && f.at - f.expected >= 6;
+    return v === 'out' ? out : v === 'last' ? last : v === 'low' ? low : out || last || low;
+  },
 };
+
+/** The remark from after the last race that a scene is about: the loudest of the sort it wants. */
+const saidOf = (f: StoryFacts, kinds: readonly SaidKind[]): Said | undefined =>
+  loudest(saidLast(f.s).filter((q) => kinds.includes(q.kind)));
 
 function holds(when: When, f: StoryFacts, ev: CareerEvent): boolean {
   for (const key of Object.keys(when) as (keyof When)[]) {
@@ -365,7 +391,8 @@ export class CareerEventManager {
 
     const f = storyFacts(career, phase, result);
     const pool = this.events.filter((ev) => ev.phase === phase && this.matches(ev, f));
-    const chapter = pool.find((ev) => ev.chapter);
+    // Somebody who has moved on gets their ending first: every week makes it more of an afterthought.
+    const chapter = pool.find((ev) => ev.chapter && ev.parting) ?? pool.find((ev) => ev.chapter);
     if (chapter) return this.stage(f, chapter);
 
     const quiet = Math.min(3, f.clock - (n.lastTalkAt ?? -WINTER));
@@ -374,10 +401,14 @@ export class CareerEventManager {
     const here = pool.filter((ev) => ev.when.circuit && !ev.arc);
     if (here.length > 0 && quiet > 0 && rng.chance(HERE)) return this.stage(f, here[0]);
 
+    // What the player said on Sunday is old by the race after, so it goes ahead of things that can wait.
+    const echo = pool.filter((ev) => ev.when.said || ev.when.saidThis || ev.when.quiet);
+
     // An answer that has to be followed at once does not wait for the others.
     const sinceArc = f.clock - (n.lastArcAt ?? -WINTER);
     const ready = pool.filter((ev) => ev.arc && (sinceArc >= ARC_DELAY || (sinceArc >= 1 && ev.when.delay === 1)));
-    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.9 : 0.6)) {
+    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.75 : 0.4)) {
+      if (echo.length > 0 && sinceArc < 5 && rng.chance(ECHO)) return this.stage(f, this.pick(echo, f, rng, () => 1));
       const begun = ready.filter((ev) => ev.when.after);
       return this.stage(f, this.pick(begun.length > 0 ? begun : ready, f, rng, (ev) => {
         const st = f.n.arcs?.[arcKey(ev, f)];
@@ -389,7 +420,7 @@ export class CareerEventManager {
     // The way to a race is the better time to talk: after one, only now and then.
     const others = pool.filter((ev) => !ev.arc);
     if (others.length === 0 || !rng.chance(CHATTER[phase][quiet])) return null;
-    return this.stage(f, this.pick(others, f, rng, (ev) => (aboutToday(ev) ? 3 : 1)));
+    return this.stage(f, this.pick(others, f, rng, (ev) => (aboutToday(ev) ? 5 : 1)));
   }
 
   /** The first or the last scene of a season. There is always one. */
@@ -397,7 +428,8 @@ export class CareerEventManager {
     const f = storyFacts(career, phase);
     const pool = this.events.filter((ev) => ev.phase === phase && this.matches(ev, f));
     if (pool.length === 0) return null;
-    const chapter = pool.find((ev) => ev.chapter);
+    // Somebody who has moved on gets their ending first: every week makes it more of an afterthought.
+    const chapter = pool.find((ev) => ev.chapter && ev.parting) ?? pool.find((ev) => ev.chapter);
     if (chapter) return this.stage(f, chapter);
     // One the player has not heard before, and otherwise the one from longest ago.
     const age = (ev: CareerEvent): number => this.lastHeard(ev, f) ?? 0;
@@ -523,6 +555,17 @@ export class CareerEventManager {
       choices: ev.choices.map((c) => ({ text: fill(c.text, f), hint: c.hint })),
       arc: ev.arc ? { id: ev.arc, name: ARCS[ev.arc], scene: (st?.scenes ?? 0) + 1 } : undefined,
       recap: st?.note ?? (f.phase === 'closing' ? aimAnswered(f) : undefined),
+      ...this.media(ev, f),
+    };
+  }
+
+  /** The remark a scene is about, and the film that goes with it. */
+  private media(ev: CareerEvent, f: StoryFacts): Pick<StoryMoment, 'said' | 'tape'> {
+    const q = ev.when.said ? saidOf(f, ev.when.said) : ev.when.saidThis ? saidLast(f.s).find((x) => ev.when.saidThis!.includes(x.id)) : undefined;
+    const tape = ev.speaker === 'producer' ? tapeFor(f.s, ev.id) : null;
+    return {
+      ...(q ? { said: `After the race ${atCircuit(q.circuit)} you told a reporter: "${inner(q.text)}"` } : {}),
+      ...(tape ? { tape } : {}),
     };
   }
 

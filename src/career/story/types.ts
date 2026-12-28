@@ -1,3 +1,5 @@
+import type { SaidKind } from '../Said';
+
 /**
  * The shape of a conversation.
  *
@@ -26,7 +28,7 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
@@ -224,6 +226,20 @@ export interface When {
   atBigteam?: boolean;
   /** The team in the story races in the player's championship. */
   bigteamHere?: boolean;
+
+  // The media. What the player said is in `narrative.said`, word for word.
+  /** After the last race the player said something of this sort to the press. */
+  said?: readonly SaidKind[];
+  /** The same, for one particular answer. */
+  saidThis?: readonly string[];
+  /** At least this many races in a row without a word to a reporter. */
+  quiet?: number;
+  /** The car belongs in the back half of the grid. */
+  bottom?: boolean;
+  /** Which film Priya can cut out of this season. See `Tape.ts`. */
+  tape?: 'mate' | 'crew';
+  /** A day somebody would rather not be filmed on: stopped, last of those who got there, or far below the car. */
+  bad?: 'any' | 'out' | 'last' | 'low';
 }
 
 export interface CareerEvent {
@@ -289,6 +305,7 @@ export const ARCS = {
   noise: 'The noise',
   desk: 'A desk of her own',
   room: 'Outside the door',
+  film: 'The other end',
 } as const;
 
 export type ArcId = keyof typeof ARCS;

@@ -99,12 +99,14 @@ export function newsFeed(
     el('div', 'newsitem-kind', item, KIND_LABEL[s.kind]);
     el('div', 'newsitem-head', item, s.headline);
     if (s.detail) el('div', 'newsitem-detail', item, s.detail);
+    if (s.by) el('div', 'newsitem-by', item, s.by);
   }
 }
 
 /** What sort of story it is. */
 const KIND_LABEL: Record<Story['kind'], string> = {
   result: 'Result',
+  quote: 'You said it',
   championship: 'Standings',
   factory: 'Factory',
   money: 'Money',

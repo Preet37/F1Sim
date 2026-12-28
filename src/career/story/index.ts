@@ -1,6 +1,7 @@
 import { BOOKENDS } from './bookends';
 import { DOMINIC } from './dominic';
 import { EVERYDAY } from './everyday';
+import { FILM, FILM_AFTER, FILM_LAST } from './film';
 import { GARAGE } from './garage';
 import { HANNE } from './hanne';
 import { INES } from './ines';
@@ -16,10 +17,11 @@ import { SEASON } from './season';
 import { SECOND } from './second';
 import { SPRINT } from './sprint';
 import type { CareerEvent } from './types';
+import { TALKBACK } from './talkback';
 import { WALT } from './walt';
 
 /** Every conversation in the game. The order only breaks ties. */
 export const SCENES: readonly CareerEvent[] = [
-  ...LADDER, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
-  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...EVERYDAY,
+  ...FILM_LAST, ...LADDER, ...FILM, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
+  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY,
 ];

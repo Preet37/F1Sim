@@ -127,7 +127,7 @@ export const WALT: CareerEvent[] = [
     ],
   },
   {
-    id: 'walt-gnomes', arc: 'walt', title: 'Behind the garden centre', speaker: 'mentor', phase: 'pre', ends: true,
+    id: 'walt-gnomes', arc: 'walt', title: 'Behind the garden centre', speaker: 'mentor', phase: 'pre', weight: 16, ends: true,
     when: { after: { 'walt-shut': [1] }, delay: 3 },
     text: 'I have found a place. It is behind a garden centre. It is flat, the drains work, and the owner used to race a motorbike, badly. We opened on Saturday. Nine kids came. One of them went through a display of gnomes. The owner said it was the best day the place has ever had.',
     choices: [
