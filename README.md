@@ -111,6 +111,8 @@ timing tower shows which cars are in the pits.
 In the pit lane you keep to the limit, stop on your marks, and a crew of people changes the
 wheels. A broken front wing can be changed too, which takes longer.
 
+![Two and a bit seconds in the pit box](docs/images/pit.jpg)
+
 ### The other drivers
 
 Every other car is driven through the same physics as yours, with the same pedals and wheel.
@@ -118,11 +120,15 @@ They have no extra grip and nobody slows down to wait for you. They attack, defe
 mistakes, and look after their tyres better or worse depending on who they are. How good they
 are is a slider from Beginner to Elite.
 
+![Two cars side by side into a corner](docs/images/wheel.jpg)
+
 ### Damage, flags and the safety car
 
 Hit something and the part you hit breaks, and the car drives like it. A stopped car brings
 out yellow flags, then a virtual or a real safety car if it cannot be moved in time. The
 stewards look at contact and at cutting corners, and mostly decide to do nothing.
+
+![The safety car in front of the field](docs/images/safety.jpg)
 
 ### Weather
 
