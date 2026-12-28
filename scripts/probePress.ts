@@ -1,5 +1,7 @@
 import { Career } from '../src/career/Career';
 import { engineOffers } from '../src/career/MyTeam';
+import { pressQuestions, pressWaits } from '../src/career/PressRoom';
+import type { RoundResult } from '../src/career/Season';
 
 /**
  * THE PRESS ROOM'S CONSEQUENCES ARE REAL — and would fail if they went back
@@ -96,9 +98,34 @@ const check = (what: string, got: number, want: number): void => {
     t.departments.aero.morale, Math.max(0, aeroBefore - 7));
 }
 
+// --- When they come to you ---------------------------------------------------
+{
+  const career = Career.create({ firstName: 'Probe', lastName: 'Driver', nationality: 'GBR', seed: 11 });
+  const me = career.state.playerDriverId;
+  /** A real round, with the player put where the question needs them. 0 is a retirement. */
+  const race = (pos: number, talk: boolean): boolean => {
+    const real = career.simulatePlayerRound();
+    const others = real.order.filter((id) => id !== me);
+    const order = pos > 0 ? [...others.slice(0, pos - 1), me, ...others.slice(pos - 1)] : [...others, me];
+    const result: RoundResult = { ...real, order, retired: pos > 0 ? real.retired.filter((id) => id !== me) : [...real.retired, me], disqualified: [] };
+    career.recordPlayerRound(result);
+    const waits = pressWaits(career, result);
+    if (talk) { const q = pressQuestions(career, result)[0]; career.answerPress(result, q, q.answers[0]); }
+    career.leaveCircuit();
+    return waits;
+  };
+  console.log('when the press comes to you:');
+  check('after the first race', +race(9, true), 1);
+  check('not after an ordinary one', +race(9, false), 0);
+  check('nor after the next', +race(9, false), 0);
+  check('but after two without a word', +race(9, true), 1);
+  check('after a podium', +race(3, false), 1);
+  check('after a retirement', +race(0, false), 1);
+}
+
 if (failures) {
   console.error(`\nFAILED — ${failures} assertion(s)`);
   process.exitCode = 1;
 } else {
-  console.log('\nPASS — every label the presser authors lands where the card says');
+  console.log('\nPASS — every label the presser authors lands where the card says, and they come when they have a reason');
 }

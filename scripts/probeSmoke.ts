@@ -423,8 +423,8 @@ const REQUIRED: Route[] = [
   { name: 'Opening titles', path: ['Opening titles'], screen: 'intro' },
   { name: 'Podium', path: ['Continue', 'Simulate Race'], screen: 'podium' },
   {
-    name: 'Press conference', path: ['Continue', 'Simulate Race', 'Press conference'],
-    screen: 'presser', expect: 'Press conference',
+    name: 'Press conference', path: ['Continue', 'Simulate Race', 'Talk to the press'],
+    screen: 'presser',
   },
   { name: 'Garage', path: ['Paddock', 'Into the garage'], screen: 'garage' },
 ];
