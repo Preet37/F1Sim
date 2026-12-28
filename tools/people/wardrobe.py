@@ -124,7 +124,7 @@ def dress(pieces, tree, tmp, thin, size=1024):
     """One part and its two pictures."""
     lay_out(pieces, size); prints, team = [], np.zeros((size, size, 2)); colour, bump, on = np.zeros((size, size, 3)), np.zeros((size, size, 3)), np.zeros((size, size), bool); bump[...] = (.5, .5, .8); parts = []
     for piece in pieces:
-        q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock) if piece.tris and piece.tris < len(q.tri) else q
+        q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock, follow=tuple(q.shapes)) if piece.tris and piece.tris < len(q.tri) else q
         c = Pixels(piece, size, tree); COLOUR[:], ACCENT[:] = 0, 0; col, slope, rough, *raised = piece.paint(c); lift = None; prints += c.prints; COLOUR[:], ACCENT[:] = 1, 1; both = piece.paint(c)[0]
         if np.abs(both - col).max() > 1e-6:                     # shading in the picture, and beside it how much of it is whose
             ACCENT[:] = 0; main = (piece.paint(c)[0] - col).mean(-1) * TOP; second = (both - col).mean(-1) * TOP - main; own = col.mean(-1); full = (own + main + second).clip(1e-4); team[c.on] = np.stack([main / full, second / full], -1); col = col + (main + second)[:, None]
