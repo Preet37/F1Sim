@@ -22,9 +22,9 @@ const PROPS: readonly Prop[] = ['letter', 'card', 'tin', 'mug', 'phone', 'trophy
 /** Triangles and kilobytes for one person, in the story and in the career, and for the cast of the story together. */
 const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400 }, near: { tris: 33_000, kb: 550 }, cast: 6 * 1024, faces: 2.5 * 1024 };
 /** The career's people who are looked at closely and often: a face as good as the story's. */
-const NEAR: readonly string[] = ['producer'];
+const NEAR: readonly string[] = ['engineer', 'producer'];
 /** Who has a flat portrait taken of the figure (`tools/people/flat.cjs`), and whether it takes a team's colours. */
-const FLAT: Readonly<Record<string, boolean>> = { producer: false };
+const FLAT: Readonly<Record<string, boolean>> = { engineer: true, producer: false };
 const FLOOR = 0.02, SLIDE = 0.012;
 
 let failures = 0, checks = 0;

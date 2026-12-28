@@ -98,13 +98,7 @@ CAST = {
 
 # The career's own people, after their pictures in the menus (`portrait_cast.py`): the same faces, in smaller files.
 CAST.update({
-    'engineer': dict(
-        light=True, sex='female', race=mix(caucasian=.75, african=.25), old=.18, ideal=.35, muscle=.42, weight=.44, skin='young_caucasian_female2', seed=23, wear='engineer', complexion=(.46, .285, .200),
-        eyes='brownlight', eye_tone=.55, eye_sat=.8, brow='002', brow_rgb=(.030, .022, .017), brow_a=.72, lash=.95,
-        hair=dict(comb=pulled((0, .038, -.180)), rgb=(.020, .014, .011), light=(.095, .062, .042), tone=two_tone(.10), fall=.02, cling=.9, puff=.002, tail=dict(at=(0, .038, -.180), long=.23, count=90), drape=.5, layers=layers(
-            (330, .0150, 5, .0006, .70, .02, 1.), (240, .0120, 5, .0020, 1., .03, 1.)), edging=dict(count=420, long=.034, mess=.10), edge=3.), gloss=1.6,
-        hairline=.000, hair_rgb=(.014, .010, .008), scalp=1., tired=.25, lines=.2, flush=.8,
-        shape=face(nose_hump_incr=.25, head_oval=.4, chin_width_decr=.3, mouth_scale_horiz_incr=.3, both_eye_height2_incr=.3, both_eye_scale_incr=.1, mouth_angles_up=.3, eyebrows_trans_up=.15, eyebrows_angle_up=.55)),
+    'engineer': dict(CAST['owen'], light='wear', wear='engineer'),       # there is one race engineer in this game
     'mechanic': dict(
         light=True, sex='male', race=CA, old=.52, ideal=.1, muscle=.48, weight=.58, skin='middleage_caucasian_male', seed=29, wear='mechanic', complexion=(.38, .215, .140),
         eyes='brownlight', eye_tone=.50, eye_sat=.8, brow='010', brow_rgb=(.040, .034, .030), brow_a=.95, brow_heavy=.2,

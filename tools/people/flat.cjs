@@ -7,13 +7,13 @@
  *   node tools/people/flat.cjs <id,id…>
  */
 const { chromium } = require('playwright'), { writeFileSync } = require('fs'), { join } = require('path');
-const W = 576, H = 648, TEAM = new Set(['engineer']);
+const W = 576, H = 648, TEAM = new Set(['engineer']), LEFT = new Set(['engineer', 'tabloid']);
 (async () => {
   const b = await chromium.launch(), one = await b.newPage();
   for (const id of process.argv[2].split(',')) {
     const take = async (team) => {
       const p = await b.newPage({ viewport: { width: W, height: H } });
-      await p.goto(`http://localhost:${process.env.PORT || 5241}/tools/people/view.html?who=${id}&flat=1&plain=1&turned=${process.env.TURN || 22}&stand=hang&look=none&t=1.2${team ? '&team=' + team : ''}`); await p.waitForFunction(() => document.title === 'ready', { timeout: 180000 });
+      await p.goto(`http://localhost:${process.env.PORT || 5241}/tools/people/view.html?who=${id}&flat=1&plain=1&turned=${LEFT.has(id) ? -22 : 22}&stand=hang&look=none&t=1.2${team ? '&team=' + team : ''}`); await p.waitForFunction(() => document.title === 'ready', { timeout: 180000 });
       const png = await p.evaluate(() => document.querySelector('canvas').toDataURL('image/png')); await p.close(); return png;
     };
     const shots = TEAM.has(id) ? [await take('000000:000000::'), await take('ffffff:000000::'), await take('000000:ffffff::')] : [await take('')];
