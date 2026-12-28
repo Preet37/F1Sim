@@ -165,8 +165,8 @@ def shaved(tone_, mm=.0075, n=1100):
     return dict(hair=dict(comb=cropped(top=mm, side=mm * .75, back=mm * .8, lift=.9, across=.2, forward=1.), **tone_, tone=two_tone(.10), fall=0., layers=layers((n, .0062, 1, .0002, .70, .30, 1.), (n, .0054, 1, .0005, .95, .36, 1.), fine=True), edging=dict(count=380, long=.006, a=.7)), gloss=.5, hair_rgb=tuple(z * .9 for z in tone_['rgb']))
 
 
-def short(tone_, light=.2, **k):
-    return dict(hair=dict(comb=cropped(**{**dict(top=.036, side=.018, back=.022, forward=.6, across=.7, lift=.45), **k}), **tone_, tone=two_tone(light, light * .5), fall=.14, layers=layers((600, .0105, 3, .0006, .60, .10, 1.), (540, .0088, 3, .0022, 1., .15, 1.)), edging=dict(count=280)), hair_rgb=tuple(z * .9 for z in tone_['rgb']))
+def short(tone_, light=.2, lone=1.9, **k):
+    return dict(hair=dict(lone=lone, comb=cropped(**{**dict(top=.036, side=.018, back=.022, forward=.6, across=.7, lift=.45), **k}), **tone_, tone=two_tone(light, light * .5), fall=.14, layers=layers((600, .0105, 3, .0006, .60, .10, 1.), (540, .0088, 3, .0022, 1., .15, 1.)), edging=dict(count=280)), hair_rgb=tuple(z * .9 for z in tone_['rgb']))
 
 
 def falling(tone_, comb, cut, light=.2, puff=.010, **k):
@@ -215,6 +215,13 @@ CAST.update({
             wisps=dict(at=[((.059, .040, -.050), 13, .165, (.10, -1, .22)), ((-.060, .036, -.054), 11, .135, (-.10, -1, .14)), ((.063, .010, -.074), 7, .110, (.10, -1, .30)), ((.044, -.046, -.142), 8, .075, (.1, -1, -.05)), ((-.030, -.050, -.150), 8, .065, (-.1, -1, -.05))])), gloss=1.2,
         hairline=-.016, hair_rgb=(.010, .008, .008), scalp=1., tired=.40, lines=.35, flush=.6, dry=1.1,
         shape=face(head_oval=.65, nose_hump_incr=.25, nose_scale_vert_incr=.10, both_eye_scale_incr=.25, both_eye_height2_incr=.35, both_cheek_bones_incr=.35, both_cheek_volume_incr=.15, mouth_lowerlip_volume_incr=.30, mouth_upperlip_volume_incr=.20, mouth_scale_horiz_incr=.10, mouth_angles_up=.50, eyebrows_angle_up=.35, chin_width_decr=.35, both_ear_wing_decr=.45, both_ear_scale_decr=.25, neck_scale_horiz_decr=.15, forehead_temple_decr=.15)),
+    'tabloid': boss('male', 82, dict(head_round=.45, head_fat_incr=.55, nose_volume_incr=.45, nose_width3_incr=.25, neck_double_incr=.65, both_cheek_volume_incr=.35, both_eye_bag_incr=.55, both_eye_scale_decr=.15, mouth_laugh_lines_in=.4, mouth_upperlip_volume_decr=.25, both_ear_lobe_incr=.3), old=.60, weight=.97, muscle=.36, skin='middleage_caucasian_male', wear='agent',
+                    suit=[.50, .435, .31], shirt=[.62, .27, .30], legs=[.085, .066, .047], shoes=(.060, .034, .020), crumpled=2.7, pen=[.045, .085, .30], complexion=(.54, .290, .205), eyes='blue', eye_tone=.85, eye_sat=.6, brow='010', brow_rgb=(.105, .080, .058), brow_a=.85,
+                    **{**short(dict(rgb=(.150, .122, .096), light=(.27, .24, .205)), .35, top=.040, side=.020, back=.026, forward=.1, across=1.2, lift=.25), 'scalp': .85}, hairline=.013, beard=.40, beard_rgb=(.20, .175, .15), lines=.95, tired=.7, flush=2.0),
+    'cub': boss('male', 83, dict(head_oval=.35, head_rectangular=.25, nose_scale_vert_incr=.20, nose_scale_horiz_decr=.15, nose_point_up=.2, chin_width_decr=.30, both_cheek_volume_decr=.45, both_ear_wing_incr=.45, both_eye_scale_incr=.22, neck_scale_horiz_decr=.35, mouth_scale_horiz_incr=.1), old=.06, weight=.28, muscle=.30, skin='young_caucasian_male2', wear='agent',
+                suit=[.052, .056, .072], shirt=[.56, .60, .52], legs=[.105, .085, .058], shoes=(.16, .10, .06), loose=.017, crumpled=1.2, complexion=(.53, .325, .240), eyes='brownlight', eye_tone=.60, eye_sat=.8, brow='001', brow_rgb=(.060, .038, .024), brow_a=.85,
+                **{'pass': ([.55, .06, .05], [.55, .06, .05], [('PRESS', .044, .72), ('T. WREN', .036, -.70)])}, **short(dict(rgb=(.070, .040, .023), light=(.22, .135, .080)), .22, 1.4, top=.062, side=.028, back=.032, forward=1.0, across=.8, lift=.36), hairline=-.006, beard=.05, beard_rgb=(.12, .08, .05), lines=.05, tired=.25, flush=1.4,
+                glasses=dict(wide=.0265, tall=.0235, square=2.5, thick=.0017, rgb=(.020, .014, .011))),
 })
 
 
