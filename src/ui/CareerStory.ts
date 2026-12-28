@@ -26,6 +26,7 @@ export function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> 
   if (moment.place) return moment.place;
   switch (moment.speaker.id) {
     case 'principal': case 'f1principal': case 'backer': return 'office';
+    case 'producer': return 'paddock';
     case 'manager': return moment.phase === 'closing' ? 'office' : 'paddock';
     case 'journalist': return 'press';
     case 'mentor': return 'kart';
@@ -63,7 +64,8 @@ export function buildStory(
 
   const talk = el('div', 'story-talk', scene);
   // What was said last time, so a story picked up races later still makes sense.
-  if (moment.recap) el('p', 'story-before', talk, 'Before: ' + moment.recap);
+  if (moment.said) el('p', 'story-before', talk, moment.said);
+  else if (moment.recap) el('p', 'story-before', talk, 'Before: ' + moment.recap);
   el('div', 'story-line them', talk, moment.text);
   const choices = el('div', 'story-choices', talk);
   el('div', 'story-ask', choices, 'What do you say?');

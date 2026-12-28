@@ -1,5 +1,9 @@
+import { getCircuit } from '../data/tracks/circuits';
 import type { Career } from './Career';
 import { mainRival } from './Goals';
+import { PRESS_BACK, PRESS_SILENT } from './PressBack';
+import { airedThisSeason, saidThisSeason, type Said, type Tone } from './Said';
+import { ordinal } from './story/facts';
 import { sortedStandings, type RoundResult } from './Season';
 import { TIER_CAR, findDriver, findTeam } from './World';
 
@@ -11,10 +15,9 @@ import { TIER_CAR, findDriver, findTeam } from './World';
  * are held back until the room runs out of new ones.
  */
 
-type Tone = 'warm' | 'cool' | 'sharp' | 'hot';
 type Effect = { label: string; value: number };
 
-interface Facts {
+export interface Facts {
   /** 0 when the player did not finish. */
   pos: number;
   out: boolean;
@@ -35,6 +38,9 @@ interface Facts {
   round: number;
   mateAhead: boolean | null;
   rivalAhead: boolean | null;
+  rivalId?: string;
+  /** The last car to reach the flag. */
+  last: boolean;
   heat: number;
   owner: boolean;
   tier: string;
@@ -46,7 +52,7 @@ interface Facts {
   story: (id: string) => boolean;
 }
 
-interface Asked {
+export interface Asked {
   id: string;
   /** About the race just run, or about everything else. */
   about: 'race' | 'season';
@@ -337,6 +343,7 @@ function facts(career: Career, result: RoundResult): Facts {
     left: Math.max(0, career.calendar.length - result.round - 1), round: result.round + 1,
     mateAhead: ahead(mate),
     rivalAhead: rival && rival.driverId !== mate && !out.has(rival.driverId) ? ahead(rival.driverId) : null,
+    rivalId: rival?.driverId, last: pos > 1 && result.order.every((id, i) => i < pos || out.has(id)),
     heat: rival?.heat ?? 0, owner: s.mode === 'myteam', tier: s.tier,
     pressure: s.narrative.pressure, fans: s.narrative.fanRating,
     contractUp: s.contractYears <= 1 && !s.narrative.preContract, trust: s.narrative.trust ?? 50,
@@ -347,7 +354,30 @@ function facts(career: Career, result: RoundResult): Facts {
 export interface PressQuestionText {
   id: string;
   text: string;
+  /** The driver it is about, when it is about one. */
+  about?: string;
   answers: { id: string; tone: Tone; text: string; effects: Effect[] }[];
+}
+
+/** Where something was said, as it is said: "in Spa", "at the Red Bull Ring". */
+export function atCircuit(id: string): string {
+  const { name } = getCircuit(id);
+  return id === 'redbullring' ? 'at the ' + name : (id === 'silverstone' || id === 'interlagos' ? 'at ' : 'in ') + name;
+}
+
+/** How often the room brings up something older, when there is something to bring up. */
+const REMINDS = 0.6;
+
+/** Something said earlier this season that today makes worth bringing up. */
+function lookBack(career: Career, f: Facts, roll: number): { q: (typeof PRESS_BACK)[number] | typeof PRESS_SILENT; of?: Said } | null {
+  const n = career.state.narrative;
+  const used = airedThisSeason(career.state);
+  if ((n.quiet?.races ?? 0) >= 3 && !used.includes(PRESS_SILENT.id)) return { q: PRESS_SILENT };
+  const found = PRESS_BACK.filter((q) => !used.includes(q.id)).flatMap((q) => {
+    const of = saidThisSeason(career.state).reverse().find((x) => x.round + (q.after ?? 0) < f.round && q.from(x, f));
+    return of ? [{ q, of }] : [];
+  });
+  return found.length > 0 && roll < REMINDS ? found[Math.floor((roll / REMINDS) * found.length)] : null;
 }
 
 /** Two questions: one about the race, one about anything else. Three when there is a rivalry to ask about. */
@@ -378,7 +408,10 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
   // A hot rivalry gets a question of its own, but not after every race: that would be the same talk all year.
   const aboutRival = (q: Asked): boolean => q.id.startsWith('riv-');
   if (f.rivalAhead !== null && f.heat >= 45 && !taken.some(aboutRival) && rng.next() < 0.6) pick('race', aboutRival);
-  pick('season', taken.some(aboutRival) ? (q) => !aboutRival(q) : undefined);
+  // Something the player said weeks ago is a better question than anything about the season.
+  const back = lookBack(career, f, career.chance('press-back', result.round).next());
+  if (back) airedThisSeason(s).push(back.q.id);
+  else pick('season', taken.some(aboutRival) ? (q) => !aboutRival(q) : undefined);
   for (const q of taken) {
     asked.push(q.id);
     if (q.once) n.flags['asked-' + q.id] = true;
@@ -390,11 +423,18 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
     pos: String(f.pos), table: String(f.table), gap: f.gap === 0 ? 'no points at all' : f.gap === 1 ? 'one point' : f.gap + ' points', left: String(f.left),
     winner: last(result.order[0]), rival: last(mainRival(s)?.driverId), teammate: career.teammate()?.lastName ?? '',
     team: findTeam(s.world, s.teamId)?.shortName ?? '',
+    posth: ordinal(f.pos), silent: ordinalCount(n.quiet?.races ?? 0),
+    quote: (back?.of?.text ?? '').replace(/"/g, '\''), in: back?.of ? atCircuit(back.of.circuit) : '',
   };
+  words.In = words.in.charAt(0).toUpperCase() + words.in.slice(1);
   // A name that ends in "Jr." already has its full stop.
   const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '').replace(/\.\.(?!\.)/g, '.');
-  return taken.map((q) => ({
-    id: q.id, text: fill(q.text),
+  const about = (q: { id: string; text: string }): string | undefined => (/\{rival\}/.test(q.text) ? f.rivalId
+    : /\{teammate\}/.test(q.text) ? career.teammate()?.id : undefined);
+  return [...taken, ...(back ? [back.q] : [])].map((q) => ({
+    id: q.id, text: fill(q.text), about: about(q),
     answers: q.answers.map(([tone, text, ...effects], i) => ({ id: q.id + '-' + i, tone, text: fill(text), effects: s.team ? effects : hired(effects) })),
   }));
 }
+
+const ordinalCount = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);

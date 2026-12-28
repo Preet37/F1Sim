@@ -2633,6 +2633,9 @@ export class Hud {
     this.raiseCard(player, turns, tone, false, now);
   }
 
+  /** Everything the player's driver has said on the radio since somebody last emptied this. */
+  readonly driverSaid: string[] = [];
+
   /** Whether the driver's own half is said out loud, or only shown. */
   driverSpeaks = false;
 
@@ -2766,6 +2769,7 @@ export class Hud {
       }
       return;
     }
+    if (!as) for (const t of ex) if (t.who === 'driver' && !t.quiet) this.driverSaid.push(t.line);
     this.cardUrgent = urgent || asking || now;
     for (const t of this.radioTimers) window.clearTimeout(t);
     this.radioTimers.length = 0;

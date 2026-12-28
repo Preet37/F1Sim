@@ -81,6 +81,7 @@ export function characters(career: Career): CharacterView[] {
   add(driver(career, career.rival()?.driver));
 
   if (known(n, 'backer')) add(written(s, 'backer'));
+  if (known(n, 'producer')) add(written(s, 'producer'));
   for (const p of FAR_PEOPLE) if (n.answers?.[p.met]) add(far(n, p));
   for (const teamId of paddockTeams(s)) add(principal(s, teamId));
   for (const id of notableDrivers(s)) add(driver(career, findDriver(s.world, id)));
@@ -128,7 +129,7 @@ function known(n: NarrativeState, who: StoryPerson): boolean {
 /** Their first name in somebody else's memory. "Inés" ends in a letter \b does not know. */
 const NAMED: Record<StoryPerson, RegExp> = {
   engineer: /Inés/, mentor: /\bWalt\b/, manager: /\bDominic\b/, journalist: /\bHanne\b/,
-  standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/,
+  standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/, producer: /\bPriya\b/,
 };
 
 function written(s: CareerState, who: StoryPerson): CharacterView {
@@ -136,11 +137,11 @@ function written(s: CareerState, who: StoryPerson): CharacterView {
   const p = PROFILES[who];
   const bond = Math.round(bondOf(n, who));
   const away = n.flags[AWAY[who] ?? ''] ? p.away : undefined;
-  const mine = who !== 'mentor' && who !== 'journalist' && who !== 'backer' && !away;
+  const mine = who !== 'mentor' && who !== 'journalist' && who !== 'backer' && who !== 'producer' && !away;
   const spare = who === 'standin' && !n.flags['ines-away'];
   return {
     id: who,
-    kind: (CIRCLE as readonly string[]).includes(who) ? 'circle' : who === 'backer' ? 'paddock' : 'team',
+    kind: (CIRCLE as readonly string[]).includes(who) ? 'circle' : who === 'backer' || who === 'producer' ? 'paddock' : 'team',
     name: STORY_CAST[who].name,
     role: away ? away.role : spare ? 'Stood in as your engineer' : STORY_CAST[who].role,
     ...(mine ? { teamId: s.teamId } : {}),

@@ -73,6 +73,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { to: 'standin', when: said('joss-first'), text: 'She gave Joss her headset when she left. He gave it back cleaned, with a label on it.' },
       { to: 'standin', when: said('number-after'), text: 'She is teaching Joss her job. She stands behind him with her hands in her pockets, and she finds it very hard.' },
       { to: 'pia', when: said('kid-visit'), text: 'Pia asked her why the floor of the car was not lower at the back. She still has not got an answer that she likes.' },
+      { to: 'producer', when: said('film-stick'), text: 'She has measured the stick that belongs to Priya. It is four metres and eleven centimetres. She stands at four metres and twelve.' },
     ],
     changed: [
       { when: said('f3-arrival', 2), text: 'On your first day you asked her for all of the data. She has never got over it. She adds a folder every month.' },
@@ -116,6 +117,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('first-podium', 0), text: 'He drinks his tea out of a picture of you, dropping a trophy.' },
       { when: said('aim-walt'), text: 'Your name has been on the blackboard by the tea urn. The soup had to go on a paper bag.' },
       { when: said('low-tap'), text: 'The run without points is over, and he has washed up all the mugs. Even the one with the clown.' },
+      { when: said('film-sheet'), text: 'The kart club has watched a film about you on a bedsheet, twice. The sheet has been washed since, and he is sorry about that.' },
       { when: said('walt-shut', 0), text: 'The trophies from the old club are on your wall. He says that they are on loan.' },
       { when: said('walt-keys', 0), text: 'The club is still there, and there is a corner on it with your name. It is the one where you always ran wide.' },
       { when: said('walt-keys', 1), text: 'The club is still there, and there is a corner on it called Hargreaves. He goes the long way round so that he can walk past the sign.' },
@@ -155,6 +157,8 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('dom-back'), text: 'You let him go, and then you gave him his job back. He has framed neither of those letters, and he has kept them both.' },
       { when: said('half-dominic', 2), text: 'You noticed that he orders fish when he is worried. He has started to worry in soup, to throw you off.' },
       { when: said('end-dominic-no', 2), text: 'You told him that you do not like lobster. It has saved both of you a great deal of money.' },
+      { when: said('film-calls', 1), text: 'He looks after Malcolm and takes no fee for it. He says that it feels like a cold bath, and that he has started to like them.' },
+      { when: said('back-dom-promise'), text: 'There are four hundred T-shirts in his hall with a sentence of yours on the front. He has to go in sideways.' },
       { when: said('room-out', 1), text: 'The pass from the big meeting is on the nail behind his door, with all the others. It is a bigger nail.' },
       { when: said('room-out', 2), text: 'He gave his chair in the big meeting to somebody who was waiting on the bench. They have breakfast on Thursdays.' },
     ],
@@ -187,6 +191,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('open-midfield', 2), text: 'There is one preview in her files with a blank where the sentence about you should be. She is prouder of it than of the others.' },
       { when: said('hanne-trace', 0), text: 'Perrin sold her notebook to pay his rent. He still has his job, because you talked to him first.' },
       { when: said('hanne-printed'), text: 'Nine thousand words about you have been on the front of a paper.' },
+      { when: said('film-hanne', 1), text: 'She has tried to let somebody be boring. She lasted nine seconds, and she is working on it.' },
       { when: said('end-hanne-yes', 0), text: 'She printed the names of your whole crew. It took a bigger space than the race did.' },
       { when: said('desk-week', 1), text: 'There is a lamp on her folding table, next to the coffee. She corrects commas under it until ten past four.' },
       { when: said('desk-answer', 2), text: 'There are two chairs in her flat now.' },
@@ -287,6 +292,33 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     changed: [
       { when: said('backer-wants', 0), text: 'Her own board went behind her back, and you were the one who told her. There is a new board.' },
       { when: said('backer-stays', 1), text: 'Somebody you have never met is starting a business with the half that you did not take.' },
+    ],
+  },
+
+  producer: {
+    wants: [
+      { text: 'To know what somebody does on the Monday, when they came nowhere on the Sunday. Everybody films the winner.' },
+      { when: said('film-edit', 2), text: 'To put on television, just as you said it, what you told her about your Mondays.' },
+      { when: said('film-bad'), text: 'To show the part that everybody else leaves out, and to be thanked for it by the person in it.' },
+      { when: either(said('film-last-malcolm'), said('film-last-tape')), state: 'done', text: 'To know what somebody does on the Monday, when they came nowhere on the Sunday. She has got fifty minutes of it now, and she would not change one of them.' },
+      { when: said('film-last-back'), text: 'To know about the Tuesday.' },
+    ],
+    fears: [
+      { at: 58, text: 'That the company will send her back to the sheds. They have kept her chair, and they have told her so twice.' },
+    ],
+    ties: [
+      { to: 'journalist', text: 'Hanne thinks that a camera makes people act. Priya thinks that a notebook does. They have shared a table every morning since she got here, and they both write that down.' },
+      { to: 'journalist', when: said('film-hanne'), text: 'Hanne asked her how she does it. Nobody had ever asked her that, and she had to go and think about it.' },
+      { to: 'engineer', when: said('film-stick'), text: 'Your engineer checks for a red light before saying anything at all now. Priya thinks that this is a pity.' },
+      { to: 'manager', when: said('film-calls'), text: 'Dominic has asked her three times if there could be more of him in it.' },
+      { to: 'mentor', when: said('film-sheet'), text: 'Walt sent her a letter about the film. It is mostly about a dog.' },
+    ],
+    changed: [
+      { when: said('film-red', 2), text: 'You told Malcolm yourself. She asks everybody now if they would like to go down the stairs first.' },
+      { when: said('film-edit', 1), text: 'You made her put a thing back in the right order. She has written it on the wall of the van: is that what happened?' },
+      { when: said('film-bad', 0), text: 'On your worst day she put the camera down, because you asked. She says that it was the easiest thing she did all year.' },
+      { when: said('film-bad', 2), text: 'On your worst day you told her to film it. She has not found out what to say to you about that.' },
+      { when: said('film-last-back', 2), text: 'You sent her to somebody further down, so she went. She sends you a picture of the scoreboard every month.' },
     ],
   },
 

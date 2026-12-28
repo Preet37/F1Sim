@@ -1,3 +1,4 @@
+import type { OnRadio, Quiet, Said } from './Said';
 import { clamp, clamp01 } from '../core/MathUtils';
 import type { DriverFace } from '../story/people/driver';
 import { coerceHelmet, type HelmetDesign } from './Identity';
@@ -177,6 +178,17 @@ export interface NarrativeState {
   lastVoice?: string;
   /** What the player said they would do this season, and who they said it to. */
   aim?: SeasonAim;
+
+  // The media. See `Said.ts` and `Feed.ts`.
+
+  /** The last things the player said to the press, oldest first. */
+  said?: Said[];
+  /** Races in a row without a word to anybody. */
+  quiet?: Quiet;
+  /** Something the player said to the pit wall this season. */
+  onRadio?: OnRadio;
+  /** Lines the media has used this season, so that none comes twice. */
+  aired?: { year: number; ids: string[] };
 }
 
 /** One thing said out loud early in a season, and looked at again after the last race. */

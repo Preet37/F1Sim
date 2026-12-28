@@ -201,6 +201,27 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     ],
     away: { role: 'Used to sponsor your team', mood: 'Her name is not on your car any more. She still sends a card at the start of the season.' },
   },
+
+  producer: {
+    age: 36, from: 'Leicester, England',
+    line: 'Knows what everybody does on a Sunday. She wants to know about the Monday.',
+    traits: ['Honest', 'Nosy', 'Never without a biscuit'],
+    bio: [
+      { text: 'Priya made eleven series of a programme about people who build sheds. It was a very good programme. Then one year the winner cried, and so did the man who came fifth, and the man who came fifth was the one that she could not stop thinking about. She has been filming people who come fifth ever since.' },
+      { text: 'She works with two people. Col has the camera, and nobody can remember hearing his voice. Bess has a microphone on a stick that is four metres long, and she has hit her own boss with it nine times. Priya keeps the count on the side of the van.' },
+      { at: 60, text: 'She will show you the trick before she uses it. She says that a film is only ever a lot of true things in some order, and that the order is where people get hurt. It has cost her two jobs, and she has never been sorry about either of them.' },
+      { at: 74, text: 'Her father ran a shop that sold lamps. Every evening she watched him turn off two hundred lights, one at a time, by hand. She says that this is how she learned to wait for people.' },
+      { when: heard('film-last-malcolm'), text: 'The Other End was going to be about you. It is about a man called Malcolm and a pit board, and she says that it is the best thing she has made.' },
+      { when: heard('film-last-tape'), text: 'She has given away only one piece of film in her life. She gave it to you.' },
+      { when: heard('film-last-back'), text: 'She had never asked anybody if she could come back. She practised it in the van, on Col.' },
+    ],
+    moods: [
+      [75, 'She has stopped looking at you through a screen. She says that you are taller.'],
+      [55, 'She likes you, and it worries her, because it makes it harder to cut.'],
+      [40, 'She waves. The stick waves as well, a little later.'],
+      [0, 'She is polite, and she films the back of your head.'],
+    ],
+  },
 };
 
 // ---------------------------------------------------------------------------

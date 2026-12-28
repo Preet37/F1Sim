@@ -15,6 +15,8 @@ export const STORY_CAST = {
   mechanic: { name: 'Nuno Sá', role: 'Number one mechanic', portrait: 'm1' },
   designer: { name: 'Teo Lindqvist', role: 'Your chief designer', portrait: 'f1' },
   backer: { name: 'Marguerite Osei', role: 'Owner of Osei Cold Stores', portrait: 'f9' },
+  // Nobody has made her a face of her own yet. This one also runs a Formula 3 team nobody meets in the same week.
+  producer: { name: 'Priya Raman', role: 'Makes films about people who do not win', portrait: 'f5' },
 } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
 
 export type StoryPerson = keyof typeof STORY_CAST;
