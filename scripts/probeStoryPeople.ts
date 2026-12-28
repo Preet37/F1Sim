@@ -113,6 +113,21 @@ section('The driver, waiting');
   ok(stiff / n < 0.15, 'does not stand with both arms straight down', `${(100 * stiff / n).toFixed(0)} %`); ok(kinds.has('true,false') && kinds.has('false,true'), 'changes the hand', [...kinds].join(' | ')); ok(glances >= 4 && glances <= 14, 'looks round now and then', `${glances}`); ok(left - right > 0.08, 'puts the weight on one leg', `${(left - right).toFixed(3)} m`);
 }
 
+section('Starting to speak');
+for (const id of ['you', 'owen', 'ruth']) {
+  // Sixty times on and off, long after the scene began. The head goes on the way it was going: how far it is
+  // from there one frame later, in the frame where the talk starts or stops and in all the others.
+  const p = await loadActor(id, {}) as Person, was = new THREE.Quaternion(), way = new THREE.Quaternion(), now = new THREE.Quaternion(); let most = 0, else_ = 0;
+  p.look(new THREE.Vector3(0, 1.6, 3)); for (let i = 0; i < 40 * 60; i++) p.update(1 / 60);
+  for (let i = 0; i < 60 * 40; i++) {
+    if (i % 40 === 20) p.talking(i % 80 === 20);
+    p.update(1 / 60); p.object.updateMatrixWorld(true); now.copy(p.body.turn('head'));
+    if (i > 1) { const off = was.clone().multiply(way).angleTo(now) * 57.3; if (i % 40 === 20) most = Math.max(most, off); else else_ = Math.max(else_, off); }
+    way.copy(was).invert().multiply(now); was.copy(now);
+  }
+  ok(most < 0.3, `${id}: the head does not twitch`, `${most.toFixed(2)} degrees in one frame`); console.log(`  ${id}: ${most.toFixed(2)} degrees where the talk starts or stops, ${else_.toFixed(2)} at most in any other frame`);
+}
+
 section('A minute each');
 const everybody: [string, string, DriverFace?][] = [...BUILT].map((id) => [id, id]); DRIVER_FACES.forEach((id, i) => everybody.push(['you', 'face ' + id, { id, hair: DRIVER_HAIR[i % DRIVER_HAIR.length], hairColour: HAIR_COLOURS[i % HAIR_COLOURS.length] }]));
 const at = new THREE.Vector3(), eye = new THREE.Vector3();
