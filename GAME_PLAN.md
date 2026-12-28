@@ -1792,7 +1792,9 @@ The biggest thing missing: somebody with a camera and a reason of their own. Thi
 - **Do this.** Write the arc as `film.ts`, with a page for Priya among the people, and what you did remembered by at least three others. She needs a face: use one of the made-up people who already exist and is not used elsewhere, or have one built.
 - **It is right when.** All three first answers lead to an ending that makes sense, no scene mentions a thing the player did not do, and somebody who reads only the player's side of it can tell you what Priya wants.
 
-### [ ] MED-4. The press conference looks like one
+### [x] MED-4. The press conference looks like one
+
+> **Done.** Hanne Lund, Gordon Pike and Tomasz Wren at a rail in the paddock: `src/story/pressTalk.ts` for the scene, `src/career/AtTheRail.ts` for who asks what and how. The page is still there when the scene cannot be drawn. Nobody has recorded them yet: the questions have names in them, so they are read and not heard.
 
 The questions after a race are a page with buttons. The people to do it properly are already in the game, and so is the paddock, where drivers stand behind a rail and reporters lean over it.
 

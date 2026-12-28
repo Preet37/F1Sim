@@ -12,6 +12,7 @@
  */
 import { Picker } from '../src/audio/Picker';
 import { VoiceBank } from '../src/audio/VoiceBank';
+import { asks, atTheRail, HANNE_LEADS, LAST_WORDS, lastWord, PIKE_LEADS, WREN_LEADS } from '../src/career/AtTheRail';
 import { toldBefore } from '../src/career/OnAir';
 import { TOLD } from '../src/commentary/script/told';
 import { flagKey, quietKeys, type Told } from '../src/commentary/Told';
@@ -32,6 +33,7 @@ import { TALKBACK } from '../src/career/story/talkback';
 import { getCircuit } from '../src/data/tracks/circuits';
 import type { StorySave } from '../src/story/contracts';
 import { fits, frontPage, PAPERS } from '../src/story/frontPages';
+import { pressScene } from '../src/story/pressScene';
 import { CHAPTERS } from '../src/story/index';
 import { gapAfter, needOf, pointsFor, racePlaceFrom } from '../src/story/season';
 import type { Beat, Chapter } from '../src/story/types';
@@ -59,8 +61,12 @@ for (const q of [...PRESS_BACK, PRESS_SILENT]) for (const line of [q.text, ...q.
   check(!/[—–;]| {2}|^ | $/.test(line), 'punctuation nobody says out loud', q.id + ': ' + line);
 }
 
-// --- The booth, on paper --------------------------------------------------------
+// --- The rail and the booth, on paper --------------------------------------------------------
 const plain = (t: string): string => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
+const LEADS = [...WREN_LEADS, ...PIKE_LEADS, ...HANNE_LEADS], ENDS = Object.values(LAST_WORDS).flat();
+check(new Set([...LEADS, ...ENDS].map((l) => l.id)).size === LEADS.length + ENDS.length, 'two sentences at the rail with one id', '');
+for (const l of [...LEADS, ...ENDS]) check(!/[—–;{}\d]| {2}|^ | $/.test(l.text), 'punctuation nobody says out loud', l.id + ': ' + l.text);
+for (const who of ['hanne', 'pike', 'wren'] as const) check([...PRESS_QUESTIONS, ...PRESS_BACK].filter((q) => asks(q.id) === who).length >= 12, 'a reporter with nothing to ask', who);
 const ANSWER = new Map([...PRESS_QUESTIONS, ...PRESS_BACK, PRESS_SILENT].flatMap((q) => q.answers.map((a, i) => [q.id + '-' + i, a[1]] as const)));
 const BOOTH = [...TOLD.values()].flat();
 check(BOOTH.length >= 28, 'too few lines for the commentators', String(BOOTH.length));
@@ -104,7 +110,7 @@ const nth = (n: number): string => NTH[n] ?? n + (n % 100 > 10 && n % 100 < 14 ?
 const same = (a: string, b: string): boolean => a.replace(/"/g, '\'') === b.replace(/"/g, '\'');
 const quoted = (t: string): string[] => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 
-const booth = new Picker([TOLD], 77), aired = new Map<string, number>(), rails = { quiet: 0, flag: 0 };
+const booth = new Picker([TOLD], 77), aired = new Map<string, number>(), rails = { people: new Map<string, number>(), leads: new Set<string>(), quiet: 0, flag: 0 };
 const count = { posts: 0, seen: new Set<string>(), answers: 0, papers: 0, front: 0, asked: new Map<string, number>(), talks: new Map<string, number>(), films: 0, tapes: 0, edits: new Map<string, number>() };
 const endings = new Map<string, Set<string>>();
 const front: Record<string, string[]> = { hot: [], cool: [] };
@@ -121,8 +127,8 @@ for (let c = 0; c < CAREERS; c++) {
     : Career.create({ firstName: 'Robin', lastName: 'Tester', nationality: 'Italy', raceNumber: 47, seed });
   const mine: Mine[] = [];
   let film = 0;
-  /** Everything said in the booth this season. */
-  let spoken = new Set<string>();
+  /** Everything said at the rail and in the booth this season. */
+  let spoken = new Set<string>(), wrenHere = 0;
   const once = (id: string, where: string): void => { check(!spoken.has(id), 'the same sentence twice in a season', where + ' ' + id); spoken.add(id); };
   const say1 = (told: Told, keys: readonly string[], where: string): { id: string; text: string } | null => {
     const name = (n: string): { key: string; show: string } => ({ key: 'x', show: n }), about = career.world.tiers[career.tier].drivers.find((d) => d.id === told.about);
@@ -310,6 +316,7 @@ for (let c = 0; c < CAREERS; c++) {
     talk('opening');
     const asked = new Set<string>();
     spoken = new Set();
+    wrenHere = 0;
     while (!career.seasonComplete) {
       talk('pre');
       const s = career.state, r = simulateRound(career.world, career.season, career.tier, rng), me = s.playerDriverId;
@@ -348,7 +355,29 @@ for (let c = 0; c < CAREERS; c++) {
       }
       const mute = habit === 'silent' ? rng.chance(0.8) : rng.chance(0.06);
       const today: Mine[] = [];
-      for (const q of mute ? [] : pressQuestions(career, r)) {
+      const plainly = mute ? [] : pressQuestions(career, r), rail = atTheRail(career, plainly);
+      if (!mute) {
+        const scene = pressScene({ questions: rail, where: 'The paddock.', light: 'dusk', askedByWren: 0, answer: () => ({ notes: [], last: null }) });
+        check(scene.beats.length === plainly.length * 2 && scene.beats.every((b, i) => ('ask' in b) === (i % 2 === 1)), 'more to press than the page has', where);
+      }
+      rail.forEach((q, i) => {
+        const was = plainly[i], id = where + ' ' + q.id;
+        check(q.id === was.id && q.text === was.text && q.answers === was.answers, 'another question at the rail', id);
+        check(i === 0 || rail[i - 1].by !== q.by || q.by === asks(q.id), 'one reporter asking everything', id);
+        if (/^(back-(first|yes|next|head|tired))$/.test(q.id)) check(q.by === asks(q.id === 'back-next' ? 'out-again' : q.id === 'back-head' ? 'pts-none' : q.id === 'back-tired' ? 'heat' : 'goal-year'), 'somebody who says I asked you, and did not', id);
+        rails.people.set(q.by, (rails.people.get(q.by) ?? 0) + 1);
+        const lead = LEADS.find((l) => l.text === q.lead);
+        check((q.lead === undefined) === (lead === undefined), 'a sentence from nowhere', id);
+        if (lead) {
+          once(lead.id, where);
+          rails.leads.add(lead.id);
+          check(lead.id.startsWith(q.by), 'a sentence in the wrong mouth', id + ' ' + lead.id);
+          if (lead.after) check(rail[i - 1]?.by === lead.after, 'an answer to somebody who said nothing', id + ' ' + lead.id);
+          if (lead.season) check((lead.season === 'first') === (s.history.length === 0), 'a first trip that is not the first', id + ' ' + lead.id);
+        }
+        if (q.by === 'wren' && lead && ++wrenHere === 1) check(lead.id === (s.history.length === 0 ? 'wren-1' : 'wren-back'), 'nobody has met Tomasz', id + ' ' + lead.id);
+      });
+      for (const q of rail) {
         for (const line of [q.text, ...q.answers.map((a) => a.text)]) check(!/[{}]|undefined|NaN| {2}| \./.test(line), 'a broken question', where + ': ' + line);
         const back = [...PRESS_BACK, PRESS_SILENT].some((x) => x.id === q.id);
         if (back) {
@@ -364,6 +393,15 @@ for (let c = 0; c < CAREERS; c++) {
         tell(c, '  ' + (back ? '** ' : '') + q.text + '\n    > ' + a.text);
         career.answerPress(r, q, a);
         today.push({ year: s.season.year, round: career.round, circuit: r.circuitId, id: a.id, text: a.text, question: q.text, tone: a.tone });
+      }
+      const last = lastWord(career, today.map((x) => x.tone));
+      check(last === null || today.length > 0, 'a last word about nothing', where);
+      if (last) {
+        const l = ENDS.find((x) => x.text === last.text)!;
+        once(l.id, where);
+        rails.leads.add(l.id);
+        const top = (['hot', 'sharp', 'warm', 'cool'] as const).find((t) => today.some((x) => x.tone === t))!;
+        check(l.id.startsWith('end-' + top) && last.by === l.by, 'a last word about something else', where + ' ' + l.id);
       }
       mine.push(...today);
       count.answers += today.length;
@@ -521,8 +559,10 @@ if (say < 0) {
   const unread = [...POST.keys(), ...MOMENTS.map((m) => 'me-' + m.id)].filter((id) => !count.seen.has(id));
   console.log(`On the phone           ${count.posts} posts read, ${count.seen.size} different ones of ${POST.size + MOMENTS.length}` + (unread.length ? '\n  not seen in this run: ' + unread.join(' ') : ''));
   console.log(`Front pages            ${pagesSeen.size} different ones, read in ${printed} ways a chapter can end`);
-  const silent = BOOTH.filter((w) => !aired.has(w.id));
+  const unsaid = [...LEADS, ...ENDS].filter((l) => !rails.leads.has(l.id)), silent = BOOTH.filter((w) => !aired.has(w.id));
+  check(unsaid.length === 0, 'a sentence at the rail that nobody hears', unsaid.map((l) => l.id).join(' '));
   check(silent.length <= 4, 'lines the commentators never get to', silent.map((w) => w.id).join(' '));
+  console.log(`At the rail            ${[...rails.people].map(([k, n]) => k + ' ' + n).join(', ')} questions, ${rails.leads.size} different sentences around them`);
   console.log(`In the commentary      ${rails.quiet} times at a quiet moment and ${rails.flag} at the flag, ${aired.size} different lines of ${BOOTH.length}` + (silent.length ? '\n  not heard in this run: ' + silent.map((w) => w.id).join(' ') : ''));
   console.log('Five hot answers       ' + front.hot.join('\n                       '));
   console.log('Five cool answers      ' + front.cool.join('\n                       '));

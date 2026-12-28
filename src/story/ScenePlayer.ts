@@ -48,6 +48,8 @@ export interface SceneOptions {
   face?: () => DriverFace | null | undefined;
   /** For somebody who is not in the story's own cast. */
   name?: (id: string) => string | undefined;
+  /** Moves the furniture before anybody comes in: where people stand, and what stands between them. */
+  arrange?: (place: Place, scene: THREE.Scene) => void;
   /** What an answer leads to, when only the game knows. */
   answered?: (index: number) => { lines: Line[]; notes: readonly { label: string; good: boolean }[] };
 }
@@ -107,7 +109,7 @@ class ScenePlay {
   private holding = new Map<CastId, Prop>();
 
   constructor(app: HTMLElement, private readonly scene: Scene, private readonly flags: Set<Flag>, private readonly options: SceneOptions) {
-    this.root = el('div', 'scene-play screen', app);
+    this.root = el('div', 'scene-play screen' + (scene.brisk ? ' is-brisk' : ''), app);
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', scene.caption);
@@ -166,6 +168,7 @@ class ScenePlay {
     if (this.gone) { place.dispose(); return; }
     this.place = place;
     stage.dress(place, scene.light);
+    this.options.arrange?.(place, stage.scene);
     for (const [id, actor] of actors) {
       if (!actor) continue;
       this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity });
@@ -352,7 +355,9 @@ class ScenePlay {
 
   private goOn: (() => void) | null = null;
   private go(): void { const f = this.goOn; this.goOn = null; f?.(); }
-  private jump(): void { this.skipping = true; this.go(); }
+  private jump(): void { this.skipping = true; this.leave?.(); this.go(); }
+  /** Walks away from a question. Only a brisk scene can be left in the middle of one. */
+  private leave: (() => void) | null = null;
 
   /** Until the time is up, or the player has had enough. True when it was the player. */
   private wait(seconds: number): Promise<boolean> {
@@ -377,7 +382,7 @@ class ScenePlay {
       this.score = new Score(sound.ctx, sound.out);
       void this.score.ready();
     }
-    await this.wait(2.2);
+    await this.wait(this.scene.brisk ? 1.2 : 2.2);
     this.caption.classList.add('is-gone');
     this.slips?.classList.add('is-on');
     await this.play(this.scene.beats);
@@ -393,10 +398,12 @@ class ScenePlay {
   }
 
   private async play(beats: readonly Beat[]): Promise<void> {
-    for (const b of beats) {
-      if (this.gone) return;
+    for (const [i, b] of beats.entries()) {
+      if (this.gone || (this.scene.brisk && this.skipping)) return;
+      if (this.scene.brisk && 'text' in b && 'ask' in (beats[i + 1] ?? {})) continue;
       if ('ask' in b) {
-        if (allowed(b.only, this.flags)) await this.ask(b.ask);
+        const line = this.scene.brisk ? beats[i - 1] : undefined;
+        if (allowed(b.only, this.flags)) await this.ask(b.ask, line && 'text' in line ? line : undefined);
       } else if (allowed(b.only, this.flags)) {
         if ('text' in b) await this.say(b); else await this.act(b);
       }
@@ -500,12 +507,16 @@ class ScenePlay {
     return new Promise((done) => { this.waits.push({ until: this.clock + seconds, done }); });
   }
 
-  private async ask(answers: Answer[]): Promise<void> {
+  /** With a line, whoever says it is still saying it while the answers are there. */
+  private async ask(answers: Answer[], line?: Line): Promise<void> {
     this.skipping = false;
-    if (this.listener) { this.face(this.listener); this.show('over', this.listener, null); }
+    if (line) this.listener = line.who;
+    if (this.listener) { this.face(this.listener); this.show(line?.shot ?? 'over', this.listener, null); }
     this.words.replaceChildren();
-    const list = el('div', 'scene-answers', this.root);
-    const picked = await new Promise<Answer>((done) => {
+    const list = el('div', 'scene-answers' + (line ? ' with-question' : ''), this.root);
+    const hush = line ? this.asking(line, list) : null;
+    const picked = await new Promise<Answer | null>((done) => {
+      if (line) this.leave = () => done(null);
       const all = answers.map((a, i) => {
         const b = button('scene-answer', list, () => done(a));
         el('span', 'scene-answer-n', b, String(i + 1));
@@ -524,17 +535,25 @@ class ScenePlay {
     });
     this.offAsk();
     this.offAsk = () => {};
+    this.leave = null;
+    hush?.();
     // A second Escape was for the question, not for what is said back.
     this.skipping = false;
     this.root.classList.remove('is-asking');
     this.slips?.classList.remove('is-on');
     list.remove();
     this.next.focus({ preventScroll: true });
+    if (!picked) { this.skipping = true; return; }
     for (const f of picked.sets ?? []) { this.flags.add(f); this.given.push(f); }
     const said: Line = { who: 'you', text: picked.say, shot: 'you' };
     const { speak } = this.options;
     if (speak) this.voices.set(said, speak(said).catch(() => null));
     const led = this.options.answered?.(answers.indexOf(picked));
+    if (line) {
+      await this.land(led?.notes ?? []);
+      if (!this.skipping) await this.play(led?.lines ?? []);
+      return;
+    }
     if (speak) for (const l of led?.lines ?? []) this.voices.set(l, speak(l).catch(() => null));
     await this.say(said);
     await this.play(led ? led.lines : picked.then);
@@ -548,6 +567,41 @@ class ScenePlay {
     notes.classList.add('is-gone');
   }
   private offAsk: () => void = () => {};
+
+  /** Asks out loud, over the answers. Returns what stops it. */
+  private asking(l: Line, list: HTMLElement): () => void {
+    const p = this.people.get(l.who), asked = el('div', 'scene-asked', list);
+    el('span', 'scene-who', asked, this.options.name?.(l.who) ?? l.who);
+    if (l.lead) el('span', 'scene-lead', asked, l.lead);
+    el('span', 'scene-line', asked, l.text);
+    p?.actor.feel(l.mood ?? 'plain');
+    p?.actor.talking(true);
+    let over = false, voice: ReturnType<Spoken['play']> | null = null;
+    const stop = (): void => {
+      if (over) return;
+      over = true;
+      voice?.stop();
+      p?.actor.mouth({});
+      p?.actor.talking(false);
+      this.speaking = null;
+    };
+    void (this.voices.get(l) ?? Promise.resolve(null)).then((spoken) => {
+      if (over || this.gone) return;
+      voice = spoken?.play() ?? null;
+      if (p) this.speaking = { person: p, voice, spoken };
+      void this.wait2(spoken ? spoken.seconds : estimateSpeechMs((l.lead ?? '') + l.text) / 1000).then(stop);
+    });
+    return stop;
+  }
+
+  /** How it went down: a look at the driver, and what it did. Pressing on goes straight to the next question. */
+  private async land(notes: readonly { label: string; good: boolean }[]): Promise<void> {
+    this.show('you', 'you', null);
+    const row = el('div', 'scene-notes', this.root);
+    for (const n of notes) el('span', 'scene-note ' + (n.good ? 'good' : 'bad'), row, n.label);
+    await this.wait(1.3);
+    row.remove();
+  }
 
   dispose(): void {
     if (this.gone) return;
