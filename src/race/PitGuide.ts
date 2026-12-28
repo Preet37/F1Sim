@@ -146,6 +146,6 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
   return {
     step: 1, progress: 1 - Math.min(1, toBox / boxRun), tone: brakeNow ? 'warn' : 'live',
     title: brakeNow ? 'Brake now' : 'Your box in ' + metres(toBox),
-    sub: aided ? 'The car stops itself. You start it again: accelerate on the green light.' : 'Stop on the marks, on the ' + side + '. Then go on the green light.',
+    sub: aided ? 'It stops itself. You start it: accelerate on green.' : 'Stop on the marks, on the ' + side + '. Then go on the green light.',
   };
 }

@@ -733,7 +733,7 @@ export function buildPaddock(
     // the crew's kit around it. In the middle: the two that race park either side.
     if (!low) {
       const cover = coveredCar();
-      bay.add(cover, 0xc9ced4, 0, FLOOR_TOP, z0 + 7.3, Math.PI);
+      bay.add(cover, 0x59606a, 0, FLOOR_TOP, z0 + 7.3, Math.PI);
       cover.dispose();
       // Its nose is off, and on a stand of its own.
       const nose = noseCone(), stand = chamferBox(0.42, 0.62, 0.3, D.trim), top = chamferBox(0.6, 0.05, 0.5, D.trim);

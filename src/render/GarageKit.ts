@@ -36,8 +36,8 @@ export function coveredCar(): THREE.BufferGeometry {
     const a = Math.PI * (1 - i / around), c = Math.cos(a), s = Math.sin(a);
     // Nearly square over the top, straight down the sides, and out a little at the floor.
     const x = Math.sign(c) * Math.abs(c) ** 0.55 * wide, y = s ** 0.42 * high;
-    const loose = Math.max(0, 1 - y / 0.55), fold = Math.sin(i * 2.4 + r * 1.9) * 0.05 * loose;
-    return new THREE.Vector3(x * (1 + 0.10 * loose) + Math.sign(c) * fold, y, z * (1 + 0.02 * loose) + fold * 0.6);
+    const loose = Math.max(0, 1 - y / 0.35), fold = Math.sin(i * 1.7 + r * 2.6) * 0.018 * loose;
+    return new THREE.Vector3(x * (1 + 0.06 * loose) + Math.sign(c) * fold, y, z * (1 + 0.02 * loose) + fold * 0.6);
   })));
 }
 
