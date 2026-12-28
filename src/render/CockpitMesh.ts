@@ -439,7 +439,8 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
     const m = new THREE.Mesh(geo, material);
     owned.push(geo);
     m.castShadow = false;
-    m.receiveShadow = false;
+    // The halo and the cockpit sides shade it, which is most of what says it is down in there.
+    m.receiveShadow = detail === 'high';
     parent.add(m);
     return m;
   };
@@ -502,6 +503,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
   add(shapes.lit, glass, wheelSpin);
 
   const arms = buildDriverArms(detail, WHEEL, suitColour, accentColour, root);
+  arms.mesh.receiveShadow = detail === 'high';
   /** The gear last seen, and how long ago each paddle was pulled, seconds: left down, right up. */
   let gear = 0, last = performance.now();
   const since = [9, 9];

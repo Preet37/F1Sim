@@ -20,7 +20,7 @@ import {
 } from './CarAttitude';
 import { buildPaddock, type PaddockScene } from './Paddock';
 import { ResolutionScaler } from './ResolutionScaler';
-import { CameraDirector, isOnboardMode } from './CameraDirector';
+import { CameraDirector } from './CameraDirector';
 import { HelmetView } from './HelmetView';
 import { EffectsDirector } from './EffectsDirector';
 import { rearLightState, rearLightLevel } from './RearLight';
@@ -1812,7 +1812,7 @@ export class Renderer {
     // quarter rate — which is most of a race, because most of a race is spent
     // alone. The moment a car closes to within that range it goes back to full
     // rate, so the refresh is fastest exactly when something is happening.
-    if (isOnboardMode(this.director.mode)) {
+    if (this.director.aboard) {
       const base = this.quality === 'low' ? MIRROR_STRIDE_LOW : MIRROR_STRIDE_HIGH;
       const stride = base * (this.trafficBehind(engine, focusCar) ? 1 : 4);
       for (const v of this.carVisuals) {
@@ -1820,7 +1820,7 @@ export class Renderer {
       }
     }
 
-    this.helmetView.update(this.director.mode === 'driver', cam, this.sunDir,
+    this.helmetView.update(this.director.aboard && this.director.mode === 'driver', cam, this.sunDir,
       this.ambience === 'night' ? 0.3 : 1 - 0.6 * engine.weather.wetness);
     this.post.render(this.scene, cam);
 
@@ -2276,7 +2276,7 @@ export class Renderer {
     // applies to it: the camera pod it is itself inside must not be drawn, and
     // the cockpit interior — wheel, hands, dash, and the mirror panes that are
     // the only ones with a live feed on them — must be.
-    const cockpitView = isOnboardMode(this.director.mode);
+    const cockpitView = this.director.aboard;
     // One shared wheel-spin phase: individual wheel speeds are indistinguishable
     // at speed and this avoids twenty separate integrations.
     this.wheelSpin += dt;

@@ -1424,6 +1424,11 @@ export class CameraDirector {
     return this.rigPitch;
   }
 
+  /** The picture is taken from in the car: an onboard camera, not looking back and not directed. */
+  get aboard(): boolean {
+    return isOnboardMode(this.mode) && !this.shot && !this.lookBack;
+  }
+
   get headTurn(): number {
     return this.mode === 'driver' || this.mode === 'cockpit' ? this.headYaw : 0;
   }
