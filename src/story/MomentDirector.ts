@@ -788,7 +788,7 @@ export class MomentDirector {
     for (const a of moment.after) {
       const c = a.car ? this.find(a.car) : undefined;
       const yes = a.when === 'goal' ? goal : a.when === 'missed' ? !goal : a.when === 'out' ? car.retired
-        : a.when === 'extra0' ? extra[0] : a.when === 'extra1' ? extra[1]
+        : a.when === 'extra0' ? extra[0] : a.when === 'extra1' ? extra[1] : a.when === 'carOut' ? !!c?.retired
           // A car that is out was neither passed nor followed home.
           : c !== undefined && !c.retired && place !== null && (this.beats(c) === (a.when === 'behindCar'));
       if (yes) this.flags.add(a.flag);

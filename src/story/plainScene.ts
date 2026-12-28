@@ -3,7 +3,8 @@ import { estimateSpeechMs } from '../audio/TeamRadio';
 import { button, el } from '../ui/frontendKit';
 import { CAST } from './cast';
 import type { PlayScene, Speak } from './contracts';
-import type { Answer, Beat, Flag, Line, Only } from './types';
+import { allowed } from './only';
+import type { Answer, Beat, Flag, Line } from './types';
 
 /**
  * A scene with nothing but its words: who says it, what they say, and the
@@ -13,11 +14,6 @@ import type { Answer, Beat, Flag, Line, Only } from './types';
  * Lines go on by themselves. Enter, Space, a tap or A on a pad goes on sooner,
  * Escape goes to the next thing to answer, or to the end.
  */
-
-export const allowed = (only: Only | undefined, flags: ReadonlySet<Flag>): boolean => {
-  const list = (f: Flag | Flag[] | undefined): Flag[] => (f === undefined ? [] : Array.isArray(f) ? f : [f]);
-  return list(only?.has).every((f) => flags.has(f)) && !list(only?.not).some((f) => flags.has(f));
-};
 
 export function plainScenes(app: HTMLElement, speak?: Speak): PlayScene {
   return (chapter, which, save) => new Promise((resolve) => {
