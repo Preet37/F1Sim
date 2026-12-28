@@ -1250,6 +1250,7 @@ class Game {
       this.audio.setInMenus(false);
       this.intro = new OpeningFilm({
         host: document.getElementById('app') as HTMLElement, src: import.meta.env.BASE_URL + OPENING_FILM,
+        still: import.meta.env.BASE_URL + OPENING_FILM.replace(/\.\w+$/, '.webp'),
         volume: this.audio.silenced ? 0 : this.settings.masterVolume, asked,
         onDone: done, onFail: () => this.playTitles(done),
       });
@@ -1558,7 +1559,9 @@ class Game {
       if (recovered) lost();
     }
     this.profiles.touchCareer(careerId);
-    this.showCareerHub();
+    // The page was closed between the flag and whoever wanted a word about it.
+    const race = this.career?.unspoken;
+    if (race) this.afterRace(race); else this.showCareerHub();
   }
 
   // =======================================================================
@@ -7459,8 +7462,9 @@ class Game {
     this.ratingsShown = false;
 
     const moment = career.storyMoment('post', result);
-    if (moment) this.showStory(moment, () => this.showCareerHub());
-    else this.showCareerHub();
+    const home = (): void => { career.heardOut(); this.saveCareer(); this.showCareerHub(); };
+    if (moment) this.showStory(moment, home);
+    else home();
   }
 
   /** Whose voice is on the radio. The same man everywhere. */
