@@ -20,6 +20,8 @@ const FIELDS: readonly (readonly [part: string, key: string, how: How])[] = [
   ['physics', 'vibration', 'number'], ['physics', 'rpm', 'number'], ['physics', 'gear', 'state'],
   ['physics', 'steerAngleRad', 'number'], ['physics', 'drsOpen', 'state'], ['physics', 'inReverse', 'state'],
   ['physics', 'ersHarvestW', 'number'], ['physics', 'surface', 'state'],
+  ['physics', 'ersDeployW', 'number'], ['physics', 'batteryJ', 'number'], ['physics', 'overrideExtraJ', 'number'],
+  ['physics', 'overrideReady', 'state'], ['physics', 'overrideActive', 'state'],
   ['physics', 'frontLockup', 'number'], ['physics', 'rearLockup', 'number'], ['physics', 'wheelSpin', 'number'],
   ['physics', 'frontSlipSpeed', 'number'], ['physics', 'rearSlipSpeed', 'number'],
   ['physics', 'frontPlankLoad', 'number'], ['physics', 'rearPlankLoad', 'number'],
