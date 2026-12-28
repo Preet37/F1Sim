@@ -2251,7 +2251,7 @@ class Game {
     this.button('Driver Details', actions, () => this.showDriverDetails(), 'btn ghost');
     this.spacer(actions);
     this.button(career.myTeam ? 'Back to the factory' : 'Back to the hub', actions,
-      () => (career.myTeam ? this.showTeamHQ() : this.showCareerHub()), 'btn primary');
+      () => (career.myTeam ? this.showTeamHQ() : this.showCareerHub()), career.myTeam ? 'btn' : 'btn primary');
   }
 
   /**

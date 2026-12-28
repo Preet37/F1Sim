@@ -103,7 +103,7 @@ export function paintUpgrades(
     const state = stepState(t, s);
     const b = node(tree, s.name, gives(career, s, state), state, s.id === chosen, s.id === wanted, () => choose(s.id));
     b.style.setProperty('--along', String(s.at[0] + 1));
-    b.style.setProperty('--row', String(s.at[1] + 1));
+    b.style.setProperty('--down', String(s.at[1] + 1));
   }
   const small = career.quoteProject(id, 'refinement'), doingSmall = !!job && !job.step;
   const between = node(pane, 'Small update', doingSmall ? 'Being built' : worth(career, small), doingSmall ? 'building' : 'open',

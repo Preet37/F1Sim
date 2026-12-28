@@ -147,7 +147,7 @@
 .tm-lines svg { display: block; width: 100%; height: 100%; }
 .tm-lines path { fill: none; stroke: #465262; stroke-width: 3; vector-effect: non-scaling-stroke; }
 .tm-lines path.done { stroke: #2fa968; }
-.tm-node { position: relative; grid-column: var(--along); grid-row: var(--row); display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; min-height: 76px; margin: 8px 12px; padding: 11px 14px; border: 0; border-radius: 10px; background: var(--row); color: var(--ink); text-align: left; cursor: pointer; }
+.tm-node { position: relative; grid-column: var(--along); grid-row: var(--down); display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; min-height: 68px; margin: 5px 12px; padding: 8px 14px; border: 0; border-radius: 10px; background: var(--row); color: var(--ink); text-align: left; cursor: pointer; }
 .tm-node:hover { background: #343e4b; }
 .tm-node.done { background: #1d3a2b; }
 .tm-node.building { background: #3d3620; }
@@ -163,7 +163,7 @@
 .tm-node.done .tm-node-mark { color: var(--good); }
 .tm-node.building .tm-node-mark { color: var(--warn); }
 .tm-node-mark svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tm-node.small { flex-direction: row; align-items: center; min-height: 48px; margin: 0 12px; padding-block: 6px; }
+.tm-node.small { flex-direction: row; align-items: center; min-height: 44px; margin: 0 12px; padding-block: 6px; }
 .tm-node.small .tm-node-foot { gap: 12px; }
 .tm-hours { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 0 12px; }
 .tm-hours-one { display: flex; flex-direction: column; gap: 6px; }
@@ -314,10 +314,10 @@
   .tm-tree { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); }
   .tm-lines.along { display: none; }
   .tm-lines.down { display: block; }
-  .tm-node { grid-column: var(--row); grid-row: var(--along); margin: 9px 4px; padding: 9px 10px; min-height: 84px; }
+  .tm-node { grid-column: var(--down); grid-row: var(--along); margin: 9px 4px; padding: 9px 10px; min-height: 84px; }
   .tm-node-name { font-size: 15px; }
   .tm-node.small, .tm-hours { margin-inline: 4px; }
-  .tm-hours { gap: 8px 16px; }
+  .tm-hours { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .tm-choice { position: static; }
   .tm-dept-place { margin-top: 4px; }
   .tm-engines, .tm-two { grid-template-columns: minmax(0, 1fr); }

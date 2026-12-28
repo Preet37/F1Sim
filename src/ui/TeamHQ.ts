@@ -134,17 +134,27 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
     place.building = id;
     if (place.tab !== 'factory') { show('factory'); return; }
     opts.factory.select(id);
+    const here = sitePanel.contains(document.activeElement);
     paint();
+    // The list and one building are different pages, so the keyboard starts at the top of the new one.
+    if (here) sitePanel.querySelector('button')?.focus({ preventScroll: true });
     if (body.scrollTop > sitePanel.offsetTop) sitePanel.scrollIntoView({ block: 'nearest' });
   };
 
   const refresh = (): void => {
     const top = body.scrollTop;
-    const focused = [...root.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     opts.onChange();
-    paint();
+    repaint();
     body.scrollTop = top;
-    if (focused >= 0) root.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
+  };
+  /** Paints again without taking the button away from under the keyboard. */
+  const repaint = (): void => {
+    const all = (): HTMLButtonElement[] => [...root.querySelectorAll('button')];
+    const focused = all().indexOf(document.activeElement as HTMLButtonElement);
+    paint();
+    if (focused < 0) return;
+    const now = all(), near = now[focused];
+    (near && !near.disabled ? near : now.slice(0, focused).reverse().find((b) => !b.disabled))?.focus({ preventScroll: true });
   };
   const toUpgrades: ToUpgrades = (department) => {
     if (department) place.view = { department };
@@ -171,7 +181,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
           newsFeed(card(newsHost, 'News from the paddock'), career, 5, '');
         }
         break;
-      case 'upgrades': paintUpgrades(page, career, opts.voices, place.view, () => { place.view.step = undefined; refresh(); }, paint, choose); break;
+      case 'upgrades': paintUpgrades(page, career, opts.voices, place.view, () => { place.view.step = undefined; refresh(); }, repaint, choose); break;
       case 'factory':
         site.classList.toggle('blind', !opts.factory.mount(siteView, choose, true));
         opts.factory.select(place.building);
@@ -492,7 +502,11 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
   const row = el('div', 'tm-step', d);
   // Nothing has to be signed most of the year, so the offer stays folded until somebody asks for it.
   const talk = !!mate && (place.talk || mate.contractYears <= 1 || !!career.talkWith(mate) || career.driverDeal()!.mood < 42);
-  if (mate && !talk) btn(row, 'Talk about a new deal', 'btn', () => { place.talk = true; refresh(); });
+  if (mate && !talk) btn(row, 'Talk about a new deal', 'btn', () => {
+    place.talk = true;
+    refresh();
+    host.querySelector<HTMLInputElement>('.of input')?.focus();
+  });
   if (routes.market) btn(row, 'Look for another driver', 'btn ghost', routes.market);
   if (mate && talk) offerPanel(card(cols, ''), career, mate, () => { place.talk = false; refresh(); });
 
