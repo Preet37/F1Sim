@@ -17,6 +17,23 @@ import { book } from './build';
  * The keys are situations. Who says them when is in `RaceEngineer`, `RadioTalk` and `Hud`.
  */
 export const RADIO = book({
+  // --- The driving lesson ----------------------------------------------------
+  // The card on the screen says which key it is. He never does.
+  'school.out': [
+    ["E warm| Morning. It's Owen. You have the whole circuit to yourself, so nobody will see. Out of the garage when you're ready.", 'D| On my way.'],
+  ],
+  'school.speed': [["E| Good. Now put your foot down, and keep it there until you're past two hundred. It feels worse than it is."]],
+  'school.line': [["E| See the coloured line on the road? Green, you go. Yellow, you lift. Red, you brake. Follow it round a corner for me."]],
+  'school.brake': [["E| This is the one that matters. When the line goes red, brake hard. Harder than you think. Then turn.", 'D| Brake first, then turn. Copy.']],
+  'school.battery': [["E| There's an electric motor behind you as well. Give it more and you're quicker, until the battery is empty. Then you're a passenger."]],
+  'school.drs': [["E| When you're within a second of somebody, the rear wing can open on the straights. There's nobody out here today, so just remember it."]],
+  'school.view': [["E| Try another camera. Some like it from behind, some want to see their own hands. I won't tell anybody which."]],
+  'school.pit': [["E| Those tyres won't last for ever. Tell me when you want new ones, and I'll have the crew ready.", "D| I'd like new ones, please."]],
+  'school.box': [["E| Pick your tyres, then follow the arrows in. Stop in the box and keep your foot on the brake. The crew does the rest."]],
+  'school.leave': [["E| All done. Go when it's clear, and mind the speed until you're out of the lane."]],
+  'school.end': [["E warm| That's all of it. The rest is only doing it faster than nineteen other people.", 'D happy| How hard can it be?', 'E dry| Write that down. We can laugh about it later.']],
+  'school.good': [['E| Good. That was it.'], ['E happy| Lovely.'], ["E| That's it. You've got it."], ["E warm| Better than my first time."], ['E| Yes. Like that, every time.']],
+
   // --- Before the start ------------------------------------------------------
   'grid': [
     ['E| Radio check, {me}. How do you hear me?', 'D| Loud and clear, Owen.', 'E dry| Shame. I had hoped for a quiet afternoon.'],

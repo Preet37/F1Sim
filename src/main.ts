@@ -133,6 +133,7 @@ import { helmetForDriver } from './career/Identity';
 import { DRIVER_STORIES } from './data/gridStories';
 import { buildSettingsScreen, type SettingsTab, type SettingsTabId } from './ui/SettingsScreen';
 import { applyIdentityColours, rigColours } from './ui/frontendKit';
+import { radio } from './audio/radioLines';
 
 /** Short, wide and forgiving, with one long straight to learn the brakes on. */
 const SCHOOL_CIRCUIT = 'redbullring';
@@ -5593,6 +5594,10 @@ class Game {
           };
         }
         return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
+      },
+      speak: (key, waits) => {
+        const me = this.engine?.playerCar, turns = radio(key);
+        if (me && turns.length > 0) this.hud.sayRadio(me, turns, 'info', !waits);
       },
       onRace: () => leave(() => this.showSessionSelect(true)),
       onLeave: () => leave(() => this.showMenu()),

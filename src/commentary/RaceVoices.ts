@@ -75,11 +75,15 @@ export class RaceVoices {
     this.leave();
     this.engine = engine;
     this.story = story;
-    if (engine.config.school) return;
     radioPicker.newRace();
     this.picker.newRace();
     setPlayerName(engine.playerCar?.driver.firstName ?? '');
     callByNumber(this.settings.called === 'number' ? engine.config.playerIndex : -1);
+    // In the lesson there is only the engineer, and the lesson says when. See `DrivingSchool`.
+    if (engine.config.school) {
+      await Promise.race([this.fetch(engine), new Promise((r) => { window.setTimeout(r, WAIT_MS); })]);
+      return;
+    }
     this.watch = new RaceWatch(engine);
     this.talk = new RadioTalk(engine, this.watch, this.screen);
     if (engine.config.kind !== 'practice' && !story) this.commentary = new Commentary(engine, this.watch, this.audio.booth, this.picker);
