@@ -1,4 +1,6 @@
 import type { OnRadio, Quiet, Said } from './Said';
+import type { Feed, MyPost } from './Feed';
+import type { Watched } from './RaceNotes';
 import { clamp, clamp01 } from '../core/MathUtils';
 import type { DriverFace } from '../story/people/driver';
 import { coerceHelmet, type HelmetDesign } from './Identity';
@@ -189,6 +191,12 @@ export interface NarrativeState {
   onRadio?: OnRadio;
   /** Lines the media has used this season, so that none comes twice. */
   aired?: { year: number; ids: string[] };
+  /** What is on the phone since the last race. */
+  feed?: Feed;
+  /** The player's own post before a race. */
+  mine?: MyPost;
+  /** What was seen of the last race that the player drove. */
+  watched?: Watched & { at: string };
 }
 
 /** One thing said out loud early in a season, and looked at again after the last race. */

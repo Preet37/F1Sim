@@ -69,6 +69,9 @@ import { buildDriverMarket, type MarketPool } from './ui/DriverMarketScreen';
 import { buildRatingsReveal } from './ui/RatingsReveal';
 import type { MarketSort } from './career/DriverRatings';
 import { decisionList, newsFeed } from './ui/Briefing';
+import { phonePage, phoneTile } from './ui/Phone';
+import { keepWatched } from './career/Feed';
+import { RaceNotes } from './career/RaceNotes';
 import { buildPreparation } from './ui/Preparation';
 import { clearLiveryDesigns, registerLiveryDesign } from './render/Livery';
 import { coerceDesign } from './render/LiveryDesign';
@@ -2336,6 +2339,19 @@ class Game {
     }, 'btn primary');
   }
 
+  /** What people wrote after the last race, and what the player says before the next one. */
+  private showPhone(): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    this.setScreen('career-hub');
+    const { body, actions } = this.page({
+      where: 'Career', title: 'Your phone', sub: '', back: () => this.showCareerHub(),
+    });
+    phonePage(body, career, () => this.saveCareer());
+    this.el('div', 'actionbar-spacer', actions);
+    this.button('Put it away', actions, () => this.showCareerHub(), 'btn primary');
+  }
+
   private showCareerHub(): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
@@ -2434,6 +2450,7 @@ class Game {
       prep: () => this.showPreparation(),
     });
     newsFeed(body, career, 6);
+    phoneTile(body, career, () => this.showPhone());
 
     // --- Driver and team state -------------------------------------------
     const seasonHead = this.el('div', 'section-title', body, 'Season so far');
@@ -5443,6 +5460,7 @@ class Game {
 
       this.engine = new RaceEngine(def, config, field);
       this.hud.driverSaid.length = 0;
+      this.notes = this.career && config.kind === 'race' && !run ? new RaceNotes(this.engine) : null;
       this.hud.setEngineer(this.engineerName());
       // `?wet=0.8` forces the sky and soaks the road before the lights go out.
       //
@@ -6684,6 +6702,9 @@ class Game {
     this.voices.leave();
   }
 
+  /** What people will have seen of the race that is on, for the phone. */
+  private notes: RaceNotes | null = null;
+
   /** The session that has been scored, so that nothing can score it again. */
   private scored: RaceEngine | null = null;
 
@@ -6741,6 +6762,8 @@ class Game {
       };
       this.career.recordPlayerRound(result);
       this.career.keepRadio(result, this.hud.driverSaid);
+      if (this.notes) keepWatched(this.career.state, this.notes.done());
+      this.notes = null;
       this.forgetWeekend();
       this.saveCareer();
       // The press room is OFFERED rather than imposed. A driven race already
@@ -7730,6 +7753,7 @@ class Game {
       }
       run?.frame(now);
       if (steps) this.replay?.record();
+      this.notes?.look();
       // Looks at the race before the renderer clears what was hit.
       this.voices.update(this.clock.paused ? 0 : this.clock.frameDt);
       // The gearbox can move on its own even in manual, off the limiter, so the
