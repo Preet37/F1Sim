@@ -1689,9 +1689,9 @@ The biggest thing missing: somebody with a camera and a reason of their own. Thi
 
 ### [ ] MED-4. The press conference looks like one
 
-The questions after a race are a page with buttons. The rooms and the people to do it properly are already in the game.
+The questions after a race are a page with buttons. The people to do it properly are already in the game, and so is the paddock, where drivers stand behind a rail and reporters lean over it.
 
-- **Do this.** Play the questions as a scene in the press room: you behind the table with the microphone, three reporters who take turns, each a person with a name, a paper and a way of asking. Hanne is one. The other two are new and made up: one who only wants a headline, and one, very young, on a first trip, who asks what nobody else dares to. The young one gets better over the season. Answers are the same as now, with the same effects.
+- **Do this.** Play the questions as a scene in the paddock: you on one side of the rail, three reporters with microphones on the other who take turns, each a person with a name, a paper and a way of asking. Hanne is one. The other two are new and made up: one who only wants a headline, and one, very young, on a first trip, who asks what nobody else dares to. The young one gets better over the season. Answers are the same as now, with the same effects.
 - **Start here.** `src/ui/CareerStory.ts`, `playStaged` in `src/story/ScenePlayer.ts`, `src/career/PressRoom.ts`.
 - **It is right when.** It takes no longer than the page did if you press on through it, Skip still works, and on a device which cannot draw it the page is still there.
 
