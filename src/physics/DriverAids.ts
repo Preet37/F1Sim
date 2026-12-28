@@ -183,7 +183,12 @@ export function applyDriverAids(
     // Force is what the driver is asking for; invert the tyre curve for the
     // slip angle that makes it, so the response is linear in cornering force.
     let force = Math.min(shaped * share, 0.995) * (demand < 0 ? -1 : 1);
-    if (follow && road) force = followRoad(car, road, s, demand, share, force);
+    if (follow && road) {
+      const asked = turnAsked(car, road, s, demand);
+      force = followRoad(car, road, s, asked, share, force);
+      // It cannot turn as tightly as the road does, and more power only takes it wider.
+      if (!led) c.throttle *= 1 - 0.8 * clamp01((Math.abs(asked) - 1) / 0.35);
+    }
     if (aids.stability) force = catchSlide(car, force);
     const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
@@ -281,16 +286,19 @@ const HEADING_GAIN = 2.6;
  * Returns the share of the front axle's peak to use, positive to the right.
  */
 function followRoad(
-  car: VehiclePhysics, road: RoadHold, s: number, demand: number, share: number, raw: number,
+  car: VehiclePhysics, road: RoadHold, s: number, asked: number, share: number, raw: number,
 ): number {
   const trust = trustIn(car, road, s);
   // Half round or more, this is a recovery and the wheel is the driver's.
-  if (trust === 0) return raw;
+  return trust === 0 ? raw : raw + (clamp(asked, -share, share) - raw) * trust;
+}
+
+/** What following the road takes, as a share of the grip there is. Over 1 the car runs wide. */
+function turnAsked(car: VehiclePhysics, road: RoadHold, s: number, demand: number): number {
   const v = Math.max(car.speedMs, 6);
   const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
     * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
-  const help = clamp(turnWanted(car, road, s, demand, v) / Math.max(grip, 1), -share, share);
-  return raw + (help - raw) * trust;
+  return turnWanted(car, road, s, demand, v) / Math.max(grip, 1);
 }
 
 /** Share of the front axle given back for each radian the rear is past its best. */

@@ -11,7 +11,9 @@
  *   5  Override makes a car faster at the end of a straight, and is used up.
  *   6  Braking and lifting fill the battery, a lap flat out empties it, and with
  *      nothing in it the car stops gaining speed on a straight.
- *   7  A driver who works the wings and shuts them late needs more road to stop.
+ *   7  A beginner with the default help, foot down all the way round and late on
+ *      the keys, stays on the road.
+ *   8  A driver who works the wings and shuts them late needs more road to stop.
  *
  * Run: npm run probe:car2026
  */
@@ -21,6 +23,7 @@ import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
 import type { CarEntry } from '../src/race/CarEntry';
 import { PHYSICS_DT } from '../src/core/SimClock';
 import { VehiclePhysics, type EnvironmentState, type VehicleControls } from '../src/physics/VehiclePhysics';
+import { AID_PRESETS, DEFAULT_AID_PRESET } from '../src/physics/DriverAids';
 import { BASE_F1_SPEC } from '../src/physics/VehicleSpec';
 import { createWorld, installWorld, raceSeats, toDriver } from '../src/career/World';
 
@@ -188,6 +191,32 @@ console.log('\nThe battery');
   run(e, 420, () => { if (car.lap !== lap) { lap = car.lap; } laps[lap] = Math.max(laps[lap] ?? 0, car.physics.harvestedThisLapJ / MJ); return car.lap >= 4; });
   const most = Math.max(...laps.filter((x) => x !== undefined));
   check(most > 3 && most <= 5.001, `a qualifying lap at Monza puts back ${most.toFixed(2)} MJ, and the rules stop it at 5`);
+}
+
+console.log('\nA beginner, flat out');
+for (const id of ['silverstone', 'redbullring']) {
+  const e = session(id, { kind: 'practice', playerIndex: 0 });
+  const car = e.cars[0];
+  only(e, [car]);
+  e.playerAids = AID_PRESETS[DEFAULT_AID_PRESET].aids;
+  const { length } = e.track;
+  car.placeOnTrack(e.track, length - 300, e.track.lineOffset[e.track.indexAt(length - 300)], 55);
+  const c = e.playerControls;
+  // Keys that are on or off, and a quarter of a second behind what the eyes saw.
+  const keys: number[] = [];
+  let off = 0, steps = 0;
+  run(e, 340, () => {
+    if (steps++ % 2 === 0) {
+      const err = car.lateral - e.track.lineOffset[e.track.indexAt(car.s + 6 + car.physics.speedMs * 0.35)];
+      keys.push(err > 1.2 ? 1 : err < -1.2 ? -1 : 0);
+      const key = keys.length > 15 ? keys.shift()! : 0;
+      c.steer += Math.max(-0.06, Math.min(0.06, key - c.steer));
+    }
+    c.throttle = 1;
+    if (Math.abs(car.lateral) > e.track.halfWidthAt(car.s) + 2) off++;
+    return car.lap >= 4;
+  });
+  check(off === 0 && car.lap >= 4 && !car.retired, `${id}: three laps, ${(off * PHYSICS_DT).toFixed(1)} s of them off the road, best ${car.bestLapTime.toFixed(1)}`);
 }
 
 console.log('\nShut late, by hand');
