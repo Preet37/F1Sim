@@ -60,6 +60,8 @@ import {
   drawCrewFigure, drawnStanding, figureSignature, measureFigure,
 } from './lib/crewGeom';
 
+import { BODY_STEP_M, BOOT_STEP_M, REACH_M, crewAtWork } from './lib/crewWork';
+
 const failures: string[] = [];
 function fail(msg: string): void { failures.push(msg); }
 
@@ -1215,6 +1217,25 @@ function crewAnatomy(): void {
   }
 }
 
+/** Hands on the wheels, boots on the ground, the gun on the nut, and no jumping about. */
+function theCrewAtWork(): void {
+  console.log('\nThe crew at work (hands, ground, nuts, steps):');
+  console.log('  seed  side  turns out   short   under   off nut   body/frame  boot/frame  nearest two');
+  for (const [seed, side, sharp] of [[1, 1, false], [2, -1, false], [5, 1, true], [8, -1, true]] as const) {
+    const w = crewAtWork(seed, side, sharp);
+    const cm = (m: number): string => (m * 100).toFixed(1).padStart(5) + 'cm';
+    console.log('  ' + String(seed).padEnd(6) + (side > 0 ? 'left ' : 'right') + (sharp ? '  at once ' : '  ahead   ') +
+      [w.shortM, w.underM, w.offNutM, w.bodyStepM, w.bootStepM, w.closestM].map(cm).join('   '));
+    const who = `seed ${seed}, garages on the ${side > 0 ? 'left' : 'right'}`;
+    if (w.shortM > REACH_M) fail(`${who}: a hand is ${cm(w.shortM).trim()} short of what it is holding (${w.at.shortM}).`);
+    if (w.underM > 0.01) fail(`${who}: a knee or a boot is ${cm(w.underM).trim()} into the ground (${w.at.underM}).`);
+    if (w.offNutM > 0.012) fail(`${who}: a nut turns with the gun ${cm(w.offNutM).trim()} away from it (${w.at.offNutM}).`);
+    if (w.bodyStepM > BODY_STEP_M) fail(`${who}: somebody's body goes ${cm(w.bodyStepM).trim()} in one frame (${w.at.bodyStepM}).`);
+    if (w.bootStepM > BOOT_STEP_M) fail(`${who}: a boot goes ${cm(w.bootStepM).trim()} in one frame (${w.at.bootStepM}).`);
+    if (w.closestM < 0.30) fail(`${who}: two of the crew stand in the same place, ${cm(w.closestM).trim()} apart (${w.at.closestM}).`);
+  }
+}
+
 function main(): void {
   console.log('\n=== PIT STOP ===\n');
 
@@ -1235,6 +1256,7 @@ function main(): void {
   console.log('\nWhat a crew member is made of' +
     (CREW_LEGACY ? '  [CREW_LEGACY=1 — the figure as it shipped]' : '') + ':');
   crewAnatomy();
+  theCrewAtWork();
   // The anatomy section is pure geometry in node and runs in about a second;
   // the rest of this file drives the engine round three circuits and takes ten
   // minutes. `CREW_ONLY=1` is for iterating on the figure without paying for
