@@ -329,6 +329,8 @@ class ScenePlay {
     stage.fade += Math.sign(this.fadeTo - stage.fade) * Math.min(Math.abs(this.fadeTo - stage.fade), dt / this.fadeS);
     const s = this.speaking;
     if (s?.voice && s.spoken) s.person.actor.mouth(s.spoken.mouthAt(s.voice.at()));
+    // With nothing to hear, a moving mouth is only somebody chewing. The words are on the screen.
+    else if (s) s.person.actor.mouth({ closed: 0.2 });
     for (const p of this.people.values()) {
       if (!p.actor.object.visible) continue;
       p.actor.update(dt);

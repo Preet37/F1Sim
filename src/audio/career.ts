@@ -22,8 +22,8 @@ export interface TalkLine {
 
 /** Whose voice it is, by who is on the screen. Team principals are men and women. */
 const VOICES: Readonly<Record<string, string>> = {
-  walt: 'walt', dominic: 'dominic', hanne: 'hanne',
-  engineer: 'owen', standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
+  owen: 'owen', walt: 'walt', dominic: 'dominic', hanne: 'hanne',
+  standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
   mclaren: 'boss-m', 'red-bull': 'boss-m', 'aston-martin': 'boss-m', 'racing-bulls': 'boss-m', alpine: 'boss-m', haas: 'boss-m',
   ferrari: 'boss-f', mercedes: 'boss-f', williams: 'boss-f', audi: 'boss-f', cadillac: 'boss-f',
 };
@@ -67,7 +67,7 @@ export function talkLines(): TalkLine[] {
 }
 
 const voicesOf = (who: SpeakerId): string[] =>
-  (who === 'principal' || who === 'f1principal' ? ['boss-m', 'boss-f'] : [VOICES[SAME[who] ?? who]]);
+  (who === 'principal' || who === 'f1principal' ? ['boss-m', 'boss-f'] : [VOICES[SAME[who] ?? who]].filter(Boolean));
 
 function soon({ when: w, phase, speaker }: CareerEvent): number {
   const early = phase === 'opening' || phase === 'pre';

@@ -348,9 +348,10 @@ def main() -> None:
                                        capture_output=True).stdout)
     voices, jobs = listed['voices'], listed['jobs']
     for j in jobs:
-        if j.get('headset'):
-            voices.setdefault(j['voice'] + '+headset', {**voices[j['voice']], **listed['headset']})
-            j['voice'] += '+headset'
+        for size in ('headset', 'career'):
+            if j.get(size):
+                voices.setdefault(j['voice'] + '+' + size, {**voices[j['voice']], **listed[size]})
+                j['voice'] += '+' + size
     if o.list:
         jobs = own_list(o.list, o.pack, voices)
     if o.only:
