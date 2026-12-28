@@ -89,7 +89,7 @@ const CHATTER = { pre: [0, 0, 0.2, 0.6], post: [0, 0, 0.05, 0.12] } as const;
 /** The chance that somebody comes back to what the player told a reporter, and a long story waits a race for it. */
 const ECHO = 0.3;
 /** The chance of a word about the circuit, for as long as it has not been said. */
-const HERE = 0.15;
+const HERE = 0.1;
 /** Seasons before a story about a teammate or a rival can start with somebody new. */
 const PERSON_REST = 3;
 /** Seasons before a one-off conversation can come round again. */
@@ -203,6 +203,7 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
   lastConsMax: (v, f) => f.lastCons > 0 && f.lastCons <= v,
   lastConsMin: (v, f) => f.lastCons >= v,
   origin: (v, f) => v.includes(f.n.origin ?? 'karting'),
+  laterFor: (v, f) => f.seasonNo > 1 || !v.includes(f.n.origin ?? 'karting'),
   temperament: (v, f) => v.includes(f.n.temperament ?? ''),
   style: (v, f) => v.includes(f.n.drivingStyle ?? ''),
 

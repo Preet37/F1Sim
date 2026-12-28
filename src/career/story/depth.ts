@@ -77,6 +77,11 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     ],
     changed: [
       { when: said('f3-arrival', 2), text: 'On your first day you asked him for all of the data. He has never got over it. He adds a folder every month.' },
+      { when: said('mech-first', 2), text: 'There is a test on the spanner wall, and you are the only driver who has passed it. He has told every driver since.' },
+      { when: said('late-sum'), text: 'At the front of his folder there is a sheet with a sum about you on it. Everybody else has forty thousand laps, and you have nine hundred.' },
+      { when: said('late-habits', 0), text: 'At the front of his folder there is a sheet with a sum about you on it. It has a date on it, and a time, and what he had for lunch.' },
+      { when: said('late-two', 0), text: 'His sum about you is on the garage wall, next to the fire notice. It is still right.' },
+      { when: said('late-three', 0), text: 'His sum about you is crossed out, and both of you have signed it. It is the only page that he looks at for fun.' },
       { when: said('first-points', 2), text: 'The good biscuits are gone. He opened them on the day that you scored your first points.' },
       { when: said('open-near-miss', 1), text: 'There is a photograph of a wheel nut on the crew\'s wall. You all know what it cost.' },
       { when: said('ines-stayed'), text: 'He said no to a bigger team, and to a desk with a window.' },
@@ -114,6 +119,8 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('the-letters', 0), text: 'The folder with the nineteen letters in it is under the driver\'s seat of his van, next to the jack.' },
       { when: said('the-letters', 1), text: 'He burned the folder with the nineteen letters in it, in an oil drum. He read them all once more first.' },
       { when: said('the-letters', 2), text: 'Nineteen teams get a letter from him after every race, with your result in it. Two of them have started to write back.' },
+      { when: said('kart-roof', 1), text: 'You promised the kart club a roof. The bucket is still there. He has measured the roof, only to know.' },
+      { when: said('sim-push', 1), text: 'He tells every child who goes into the tyres about somebody who pushed a kart the whole way back, and then said thank you to it.' },
       { when: said('first-podium', 0), text: 'He drinks his tea out of a picture of you, dropping a trophy.' },
       { when: said('aim-walt'), text: 'Your name has been on the blackboard by the tea urn. The soup had to go on a paper bag.' },
       { when: said('low-tap'), text: 'The run without points is over, and he has washed up all the mugs. Even the one with the clown.' },
@@ -185,6 +192,9 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { to: 'ada', when: said('junior-grid'), text: 'She was the first person to print Ada\'s name, and she spelled it out loud, twice, to be sure.' },
     ],
     changed: [
+      { when: said('kart-list'), text: 'She has a list of drivers from kart clubs. She wrote one page about each of them, and you are number twelve.' },
+      { when: said('kart-two', 1), text: 'There is a second page about you in her notebook. It used to say "number twelve" at the top. She crossed that out.' },
+      { when: said('kart-three', 0), text: 'Eleven people who used to race karts come for a coffee once a year. You asked them, and she drove the van.' },
       { when: said('aim-hanne'), text: 'There is a sentence of yours in her files, with the results next to it.' },
       { when: said('low-gloves', 1), text: 'She printed one line about how you fold your gloves. Readers have sent you eleven pairs.' },
       { when: said('open-hanne', 0), text: 'You have the first page of one of her notebooks. People have offered her money to see it.' },
@@ -249,6 +259,11 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('crew-record', 0), text: 'There is a wheel on the wall that everybody has signed. His name is the smallest one on it.' },
       { when: said('buy-shares'), text: 'He owns a very small part of your team. He has decided that it is the left rear wheel.' },
       { when: said('low-truck', 0), text: 'After a bad Sunday you were given Rui\'s stool to sit on. That had never happened before.' },
+      { when: said('mech-hook'), text: 'There is a hook by the garage door for your old overalls. He put it up himself, and he hopes that it gets dusty.' },
+      { when: said('mech-coat', 0), text: 'He put up a hook for you, and you gave it to the new boy. The boy polishes it.' },
+      { when: said('mech-two', 0), text: 'There is a hook next to your car. Everybody has hit their head on it once, apart from him.' },
+      { when: said('mech-two', 1), text: 'There is a hook by the sink with a towel on it. He says that it has done very well for itself.' },
+      { when: said('mech-three', 1), text: 'He has sat in your car. It was only for a minute, and he was looking at the door the whole time.' },
       { when: said('noise-ear', 2), text: 'Everybody in the garage has a stethoscope. At five in the morning it looks like a hospital.' },
       { when: said('noise-ear', 0), text: 'His daughter has a worn bearing from your car next to her bed, with a bow on it.' },
     ],
@@ -319,6 +334,27 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('film-bad', 0), text: 'On your worst day she put the camera down, because you asked. She says that it was the easiest thing she did all year.' },
       { when: said('film-bad', 2), text: 'On your worst day you told her to film it. She has not found out what to say to you about that.' },
       { when: said('film-last-back', 2), text: 'You sent her to somebody further down, so she went. She sends you a picture of the scoreboard every month.' },
+    ],
+  },
+
+  tabloid: {
+    wants: [
+      { text: 'To use a headline that he has in his wallet. It says "Game over", and it is about you.' },
+      { when: said('sim-wallet'), text: 'To use a headline that he has in his wallet, about you. He looks a little less keen on it every Friday.' },
+      { when: said('sim-three'), state: 'lost', text: 'To use the headline about you that he had in his wallet. He put it in a frame, and he is not sorry.' },
+    ],
+    fears: [
+      { at: 58, text: 'That one day somebody will answer his question before he has asked it, and he will have to listen to them.' },
+    ],
+    ties: [
+      { to: 'journalist', text: 'He thinks that Hanne writes too much. She thinks that he writes too little. They have both cut out things that the other one wrote, and kept them.' },
+      { to: 'engineer', text: 'He once asked Owen for one word about a race. Owen gave him a number. He printed it, and nobody has ever complained.' },
+    ],
+    changed: [
+      { when: said('sim-headline', 0), text: 'There is a headline in his wallet with your name signed under it. He says that it is the only thing in there worth stealing.' },
+      { when: said('sim-two', 0), text: 'He has used "a long game" in his paper nine times. It was yours.' },
+      { when: said('sim-two', 1), text: 'You told him that he was wrong. He looked the word up, and it is on a card over his desk.' },
+      { when: said('sim-three', 1), text: 'He wanted to give you the frame, and you told him to keep it. It is empty now. He says that it is there to remind him.' },
     ],
   },
 

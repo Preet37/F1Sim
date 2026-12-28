@@ -7,13 +7,14 @@ import type { CareerEvent } from './types';
  * at it again half way, and reads it back after the last race. The things on
  * offer come from the car and from last year (`aim.ts`), and the answer is
  * settled by the results and nothing else. A different person asks each year,
- * and each of them has their own reason for wanting to know.
+ * and each of them has their own reason for wanting to know. In the first year
+ * it is somebody who has to do with where the player comes from.
  */
 export const SEASON: CareerEvent[] = [
   // --- Early in the year: say it out loud ------------------------------------------
   {
     id: 'aim-joss', title: 'Green or yellow', speaker: 'standin', phase: 'pre', chapter: true, every: 4,
-    when: { flag: 'ines-away', minRound: 2, maxRound: 5, aimAsked: false },
+    when: { flag: 'ines-away', minRound: 2, maxRound: 7, aimAsked: false },
     text: 'Sorry. Can I ask you a thing. I have got two folders. The green one is for what is going to happen. The yellow one is for what probably is not. Everybody else on this side of the garage has put something in one of them. I have not got anything of yours. What do you want out of this season?',
     choices: [
       { text: 'I am going to {aimhigh}.', hint: 'Hard. It is read back to you after the last race', aim: 'high',
@@ -29,7 +30,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'aim-walt', title: 'The board by the tea urn', speaker: 'mentor', phase: 'pre', chapter: true, every: 4,
-    when: { minRound: 2, maxRound: 5, aimAsked: false },
+    when: { minRound: 2, maxRound: 5, aimAsked: false, laterFor: ['late', 'mechanic', 'simracer'] },
     recall: [{ when: { minSeason: 2 }, text: 'It is that time again. They have wiped the board.' }],
     facts: ['first'],
     text: 'Where was I. Yes. You know the blackboard at the club, by the tea urn. It has the soup on it. Well, somebody has rubbed out the soup and put your name, and "is going to", and then there is a gap. They have been arguing about the gap since Sunday. Two people are not speaking. So I said I would ring you up and ask. What goes in it?',
@@ -47,7 +48,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'aim-hanne', title: 'One sentence', speaker: 'journalist', phase: 'pre', chapter: true, every: 4,
-    when: { minRound: 4, maxRound: 6, aimAsked: false },
+    when: { minRound: 4, maxRound: 6, aimAsked: false, laterFor: ['karting', 'late', 'mechanic'] },
     text: 'I ask everybody here for one sentence, early in the year. What will you have done by the end of it? I print them all on one page. After the last race I print the same page again, with the results next to it. It is the least popular thing that I do. What is yours?',
     choices: [
       { text: 'I will {aimhigh}.', hint: 'Hard. It is printed again after the last race', aim: 'high',
@@ -66,7 +67,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'aim-ines', title: 'Backwards from the last race', speaker: 'engineer', phase: 'pre', chapter: true, every: 4,
-    when: { minRound: 4, maxRound: 6, aimAsked: false },
+    when: { minRound: 4, maxRound: 6, aimAsked: false, laterFor: ['karting', 'mechanic', 'simracer'] },
     text: 'I plan a year backwards. I start at the last race and write down what has to be true when we get there. Then I write down what has to be true the race before that. By the time I reach this Friday, I know what to do on this Friday. I need the last line from you. One thing. It has to be something that I can measure.',
     choices: [
       { text: 'I am going to {aimhigh}.', hint: 'Hard. It is measured after the last race', aim: 'high',
@@ -82,7 +83,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'aim-dominic', title: 'A line in the contract', speaker: 'manager', phase: 'pre', chapter: true, every: 4,
-    when: { minRound: 4, maxRound: 6, aimAsked: false },
+    when: { minRound: 4, maxRound: 6, aimAsked: false, laterFor: ['karting', 'late', 'simracer'] },
     facts: ['team'],
     text: 'Sit, sit, have an egg. Now. I have talked the team into one extra line in your contract. You do a certain thing this year, and they pay you more next year. You do not do it, and nobody ever mentions it again, apart from me. They have left the certain thing blank, because I told them that you were modest. What am I writing?',
     asOwner: { text: 'Sit, sit, have an egg. Now. The bank. There is a man there called Mr Aldous, and once a year Mr Aldous wants one sentence for his file. What is the money for? If it comes true, his bank puts something extra in at the end. If it does not, he only sighs. I have heard him sigh. I would like to avoid it. What am I telling him?' },
@@ -100,6 +101,7 @@ export const SEASON: CareerEvent[] = [
   },
 
   // --- Half way: keep it, or change it ---------------------------------------------
+  // Not in a first year with a story of its own (`origins.ts`), where whoever asked has something else to say by now.
   {
     id: 'half-joss', title: 'The yellow one', speaker: 'standin', phase: 'pre', chapter: true,
     when: { aimBy: 'standin', halfway: true, minLeft: 2 },
@@ -142,7 +144,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'half-hanne', title: 'Page eleven', speaker: 'journalist', phase: 'pre', chapter: true,
-    when: { aimBy: 'journalist', aimMet: false, halfway: true, minLeft: 2, maxLeft: 4 },
+    when: { laterFor: ['late', 'mechanic', 'simracer'], aimBy: 'journalist', aimMet: false, halfway: true, minLeft: 2, maxLeft: 4 },
     facts: ['aim', 'aimnow'],
     text: 'I have your sentence here, about what you will do this year. We are past half way, and you are not doing it. I am not going to say anything else about it. Those are the two facts that I have. Is it still your sentence?',
     choices: [
@@ -161,7 +163,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'half-ines', title: 'The last line of the plan', speaker: 'engineer', phase: 'pre', chapter: true,
-    when: { aimBy: 'engineer', aimMet: false, halfway: true, minLeft: 2 },
+    when: { laterFor: ['late', 'mechanic', 'simracer'], aimBy: 'engineer', aimMet: false, halfway: true, minLeft: 2 },
     facts: ['aim', 'aimnow'],
     text: 'The last line of the plan says what you told me you would do. You are not doing it. I have been back through every lap to see where the plan and the season stopped agreeing. I found nine small mistakes, and four of them are mine. I work the same hours whichever line is at the bottom. Which line is at the bottom?',
     choices: [
@@ -178,7 +180,7 @@ export const SEASON: CareerEvent[] = [
   },
   {
     id: 'half-dominic', title: 'Salmon', speaker: 'manager', phase: 'pre', chapter: true,
-    when: { aimBy: 'manager', halfway: true, minLeft: 2, maxLeft: 4 },
+    when: { laterFor: ['late', 'mechanic', 'simracer'], aimBy: 'manager', halfway: true, minLeft: 2, maxLeft: 4 },
     recall: [
       { when: { aimMet: true }, facts: ['aim', 'aimnow'], text: 'Toast? I am having toast. I am celebrating. We wrote down what you would do this year, and you are doing it, and I have been reading that line to people in lifts.' },
       { when: { aimMet: false }, facts: ['aim', 'aimnow'], text: 'I have ordered you the salmon. Do not look at me like that, it is only salmon. We wrote down what you would do this year. And you are not doing it. Not yet. I am sure that it is all in hand.' },
@@ -199,7 +201,7 @@ export const SEASON: CareerEvent[] = [
 
   // --- After the last race: read it back --------------------------------------------
   {
-    id: 'end-joss-yes', title: 'Green', speaker: 'standin', phase: 'closing', weight: 30,
+    id: 'end-joss-yes', title: 'Green', speaker: 'standin', phase: 'closing', weight: 200,
     when: { aimBy: 'standin', aimMet: true },
     text: 'It happened. You said it, and I put it in the green folder, and it happened. I have never had one come out of the green folder before. I did not know what you are meant to do with it afterwards. I have been carrying it about.',
     choices: [
@@ -212,7 +214,7 @@ export const SEASON: CareerEvent[] = [
     ],
   },
   {
-    id: 'end-joss-no', title: 'Yellow', speaker: 'standin', phase: 'closing', weight: 30,
+    id: 'end-joss-no', title: 'Yellow', speaker: 'standin', phase: 'closing', weight: 200,
     when: { aimBy: 'standin', aimMet: false },
     facts: ['aim', 'aimnow'],
     text: 'I moved it last night. I wanted to tell you before you saw it. It is in the yellow folder. You told me what you would do this year, and it did not happen. I have gone over all my calls, and there are three that I would do again differently. I have written them down, with the laps.',

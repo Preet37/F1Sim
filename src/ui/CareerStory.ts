@@ -28,7 +28,7 @@ export function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> 
     case 'principal': case 'f1principal': case 'backer': return 'office';
     case 'producer': return 'paddock';
     case 'manager': return moment.phase === 'closing' ? 'office' : 'paddock';
-    case 'journalist': return 'press';
+    case 'journalist': case 'tabloid': return 'press';
     case 'mentor': return 'kart';
     case 'designer': return 'garage';
     default: return moment.phase === 'post' ? 'pitwall' : 'garage';

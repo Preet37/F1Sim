@@ -62,7 +62,7 @@ const SPEAKERS = new Set<string>([...Object.keys(STORY_CAST), 'principal', 'f1pr
 const HEARERS = new Set<string>([...SPEAKERS, 'rival', 'teammate']);
 /** Where a screen puts somebody when a scene does not say. */
 const USUALLY: Record<string, string> = {
-  principal: 'office', f1principal: 'office', backer: 'office', manager: 'paddock', journalist: 'press', mentor: 'kart', producer: 'paddock',
+  principal: 'office', f1principal: 'office', backer: 'office', manager: 'paddock', journalist: 'press', mentor: 'kart', producer: 'paddock', tabloid: 'press',
 };
 const WORDS = new Set(['first', 'last', 'sprint', 'age', 'team', 'f1team', 'bigteam', 'boss', 'engineer', 'teammate',
   'oldmate', 'rival', 'exrival', 'exmate', 'pos', 'posth', 'table', 'tableth', 'points', 'left', 'leftraces', 'wins', 'podiums',
@@ -667,6 +667,8 @@ const arcDone = new Map<string, number>();
 const arcLeft = new Map<string, number>();
 const arcParted = new Map<string, number>();
 const firstSeasons: Set<string>[] = [];
+/** The same for a driver, by where they come from. Somebody who was never asked grew up in a kart club. */
+const beginnings = new Map<string, Set<string>[]>();
 let headlines = 0;
 const pressed = new Set<string>();
 const mean2 = (v: number[]): number => v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
@@ -876,6 +878,7 @@ for (let c = 0; c < AT_MOST; c++) {
     count.bookends = 2;
     seasons.push(count);
     if (season === 0) firstSeasons.push(seen);
+    if (season === 0 && !myTeam) { const from = background.origin ?? 'karting'; beginnings.set(from, [...(beginnings.get(from) ?? []), seen]); }
 
     // Somebody who asked for a seat takes it, unless the championship above calls.
     promise = career.state.narrative.seatPromise;
@@ -935,6 +938,15 @@ if (sayCareer < 0) {
   const alike = over.reduce((a, v) => a + v, 0) / Math.max(1, over.length);
   check(alike < 0.4, 'every career the same', 'two first seasons share ' + (alike * 100).toFixed(0) + '% of their scenes');
 
+  // Of the conversations in one first season, how many somebody who began differently has had as well.
+  const common = (a: string, b: string): number => {
+    const pairs = beginnings.get(a)!.flatMap((x) => beginnings.get(b)!.map((y) => 2 * [...x].filter((id) => y.has(id)).length / (x.size + y.size)));
+    return pairs.reduce((t, v) => t + v, 0) / pairs.length;
+  };
+  const from = [...beginnings.keys()], shares = from.flatMap((a, i) => from.slice(i + 1).map((b) => ({ a, b, v: common(a, b) })));
+  check(from.length === 4, 'a beginning nobody tried', from.join(', '));
+  for (const { a, b, v } of shares) check(v < 0.2, 'two beginnings that are the same', a + ' and ' + b + ' share ' + (v * 100).toFixed(0) + '% of their conversations');
+
   const answers = SCENES.reduce((a, ev) => a + ev.choices.length, 0);
   console.log('Scenes written        ' + SCENES.length + ', with ' + answers + ' answers');
   console.log('Scenes seen           ' + played.size + ', answers given ' + picked.size);
@@ -945,6 +957,8 @@ if (sayCareer < 0) {
   console.log('Longest quiet spell   ' + Math.max(...seasons.map((s) => s.longestQuiet)) + ' races, '
     + mean((s) => s.longestQuiet).toFixed(1) + ' on average');
   console.log('Two first seasons     share ' + (alike * 100).toFixed(0) + '% of their scenes');
+  console.log('Two beginnings        share ' + (100 * shares.reduce((t, x) => t + x.v, 0) / shares.length).toFixed(0) + '% of their first season, '
+    + (100 * Math.max(...shares.map((x) => x.v))).toFixed(0) + '% at most');
   console.log('Headlines made        ' + headlines + ', seats promised ' + promised);
   console.log('Something to aim for   in ' + (100 * aims.asked / n).toFixed(0) + '% of seasons, done in ' + (100 * aims.kept / aims.asked).toFixed(0)
     + '% of those, changed half way in ' + (100 * aims.changed / aims.asked).toFixed(0) + '%');

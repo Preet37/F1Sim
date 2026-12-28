@@ -92,7 +92,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'after-dnf', title: 'The first corner again', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 108,
+    id: 'after-dnf', title: 'The first corner again', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 216,
     when: { retiredLast: true, minRound: 2 },
     text: 'The last race did not finish. I know that you have not said anything about it, and I know that you have washed your helmet three times. It is a new race. The car has been built again from nothing. Every bolt. I checked them myself, because I wanted to be able to tell you that I had.',
     choices: [
@@ -188,7 +188,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- The other side of the garage ------------------------------------------------------
   {
-    id: 'mate-setup', title: 'The pencil', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 16,
+    id: 'mate-setup', title: 'The pencil', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 30,
     when: { minRound: 2 },
     facts: ['teammate'],
     text: 'Your teammate\'s car will not turn here, and you were three tenths up in the simulator. Somebody from that side of the garage has been over to borrow a pencil three times this morning. We all have the same pencils. Every time, they stand next to your setup sheet for a bit, with their head on one side. I can leave the sheet where it is, or I can turn it round so that it is easier to read.',
@@ -245,7 +245,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- People who want an hour -------------------------------------------------------------
   {
-    id: 'school-visit', title: 'Thirty children and a helmet', speaker: 'manager', phase: 'pre', weight: 16,
+    id: 'school-visit', title: 'Thirty children and a helmet', speaker: 'manager', phase: 'pre', weight: 30,
     when: {},
     text: 'There is a school ten minutes from the circuit. They have built a car out of cardboard, and it has your number on it. It is an hour, on the one morning that you were going to have off.',
     choices: [
@@ -298,7 +298,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'ines-kettle', title: 'He has made a list', speaker: 'engineer', phase: 'pre', weight: 26,
+    id: 'ines-kettle', title: 'He has made a list', speaker: 'engineer', phase: 'pre', weight: 50,
     when: { minBond: 60, minSeason: 2, minRound: 2 },
     text: 'I have made a list of the things you do before a race. You do not know that you do them. You tap the steering wheel twice. You look for a bird. You always say "right then" to nobody. When you do all three, you finish, on average, two places higher. I was not going to tell you, in case it stopped working.',
     choices: [
@@ -541,7 +541,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'club-visit', title: 'Your corner', speaker: 'mentor', phase: 'pre', once: 'career', weight: 70,
+    id: 'club-visit', title: 'Your corner', speaker: 'mentor', phase: 'pre', once: 'career', weight: 140,
     when: { flag: 'club-saved', minSeason: 2 },
     text: 'There were fifty children at the club on Saturday. Fifty. I had to make them take turns at the hairpin. They do not all want to be racing drivers. One of them just likes to wave the flag. She waved it all day, and nobody was even racing by the end. I thought that you ought to know that the lights are on.',
     choices: [
@@ -627,7 +627,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'team-rich', title: 'The accountant is smiling', speaker: 'manager', phase: 'pre', place: 'office', weight: 25,
+    id: 'team-rich', title: 'The accountant is smiling', speaker: 'manager', phase: 'pre', place: 'office', weight: 60,
     when: { mode: 'myteam', minCash: 60_000_000, minRound: 3 },
     text: 'The accountant smiled at me this morning. I did not know that she could. There is money in the bank, more than we need, and I have a list of people who would like us to spend it. I also have one idea of my own, and it is not sensible at all.',
     choices: [
