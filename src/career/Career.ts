@@ -1,5 +1,6 @@
 import type { PressQuestionText } from './PressRoom';
 import { kindOf, remember, wentHome, type Tone } from './Said';
+import { feedOf } from './Feed';
 import { Rng, clamp, clamp01 } from '../core/MathUtils';
 import { getTeam, type Driver } from '../data/teams';
 import { REAL_ROSTER, TIER_ORDER, type TierId } from '../data/roster';
@@ -2121,8 +2122,11 @@ export class Career {
     this.state.narrative.onRadio = { year: this.season.year, tier: this.state.tier, round: result.round + 1, circuit: result.circuitId, text };
   }
 
-  /** The player leaves the circuit. Somebody notices when they have not said a word. */
-  leaveCircuit(): void { wentHome(this.state); }
+  /** The player leaves the circuit. Somebody notices when they have not said a word, and everybody posts. */
+  leaveCircuit(): void {
+    wentHome(this.state);
+    feedOf(this);
+  }
 
   /** The whole factory at once. What a media day and a factory visit move. */
   nudgeEveryDepartment(by: number): void {

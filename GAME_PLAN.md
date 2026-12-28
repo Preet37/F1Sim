@@ -1762,7 +1762,9 @@ After a race you answer two or three questions, a number moves, and nobody ever 
 - **Careful.** Most of the grid are real people. They may be named as the winner or as the rival, which are facts. They never say, think or do anything that is made up.
 - **It is right when.** Five races with five hot answers and five races with five cool ones give two front pages you could not mix up, every quote is one the player really chose, and `npm run probe:press`, `probe:news` and `probe:story` pass.
 
-### [ ] MED-2. The phone
+### [x] MED-2. The phone
+
+> **Done.** Eight accounts and 342 posts in `src/career/FeedPosts.ts`, and 25 moments to post in yourself. The team's own account is kept by the garage of your own car, because most of the teams are real.
 
 There is no crowd in a career. The fan number goes up and down and you never meet a fan.
 
