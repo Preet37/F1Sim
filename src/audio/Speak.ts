@@ -2,11 +2,15 @@ import type { Line } from '../story/types';
 import type { Mouth, Speak, Spoken } from '../story/contracts';
 import type { SpeakerId } from '../career/story/types';
 import { talkIn } from './career';
+import { RAIL_PACK, railIn } from './rail';
 import type { Said } from './phrases';
 import { RadioChain, SPEECH_LEAD_MS } from './RadioChain';
 import { storyClip, storyIndex, storyPack } from './story';
 import { RoomChain } from './VoiceChains';
 import { LEVELS_PER_S, type Playing, type VoiceBank } from './VoiceBank';
+
+/** Between what somebody says first and what they came to ask. */
+const BREATH_S = 0.4;
 
 /**
  * The people in the story, talking: `Speak` from `src/story/contracts.ts`.
@@ -63,17 +67,31 @@ export class StoryVoices {
     };
   }
 
+  /**
+   * The three with the questions after a race. A question with a name in it is not recorded:
+   * then they say what they have of their own, and it is there to be read when they stop.
+   */
+  rail(): Speak {
+    const ready = this.bank.load(RAIL_PACK);
+    return async (line) => {
+      const found = railIn(line);
+      if (found.length === 0 || !await ready || !this.awake || !found.every((l) => this.bank.has(l.clip))) return null;
+      return this.sayAll(found);
+    };
+  }
+
   /** Nothing can be heard before the player has touched something: the browser says so. */
   private get awake(): boolean { return this.ctx?.state === 'running'; }
 
-  private async say(clip: string, text: string): Promise<Spoken | null> {
+  private say(clip: string, text: string): Promise<Spoken | null> { return this.sayAll([{ clip, text }]); }
+
+  /** One thing after another, with a breath between them. */
+  private async sayAll(parts: readonly { clip: string; text: string }[]): Promise<Spoken | null> {
     const { ctx, out, bank } = this;
     if (!ctx || !out) return null;
-    const take = await bank.prepare([{ clip, text, pause: 0 }]);
+    const take = await bank.prepare(parts.map(({ clip, text }, i) => ({ clip, text, pause: i > 0 ? BREATH_S : 0 })));
     if (!take) return null;
-    const shapes = mouthTrack(bank.mouthOf(clip));
-    const { sound, at: begins } = take.pieces[0];
-    const loud = against(sound.loudness);
+    const mouths = take.pieces.map(({ clip, sound, at }) => ({ shapes: mouthTrack(bank.mouthOf(clip)), loud: against(sound.loudness), at }));
     return {
       seconds: take.seconds,
       play: ({ radio = false } = {}) => {
@@ -101,7 +119,11 @@ export class StoryVoices {
         this.stopNow = stop;
         return { stop: () => { if (this.stopNow === stop) stop(); }, at: () => playing.at() };
       },
-      mouthAt: (t) => mouthAt(shapes, loud, t - begins),
+      mouthAt: (t) => {
+        let m = mouths[0];
+        for (const x of mouths) if (t >= x.at) m = x;
+        return mouthAt(m.shapes, m.loud, t - m.at);
+      },
     };
   }
 

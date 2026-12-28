@@ -7429,6 +7429,7 @@ class Game {
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
         sound: this.audio.room,
+        speak: this.people().rail(),
       });
       return true;
     } catch (err) {

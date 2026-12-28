@@ -21,7 +21,7 @@ export interface TalkLine {
 }
 
 /** Whose voice it is, by who is on the screen. Team principals are men and women. */
-const VOICES: Readonly<Record<string, string>> = {
+export const VOICES: Readonly<Record<string, string>> = {
   engineer: 'owen', walt: 'walt', dominic: 'dominic', hanne: 'hanne',
   standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
   producer: 'priya', tabloid: 'gordon', cub: 'tomasz',
@@ -30,7 +30,7 @@ const VOICES: Readonly<Record<string, string>> = {
 };
 /** How many files each voice is in. Changing one moves its scenes about, and they have to be packed again. */
 const FILES: Readonly<Record<string, number>> = {
-  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, priya: 1, gordon: 1, tomasz: 1, 'boss-m': 2, 'boss-f': 2,
+  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, priya: 1, 'boss-m': 2, 'boss-f': 2,
 };
 
 function packOf(voice: string, scene: string): string {
@@ -45,7 +45,7 @@ function linesFor(ev: CareerEvent, who: SpeakerId, voice: string): TalkLine[] | 
   return spokenBy(ev, who)?.map((text) => ({ pack, voice, style, text, clip: talkClip(voice, style, text) })) ?? null;
 }
 
-const talkClip = (voice: string, style: Mood, text: string): string => clipOf('talk-' + voice, style, text);
+export const talkClip = (voice: string, style: Mood, text: string): string => clipOf('talk-' + voice, style, text);
 
 /** One scene as one person tells it, for the game. */
 export function talkIn(scene: string, who: SpeakerId, actor: string): TalkLine[] | null {
