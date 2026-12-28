@@ -42,6 +42,7 @@ picks another one, or shows it as text.
 | The two commentators | `src/commentary/script/race.ts` |
 | Names, numbers, corners, parts | `src/audio/names.ts`, `src/audio/said.ts` |
 | The story | `src/story/script/` |
+| Conversations in a career | `src/career/story/`, who has which voice in `src/audio/career.ts` |
 | Who sounds like what | `src/audio/cast.ts` |
 | Words that need help | `say.txt`: a word and its sounds |
 
@@ -49,6 +50,11 @@ picks another one, or shows it as text.
 once for each line. `parts` is the whole sentence; a part with a `clip` name is kept, a part without
 one is only spoken so that the others are in the middle of a sentence. `clipOf(voice, style, text)`
 makes the name, and the game finds the recording with the same call.
+
+**A scene of a career** is found by itself: write it, record `--only talk-*`, and it is spoken. It is
+spoken from beginning to end or not at all, so a text or a reply with a `{word}` in it stays silent.
+Say "your rival" and put the word in `facts`. Somebody new also needs a line in `VOICES` and one in
+`FILES`, in `src/audio/career.ts`.
 
 **To add a voice**, add it to `CAST` in `src/audio/cast.ts`: a mix of the model's reference voices, an
 accent, and one entry for each way it can speak. Every mix in there is different, so no two people
@@ -96,6 +102,13 @@ await voices.ready('eight');         // fetches a chapter, by its id
 const line = await voices.speak(l);  // null when there is no recording
 const heard = line.play({ radio: false });
 line.mouthAt(heard.at());            // { open, wide, round, closed, teeth }, 0 to 1
+```
+
+A conversation of a career is asked for as a whole, by its scene, who is speaking and who is on the
+screen. The answer is a `speak` for `ScenePlayer` that says all of it or nothing:
+
+```ts
+const speak = voices.talk(moment.event.id, moment.speaker.id, actorOf(moment));
 ```
 
 ## The file

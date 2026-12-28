@@ -32,7 +32,9 @@ import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, t
  *   npm run probe:voice -- --files             only the files, in a few seconds
  */
 const AGAIN_S = 180;
-const MOST_MB = 30;
+/** All of the files together, and one file of a career, which is fetched while somebody waits. */
+const MOST_MB = 45;
+const MOST_CAREER_MB = 2;
 
 let bad = 0;
 const check = (ok: boolean, what: string, how = ''): void => {
@@ -57,8 +59,6 @@ function files(): void {
   };
   const wanted = new Map<string, Map<string, string>>();
   for (const j of jobs) {
-    // The story has a tool and a day of its own: see the README.
-    if (j.pack.startsWith('story-') && !PACKS[j.pack]) continue;
     const pack = wanted.get(j.pack) ?? wanted.set(j.pack, new Map()).get(j.pack)!;
     for (const p of j.parts) if (p.clip) pack.set(p.clip, p.text);
   }
@@ -91,6 +91,9 @@ function files(): void {
   check(extra.length === 0, 'and nothing is left over from lines that are gone', extra.length ? some(extra) : '');
   check(odd.length === 0, 'every one is as long as its words', odd.length ? some(odd) : '');
   check(bytes < MOST_MB * 1e6, 'all of it is small', `${(bytes / 1e6).toFixed(2)} MB of ${MOST_MB}`);
+  const career = sizes.filter(([n]) => n.startsWith('talk-'));
+  check(career.every(([, b]) => b < MOST_CAREER_MB * 1e6), 'a conversation does not wait for a big file',
+    career.length ? `${career.length} files, the biggest ${(Math.max(...career.map(([, b]) => b)) / 1e6).toFixed(2)} MB` : 'none yet');
   sizes.sort((a, b) => b[1] - a[1]);
   console.log('        ' + sizes.slice(0, 12).map(([n, b]) => `${n} ${(b / 1e3).toFixed(0)} kB`).join(', '));
 }
