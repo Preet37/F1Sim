@@ -1252,8 +1252,11 @@ function paintHelmet(p: Panel, spec: LiverySpec, flash: number): void {
   let mark = pick(palette, 5);
   if (Math.abs(luminance(mark) - luminance(base)) < 0.22) mark = luminance(base) > 0.5 ? black : white;
   const design = (h >>> 11) % 6;
-  // The onboard camera looks down on the crown, and these three leave it bare: not in white, then.
-  if (base === white && (design === 1 || design === 3 || design === 4)) [base, mark] = [mark, base];
+  // The onboard cameras look straight down on the crown: a colour there, never a plain white dome.
+  const beside = (other: number): number =>
+    [flash, spec.colour, black].find((x) => Math.abs(luminance(x) - luminance(other)) > 0.22) ?? black;
+  if (design === 0 || design === 2 || design === 5) { if (mark === white) mark = beside(base); }
+  else if (base === white) base = beside(mark);
   const third = luminance(base) > 0.5 ? black : white;
   const c = p.ctx;
   c.save();
