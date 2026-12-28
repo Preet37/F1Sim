@@ -13,7 +13,9 @@ import { plainScenes } from './plainScene';
 import { Air } from './scene/Air';
 import { Room } from './scene/Room';
 import { Score } from './scene/Score';
-import { Shots, type Framing } from './scene/Shots';
+import { Floor, type Spot } from './scene/Floor';
+import { alike, Shots, shows, type Framing } from './scene/Shots';
+import { route, stand, wings, type Route, type Walk } from './scene/Walks';
 import { Stage } from './scene/Stage';
 import { loadPlace, type Place, type TeamLook } from './sets';
 import type { Act, Answer, Beat, CastId, Flag, Line, Prop, Scene, Shot } from './types';
@@ -29,9 +31,15 @@ import type { Act, Answer, Beat, CastId, Flag, Line, Prop, Scene, Shot } from '.
  * Escape goes to the next thing to answer, or to the end.
  */
 
-interface Person { id: CastId; actor: Actor; mark: Mark | null; here: boolean; leaves: number }
-
-const SEAT: Partial<Record<string, number>> = { office: 0.46, medical: 0.70, garage: 0.62 };
+interface Person {
+  id: CastId; actor: Actor; mark: Mark | null; here: boolean;
+  /** When somebody who has gone is out of the door. */
+  leaves: number;
+  /** When somebody who is on the way will have got there, and whether the player pressed on before that. At the next cut a late one is there. */
+  until: number; late: boolean;
+  /** When somebody who sits down has sat. */
+  down: number;
+}
 
 /** The number of letters, and the number on the car. */
 const NUMBER = 19;
@@ -79,6 +87,16 @@ export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): Play
   };
 }
 
+/**
+ * How somebody comes in: `on` walks into the picture that is there already,
+ * `cut` is seen in a new one for the last few steps, and `near` is nearly there
+ * in it, because nobody wants to look at the place where somebody will be.
+ */
+type Entrance = 'on' | 'cut' | 'near';
+interface WayIn { mark: Mark; way: Route; at: number; how: Entrance }
+
+const facingOf = (a: Actor): { x: number; z: number } => ({ x: Math.sin(a.object.rotation.y), z: Math.cos(a.object.rotation.y) });
+
 class ScenePlay {
   private readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
@@ -90,6 +108,9 @@ class ScenePlay {
   private stage: Stage | null = null;
   private place!: Place;
   private shots!: Shots;
+  /** Where people can walk. Only for a scene in which somebody does. */
+  private floor: Floor | null = null;
+  private view: Framing | null = null;
   private car: CarVisual | null = null;
   private air: Air | null = null;
   private score: Score | null = null;
@@ -175,13 +196,24 @@ class ScenePlay {
     this.options.arrange?.(place, stage.scene);
     for (const [id, actor] of actors) {
       if (!actor) continue;
-      this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity });
+      this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity, until: 0, late: false, down: 0 });
       stage.scene.add(actor.object);
       stage.ground(actor.object);
     }
     if (scene.set === 'garage') this.park(stage);
     this.put('you', place.marks.driver);
     for (const id of scene.there) this.put(id, this.free()!);
+    for (const b of scene.beats) if ('act' in b) {
+      const p = this.people.get(b.who), seat = b.act === 'sit' && p?.mark && !p.mark.sit ? place.chair(p.mark) : null;
+      if (seat) p!.actor.seat = seat;
+    }
+    // After the furniture has been moved.
+    if (scene.beats.some((b) => 'act' in b && (b.act === 'enter' || b.act === 'leave'))) {
+      const people = actors.map(([, a]) => a?.object), rest = stage.scene.children.filter((o) => o !== place.object && !people.includes(o));
+      this.floor = new Floor([...place.solid, ...rest], [...Object.values(place.marks), place.third]);
+    }
+    // Asked for a way once while the screen is black: the first time takes the longest.
+    this.floor?.way(place.marks.door, place.marks.a);
     for (const p of this.people.values()) for (let i = 0; i < 40; i++) p.actor.update(0.05);
 
     this.shots = new Shots(place, new Room(place));
@@ -216,25 +248,26 @@ class ScenePlay {
 
   private async cast(id: CastId): Promise<Actor | null> {
     const { team, helmet, face } = this.options;
-    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined };
+    const look = { sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined };
     try {
-      return await loadActor(id, seat);
+      return await loadActor(id, look);
     } catch (err) {
       if (id === 'you') return null;
       // While they are being made, somebody stands in for them.
-      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return loadActor('owen', seat);
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return loadActor('owen', look);
       throw err;
     }
   }
 
-  private free(): Mark | null {
+  private get empty(): Mark[] {
     const taken = [...this.people.values()].map((p) => p.mark);
-    return [this.place.marks.a, this.place.marks.b, this.place.third].find((m) => !taken.includes(m)) ?? null;
+    return [this.place.marks.a, this.place.marks.b, this.place.third].filter((m) => !taken.includes(m));
   }
+  private free(): Mark | null { return this.empty[0] ?? null; }
 
   private spot(m: Mark): THREE.Vector3 {
     // Somebody who sits down does it a step behind where they stand.
-    const f = m.sit ? 0.3 : 0;
+    const f = m.sit?.back ?? 0;
     return new THREE.Vector3(m.x + Math.sin(m.facing) * f, 0, m.z + Math.cos(m.facing) * f);
   }
 
@@ -246,7 +279,7 @@ class ScenePlay {
     p.actor.object.position.copy(this.spot(m));
     p.actor.object.rotation.y = m.facing;
     p.actor.object.visible = true;
-    if (m.sit) p.actor.act('sit');
+    if (m.sit) { p.actor.seat = m.sit; p.actor.act('sit'); }
   }
 
   // -------------------------------------------------------------------------
@@ -265,6 +298,7 @@ class ScenePlay {
       const s = this.spot(p.mark);
       out.x = s.x; out.z = s.z;
     }
+    if (this.clock < p.down) { const { x, z } = facingOf(p.actor), { back } = p.actor.seat; out.x -= x * back; out.z -= z * back; }
     return out;
   }
 
@@ -289,7 +323,7 @@ class ScenePlay {
   /** Those who talk most are looked at in more ways. */
   private take(who: CastId): number { const n = this.takes.get(who) ?? 0; this.takes.set(who, n + 1); return who === 'you' ? n : [0, 0, 1, 0, 2][n % 5]; }
 
-  private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId): void {
+  private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId, still = false): void {
     const stage = this.stage!;
     const listener = this.listener && this.people.get(this.listener)?.here ? this.listener : this.scene.there[0];
     const partner: CastId = who === 'you' ? listener : on && on !== who ? on : 'you';
@@ -322,7 +356,23 @@ class ScenePlay {
         : this.shots.close(at, to, this.others(subject, from), from === 'you', this.take(subject));
       facing = to;
     }
-    stage.cut(f, follow, facing, broad);
+    if (this.view && !alike(this.view, f)) this.arrive();
+    this.view = f;
+    stage.cut(f, still ? null : follow, facing, broad);
+  }
+
+  /**
+   * A cut hides what nobody wants to wait for: whoever is late has got there, and
+   * whoever has gone is gone. The time that takes goes by for everybody on their
+   * way, so that nobody arrives where somebody is only just getting up.
+   */
+  private arrive(): void {
+    const people = [...this.people.values()], skip = Math.max(0, ...people.filter((p) => p.late && p.here).map((p) => p.until - this.clock));
+    for (const p of people) {
+      if (skip > 0 && p.until > this.clock) { for (let t = 0; t < skip; t += 0.05) p.actor.update(0.05); p.until -= skip; p.leaves -= skip; }
+      if (p.leaves < Infinity && (p.late || this.clock > p.leaves)) { p.actor.object.visible = false; p.leaves = Infinity; }
+      p.late = false;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -346,7 +396,8 @@ class ScenePlay {
     for (const p of this.people.values()) {
       if (!p.actor.object.visible) continue;
       p.actor.update(dt);
-      if (this.clock > p.leaves) { p.actor.object.visible = false; p.leaves = Infinity; }
+      const at = p.actor.object;
+      if (this.clock > p.leaves && !(this.view && shows(this.view, at.position.x, at.position.z, this.stage!.wide))) { at.visible = false; p.leaves = Infinity; }
     }
     this.place.update(dt);
     stage.render(dt);
@@ -465,23 +516,24 @@ class ScenePlay {
     this.words.replaceChildren();
     let secs = a.secs ?? 0, walk = 0;
     if (a.act === 'enter') {
-      const m = this.free() ?? this.place.marks.b, d = this.place.marks.door, to = this.spot(m);
-      const from = new THREE.Vector3(d.x, 0, d.z);
-      // From wherever on the way in leaves a few steps to go. The cut hides the rest.
-      if (from.distanceTo(to) > 3.4) from.sub(to).setLength(3.4).add(to);
-      p.mark = m; p.here = true; p.leaves = Infinity;
-      p.actor.object.position.copy(from);
-      p.actor.object.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+      const wide = (a.shot ?? 'wide') === 'wide', again = wide && this.shotKey.startsWith('wide') && !this.skipping;
+      let come = await this.wayIn(p, !again ? 'cut' : [...this.people.values()].some((q) => q.late) ? 'near' : 'on');
+      if (await this.letPass(come.at - this.clock)) come = await this.wayIn(p, again ? 'near' : 'cut');
+      const { mark: m, way } = come;
+      p.mark = m; p.leaves = Infinity;
+      p.here = true;
       p.actor.object.visible = true;
-      p.actor.update(0);
-      walk = p.actor.walkTo(to, m.facing);
+      walk = p.actor.walkTo(this.spot(m), way.facing, way.by);
       if (m.sit) secs = walk; else secs ||= Math.max(1.2, walk - 0.7);
       this.listener = a.who;
       this.face(a.who);
-      this.show(a.shot ?? 'wide', a.who, null);
+      // They walk into a picture that is there already, and it goes on. If they had to come out of nowhere it would be another one.
+      if (!again || come.how === 'near') this.show(again && this.people.has('you') ? 'over' : a.shot ?? 'wide', a.who, null, undefined, wide);
     } else if (a.act === 'leave') {
-      const d = this.place.marks.door, to = new THREE.Vector3(d.x, 0, d.z);
-      walk = p.actor.walkTo(to, Math.atan2(to.x - p.actor.object.position.x, to.z - p.actor.object.position.z));
+      const { x, z } = this.place.marks.door, out = (): Route => route(this.floor!, p.actor, { x, z }, null, this.standing(p), this.walking(p));
+      let way = out();
+      if (await this.letPass(way.wait)) way = out();
+      walk = p.actor.walkTo(new THREE.Vector3(x, 0, z), way.facing, way.by);
       p.mark = null; p.here = false; p.leaves = this.clock + walk;
       p.actor.look(null);
       if (this.listener === a.who) this.listener = [...this.people.values()].find((q) => q.here && q.id !== 'you')?.id ?? null;
@@ -489,6 +541,7 @@ class ScenePlay {
       secs ||= Math.min(2, walk);
     } else {
       const long = p.actor.act(a.act, a.prop);
+      if (a.act === 'sit') p.down = this.clock + long;
       if (a.act === 'handshake') this.people.get('you')?.actor.act('handshake');
       if (a.act === 'give' && a.prop) { this.holding.delete(a.who); this.holding.set('you', a.prop); }
       if ((a.act === 'take' || a.act === 'show') && a.prop) { p.actor.hold(a.prop); this.holding.set(a.who, a.prop); }
@@ -499,11 +552,42 @@ class ScenePlay {
         void this.wait2(long * 0.62).then(() => { if (!this.gone) this.people.get('you')?.actor.hold(prop); });
       }
     }
-    if (!this.skipping && !await this.wait(secs)) return;
-    // Pressed on in the middle of it. The next picture is a cut, so they are where they were going:
-    // still on the way, they would walk through it, or stand right in front of the camera.
-    if (a.act === 'leave') { p.actor.object.visible = false; p.leaves = Infinity; }
-    for (let t = 0; t < walk; t += 0.05) p.actor.update(0.05);
+    if (walk > 0) p.until = this.clock + walk;
+    if (this.skipping || await this.wait(secs)) p.late = walk > 0;
+    if (a.act === 'enter' && p.mark?.sit) { if (p.late) this.arrive(); p.actor.seat = p.mark.sit; p.actor.act('sit'); }
+  }
+
+  /** Waits for somebody to be out of the way. True when the player pressed on instead: then the next cut takes them out of it. */
+  private async letPass(seconds: number): Promise<boolean> {
+    if (seconds < 0.05 || this.skipping || !await this.wait(seconds)) return false;
+    for (const q of this.people.values()) q.late ||= this.clock < q.until;
+    return true;
+  }
+
+  // Who is in whose way.
+  private standing(p: Person): Spot[] { return [...this.people.values()].filter((q) => q !== p && q.here && q.mark && (q.late || this.clock >= q.until)).map((q) => q.late ? this.spot(q.mark!) : q.actor.ahead(0)); }
+  private walking(p: Person): Walk[] { return [...this.people.values()].filter((q) => q !== p && !q.late && this.clock < q.until && q.actor.object.visible).map((q) => ({ seconds: q.until - this.clock, at: (t) => q.actor.ahead(t), leaves: q.leaves < Infinity })); }
+
+  /**
+   * Where somebody who comes in goes to stand, and how, and when they set off.
+   * Nobody who has just come in sits down in somebody's chair.
+   */
+  private async wayIn(p: Person, how: Entrance): Promise<WayIn> {
+    const { door, b } = this.place.marks, empty = this.empty, free = empty.filter((m) => !m.sit), many = this.walking(p).length > 0;
+    let best: WayIn | null = null, least = Infinity, asked = 0;
+    // With somebody else on the way out, a place further from them can be the quicker one.
+    for (const [i, mark] of (free.length > 0 ? free : empty.length > 0 ? empty : [b]).slice(0, many ? 3 : 1).entries()) {
+      const to = this.spot(mark), from = how === 'on' ? wings(this.floor!, this.view!, door, to, this.scene.set === 'paddock', this.stage!.wide) : [door];
+      for (const [k, start] of from.entries()) {
+        // One in each picture, so that thinking about it is not a stutter.
+        if (asked++ > 0) await this.wait2(0);
+        const way = route(this.floor!, p.actor, to, mark.facing, this.standing(p), this.walking(p), start, how === 'on' ? Infinity : how === 'near' ? 0.9 : 3.4), at = this.clock + way.wait, cost = at + way.seconds * 0.5 + i * 0.8 + k * 0.3;
+        if (cost < least && (how !== 'on' || way.long < 5.2)) { least = cost; best = { mark, way, at, how }; }
+      }
+    }
+    if (!best) return this.wayIn(p, 'near');
+    stand(p.actor, best.way.by);
+    return best;
   }
 
   /** A wait the player cannot cut short. */
@@ -513,6 +597,7 @@ class ScenePlay {
 
   /** With a line, whoever says it is still saying it while the answers are there. */
   private async ask(answers: Answer[], line?: Line): Promise<void> {
+    if (this.skipping) this.arrive();
     this.skipping = false;
     if (line) this.listener = line.who;
     if (this.listener) { this.face(this.listener); this.show(line?.shot ?? 'over', this.listener, null); }

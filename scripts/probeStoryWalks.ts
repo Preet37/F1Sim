@@ -25,6 +25,8 @@ import { RoomSolids } from './lib/roomSolids';
 
 /** Metres. Clothes give a little, and so does a seat. */
 const DEEP = 0.03;
+/** Metres from the middle of one person to the middle of another. */
+const PASS = 0.65;
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith('-')), wordy = process.argv.includes('--where');
 let failures = 0, checks = 0;
@@ -40,24 +42,27 @@ const none = (): Worst => ({ deep: 0, what: '', t: 0 });
 interface Found { body: Worst; hands: Worst; people: Worst; pops: Worst; seat: Worst; /** The least between two centres while one of them walks. */ near: number; walked: number; secs: number }
 
 const rooms = new Map<string, RoomSolids>();
-/** Everything in the room but the people. The same room is only looked at once. */
+let latest: { place: Picture['place']; room: RoomSolids } | null = null;
+/** Everything in the room but the people. The same room is only looked at once, unless a chair has been moved. */
 function solidsOf(p: Picture): RoomSolids {
-  const mine = new Set(p.people), meshes: THREE.Mesh[] = [], key = p.place.id + p.scene.children.filter((o) => !mine.has(o)).length;
-  const had = rooms.get(key);
-  if (had) return had;
+  if (latest?.place === p.place) return latest.room;
+  const mine = new Set(p.people), meshes: THREE.Mesh[] = [];
   const look = (o: THREE.Object3D): void => { if (!o.visible || mine.has(o)) return; if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); for (const c of o.children) look(c); };
   look(p.scene);
+  const sum = meshes.reduce((s, q) => { const a = q.geometry.getAttribute('position').array; for (let i = 0; i < a.length; i++) s += a[i]; return s; }, 0), key = `${p.place.id} ${meshes.length} ${sum.toFixed(3)}`, had = rooms.get(key);
+  if (had) return (latest = { place: p.place, room: had }).room;
   const m = [...Object.values(p.place.marks), p.place.third], lo = new THREE.Vector2(Math.min(...m.map((q) => q.x)) - 1.7, Math.min(...m.map((q) => q.z)) - 1.7), hi = new THREE.Vector2(Math.max(...m.map((q) => q.x)) + 1.7, Math.max(...m.map((q) => q.z)) + 1.7);
   const made = new RoomSolids(meshes, lo, hi, new THREE.Vector3(p.place.marks.driver.x, 1.85, p.place.marks.driver.z));
-  rooms.set(key, made);
+  rooms.set(key, made); latest = { place: p.place, room: made };
   return made;
 }
 
 const point = new THREE.Vector3();
+const deepest = new THREE.Vector3();
 function inRoom(room: RoomSolids, l: Limb): number {
   const n = Math.max(1, Math.ceil(l.a.distanceTo(l.b) / 0.05));
   let most = 0;
-  for (let i = 0; i <= n; i++) most = Math.max(most, room.depth(point.copy(l.a).lerp(l.b, i / n), l.r));
+  for (let i = 0; i <= n; i++) { const d = room.depth(point.copy(l.a).lerp(l.b, i / n), l.r); if (d > most) { most = d; deepest.copy(point); } }
   return most;
 }
 
@@ -73,18 +78,19 @@ async function look(scene: Scene, way: Way): Promise<Found> {
     const room = solidsOf(p), here = p.people.filter((o) => o.visible), shapes = here.map(shapeOf);
     shapes.forEach((s, i) => {
       const o = here[i], where = (): string => `${o.name} at ${o.position.x.toFixed(2)} ${o.position.z.toFixed(2)}`;
-      for (const l of s) worse(l.part === 'hand' || l.part === 'arm' ? f.hands : f.body, inRoom(room, l), p.t, () => `${where()}: ${l.name}`);
+      for (const l of s) worse(l.part === 'hand' || l.part === 'arm' ? f.hands : f.body, inRoom(room, l), p.t, () => `${where()}: ${l.name} at ${deepest.toArray().map((x) => x.toFixed(2)).join(' ')}`);
       for (let j = i + 1; j < shapes.length; j++) for (const a of s) for (const b of shapes[j]) if (!meets(a.part, b.part)) worse(f.people, a.r + b.r - apart(a, b), p.t, () => `${where()}: ${a.name} in ${here[j].name}'s ${b.name}`);
-      const last = was.get(o), step = last?.distanceTo(o.position) ?? 0, hips = s.find((l) => l.name === 'hips')!.a;
+      const last = was.get(o), step = last?.distanceTo(o.position) ?? 0, hips = s.find((l) => l.name === 'hips')!.a, sits = s.filter((l) => l.name.endsWith('thigh')).every((l) => l.a.y - l.b.y < 0.6 * l.a.distanceTo(l.b));
       if (step > 0.004 && step < 0.3) for (const q of here) if (q !== o) f.near = Math.min(f.near, q.position.distanceTo(o.position));
-      if (hips.y < 0.78 && Math.abs((still.get(o) ?? 9) - hips.y) < 0.001 && room.depth(hips, 0.2) <= 0) worse(f.seat, 1, p.t, () => `${where()} sits on nothing`);
+      if (sits && Math.abs((still.get(o) ?? 9) - hips.y) < 0.001 && room.depth(hips, 0.2) <= 0) worse(f.seat, 1, p.t, () => `${where()} sits on nothing`);
       still.set(o, hips.y);
       if (step < 0.3) f.walked += step;
-      if (p.cut || before < 0) return;
+      // Whoever presses Skip asks to be somewhere else at once.
+      if (p.cut || before < 0 || way.skip) return;
       if (!last && inPicture(p.shot, o)) worse(f.pops, 1, p.t, () => `${where()} is suddenly there`);
       if (step > 0.15 && inPicture(p.shot, o)) worse(f.pops, 1, p.t, () => `${where()} jumped ${step.toFixed(1)} m`);
     });
-    if (!p.cut && before >= 0) for (const [o] of was) if (!o.visible && inPicture(p.shot, o)) worse(f.pops, 1, p.t, () => `${o.name} at ${o.position.x.toFixed(2)} ${o.position.z.toFixed(2)} is suddenly gone`);
+    if (!p.cut && before >= 0 && !way.skip) for (const [o] of was) if (!o.visible && inPicture(p.shot, o)) worse(f.pops, 1, p.t, () => `${o.name} at ${o.position.x.toFixed(2)} ${o.position.z.toFixed(2)} is suddenly gone`);
     was.clear(); before = p.t;
     for (const o of here) was.set(o, o.position.clone());
   });
@@ -94,7 +100,7 @@ async function look(scene: Scene, way: Way): Promise<Found> {
 /** Every flag a scene asks about, and none of them: between the two, everything in it happens. */
 function waysOf(scene: Scene): Way[] {
   const list = (o: Only | undefined): Flag[] => [o?.has ?? []].flat(), flags = new Set(scene.beats.flatMap((b) => list(b.only)));
-  return [{ flags: [...flags] }, { pick: 1 }, { flags: [...flags], pick: 2, hurry: 0.7 }];
+  return [{ flags: [...flags] }, { pick: 1 }, { flags: [...flags], pick: 2, hurry: 0.7 }, { pick: 1, hurry: 2.7 }, { flags: [...flags], skip: true }];
 }
 
 const cm = (w: Worst): string => (w.deep * 100).toFixed(1).padStart(8);
@@ -110,6 +116,7 @@ async function check(title: string, scene: Scene, ways: Way[]): Promise<void> {
   ok(hands.deep <= DEEP, `${title}: no hand and no arm is in a table`, `${(hands.deep * 100).toFixed(1)} cm, ${hands.what}, ${hands.t.toFixed(1)} s`);
   ok(seat.deep === 0, `${title}: whoever sits has something to sit on`, `${seat.what}, ${seat.t.toFixed(1)} s`);
   ok(pops.deep === 0, `${title}: nobody comes out of nowhere`, `${pops.what}, ${pops.t.toFixed(1)} s`);
+  ok(near > PASS, `${title}: whoever walks past somebody leaves them room`, `${near.toFixed(2)} m between the middles`);
   ok(people.deep <= DEEP, `${title}: nobody is in anybody else`, `${(people.deep * 100).toFixed(1)} cm, ${people.what}, ${people.t.toFixed(1)} s`);
 }
 
