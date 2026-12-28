@@ -169,7 +169,9 @@ export class VoiceBank {
         entry.ends = now + fade;
         for (const s of sources) { try { s.stop(now + fade); } catch { /* it had not begun */ } }
       },
-      at: () => Math.max(0, ctx.currentTime - from),
+      // What has reached the ear, not what has left the page: wireless headphones are a fifth of a
+      // second behind, and lips that far ahead of the words look like a bad dub.
+      at: () => Math.max(0, ctx.currentTime - ((ctx as AudioContext).outputLatency || 0) - from),
       get done() { return ctx.currentTime >= entry.ends; },
     };
   }
