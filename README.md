@@ -83,6 +83,12 @@ cuts your own races and your own words together.
 
 ![A film somebody made out of your season](docs/images/film.jpg)
 
+And there is a phone. Eight people write about your races: a man who only watches pit
+stops, a nan with a fan club, a school class. Before the next race you can post one thing
+yourself, and they answer.
+
+![What people wrote after the race, and what you posted back](docs/images/posts.jpg)
+
 ### My Team
 
 Own the team and drive for it. You choose the colours, buy an engine, hire a second driver,
