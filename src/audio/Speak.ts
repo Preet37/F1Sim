@@ -120,20 +120,22 @@ export function storySaid(line: Line): Said {
 
 // --- The mouth ----------------------------------------------------------------------------
 
-/** One letter for each shape, as `tools/voice/record.py` writes them. */
-const SHAPES: Readonly<Record<string, Mouth>> = {
-  m: { closed: 1 },
-  f: { teeth: 1, closed: 0.25 },
-  o: { open: 1 },
-  u: { round: 1, open: 0.2 },
-  c: { round: 0.55, open: 0.6 },
-  e: { wide: 0.85, open: 0.35 },
-  s: { teeth: 0.55, wide: 0.3, open: 0.12 },
-  x: {},
+/**
+ * One letter for each sound, as `tools/voice/record.py` writes them. `jaw` is how far it drops
+ * and how much the sound cares: a consonant leaves it where the vowels round it have it.
+ */
+const SOUNDS: Readonly<Record<string, { jaw: readonly [number, number]; wide?: number; round?: number; teeth?: number }>> = {
+  m: { jaw: [0.02, 0.85] },
+  f: { jaw: [0.1, 0.6], teeth: 1 },
+  o: { jaw: [1, 1] },
+  u: { jaw: [0.26, 0.9], round: 1 },
+  c: { jaw: [0.62, 1], round: 0.55 },
+  e: { jaw: [0.46, 0.9], wide: 0.85 },
+  s: { jaw: [0.12, 0.38], wide: 0.22, teeth: 0.55 },
+  x: { jaw: [0, 0.5] },
 };
 /** The track counts in fortieths of a second. */
 const TICK = 40;
-const NAMES = ['open', 'wide', 'round', 'closed', 'teeth'] as const;
 
 /** `m2o5e3` as one letter for every fortieth of a second. */
 function mouthTrack(track: string): string {
@@ -148,22 +150,41 @@ function against(raw: Float32Array): Float32Array {
   return raw.map((v) => Math.min(1, v / top));
 }
 
+/** The face is on its way to a sound this long before it is heard. */
+const AHEAD_S = 0.055;
+const bell = (d: number, width: number): number => { const u = d / width; return Math.abs(u) >= 1 ? 0 : (1 - u * u) ** 2; };
+
 /**
- * The shape at a moment, softened over a tenth of a second. Lips have weight: they are on
- * their way to the next sound before it is heard, so it looks a little ahead.
+ * The shape at a moment. The jaw is heavy and goes with the syllable, the lips are quick, and
+ * lips that have to meet, for an M, a B or a P, do meet: the nearest of those counts by itself
+ * and is not averaged with what is on either side of it.
  *
  * Which shape it is comes from the words. How far the mouth opens comes from the sound
  * itself: a stressed word is a bigger mouth than a mumbled one, and a pause is a shut one.
  */
-function mouthAt(track: string, loud: Float32Array, t: number): Mouth {
-  const out: Mouth = {};
-  if (!track || t < -0.07) return out;
-  for (const [ahead, weight] of [[0, 0.2], [0.035, 0.5], [0.07, 0.3]] as const) {
-    const shape = SHAPES[track[Math.floor((t + ahead) * TICK)]];
-    if (!shape) continue;
-    const i = Math.floor((t + ahead) * LEVELS_PER_S), level = Math.max(loud[i - 1] ?? 0, loud[i] ?? 0, loud[i + 1] ?? 0);
-    const far = level < 0.04 ? 0.1 : Math.min(1, 0.4 + 0.75 * level);
-    for (const k of NAMES) if (shape[k]) out[k] = (out[k] ?? 0) + shape[k] * weight * (k === 'closed' || k === 'teeth' ? 1 : far);
+export function mouthAt(track: string, loud: Float32Array, t: number): Mouth {
+  if (!track || t < -0.12) return {};
+  const at = (t + AHEAD_S) * TICK, c = Math.floor(at);
+  let jaw = 0, care = 0, wide = 0, round = 0, teeth = 0, lips = 0, shut = 0, bite = 0;
+  for (let i = c - 4; i <= c + 4; i++) {
+    const letter = track[i] ?? 'x', sound = SOUNDS[letter] ?? SOUNDS.x, d = (i + 0.5 - at) / TICK;
+    const slow = bell(d, 0.095) * sound.jaw[1], quick = bell(d, 0.062);
+    jaw += sound.jaw[0] * slow; care += slow; lips += quick;
+    wide += (sound.wide ?? 0) * quick; round += (sound.round ?? 0) * quick; teeth += (sound.teeth ?? 0) * quick;
+    const near = bell(Math.max(0, Math.abs(d) - 0.5 / TICK), 0.05);
+    if (letter === 'm') shut = Math.max(shut, near); else if (letter === 'f') bite = Math.max(bite, near);
   }
-  return out;
+  // Loudness over a syllable, not over a sixtieth of a second.
+  const j = (t + AHEAD_S * 0.6) * LEVELS_PER_S;
+  let level = 0, sum = 0;
+  for (let i = Math.round(j) - 5; i <= Math.round(j) + 5; i++) { const w = bell((i - j) / LEVELS_PER_S, 0.09); level += (loud[i] ?? 0) * w; sum += w; }
+  level /= sum || 1;
+  const far = level < 0.03 ? level * 3 : Math.min(1, 0.34 + 0.95 * level), free = 1 - shut;
+  return {
+    open: jaw / (care || 1) * far * free * (1 - 0.6 * bite),
+    wide: wide / (lips || 1) * far * free,
+    round: round / (lips || 1) * Math.min(1, 0.45 + 0.6 * far) * (1 - 0.5 * shut),
+    closed: Math.max(shut, 0.3 * bite),
+    teeth: Math.max(teeth / (lips || 1), bite) * free,
+  };
 }
