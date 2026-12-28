@@ -75,7 +75,8 @@ is about what you did.
 Sign for a Formula 3 team, earn Formula 2, and get to Formula 1. You have practice jobs to
 do, a qualifying hour, a sprint on some weekends, and a race. Between races people talk to
 you: your engineer, your team boss, your rivals, a journalist. They keep count of what you
-promised.
+promised. You choose where you come from (a kart club, a late start, a job as a mechanic or a
+simulator at home), and that decides what your first season is about.
 
 ![The career page before a race at Silverstone](docs/images/career.jpg)
 
@@ -177,7 +178,8 @@ useless. When it stops, the road dries again.
 ### Voices
 
 Your engineer Owen talks to you and your driver answers, as a man or as a woman. Two
-commentators call the race. The driving lesson and every line of the story are spoken too.
+commentators call the race. The driving lesson, every line of the story and everybody who
+talks to you in the career are spoken too.
 All of it can be turned down or off in Settings.
 
 ### Cameras, ghost and replay
