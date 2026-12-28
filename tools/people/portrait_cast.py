@@ -53,9 +53,7 @@ CAST = {
     'cadillac': she(wear='toigo_female_suit', race=mix(african=.45, caucasian=.55), old=.3, weight=.5, skin='middleage_african_female', tone=1.75, hair='culturalibre_hair_01', colour='jet', eyes='brown', turn=-16, yaw=14, smile=.5, brow='011',
                     shape=face(head_invertedtriangular=.4, nose_width2_incr=.3, mouth_lowerlip_volume_incr=.4, both_cheek_bones_incr=.6)),
 
-    # --- The four who are there the whole career ----------------------------------
-    'engineer': she(headset=True, race=mix(caucasian=.75, african=.25), old=.16, weight=.46, skin='young_caucasian_female2', tone=.80, hair='ponytail01', colour='dark', eyes='brown', turn=-12, yaw=10, smile=.5, brow='012',
-                    shape=face(nose_hump_incr=.25, head_oval=.4, chin_width_decr=.3, mouth_scale_horiz_incr=.3)),
+    # --- Three who are there the whole career (the engineer is taken by `flat.cjs`) ---
     'mentor': he(old=.95, weight=.6, skin='old_caucasian_male', sat=1.0, hair='short01', colour='silver', beard='stubble', stubble=.45, eyes='lightblue', turn=14, yaw=-12, smile=.55, brow='006', brow_colour='silver', wear=['male_casualsuit05'],
                  shape=face(nose_volume_incr=.5, both_eye_bag_incr=.6, mouth_laugh_lines_in=.6, head_age_incr=.5, nose_hump_incr=.4)),
     'manager': he(old=.36, weight=.55, skin='middleage_caucasian_male', hair='culturalibre_hair_02', colour='dark', eyes='green', turn=-14, yaw=12, smile=.6, brow='004', wear=['male_elegantsuit01'],

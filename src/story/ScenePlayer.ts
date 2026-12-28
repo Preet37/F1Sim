@@ -201,7 +201,7 @@ class ScenePlay {
   /** The car, where a garage keeps it: nose to the pit lane. */
   private park(stage: Stage): void {
     const kestrel = TEAMS.find((t) => t.id === 'kestrel')!, team = this.options.team ?? { ...kestrel, number: NUMBER }, low = this.options.low?.() ?? false;
-    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: team.number, compound: 'medium' });
+    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: team.number, compound: 'medium', empty: true });
     car.setCockpitVisible(false);
     car.root.position.set(1.35, 0, 0.6);
     stage.scene.add(car.root);

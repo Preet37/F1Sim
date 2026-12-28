@@ -22,7 +22,7 @@ export interface TalkLine {
 
 /** Whose voice it is, by who is on the screen. Team principals are men and women. */
 const VOICES: Readonly<Record<string, string>> = {
-  owen: 'owen', walt: 'walt', dominic: 'dominic', hanne: 'hanne',
+  engineer: 'owen', walt: 'walt', dominic: 'dominic', hanne: 'hanne',
   standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
   mclaren: 'boss-m', 'red-bull': 'boss-m', 'aston-martin': 'boss-m', 'racing-bulls': 'boss-m', alpine: 'boss-m', haas: 'boss-m',
   ferrari: 'boss-f', mercedes: 'boss-f', williams: 'boss-f', audi: 'boss-f', cadillac: 'boss-f',

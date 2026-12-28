@@ -28,8 +28,8 @@ const rim = new THREE.DirectionalLight(0x8fbcff, 3.4); rim.position.set(1.9, 2.3
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const lines = new THREE.GridHelper(30, 60, 0x5d626a, 0x555a62); lines.position.y = 0.001; scene.add(lines); if (new URLSearchParams(location.search).has('plain')) { floor.visible = lines.visible = false; }
 if (flat) {
-  scene.background = scene.fog = null; r.setPixelRatio(2); r.toneMapping = THREE.LinearToneMapping; r.toneMappingExposure = num('exposure', 1.4); scene.environmentIntensity = 0.16; key.color.set(0xffeedd); key.intensity = 2.4; key.shadow.camera.left = key.shadow.camera.bottom = -1; key.shadow.camera.right = key.shadow.camera.top = 1; rim.color.set(0xe6f0ff); rim.intensity = 3.0;
-  const fill = new THREE.DirectionalLight(0xdcecff, 0.42), back = new THREE.DirectionalLight(0xfff4e8, 1.3); fill.position.set(1.5, 1.6, 1.0); back.position.set(-1.2, 1.9, -1.0); scene.add(fill, back);
+  scene.background = scene.fog = null; r.setPixelRatio(2); r.toneMapping = THREE.LinearToneMapping; r.toneMappingExposure = num('exposure', 1.4); scene.environmentIntensity = 0.16; key.color.set(0xffeedd); key.intensity = 2.4; key.shadow.camera.left = key.shadow.camera.bottom = -1; key.shadow.camera.right = key.shadow.camera.top = 1; rim.color.set(0xe6f0ff); rim.intensity = 2.0;
+  const fill = new THREE.DirectionalLight(0xdcecff, 0.42), back = new THREE.DirectionalLight(0xfff4e8, 0.55); fill.position.set(1.5, 1.6, 1.0); back.position.set(-1.2, 1.9, -1.0); scene.add(fill, back);
 }
 
 const cam = new THREE.PerspectiveCamera(num('fov', 26), innerWidth / innerHeight, 0.05, 40), at = new THREE.Vector3(), eye = new THREE.Vector3();

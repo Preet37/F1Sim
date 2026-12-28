@@ -13,6 +13,9 @@ export interface Slip { label: string; value: string }
 /** More than this is a table, and nobody reads a table while somebody talks. */
 const MOST = 3;
 
+/** "4 to 3" as "You 4, Halvorsen 3". */
+const score = (s: string, them: string): string => { const [a, b] = s.split(' to '); return `You ${a}, ${them} ${b}`; };
+
 export function slipsFor(names: readonly string[], f: StoryFacts): Slip[] {
   const w = f.words, has = (...k: string[]): boolean => k.some((n) => names.includes(n) && !!w[n]);
   const out: Slip[] = [];
@@ -21,12 +24,12 @@ export function slipsFor(names: readonly string[], f: StoryFacts): Slip[] {
   if (has('aim', 'aimnow')) { add('You said you would', w.aim); add('So far', w.aimnow); }
   if (has('rival', 'rivalscore', 'rivalgap')) {
     add('Your rival', w.rival);
-    if (has('rivalscore')) add('Your races against them', w.rivalscore);
+    if (has('rivalscore') && w.rivalscore !== '0 to 0') add('Races in front', score(w.rivalscore, w.rival));
     if (has('rivalgap')) add('Between you', w.rivalgap);
   }
   if (has('teammate', 'matescore', 'matescoreback')) {
     add('Your teammate', w.teammate);
-    if (has('matescore', 'matescoreback')) add('Your races against them', w.matescore);
+    if (has('matescore', 'matescoreback') && w.matescore !== '0 to 0') add('Races in front', score(w.matescore, w.teammate));
   }
   if (has('oldmate')) add('Your old teammate', w.oldmate);
   if (has('bigteam')) add('The other team', w.bigteam);
