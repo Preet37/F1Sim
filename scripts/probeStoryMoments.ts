@@ -27,10 +27,13 @@ export const PAIRS: readonly { player: Player; rivals: AIDifficultyId }[] = [
   { player: { name: 'casual', level: 30, boxAfterRainS: 30 }, rivals: 'medium' },
 ];
 
+/** The notes of `StrategyWatch`. */
+const STRATEGY = ['rival-in', 'rival-out', 'stop-in', 'net', 'pace', 'mate', 'team-points', 'replan'];
+
 interface Job { moment: number; pair: number; run: number; gap?: number }
 export interface Row extends Job {
   place: number | null; goal: boolean; extra: boolean[]; flags: string[]; points: number;
-  seconds: number; cues: { at: string; atS: number; id?: string }[]; penalty: number; out: string;
+  seconds: number; cues: { at: string; atS: number; id?: string }[]; penalty: number; out: string; wall: string[];
 }
 
 async function work(jobs: Job[]): Promise<void> {
@@ -43,7 +46,7 @@ async function work(jobs: Job[]): Promise<void> {
       ...job, place: d.result?.place ?? null, goal: !!d.result?.goal, extra: d.result?.extra ?? [], flags: d.result?.flags ?? [],
       points: d.result?.points ?? 0, seconds: Math.round(run.engine.time),
       cues: d.said.map((s) => ({ ...s.cue, atS: Math.round(s.atS) })),
-      penalty: d.car.penaltySeconds, out: d.car.retirementReason,
+      penalty: d.car.penaltySeconds, out: d.car.retirementReason, wall: [...run.wall],
     };
     process.stdout.write(JSON.stringify(row) + '\n');
   }
@@ -150,6 +153,9 @@ async function main(): Promise<void> {
   for (const r of rows) {
     const { moment } = CHAPTERS[r.moment - 1];
     checkSaid(moment, r.cues, report);
+    // The story has the radio: no talk about strategy over it, and no stop offered that its script does not know of.
+    const over = r.wall.filter((k) => STRATEGY.includes(k) || (k === 'question' && moment.rainInS === undefined));
+    report(over.length === 0, moment.id + ': the pit wall talks over the story: ' + over.join(', '));
     report(r.out !== 'Out of fuel', moment.id + ': the player runs out of fuel');
     report(r.goal === r.flags.includes(moment.after.find((a) => a.when === 'goal')?.flag ?? '') || !moment.after.some((a) => a.when === 'goal'), moment.id + ': the goal and its flag do not agree');
   }

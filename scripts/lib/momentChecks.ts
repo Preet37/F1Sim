@@ -117,6 +117,10 @@ interface Ending {
   /** Where the player finishes, or right in front of or behind a car. */
   place?: number; before?: string; behind?: string;
   hit?: true; wall?: true; out?: true; lapped?: true; boxed?: 'first' | 'late';
+  /** Still going round when the others have long been home. */
+  late?: true;
+  /** This car is in the wall, not at the flag. */
+  gone?: string;
 }
 
 const HOME = 1000;
@@ -157,7 +161,8 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
   // Whoever was on the radio has finished.
   d.talking = false;
   order.forEach((c, i) => {
-    if (e.out && c === me) return;
+    if ((e.out || e.late) && c === me) return;
+    if (c.driver.code === e.gone) { c.retire('Accident', engine.time, 0.8); return; }
     if (e.lapped && i > 0) {
       // The winner is home, everybody else is on the last lap, and the player has the flag a lap early.
       c.lap = m.of;
@@ -171,6 +176,12 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
     c.finishTime = HOME + i;
   });
   if (e.out) me.retire('Accident', engine.time, 0.8);
+  if (e.late) {
+    me.lap = m.of; me.totalDistance = (m.of - 0.5) * engine.track.length;
+    engine.raceControl.raceFinished = true;
+    tick();
+    clock.time += 151;
+  }
   tick();
   return { place: at + 1, order };
 }
@@ -178,7 +189,7 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
 /** The same question the director answers, asked of the finished order by somebody else. */
 function expected(g: Goal, m: Moment, e: Ending, place: number, order: CarEntry[], need: number): boolean {
   const at = (c: string): number => order.findIndex((x) => x.driver.code === c) + 1;
-  if (e.out) return g.kind === 'boxBefore' && e.boxed === 'first';
+  if (e.out || e.late) return g.kind === 'boxBefore' && e.boxed === 'first';
   switch (g.kind) {
     case 'finish': return true;
     case 'place': case 'gridPlace': return place <= g.place;
@@ -193,7 +204,8 @@ function expected(g: Goal, m: Moment, e: Ending, place: number, order: CarEntry[
 export function checkGoals(m: Moment, report: Report): void {
   const goals = [m.goal, ...m.extra];
   const endings: Ending[] = [{ name: 'wins', place: 1 }, { name: 'comes last', place: 19 }, { name: 'crashes', out: true }];
-  if (m.start !== 'lap') endings.push({ name: 'is lapped', place: 99, lapped: true });
+  if (m.start !== 'lap') endings.push({ name: 'is lapped', place: 99, lapped: true }, { name: 'is never home', place: 99, late: true });
+  for (const a of m.after) if (a.car) endings.push({ name: 'wins without ' + a.car, place: 1, gone: a.car });
   for (const g of goals) {
     if (g.kind === 'place' || g.kind === 'gridPlace') endings.push({ name: 'P' + g.place, place: g.place }, { name: 'P' + (g.place + 1), place: g.place + 1 });
     if (g.kind === 'ahead' || g.kind === 'behind') endings.push({ name: 'just ahead of ' + g.car, before: g.car }, { name: 'just behind ' + g.car, behind: g.car });
@@ -210,7 +222,8 @@ export function checkGoals(m: Moment, report: Report): void {
     const r = d.result;
     const who = m.id + ', ' + e.name + (saves.length > 1 ? ' needing P' + d.need : '');
     if (!r) { report(false, who + ': it never ends'); continue; }
-    report(r.place === (e.out ? null : place), who + ': the result says P' + r.place);
+    const home = !e.out && !e.late;
+    report(r.place === (home ? place : null), who + ': the result says P' + r.place);
     const got = [r.goal, ...r.extra];
     goals.forEach((g, i) => {
       const want = expected(g, m, e, place, order, d.need);
@@ -219,12 +232,12 @@ export function checkGoals(m: Moment, report: Report): void {
     });
     for (const a of m.after) {
       const at = order.findIndex((x) => x.driver.code === a.car) + 1;
-      const want = a.when === 'goal' ? got[0] : a.when === 'missed' ? !got[0] : a.when === 'extra0' ? got[1] : a.when === 'extra1' ? got[2]
-        : !e.out && (a.when === 'behindCar' ? place > at : place < at);
+      const want = a.when === 'goal' ? got[0] : a.when === 'missed' ? !got[0] : a.when === 'out' ? !!e.out : a.when === 'extra0' ? got[1] : a.when === 'extra1' ? got[2]
+        : home && a.car !== e.gone && (a.when === 'behindCar' ? place > at : place < at);
       report(r.flags.includes(a.flag) === want, who + ': the flag ' + a.flag + ' is ' + (want ? 'missing' : 'set'));
     }
     const said = d.said.filter((s) => s.cue.at === 'flag').length;
-    report(said <= 1 && (e.out ? said === 0 : said === 1), who + ': ' + said + ' things said at the flag');
+    report(said <= 1 && (home ? said === 1 : said === 0), who + ': ' + said + ' things said at the flag');
     d.dispose();
   }
   goals.forEach((g, i) => report(met[i].yes > 0 && met[i].no > 0, m.id + ': "' + g.label + '" cannot be both met and missed'));
@@ -297,6 +310,12 @@ function cause(run: MomentRun, m: Moment, r: RadioCue): boolean {
   return true;
 }
 
+/** Puts a car right in front of the player, or right behind. */
+function swap(run: MomentRun, code: string, front: boolean): void {
+  const c = run.engine.cars.find((x) => x.driver.code === code) as CarEntry;
+  c.totalDistance = run.director.car.totalDistance + (front ? 60 : -60);
+}
+
 /** Every cue can be heard, and only once, however often its reason comes back. */
 export function checkCues(m: Moment, report: Report): void {
   for (const r of m.radio) {
@@ -308,6 +327,19 @@ export function checkCues(m: Moment, report: Report): void {
     const wanted = d.said.filter((s) => s.cue === r.cue).length + (d as unknown as { waiting: { cue: RadioCue }[] }).waiting.filter((w) => w.cue === r).length;
     report(wanted === 1, name + ' is said ' + wanted + ' times');
     d.dispose();
+    // The same moment, with that car on the other side of the player.
+    for (const flag of [r.only?.not ?? []].flat()) {
+      const [, side, code] = /^(passed|lost)-([A-Z]{3})$/.exec(flag) ?? [];
+      if (!code) continue;
+      const other = build(m);
+      swap(other, code, side === 'lost');
+      if (cause(other, m, r)) {
+        const { flags, waiting } = other.director as unknown as { flags: Set<string>; waiting: { cue: RadioCue }[] };
+        report(flags.has(flag), name + ': no flag ' + flag);
+        report(!other.director.said.some((s) => s.cue === r.cue) && !waiting.some((w) => w.cue === r), name + ' is said although ' + flag);
+      }
+      other.director.dispose();
+    }
   }
 }
 
