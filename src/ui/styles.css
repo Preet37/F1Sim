@@ -3150,12 +3150,10 @@ canvas#view {
   .hud:not(.is-touch):not([data-mirrors]) .hud-map { width: 190px; height: 226px; display: flex; flex-direction: column; }
   .hud:not(.is-touch) .map-holder { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
   .hud-notices { bottom: calc(10px + var(--safe-b)); }
-  /* In the two views whose glass starts higher up, the tyres and the diagram
-     go to the left of the column, over the sky. */
-  .hud[data-camera='driver'] .hud-carstate,
-  .hud[data-camera='onboard-t'] .hud-carstate { top: calc(10px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
-  .hud[data-camera='driver'] .hud-damage,
-  .hud[data-camera='onboard-t'] .hud-damage { top: calc(118px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+  /* In the views with glass the tyres and the diagram go to the left of the
+     column, over the sky. */
+  .hud[data-mirrors] .hud-carstate { top: calc(10px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+  .hud[data-mirrors] .hud-damage { top: calc(118px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
 }
 /* From 1500 across the running order is wider, and the weather stands further over. */
 @media (min-width: 1500px) and (min-height: 471px) and (max-height: 830px) {
