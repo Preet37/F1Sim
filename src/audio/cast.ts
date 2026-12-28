@@ -74,7 +74,7 @@ const WOMAN = { af_heart: 0.7, af_bella: 0.3 };
 export const HEADSET = { kbps: 15, rate: 16000, low: 4200 } as const;
 const RADIO = { accent: 'en-gb', ...HEADSET } as const;
 const BOOTH = { kbps: 22, rate: 24000 } as const;
-const SCENE = { accent: 'en-gb', kbps: 22, rate: 24000 } as const;
+const SCENE = { accent: 'en-gb', kbps: 32, rate: 24000 } as const;
 
 const helmet = (up: number) => ({
   flat: st(1.08, 0.97, 0.85),
