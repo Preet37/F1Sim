@@ -123,12 +123,24 @@ console.log('\nA stuck car');
   const me = e.cars[0];
   const blocker = e.cars[1];
   only(e, [me, blocker]);
+  // A queue: it stands for two and a half seconds, moves up a length, and stands again.
+  let s = 1000;
   run(e, 20, () => {
-    put(e, blocker, 1006, 0, 0);
-    put(e, me, 1000, 0, 0);
+    const moving = e.time % 3.5 > 2.5;
+    if (moving) s += 6 * PHYSICS_DT;
+    put(e, blocker, s + 6, moving ? 6 : 0, 0);
+    put(e, me, s, moving ? 6 : 0, 0);
     e.playerControls.throttle = 1;
   });
-  check(!teamNotes(e, me).includes('rescue'), 'a car stopped behind another one is left alone');
+  check(!teamNotes(e, me).includes('rescue'), 'a car waiting in a queue is left alone');
+  // And one that is never going to move again is not a queue.
+  run(e, 12, () => {
+    put(e, blocker, s + 6, 0, 0);
+    if (!teamNotes(e, me).includes('rescue')) put(e, me, s, 0, 0);
+    e.playerControls.throttle = 1;
+    return teamNotes(e, me).includes('rescue');
+  });
+  check(teamNotes(e, me).includes('rescue'), 'behind a car that never moves again, somebody comes');
 }
 
 console.log('\nDRS alone in qualifying');

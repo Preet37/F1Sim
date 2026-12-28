@@ -65,6 +65,14 @@ export interface NeutralisedLimit {
 export const SC_QUEUE_TARGET_SHARE = 0.55;
 
 /**
+ * How far beyond the target a car is in a full hurry to close up, in maximum gaps.
+ *
+ * At two of them a car twice as far back as it may be was barely quicker than the queue,
+ * and the field took up to three minutes to line up. The top speed is the same either way.
+ */
+const SC_CATCH_UP_SPAN = 0.6;
+
+/**
  * How much above the delta a car waved past may run while unlapping itself.
  *
  * It has a lap to make up on the entire queue and on the safety car, and
@@ -129,7 +137,7 @@ export function neutralisedLimit(
     // cap, because a car that only gets a higher cap can close a gap on the
     // straights and nowhere else — which at a circuit that is mostly corners is
     // not closing it at all.
-    const urgency = clamp01((gapAheadM - target) / (queueGapLimitM * 2));
+    const urgency = clamp01((gapAheadM - target) / (queueGapLimitM * SC_CATCH_UP_SPAN));
     scratch.capMs *= 1 + urgency * (catchUpMult - 1);
     // Capped at twice the neutralised scale rather than at racing pace: a car
     // closing the queue is quicker than the queue, not as quick as it was under
