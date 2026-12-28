@@ -75,7 +75,7 @@ export const HEADSET = { kbps: 15, rate: 16000, low: 4200 } as const;
 const RADIO = { accent: 'en-gb', ...HEADSET } as const;
 const BOOTH = { kbps: 22, rate: 24000 } as const;
 /** A career has hours of talk in it, so each hour is kept smaller, whoever is talking. */
-export const CAREER = { kbps: 20, rate: 24000 } as const;
+export const CAREER = { kbps: 18, rate: 16000 } as const;
 const TALK = { accent: 'en-gb', ...CAREER } as const;
 const SCENE = { accent: 'en-gb', kbps: 32, rate: 24000 } as const;
 

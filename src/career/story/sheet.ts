@@ -32,6 +32,9 @@ export function slipsFor(names: readonly string[], f: StoryFacts): Slip[] {
     if (has('matescore', 'matescoreback') && w.matescore !== '0 to 0') add('Races in front', score(w.matescore, w.teammate));
   }
   if (has('oldmate')) add('Your old teammate', w.oldmate);
+  // Somebody who has left. Saying goodbye to them without a name would be saying it to anybody.
+  if (has('exrival')) add('Your old rival', w.exrival);
+  if (has('exmate')) add('Your old teammate', w.exmate);
   if (has('bigteam')) add('The other team', w.bigteam);
   if (has('pos')) add('Today', 'P' + w.pos);
   if (has('sprint')) add('Sprint', 'P' + w.sprint);

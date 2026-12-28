@@ -204,10 +204,11 @@ export const RIVAL: CareerEvent[] = [
     id: 'rival-gone', arc: 'rival', title: 'The old score', speaker: 'journalist', phase: 'pre', chapter: true, parting: true, ends: true,
     when: { minRound: 2 },
     recall: [
-      { when: { exRivalIsMate: true }, text: 'I have a story that I did not expect to write. {exrival} drives for your team now, and walks past that wall every morning. The score is still on it.' },
-      { when: { newTeam: true }, text: 'I was in your old garage this morning. The new people are painting it. They had done three walls, and they had stopped in front of the last one, because it had a score on it. You and {exrival}.' },
-      { when: {}, text: 'They moved the biscuit cupboard in your garage this morning, and your old score was behind it. You and {exrival}. There was also a biscuit. I would not eat it.' },
+      { when: { exRivalIsMate: true }, text: 'I have a story that I did not expect to write. Your old rival drives for your team now, and walks past that wall every morning. The score is still on it.' },
+      { when: { newTeam: true }, text: 'I was in your old garage this morning. The new people are painting it. They had done three walls, and they had stopped in front of the last one, because it had a score on it. You and your old rival.' },
+      { when: {}, text: 'They moved the biscuit cupboard in your garage this morning, and the old score was behind it. You and your rival, race by race. There was also a biscuit. I would not eat it.' },
     ],
+    facts: ['exrival'],
     text: 'Nobody ever added it up. It is a different year and a different fight, so it is not going to get any longer. They would like to know what to do with it, and they sent me to ask, because nobody else wanted to.',
     choices: [
       { text: 'Take a photograph. Make sure that {exrival} gets one.', hint: 'It ends well',
