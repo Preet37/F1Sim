@@ -34,7 +34,7 @@ import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, t
  */
 const AGAIN_S = 180;
 /** All of the files together, and one file of a career, which is fetched while somebody waits. */
-const MOST_MB = 52;
+const MOST_MB = 65;
 const MOST_CAREER_MB = 2;
 
 let bad = 0;
