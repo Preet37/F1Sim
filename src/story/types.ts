@@ -50,6 +50,8 @@ export interface Only {
 
 export interface Line {
   who: CastId;
+  /** What comes before it, in a brisk scene. Shown smaller, so that the question stands out. */
+  lead?: string;
   text: string;
   mood?: Mood;
   shot?: Shot;
@@ -94,6 +96,12 @@ export interface Scene {
   there: CastId[];
   /** Names and numbers that are not said out loud, on the screen until you answer. */
   slips?: { label: string; value: string }[];
+  /**
+   * Questions one after another, as at the rail in the paddock. The answers are
+   * there with the question, what was picked is not said again at length, and
+   * Skip leaves for good.
+   */
+  brisk?: true;
   beats: Beat[];
 }
 

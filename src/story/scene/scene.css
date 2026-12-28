@@ -28,6 +28,16 @@
 @media (max-height: 460px) { .scene-answers { grid-auto-flow: column; grid-auto-columns: 1fr; width: 94vw; } .scene-answer { font-size: 14px; padding: 8px 10px; gap: 9px; } .scene-bar { height: 26px; } .scene-skip, .scene-next { padding: 5px 9px; } }
 @media (prefers-reduced-motion: reduce) { .scene-caption { transition: none; } }
 
+/* At the rail: the question stays up, and the answers are under it. */
+.scene-answers.with-question { width: min(92vw, 800px); gap: 7px; }
+.with-question::before { content: ''; position: absolute; z-index: -1; inset: -46px -90px -60px; background: radial-gradient(closest-side, rgba(6, 9, 14, 0.62), rgba(6, 9, 14, 0.4) 60%, transparent); pointer-events: none; }
+.scene-asked { margin-bottom: 5px; font: 600 clamp(18px, 1.6vw, 25px)/1.34 var(--font-ui, 'Titillium Web', system-ui, sans-serif); text-wrap: pretty; text-shadow: 0 0 3px rgba(0, 0, 0, 0.9), 0 2px 12px rgba(0, 0, 0, 0.8); }
+.scene-asked .scene-who { display: block; font-size: 0.72em; }
+.scene-lead { display: block; font-size: 0.8em; font-weight: 400; margin: 1px 0 3px; }
+@media (max-width: 600px) { .scene-asked { font-size: 17px; } }
+.with-question .scene-answer { min-height: 44px; padding: 7px 16px 7px 11px; font-size: clamp(15px, 1.2vw, 18px); }
+.scene-play.is-asking.is-brisk .scene-skip { visibility: visible; }
+
 .scene-answer-text { display: grid; gap: 2px; }
 .scene-answer-hint { font-size: 0.74em; font-weight: 400; opacity: 0.68; }
 .scene-notes { position: absolute; z-index: 3; left: 50%; bottom: calc(max(6.4vh, 30px) + 4vh); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: min(88vw, 820px); transition: opacity 0.4s ease; }

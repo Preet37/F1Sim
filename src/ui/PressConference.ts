@@ -108,6 +108,8 @@ export interface PressAnswer {
 export interface PressQuestion {
   id: string;
   text: string;
+  /** What they say before they ask. */
+  lead?: string;
   /** Who asked. Generated from the round's seed when omitted. */
   askedBy?: { name: string; outlet: string; portrait?: string };
   answers: readonly PressAnswer[];
@@ -270,6 +272,7 @@ export function buildPressConference(
     const text = document.createElement('div');
     text.className = 'presser-q';
     text.textContent = q.text;
+    if (q.lead) div('presser-lead', body, q.lead);
     body.appendChild(text);
     ask.appendChild(body);
 
