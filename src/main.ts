@@ -70,8 +70,10 @@ import { buildRatingsReveal } from './ui/RatingsReveal';
 import type { MarketSort } from './career/DriverRatings';
 import { decisionList, newsFeed } from './ui/Briefing';
 import { phonePage, phoneTile } from './ui/Phone';
+import { askedBy, atTheRail, lastWord, type RailQuestion } from './career/AtTheRail';
 import { keepWatched } from './career/Feed';
 import { toldBefore } from './career/OnAir';
+import type { Tone } from './career/Said';
 import { RaceNotes } from './career/RaceNotes';
 import { buildPreparation } from './ui/Preparation';
 import { clearLiveryDesigns, registerLiveryDesign } from './render/Livery';
@@ -126,6 +128,8 @@ import { PauseMenu } from './ui/PauseMenu';
 import { STORY_TITLE } from './story/index';
 import { actorOf, playCareerTalk } from './story/careerTalk';
 import { hasActor } from './story/people';
+import { effectNotes } from './story/pressScene';
+import { playPress } from './story/pressTalk';
 import { stagedScenes } from './story/ScenePlayer';
 import { StoryMode } from './story/StoryMode';
 import type { StoryRun } from './story/StoryRun';
@@ -7393,8 +7397,49 @@ class Game {
   private showPresser(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
+    if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.showPresser(result, onContinue)); return; }
     this.setScreen('presser');
+    this.screenRoot.replaceChildren();
+    // Asked for once: what has been asked is not asked again for a while.
+    const questions = atTheRail(career, pressQuestions(career, result));
+    void this.stagePress(career, result, questions).then((played) => {
+      if (this.career !== career || this.screen !== 'presser') return;
+      if (played) { this.saveCareer(); onContinue(); } else this.showPresserPage(career, result, questions, onContinue);
+    });
+  }
 
+  /** The questions over the rail in the paddock. False when it cannot be drawn, and nothing has been said. */
+  private async stagePress(career: Career, result: RoundResult, questions: readonly RailQuestion[]): Promise<boolean> {
+    if (questions.length === 0) return true;
+    const team = findTeam(career.state.world, career.state.teamId) ?? getTeam(career.state.teamId);
+    const said: Tone[] = [];
+    try {
+      await playPress(document.getElementById('app') as HTMLElement, {
+        questions, where: 'The paddock. ' + getCircuit(result.circuitId).name + ', after the race.', light: getCircuit(result.circuitId).ambience === 'night' ? 'night' : 'dusk',
+        askedByWren: (career.state.narrative.aired?.ids ?? []).filter((id) => id.startsWith('wren-')).length,
+        answer: (q, i) => {
+          const a = questions[q].answers[i];
+          career.answerPress(result, questions[q], a);
+          said.push(a.tone);
+          this.saveCareer();
+          return { notes: effectNotes(a.effects), last: q === questions.length - 1 ? lastWord(career, said) : null };
+        },
+      }, {
+        low: () => this.renderer.menuQuality === 'low',
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        helmet: () => career.state.player.helmet,
+        face: () => this.profiles.active?.face,
+        sound: this.audio.room,
+      });
+      return true;
+    } catch (err) {
+      console.warn('The questions cannot be staged', err);
+      return said.length > 0;
+    }
+  }
+
+  /** The same questions on a page, for a device that cannot draw the paddock. */
+  private showPresserPage(career: Career, result: RoundResult, asked: readonly RailQuestion[], onContinue: () => void): void {
     const s = career.state;
     const circuit = getCircuit(result.circuitId);
     const grid = career.grid();
@@ -7416,7 +7461,7 @@ class Game {
     const panelIds = result.order.slice(0, 3);
     if (myPos === 0 || myPos > 3) panelIds[2] = me;
 
-    const questions: PressQuestion[] = pressQuestions(career, result);
+    const questions: PressQuestion[] = asked.map((q) => ({ ...q, askedBy: askedBy(q.by) }));
 
     buildPressConference(body, {
       circuitName: circuit.name,

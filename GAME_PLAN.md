@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**195 problems found. 194 done, 1 to go.**
+**201 problems found. 200 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 48 | 48 |
+| Found later, by playing it | 54 | 54 |
 
 ## How to use a prompt
 
@@ -1743,6 +1743,60 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Do this.** Put them low on the left, as a film does (`src/story/scene/scene.css`).
 - **It is right when.** No face is behind a word.
 
+### [x] NEW-49. What a race had to tell you is lost
+
+> **Done.** It is.
+
+- **What the player sees.** You close the page while the talk after a race is on. When you come back, nobody ever says it.
+- **Why it happens.** The talk was marked as held before anybody had heard it.
+- **Do this.** Keep it in the career as owed until it is answered (`src/career/CareerState.ts`, `Career.ts`), and open the career on it.
+- **It is right when.** Close the page in the middle of the talk, open it again, and the talk is there.
+
+### [x] NEW-50. Purple for nothing
+
+> **Done.** It is.
+
+- **What the player sees.** On the first lap, and on the lap out of the pits, the board shows the best sector of anybody.
+- **Why it happens.** A sector was judged only once a whole lap counted.
+- **Do this.** Count sectors as they are driven (`isSessionBestSector` in `src/race/RaceEngine.ts`), and show no live time on a lap out of the pits.
+- **It is right when.** On the first lap only the quickest car is purple.
+
+### [x] NEW-51. The leader is missing from the board
+
+> **Done.** You do.
+
+- **What the player sees.** On a laptop, 17 of 20 cars fit, and in Formula 2 the first two of 22 fall off the top.
+- **Why it happens.** Rows had a smallest height that did not know how many cars there are.
+- **Do this.** Let a row shrink to 15 pixels when that is what it takes (`src/ui/Hud.ts`). The letters stay the same size.
+- **It is right when.** At 1280 by 720 you see every car, in Formula 1 and Formula 2.
+
+### [x] NEW-52. Scenes go blocky on a slow computer
+
+> **Done.** It has.
+
+- **What the player sees.** People and rooms break up into squares.
+- **Why it happens.** The scene lowered its own sharpness until it was quick enough, down to less than half.
+- **Do this.** Wait longer and stop at three quarters (`src/story/scene/Stage.ts`).
+- **It is right when.** A scene on a slow computer has clean edges.
+
+### [x] NEW-53. The lips do not meet
+
+> **Done.** In 99 of 100, from 43.
+
+- **What the player sees.** You hear an M or a B, and the mouth is open.
+- **Why it happens.** Each moment was mixed with the one before and after it.
+- **Do this.** Let the nearest M, B or P count by itself, and let the jaw go with the syllable (`mouthAt` in `src/audio/Speak.ts`).
+- **It is right when.** Over 86 recorded lines, the lips meet on nearly every M, B and P.
+
+### [x] NEW-54. The opening shows one car and no story
+
+> **Done.** It is 22 seconds long, all of it made in the game.
+
+- **What the player sees.** The first thing you see is a car in a dark room and a title. Nobody in it, no race, no sound of a voice.
+- **Why it happens.** It was made before there were people and scenes.
+- **Do this.** Play a short one the first time, with a button to skip it, and keep it in the menu (`src/ui/OpeningFilm.ts`).
+- **It is right when.** A new player sees it once. It can be skipped at any moment.
+
 ---
 
 ## The media: a story of its own
@@ -1764,7 +1818,7 @@ After a race you answer two or three questions, a number moves, and nobody ever 
 
 ### [x] MED-2. The phone
 
-> **Done.** Eight accounts and 342 posts in `src/career/FeedPosts.ts`, and 25 moments to post in yourself. The team's own account is kept by the garage of your own car, because most of the teams are real.
+> **Done.** In `src/ui/Phone.ts` and `src/career/Feed.ts`: eight accounts that write about your own races.
 
 There is no crowd in a career. The fan number goes up and down and you never meet a fan.
 
@@ -1792,7 +1846,9 @@ The biggest thing missing: somebody with a camera and a reason of their own. Thi
 - **Do this.** Write the arc as `film.ts`, with a page for Priya among the people, and what you did remembered by at least three others. She needs a face: use one of the made-up people who already exist and is not used elsewhere, or have one built.
 - **It is right when.** All three first answers lead to an ending that makes sense, no scene mentions a thing the player did not do, and somebody who reads only the player's side of it can tell you what Priya wants.
 
-### [ ] MED-4. The press conference looks like one
+### [x] MED-4. The press conference looks like one
+
+> **Done.** A rail in the paddock, three reporters and you, in `src/story/pressScene.ts`. Without the paddock file the old page opens.
 
 The questions after a race are a page with buttons. The people to do it properly are already in the game, and so is the paddock, where drivers stand behind a rail and reporters lean over it.
 
@@ -1802,7 +1858,7 @@ The questions after a race are a page with buttons. The people to do it properly
 
 ### [x] MED-5. The commentators have read the paper too
 
-> **Done, but not recorded.** The lines are in `src/commentary/script/told.ts` and `tools/voice/lines.ts` knows them, as a pack called `told`. Until `record.py` has made that pack, the commentators say nothing about it.
+> **Done.** In `src/commentary/Told.ts`: once on a quiet lap, once more if the race answered it.
 
 The people calling the race know nothing about what you said.
 
