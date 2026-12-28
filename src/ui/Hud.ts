@@ -224,6 +224,10 @@ export class Hud {
   private heldCard: { at: number; raise: () => void } | null = null;
   private neutralCue!: HTMLElement;
   private neutralCueText!: HTMLElement;
+  private neutralCueTag!: HTMLElement;
+  /** The hint about Override, and how long it stands. It borrows race control's strip. */
+  private overrideHint = '';
+  private overrideHintUntil = -1;
 
   private subtitleEl!: HTMLElement;
   private subtitleWho!: HTMLElement;
@@ -922,7 +926,7 @@ export class Hud {
 
     // --- The two live cards, pinned to the bottom -------------------------
     this.neutralCue = this.el('hud-neutral-cue', this.notices);
-    this.el('cue-tag', this.neutralCue, 'Control');
+    this.neutralCueTag = this.el('cue-tag', this.neutralCue, 'Control');
     this.neutralCueText = this.el('cue-text', this.neutralCue, '');
     this.neutralCue.dataset.probe = 'neutral';
     this.neutralCue.style.display = 'none';
@@ -1570,12 +1574,21 @@ export class Hud {
     }
   }
 
+  /** Says once more what Override is for, beside the running order and never over the car. */
+  tellOverride(text: string, forMs: number): void {
+    this.overrideHint = text;
+    this.overrideHintUntil = performance.now() + forMs;
+  }
+
   private updateNeutralCue(engine: RaceEngine, player: CarEntry): void {
-    const cue = neutralisationCue(engine, player);
+    let cue = neutralisationCue(engine, player);
+    const hint = !cue && performance.now() < this.overrideHintUntil && player.physics.overrideReady && !player.physics.overrideActive;
+    if (hint) cue = { text: this.overrideHint, cls: 'hud-neutral-cue cue-warn' };
     if (!cue) {
       setStyle(this.neutralCue, 'display', 'none');
       return;
     }
+    setText(this.neutralCueTag, hint ? 'Override' : 'Control');
     setText(this.neutralCueText, cue.text);
     setClass(this.neutralCue, cue.cls);
     setStyle(this.neutralCue, 'display', 'flex');

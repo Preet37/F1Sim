@@ -5753,7 +5753,7 @@ class Game {
     if (overrideActive) this.overrideTold = 3;
     if (overrideReady && !this.overrideWas && this.overrideTold < 3 && engine.config.kind === 'race' && !this.finish) {
       this.overrideTold++;
-      this.renderer.say('You are close', 'Hold ' + this.overrideKey() + ' for full power.', 4000);
+      this.hud.tellOverride('You are close: hold ' + this.overrideKey() + ' for full power', 5000);
     }
     this.overrideWas = overrideReady;
   }

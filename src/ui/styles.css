@@ -6201,8 +6201,13 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 @media (max-height: 470px) {
   .hud-weather { bottom: calc(92px + var(--safe-b)); }
+  /* "Wings open" is wider than "DRS" was, and stood on the last figure of the speed. */
+  .hud-wheel:has(.has-override) .hud-speedvalue { font-size: 36px; }
+  .hud-ersbadge.has-override { margin-bottom: -2px; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
+  .hud-wheel:has(.has-override) .hud-speedvalue { font-size: 36px; }
+  .hud:not(.is-touch):has(.has-override) .hud-gaps { top: calc(253px + var(--safe-t)); }
   .hud-gaps { gap: 6px; }
   .hud-gapvalue { font-size: 11.5px; }
   /* Below the running order, not across the names in it. */
