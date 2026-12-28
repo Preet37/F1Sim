@@ -10,7 +10,13 @@
  * Run: npm run probe:media              the full check
  *      npm run probe:media -- --say 2   prints one career's press, papers and film
  */
+import { Picker } from '../src/audio/Picker';
+import { VoiceBank } from '../src/audio/VoiceBank';
+import { toldBefore } from '../src/career/OnAir';
+import { TOLD } from '../src/commentary/script/told';
+import { flagKey, quietKeys, type Told } from '../src/commentary/Told';
 import { Rng } from '../src/core/MathUtils';
+import { DRIVERS } from '../src/data/teams';
 import { Career } from '../src/career/Career';
 import { PRESS_BACK, PRESS_SILENT } from '../src/career/PressBack';
 import { PRESS_QUESTIONS, pressQuestions } from '../src/career/PressRoom';
@@ -53,6 +59,20 @@ for (const q of [...PRESS_BACK, PRESS_SILENT]) for (const line of [q.text, ...q.
   check(!/[—–;]| {2}|^ | $/.test(line), 'punctuation nobody says out loud', q.id + ': ' + line);
 }
 
+// --- The booth, on paper --------------------------------------------------------
+const plain = (t: string): string => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
+const ANSWER = new Map([...PRESS_QUESTIONS, ...PRESS_BACK, PRESS_SILENT].flatMap((q) => q.answers.map((a, i) => [q.id + '-' + i, a[1]] as const)));
+const BOOTH = [...TOLD.values()].flat();
+check(BOOTH.length >= 28, 'too few lines for the commentators', String(BOOTH.length));
+for (const way of BOOTH) {
+  const about = way.key.slice(5), words = way.turns.map((t) => t.text).join(' ');
+  check(new Set(way.turns.map((t) => t.voice)).size === 2, 'only one of the two is talking', way.id);
+  check(!/[—–;"\d]| {2}/.test(words) && !/\b(he|she|his|her|him)\b/i.test(words), 'a line that cannot be recorded', way.id + ': ' + words);
+  // Miles repeats an answer word for word, and only after that answer.
+  if (/-\d$/.test(about)) check(ANSWER.has(about) && plain(words).includes(plain(ANSWER.get(about)!.replace('{rival}', '{whom}'))), 'a quote nobody gave', way.id + ': ' + words);
+}
+for (const [id, kind] of KIND_OF) if (['promise', 'boast', 'mock', 'blame'].includes(kind)) check(TOLD.has('told.' + id) || TOLD.has('told.' + kind), 'something loud that nobody can bring up', id);
+
 // --- The phone, on paper -----------------------------------------------------------------
 const POST = new Map(FEED_POSTS.map((p) => [p.id, p]));
 check(POST.size === FEED_POSTS.length, 'two posts with one id', String(FEED_POSTS.length - POST.size));
@@ -84,6 +104,7 @@ const nth = (n: number): string => NTH[n] ?? n + (n % 100 > 10 && n % 100 < 14 ?
 const same = (a: string, b: string): boolean => a.replace(/"/g, '\'') === b.replace(/"/g, '\'');
 const quoted = (t: string): string[] => [...t.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 
+const booth = new Picker([TOLD], 77), aired = new Map<string, number>(), rails = { quiet: 0, flag: 0 };
 const count = { posts: 0, seen: new Set<string>(), answers: 0, papers: 0, front: 0, asked: new Map<string, number>(), talks: new Map<string, number>(), films: 0, tapes: 0, edits: new Map<string, number>() };
 const endings = new Map<string, Set<string>>();
 const front: Record<string, string[]> = { hot: [], cool: [] };
@@ -100,6 +121,23 @@ for (let c = 0; c < CAREERS; c++) {
     : Career.create({ firstName: 'Robin', lastName: 'Tester', nationality: 'Italy', raceNumber: 47, seed });
   const mine: Mine[] = [];
   let film = 0;
+  /** Everything said in the booth this season. */
+  let spoken = new Set<string>();
+  const once = (id: string, where: string): void => { check(!spoken.has(id), 'the same sentence twice in a season', where + ' ' + id); spoken.add(id); };
+  const say1 = (told: Told, keys: readonly string[], where: string): { id: string; text: string } | null => {
+    const name = (n: string): { key: string; show: string } => ({ key: 'x', show: n }), about = career.world.tiers[career.tier].drivers.find((d) => d.id === told.about);
+    for (const k of keys) {
+      const got = booth.pick(k, { who: name('Tester'), ...(about ? { whom: name(about.lastName) } : {}) }, { ok: (o) => !told.used.includes(o.id) });
+      if (!got) continue;
+      told.used.push(got.id);
+      once(got.id, where);
+      aired.set(got.id, (aired.get(got.id) ?? 0) + 1);
+      const text = got.turns.map((t) => t.text).join(' ');
+      tell(c, '  BOOTH: ' + text);
+      return { id: got.id, text };
+    }
+    return null;
+  };
 
   // The phone. What happened is worked out here a second time, from the raw results and this probe's own notes.
   const seenPosts = new Map<string, number>();
@@ -271,10 +309,22 @@ for (let c = 0; c < CAREERS; c++) {
   for (let season = 0; season < SEASONS; season++) {
     talk('opening');
     const asked = new Set<string>();
+    spoken = new Set();
     while (!career.seasonComplete) {
       talk('pre');
       const s = career.state, r = simulateRound(career.world, career.season, career.tier, rng), me = s.playerDriverId;
       postOne(`career ${c} ${s.season.year} ${s.tier} before race ${career.round + 1}`);
+      // What the commentators know: the last thing the player said, if it was loud, and nothing older.
+      const told = toldBefore(s), before = `career ${c} ${s.season.year} ${s.tier} before race ${career.round + 1}`;
+      const loud = mine.filter((x) => x.year === s.season.year && x.round === career.round && ['promise', 'boast', 'mock', 'blame'].includes(KIND_OF.get(x.id) ?? ''));
+      check((told !== null) === (loud.length > 0), 'commentators who missed it, or made it up', before);
+      if (told) {
+        const from = loud.find((x) => x.id === told.id);
+        check(from !== undefined && KIND_OF.get(told.id) === told.kind, 'commentators who made it up', before + ': ' + told.id);
+        const heard = say1(told, quietKeys(told), before);
+        if (heard) rails.quiet++;
+        if (heard && /-\d#/.test(heard.id)) check(from !== undefined && plain(heard.text).includes(plain(from.text)), 'a quote nobody gave', before + ': ' + heard.text);
+      }
       // Some of them were driven, and somebody watched the pit lane and the other cars.
       const notes = rng.chance(0.5) ? { stops: s.tier === 'F3' || rng.chance(0.2) ? [] : [rng.range(2, 6.5)], serviced: 0, hits: rng.chance(0.3) ? rng.int(1, 4) : 0 } : null;
       if (notes) notes.serviced = notes.stops.length;
@@ -285,6 +335,17 @@ for (let c = 0; c < CAREERS; c++) {
       if (notes) keepWatched(s, notes);
       const where = `career ${c} ${s.season.year} ${s.tier} race ${career.round}`, pos = finishOf(r, me);
       tell(c, `\n${where}, ${getCircuit(r.circuitId).name}: ${pos === 0 ? 'out' : pos}`);
+      if (told) {
+        check(told.expected === career.lastRace?.expected, 'commentators who expected something else', where);
+        const other = told.about ? finishOf(r, told.about) : 0, key = flagKey(told, { place: pos, ...(told.about ? { other } : {}) }), e = career.lastRace!.expected;
+        const good = pos > 0 && (pos <= 3 || pos <= e - 3), poor = pos === 0 || pos >= e + 5, two = other > 0 && pos > 0 && told.kind !== 'blame';
+        const so: Record<string, boolean> = {
+          ahead: two && pos < other, behind: two && pos > other, won: !two && pos === 1, good: !two && good && pos > 1, poor: !two && poor && pos > 0, out: pos === 0,
+          thanks: told.kind === 'blame' && good, worse: told.kind === 'blame' && poor,
+        };
+        if (key) { check(so[key.slice(10)], 'commentators who saw another race', where + ': ' + key + ' for ' + pos + ' and ' + other); if (say1(told, [key], where)) rails.flag++; }
+        else check(!two && !good && !poor, 'commentators who missed the end of it', where);
+      }
       const mute = habit === 'silent' ? rng.chance(0.8) : rng.chance(0.06);
       const today: Mine[] = [];
       for (const q of mute ? [] : pressQuestions(career, r)) {
@@ -460,8 +521,36 @@ if (say < 0) {
   const unread = [...POST.keys(), ...MOMENTS.map((m) => 'me-' + m.id)].filter((id) => !count.seen.has(id));
   console.log(`On the phone           ${count.posts} posts read, ${count.seen.size} different ones of ${POST.size + MOMENTS.length}` + (unread.length ? '\n  not seen in this run: ' + unread.join(' ') : ''));
   console.log(`Front pages            ${pagesSeen.size} different ones, read in ${printed} ways a chapter can end`);
+  const silent = BOOTH.filter((w) => !aired.has(w.id));
+  check(silent.length <= 4, 'lines the commentators never get to', silent.map((w) => w.id).join(' '));
+  console.log(`In the commentary      ${rails.quiet} times at a quiet moment and ${rails.flag} at the flag, ${aired.size} different lines of ${BOOTH.length}` + (silent.length ? '\n  not heard in this run: ' + silent.map((w) => w.id).join(' ') : ''));
   console.log('Five hot answers       ' + front.hot.join('\n                       '));
   console.log('Five cool answers      ' + front.cool.join('\n                       '));
+}
+// --- Two races with the real commentators -----------------------------------------------------------
+if (say < 0) {
+  const { voiceRace } = await import('./lib/voiceRace');
+  // As if every line had been recorded already.
+  const bank = Object.assign(new VoiceBank(), {
+    has: () => true, load: async () => true, choose: async () => true,
+    secondsOf: (parts: readonly { text: string; pause: number }[]) => parts.reduce((t, p) => t + p.pause + p.text.length / 15.5, 0),
+  });
+  const cases: { told: Told; player: number; want: RegExp }[] = [
+    { told: { id: 'won-again-2', kind: 'boast', expected: 2, used: [] }, player: 0, want: /For me, yes/ },
+    { told: { id: 'riv-ahead-2', kind: 'mock', about: DRIVERS[8].id, expected: 10, used: ['told.mock#0'] }, player: 9, want: /second corner, was the answer/ },
+  ];
+  for (const { told, player, want } of cases) {
+    const r = await voiceRace({ circuit: 'redbullring', laps: 6, seed: 31 + player, player, told, bank });
+    const mineOn = r.lines.filter((l) => l.key.startsWith('told.')), starts = mineOn.filter((l) => l.who === 'lead'), at = told.id + ' in a real race';
+    const quiet = starts.filter((l) => !l.key.startsWith('told.flag')), flag = starts.filter((l) => l.key.startsWith('told.flag'));
+    check(quiet.length === 1 && want.test(quiet[0].text), 'commentators who did not bring it up once', at + ': ' + quiet.map((l) => l.text).join(' | '));
+    check(flag.length <= 1, 'commentators who go on about it', at);
+    const me = r.engine.playerCar!, other = r.engine.cars.find((x) => x.driver.id === told.about), place = (x: typeof me): number => (x.retired ? 0 : r.engine.standings.indexOf(x) + 1);
+    const key = flagKey(told, { place: place(me), ...(other ? { other: place(other) } : {}) });
+    check(flag.length === (key ? 1 : 0) && (!key || flag[0].key.startsWith(key)), 'commentators who saw another race', at + ': ' + key + ' and ' + flag.map((l) => l.key).join(' '));
+    for (const l of mineOn) for (const x of r.lines) check(x === l || !(x.who === 'engineer' || x.who === 'driver') || x.at >= l.at + (l.cut ?? l.seconds) - 0.25 || x.at + (x.cut ?? x.seconds) <= l.at + 0.25, 'commentators over the pit wall', at + ': ' + l.text + ' / ' + x.text);
+    console.log(`Heard in a real race   ${mineOn.map((l) => (l.who === 'lead' ? 'Miles' : 'Dex') + ', lap ' + l.lap + ': ' + l.text).join('\n                       ')}`);
+  }
 }
 if (failures.length > 0) {
   console.error('\nFAILED');

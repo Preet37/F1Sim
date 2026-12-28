@@ -39,7 +39,7 @@ picks another one, or shows it as text.
 | What | Where |
 |---|---|
 | Engineer and driver | `src/audio/script/radio.ts` |
-| The two commentators | `src/commentary/script/race.ts` |
+| The two commentators | `src/commentary/script/race.ts`, and what the player told the press in `told.ts` |
 | Names, numbers, corners, parts | `src/audio/names.ts`, `src/audio/said.ts` |
 | The story | `src/story/script/` |
 | Conversations in a career | `src/career/story/`, who has which voice in `src/audio/career.ts` |

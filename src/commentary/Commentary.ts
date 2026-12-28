@@ -6,6 +6,7 @@ import { getCompound } from '../data/tires';
 import type { CarEntry } from '../race/CarEntry';
 import type { RaceEngine } from '../race/RaceEngine';
 import type { Fight, RaceEvent, RaceWatch } from './RaceWatch';
+import { flagKey, quietKeys, type Told } from './Told';
 
 /**
  * The director: what the two commentators talk about now.
@@ -87,6 +88,8 @@ export class Commentary {
     private readonly engine: RaceEngine, private readonly watch: RaceWatch,
     private readonly mouth: Mouthpiece, private readonly picker: Picker,
     private readonly random: () => number = Math.random,
+    /** What the player said to the press after the last race, when it is worth bringing up. */
+    private readonly told: Told | null = null,
   ) {}
 
   /**
@@ -199,9 +202,10 @@ export class Commentary {
   private choose(key: string, fills: Fills): Chosen | null {
     const now = this.clock;
     const c = this.picker.pick(key, fills, {
-      ok: (o) => now - (this.usedAt.get(o.id) ?? -1e9) > AGAIN_S && o.turns.every((t) => !this.heard.has(t.text)),
+      ok: (o) => now - (this.usedAt.get(o.id) ?? -1e9) > AGAIN_S && o.turns.every((t) => !this.heard.has(t.text)) && !this.told?.used.includes(o.id),
     });
     if (!c) return null;
+    if (c.key.startsWith('told.')) this.told?.used.push(c.id);
     this.usedAt.set(c.id, now);
     for (const t of c.turns) this.heard.add(t.text);
     return c;
@@ -466,6 +470,19 @@ export class Commentary {
       : place <= 3 ? [['player.podium', who]] : place <= 10 ? [['player.scored', who]] : [['player.finish', who]]), { about: [car] });
   }
 
+  /** The driver the player talked about, when they are in this race. */
+  private get toldOf(): CarEntry | undefined { return this.told?.about ? this.engine.cars.find((c) => c.driver.id === this.told!.about) : undefined; }
+
+  /** The race has answered what the player said. Once every place is final. */
+  private answered(): void {
+    const { told, player: me, engine } = this;
+    if (!told || !me) return;
+    const place = (c: CarEntry): number => (c.retired || c.disqualified ? 0 : engine.standings.indexOf(c) + 1);
+    const other = this.toldOf;
+    const key = flagKey(told, { place: place(me), ...(other ? { other: place(other) } : {}) });
+    if (key) this.add(4, 60, () => [[key, { who: whoFill(me), ...(other ? { whom: whoFill(other) } : {}) }]], { about: [me] });
+  }
+
   /** Second and third, unless one of them is the player, who gets a sentence of their own. */
   private others(): readonly Try[] | null {
     const [, b, c] = this.engine.standings;
@@ -486,6 +503,7 @@ export class Commentary {
         this.add(9, 60, () => [[winner === first ? 'win.still' : winner === this.player ? 'win.player' : 'win.after', who]], { about: [winner] });
       }
       this.add(6, 60, () => this.others());
+      this.answered();
       this.add(3, 60, () => [['goodbye', this.circuit]], { wait: 2 });
       return;
     }
@@ -582,6 +600,15 @@ export class Commentary {
         },
         about: [me],
       }));
+    }
+    // What was said to the press waits for a lap with nothing in it.
+    const { told } = this;
+    if (told && me && watch.running(me) && !me.inPitLane && rc.neutralisation === 'none' && lap > 1 && engine.lapsRemaining > 1) {
+      topic('told', 1e6, 3.2, () => {
+        const other = this.toldOf;
+        const f = { who: whoFill(me), ...(other && watch.running(other) ? { whom: whoFill(other) } : {}) };
+        return { lines: () => quietKeys(told).map((k) => [k, f] as const), about: [me] };
+      });
     }
     const sky = engine.weather;
     const rain = sky.forecast.reading;

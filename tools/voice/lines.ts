@@ -5,6 +5,7 @@ import { CIRCUIT_NAMES, TEAM_NAMES, CORNERS, PARTS, WHYS } from '../../src/audio
 import { RADIO } from '../../src/audio/script/radio';
 import type { Book } from '../../src/audio/script/build';
 import { CIRCUIT_TALK, RACE } from '../../src/commentary/script/race';
+import { TOLD } from '../../src/commentary/script/told';
 import { storyLines } from '../../src/audio/story';
 import { talkLines } from '../../src/audio/career';
 
@@ -72,6 +73,7 @@ lines(RADIO, (p) => (p.voice === 'driver' ? 'driver' : 'radio'),
   (p) => (p.voice === 'driver' ? ['driver-m', 'driver-f'] : [p.voice]));
 lines(RACE, () => 'booth', (p) => [p.voice]);
 lines(CIRCUIT_TALK, (p) => p.key.replace('at.', 'at-'), (p) => [p.voice]);
+lines(TOLD, () => 'told', (p) => [p.voice]);
 
 // --- What goes in the holes --------------------------------------------------
 

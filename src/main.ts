@@ -71,6 +71,7 @@ import type { MarketSort } from './career/DriverRatings';
 import { decisionList, newsFeed } from './ui/Briefing';
 import { phonePage, phoneTile } from './ui/Phone';
 import { keepWatched } from './career/Feed';
+import { toldBefore } from './career/OnAir';
 import { RaceNotes } from './career/RaceNotes';
 import { buildPreparation } from './ui/Preparation';
 import { clearLiveryDesigns, registerLiveryDesign } from './render/Livery';
@@ -5486,7 +5487,8 @@ class Game {
       this.input.setOwnGears(this.settings.manualGears);
       // Before the slow part, so somebody is already talking while the circuit is built.
       this.audio.setSuspended(false);
-      await this.voices.begin(this.engine, this.storyRun !== null);
+      const told = this.career && config.kind === 'race' && !config.sprint && !run ? toldBefore(this.career.state) : null;
+      await this.voices.begin(this.engine, this.storyRun !== null, told);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;

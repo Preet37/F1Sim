@@ -1746,7 +1746,9 @@ The questions after a race are a page with buttons. The people to do it properly
 - **Start here.** `src/ui/CareerStory.ts`, `playStaged` in `src/story/ScenePlayer.ts`, `src/career/PressRoom.ts`.
 - **It is right when.** It takes no longer than the page did if you press on through it, Skip still works, and on a device which cannot draw it the page is still there.
 
-### [ ] MED-5. The commentators have read the paper too
+### [x] MED-5. The commentators have read the paper too
+
+> **Done, but not recorded.** The lines are in `src/commentary/script/told.ts` and `tools/voice/lines.ts` knows them, as a pack called `told`. Until `record.py` has made that pack, the commentators say nothing about it.
 
 The people calling the race know nothing about what you said.
 

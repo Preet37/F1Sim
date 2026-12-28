@@ -6,6 +6,7 @@ import type { Said } from '../../src/audio/phrases';
 import { TeamRadio } from '../../src/audio/TeamRadio';
 import { VoiceBank } from '../../src/audio/VoiceBank';
 import { RaceVoices } from '../../src/commentary/RaceVoices';
+import type { Told } from '../../src/commentary/Told';
 import { loopDelta } from '../../src/core/MathUtils';
 import { PHYSICS_DT } from '../../src/core/SimClock';
 import { getCircuit } from '../../src/data/tracks/circuits';
@@ -238,6 +239,8 @@ export interface VoiceRaceOptions {
   askEvery?: number;
   surname?: string;
   bank?: VoiceBank;
+  /** What the player told the press before it. */
+  told?: Told;
   /** Makes something happen: called before every step, talking or not. */
   stage?: (engine: RaceEngine, me: CarEntry) => void;
 }
@@ -307,7 +310,7 @@ export async function voiceRace(o: VoiceRaceOptions): Promise<VoiceRace> {
   const talk = o.talk !== false;
   // The welcome is said while the circuit is being built, before there is a clock.
   zero = ms + 2000;
-  if (talk) await Promise.all([voices.begin(engine), (async () => { for (let i = 0; i < 40; i++) { await Promise.resolve(); tick(0.05); } })()]);
+  if (talk) await Promise.all([voices.begin(engine, false, o.told ?? null), (async () => { for (let i = 0; i < 40; i++) { await Promise.resolve(); tick(0.05); } })()]);
 
   const FRAME = 2;
   let sheet = 0;

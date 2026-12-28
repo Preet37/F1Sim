@@ -9,6 +9,8 @@ import type { RaceEngine } from '../race/RaceEngine';
 import { Commentary } from './Commentary';
 import { RaceWatch } from './RaceWatch';
 import { CIRCUIT_TALK, RACE } from './script/race';
+import { TOLD } from './script/told';
+import type { Told } from './Told';
 
 /**
  * Everybody who talks during a session, behind four calls: `set` when the settings change,
@@ -35,7 +37,7 @@ export interface VoiceScreen extends RadioOutlet {
 const WAIT_MS = 2500;
 
 export class RaceVoices {
-  private readonly picker = new Picker([RACE, CIRCUIT_TALK], Math.floor(Math.random() * 0x7fffffff), 'f1sim.booth.said');
+  private readonly picker = new Picker([RACE, CIRCUIT_TALK, TOLD], Math.floor(Math.random() * 0x7fffffff), 'f1sim.booth.said');
   private settings: VoiceSettings = { radio: false, driver: 'off', commentary: false, subtitles: false, called: 'name' };
   private watch: RaceWatch | null = null;
   private talk: RadioTalk | null = null;
@@ -43,6 +45,8 @@ export class RaceVoices {
   private engine: RaceEngine | null = null;
   /** A race out of the story. The people in it have the radio, and nobody commentates over them. */
   private story = false;
+  /** What the player told the press after the last race. */
+  private told: Told | null = null;
   private outro = 0;
 
   constructor(private readonly audio: AudioEngine, private readonly screen: VoiceScreen) {
@@ -71,10 +75,11 @@ export class RaceVoices {
   static knows(surname: string): boolean { return surnameKey(surname) !== null; }
 
   /** A session has been built. Comes back when there is something to say, or has waited long enough. */
-  async begin(engine: RaceEngine, story = false): Promise<void> {
+  async begin(engine: RaceEngine, story = false, told: Told | null = null): Promise<void> {
     this.leave();
     this.engine = engine;
     this.story = story;
+    this.told = told;
     radioPicker.newRace();
     this.picker.newRace();
     setPlayerName(engine.playerCar?.driver.firstName ?? '');
@@ -86,7 +91,7 @@ export class RaceVoices {
     }
     this.watch = new RaceWatch(engine);
     this.talk = new RadioTalk(engine, this.watch, this.screen);
-    if (engine.config.kind !== 'practice' && !story) this.commentary = new Commentary(engine, this.watch, this.audio.booth, this.picker);
+    if (engine.config.kind !== 'practice' && !story) this.commentary = new Commentary(engine, this.watch, this.audio.booth, this.picker, Math.random, told);
     await Promise.race([this.fetch(engine), new Promise((r) => { window.setTimeout(r, WAIT_MS); })]);
     if (this.engine === engine) await this.commentary?.welcome();
   }
@@ -104,7 +109,7 @@ export class RaceVoices {
     const want = [
       ...names,
       ...(radio ? ['radio', 'radio-you'] : []),
-      ...(commentary && engine.config.kind !== 'practice' && !this.story ? ['booth', 'at-' + engine.track.def.id] : []),
+      ...(commentary && engine.config.kind !== 'practice' && !this.story ? ['booth', 'at-' + engine.track.def.id, ...(this.told ? ['told'] : [])] : []),
     ];
     await Promise.all([...want.map((n) => voices.load(n)), radio && driver !== 'off' ? voices.choose(driver === 'man' ? 'driver-m' : 'driver-f') : null]);
     radioPicker.has = radio && await voices.load('radio') ? voices.has : null;
