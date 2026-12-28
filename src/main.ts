@@ -5536,11 +5536,13 @@ class Game {
 
   /** The people in the story, out loud. With no recording of a line, its words are on the screen. */
   private storyVoices: StoryVoices | null = null;
-  private readonly speakStory: Speak = (line) => {
+  /** The same people talk in the story and in a career, so whichever comes first makes them. */
+  private people(): StoryVoices {
     if (!this.storyVoices) this.audio.host(this.storyVoices = new StoryVoices(this.audio.voices));
     this.storyVoices.you = this.settings.voices.driver === 'woman' ? 'f' : 'm';
-    return this.storyVoices.speak(line);
-  };
+    return this.storyVoices;
+  }
+  private readonly speakStory: Speak = (line) => this.people().speak(line);
 
   /** Nineteen Letters. It knows its own order; this lends it the game. */
   private readonly story = new StoryMode({
@@ -7532,7 +7534,7 @@ class Game {
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
         sound: this.audio.room,
-        speak: this.storyVoices?.talk(moment.event.id, moment.speaker.id, actorOf(moment)),
+        speak: this.people().talk(moment.event.id, moment.speaker.id, actorOf(moment)),
       });
       return true;
     } catch (err) {
