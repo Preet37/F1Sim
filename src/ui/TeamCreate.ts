@@ -6,8 +6,10 @@ import { NATIONS, helmetForDriver } from '../career/Identity';
 import { Career, FOUNDING_REPUTATION } from '../career/Career';
 import { TYPICAL_LAP } from '../career/CarPace';
 import {
-  NEW_TEAM_CHASSIS, STARTING_BUDGET_USD, defaultDepartments, engineOffers, factoryAnnualCostUsd,
+  NEW_TEAM_CHASSIS, defaultDepartments, engineOffers, factoryAnnualCostUsd,
 } from '../career/MyTeam';
+import { PRESETS, REAL_SEASON, type TeamRules } from '../career/TeamRules';
+import { rulesPage } from './TeamRulesPage';
 import { DEFAULT_LIVERY_DESIGN, drawMark, type LiveryDesign } from '../render/LiveryDesign';
 import type { WorldDriver } from '../career/World';
 import { ratingsFor } from '../career/DriverRatings';
@@ -30,6 +32,7 @@ export interface CreatedTeam {
   design: LiveryDesign;
   powerUnitId: string;
   teammate: WorldDriver;
+  rules: TeamRules;
 }
 
 export interface TeamCreateOptions {
@@ -56,10 +59,16 @@ const DEFAULT_NAME = 'Northgate Racing';
 const STEPS = [
   { id: 'name', label: 'Name', title: 'What is your team called?', note: 'This is the name on the entry list and the timing screen.' },
   { id: 'colours', label: 'Colours', title: 'What does the car look like?', note: 'You can repaint it whenever you like, for free.' },
+  { id: 'rules', label: 'Money', title: 'How hard should it be?', note: 'Pick one, or change what you like. It stays like this for the whole career.' },
   { id: 'engine', label: 'Engine', title: 'Who builds your engine?', note: 'A faster engine costs more every year. The deal is for three years.' },
   { id: 'teammate', label: 'Teammate', title: 'Who drives the other car?', note: 'They score points for the team too. A better driver wants more pay.' },
   { id: 'review', label: 'Check', title: 'Ready to race?', note: 'Look it over. You can change anything by going back.' },
 ] as const;
+type StepId = (typeof STEPS)[number]['id'];
+const stepAt = (id: StepId): number => STEPS.findIndex((s) => s.id === id);
+
+/** Nobody signs away the last of the money. This much always stays for the car. */
+const KEEP_USD = 5_000_000;
 
 export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): TeamCreateHandle {
   const agents = Career.freeAgentsFor(opts.seed);
@@ -72,7 +81,7 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
   const cheapest = offers.filter((o) => o.available).sort((a, b) => a.costUsd - b.costUsd)[0];
   const state = {
     name: DEFAULT_NAME, shortName: 'Northgate', code: 'NGR', baseCountry: 'United Kingdom',
-    powerUnitId: cheapest.unit.id, teammate: agents[0],
+    powerUnitId: cheapest.unit.id, teammate: agents[0], rules: { ...REAL_SEASON } as TeamRules,
   };
   let livery: LiveryChoice = {
     colour: 0x0f4d35,
@@ -110,22 +119,24 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
   title.tabIndex = -1;
   const note = el('p', 'tm-text', right);
   const pages = STEPS.map((s) => el('div', 'tc-page tc-' + s.id, right));
-  pages[1].appendChild(editor.panel);
+  const pageOf = (id: StepId): HTMLElement => pages[stepAt(id)];
+  pageOf('colours').appendChild(editor.panel);
+  const rules = rulesPage(pageOf('rules'), () => state.rules, (r) => { state.rules = r; fitBudget(); paintPurse(); paintChoices(); });
 
   // Name. The short name and the code follow the full one until edited.
   let shortEdited = false;
   let codeEdited = false;
-  field(pages[0], 'Team name', state.name, 28, (v) => {
+  field(pageOf('name'), 'Team name', state.name, 28, (v) => {
     state.name = v;
     if (!shortEdited) { state.shortName = v.trim().split(/\s+/)[0] ?? ''; short.value = state.shortName; }
     if (!codeEdited) { state.code = autoCode(v); code.value = state.code; }
     paintCar();
   });
-  const short = field(pages[0], 'Short name', state.shortName, 16, (v) => { shortEdited = true; state.shortName = v; });
-  const code = field(pages[0], 'Three letters for the timing screen', state.code, 3, (v) => {
+  const short = field(pageOf('name'), 'Short name', state.shortName, 16, (v) => { shortEdited = true; state.shortName = v; });
+  const code = field(pageOf('name'), 'Three letters for the timing screen', state.code, 3, (v) => {
     codeEdited = true; state.code = v.toUpperCase(); paintCar();
   });
-  const base = el('label', 'tc-field', pages[0]);
+  const base = el('label', 'tc-field', pageOf('name'));
   el('span', '', base, 'Where it is based');
   const select = document.createElement('select');
   for (const n of NATIONS) {
@@ -155,14 +166,22 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
   }
 
   const engine = (): (typeof offers)[number] => offers.find((o) => o.unit.id === state.powerUnitId)!;
-  const leftUsd = (): number => STARTING_BUDGET_USD - factoryUsd - engine().costUsd - state.teammate.salaryUsd;
+  const spareWith = (engineUsd: number, payUsd: number): number => state.rules.budgetUsd - factoryUsd - engineUsd - payUsd;
+  const leftUsd = (): number => spareWith(engine().costUsd, state.teammate.salaryUsd);
+
+  /** A smaller budget may not pay for what was chosen with a larger one. */
+  function fitBudget(): void {
+    if (leftUsd() >= KEEP_USD) return;
+    state.powerUnitId = cheapest.unit.id;
+    if (leftUsd() < KEEP_USD) state.teammate = agents.slice().sort((a, b) => a.salaryUsd - b.salaryUsd)[0];
+  }
 
   /** Where the starting money goes. The last part is what builds the car. */
   function paintPurse(): void {
     purse.innerHTML = '';
     const spare = leftUsd();
     const top = el('div', 'tm-line-top', purse);
-    el('span', '', top, 'You start with ' + usd(STARTING_BUDGET_USD));
+    el('span', '', top, 'You start with ' + usd(state.rules.budgetUsd));
     el('b', spare < 25_000_000 ? 'low' : '', top, usd(spare) + ' left to improve the car');
     const parts: [string, number, string][] = [
       ['Factory', factoryUsd, 'f'], ['Engine', engine().costUsd, 'e'],
@@ -171,7 +190,7 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
     const track = el('div', 'tc-track', purse);
     const key = el('div', 'tc-key', purse);
     for (const [name, value, cls] of parts) {
-      el('i', cls, track).style.width = value / STARTING_BUDGET_USD * 100 + '%';
+      el('i', cls, track).style.width = value / state.rules.budgetUsd * 100 + '%';
       const k = el('span', cls, key);
       k.append(name + ' ');
       el('b', '', k, usd(value));
@@ -197,40 +216,46 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
   }
 
   function paintChoices(): void {
-    const top = offers[0].powerMult;
-    pages[2].innerHTML = '';
+    const top = offers[0].powerMult, engines = pageOf('engine'), drivers = pageOf('teammate');
+    engines.innerHTML = '';
     for (const o of offers) {
       const slower = (top / o.powerMult - 1) * 100 * TYPICAL_LAP.power;
-      choice(pages[2], o.unit.id === state.powerUnitId, o.unit.shortName, [
+      const paid = o.unit.id === state.powerUnitId || spareWith(o.costUsd, state.teammate.salaryUsd) >= KEEP_USD;
+      choice(engines, o.unit.id === state.powerUnitId, o.unit.shortName, [
         ['a lap', slower < 0.005 ? 'Fastest' : '+' + secs(slower)],
         ['a year', o.costUsd > 0 ? usd(o.costUsd) : 'Free'],
-      ], o.available ? () => { state.powerUnitId = o.unit.id; refresh(); } : null,
+      ], o.available && paid ? () => { state.powerUnitId = o.unit.id; refresh(); } : null,
       // The whole car, not the engine alone, so Team HQ shows the same number later.
-      o.available ? 'Breaks down in about 1 race in '
-        + Math.round(1 / (NEW_TEAM_CHASSIS.failureRate + o.failureRate)) : o.reason + '.');
+      !o.available ? o.reason + '.' : !paid ? 'You cannot pay for this one.' : 'Breaks down in about 1 race in '
+        + Math.round(1 / (NEW_TEAM_CHASSIS.failureRate + o.failureRate)));
     }
-    pages[3].innerHTML = '';
+    drivers.innerHTML = '';
     for (const d of agents) {
-      choice(pages[3], d === state.teammate, d.firstName + ' ' + d.lastName, [
+      const paid = d === state.teammate || spareWith(engine().costUsd, d.salaryUsd) >= KEEP_USD;
+      choice(drivers, d === state.teammate, d.firstName + ' ' + d.lastName, [
         ['rating', String(ratingsFor(d).rtg)], ['a year', usd(d.salaryUsd)],
-      ], () => { state.teammate = d; refresh(); },
-      d.age + ', ' + d.nationality + (d.experience === 0 ? ', new to racing at this level' : ''), d);
+      ], paid ? () => { state.teammate = d; refresh(); } : null,
+      !paid ? 'You cannot pay for them.'
+        : d.age + ', ' + d.nationality + (d.experience === 0 ? ', new to racing at this level' : ''), d);
     }
   }
 
   function paintReview(): void {
-    const p = pages[4];
+    const p = pageOf('review');
     p.innerHTML = '';
-    const line = (label: string, value: string, to: number): void => {
+    const line = (label: string, value: string, to: StepId): void => {
       const r = el('div', 'tc-line', p);
       const words = el('div', 'tm-job-words', r);
       el('span', 'tm-job-dept', words, label);
       el('span', 'tm-job-name', words, value);
-      btn(r, 'Change', 'btn ghost', () => go(to), 'Change: ' + label);
+      btn(r, 'Change', 'btn ghost', () => go(stepAt(to)), 'Change: ' + label);
     };
-    line('Team', state.name.trim() || DEFAULT_NAME, 0);
-    line('Engine', engine().unit.shortName + (engine().costUsd > 0 ? ', ' + usd(engine().costUsd) + ' a year' : ', free'), 2);
-    line('Drivers', opts.driverName + ' and ' + state.teammate.firstName + ' ' + state.teammate.lastName, 3);
+    line('Team', state.name.trim() || DEFAULT_NAME, 'name');
+    const r = state.rules;
+    line('Money and rules', (r.preset === 'own' ? 'Your own' : PRESETS[r.preset].name) + ', ' + usd(r.budgetUsd)
+      + (r.capUsd === null ? ', no spending limit' : ''), 'rules');
+    line('Engine', engine().unit.shortName + (engine().costUsd > 0 ? ', ' + usd(engine().costUsd) + ' a year' : ', free'), 'engine');
+    line('Drivers', opts.driverName + ' and ' + state.teammate.firstName + ' ' + state.teammate.lastName, 'teammate');
     el('p', 'tm-text', p, 'You start with the slowest car on the grid, or close to it. That is normal. '
       + 'You have ' + usd(leftUsd()) + ' to make it faster, and the sponsors pay after every race. '
       + 'Most new teams need three or four seasons to reach the middle of the field.');
@@ -240,6 +265,7 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
   function refresh(): void {
     const at = [...pages[step].querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     paintPurse();
+    if (STEPS[step].id === 'rules') rules.paint();
     paintChoices();
     paintReview();
     if (at >= 0) pages[step].querySelectorAll('button')[at]?.focus();
@@ -283,7 +309,7 @@ export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): Tea
       code: (state.code.trim() || autoCode(name)).toUpperCase().slice(0, 3),
       baseCountry: state.baseCountry,
       colour: paint.colour, accent: paint.accent, design: paint.design,
-      powerUnitId: state.powerUnitId, teammate: state.teammate,
+      powerUnitId: state.powerUnitId, teammate: state.teammate, rules: state.rules,
     });
   }
 

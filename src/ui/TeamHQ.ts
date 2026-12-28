@@ -1,19 +1,28 @@
 import './career.css';
 import './myteam.css';
 import { newsFeed, type BriefingRoutes } from './Briefing';
-import { barColour, btn, card, el, face, hexOf, jobName, meter, nth, pips, races, readyFor, secs, usd } from './teamKit';
-import { jobLength, paintFactory, paintUpgrades, type UpgradesView } from './TeamUpgrades';
+import { barColour, btn, card, el, face, hexOf, meter, nth, pips, races, readyFor, secs, usd } from './teamKit';
+import { paintFactory } from './TeamFactory';
+import { fewer, jobLength, paintUpgrades, raceIn, type UpgradesView } from './TeamUpgrades';
 import { paintMoney } from './TeamMoney';
+import { TEO, facePicture, sayOnce, type Talker } from './HeadCard';
+import { BUILDING_NAME, type FactoryView } from './FactoryView';
+import type { FactoryVoices } from '../audio/heads';
+import { HEADS, TEO_SAYS, headToday, lineOf, teoIsHere, type HeadNews } from '../career/Heads';
 import { carLadder, engineersPick, outlook } from '../career/Advice';
 import type { Career } from '../career/Career';
 import { TYPICAL_LAP, averageLapWorth, lapGainS, lapWorth } from '../career/CarPace';
-import { AMBITION, COST_CAP_USD, DEPARTMENT_IDS, DEPARTMENT_NAME, engineBreakFeeUsd } from '../career/MyTeam';
+import { DEPARTMENT_IDS, DEPARTMENT_NAME, FIRST_BUILDING_USD, engineBreakFeeUsd, openDepartments } from '../career/MyTeam';
+import { nameOfJob } from '../career/DevTree';
 import { ENGINE_RACES } from '../career/Engines';
 import { performanceOf } from '../career/World';
 import { playerHelmet } from '../career/CareerState';
 import { helmetForDriver } from '../career/Identity';
 import { getCircuit } from '../data/tracks/circuits';
+import type { BuildingId } from '../render/factory/Buildings';
 import { ask } from './Dialog';
+import { moodOf, offerPanel } from './OfferPanel';
+import { LEAVES_UNDER, moodWord } from '../career/Contracts';
 
 /**
  * TEAM HQ: where an owner runs the team between races.
@@ -23,10 +32,10 @@ import { ask } from './Dialog';
  * other pages are where each of those is acted on.
  *
  * The page is built once and repainted in place. Rebuilding it on every press
- * would lose the reader's place and drop the 3D car.
+ * would lose the reader's place and drop the picture of the factory.
  */
 
-type ToUpgrades = (department?: UpgradesView['department'], efficiency?: boolean) => void;
+type ToUpgrades = (department?: UpgradesView['department']) => void;
 
 export type HqTab = 'overview' | 'upgrades' | 'factory' | 'money' | 'contracts';
 
@@ -36,8 +45,8 @@ const TABS: readonly [HqTab, string][] = [
 ];
 
 /** Kept while the game is open, so coming back from another screen returns to the same page. */
-const place: { tab: HqTab; view: UpgradesView; careerSeed: number } = {
-  tab: 'overview', view: { department: 'aero', efficiency: false }, careerSeed: -1,
+const place: { tab: HqTab; view: UpgradesView; building: BuildingId | null; talk: boolean; careerSeed: number } = {
+  tab: 'overview', view: { department: 'aero' }, building: null, talk: false, careerSeed: -1,
 };
 
 export interface TeamHQOptions {
@@ -45,8 +54,10 @@ export interface TeamHQOptions {
   /** Called after anything that changes the save, so the caller can persist. */
   onChange: () => void;
   routes: BriefingRoutes & { standings?: () => void };
-  /** Stands the team's car in a box. The caller owns the 3D stage. */
-  mountCar: (host: HTMLElement) => void;
+  /** The picture of the factory. The caller lets go of it when the screen closes. */
+  factory: FactoryView;
+  /** The people who run it. The caller stops them when the screen closes. */
+  voices: FactoryVoices;
   onDriver?: (driverId: string) => void;
   tab?: HqTab;
 }
@@ -56,7 +67,9 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
   if (place.careerSeed !== career.state.seed) {
     place.careerSeed = career.state.seed;
     place.tab = 'overview';
-    place.view = { department: 'aero', efficiency: false };
+    place.view = { department: 'aero' };
+    place.building = null;
+    place.talk = false;
   }
   if (opts.tab) place.tab = opts.tab;
 
@@ -83,8 +96,8 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
       // Straight to a department that can take work, not one that is busy.
       const busy = (d: string): boolean => !!career.myTeam?.projects.some((p) => p.department === d);
       if (id === 'upgrades' && busy(place.view.department)) {
-        const free = engineersPick(career)?.department ?? DEPARTMENT_IDS.find((d) => !busy(d));
-        if (free) place.view = { department: free, efficiency: false };
+        const free = engineersPick(career)?.department ?? openDepartments(career.myTeam!).find((d) => !busy(d));
+        if (free) place.view = { department: free };
       }
       show(id);
     });
@@ -103,41 +116,62 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
     pages[id] = page;
   });
 
-  // The car is mounted once: a second GL context per repaint would run the
-  // browser out of them.
   const over = el('div', 'tm-over', pages.overview);
   const nextHost = el('div', 'tm-at-next', over);
-  const bay = el('div', 'tm-bay tm-at-car', over);
+  const bay = el('div', 'tm-bay tm-at-place', over);
   const jobsHost = el('div', 'tm-at-jobs', over);
   const ladderHost = el('div', 'tm-at-ladder', over);
   const moneyHost = el('div', 'tm-at-money', over);
   const engineHost = el('div', 'tm-at-engine', over);
   const driversHost = el('div', 'tm-at-drivers', over);
   const newsHost = el('div', 'tm-at-news', over);
-  opts.mountCar(bay);
+  const view = el('div', 'tm-bay', bay);
   const plate = el('div', 'tm-plate', bay);
+  // The factory page keeps its picture while the words beside it are painted again.
+  const site = el('div', 'tm-site', pages.factory);
+  const siteView = el('div', 'tm-bay', site), sitePanel = el('div', 'tm-site-panel', site);
+  const choose = (id: BuildingId | null): void => {
+    place.building = id;
+    if (place.tab !== 'factory') { show('factory'); return; }
+    opts.factory.select(id);
+    const here = sitePanel.contains(document.activeElement);
+    paint();
+    // The list and one building are different pages, so the keyboard starts at the top of the new one.
+    if (here) sitePanel.querySelector('button')?.focus({ preventScroll: true });
+    if (body.scrollTop > sitePanel.offsetTop) sitePanel.scrollIntoView({ block: 'nearest' });
+  };
 
   const refresh = (): void => {
     const top = body.scrollTop;
-    const focused = [...root.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     opts.onChange();
-    paint();
+    repaint();
     body.scrollTop = top;
-    if (focused >= 0) root.querySelectorAll('button')[focused]?.focus({ preventScroll: true });
   };
-  const toUpgrades: ToUpgrades = (department, efficiency = false) => {
-    if (department) place.view = { department, efficiency };
+  /** Paints again without taking the button away from under the keyboard. */
+  const repaint = (): void => {
+    const all = (): HTMLButtonElement[] => [...root.querySelectorAll('button')];
+    const focused = all().indexOf(document.activeElement as HTMLButtonElement);
+    paint();
+    if (focused < 0) return;
+    const now = all(), near = now[focused];
+    (near && !near.disabled ? near : now.slice(0, focused).reverse().find((b) => !b.disabled))?.focus({ preventScroll: true });
+  };
+  const toUpgrades: ToUpgrades = (department) => {
+    if (department) place.view = { department };
     show('upgrades');
   };
 
   function paint(): void {
     const page = pages[place.tab];
-    if (place.tab !== 'overview') page.innerHTML = '';
+    if (place.tab !== 'overview' && place.tab !== 'factory') page.innerHTML = '';
+    opts.factory.refresh();
     switch (place.tab) {
       case 'overview':
-        paintNext(nextHost, opts, toUpgrades, show);
+        bay.hidden = !opts.factory.mount(view, choose, false);
+        opts.factory.select(null);
+        paintNext(nextHost, opts, toUpgrades, show, choose, refresh);
         paintPlate(plate, career);
-        paintJobs(jobsHost, career, toUpgrades);
+        paintJobs(jobsHost, career, toUpgrades, choose);
         paintLadder(ladderHost, career);
         paintPurse(moneyHost, career, () => show('money'));
         paintEngine(engineHost, career, refresh);
@@ -147,8 +181,13 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
           newsFeed(card(newsHost, 'News from the paddock'), career, 5, '');
         }
         break;
-      case 'upgrades': paintUpgrades(page, career, place.view, refresh, paint); break;
-      case 'factory': paintFactory(page, career, refresh); break;
+      case 'upgrades': paintUpgrades(page, career, opts.voices, place.view, () => { place.view.step = undefined; refresh(); }, repaint, choose); break;
+      case 'factory':
+        site.classList.toggle('blind', !opts.factory.mount(siteView, choose, true));
+        opts.factory.select(place.building);
+        sitePanel.innerHTML = '';
+        paintFactory(sitePanel, career, opts.voices, place.building, choose, refresh);
+        break;
       case 'money': paintMoney(page, career); break;
       case 'contracts': paintContracts(page, opts, refresh); break;
     }
@@ -162,11 +201,28 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
 // The one thing to do next
 // ===========================================================================
 
-interface Step { title: string; why: string; button: string; go: () => void; tone?: 'bad' }
+interface Step {
+  title: string; why: string; button: string; go: () => void; tone?: 'bad';
+  /** Somebody from the factory who says it, and their words. */
+  from?: Talker; says?: string;
+}
+
+/** What a head came to tell. It goes away when the owner has heard it. */
+function newsStep(career: Career, n: HeadNews, refresh: () => void): Step {
+  const from = HEADS[n.from], says = lineOf(n.from, n.kind, n.season + n.round)?.text;
+  return {
+    from, says, button: n.kind === 'failed' ? 'Try again' : 'Well done',
+    title: n.kind === 'moved' ? 'The ' + BUILDING_NAME[n.from].toLowerCase() + (n.what === 'Level 1' ? ' is open' : ' is larger now')
+      : n.what + (n.kind === 'ready' ? ' is on the car' : ' did not pass the check'),
+    why: n.kind === 'moved' ? n.what + ' of 5. Every upgrade from here is bigger and safer.'
+      : n.kind === 'ready' ? (n.lapS ? secs(n.lapS) + ' faster a lap.' : 'The car stops in about ' + raceIn(career.stopsWith('durability')) + ' now.') : 'Nothing is on the car, and the money is spent.',
+    go: () => { career.heardNews(); refresh(); },
+  };
+}
 
 /** The most useful thing the owner can do right now. Always exactly one. */
 function nextStep(
-  opts: TeamHQOptions, toUpgrades: ToUpgrades, show: (t: HqTab) => void,
+  opts: TeamHQOptions, toUpgrades: ToUpgrades, show: (t: HqTab) => void, choose: (id: BuildingId) => void, refresh: () => void,
 ): Step {
   const { career, routes } = opts;
   const t = career.myTeam!;
@@ -182,19 +238,35 @@ function nextStep(
       why: 'If it is still in debt after the last race, the board steps in. Twice, and they sell the team.',
       button: 'See the money', go: () => show('money') };
   }
+  if (t.word?.length) return newsStep(career, t.word[0], refresh);
   const pick = engineersPick(career);
   if (pick) {
-    const q = career.quoteProject(pick.department, pick.ambition, pick.efficiency);
-    const free = DEPARTMENT_IDS.filter((d) => !t.projects.some((p) => p.department === d));
+    const q = career.quoteProject(pick.department, pick.ambition, pick.efficiency, pick.step);
+    const nobody = t.projects.length === 0, teo = nobody && career.round > 0 && teoIsHere(career);
     return {
-      title: free.length === 3 ? 'Nobody is working on the car'
+      title: nobody ? 'Nobody is working on the car'
         : DEPARTMENT_NAME[pick.department] + ' has nothing to do',
-      why: 'Your engineers suggest ' + article(AMBITION[pick.ambition].name.toLowerCase()) + ': '
-        + secs(q.lapS) + ' faster a lap for ' + usd(q.costUsd) + '.',
+      why: nameOfJob({ ...pick, step: pick.step?.id }) + ': ' + (q.lapS > 0 ? secs(q.lapS) + ' faster a lap' : fewer(career, q.stops) + ' fewer breakdowns') + ' for ' + usd(q.costUsd) + '.',
+      from: teo ? TEO : HEADS[pick.department],
+      says: teo ? TEO_SAYS.idle[1] : headToday(career, pick.department)?.text,
       button: 'Choose an upgrade', go: () => {
-        toUpgrades(pick.department, pick.efficiency);
+        toUpgrades(pick.department);
       },
     };
+  }
+  // The plot is there from the first day, and somebody has to say what it is for.
+  if (t.departments.durability.level < 1 && !t.works?.some((w) => w.department === 'durability') && !career.canCommit(FIRST_BUILDING_USD * 2, { underCap: true }).overCap
+    && Math.min(t.cashUsd, outlook(career).yearEndUsd - outlook(career).nextSeasonUsd) > FIRST_BUILDING_USD * 4) {
+    return { title: 'Nobody tests the parts yet',
+      why: 'A test house costs ' + usd(FIRST_BUILDING_USD) + '. Now the car stops in ' + raceIn(career.stopsWith('durability')) + '.',
+      from: HEADS.durability, says: headToday(career, 'durability')?.text,
+      button: 'See the test house', go: () => choose('durability') };
+  }
+  const deal = career.driverDeal();
+  if (mate && deal && deal.mood < LEAVES_UNDER) {
+    return { title: mate.firstName + ' ' + mate.lastName + ' wants to leave',
+      why: 'When the contract ends they go. A better deal can change that.',
+      button: 'See contracts', go: () => show('contracts') };
   }
   if (mate && (mate.contractYears <= 0 || (mate.contractYears === 1 && left <= 5))) {
     return { title: mate.firstName + ' ' + mate.lastName + ' needs a new contract',
@@ -224,19 +296,22 @@ function nextStep(
     button: 'Go racing', go: () => routes.hub?.() };
 }
 
-const article = (name: string): string => (/^[aeiou]/.test(name) ? 'an ' : 'a ') + name;
-
 function paintNext(
   host: HTMLElement, opts: TeamHQOptions,
-  toUpgrades: ToUpgrades, show: (t: HqTab) => void,
+  toUpgrades: ToUpgrades, show: (t: HqTab) => void, choose: (id: BuildingId) => void, refresh: () => void,
 ): void {
   host.innerHTML = '';
-  const s = nextStep(opts, toUpgrades, show);
+  const s = nextStep(opts, toUpgrades, show, choose, refresh);
   const c = el('section', 'tm-next' + (s.tone ? ' ' + s.tone : ''), host);
   c.style.setProperty('--team', hexOf(opts.career.myTeam!.colour));
+  if (s.from) facePicture(c, opts.career, s.from);
   const words = el('div', 'tm-next-words', c);
-  el('div', 'tm-next-label', words, 'Do this next');
+  el('div', 'tm-next-label', words, s.from ? s.from.name + ', ' + s.from.role.toLowerCase() : 'Do this next');
   el('h2', 'tm-next-title', words, s.title);
+  if (s.from && s.says) {
+    el('p', 'tm-next-says', words, s.says);
+    sayOnce(opts.career, opts.voices, s.from, s.says);
+  }
   el('p', 'tm-next-why', words, s.why);
   btn(c, s.button, 'btn primary', s.go);
 }
@@ -278,7 +353,10 @@ function paintLadder(host: HTMLElement, career: Career): void {
     el('i', '', track).style.width = 100 - r.gapS / widest * 82 + '%';
     el('span', 'tm-rung-gap', row, i === 0 ? 'Fastest' : '+' + r.gapS.toFixed(1) + ' s');
   });
-  if (!career.seasonComplete) {
+  const parts = (t.rivalParts ?? []).map((p) => career.teamNameOf(p));
+  if (!career.seasonComplete && parts.length > 0) {
+    el('p', 'tm-text', c, 'Brought new parts to the last race: ' + parts.slice(0, 3).join(', ') + (parts.length > 3 ? ' and ' + (parts.length - 3) + ' more.' : '.'));
+  } else if (!career.seasonComplete) {
     const id = career.currentCircuitId;
     const there = carLadder(career, lapWorth(id)).findIndex((r) => r.id === t.teamId) + 1;
     el('p', 'tm-text', c, there === at + 1
@@ -289,17 +367,19 @@ function paintLadder(host: HTMLElement, career: Career): void {
 }
 
 function paintJobs(
-  host: HTMLElement, career: Career, toUpgrades: ToUpgrades,
+  host: HTMLElement, career: Career, toUpgrades: ToUpgrades, choose: (id: BuildingId) => void,
 ): void {
   host.innerHTML = '';
   const t = career.myTeam!;
-  const c = card(host, 'In the factory', '', t.projects.length + ' of 3 busy');
+  const c = card(host, 'In the factory', '', t.projects.length + ' of ' + openDepartments(t).length + ' busy');
   for (const id of DEPARTMENT_IDS) {
     const p = t.projects.find((x) => x.department === id);
-    const row = btn(c, '', 'tm-job' + (p ? '' : ' idle'), () => toUpgrades(id));
+    const none = t.departments[id].level < 1, work = t.works?.find((w) => w.department === id);
+    const row = btn(c, '', 'tm-job' + (p ? '' : ' idle'), () => none ? choose(id) : toUpgrades(id));
     const words = el('span', 'tm-job-words', row);
     el('span', 'tm-job-dept', words, DEPARTMENT_NAME[id]);
-    el('span', 'tm-job-name', words, p ? jobName(p)
+    el('span', 'tm-job-name', words, p ? nameOfJob(p)
+      : none ? (work ? 'The test house is being built' : 'No test house yet')
       : t.developmentBanRounds > 0 ? 'Not allowed to build' : 'Nothing to do');
     if (p) {
       const when = el('span', 'tm-job-when', row);
@@ -308,7 +388,7 @@ function paintJobs(
         : 'Ready for ' + ready + ', in ' + races(p.roundsLeft));
       const total = jobLength(career, p.startedRound, p.roundsLeft);
       pips(when, total - p.roundsLeft, total);
-    } else el('span', 'tm-job-go', row, t.developmentBanRounds > 0 ? '' : 'Choose');
+    } else el('span', 'tm-job-go', row, none ? (work ? races(work.roundsLeft) : 'Build') : t.developmentBanRounds > 0 ? '' : 'Choose');
   }
 }
 
@@ -325,12 +405,12 @@ function paintPurse(host: HTMLElement, career: Career, open: () => void): void {
   const next = el('div', 'tm-purse-main', row);
   el('div', 'tm-purse-value' + (spare < 0 ? ' bad' : ''), next, usd(spare));
   el('div', 'tm-line-note', next, 'once the season is paid out and next year’s bills are in');
-  const used = career.capCommittedUsd();
+  const used = career.capCommittedUsd(), cap = career.rules.capUsd;
   const lim = el('div', 'tm-purse-limit', c);
   const top = el('div', 'tm-line-top', lim);
   el('span', '', top, 'Spending limit');
-  el('b', '', top, usd(Math.max(0, COST_CAP_USD - used)) + ' left');
-  meter(lim, used / COST_CAP_USD, used > COST_CAP_USD ? 'bad' : '');
+  el('b', '', top, cap === null ? 'None' : usd(Math.max(0, cap - used)) + ' left');
+  if (cap !== null) meter(lim, used / cap, used > cap ? 'bad' : '');
   btn(c, 'Open the books', 'btn ghost tm-more', open);
 }
 
@@ -391,7 +471,7 @@ function paintDrivers(host: HTMLElement, career: Career, onDriver?: (id: string)
   };
   const me = career.state.player;
   row(career.state.playerDriverId, me.firstName + ' ' + me.lastName, 'You', playerHelmet(career.state));
-  if (mate) row(mate.id, mate.firstName + ' ' + mate.lastName, 'Your teammate');
+  if (mate) row(mate.id, mate.firstName + ' ' + mate.lastName, 'Your teammate, ' + moodWord(career.driverDeal()!.mood).toLowerCase());
 }
 
 // ===========================================================================
@@ -402,7 +482,7 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
   const { career, routes } = opts;
   const t = career.myTeam!;
   const team = career.myTeamRecord()!;
-  const cols = el('div', 'tm-two', host);
+  const cols = el('div', 'tm-three', host);
 
   const mate = career.teammate();
   const d = card(cols, 'Your teammate');
@@ -417,20 +497,18 @@ function paintContracts(host: HTMLElement, opts: TeamHQOptions, refresh: () => v
     fact(facts, 'Pay', usd(mate.salaryUsd) + ' a year');
     const e = career.season.tiers.F1.standings.find((x) => x.driverId === mate.id);
     fact(facts, 'This season', (e?.points ?? 0) + ' points');
-    if (mate.contractYears <= 1) {
-      fact(facts, 'New deal', 'To the end of ' + (career.season.year + 2) + ', for '
-        + usd(Math.round(mate.salaryUsd * 1.08)) + ' a year');
-    }
+    moodOf(d, career);
   }
-  const said = el('div', 'tm-said', d);
   const row = el('div', 'tm-step', d);
-  if (mate && mate.contractYears <= 1) {
-    btn(row, 'Offer two more years', 'btn', () => {
-      const r = career.renewTeammate(2);
-      if (r.ok) refresh(); else said.textContent = r.reason;
-    });
-  }
+  // Nothing has to be signed most of the year, so the offer stays folded until somebody asks for it.
+  const talk = !!mate && (place.talk || mate.contractYears <= 1 || !!career.talkWith(mate) || career.driverDeal()!.mood < 42);
+  if (mate && !talk) btn(row, 'Talk about a new deal', 'btn', () => {
+    place.talk = true;
+    refresh();
+    host.querySelector<HTMLInputElement>('.of input')?.focus();
+  });
   if (routes.market) btn(row, 'Look for another driver', 'btn ghost', routes.market);
+  if (mate && talk) offerPanel(card(cols, ''), career, mate, () => { place.talk = false; refresh(); });
 
   const e = card(cols, 'Your engine');
   const mine = career.engineOffers().find((x) => x.unit.id === t.powerUnitId);

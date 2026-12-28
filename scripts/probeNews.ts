@@ -35,7 +35,7 @@ import { Rng } from '../src/core/MathUtils';
 import { Career } from '../src/career/Career';
 import { findDriver, findTeam, installWorld } from '../src/career/World';
 import { seasonComplete, simulateRound, sortedStandings } from '../src/career/Season';
-import { DEPARTMENT_IDS, type DepartmentId } from '../src/career/MyTeam';
+import { DEPARTMENT_IDS, openDepartments, type DepartmentId } from '../src/career/MyTeam';
 import { DECISION_SCREENS } from '../src/career/Newsroom';
 import type { Story } from '../src/career/Newsroom';
 
@@ -217,7 +217,8 @@ for (let c = 0; c < 10; c++) {
       }
       const t = career.myTeam;
       if (t && t.developmentBanRounds <= 0) {
-        const idle = DEPARTMENT_IDS.filter(
+        // An empty plot is not a department with nothing to do.
+        const idle = openDepartments(t).filter(
           (dep) => !t.projects.some((pr) => pr.department === dep));
         const reported = career.decisions().some((d) => /idle/i.test(d.label));
         checkOnce(idle.length === 0 || reported, 'idle-unreported',

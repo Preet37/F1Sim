@@ -60,9 +60,11 @@ const ROWS: Record<string, readonly [string, string, string, string]> = {
   mall: ['shop', 'roller', 'shop', 'lobby'],
   lobby: ['lobby', 'panels', 'lobby', 'lobby'],
   panels: ['panels', 'panels', 'panels', 'panels'],
+  entrance: ['lobby', 'lobby', 'curtain', 'lobby'],
 };
 const ROW_NAMES = Object.keys(ROWS);
-const rowOf = (name: string): number => ROW_NAMES.indexOf(name);
+/** The number a wall made elsewhere writes in `aFace.x` to be drawn with these bays. */
+export const rowOf = (name: string): number => ROW_NAMES.indexOf(name);
 
 type Roof = 'flat' | 'hip' | 'gable';
 export interface Design {
@@ -415,7 +417,8 @@ export class Town {
   }
 }
 
-function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean): THREE.MeshStandardMaterial {
+/** `lit`: how much brighter the lamps are, for a town seen before it is quite dark. */
+export function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean, lit = 1): THREE.MeshStandardMaterial {
   const layers = new Float32Array(ROW_NAMES.length * 4);
   ROW_NAMES.forEach((r, i) => ROWS[r].forEach((bay, k) => {
     const at = sheet.bays.indexOf(bay);
@@ -544,9 +547,9 @@ function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean): THREE
           float still = 1.0 - gPane;
           normal = normalize(mat3(viewMatrix) * (across * gBump.x * still + up * gBump.y * still + face * gBump.z));
         }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow;');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * ${lit.toFixed(2)};`);
   };
-  mat.customProgramCacheKey = () => `town-${night ? 'night' : 'day'}-${rooms}-${sheet.bump ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `town-${night ? 'night' : 'day'}-${rooms}-${sheet.bump ? 1 : 0}-${lit}`;
   return mat;
 }
 

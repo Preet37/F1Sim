@@ -138,7 +138,7 @@ function paintTeams(host: HTMLElement, career: Career, ts: TierSeason, tier: Tie
       .map((d) => career.displayName(d.driverId).split(' ').slice(1).join(' ')).join(' and '));
     for (const v of [e.wins, e.podiums]) el('span', 'st-n wide', r, v > 0 ? String(v) : '');
     el('span', 'st-n wide', r, e.bestFinish < 99 ? nth(e.bestFinish) : '');
-    if (paid) el('span', 'st-n', r, usd(prizeMoneyFor(i + 1)));
+    if (paid) el('span', 'st-n', r, usd(prizeMoneyFor(i + 1, career.rules)));
     el('span', 'st-n gap', r, i === 0 || ts.round === 0 ? '' : e.points === top ? 'Level' : '−' + (top - e.points));
     el('span', 'st-pts', r, String(e.points));
   });

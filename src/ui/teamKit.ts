@@ -2,7 +2,7 @@ import './myteam.css';
 import { el } from './frontendKit';
 import { ask } from './Dialog';
 import type { Career } from '../career/Career';
-import { AMBITION, DEPARTMENT_NAME, type DepartmentId, type UpgradeProject } from '../career/MyTeam';
+import { DEPARTMENT_NAME, type DepartmentId } from '../career/MyTeam';
 import { getCircuit } from '../data/tracks/circuits';
 import type { HelmetDesign } from '../career/Identity';
 import { driverPicture } from './people/Portrait';
@@ -88,10 +88,6 @@ export function face(parent: HTMLElement, helmet: HelmetDesign, colour: number, 
 export function readyFor(career: Career, roundsLeft: number): string {
   const next = career.calendar[career.round + roundsLeft];
   return next ? getCircuit(next).name : 'next season';
-}
-
-export function jobName(p: UpgradeProject): string {
-  return AMBITION[p.ambition].name + (p.efficiency ? ' for less drag' : '');
 }
 
 export const departmentName = (id: DepartmentId): string => DEPARTMENT_NAME[id];

@@ -51,6 +51,23 @@ export function crowdSheet(): CrowdSheet | null { return crowdReady; }
 /** The same, fetched when it has not been asked for yet. */
 export async function wantCrowd(): Promise<CrowdSheet | null> { crowd ??= fetchCrowd(); return (crowdReady = await crowd); }
 
+/**
+ * Trees for a scene that is not a circuit. They go into the same store, so the
+ * next race keeps those it wants and lets go of the rest.
+ */
+export async function wantTrees(kinds: readonly TreeKind[], low: boolean, anisotropy: number): Promise<void> {
+  if (builtLow === null) builtLow = low;
+  await Promise.all(kinds.map(async (kind) => {
+    let going = trees.get(kind);
+    if (!going) { going = fetchTree(kind, builtLow!, anisotropy); trees.set(kind, going); }
+    const sheet = await going;
+    if (sheet && trees.get(kind) === going) ready.set(kind, sheet);
+  }));
+}
+
+/** House fronts for such a scene. They belong to whoever asks, who has to dispose of them. */
+export const wantFronts = (name: string, low: boolean, anisotropy: number): Promise<FacadeSheet | null> => fetchFronts(name, low, anisotropy);
+
 export async function prepareWorld(circuitId: string, low: boolean, anisotropy: number): Promise<void> {
   if (builtLow !== low) { for (const k of [...trees.keys()]) drop(k); dropFronts(); dropLand(); builtLow = low; }
   const name = FRONTS[circuitId] ?? 'riviera';

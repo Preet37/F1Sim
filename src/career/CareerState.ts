@@ -7,11 +7,15 @@ import { coerceHelmet, type HelmetDesign } from './Identity';
 import type { TierId } from '../data/roster';
 import type { CareerWorld, WorldDriver } from './World';
 import type {
-  DepartmentId, DepartmentState, Ledger, UpgradeProject,
+  BuildingWork, DepartmentId, DepartmentState, Ledger, UpgradeProject,
 } from './MyTeam';
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
 import type { EngineLog } from './Engines';
+import type { HeadNews } from './Heads';
+import type { TeamRules } from './TeamRules';
+import type { AeroLog } from './DevTree';
+import type { DriverDeal, Talk } from './Contracts';
 import type { JobId } from './PracticeJobs';
 import type { SeasonTables } from './DriverRecords';
 
@@ -68,8 +72,14 @@ export const SAVE_VERSION = 2;
  *    be reconstructed is the per-race lifetime counters the accolades read, and
  *    `SaveCodec.backfill` says so by seeding `starts` from the seasons already
  *    in `history` rather than pretending to know how many podiums there were.
+ * 8: `MyTeamState.rules`, the money and rules a team is founded with. A team from
+ *    before that is given the numbers that were constants, so nothing changes for it.
+ * 9: the development tree, wind tunnel hours and the test house. A team from before that has
+ *    an empty plot and a tree with nothing built, and keeps every upgrade it had.
+ * 10: the second driver's mood and deal, offers and scouts. A driver from before that starts out
+ *    content with what they are paid.
  */
-export const SAVE_MINOR = 7;
+export const SAVE_MINOR = 10;
 
 /** The player, as a driver. Mirrors `WorldDriver` because they are one. */
 export interface PlayerProfile {
@@ -276,13 +286,35 @@ export interface MyTeamState {
 
   /** Cash in the bank. Can go negative; the career says so plainly when it does. */
   cashUsd: number;
+  /** The money and the rules the team was founded with. Read it with `rulesOf`. */
+  rules?: TeamRules;
   /** This season's ledger, itemised. See `src/career/MyTeam.ts`. */
   ledger: Ledger;
 
-  /** The three departments: facility level, headcount, morale. */
+  /** The departments: facility level, headcount, morale. */
   departments: Record<DepartmentId, DepartmentState>;
   /** Upgrade projects in the factory right now. */
   projects: UpgradeProject[];
+  /** Steps of the development tree that are on the car. See `DevTree.ts`. */
+  done?: string[];
+  /** Hours used in the wind tunnel and the computers, in the period it names. */
+  aeroLog?: AeroLog;
+  /** The place that sets the hours for the second half of a season. */
+  halfTime?: { season: number; place: number };
+  /** Teams that brought something new to the last race, the biggest step first. */
+  rivalParts?: string[];
+  /** Buildings being made larger. Missing in careers from when that took no time. */
+  works?: BuildingWork[];
+  /** What the heads of the departments came to say and nobody has heard yet. */
+  word?: HeadNews[];
+  /** The heads who have introduced themselves. */
+  met?: string[];
+  /** How the second driver feels about the team. Missing until the first race after an update. */
+  deal?: DriverDeal;
+  /** Offers made since the last race. */
+  talks?: { season: number; round: number; with: Record<string, Talk> };
+  /** New drivers a scout has watched. */
+  scouted?: string[];
   /** Monotonic, so no two projects in a career ever share an id. */
   nextProjectId: number;
 
