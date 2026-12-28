@@ -53,6 +53,7 @@
     "probe:pitlimiter": "tsx scripts/probePitLimiter.ts",
     "probe:racesweep": "tsx scripts/raceSweep.ts",
     "probe:racelog": "tsx scripts/probeRaceLog.ts",
+    "probe:racelog:wet": "tsx scripts/probeRaceLog.ts --wet",
     "regress:laps": "tsx scripts/regressLapCounting.ts",
     "regress:results": "tsx scripts/regressClassification.ts",
     "regress:driveoff": "node scripts/regressDriveOff.mjs",

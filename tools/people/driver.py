@@ -4,8 +4,8 @@ Every face is moulded onto the same neck and the same skull, so any hair fits
 any of them. The colour of the hair is not in any file: `you-tint.webp` says
 where it grows, and the game dyes it (`src/story/people/driver.ts`).
 """
-from outfits import *
 from hair import *
+from outfits import *
 
 CA, AF, AS = {'caucasian': 1.}, {'african': 1.}, {'asian': 1.}
 FRAME = dict(race=CA, old=.10, ideal=.40, muscle=.46, weight=.42)
@@ -60,7 +60,7 @@ def bareheaded(v, w, M, spec):
     (legs, rest, front, band, stand), top, *_ = race(v, w, M, spec); sh = at_joint(v, M, 'upperarm01.L____head'); neck = tree_of(posed_body(v, w, M)); low, high, wide = sh[1] - .034, sh[1] + .050, .034
     gap = lambda p: np.where(p[:, 2] > .02, wide * ((p[:, 1] - low) / (high - low)).clip(0, 1.4) ** .75 * (p[:, 1] > low), -1.)
     rest.part = clipped(rest.part, np.abs(rest.part.p[:, 0]) - gap(rest.part.p) + 1e-5); rest.lock = edges(rest.part); q = stand.part; q = clipped(q, np.abs(q.p[:, 0]) - np.where(q.p[:, 2] > .02, gap(np.c_[q.p[:, 0], np.minimum(q.p[:, 1], high + .03), q.p[:, 2]]) + .003, -1.)); near = smooth(.050, .0, np.abs(q.p[:, 0]) - wide) * smooth(.02, .05, q.p[:, 2]); q.p = q.p + near[:, None] * np.stack([np.sign(q.p[:, 0]) * .010, 0 * near - .003, .006 + 0 * near], 1); q.n = welded_normals(q); stand.part = q
-    skin_ = tree_of((rest.part.p, rest.part.tri)); parts = []; ys = np.linspace(low + .001, high, 16)
+    skin_ = tree_of((rest.part.p, rest.part.tri)); parts = []; ys = np.linspace(low + .001, high + .05, 30)
     for s in (-1, 1):                                             # the zip, folded back on itself
         path = []
         for y in ys:

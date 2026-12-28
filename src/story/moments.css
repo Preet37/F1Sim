@@ -175,6 +175,8 @@ body:has(.replay) .moment-count, body:has(.photo-mode) .moment-count { visibilit
   .moment-goals { left: 10px; right: auto; top: var(--rail-top, 340px); transform: none; width: calc(100vw - 88px); min-width: 0; max-width: 340px; }
   .hud:has(.moment-goals:not([hidden])) .hud-notices { top: calc(var(--rail-top, 340px) + 46px); }
   .moment-title { top: 44%; }
+  /* On the grid the lights and the radio are down there. The running order is not news yet. */
+  .moment-title.is-grid { top: calc(12px + var(--safe-t, 0px)); width: calc(100vw - 20px); padding: 22px 20px 26px; background: #10151c; }
   .moment-count { flex-direction: row-reverse; align-items: baseline; justify-content: center; gap: 8px; top: 59%; padding: 4px 16px 6px; }
   .moment-count b { font-size: 28px; }
   .moment-words { bottom: calc(96px + var(--safe-b, 0px)); }

@@ -117,7 +117,8 @@ The hills on the horizon (`public/assets/world/hills/`) are our own, made by `to
 Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the
 MakeHuman character set: its base mesh, face and body shapes, skeleton, skins, eyes, hair,
 clothes and shoes. The race suits, pit crew kit, caps, headsets, helmets, gloves and glasses
-are our own, made in that code. Every face is invented; none is meant to be a real person.
+are our own, made in that code, and so are the hair, the team prints and the things people hold
+in the story. Every face is invented; none is meant to be a real person.
 
 | Used for | Where |
 |---|---|

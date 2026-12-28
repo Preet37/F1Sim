@@ -93,6 +93,8 @@ export function plainScenes(app: HTMLElement, speak?: Speak): PlayScene {
         else if ('ask' in b && allowed(b.only, flags)) {
           skipping = false;
           const a = await ask(b.ask);
+          // A second Escape was for the question, not for what is said back.
+          skipping = false;
           for (const f of a.sets ?? []) { flags.add(f); given.push(f); }
           next.focus({ preventScroll: true });
           await play([{ who: 'you', text: a.say }, ...a.then]);

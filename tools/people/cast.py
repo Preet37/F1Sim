@@ -43,7 +43,7 @@ CAST = {
     'owen': dict(
         sex='male', race=CA, old=.36, ideal=0., muscle=.40, weight=.40, skin='middleage_caucasian_male', seed=3, wear='team', complexion=(.44, .262, .186),
         eyes='grey', eye_tone=.66, eye_sat=.55, brow='004', brow_rgb=(.045, .034, .027), brow_a=.85,
-        hair=dict(comb=cropped(top=.040, side=.021, back=.024, lift=.40, front=.30, across=.95), rgb=(.034, .024, .018), light=(.30, .285, .27), tone=two_tone(.07, .34), fall=.10, layers=layers(
+        hair=dict(comb=cropped(top=.040, side=.021, back=.024, lift=.40, front=.30, across=.95), rgb=(.034, .024, .018), light=(.30, .285, .27), tone=two_tone(.07, .34), fall=.10, lone=1.35, layers=layers(
             (620, .0085, 2, .0006, .50, .10, 1.), (640, .0075, 2, .0016, .78, .14, 1.), (300, .0062, 3, .0028, 1., .20, 1.1)), edging=dict(count=340)),
         hairline=-.009, hair_rgb=(.034, .026, .021), beard=.62, beard_rgb=(.06, .052, .047), scalp=.92, tired=.7, lines=.85, flush=.8,
         shape=face(head_rectangular=.35, head_oval=.35, nose_hump_incr=.45, nose_scale_vert_incr=.35, nose_point_down=.2, both_cheek_volume_decr=.5, both_cheek_bones_incr=.35, chin_height_incr=.15, both_eye_bag_incr=.35, mouth_scale_horiz_incr=.15,
@@ -148,17 +148,17 @@ CAST.update({
     'you-b': racer('female', 72, dict(head_oval=.45, both_cheek_bones_incr=.50, mouth_lowerlip_volume_incr=.25, neck_scale_horiz_decr=.1), race=AF, old=.10, skin='young_african_female', complexion=(.150, .066, .038),
                    eyes='brownlight', eye_tone=.36, eye_sat=.8, brow='002', brow_a=.85, lash=.95, flush=.6, dry=1.18),
     'you-c': racer('female', 73, dict(head_diamond=.35, chin_height_decr=.2, mouth_upperlip_volume_incr=.2, both_cheek_bones_incr=.2, nose_scale_horiz_decr=.1), race=AS, old=.08, skin='young_asian_female', complexion=(.50, .325, .225),
-                   eyes='brownlight', eye_tone=.40, eye_sat=.8, brow='003', brow_a=.8, lash=.85, flush=.9),
+                   eyes='brownlight', eye_tone=.40, eye_sat=.8, brow='001', brow_a=.8, lash=.85, flush=.9),
     'you-d': racer('female', 74, dict(head_square=.40, nose_hump_incr=.40, nose_scale_vert_incr=.30, chin_prominent_incr=.25, mouth_scale_horiz_incr=.25, both_cheek_bones_incr=.35), race=mix(caucasian=.65, asian=.20, african=.15), old=.24, skin='young_caucasian_female2', complexion=(.340, .188, .118),
                    eyes='brownlight', eye_tone=.48, eye_sat=.8, brow='004', brow_a=.85, lash=.95, lines=.3),
     'you-e': racer('male', 75, dict(head_rectangular=.45, both_ear_wing_incr=.30, nose_scale_vert_incr=.25, nose_scale_horiz_decr=.2, mouth_scale_horiz_incr=.2, both_cheek_volume_decr=.3, both_eye_scale_incr=.12), old=.05, weight=.38, skin='young_caucasian_male', complexion=(.54, .33, .245),
-                   eyes='lightblue', brow='010', brow_a=.8, beard=.0, flush=1.4),
+                   eyes='lightblue', eye_sat=.55, eye_tone=.85, brow='010', brow_a=.8, flush=1.4),
     'you-f': racer('male', 76, dict(head_square=.40, chin_width_incr=.25, nose_width3_incr=.1, both_cheek_bones_incr=.35, neck_scale_horiz_incr=.1), race=AF, old=.14, muscle=.55, skin='young_african_male', complexion=(.120, .051, .029),
-                   eyes='brownlight', eye_tone=.34, eye_sat=.8, brow='004', brow_a=.9, stubble=.45, flush=.5, dry=1.18),
+                   eyes='brownlight', eye_tone=.34, eye_sat=.8, brow='004', brow_a=.9, stubble=.45, flush=.9, dry=1.18),
     'you-g': racer('male', 77, dict(head_oval=.30, chin_height_incr=.15, both_cheek_bones_incr=.35, nose_scale_vert_incr=.15, mouth_scale_horiz_incr=.1), race=mix(asian=.85, caucasian=.15), old=.18, skin='young_asian_male', complexion=(.420, .262, .175),
                    eyes='brownlight', eye_tone=.38, eye_sat=.8, brow='004', brow_a=.9, stubble=.20, flush=.9),
     'you-h': racer('male', 78, dict(head_rectangular=.20, nose_hump_incr=.50, nose_scale_vert_incr=.30, nose_volume_incr=.15, chin_prominent_incr=.25, both_eye_height3_incr=.2, eyebrows_trans_down=.2), race=mix(caucasian=.85, african=.15), old=.26, muscle=.52, skin='young_caucasian_male2', complexion=(.375, .212, .138),
-                   eyes='brownlight', eye_tone=.46, eye_sat=.8, brow='010', brow_a=.95, brow_heavy=.2, stubble=1., whiskers=dict(count=1500, long=.017, lip=.75, rgb=DARK, light=PALE), lines=.3),
+                   eyes='brownlight', eye_tone=.46, eye_sat=.8, brow='010', brow_a=.95, brow_heavy=.2, stubble=1., whiskers=dict(count=900, long=.017, lip=.75, rgb=DARK, light=PALE), lines=.3),
 })
 
 
@@ -194,18 +194,18 @@ CAST.update({
     'mercedes': boss('female', 54, dict(head_rectangular=.45, chin_prominent_incr=.35, nose_point_up=.25, forehead_scale_vert_incr=.2), old=.42, weight=.44, skin='middleage_caucasian_female', wear='writer', suit=(.030, .032, .038), complexion=(.52, .325, .245),
                      eyes='bluegreen', eye_sat=.7, brow='003', brow_rgb=(.045, .038, .034), brow_a=.75, **falling(dict(rgb=(.036, .032, .031), light=(.24, .23, .225)), bob(-.034), level(-.086, .026, rise=.014), .16), lines=.5, glasses=dict(wide=.0250, tall=.0175, square=3.4, thick=.0017, rgb=(.090, .012, .018))),
     'aston-martin': boss('male', 55, dict(head_round=.5, nose_volume_incr=.5, both_ear_scale_incr=.3, head_fat_incr=.35), old=.82, weight=.70, skin='old_caucasian_male', wear='agent', suit=(.026, .030, .028), complexion=(.52, .295, .215),
-                         eyes='blue', eye_sat=.7, brow='010', brow_rgb=(.30, .29, .28), brow_a=.9, **{**shaved(SILVER, .005), 'scalp': .35}, hairline=.012, beard=.6, beard_rgb=(.34, .33, .32), whiskers=dict(count=1500, long=.030, lip=.45, rgb=(.30, .29, .28), light=(.62, .61, .60)), lines=1.0, flush=1.6),
+                         eyes='blue', eye_sat=.7, brow='010', brow_rgb=(.30, .29, .28), brow_a=.9, **{**shaved(SILVER, .005), 'scalp': .35}, hairline=.012, beard=.6, beard_rgb=(.34, .33, .32), whiskers=dict(count=820, long=.030, lip=.45, rgb=(.30, .29, .28), light=(.62, .61, .60)), lines=1.0, flush=1.6),
     'williams': boss('female', 56, dict(head_round=.4, nose_point_up=.45, mouth_dimples_in=.5, nose_scale_vert_decr=.25, mouth_angles_up=.6, both_eye_scale_incr=.15), old=.16, weight=.46, skin='young_caucasian_female', wear='staff', complexion=(.55, .34, .25),
                      eyes='green', eye_sat=.6, brow='001', brow_rgb=(.070, .036, .022), brow_a=.8, lash=.85, **falling(dict(rgb=(.066, .029, .016), light=(.19, .095, .052)), bob(.012), level(-.185, .026, rise=0.), .22, .008), lines=.12, flush=1.2),
     'racing-bulls': boss('male', 57, dict(chin_prominent_incr=.35, nose_width2_incr=.3, head_square=.4), race=mix(caucasian=.7, african=.3), old=.14, muscle=.55, weight=.50, skin='young_caucasian_male2', wear='agent', suit=(.018, .022, .034), complexion=(.36, .205, .135),
-                         eyes='brownlight', eye_tone=.42, eye_sat=.8, brow='010', brow_rgb=(.018, .014, .012), brow_a=.9, **{**shaved(JET, .0062), 'scalp': .78, 'scalp_even': .55}, beard=.85, beard_rgb=(.026, .020, .018), whiskers=dict(count=1300, long=.013, lip=.7, rgb=(.014, .011, .010), light=(.060, .045, .036)), lines=.25),
+                         eyes='brownlight', eye_tone=.42, eye_sat=.8, brow='010', brow_rgb=(.018, .014, .012), brow_a=.9, **{**shaved(JET, .0062), 'scalp': .78, 'scalp_even': .55}, beard=.85, beard_rgb=(.026, .020, .018), whiskers=dict(count=820, long=.013, lip=.7, rgb=(.014, .011, .010), light=(.060, .045, .036)), lines=.25),
     'audi': boss('female', 58, dict(head_diamond=.5, nose_scale_horiz_decr=.3, chin_height_decr=.25, mouth_upperlip_volume_incr=.3, both_eye_scale_incr=.15), old=.28, weight=.42, skin='young_caucasian_female', wear='writer', suit=(.018, .019, .022), complexion=(.57, .365, .275),
                  eyes='ice', eye_tone=.8, brow='001', brow_rgb=(.18, .125, .075), brow_a=.75, lash=.8, hair=dict(comb=pulled((0, .062, -.158), lift=.08), rgb=(.27, .185, .095), light=(.54, .41, .24), tone=two_tone(.3), fall=.03, cling=.8, puff=.003, tail=dict(at=(0, .062, -.158), knot=.034, count=150, wide=.014), layers=layers(
                      (330, .0150, 5, .0006, .70, .04, 1.), (240, .0120, 5, .0020, 1., .06, 1.)), edging=dict(count=300, long=.028, mess=.3)), gloss=1.4, hair_rgb=(.21, .145, .078), lines=.2, glasses=dict(wide=.0245, tall=.0235, square=2., thick=.0010, rgb=(.020, .018, .018))),
     'alpine': boss('male', 59, dict(head_oval=.45, nose_width3_incr=.2, both_cheek_bones_incr=.4), race=mix(african=.5, caucasian=.5), old=.22, weight=.46, skin='young_african_male', wear='fleece', complexion=(.200, .096, .056),
                    eyes='brownlight', eye_tone=.45, eye_sat=.8, brow='004', brow_rgb=(.012, .010, .009), brow_a=.95, **{**short(JET, .05, top=.034, side=.013, back=.015, forward=.6, across=.9, lift=.80), 'gloss': .8}, beard=.55, beard_rgb=(.020, .015, .013), lines=.2),
     'haas': boss('male', 60, dict(head_square=.7, head_fat_incr=.45, nose_volume_incr=.35, neck_double_incr=.4, chin_width_incr=.4), old=.60, weight=.78, skin='middleage_caucasian_male', wear='staff', complexion=(.52, .295, .210),
-                 eyes='grey', brow='010', brow_rgb=(.19, .135, .085), brow_a=.9, **shaved(SAND, .011), beard=.18, beard_rgb=(.26, .19, .12), whiskers=dict(count=620, long=.017, beard=0., lip=1., rgb=(.19, .13, .075), light=(.44, .33, .20)), lines=.7, flush=1.7),
+                 eyes='grey', brow='010', brow_rgb=(.19, .135, .085), brow_a=.9, **shaved(SAND, .011), beard=.18, beard_rgb=(.26, .19, .12), whiskers=dict(count=420, long=.017, beard=0., lip=1., rgb=(.19, .13, .075), light=(.44, .33, .20)), lines=.7, flush=1.7),
     'cadillac': boss('female', 61, dict(head_invertedtriangular=.35, nose_width2_incr=.3, mouth_lowerlip_volume_incr=.35, both_cheek_bones_incr=.5, both_eye_scale_incr=.12), race=mix(african=.45, caucasian=.55), old=.32, weight=.48, skin='middleage_african_female', wear='writer', suit=(.050, .012, .020), complexion=(.225, .104, .062),
                      eyes='brownlight', eye_tone=.42, eye_sat=.8, brow='002', brow_rgb=(.013, .011, .010), brow_a=.8, lash=.95, **falling(JET, bob(.006), level(-.180, .026, rise=0.), .05, .007), lines=.3, flush=.6),
 })
@@ -291,14 +291,13 @@ def build(who, out, quick):
     if spec.get('helmet'):
         return finish(who, out, spec, v, w, M, at, low, [helmet(v, w, M)], None, tmp, t0)
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
-    full = skinp; skinp = thin(full, spec.get('tris', 4200 if spec.get('light') else 5600), tmp, follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
+    full = skinp; skinp = thin(full, spec.get('tris', 4200 if spec.get('light') else 5600), tmp, lock=edges(full) & (full.p[:, 1] < at[BONE['neck'], 1] + .02), follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
-    rim = edges(skinp) & (skinp.p[:, 1] < at[BONE['neck'], 1]); skinp.p[rim] -= .0045 * skinp.n[rim]      # the neck goes in under the chest
     small = spec.get('light'); keep(colour, f'{out}/{who}-head.webp', 80 if small else 88); keep(bumps, f'{out}/{who}-head-n.webp', spec.get('relief_q', 78 if small else 74), small and (spec.get('relief', 512),) * 2)
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)
-    jaws, tongue = teeth(v, w, M); mouth = jaws.join(thin(tongue, 220, tmp), cheeks(v, M, face_tree))
+    jaws, tongue = teeth(v, w, M); mouth = jaws.join(thin(tongue, 220, tmp), cheeks(v, M, face_tree, *(tree_of((skinp.p + sum(skinp.shapes[k] for k in now), skinp.tri)) for now in (('smileL', 'smileR'), ('smileL', 'smileR', 'open'), ('wide',)))))
     parts = [skinp, eyes(v, w, M, spec), mouth, fur(brows, lash, spec, face_tree)]
     if 'hair' in spec:
         hair = spec['hair']; parts[3] = parts[3].join(edging(spec, full, hair, lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1), spec.get('seed', 1))); parts.append(ribbons(spec, full, hair, spec.get('seed', 1)))

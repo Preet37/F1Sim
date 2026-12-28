@@ -127,7 +127,7 @@ export const LOW: CareerEvent[] = [
   },
   {
     id: 'low-boss-kept', title: 'I have made the call', speaker: 'principal', phase: 'post', once: 'tier', chapter: true,
-    when: { mode: 'driver', after: { 'low-boss': true }, delay: 3, scoredSince: { 'low-boss': 1 }, minLeft: 1 },
+    when: { mode: 'driver', after: { 'low-boss': true }, delay: 3, scoredSince: { 'low-boss': 1 }, unheard: ['low-boss-lost'], minLeft: 1 },
     text: 'That was three races, so I rang them. I had a speech. I had written it on the back of a menu. I said, "You asked me about my driver." And they said, "Yes, sorry about that." So I still have the speech. Nobody is going to ask me that question again this year. What do you need?',
     choices: [
       { text: 'Can I have that in writing?', hint: 'One more year on your contract',
@@ -180,7 +180,7 @@ export const LOW: CareerEvent[] = [
   },
   {
     id: 'low-owner-kept', title: 'Four pieces of paper', speaker: 'mechanic', phase: 'post', once: 'career', chapter: true,
-    when: { mode: 'myteam', after: { 'low-owner': [1] }, delay: 1, scoredSince: { 'low-owner': 1 } },
+    when: { mode: 'myteam', after: { 'low-owner': [1] }, delay: 1, scoredSince: { 'low-owner': 1 }, unheard: ['low-owner-lost'] },
     text: 'P{pos}. You asked them for three races. I had the four letters in my pocket, already written. After the flag they came to me one at a time and asked for them back. The last one ate his. I do not think that he planned it. He was very happy, and it was in his hand.',
     choices: [
       { text: 'Tell them I will not ask again.', hint: 'Nobody is leaving',

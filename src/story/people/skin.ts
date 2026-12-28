@@ -55,6 +55,8 @@ export interface PersonOptions {
 /** Skin and clothes. On clothes `extra.x` says where the hands are. */
 export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.relief, roughness: 1, metalness: 0 });
+  // The inside of a jacket shows where it stands off a lap. Its shadow is still thrown by its far side.
+  if (!o.skin) { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; }
   m.onBeforeCompile = (s: Shader) => {
     s.uniforms.fineMap = { value: p.fine };
     s.uniforms.fineScale = { value: o.fineScale };
@@ -94,6 +96,11 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     // The bottom of a pore neither shines nor sees much sky.
     f = f.replace('#include <roughnessmap_fragment>', `cavity = ( texture2D( fineMap, vNormalMapUv * fineScale ).b * 2.0 - 1.0 ) * kind.x;
       float roughnessFactor = saturate( texture2D( normalMap, vNormalMapUv ).b - 0.10 * cavity ); diffuseColor.rgb *= 1.0 + 0.10 * cavity;`);
+    // It is dark up a sleeve. A crease turned over by a bent knee is not the inside, whichever way its triangles face.
+    if (!o.skin) {
+      f = f.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ?', '( gl_FrontFacing || dot( vNormal, vViewPosition ) > 0.0 ) ?'));
+      f = f.replace('#include <opaque_fragment>', 'if ( faceDirection < 0.0 ) outgoingLight = outgoingLight * 0.4 + vec3( 0.006, 0.007, 0.009 );\n#include <opaque_fragment>');
+    }
     // And where a shadow ends on skin, it ends in red.
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? bleed( $1 ) : vec3( 1.0 );'));
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;

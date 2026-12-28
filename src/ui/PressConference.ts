@@ -2,6 +2,7 @@ import './people/people.css';
 import { driverPicture, personPicture } from './people/Portrait';
 import { journalistsFor, personFor, type Journalist } from './people/Cast';
 import { hex, helmetForDriver, type HelmetDesign } from '../career/Identity';
+import type { DriverFace } from '../story/people/driver';
 
 /**
  * The press conference.
@@ -74,6 +75,8 @@ export interface PressPanelist {
    * its id exactly as the podium already does.
    */
   helmet?: HelmetDesign;
+  /** The player's, if they chose one. */
+  face?: DriverFace | null;
 }
 
 export type AnswerTone = 'warm' | 'cool' | 'sharp' | 'hot';
@@ -171,7 +174,7 @@ export function pressRoom(spec: PressConferenceSpec): HTMLElement {
     seat.style.setProperty('--team', hex(p.colour));
     const art = div('pc-art', seat);
     art.appendChild(driverPicture(p.helmet ?? helmetForDriver(p.id), {
-      suit: p.colour, accent: p.accent, number: p.raceNumber, pose: 'desk',
+      suit: p.colour, accent: p.accent, number: p.raceNumber, pose: 'desk', face: p.face,
     }));
   }
   const desk = div('pc-desk', stage);

@@ -33,7 +33,7 @@ export const TWO: Chapter = {
     id: 'two', circuit: 'redbullring', title: 'Hold position',
     brief: 'Five laps to go. Ivan is ahead of you, and you are quicker.',
     start: 'rolling', lap: 67, of: 71, place: 10, light: 'day',
-    near: [{ car: 'PET', gapS: -0.9, tyre: 'hard', ageLaps: 30 }, { car: 'MAR', gapS: -7.5 }, { car: 'SAN', gapS: 1.9, tyre: 'soft', ageLaps: 9, level: 8 }, { car: 'HOF', gapS: 3.6, tyre: 'medium', ageLaps: 11, level: 4 }],
+    near: [{ car: 'PET', gapS: -0.9, tyre: 'hard', ageLaps: 30 }, { car: 'MAR', gapS: -7.5 }, { car: 'SAN', gapS: 1.9, tyre: 'soft', ageLaps: 6, level: 8 }, { car: 'HOF', gapS: 3.6, tyre: 'medium', ageLaps: 11, level: 4 }],
     tyre: { compound: 'medium', ageLaps: 14 },
     goal: { kind: 'place', place: 10, label: 'Finish in the points: 10th or better' },
     extra: [{ kind: 'behind', car: 'PET', label: 'Hold position behind Ivan' }, { kind: 'ahead', car: 'PET', label: 'Or pass him' }],
@@ -43,7 +43,7 @@ export const TWO: Chapter = {
         { who: 'owen', text: 'Nineteen, Ruth wants both cars home. Hold position.', mood: 'plain' },
         { who: 'you', text: 'He is holding me up.', mood: 'urgent' },
         { who: 'owen', text: 'I know. I have got eyes. Hold position.', mood: 'hard' } ] },
-      { cue: { at: 'lapsLeft', n: 3 }, lines: [{ who: 'owen', text: 'Santos is on fresher tyres behind you. He is coming.', mood: 'worried' }] },
+      { cue: { at: 'lapsLeft', n: 3 }, only: { not: 'lost-SAN' }, lines: [{ who: 'owen', text: 'Santos is on fresher tyres behind you. He is coming.', mood: 'worried' }] },
       { cue: { at: 'lapsLeft', n: 2, share: 0.3 }, only: { not: 'passed-PET' }, lines: [{ who: 'owen', text: 'It is your foot, Nineteen. I can only tell you what she said.', mood: 'quiet' }] },
       { cue: { at: 'passed', car: 'PET' }, lines: [
         { who: 'owen', text: 'Right. Well. That is done, then.', mood: 'dry' },

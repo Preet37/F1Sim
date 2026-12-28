@@ -1,7 +1,7 @@
-import { statSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
-import { BUILT, figureOf, hasActor, loadActor, type Person } from '../src/story/people';
+import { BUILT, DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, figureOf, HAIR_COLOURS, hasActor, loadActor, type DriverFace, type Person } from '../src/story/people';
 import { SHAPES } from '../src/story/people/moods';
 import { LIMITS } from '../src/story/people/person';
 import type { Act, CastId, Mood, Prop } from '../src/story/types';
@@ -20,7 +20,7 @@ const BONES = ['hips', 'spine', 'chest', 'upper', 'neck', 'head', 'jaw', 'eyeL',
 const MOODS: readonly Mood[] = ['plain', 'dry', 'warm', 'amused', 'laugh', 'proud', 'worried', 'sad', 'tired', 'hard', 'quiet', 'urgent', 'shout'];
 const PROPS: readonly Prop[] = ['letter', 'card', 'tin', 'mug', 'phone', 'trophy', 'box', 'pen'];
 /** Triangles and kilobytes for one person, in the story and in the career, and for the cast of the story together. */
-const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400 }, cast: 6 * 1024 };
+const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400 }, cast: 6 * 1024, faces: 2.5 * 1024 };
 const FLOOR = 0.02, SLIDE = 0.012;
 
 let failures = 0, checks = 0;
@@ -55,10 +55,21 @@ for (const id of BUILT) {
 }
 ok(together <= MOST.cast, 'the cast of the story is small enough together', `${(together / 1024).toFixed(2)} MB`); console.log(`  the story's own cast: ${(together / 1024).toFixed(2)} MB`);
 
+section('The driver without a helmet');
+const shared = readdirSync(FILES).filter((f) => /^you-(open|hair|tint)/.test(f)).reduce((a, f) => a + statSync(join(FILES, f)).size, 0) / 1024; let faces = shared;
+for (const id of DRIVER_FACES) {
+  const own = readdirSync(FILES).filter((f) => new RegExp(`^you-${id}[-.]`).test(f)).reduce((a, f) => a + statSync(join(FILES, f)).size, 0) / 1024, figure = await figureOf('you-' + id); faces += own;
+  const head = figure.parts.get('head'); console.log(`  ${id.padEnd(14)}${String([...figure.parts.values()].reduce((a, p) => a + p.tris, 0)).padStart(6)} triangles ${own.toFixed(0).padStart(5)} KB`);
+  for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `face ${id} can make the shape ${s}`);
+  ok(existsSync(join(process.cwd(), 'public', facePicture(id))), `face ${id} has a picture`); ok(!!DRIVER_LOOKS[id], `face ${id} has hair to start with`);
+}
+ok(faces <= MOST.faces, 'all of it together is small enough', `${(faces / 1024).toFixed(2)} MB`); console.log(`  all of it: ${(faces / 1024).toFixed(2)} MB, of which ${shared.toFixed(0)} KB are the suit, the hair and the tint`);
+
 section('A minute each');
+const everybody: [string, string, DriverFace?][] = [...BUILT].map((id) => [id, id]); DRIVER_FACES.forEach((id, i) => everybody.push(['you', 'face ' + id, { id, hair: DRIVER_HAIR[i % DRIVER_HAIR.length], hairColour: HAIR_COLOURS[i % HAIR_COLOURS.length] }]));
 const at = new THREE.Vector3(), eye = new THREE.Vector3();
-for (const id of BUILT) {
-  const p = await loadActor(id, id === 'ivan' ? { sling: true } : {}) as Person, B = p.body, name = `${id}:`; let bad = 0, deep = 0, high = 0, turned = 0, nodded = 0, reach = 0, slid = 0, walked = 0, t = 0;
+for (const [id, called, face] of everybody) {
+  const p = await loadActor(id, id === 'ivan' ? { sling: true } : { face }) as Person, B = p.body, name = `${called}:`; let bad = 0, deep = 0, high = 0, turned = 0, nodded = 0, reach = 0, slid = 0, walked = 0, t = 0;
   const down: ({ x: number; z: number } | null)[] = [null, null];
   const step = (dt: number): void => {
     p.update(dt); t += dt; p.object.updateMatrixWorld(true);
@@ -87,7 +98,7 @@ for (const id of BUILT) {
   ok(t >= 60, `${name} a whole minute`, t.toFixed(0)); ok(bad === 0, `${name} no numbers that are not numbers`, String(bad)); ok(Math.max(smooth, reach) < 1.06, `${name} the arms stay on, at any frame rate`, `${smooth.toFixed(2)} ${reach.toFixed(2)}`);
   ok(deep < FLOOR && high < FLOOR, `${name} a foot is on the floor, and none is in it`, `${(deep * 100).toFixed(1)} cm deep, ${(high * 100).toFixed(1)} cm up`); ok(slid < SLIDE, `${name} a foot that is down stays`, `${(slid * 1000).toFixed(0)} mm`);
   ok(turned < LIMITS.headYaw + 0.12, `${name} the head turns no further than a neck does`, turned.toFixed(2)); ok(nodded < LIMITS.headDown + 0.25, `${name} nor nods`, nodded.toFixed(2)); ok(p.eyes(eye).y > 1.3 && eye.y < 1.95, `${name} the eyes are where eyes are`, eye.y.toFixed(2));
-  console.log(`  ${id.padEnd(14)}${t.toFixed(0)} s, ${walked.toFixed(0)} s of it walking; feet within ${(Math.max(deep, high) * 1000).toFixed(0)} mm of the floor, slid ${(slid * 1000).toFixed(1)} mm; head ${(turned * 57.3).toFixed(0)}° round`); p.dispose();
+  console.log(`  ${called.padEnd(14)}${t.toFixed(0)} s, ${walked.toFixed(0)} s of it walking; feet within ${(Math.max(deep, high) * 1000).toFixed(0)} mm of the floor, slid ${(slid * 1000).toFixed(1)} mm; head ${(turned * 57.3).toFixed(0)}° round`); p.dispose();
 }
 
 console.log(`\n${checks - failures} of ${checks} checks passed`);

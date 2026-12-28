@@ -205,6 +205,26 @@ console.log('\nSwitching driver, and deleting one');
 }
 
 // ===========================================================================
+// 4b. Who is under the helmet
+// ===========================================================================
+
+console.log('\nThe face under the helmet');
+
+{
+  const saves = new SaveManager(), driver = new MemoryDriver();
+  wipeSaves(saves);
+  const face = { id: 'f', hair: 'curls', hairColour: 'grey' };
+  const store = new ProfileStore({ saves, driver });
+  const chosen = store.create({ ...ID, face }), covered = store.create({ ...SECOND, face: null }), unasked = store.create(ID);
+  const later = new ProfileStore({ saves, driver });
+  check(JSON.stringify(later.get(chosen.id)?.face) === JSON.stringify(face), 'a chosen face is there after a reload');
+  check(later.get(covered.id)?.face === null, 'so is the choice to keep the helmet on');
+  check(later.get(unasked.id)?.face === undefined, 'and somebody who was never asked can still be asked');
+  later.update(unasked.id, { face });
+  check(new ProfileStore({ saves, driver }).get(unasked.id)?.face?.id === 'f', 'an answer given later is kept too');
+}
+
+// ===========================================================================
 // 5. Erase everything
 // ===========================================================================
 

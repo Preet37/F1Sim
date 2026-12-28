@@ -1,6 +1,6 @@
 import { KEYBOARD, type ControlList } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
-import { getCompound } from '../data/tires';
+import { getCompound, compoundInk } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
@@ -175,7 +175,7 @@ export class Hud {
 
   private tyreCompound!: HTMLElement;
   /** The stop to come, beside the tyres it is about, and the letter of the next set. */
-  private tyrePlan!: HTMLElement;
+  private tyrePlanWords!: HTMLElement;
   private tyreNext!: HTMLElement;
   private tyrePlanSeen = '';
   private tyreWearFront!: HTMLElement;
@@ -657,9 +657,10 @@ export class Hud {
     this.carPanel = carPanel;
     const tyreHeader = this.el('hud-tyreheader', carPanel);
     this.tyreCompound = this.el('hud-compound', tyreHeader, '');
-    this.tyrePlan = this.el('hud-tyreplan', tyreHeader, '');
+    const plan = this.el('hud-tyreplan', tyreHeader, '');
     this.tyreNext = document.createElement('b');
-    this.tyrePlan.append(document.createTextNode(''), this.tyreNext);
+    this.tyrePlanWords = document.createElement('span');
+    plan.append(this.tyrePlanWords, this.tyreNext);
 
     const tyreGrid = this.el('hud-tyregrid', carPanel);
     const fWrap = this.el('hud-tyrewrap', tyreGrid);
@@ -1230,6 +1231,9 @@ export class Hud {
       this.lastSessionFlag = 'green';
       this.flagOwed = false;
       this.radioPitShown = false;
+      // Every race counts its questions from one.
+      this.questionShown = 0;
+      this.question = null;
       this.hideRadioCard(true);
       for (const c of this.alertCards.slice()) this.dismissAlert(c, true);
       for (const c of this.controlCards.slice()) this.dismissControl(c, true);
@@ -1315,11 +1319,11 @@ export class Hud {
     const plan = !race ? '' : player.targetPitLap > 0 ? 'Stop lap ' + player.targetPitLap + ' ' : 'To the end';
     if (this.tyrePlanSeen !== plan + next) {
       this.tyrePlanSeen = plan + next;
-      this.tyrePlan.firstChild!.textContent = plan;
+      this.tyrePlanWords.textContent = plan;
       this.tyreNext.textContent = next ? getCompound(next).code : '';
-      if (next) this.tyreNext.style.color = '#' + getCompound(next).colour.toString(16).padStart(6, '0');
+      if (next) this.tyreNext.style.color = compoundInk(next);
     }
-    setStyle(this.tyreCompound, 'color', '#' + compound.colour.toString(16).padStart(6, '0'));
+    setStyle(this.tyreCompound, 'color', compoundInk(compound.id));
 
     setStyle(this.tyreWearFront, 'width', (clamp01(p.frontTires.wear) * 100).toFixed(0) + '%');
     setStyle(this.tyreWearRear, 'width', (clamp01(p.rearTires.wear) * 100).toFixed(0) + '%');
@@ -1665,7 +1669,7 @@ export class Hud {
       if (seen.time !== cells.best) { row.time.textContent = cells.best; seen.time = cells.best; }
       if (seen.tyre !== cells.tyre) {
         row.tyre.textContent = cells.tyre;
-        row.tyre.style.color = '#' + getCompound(car.compound).colour.toString(16).padStart(6, '0');
+        row.tyre.style.color = compoundInk(car.compound);
         seen.tyre = cells.tyre;
       }
 

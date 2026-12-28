@@ -23,7 +23,7 @@ const shortTier = (t: TierId): string => TIER_CAR[t].shortName;
 function inSuit(career: Career, id: string, team: WorldTeam | undefined, pose: 'arms' | 'raised'): HTMLElement {
   const d = findDriver(career.world, id);
   const helmet = id === career.state.playerDriverId ? playerHelmet(career.state) : helmetForDriver(id);
-  return driverPicture(helmet, { suit: team?.colour ?? 0x3a4452, accent: team?.accent ?? PALE, number: d?.raceNumber, pose });
+  return driverPicture(helmet, { suit: team?.colour ?? 0x3a4452, accent: team?.accent ?? PALE, number: d?.raceNumber, pose, face: id === career.state.playerDriverId ? career.state.player.face : null });
 }
 
 /** What the new boss says. They are invented; the drivers are not, so only they speak. */
