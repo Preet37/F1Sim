@@ -36,7 +36,7 @@ import {
 } from '../ai/TrafficAwareness';
 import { RECOVERY_CRANE_OFFROAD_M } from './Recovery';
 import {
-  pitLaneGeometry, PIT_EXIT_JOIN_M, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, type PitLaneGeometry,
+  pitLaneGeometry, PIT_EXIT_JOIN_M, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, PIT_GARAGE_SPACING_M, type PitLaneGeometry,
 } from '../track/PitGeometry';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import { buildWorldModel, type Obstacle, type WorldModel } from '../track/WorldObstacles';
@@ -205,6 +205,13 @@ const PIT_BOX_REACH_M = 7.5;
  * jack waits for the jack.
  */
 const PIT_BOX_SHUFFLE_S = 0.55;
+/** What counts as on the marks, metres; and what each metre costs from there to the end of the box, seconds. */
+export const PIT_MARKS_M = 0.7;
+const PIT_MARKS_LOSS_S = 0.22;
+/** With the pit aid on, how long the car waits on green for its driver before it goes by itself, seconds. */
+const PIT_AID_GOES_S = 0.5;
+/** The same for a driver whose foot was down before the light changed. */
+const PIT_EARLY_FOOT_S = 0.3;
 /**
  * How far before its box a car pulls out of the fast lane and across into the
  * working lane — a car's length, plus the room to make the move in.
@@ -225,6 +232,8 @@ const PIT_BOX_PULL_AWAY_THROTTLE = 0.05;
 const PIT_LANE_SHIFT_MS = 3.5;
 /** Metres across for each metre along, leaving the box: about as sharp as the front wheels turn it. */
 const PIT_PULL_OUT_SLOPE = 0.5;
+/** How far it goes straight on first, past the crew beside its nose, when the box ahead is empty. */
+const PIT_PULL_OUT_STRAIGHT_M = 5.5;
 /**
  * Speed below which a car counts as stopped in its box, m/s.
  *
@@ -510,6 +519,12 @@ interface PitBoxState {
   missedBox: boolean;
   /** What the crew is fitting, settled the moment the car stops. Null between stops. */
   fitting: CompoundId | null;
+  /** There is a car in the box ahead, so this one has to turn out as soon as it moves. */
+  sharp: boolean;
+  /** Seconds the crew needs to come to a car that is off its marks. */
+  shuffleS: number;
+  /** When the light went green, whether the driver's foot was up when it did, and how quick they were: -1 until they go. */
+  greenAt: number; footUp: boolean; reactionS: number;
   /**
    * The pit request standing on this car was made by the PIT WALL, not by the
    * driver. Only a call the wall made is a call the wall may take back.
@@ -577,6 +592,15 @@ export interface PitStopView {
   offMarksM: number;
   /** Stationary time of this car's last completed stop, or 0 if it has none. */
   lastStationaryS: number;
+  /** What is being fitted, which the car itself only has once it is let go. */
+  fitting: CompoundId | null;
+  /** Somebody is in the box ahead, so it will have to turn out hard. */
+  sharp: boolean;
+  /** Seconds the crew loses coming to a car that is off its marks. */
+  shuffleS: number;
+  /** Seconds since the light went green, or -1; and how long the driver took to answer it, or -1 until they do. */
+  greenS: number;
+  reactionS: number;
 }
 
 /** Furthest a wheel can be from the middle of its car, sideways, metres. */
@@ -853,6 +877,8 @@ export class RaceEngine {
         offMarksM: 0,
         missedBox: false,
         fitting: null,
+        sharp: false,
+        shuffleS: 0, greenAt: -Infinity, footUp: false, reactionS: -1,
         wallCalledIn: false,
         lastStationaryS: 0,
         queueS: 0,
@@ -860,7 +886,7 @@ export class RaceEngine {
         progress: makePitStopProgress(),
         view: {
           active: false, elapsedS: 0, result: null, progress: makePitStopProgress(),
-          heldForTrafficS: 0, queueS: 0, penaltyS: 0, offMarksM: 0, lastStationaryS: 0,
+          heldForTrafficS: 0, queueS: 0, penaltyS: 0, offMarksM: 0, lastStationaryS: 0, fitting: null, sharp: false, shuffleS: 0, greenS: -1, reactionS: -1,
         },
       });
       // The strategist's number of laps, kept by the tyres: see `tyreWearRate`.
@@ -3537,7 +3563,11 @@ export class RaceEngine {
   private pitLaneTargetLat(car: CarEntry): number {
     const stopping = !car.servicedThisVisit && !car.pitTransitOnly && !this.pitBox[car.index].missedBox;
     const pullingIn = stopping && loopDelta(car.s, car.pitBoxS, this.track.length) < PIT_BOX_PULL_IN_M;
-    return pullingIn || car.inPitBox || !car.pulledAwayFromBox
+    // After a stop, that is: at the start of a session there is a car in every box.
+    const box = this.pitBox[car.index];
+    const clearing = car.servicedThisVisit && !box.sharp && this.time - box.greenAt < 20
+      && loopDelta(car.pitBoxS, car.s, this.track.length) < PIT_PULL_OUT_STRAIGHT_M;
+    return pullingIn || clearing || car.inPitBox || !car.pulledAwayFromBox
       ? this.pitWorkingLat : this.track.def.pitLane.lateralOffsetM;
   }
 
@@ -3664,6 +3694,8 @@ export class RaceEngine {
     // the lane is the limiter's job, and stopping on the box is the driver's.
     if (car.inPitLane) {
       c.pitLimiter = true;
+      const box = this.pitBox[car.index];
+      if (car.servicedThisVisit && box.reactionS < 0) this.watchFoot(box);
       if (this.playerAids.pit) this.drivePitLane(car, c);
       return;
     }
@@ -3712,6 +3744,14 @@ export class RaceEngine {
     c.pitLimiter = toEntry < PIT_LIMITER_ARM_M;
   }
 
+  /** The driver's own part of the stop: how soon after the green light they press. */
+  private watchFoot(box: PitBoxState): void {
+    const since = this.time - box.greenAt, down = this.playerControls.throttle > 0.3;
+    if (down && box.footUp) box.reactionS = since;
+    else if (down && since >= PIT_EARLY_FOOT_S) box.reactionS = PIT_EARLY_FOOT_S;
+    else if (!down) box.footUp = true;
+  }
+
   /**
    * The pit aid at the wheel, from the entry line to the exit line: down the
    * lane at the limit, stopped on the marks, and away on the green light.
@@ -3735,6 +3775,9 @@ export class RaceEngine {
       !this.pitBox[car.index].missedBox && toBox < len * 0.5;
     if (stopping) want = Math.min(want, stopIn(toBox - 0.4));
     if (car.inPitBox || (stopping && toBox < 0.6)) want = 0;
+    // The start is the driver's. It goes without them in the end.
+    const box = this.pitBox[car.index];
+    if (car.servicedThisVisit && box.reactionS < 0 && this.time - box.greenAt < PIT_AID_GOES_S) want = 0;
 
     // Not into the back of the car in front.
     for (const other of this.cars) {
@@ -4178,7 +4221,9 @@ export class RaceEngine {
       // time, because it is not the crew's mistake and a career that reads
       // `stationaryS` back as a judgement of the pit crew should not be told
       // the crew was slow when the driver was long.
-      const shuffleS = Math.max(offMarks - PIT_BOX_WINDOW_M, 0) * PIT_BOX_SHUFFLE_S;
+      // At the front of the stop, because nothing can start until they are there.
+      const shuffleS = box.shuffleS = Math.max(Math.min(offMarks, PIT_BOX_WINDOW_M) - PIT_MARKS_M, 0) * PIT_MARKS_LOSS_S
+        + Math.max(offMarks - PIT_BOX_WINDOW_M, 0) * PIT_BOX_SHUFFLE_S;
 
       // A five or ten second time penalty is served HERE, at the driver's next
       // stop, and the crew has to stand back for it: "it may not be worked on
@@ -4204,11 +4249,11 @@ export class RaceEngine {
       // other one waits for them, and may serve what it owes while it does.
       box.penaltyS = stopGoS + timeS;
       box.queueS = this.crewBusyS(car);
-      const holdS = Math.max(box.penaltyS, box.queueS);
+      const holdS = Math.max(box.penaltyS, box.queueS, shuffleS);
 
       box.result = resolvePitStop({
         crewTimeS: car.team.performance.pitCrewTimeS,
-        extraWorkS: noseS + shuffleS,
+        extraWorkS: noseS,
         penaltyS: 0,
         holdBeforeWorkS: holdS,
         noseChange: car.pitNoseChanging && frontWing < 0.999,
@@ -4222,6 +4267,8 @@ export class RaceEngine {
       car.physics.localVelX = 0;
       car.physics.localVelY = 0;
       box.elapsedS += dt;
+      // Settled a moment before the end, because the crew at its nose go by it.
+      if (!box.result || box.elapsedS < box.result.stationaryS - 0.6) box.sharp = this.boxAheadTaken(car);
 
       const result = box.result;
       const planned = result ? result.stationaryS : car.pitBoxTimer;
@@ -4257,6 +4304,9 @@ export class RaceEngine {
         car.inPitBox = false;
         car.pitBoxTimer = 0;
         car.servicedThisVisit = true;
+        box.greenAt = this.time;
+        box.footUp = this.playerControls.throttle < 0.2;
+        box.reactionS = -1;
         // The lap out of the garage is an out-lap and must not be timed.
         car.onOutLap = true;
         // The set they have been holding, whatever the sky has done since.
@@ -4312,9 +4362,19 @@ export class RaceEngine {
         box.holdS = 0;
         box.progress.phase = 'waiting';
         box.progress.green = false;
-        box.progress.jack = 0;
+        box.progress.jack = box.progress.jackFront = box.progress.jackRear = 0;
       }
     }
+  }
+
+  /** Whether a car stands in the working lane where this one would drive on through. */
+  private boxAheadTaken(car: CarEntry): boolean {
+    for (const o of this.cars) {
+      if (o === car || o.retired || !o.inPitLane || (!o.inPitBox && o.pulledAwayFromBox)) continue;
+      const ahead = loopDelta(car.s, o.s, this.track.length);
+      if (ahead > 0 && ahead < PIT_GARAGE_SPACING_M * 1.6) return true;
+    }
+    return false;
   }
 
   /** Seconds until the crew has finished with this car's team-mate, or 0. */
@@ -4349,6 +4409,11 @@ export class RaceEngine {
     v.penaltyS = box.penaltyS;
     v.offMarksM = box.offMarksM;
     v.lastStationaryS = box.lastStationaryS;
+    v.fitting = box.fitting;
+    v.sharp = box.sharp;
+    v.shuffleS = box.shuffleS;
+    v.greenS = car.servicedThisVisit ? this.time - box.greenAt : -1;
+    v.reactionS = box.reactionS;
     return v;
   }
 
