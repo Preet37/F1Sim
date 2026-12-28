@@ -211,15 +211,17 @@ function makeTeamBoardAtlas(teams: readonly Team[]): THREE.Texture {
     ctx.textAlign = 'left';
     ctx.font = '800 58px Helvetica, Arial, sans-serif';
     ctx.fillText(team.code, 22, y + h * 0.52);
+    // Clear of the short name before it, and done before the accent begins.
+    const nameX = 22 + ctx.measureText(team.code).width + 20;
 
     ctx.font = '700 34px Helvetica, Arial, sans-serif';
     let size = 34;
     const name = team.name.toUpperCase();
-    while (ctx.measureText(name).width > w * 0.5 && size > 14) {
+    while (ctx.measureText(name).width > w * 0.64 - nameX && size > 14) {
       size -= 1;
       ctx.font = '700 ' + size + 'px Helvetica, Arial, sans-serif';
     }
-    ctx.fillText(name, 150, y + h * 0.54);
+    ctx.fillText(name, nameX, y + h * 0.54);
   });
 
   const tex = new THREE.CanvasTexture(canvas);
