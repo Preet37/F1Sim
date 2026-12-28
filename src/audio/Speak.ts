@@ -6,7 +6,7 @@ import type { Said } from './phrases';
 import { RadioChain, SPEECH_LEAD_MS } from './RadioChain';
 import { storyClip, storyIndex, storyPack } from './story';
 import { RoomChain } from './VoiceChains';
-import type { Playing, VoiceBank } from './VoiceBank';
+import { LEVELS_PER_S, type Playing, type VoiceBank } from './VoiceBank';
 
 /**
  * The people in the story, talking: `Speak` from `src/story/contracts.ts`.
@@ -72,6 +72,8 @@ export class StoryVoices {
     const take = await bank.prepare([{ clip, text, pause: 0 }]);
     if (!take) return null;
     const shapes = mouthTrack(bank.mouthOf(clip));
+    const { sound, at: begins } = take.pieces[0];
+    const loud = against(sound.loudness);
     return {
       seconds: take.seconds,
       play: ({ radio = false } = {}) => {
@@ -99,7 +101,7 @@ export class StoryVoices {
         this.stopNow = stop;
         return { stop: () => { if (this.stopNow === stop) stop(); }, at: () => playing.at() };
       },
-      mouthAt: (t) => mouthAt(shapes, t),
+      mouthAt: (t) => mouthAt(shapes, loud, t - begins),
     };
   }
 
@@ -140,17 +142,28 @@ function mouthTrack(track: string): string {
   return out;
 }
 
+/** How loud a recording is as it goes, against its own loud parts: 0 for a breath, 1 for a stressed word. */
+function against(raw: Float32Array): Float32Array {
+  const top = Math.max(0.02, Float32Array.from(raw).sort()[Math.floor(raw.length * 0.9)] ?? 0);
+  return raw.map((v) => Math.min(1, v / top));
+}
+
 /**
  * The shape at a moment, softened over a tenth of a second. Lips have weight: they are on
  * their way to the next sound before it is heard, so it looks a little ahead.
+ *
+ * Which shape it is comes from the words. How far the mouth opens comes from the sound
+ * itself: a stressed word is a bigger mouth than a mumbled one, and a pause is a shut one.
  */
-function mouthAt(track: string, t: number): Mouth {
+function mouthAt(track: string, loud: Float32Array, t: number): Mouth {
   const out: Mouth = {};
-  if (!track || t < 0) return out;
-  for (const [ahead, weight] of [[-0.02, 0.2], [0.015, 0.5], [0.05, 0.3]] as const) {
+  if (!track || t < -0.07) return out;
+  for (const [ahead, weight] of [[0, 0.2], [0.035, 0.5], [0.07, 0.3]] as const) {
     const shape = SHAPES[track[Math.floor((t + ahead) * TICK)]];
     if (!shape) continue;
-    for (const k of NAMES) if (shape[k]) out[k] = (out[k] ?? 0) + shape[k] * weight;
+    const i = Math.floor((t + ahead) * LEVELS_PER_S), level = Math.max(loud[i - 1] ?? 0, loud[i] ?? 0, loud[i + 1] ?? 0);
+    const far = level < 0.04 ? 0.1 : Math.min(1, 0.4 + 0.75 * level);
+    for (const k of NAMES) if (shape[k]) out[k] = (out[k] ?? 0) + shape[k] * weight * (k === 'closed' || k === 'teeth' ? 1 : far);
   }
   return out;
 }
