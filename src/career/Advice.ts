@@ -55,14 +55,20 @@ export function carLadder(
   return rows.map(({ s, ...r }) => ({ ...r, gapS: rows[0].s - s }));
 }
 
-export interface EngineersPick { department: DepartmentId; ambition: Ambition; efficiency: boolean }
+/** Why it should be this one, for whoever has to say it out loud. */
+export type PickReason = 'soon' | 'value' | 'big';
+
+export interface EngineersPick { department: DepartmentId; ambition: Ambition; efficiency: boolean; reason: PickReason }
+
+const REASON: Record<Ambition, PickReason> = { refinement: 'soon', development: 'value', concept: 'big' };
 
 /**
  * What the engineers would do: the most lap time for whatever is scarcer, money
  * or time. Each department does one job at once, so a team with money to spare
- * is short of rounds, and a poor one is short of dollars.
+ * is short of rounds, and a poor one is short of dollars. With `only`, what one
+ * department would ask for.
  */
-export function engineersPick(career: Career): EngineersPick | null {
+export function engineersPick(career: Career, only?: DepartmentId): EngineersPick | null {
   const t = career.myTeam;
   if (!t || t.developmentBanRounds > 0) return null;
   const n = career.calendar.length;
@@ -72,7 +78,7 @@ export function engineersPick(career: Career): EngineersPick | null {
   const perRound = Math.max(500_000, spendable / Math.max(1, n - career.round) / DEPARTMENT_IDS.length);
   let best: { score: number; pick: EngineersPick } | null = null;
   for (const department of DEPARTMENT_IDS) {
-    if (t.projects.some((p) => p.department === department)) continue;
+    if ((only && department !== only) || t.projects.some((p) => p.department === department)) continue;
     for (const efficiency of department === 'aero' ? [false, true] : [false]) {
       for (const ambition of AMBITION_IDS) {
         const q = career.quoteProject(department, ambition, efficiency);
@@ -83,7 +89,7 @@ export function engineersPick(career: Career): EngineersPick | null {
         // Next season counts for less: the winter takes part of it back.
         const use = racesLeft / n + 0.6;
         const score = q.lapS * (1 - q.qcFailure) * use / Math.max(q.rounds, q.costUsd / perRound);
-        if (!best || score > best.score) best = { score, pick: { department, ambition, efficiency } };
+        if (!best || score > best.score) best = { score, pick: { department, ambition, efficiency, reason: REASON[ambition] } };
       }
     }
   }

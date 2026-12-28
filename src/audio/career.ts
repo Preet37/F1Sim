@@ -1,3 +1,4 @@
+import { HEADS, HEAD_IDS, SAYS, TEO_SAYS, lineOf, type Topic } from '../career/Heads';
 import { SCENES } from '../career/story/index';
 import type { CareerEvent, SpeakerId } from '../career/story/types';
 import { MANNER, SAME, spokenBy } from '../story/careerLines';
@@ -54,6 +55,7 @@ function juniorBoss(who: SpeakerId, picture: string): string | undefined {
 
 /** One scene as one person tells it, for the game. */
 export function talkIn(scene: string, who: SpeakerId, actor: string): TalkLine[] | null {
+  if (scene === AT_THE_FACTORY) return headLines().filter((l) => l.voice === actor);
   const ev = SCENES.find((e) => e.id === scene), voice = VOICES[actor] ?? juniorBoss(who, actor);
   return ev && voice ? linesFor(ev, who, voice) : null;
 }
@@ -68,6 +70,22 @@ export function talkLines(): TalkLine[] {
     const who = [...new Set([ev.speaker, ev.asOwner?.speaker ?? ev.speaker])];
     return who.flatMap((w) => voicesOf(w).flatMap((v) => linesFor(ev, w, v) ?? []));
   });
+}
+
+/**
+ * The heads of the departments of your own team, and the chief designer about them. Each
+ * is in a file of their own, so that a visit to one of them fetches a hundred kilobytes.
+ */
+export const AT_THE_FACTORY = 'factory';
+
+export function headLines(): TalkLine[] {
+  const line = (voice: string, style: Mood, text: string): TalkLine =>
+    ({ pack: 'talk-heads-' + voice, voice, style, text, clip: talkClip(voice, style, text) });
+  return [
+    ...HEAD_IDS.flatMap((id) => (Object.keys(SAYS[id]) as Topic[]).flatMap((topic) =>
+      SAYS[id][topic]!.map((_, i) => { const l = lineOf(id, topic, i)!; return line(HEADS[id].voice, l.mood, l.text); }))),
+    ...Object.values(TEO_SAYS).map(([mood, text]) => line('teo', mood, text)),
+  ];
 }
 
 const voicesOf = (who: SpeakerId): string[] =>

@@ -1,6 +1,8 @@
 import { btn, commit, departmentName, el, meter, pips, races, readyFor, usd } from './teamKit';
 import { BUILDING_NAME, buildingLevel, buildingsOf, departmentOf, peopleIn } from './FactoryView';
+import { headOf, peopleInCharge } from './HeadCard';
 import { fact, oneIn } from './TeamUpgrades';
+import type { FactoryVoices } from '../audio/heads';
 import type { Career } from '../career/Career';
 import {
   AMBITION, DEPARTMENT_EFFECT, MAX_FACILITY_LEVEL, MAX_STAFF, MIN_STAFF, PIT_CREW_STEP_S, PIT_CREW_STEP_USD, STAFF_WAGE_USD,
@@ -12,16 +14,16 @@ import type { BuildingId } from '../render/factory/Buildings';
 
 /** Beside the picture of the factory: every building, or the one that was pressed. */
 export function paintFactory(
-  host: HTMLElement, career: Career, chosen: BuildingId | null, choose: (id: BuildingId | null) => void, onChange: () => void,
+  host: HTMLElement, career: Career, voices: FactoryVoices, chosen: BuildingId | null, choose: (id: BuildingId | null) => void, onChange: () => void,
 ): void {
   if (!career.myTeam) return;
   if (!chosen) { everything(host, career, choose); return; }
   const back = btn(host, 'All buildings', 'tm-back', () => choose(null));
   back.setAttribute('aria-label', 'Back to all buildings');
   const dept = departmentOf(chosen);
-  if (dept) department(host, career, chosen, dept, onChange);
+  if (dept) department(host, career, voices, chosen, dept, onChange);
   else if (chosen === 'crew') crew(host, career, onChange);
-  else mainBuilding(host, career);
+  else mainBuilding(host, career, voices);
 }
 
 function head(host: HTMLElement, career: Career, id: BuildingId, what: string): HTMLElement {
@@ -46,17 +48,21 @@ function everything(host: HTMLElement, career: Career, choose: (id: BuildingId) 
   }
 }
 
-function mainBuilding(host: HTMLElement, career: Career): void {
+function mainBuilding(host: HTMLElement, career: Career, voices: FactoryVoices): void {
   const c = head(host, career, 'hq', 'Offices, the workshop where the car is put together, and the front door. It grows by itself when the other buildings do.');
   const year = factoryAnnualCostUsd(career.myTeam!.departments), facts = el('div', 'tm-facts', c);
   fact(facts, 'People', String(peopleIn(career)));
   fact(facts, 'Wages', usd(year.staffUsd) + ' a year');
   fact(facts, 'Running the buildings', usd(year.facilityUsd) + ' a year');
+  const people = el('section', 'tm-card', host);
+  el('h3', 'tm-card-title', people, 'The people in charge');
+  peopleInCharge(people, career, voices);
 }
 
-function department(host: HTMLElement, career: Career, id: BuildingId, d: DepartmentId, onChange: () => void): void {
+function department(host: HTMLElement, career: Career, voices: FactoryVoices, id: BuildingId, d: DepartmentId, onChange: () => void): void {
   const t = career.myTeam!, dept = t.departments[d], work = t.works?.find((w) => w.department === d);
   const c = head(host, career, id, DEPARTMENT_EFFECT[d]);
+  headOf(c, career, voices, d);
   const said = el('div', 'tm-said', c);
   said.setAttribute('role', 'status');
   const say = (text: string): void => { said.textContent = text; };

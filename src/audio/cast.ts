@@ -162,6 +162,21 @@ export const CAST = {
   gordon: { mix: { am_adam: 0.5, hm_omega: 0.5 }, ...TALK, throat: 0.91, age: 0.3, styles: moods(1.06, 0.97, 1.2) },
   /** Tomasz Wren, twenty-one. It is his first season, and he has written his questions down. */
   tomasz: { mix: { am_liam: 0.35, bm_lewis: 0.25, jm_kumo: 0.4 }, ...TALK, throat: 1.07, styles: moods(1.09, 1.12, 1.1) },
+  // The four who run the departments of your own team, in `src/career/Heads.ts`.
+  /** Sumi Hartog, thirty-eight, from Eindhoven. Quick and exact. She does not guess, and she does not like to wait. */
+  sumi: { mix: { jf_alpha: 0.35, bf_emma: 0.4, af_river: 0.25 }, ...TALK, throat: 1.03, styles: moods(1.1, 1.03, 1.05) },
+  /** Dele Morgan, forty-five, from Cardiff. Big and cheerful, and never far from a laugh. He used to build rally cars. */
+  dele: { mix: { bm_fable: 0.3, am_fenrir: 0.4, bm_george: 0.3 }, ...TALK, throat: 0.94, styles: moods(1.08, 1, 1.25) },
+  /** Anselm Kreutz, fifty-nine, from Graz. Slow, dry and proud. An engine is the only part of a car that he can see. */
+  anselm: {
+    mix: { bm_daniel: 0.35, im_nicola: 0.4, em_santa: 0.25 }, ...TALK, throat: 0.9, age: 0.3, styles: moods(0.94, 0.88, 0.85),
+    sounds: [['ð', 'd']],
+  },
+  /** Morag Tennant, sixty-two, from Aberdeen. She tested oil rigs for thirty years. Gloomy, and enjoying it. */
+  morag: {
+    mix: { bf_lily: 0.45, if_sara: 0.3, bf_isabella: 0.25 }, ...TALK, throat: 0.95, age: 0.4, styles: moods(0.99, 0.9, 1),
+    sounds: [['ɹ', 'ɾ']],
+  },
   /** Whoever runs a team: the men, and the women. */
   'boss-m': { mix: { bm_daniel: 0.45, am_michael: 0.55 }, ...TALK, throat: 0.96, styles: moods(1.02, 0.95, 0.95) },
   'boss-f': { mix: { af_aoede: 0.5, bf_alice: 0.5 }, ...TALK, styles: moods(1.02, 0.98, 1) },

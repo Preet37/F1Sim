@@ -1,6 +1,7 @@
 import { SAID_KEPT, isSaid } from './Said';
 import { isFeed, isMyPost } from './Feed';
 import { SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, type CareerState } from './CareerState';
+import { HEADS } from './Heads';
 import { defaultDepartments, emptyLedger, type Ledger } from './MyTeam';
 import {
   RETAIN_GAP, emptyCareerRecord, emptyRatingsState, newContractGoal, ratingsFor,
@@ -294,6 +295,8 @@ function backfill(state: CareerState): void {
     t.departments ??= defaultDepartments();
     t.projects ??= [];
     if (t.works !== undefined && !(Array.isArray(t.works) && t.works.every((w) => w && t.departments[w.department] && Number.isFinite(w.roundsLeft) && Number.isFinite(w.total)))) delete t.works;
+    if (t.word !== undefined && !(Array.isArray(t.word) && t.word.every((w) => w && Object.hasOwn(HEADS, w.from) && typeof w.what === 'string'))) delete t.word;
+    if (t.met !== undefined && !Array.isArray(t.met)) delete t.met;
     t.nextProjectId ??= t.projects.length + 1;
     t.powerUnitYearsLeft ??= 0;
     t.developmentBanRounds ??= 0;

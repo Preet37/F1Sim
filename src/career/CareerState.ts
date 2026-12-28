@@ -12,6 +12,7 @@ import type {
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
 import type { EngineLog } from './Engines';
+import type { HeadNews } from './Heads';
 import type { JobId } from './PracticeJobs';
 import type { SeasonTables } from './DriverRecords';
 
@@ -285,6 +286,10 @@ export interface MyTeamState {
   projects: UpgradeProject[];
   /** Buildings being made larger. Missing in careers from when that took no time. */
   works?: BuildingWork[];
+  /** What the heads of the departments came to say and nobody has heard yet. */
+  word?: HeadNews[];
+  /** The heads who have introduced themselves. */
+  met?: string[];
   /** Monotonic, so no two projects in a career ever share an id. */
   nextProjectId: number;
 

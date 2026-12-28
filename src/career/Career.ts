@@ -24,6 +24,7 @@ import { averageLapWorth, lapGainS } from './CarPace';
 import {
   ENGINE_SHARE, GRID_DROP, enginesAllowed, fitEngine, gridDrop, newEngines, nextEngineRound, runEngine, type EngineLog,
 } from './Engines';
+import { NEWS_KEPT, type HeadNews } from './Heads';
 import { getCircuit } from '../data/tracks/circuits';
 import { gripGainS, SIMULATOR_GRIP } from './OnTrack';
 import { readyFrom, type Ready } from './PracticeJobs';
@@ -2396,10 +2397,13 @@ export class Career {
       if (p.roundsLeft > 0) { still.push(p); continue; }
       if (p.willFailQc || !team) {
         delivered.push({ project: p, passed: false });
+        this.tell({ from: p.department, kind: 'failed', what: AMBITION[p.ambition].name });
         // A part that failed is a department that knows it failed.
         this.nudgeMorale(p.department, -5);
       } else {
+        const lapS = this.lapGainOf(upgradeKey(p.department, p.efficiency), p.gain);
         applyUpgrade(team, p);
+        this.tell({ from: p.department, kind: 'ready', what: AMBITION[p.ambition].name, lapS });
         delivered.push({ project: p, passed: true });
         this.nudgeMorale(p.department, 4);
       }
@@ -2409,11 +2413,31 @@ export class Career {
     return delivered;
   }
 
+  /** Somebody has news for the owner. The oldest is dropped when it was never heard. */
+  private tell(news: Omit<HeadNews, 'season' | 'round'>): void {
+    const t = this.state.team;
+    if (t) t.word = [...t.word ?? [], { ...news, season: this.season.year, round: this.round }].slice(-NEWS_KEPT);
+  }
+
+  /** The owner has heard the first of the news. */
+  heardNews(): void { this.state.team?.word?.shift(); }
+
+  /** A head has introduced themself. */
+  metHead(id: string): void {
+    const t = this.state.team;
+    if (t && !t.met?.includes(id)) (t.met ??= []).push(id);
+  }
+
   /** The builders leave, and the department moves in. */
   private openBuildings(ready: (w: BuildingWork) => boolean): void {
     const t = this.state.team;
     if (!t?.works) return;
-    for (const w of t.works) if (ready(w)) t.departments[w.department].level = Math.min(MAX_FACILITY_LEVEL, t.departments[w.department].level + 1);
+    for (const w of t.works) {
+      if (!ready(w)) continue;
+      const dept = t.departments[w.department];
+      dept.level = Math.min(MAX_FACILITY_LEVEL, dept.level + 1);
+      this.tell({ from: w.department, kind: 'moved', what: 'Level ' + dept.level });
+    }
     t.works = t.works.filter((w) => !ready(w));
   }
 

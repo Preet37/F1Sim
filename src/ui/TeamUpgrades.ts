@@ -1,4 +1,6 @@
 import { btn, commit, departmentName, el, jobName, meter, nth, pips, races, readyFor, secs, usd } from './teamKit';
+import { headOf } from './HeadCard';
+import type { FactoryVoices } from '../audio/heads';
 import { carLadder, engineersPick } from '../career/Advice';
 import type { Career } from '../career/Career';
 import { TYPICAL_LAP, averageLapWorth, lapWorth, type LapWorth } from '../career/CarPace';
@@ -38,12 +40,12 @@ const WORTH_OF_DEPARTMENT: Record<DepartmentId, (w: LapWorth) => LapWorth> = {
 };
 
 export function paintUpgrades(
-  host: HTMLElement, career: Career, view: UpgradesView, onChange: () => void, repaint: () => void,
+  host: HTMLElement, career: Career, voices: FactoryVoices, view: UpgradesView, onChange: () => void, repaint: () => void,
 ): void {
   const t = career.myTeam;
   const team = career.myTeamRecord();
   if (!t || !team) return;
-  const pick = engineersPick(career);
+  const pick = engineersPick(career, view.department);
   const grid = el('div', 'tm-up', host);
 
   // --- Which department ----------------------------------------------------
@@ -81,6 +83,8 @@ export function paintUpgrades(
         : Math.round(found * 100) + '% found. The next step gets smaller.');
   meter(room, found);
 
+  headOf(pane, career, voices, id);
+
   const job = t.projects.find((p) => p.department === id);
   if (job) paintJob(pane, career, job.id, onChange);
   if (t.developmentBanRounds > 0) {
@@ -117,7 +121,7 @@ export function paintUpgrades(
     const c = el('div', 'tm-option' + (isPick ? ' pick' : ''), cards);
     const top = el('div', 'tm-option-top', c);
     el('div', 'tm-option-name', top, AMBITION[size].name);
-    if (isPick) el('span', 'tm-tag pick', top, 'Engineers’ pick');
+    if (isPick) el('span', 'tm-tag pick', top, 'What they want');
 
     const gain = el('div', 'tm-option-gain', c);
     el('b', '', gain, secs(q.lapS));

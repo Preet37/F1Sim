@@ -2,10 +2,13 @@ import './career.css';
 import './myteam.css';
 import { newsFeed, type BriefingRoutes } from './Briefing';
 import { barColour, btn, card, el, face, hexOf, jobName, meter, nth, pips, races, readyFor, secs, usd } from './teamKit';
-import type { FactoryView } from './FactoryView';
 import { paintFactory } from './TeamFactory';
 import { jobLength, paintUpgrades, type UpgradesView } from './TeamUpgrades';
 import { paintMoney } from './TeamMoney';
+import { TEO, facePicture, sayOnce, type Talker } from './HeadCard';
+import { BUILDING_NAME, type FactoryView } from './FactoryView';
+import type { FactoryVoices } from '../audio/heads';
+import { HEADS, TEO_SAYS, headToday, lineOf, teoIsHere, type HeadNews } from '../career/Heads';
 import { carLadder, engineersPick, outlook } from '../career/Advice';
 import type { Career } from '../career/Career';
 import { TYPICAL_LAP, averageLapWorth, lapGainS, lapWorth } from '../career/CarPace';
@@ -50,6 +53,8 @@ export interface TeamHQOptions {
   routes: BriefingRoutes & { standings?: () => void };
   /** The picture of the factory. The caller lets go of it when the screen closes. */
   factory: FactoryView;
+  /** The people who run it. The caller stops them when the screen closes. */
+  voices: FactoryVoices;
   onDriver?: (driverId: string) => void;
   tab?: HqTab;
 }
@@ -150,7 +155,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
       case 'overview':
         bay.hidden = !opts.factory.mount(view, choose, false);
         opts.factory.select(null);
-        paintNext(nextHost, opts, toUpgrades, show);
+        paintNext(nextHost, opts, toUpgrades, show, refresh);
         paintPlate(plate, career);
         paintJobs(jobsHost, career, toUpgrades);
         paintLadder(ladderHost, career);
@@ -162,12 +167,12 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
           newsFeed(card(newsHost, 'News from the paddock'), career, 5, '');
         }
         break;
-      case 'upgrades': paintUpgrades(page, career, place.view, refresh, paint); break;
+      case 'upgrades': paintUpgrades(page, career, opts.voices, place.view, refresh, paint); break;
       case 'factory':
         site.classList.toggle('blind', !opts.factory.mount(siteView, choose, true));
         opts.factory.select(place.building);
         sitePanel.innerHTML = '';
-        paintFactory(sitePanel, career, place.building, choose, refresh);
+        paintFactory(sitePanel, career, opts.voices, place.building, choose, refresh);
         break;
       case 'money': paintMoney(page, career); break;
       case 'contracts': paintContracts(page, opts, refresh); break;
@@ -182,11 +187,28 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
 // The one thing to do next
 // ===========================================================================
 
-interface Step { title: string; why: string; button: string; go: () => void; tone?: 'bad' }
+interface Step {
+  title: string; why: string; button: string; go: () => void; tone?: 'bad';
+  /** Somebody from the factory who says it, and their words. */
+  from?: Talker; says?: string;
+}
+
+/** What a head came to tell. It goes away when the owner has heard it. */
+function newsStep(career: Career, n: HeadNews, refresh: () => void): Step {
+  const from = HEADS[n.from], says = lineOf(n.from, n.kind, n.season + n.round)?.text;
+  return {
+    from, says, button: n.kind === 'failed' ? 'Try again' : 'Well done',
+    title: n.kind === 'moved' ? 'The ' + BUILDING_NAME[n.from].toLowerCase() + ' is larger now'
+      : n.what + (n.kind === 'ready' ? ' is on the car' : ' did not pass the check'),
+    why: n.kind === 'moved' ? n.what + ' of 5. Every upgrade from here is bigger and safer.'
+      : n.kind === 'ready' ? (n.lapS ? secs(n.lapS) + ' faster a lap.' : '') : 'Nothing is on the car, and the money is spent.',
+    go: () => { career.heardNews(); refresh(); },
+  };
+}
 
 /** The most useful thing the owner can do right now. Always exactly one. */
 function nextStep(
-  opts: TeamHQOptions, toUpgrades: ToUpgrades, show: (t: HqTab) => void,
+  opts: TeamHQOptions, toUpgrades: ToUpgrades, show: (t: HqTab) => void, refresh: () => void,
 ): Step {
   const { career, routes } = opts;
   const t = career.myTeam!;
@@ -202,15 +224,18 @@ function nextStep(
       why: 'If it is still in debt after the last race, the board steps in. Twice, and they sell the team.',
       button: 'See the money', go: () => show('money') };
   }
+  if (t.word?.length) return newsStep(career, t.word[0], refresh);
   const pick = engineersPick(career);
   if (pick) {
     const q = career.quoteProject(pick.department, pick.ambition, pick.efficiency);
     const free = DEPARTMENT_IDS.filter((d) => !t.projects.some((p) => p.department === d));
+    const nobody = free.length === DEPARTMENT_IDS.length, teo = nobody && career.round > 0 && teoIsHere(career);
     return {
-      title: free.length === 3 ? 'Nobody is working on the car'
+      title: nobody ? 'Nobody is working on the car'
         : DEPARTMENT_NAME[pick.department] + ' has nothing to do',
-      why: 'Your engineers suggest ' + article(AMBITION[pick.ambition].name.toLowerCase()) + ': '
-        + secs(q.lapS) + ' faster a lap for ' + usd(q.costUsd) + '.',
+      why: AMBITION[pick.ambition].name + ': ' + secs(q.lapS) + ' faster a lap for ' + usd(q.costUsd) + '.',
+      from: teo ? TEO : HEADS[pick.department],
+      says: teo ? TEO_SAYS.idle[1] : headToday(career, pick.department)?.text,
       button: 'Choose an upgrade', go: () => {
         toUpgrades(pick.department, pick.efficiency);
       },
@@ -244,19 +269,22 @@ function nextStep(
     button: 'Go racing', go: () => routes.hub?.() };
 }
 
-const article = (name: string): string => (/^[aeiou]/.test(name) ? 'an ' : 'a ') + name;
-
 function paintNext(
   host: HTMLElement, opts: TeamHQOptions,
-  toUpgrades: ToUpgrades, show: (t: HqTab) => void,
+  toUpgrades: ToUpgrades, show: (t: HqTab) => void, refresh: () => void,
 ): void {
   host.innerHTML = '';
-  const s = nextStep(opts, toUpgrades, show);
+  const s = nextStep(opts, toUpgrades, show, refresh);
   const c = el('section', 'tm-next' + (s.tone ? ' ' + s.tone : ''), host);
   c.style.setProperty('--team', hexOf(opts.career.myTeam!.colour));
+  if (s.from) facePicture(c, opts.career, s.from);
   const words = el('div', 'tm-next-words', c);
-  el('div', 'tm-next-label', words, 'Do this next');
+  el('div', 'tm-next-label', words, s.from ? s.from.name + ', ' + s.from.role.toLowerCase() : 'Do this next');
   el('h2', 'tm-next-title', words, s.title);
+  if (s.from && s.says) {
+    el('p', 'tm-next-says', words, s.says);
+    sayOnce(opts.career, opts.voices, s.from, s.says);
+  }
   el('p', 'tm-next-why', words, s.why);
   btn(c, s.button, 'btn primary', s.go);
 }
