@@ -21,6 +21,11 @@ import type { TapeFrame } from '../src/career/Tape';
 import type { StoryMoment } from '../src/career/Events';
 import { TALKBACK } from '../src/career/story/talkback';
 import { getCircuit } from '../src/data/tracks/circuits';
+import type { StorySave } from '../src/story/contracts';
+import { fits, frontPage, PAPERS } from '../src/story/frontPages';
+import { CHAPTERS } from '../src/story/index';
+import { gapAfter, needOf, pointsFor, racePlaceFrom } from '../src/story/season';
+import type { Beat, Chapter } from '../src/story/types';
 
 const failures: string[] = [];
 const kinds = new Map<string, number>();
@@ -223,6 +228,89 @@ for (let c = 0; c < CAREERS; c++) {
   check(b.ok && b.state.narrative.said!.every(isSaid) && b.state.narrative.said!.length === 0 && b.state.narrative.quiet === undefined, 'a broken save that stays broken', '');
 }
 
+// --- The front page after every chapter of Nineteen Letters ------------------------------------
+//
+// Every way a chapter can end, with every answer that can be given in it: the
+// flags a race sets are worked out here from the place and the goal, not taken
+// from the page that is being checked.
+const pagesSeen = new Map<string, number>();
+let printed = 0;
+{
+  const PLACE_WORDS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+  const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+  const w = (n: number): string => N[n] ?? String(n);
+  const answersOf = (beats: readonly Beat[], c: Chapter): string[][] => beats.flatMap((b) => ('ask' in b ? [b.ask.map((a) => (a.sets ?? []).join(','))] : []))
+    .map((x) => (x.length > 0 ? x : [c.id]));
+  const mix = (sets: string[][]): string[][] => sets.reduce<string[][]>((all, one) => all.flatMap((a) => one.map((o) => [...a, ...o.split(',').filter(Boolean)])), [[]]);
+  /** What a race leaves behind, for the outcomes the page can tell apart. */
+  const ends = (i: number, place: number | null): string[][] => {
+    const p = place ?? 99, out = place === null;
+    switch (i) {
+      case 0: return [out ? ['one-out'] : p <= 16 ? ['one-good', 'one-ok'] : ['one-ok']];
+      case 1: { const pts = p <= 10 ? ['two-points'] : []; return out ? [[]] : [['held-ivan', ...pts], ['passed-ivan', ...pts], pts]; }
+      case 2: return out ? [['three-lost']] : [['three-held'], ['three-lost']];
+      case 3: { const g = p <= 8 ? ['four-good'] : []; return [g, [...g, 'four-early']]; }
+      case 4: { const g = [...(p <= 3 ? ['five-podium'] : []), ...(p <= 5 ? ['five-good'] : [])]; return out ? [[]] : [g, [...g, 'five-beat-rory']]; }
+      case 5: return [p <= 10 ? ['six-good'] : ['six-out']];
+      case 6: return [[...(p <= 6 ? ['seven-six'] : []), ...(p <= 10 ? ['seven-good'] : [])]];
+      default: return p <= 8 ? [['saved'], []] : [[]];
+    }
+  };
+  check(PAPERS.length === CHAPTERS.length, 'a chapter with no front page', String(PAPERS.length));
+  CHAPTERS.forEach((chapter, i) => {
+    // What was settled with Hanne in chapter five is still true in chapter six.
+    const said = mix([...(i === 5 ? answersOf(CHAPTERS[4].after.beats, chapter) : []), ...answersOf(chapter.before.beats, chapter), ...answersOf(chapter.after.beats, chapter)]);
+    const flagsKnown = new Set([...said.flat(), ...chapter.moment.after.map((a) => a.flag)]);
+    for (const pg of PAPERS[i].pages) for (const o of [pg, ...pg.pieces.flatMap((x) => (typeof x === 'string' ? [] : x))]) {
+      for (const f of [o.has ?? [], o.not ?? []].flat()) check(flagsKnown.has(f), 'a front page about something nobody can do', chapter.id + ': ' + f);
+    }
+    const heads = new Map<string, string>();
+    for (const place of [null, ...Array.from({ length: 20 }, (_, k) => k + 1)]) for (const end of ends(i, place)) for (const all of said) for (const gap of [-9, -1, 0, 1, 11, 23]) {
+      // Nobody is asked if they are staying at a team that is gone.
+      const talk = end.includes('saved') ? all : all.filter((f) => f !== 'stayed' && f !== 'left');
+      const places: (number | null)[] = []; places[i] = place;
+      const save: StorySave = { version: 1, chapter: i, stage: 'after', flags: [...talk, ...end], points: 0, gap, places };
+      const page = frontPage(i, save), at = `chapter ${i + 1}, ${place ?? 'out'}, ${save.flags.join(' ')}`;
+      printed++;
+      const at0 = PAPERS[i].pages.findIndex((x) => fits(x, save, place));
+      check(at0 >= 0, 'an ending with no front page', at);
+      pagesSeen.set(i + '.' + at0, (pagesSeen.get(i + '.' + at0) ?? 0) + 1);
+      const key = String(at0);
+      if (!/[{]/.test(PAPERS[i].pages[at0].headline)) { check((heads.get(page.headline) ?? key) === key, 'two endings with one headline', at); heads.set(page.headline, key); }
+      const text = [page.headline, ...page.pieces, page.caption, page.foot].join(' ');
+      check(!/[{}]|undefined|nowhere|NaN|[—–;]| {2}/.test(text), 'a front page with a hole in it', at + ': ' + text);
+      check(page.pieces.length === 3 && page.pieces.join(' ').length <= 620, 'a front page nobody reads to the end', at + ': ' + page.pieces.join(' ').length);
+      // Every place on it is the player's: at the flag, on the grid, or in the race after the grid.
+      const race = i === 6 && place !== null ? racePlaceFrom(place) : place;
+      for (const m of [...page.pieces.join(' ').matchAll(/(?:finished(?: the race| it)?|put the car|still finished|ended them) (\w+)/g)]) {
+        const said = PLACE_WORDS.indexOf(m[1]);
+        if (said > 0 && !/Kestrel finished the season/.test(m[0] + page.pieces.join(' ').slice(m.index, m.index! + 40).replace(/^finished \w+/, ''))) {
+          check(said === (/put the car/.test(m[0]) ? place : i === 6 ? race : place), 'a front page with the wrong place', at + ': ' + m[0]);
+        }
+      }
+      if (place === null) check(/did not|Crane|No time|nobody there/.test(text), 'a front page that did not notice', at);
+      const pts = /worth (\w+) points?/.exec(page.pieces.join(' '));
+      if (pts && !/Tenth (is|was) worth/.test(text)) check(pts[1] === w(pointsFor(race)), 'a front page with the wrong points', at + ': ' + pts[0]);
+      if (i === 0 && place !== null && place <= 16) check(page.headline.includes(w(20 - place) + ' places'), 'a front page that cannot count', at + ': ' + page.headline);
+      // Quotation marks: something the player said in this chapter, or something somebody said in it.
+      const spoken = [...chapter.before.beats, ...chapter.after.beats].flatMap((b): readonly object[] => ('ask' in b ? b.ask.flatMap((a): object[] => [a, ...(a.then ?? [])]) : [b])) as { say?: string; text?: string; sets?: string[] }[];
+      for (const q of quoted(page.pieces.join(' '))) {
+        const bare = q.replace(/[.,]$/, '').toLowerCase();
+        const mine = spoken.filter((x) => x.say && x.say.toLowerCase().includes(bare));
+        check(mine.length > 0 ? mine.some((x) => x.sets!.every((f) => save.flags.includes(f))) : spoken.some((x) => x.text?.toLowerCase().includes(bare)), 'a front page that quotes nobody', at + ': ' + q);
+      }
+      // The line at the foot.
+      if (i < 7) {
+        check(new RegExp(`${i === 6 ? 'is one race' : 'are ' + w(7 - i) + ' races'} left`).test(page.foot), 'a front page with the wrong number of races', at + ': ' + page.foot);
+        check(gap > 0 ? page.foot.includes('ninth, ' + w(gap) + ' point') : gap === 0 ? page.foot.includes('level') : page.foot.includes('eighth, by ' + w(-gap)), 'a front page with the wrong table', at + ': ' + page.foot);
+        if (i === 6) check(page.foot.includes(PLACE_WORDS[needOf(save)] + ' or better'), 'a front page with the wrong sum', page.foot);
+      } else check(page.foot.includes(end.includes('saved') ? 'eighth' : 'ninth'), 'a front page with the wrong ending', at);
+    }
+    PAPERS[i].pages.forEach((x, k) => check(pagesSeen.has(i + '.' + k), 'a front page nobody can reach', chapter.id + ': ' + x.headline));
+  });
+  check(gapAfter(1, 0) === 11, 'a season that starts somewhere else', '');
+}
+
 if (say < 0) {
   for (const q of [...PRESS_BACK, PRESS_SILENT]) if (!count.asked.has(q.id)) console.log('  not asked in this run: ' + q.id);
   for (const t of TALKBACK) if (!count.talks.has(t.id)) console.log('  not heard in this run: ' + t.id);
@@ -236,6 +324,7 @@ if (say < 0) {
   console.log(`Talked about           ${[...count.talks.values()].reduce((a, b) => a + b, 0)} times by the others, ${count.talks.size} different conversations of ${TALKBACK.length}`);
   console.log(`Films finished         ${count.films}, ${count.tapes} pieces of film checked, the trick was ${[...count.edits].map(([k, n]) => k + ' ' + n).join(', ')}`);
   for (const [first, e] of endings) console.log(`  ${first.padEnd(12)} ends as ${[...e].join(', ')}`);
+  console.log(`Front pages            ${pagesSeen.size} different ones, read in ${printed} ways a chapter can end`);
   console.log('Five hot answers       ' + front.hot.join('\n                       '));
   console.log('Five cool answers      ' + front.cool.join('\n                       '));
 }

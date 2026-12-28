@@ -7,6 +7,8 @@ import { CHAPTERS, STORY_TITLE } from './index';
 import type { MomentResult, PlayScene, Speak, StorySave } from './contracts';
 import type { MomentOptions, Say } from './MomentDirector';
 import { headline } from './MomentHud';
+import { frontPage } from './frontPages';
+import { layPaper } from './frontPageView';
 import { plainScenes } from './plainScene';
 import {
   answered, finished, keepStory, loadStory, newSave, newStory, raced, rewind, turnPage, unlocked, type StoryFile,
@@ -26,6 +28,7 @@ import type { Chapter } from './types';
  *
  *   ?story=3          chapter three, from its first scene
  *   ?story=3b         straight to its race
+ *   ?story=3d&place=8 the front page after it, for a place at the flag (or place=out)
  *   ?story=8b&gap=4   ...with the team this many points behind eighth
  *   ?story=5b&flags=three-held,hand      ...and with these things remembered
  */
@@ -95,6 +98,32 @@ export class StoryMode {
   // The list
   // -------------------------------------------------------------------------
 
+  /** From the menu. A story that has been put down for a while starts with the paper from the last chapter. */
+  enter(): void {
+    const { save, starts } = this.file;
+    // How the last chapter ended is how this one began. What has been done since is not in the paper yet.
+    const was = starts[save.chapter];
+    if (save.chapter === 0 || save.stage === 'done' || !was) { this.open(); return; }
+    this.leave();
+    this.host.enter();
+    void this.paper(save.chapter - 1, was, true).then((read) => { if (read) this.open(); });
+  }
+
+  /** The front page after a chapter. Resolves when it has been read, or false when the player has gone somewhere else. */
+  private paper(chapter: number, save: StorySave, last = false): Promise<boolean> {
+    const turn = this.turn;
+    return new Promise((resolve) => {
+      const { body, actions } = this.host.page({
+        title: last ? 'Last time' : CHAPTERS[chapter].title, where: 'Story', sub: '', back: () => { resolve(false); this.host.menu(); },
+      });
+      layPaper(body, frontPage(chapter, save));
+      el('div', 'actionbar-spacer', actions);
+      const go = button('btn primary', actions, () => resolve(turn === this.turn));
+      go.textContent = 'Continue';
+      go.focus({ preventScroll: true });
+    });
+  }
+
   /** The chapters, and the way on. */
   open(): void {
     this.leave();
@@ -161,7 +190,7 @@ export class StoryMode {
 
   /** From the address of the page. False when it asks for nothing. */
   openFromAddress(q: URLSearchParams): boolean {
-    const m = /^([1-8])([bc]?)$/.exec(q.get('story') ?? '');
+    const m = /^([1-8])([bcd]?)$/.exec(q.get('story') ?? '');
     if (!m) return false;
     const i = Number(m[1]) - 1;
     const trial = structuredClone(this.file);
@@ -171,10 +200,12 @@ export class StoryMode {
     if (Number.isFinite(gap)) trial.save.gap = gap;
     answered(trial, (q.get('flags') ?? '').split(',').filter(Boolean));
     if (m[2]) trial.save.stage = m[2] === 'b' ? 'moment' : 'after';
+    const place = q.get('place');
+    if (place) trial.save.places[i] = Number(place) || null;
     this.trial = trial;
     this.testing = true;
     this.host.enter();
-    void this.play();
+    void (m[2] === 'd' ? this.finish() : this.play());
     return true;
   }
 
@@ -214,15 +245,19 @@ export class StoryMode {
   }
 
   private async finish(): Promise<void> {
-    const { trial } = this;
+    const { trial, now } = this;
+    const { chapter } = now.save, ended = structuredClone(now.save);
+    // Kept before the paper is read, so that nobody plays a chapter twice for closing the page on it.
+    turnPage(now);
+    this.keep();
+    if (!await this.paper(chapter, ended)) return;
     if (trial) {
-      turnPage(trial);
       if (!this.testing && await ask('Go on from here?',
         'The chapters after this one will be new again. If you keep your story, it stays as it was.',
         'Go on from here', 'Keep my story')) this.file = trial;
       this.keep();
       this.trial = null;
-    } else turnPage(this.file);
+    }
     this.testing = false;
     this.keep();
     this.open();
