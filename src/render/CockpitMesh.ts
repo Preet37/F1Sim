@@ -589,10 +589,9 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       cam.lookAt(mLook);
       cam.updateMatrixWorld();
 
-      // Both panes come out, not just this one: the other is textured with a
-      // render target of its own and sampling one while writing the other is
-      // fine, but sampling THIS one while writing it is undefined.
-      for (const p of mirrorPanes) p.visible = false;
+      // Sampling a pane's picture while writing it is undefined, so the panes come out; and
+      // with them the wheel and the arms, which nobody could make out in a mirror this size.
+      root.visible = false;
       const prevTarget = renderer.getRenderTarget();
       const prevShadowAuto = renderer.shadowMap.autoUpdate;
       const prevAlpha = renderer.getClearAlpha();
@@ -633,7 +632,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevShadowAuto;
       renderer.setClearColor(mClear, prevAlpha);
-      for (const p of mirrorPanes) p.visible = true;
+      root.visible = true;
     },
     mirrorTarget(side): THREE.WebGLRenderTarget | null {
       // `mirrorPanes` is built over `[-1, 1]`, so index 0 is the pane on the
