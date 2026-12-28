@@ -77,6 +77,8 @@ export interface SessionConfig {
   mandatoryStop?: boolean;
   /** Nothing breaks by itself. For a short race where a failure would be bad luck and nothing else. */
   noBreakdowns?: boolean;
+  /** Nobody talks strategy, or offers a stop to cover somebody else's. For a race that has its own words. */
+  noStrategist?: boolean;
   /** The sky for this session. Left out, the circuit's own climate decides. */
   conditions?: 'forecast' | 'dry' | 'wet';
   /** The shorter race of a sprint weekend. The career decides what that means; the engine just runs a race. */
@@ -1390,7 +1392,7 @@ export class RaceEngine {
         ? car.physics.fuelRemaining / perLap - lapsRemaining : 99,
       racing: ctx.racing,
     });
-    if (this.config.kind === 'race' && !this.config.school) {
+    if (this.config.kind === 'race' && !this.config.school && !this.config.noStrategist) {
       const nextTyre = this.compoundForStint(car, true);
       const watched = this.strategist.update({
         timeS: this.time, car, mate, standings: this.standings, trackLength: this.track.length, totalLaps,

@@ -81,7 +81,11 @@ export const boxDelayFor = (p: Player, run: number): number | undefined =>
   (p.boxAfterRainS === undefined ? undefined : Math.max(2, p.boxAfterRainS + HESITATION[run % HESITATION.length]));
 export const levelFor = (p: Player, run: number): number => Math.min(100, Math.max(0, p.level + SPREAD[run % SPREAD.length]));
 
-export interface MomentRun { engine: RaceEngine; director: MomentDirector; crashed: string }
+export interface MomentRun {
+  engine: RaceEngine; director: MomentDirector; crashed: string;
+  /** What the pit wall sent besides the story: the kinds of note, and 'question' when it asked something. */
+  wall: Set<string>;
+}
 
 /** Seconds of talk in a line, at the speed the radio speaks. */
 const spokenS = (l: Line): number => (l.wait ?? 0) + 0.5 + l.text.length / 16.8;
@@ -105,7 +109,7 @@ export function buildMoment(moment: Moment, save: StorySave, difficulty: AIDiffi
     left -= dt;
     if (left <= 0) { const f = over; over = null; f(); }
   };
-  return { engine, director, crashed: '', clock: { say } };
+  return { engine, director, crashed: '', wall: new Set(), clock: { say } };
 }
 
 export async function runMoment(
@@ -161,6 +165,10 @@ export async function runMoment(
     clock.say(PHYSICS_DT);
     // Promises are settled between steps, and only then.
     if (step % 6 === 0) await null;
+    if (step % 60 === 0) for (const { team } of engine.raceControl.messages) {
+      if (team) run.wall.add(team.kind);
+      if (team?.kind === 'call' && team.question) run.wall.add('question');
+    }
     if (watch?.(run, step)) break;
     if (director.result && director.quiet) break;
   }

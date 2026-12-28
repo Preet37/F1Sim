@@ -40,6 +40,7 @@ export const ONE: Chapter = {
     id: 'one', circuit: 'silverstone', title: 'Bring it back',
     brief: 'Your first start. You are last of twenty, in somebody else\'s seat.',
     start: 'grid', lap: 1, of: 4, place: 20, light: 'day',
+    tyre: { compound: 'soft', ageLaps: 0 },
     goal: { kind: 'finish', label: 'Finish the race' },
     extra: [{ kind: 'place', place: 16, label: 'Finish 16th or better' }, { kind: 'clean', label: 'Do not hit anybody' }],
     radio: [

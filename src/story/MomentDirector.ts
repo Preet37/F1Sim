@@ -144,6 +144,7 @@ export function momentSession(moment: Moment, opts: MomentOptions): {
       pitLaneStart: lap,
       mandatoryStop: false,
       noBreakdowns: true,
+      noStrategist: true,
       conditions: 'dry',
       aiDifficulty: opts.difficulty,
       seed: lap ? LAP_SEED : opts.seed,
@@ -222,6 +223,12 @@ export class MomentDirector {
     }));
     this.autopilot = new AIVehicleController(this.car.driver, engine.track, opts.seed ^ 0x51, 'hard');
     if (moment.start === 'rolling') this.placeRolling();
+    // On the grid the others start on what they planned, and the player on what the script says.
+    if (moment.start === 'grid' && moment.tyre) {
+      this.car.plan = [{ compound: moment.tyre.compound, pitOnLap: -1 }];
+      this.car.targetPitLap = -1;
+      engine.fitStartingTyres();
+    }
     if (moment.start === 'lap') this.placeForLap();
     this.autopilot.nodeHint = engine.track.indexAt(this.car.s);
     if (moment.power) this.hurt(moment.power);
@@ -318,7 +325,7 @@ export class MomentDirector {
   private dress(car: CarEntry, tyre: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number }, gone = 0): void {
     const { moment, engine } = this;
     const { track } = engine;
-    const life = stintLife(car.team, car.driver, track.def)[tyre.compound];
+    const life = stintLife(car.team, car.driver, track.def, moment.of)[tyre.compound];
     const spec = getCompound(tyre.compound);
     for (const t of [car.physics.frontTires, car.physics.rearTires]) {
       t.fit(tyre.compound, (spec.optimalTempMinC + spec.optimalTempMaxC) / 2);
