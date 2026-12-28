@@ -272,22 +272,24 @@ export function gantryGeometry(reachM: number, accent: THREE.ColorRepresentation
     const m = turned ? new THREE.Matrix4().makeRotationZ(Math.PI / 2) : new THREE.Matrix4();
     bin.addAt(g, c, m.setPosition(x * side, y, z)); g.dispose();
   };
+  // Every garage has two of these over the lane, so what is thin and high up is a plain bar.
+  const bar = (w: number, h: number, d: number): THREE.BufferGeometry => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.deleteAttribute('uv'); return g; };
   for (const z of [HOSE_DROP.front, HOSE_DROP.rear]) {
-    const beam = trussGeometry(reachM - far, 0.5, 0.26).toNonIndexed().scale(1, 0.44, 0.44); beam.deleteAttribute('uv');
+    const beam = trussGeometry(reachM - far, 0.5, 0.52).toNonIndexed().scale(1, 0.44, 0.44); beam.deleteAttribute('uv');
     part(beam, dark, (far + reachM) / 2, GANTRY_Y, z);
     part(chamferBox(0.03, 0.24, 0.24, 0.01), accent, far - 0.02, GANTRY_Y, z);
     // Up to the canopy.
-    for (const x of [-0.9, 1.6]) part(chamferBox(0.05, 1.95, 0.05, 0.008), dark, x, GANTRY_Y + 1.02, z);
+    for (const x of [-0.9, 1.6]) part(bar(0.05, 1.95, 0.05), dark, x, GANTRY_Y + 1.02, z);
     for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) {
       // The balancer each gun hangs from.
-      part(chamferCylinder(0.095, 0.07, 18, 0.012), accent, x, GANTRY_Y - 0.27, z, true);
-      part(chamferBox(0.03, 0.10, 0.05, 0.006), dark, x, GANTRY_Y - 0.20, z);
+      part(chamferCylinder(0.095, 0.07, 12, 0.012), accent, x, GANTRY_Y - 0.27, z, true);
+      part(bar(0.03, 0.10, 0.05), dark, x, GANTRY_Y - 0.20, z);
     }
   }
-  for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) part(chamferBox(0.07, 0.09, HOSE_DROP.front - HOSE_DROP.rear + 0.7, 0.012), dark, x, GANTRY_Y - 0.14, (HOSE_DROP.front + HOSE_DROP.rear) / 2);
+  for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) part(bar(0.07, 0.09, HOSE_DROP.front - HOSE_DROP.rear + 0.7), dark, x, GANTRY_Y - 0.14, (HOSE_DROP.front + HOSE_DROP.rear) / 2);
   const { x, y, z } = LIGHT_AT;
-  part(chamferBox(0.08, 0.10, z - HOSE_DROP.front + 0.1, 0.012), dark, x, GANTRY_Y, (z + HOSE_DROP.front) / 2);
-  part(chamferBox(0.05, GANTRY_Y - y - 0.12, 0.05, 0.008), dark, x, (GANTRY_Y + y) / 2 + 0.05, z);
+  part(bar(0.08, 0.10, z - HOSE_DROP.front + 0.1), dark, x, GANTRY_Y, (z + HOSE_DROP.front) / 2);
+  part(bar(0.05, GANTRY_Y - y - 0.12, 0.05), dark, x, (GANTRY_Y + y) / 2 + 0.05, z);
   part(chamferBox(0.58, 0.30, 0.11, 0.018), grey(0.03), x, y, z);
   part(chamferBox(0.62, 0.025, 0.24, 0.008), grey(0.03), x, y + 0.165, z - 0.09);
   return bin.merge()!;

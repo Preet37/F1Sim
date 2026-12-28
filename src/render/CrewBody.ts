@@ -323,24 +323,34 @@ const GRIP = /* glsl */`
   }`;
 
 export function buildCrewRig(n: number, detail: CrewDetail): CrewRig {
-  const l = lodFor(detail);
+  // The light body stands in the same buffers behind the full one, and it is the
+  // one that throws the shadow: that is drawn two or three times a frame, and at
+  // the size of a shadow nobody can tell.
+  const l = lodFor(detail), shade = lodFor(CREW_DETAIL_LOW), two = shade !== l;
+  const both = <T extends Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array>(a: T, b: T): T => {
+    if (!two) return a;
+    const out = new (a.constructor as new (n: number) => T)(a.length + b.length);
+    out.set(a); out.set(b, a.length);
+    return out;
+  };
   const data = new Float32Array(n * ROW * 4);
   const rig = new THREE.DataTexture(data, ROW, n, THREE.RGBAFormat, THREE.FloatType);
   rig.needsUpdate = true;
 
   const geo = new THREE.InstancedBufferGeometry();
   geo.instanceCount = n;
-  geo.setAttribute('position', new THREE.BufferAttribute(l.position, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(l.normal, 3, true));
-  geo.setAttribute('aShut', new THREE.BufferAttribute(l.shut!, 3, true));
-  geo.setAttribute('aShutNormal', new THREE.BufferAttribute(l.shutNormal!, 3, true));
-  geo.setAttribute('uv', new THREE.BufferAttribute(l.uv, 2, true));
-  geo.setAttribute('aSlot', new THREE.BufferAttribute(l.slot, 4));
-  geo.setAttribute('aShare', new THREE.BufferAttribute(l.share, 4, true));
+  geo.setAttribute('position', new THREE.BufferAttribute(both(l.position, shade.position), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(both(l.normal, shade.normal), 3, true));
+  geo.setAttribute('aShut', new THREE.BufferAttribute(both(l.shut!, shade.shut!), 3, true));
+  geo.setAttribute('aShutNormal', new THREE.BufferAttribute(both(l.shutNormal!, shade.shutNormal!), 3, true));
+  geo.setAttribute('uv', new THREE.BufferAttribute(both(l.uv, shade.uv), 2, true));
+  geo.setAttribute('aSlot', new THREE.BufferAttribute(both(l.slot, shade.slot), 4));
+  geo.setAttribute('aShare', new THREE.BufferAttribute(both(l.share, shade.share), 4, true));
   geo.setAttribute('aWho', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1));
   const colours = { aMain: new Float32Array(n * 3), aLid: new Float32Array(n * 3), aAccent: new Float32Array(n * 3) };
   for (const [k, a] of Object.entries(colours)) geo.setAttribute(k, new THREE.InstancedBufferAttribute(a, 3));
-  geo.setIndex(new THREE.BufferAttribute(l.index, 1));
+  geo.setIndex(new THREE.BufferAttribute(both(l.index, two ? shade.index.map((i) => i + l.verts) : shade.index), 1));
+  geo.setDrawRange(0, l.index.length);
 
   const material = crewMaterial(rig);
   const base = material.onBeforeCompile;
@@ -364,6 +374,10 @@ export function buildCrewRig(n: number, detail: CrewDetail): CrewRig {
   mesh.customDepthMaterial = depth;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  if (two) {
+    mesh.onBeforeShadow = () => geo.setDrawRange(l.index.length, shade.index.length);
+    mesh.onAfterShadow = () => geo.setDrawRange(0, l.index.length);
+  }
   // They move every frame and are only drawn when a stop is on.
   mesh.frustumCulled = false;
 
