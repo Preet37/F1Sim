@@ -6,6 +6,7 @@ import { whoFill } from './people';
 import { fill, type Fills } from './phrases';
 import { playerFills, radio, radioOnce, type AlertTone, type RadioTurn } from './radioLines';
 import { cornerFill } from './said';
+import { RADIO } from './script/radio';
 
 /**
  * Everything the engineer and the driver say to each other that is not news from the
@@ -163,7 +164,9 @@ export class RadioTalk {
     if (hold('attack', racing && near(ahead) && me.interval < ATTACK_S) > 4 && ahead && this.ago('fight') > 55) {
       const older = Math.min(ahead.physics.frontTires.wear, ahead.physics.rearTires.wear)
         < Math.min(physics.frontTires.wear, physics.rearTires.wear) - 0.12;
-      this.want(older && this.ago('attack.tyres') > 200 ? 'attack.tyres' : this.ago('drs') > 200 && me.drsEligible ? 'drs' : 'attack', 5, 5,
+      this.want(older && this.ago('attack.tyres') > 200 ? 'attack.tyres' : this.ago('drs') > 200 && me.drsEligible ? 'drs'
+        // Said as soon as somebody has written and recorded it: see `RADIO`.
+        : physics.overrideReady && RADIO.has('override') && this.ago('override') > 200 ? 'override' : 'attack', 5, 5,
         () => (me.interval < ATTACK_S * 1.3 && near(ahead) ? { ...playerFills(), who: whoFill(ahead), gap: fill.dec(me.interval) } : null), 'warn');
       this.last.set('fight', this.clock);
     }
@@ -174,8 +177,8 @@ export class RadioTalk {
 
     // The car.
     const charge = physics.ersChargePercent;
-    if (hold('full', racing && charge > 97) > 7 && this.ago('battery') > 320) this.want('battery.full', 3, 6, playerFills, 'info', 'battery');
-    if (hold('empty', racing && charge < 7) > 2 && this.ago('battery') > 320 && engine.lapsRemaining > 1) this.want('battery.low', 4, 6, () => ({}), 'info', 'battery');
+    if (hold('full', racing && charge > 0.95) > 5 && this.ago('battery') > 320) this.want('battery.full', 3, 6, playerFills, 'info', 'battery');
+    if (hold('empty', racing && charge < 0.07) > 2 && this.ago('battery') > 320 && engine.lapsRemaining > 1) this.want('battery.low', 4, 6, () => ({}), 'info', 'battery');
     const heat = [tyreHeat(physics.frontTires), tyreHeat(physics.rearTires)];
     if (hold('hot', racing && heat.includes('hot')) > 9 && this.ago('heat') > 160) {
       this.want(heat[1] === 'hot' && this.ago('tyres.blister') > 1e4 ? 'tyres.blister' : 'tyres.hot', 5, 8, () => ({}), 'warn', 'heat');

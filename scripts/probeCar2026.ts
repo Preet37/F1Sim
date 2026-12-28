@@ -9,7 +9,9 @@
  *   4  A car within a second at the line has Override for a lap, one further back
  *      has not, and nobody has it on a wet road.
  *   5  Override makes a car faster at the end of a straight, and is used up.
- *   6  A driver who works the wings and shuts them late needs more road to stop.
+ *   6  Braking and lifting fill the battery, a lap flat out empties it, and with
+ *      nothing in it the car stops gaining speed on a straight.
+ *   7  A driver who works the wings and shuts them late needs more road to stop.
  *
  * Run: npm run probe:car2026
  */
@@ -154,6 +156,38 @@ console.log('\nOverride');
   check(over.kph > full.kph + 3 && full.kph >= usual.kph,
     `nine seconds from 200 km/h: ${usual.kph.toFixed(0)} balanced, ${full.kph.toFixed(0)} full power, ${over.kph.toFixed(0)} with Override`);
   check(over.leftJ === 0, 'and what came with it is spent');
+}
+
+console.log('\nThe battery');
+{
+  const drive = (charge: number, kph: number, seconds: number, over: Partial<VehicleControls>): VehiclePhysics => {
+    const car = new VehiclePhysics({ ...BASE_F1_SPEC }, 'medium');
+    car.placeAt(0, 0, 0, kph / 3.6);
+    car.drsAvailable = true;
+    car.batteryJ = charge * BASE_F1_SPEC.batteryCapacityJ;
+    for (let t = 0; t < seconds; t += PHYSICS_DT) car.step(PHYSICS_DT, { ...HANDS_OFF, ...over }, env);
+    return car;
+  };
+  const MJ = 1e6;
+  const braked = drive(0.2, 300, 2, { brake: 0.8 }).batteryJ / MJ - 0.8;
+  const lifted = drive(0.2, 300, 2, {}).batteryJ / MJ - 0.8;
+  check(braked > 0.3 && lifted > 0.1 && braked > lifted,
+    `two seconds from 300 km/h put back ${braked.toFixed(2)} MJ on the brakes and ${lifted.toFixed(2)} off the throttle`);
+  const full = drive(1, 200, 9, { throttle: 1, ersMode: 'push' });
+  const empty = drive(0, 200, 9, { throttle: 1, ersMode: 'push' });
+  check(empty.speedKph < full.speedKph - 10 && empty.clipping && !full.clipping,
+    `nine seconds from 200 km/h: ${full.speedKph.toFixed(0)} on a full battery, ${empty.speedKph.toFixed(0)} on an empty one`);
+  const saving = drive(0.05, 250, 9, { throttle: 1, ersMode: 'harvest' });
+  check(saving.batteryJ > 0.3 * MJ && saving.speedKph < empty.speedKph + 10, `Charging fills it at full throttle as well, to ${(saving.ersChargePercent * 100).toFixed(0)}%`);
+
+  const e = session('monza');
+  const car = e.cars[0];
+  only(e, [car]);
+  let lap = 0;
+  const laps: number[] = [];
+  run(e, 420, () => { if (car.lap !== lap) { lap = car.lap; } laps[lap] = Math.max(laps[lap] ?? 0, car.physics.harvestedThisLapJ / MJ); return car.lap >= 4; });
+  const most = Math.max(...laps.filter((x) => x !== undefined));
+  check(most > 3 && most <= 5.001, `a qualifying lap at Monza puts back ${most.toFixed(2)} MJ, and the rules stop it at 5`);
 }
 
 console.log('\nShut late, by hand');
