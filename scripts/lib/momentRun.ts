@@ -53,6 +53,9 @@ class Pass {
       this.side = bend || 1;
       if (this.side * ahead.lateral > half - 2.4) this.side = -this.side;
     }
+    // Already clear of them on one side: across the road behind them is where accidents are.
+    const apart = car.lateral - ahead.lateral;
+    if (Math.abs(apart) > 2.6) { this.side = Math.sign(apart); return null; }
     return Math.max(-half, Math.min(half, ahead.lateral + this.side * 2.9));
   }
 }

@@ -209,6 +209,8 @@ export class MomentDirector {
   private lapHalf = false;
   private boxed: 'first' | 'late' | null = null;
   private ended = false;
+  /** The others have long been home, and the player is not. */
+  private late = false;
   private leaderHomeS = 0;
   private readonly lights: number;
 
@@ -588,6 +590,11 @@ export class MomentDirector {
       const flag = 'passed-' + c.driver.code;
       if (this.lead(c) > 0 || c.retired) this.flags.add(flag); else this.flags.delete(flag);
     }
+    // Nobody is told about the car behind when it is not behind any more.
+    for (const c of this.beganBehind) {
+      const flag = 'lost-' + c.driver.code;
+      if (this.aheadOfMe(c) || c.retired) this.flags.add(flag); else this.flags.delete(flag);
+    }
 
     const scoring = this.placeOnRoad() <= 10;
     if (this.wasScoring && !scoring && !car.inPitLane) this.fire('pointsLost');
@@ -601,7 +608,8 @@ export class MomentDirector {
     else {
       const end = moment.of * this.length;
       if (car.totalDistance - this.from > (end - this.from) / 2) this.fire('halfway');
-      if (car.lap === moment.of) this.fire('lastLap');
+      // Not said late: words that had to wait for a place may be waiting still at the last corner.
+      if (car.lap === moment.of && car.s < this.length / 2) this.fire('lastLap');
     }
 
     for (const r of moment.radio) {
@@ -692,7 +700,7 @@ export class MomentDirector {
     const { car, moment } = this;
     const g = v.goal;
     const over = this.ended;
-    const out = car.retired;
+    const out = car.retired || this.late;
     const set = (yes: boolean, note = ''): void => {
       v.note = note;
       v.state = over ? (yes ? 'done' : 'missed') : yes ? 'on' : 'off';
@@ -768,17 +776,19 @@ export class MomentDirector {
     const lap = moment.start === 'lap';
     const lapDone = lap && (car.bestLapTime > 0 || this.tries >= LAP_TRIES);
     if (this.engine.raceControl.raceFinished) this.leaderHomeS ||= this.t;
-    const alone = this.leaderHomeS > 0 && this.t - this.leaderHomeS > HOME_S;
-    if (!car.finished && !car.retired && !lapDone && !alone) return;
+    const late = this.leaderHomeS > 0 && this.t - this.leaderHomeS > HOME_S;
+    if (!car.finished && !car.retired && !lapDone && !late) return;
+    this.late = late && !car.finished && !lapDone;
     this.ended = true;
     this.judge();
     const [goal, ...extra] = this.goals.map((g) => g.state === 'done');
-    const place = car.retired || alone ? null : this.placeOnRoad();
+    const place = car.retired || this.late ? null : this.placeOnRoad();
     for (const a of moment.after) {
       const c = a.car ? this.find(a.car) : undefined;
-      const yes = a.when === 'goal' ? goal : a.when === 'missed' ? !goal
+      const yes = a.when === 'goal' ? goal : a.when === 'missed' ? !goal : a.when === 'out' ? car.retired
         : a.when === 'extra0' ? extra[0] : a.when === 'extra1' ? extra[1]
-          : c !== undefined && !car.retired && (this.beats(c) === (a.when === 'behindCar'));
+          // A car that is out was neither passed nor followed home.
+          : c !== undefined && !c.retired && place !== null && (this.beats(c) === (a.when === 'behindCar'));
       if (yes) this.flags.add(a.flag);
     }
     this.result = {

@@ -28,7 +28,7 @@ export const SEVEN: Chapter = {
     id: 'seven', circuit: 'bahrain', title: 'Everything at once',
     brief: 'Qualifying. One set of new tyres, one lap.',
     start: 'lap', lap: 1, of: 1, place: 12, light: 'night',
-    rivals: -15, tyre: { compound: 'soft', ageLaps: 0 },
+    rivals: -13, tyre: { compound: 'soft', ageLaps: 0 },
     goal: { kind: 'gridPlace', place: 10, label: 'Qualify in the top ten' },
     extra: [{ kind: 'gridPlace', place: 6, label: 'Qualify in the top six' }, { kind: 'clean', label: 'Stay inside the lines' }],
     radio: [

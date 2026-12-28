@@ -40,7 +40,7 @@ export const ONE: Chapter = {
     id: 'one', circuit: 'silverstone', title: 'Bring it back',
     brief: 'Your first start. You are last of twenty, in somebody else\'s seat.',
     start: 'grid', lap: 1, of: 4, place: 20, light: 'day',
-    tyre: { compound: 'soft', ageLaps: 0 },
+    rivals: 10, tyre: { compound: 'soft', ageLaps: 0 },
     goal: { kind: 'finish', label: 'Finish the race' },
     extra: [{ kind: 'place', place: 16, label: 'Finish 16th or better' }, { kind: 'clean', label: 'Do not hit anybody' }],
     radio: [
@@ -58,7 +58,7 @@ export const ONE: Chapter = {
         { who: 'you', text: 'Is that it? Did we do it?', mood: 'urgent' },
         { who: 'owen', text: 'You finished. That is the whole job. Well done, Nineteen.', mood: 'proud' } ] },
     ],
-    after: [{ flag: 'one-good', when: 'extra0' }, { flag: 'one-ok', when: 'goal' }, { flag: 'one-out', when: 'missed' }],
+    after: [{ flag: 'one-good', when: 'extra0' }, { flag: 'one-ok', when: 'goal' }, { flag: 'one-out', when: 'out' }],
   },
   after: {
     id: 'one-b', set: 'office', light: 'dusk', caption: 'The Kestrel motorhome. That evening.',
