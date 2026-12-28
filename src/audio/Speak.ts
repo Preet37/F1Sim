@@ -1,5 +1,7 @@
 import type { Line } from '../story/types';
 import type { Mouth, Speak, Spoken } from '../story/contracts';
+import type { SpeakerId } from '../career/story/types';
+import { talkIn } from './career';
 import type { Said } from './phrases';
 import { RadioChain, SPEECH_LEAD_MS } from './RadioChain';
 import { storyClip, storyIndex, storyPack } from './story';
@@ -39,15 +41,35 @@ export class StoryVoices {
   }
 
   readonly speak: Speak = async (line: Line): Promise<Spoken | null> => {
-    const { ctx, out, bank } = this;
-    if (!ctx || !out || ctx.state !== 'running') return null;
     const clip = storyClip(line.who, line.mood, line.text);
     this.chapters ??= storyIndex();
     const chapter = this.chapters.get(clip);
-    if (!chapter) return null;
+    if (!chapter || !this.awake) return null;
     const pack = storyPack(chapter, line.who, this.you);
-    if (!await (line.who === 'you' ? bank.choose(pack) : bank.load(pack))) return null;
-    const take = await bank.prepare([{ clip, text: line.text, pause: 0 }]);
+    if (!await (line.who === 'you' ? this.bank.choose(pack) : this.bank.load(pack))) return null;
+    return this.say(clip, line.text);
+  };
+
+  /**
+   * Somebody in a conversation of the career. `actor` is who is on the screen. When any of
+   * what they can say in this scene has no recording, they say none of it.
+   */
+  talk(scene: string, who: SpeakerId, actor: string): Speak {
+    const lines = talkIn(scene, who, actor);
+    const ready = lines && this.bank.load(lines[0].pack).then((ok) => ok && lines.every((l) => this.bank.has(l.clip)));
+    return async (line) => {
+      const l = lines?.find((x) => x.text === line.text);
+      return l && line.who === actor && await ready && this.awake ? this.say(l.clip, l.text) : null;
+    };
+  }
+
+  /** Nothing can be heard before the player has touched something: the browser says so. */
+  private get awake(): boolean { return this.ctx?.state === 'running'; }
+
+  private async say(clip: string, text: string): Promise<Spoken | null> {
+    const { ctx, out, bank } = this;
+    if (!ctx || !out) return null;
+    const take = await bank.prepare([{ clip, text, pause: 0 }]);
     if (!take) return null;
     const shapes = mouthTrack(bank.mouthOf(clip));
     return {
@@ -79,7 +101,7 @@ export class StoryVoices {
       },
       mouthAt: (t) => mouthAt(shapes, t),
     };
-  };
+  }
 
   /** Whoever is talking stops. */
   stop(): void { this.stopNow?.(); }

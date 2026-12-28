@@ -6,6 +6,7 @@ import { RADIO } from '../../src/audio/script/radio';
 import type { Book } from '../../src/audio/script/build';
 import { CIRCUIT_TALK, RACE } from '../../src/commentary/script/race';
 import { storyLines } from '../../src/audio/story';
+import { talkLines } from '../../src/audio/career';
 
 /**
  * Every recording the game needs, read from the game's own data and printed as JSON for
@@ -167,6 +168,7 @@ for (const { circuit, key, text } of CORNERS) {
 
 for (const l of storyLines()) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], ...(l.headset ? { headset: true } : { mouth: true }) });
 
+for (const l of talkLines()) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], mouth: true });
 const voices: Readonly<Record<string, VoiceSpec>> = CAST;
 for (const j of jobs) for (const p of j.parts) if (typeof p.text !== 'string') throw new Error(j.pack + ': a part with no words');
 for (const j of jobs) if (!voices[j.voice]?.styles[j.style]) throw new Error(`${j.voice} cannot speak "${j.style}": ${j.parts.map((p) => p.text).join('')}`);
