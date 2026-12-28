@@ -208,6 +208,8 @@ const PIT_BOX_SHUFFLE_S = 0.55;
 /** What counts as on the marks, metres; and what each metre costs from there to the end of the box, seconds. */
 export const PIT_MARKS_M = 0.7;
 export const PIT_MARKS_LOSS_S = 0.40;
+/** What a new front wing adds to a stop: nine or ten seconds in all, the longer the more bent the old one is. */
+const noseChangeS = (frontWing: number): number => (frontWing < 0.999 ? 6.5 + (1 - frontWing) * 1.5 : 0);
 /** With the pit aid on, how long the car waits on green for its driver before it goes by itself, seconds. */
 const PIT_AID_GOES_S = 0.5;
 /** The same for a driver whose foot was down before the light changed. */
@@ -3256,11 +3258,11 @@ export class RaceEngine {
         this.secondCompoundApplies && !this.weather.hasRained && dryUsed.length < 2,
       frontWing,
       noseChangeAdvised: frontWing < 0.7,
-      noseChangeCostS: frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0,
+      noseChangeCostS: noseChangeS(frontWing),
       baseStopS: car.team.performance.pitCrewTimeS,
       lapsRemaining: Math.max(0, totalLaps - car.lap),
       rejoin: this.rejoinAfterStop(car, car.team.performance.pitCrewTimeS + car.penaltyHoldS()
-        + (this.noseChangeForStop(car) && frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0)),
+        + (this.noseChangeForStop(car) ? noseChangeS(frontWing) : 0)),
     };
   }
 
@@ -4195,7 +4197,7 @@ export class RaceEngine {
 
       // A damaged nose costs real time to change: the crew has to remove the
       // old assembly and fit a new one, and that is why a driver with a broken
-      // wing weighs limping to the end against losing a dozen seconds now.
+      // wing weighs limping to the end against losing seven seconds more now.
       //
       // The crew's own rule is "change it below 70%". A driver who has been
       // asked can overrule it in either direction, and the decision is latched
@@ -4208,7 +4210,7 @@ export class RaceEngine {
       // that offers the driver the choice and the stop that performs it have to
       // be reading one function, which is the whole point of that method.
       car.pitNoseChanging = this.noseChangeForStop(car);
-      const noseS = car.pitNoseChanging && frontWing < 0.999 ? 9 + (1 - frontWing) * 5 : 0;
+      const noseS = car.pitNoseChanging ? noseChangeS(frontWing) : 0;
 
       // Serve a drive-through by simply passing through without stopping; a
       // stop-go adds its time to the stationary period.

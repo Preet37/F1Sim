@@ -1221,11 +1221,12 @@ function crewAnatomy(): void {
 function theCrewAtWork(): void {
   console.log('\nThe crew at work (hands, ground, nuts, steps):');
   console.log('  seed  side  turns out   short   under   off nut   body/frame  boot/frame  nearest two');
-  for (const [seed, side, sharp, wing, off] of [
+  for (const [seed, side, sharp, wing, off, lost] of [
     [1, 1, false, false, 0.5], [2, -1, false, false, 0.5], [5, 1, true, false, 0.5], [8, -1, true, false, 0.5],
     [3, 1, false, true, 0.5], [4, -1, false, true, 0.5], [6, 1, false, false, 1], [7, -1, false, false, -2], [9, 1, false, false, 3.2],
-  ] as const) {
-    const w = crewAtWork(seed, side, sharp, wing, off);
+    [11, 1, false, true, 0.5, true],
+  ] as [number, 1 | -1, boolean, boolean, number, boolean?][]) {
+    const w = crewAtWork(seed, side, sharp, wing, off, lost);
     const cm = (m: number): string => (m * 100).toFixed(1).padStart(5) + 'cm';
     console.log('  ' + String(seed).padEnd(6) + (side > 0 ? 'left ' : 'right') + (sharp ? '  at once ' : wing ? '  new wing' : Math.abs(off) > 0.5 ? `  ${off} m off`.padEnd(10) : '  ahead   ') +
       [w.shortM, w.underM, w.offNutM, w.bodyStepM, w.bootStepM, w.closestM].map(cm).join('   '));

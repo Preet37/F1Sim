@@ -37,7 +37,7 @@ export interface CrewWork {
 /** The pillar: how far from the middle of a box its face is, and how far ahead or behind it starts. */
 const PILLAR_OUT_M = 1.6, PILLAR_ALONG_M = 4.4, BODY_M = 0.17;
 
-export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean, noseChange = false, offM = 0.5): CrewWork {
+export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean, noseChange = false, offM = 0.5, wingGone = false): CrewWork {
   // How long the game gives them to come across to a car that is `offM` off its marks.
   const shuffleS = Math.max(0, Math.abs(offM) - PIT_MARKS_M) * PIT_MARKS_LOSS_S, settleS = crewSettleS(shuffleS);
   const r = resolvePitStop({ crewTimeS: 2.3, extraWorkS: noseChange ? 7 : 0, penaltyS: 0, holdBeforeWorkS: shuffleS, noseChange, trafficRisk: 0 }, new Rng(seed));
@@ -59,7 +59,7 @@ export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean, noseCh
     pitStopProgress(r, Math.max(0, Math.min(t, r.stationaryS)), progress);
     const cue: Cue = {
       t: on ? t : -1, wall: t + 10, clocks: on ? clocks : null, dropFrom: on ? dropTo - JACKS_DOWN_S : Infinity, dropTo: on ? dropTo : Infinity,
-      jackFront: gone ? 0 : progress.jackFront, jackRear: gone ? 0 : progress.jackRear, nose: 0, noseChange,
+      jackFront: gone ? 0 : progress.jackFront, jackRear: gone ? 0 : progress.jackRear, nose: 0, noseChange, wingGone,
       toGo: on ? 0 : 3.2 * t * t, frontIn: on ? 1 : Math.max(0, 1 + t / 0.55), rearIn: on ? 1 : Math.max(0, 1 + t),
       offX: 0, offZ: offM, settle: on ? Math.min(1, t / settleS) : 0, spin: [0, 0, 0, 0], gone, car: new THREE.Vector3(0, 0, 3.4 * gone * gone), sharp, outward,
     };

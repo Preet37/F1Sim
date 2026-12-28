@@ -323,7 +323,7 @@ export function buildPitCrew(quality: 'low' | 'high', spare = false): PitCrewSce
       }
       if (!onIt || !r) cue.dropTo = cue.dropFrom = Infinity;
       cue.jackFront = gone > 0 ? 0 : prog?.jackFront ?? 0; cue.jackRear = gone > 0 ? 0 : prog?.jackRear ?? 0;
-      cue.nose = prog?.nose ?? 0; cue.noseChange = r?.noseChange ?? false;
+      cue.nose = prog?.nose ?? 0; cue.noseChange = r?.noseChange ?? false; cue.wingGone = !!wingsOf && !wings[0].children.length;
       cue.toGo = onIt ? 0 : frame.toGoM;
       const near = (from: number): number => (gone > 0 ? 1 : Math.max(0, Math.min(1, 1 - frame.toStopS / from)));
       cue.frontIn = near(0.55); cue.rearIn = near(1.0); cue.gone = gone; cue.sharp = !!frame.sharp; cue.outward = frame.outward;

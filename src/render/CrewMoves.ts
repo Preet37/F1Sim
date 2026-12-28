@@ -53,6 +53,8 @@ export interface Cue {
   jackFront: number; jackRear: number;
   /** The wing change, 0..1, and whether there is one. */
   nose: number; noseChange: boolean;
+  /** The old wing is already lying somewhere on the track: there is only a new one to carry. */
+  wingGone?: boolean;
   /** Metres the car still has to come. */
   toGo: number;
   /** How far the two jack men have closed in on a car that is still stopping, 0..1. */
@@ -631,7 +633,7 @@ export class CrewMoves {
     const at = (into: Stance, m: number): Stance => {
       const w = WING_PLAN[m];
       if (m <= 1 || m >= last - 1) return kneel(into, side * 0.98, 3.58, Math.PI - side * 0.12, side > 0 ? LEFT : RIGHT, { lean: 0.42 + 0.30 * during(cue.t, 0.1, 0.7) });
-      const low = w.y < 0.1 ? 1 : 0;
+      const low = w.y < 0.1 && !(cue.wingGone && m === WING_DOWN) ? 1 : 0;
       // At the car they stand ahead of the end of it: the one with the wheel is right behind them.
       return stand(into, o * w.x + side * 1.24, w.z + 2.70 + 0.27 * w.home, yaw, { drop: mix(0.10, 0.44, low), lean: mix(0.42, 1.14, low), wide: 0.08, stagger: 0.22, lead: side > 0 ? LEFT : RIGHT });
     };
@@ -647,7 +649,7 @@ export class CrewMoves {
     const work = Math.max(during(t, 0.15, 0.45) * (1 - during(t, T(1) - 0.25, T(1))), during(t, T(last - 1) + 0.1, T(last - 1) + 0.4) * (1 - during(t, end - 0.1, end + 0.2)));
     // The tool goes on the belt while both hands are wanted for the wing.
     const belt = during(t, T(1), T(1) + 0.32) * (1 - during(t, T(9) + 0.32, T(9) + 0.64));
-    const hold = during(t, T(1) + 0.32, T(2)) * (1 - during(t, T(WING_DOWN), T(WING_DOWN) + 0.3)) + during(t, T(WING_UP) - 0.32, T(WING_UP) + 0.04) * (1 - during(t, T(9), T(9) + 0.32));
+    const hold = (cue.wingGone ? 0 : 1) * during(t, T(1) + 0.32, T(2)) * (1 - during(t, T(WING_DOWN), T(WING_DOWN) + 0.3)) + during(t, T(WING_UP) - 0.32, T(WING_UP) + 0.04) * (1 - during(t, T(9), T(9) + 0.32));
     besideChest(p.stance, p.size, (tool === LEFT ? 1 : -1) * 0.24, -0.56, 0.06, _b);
     besideChest(p.stance, p.size, side * 0.10, -0.30, 0.62, _c).lerp(_b, belt);
     d.at.copy(_c).lerp(onCar(_a, side * 0.74, 0.215, 2.66), work); d.shown = true;
@@ -661,7 +663,11 @@ export class CrewMoves {
     else idleGrip(f1, p.stance, p.size, flat, 'ready');
     if (t < 0.45) shiftTo(p.hands[flat], idleGrip(this.rest[i][0], p.stance, p.size, flat, 'knee'), f1, during(t, 0.10, 0.40), 0.03);
     else if (t > end) shiftTo(p.hands[flat], f1, idleGrip(this.rest[i][0], p.stance, p.size, flat, 'hang'), during(t, end, end + 0.3), 0.04);
-    else shiftTo(p.hands[flat], f1, g1, hold, 0.03);
+    else if (cue.wingGone && t < T(3)) {
+      // Nothing to lift off: the hand leaves the nose and goes with them.
+      onFlat(g1, onCar(_a, side * 0.996, 0.347, 2.74), _n.set(0, 1, 0), _f.set(-side * 0.3, 0, -1), 0.45);
+      shiftTo(p.hands[flat], g1, idleGrip(f1, p.stance, p.size, flat, 'ready'), during(t, T(1), T(1) + 0.32), 0.03);
+    } else shiftTo(p.hands[flat], f1, g1, hold, 0.03);
     _c.copy(this.wings[0].at).lerp(this.wings[1].at, during(t, T(WING_DOWN) + 0.1, T(WING_UP) - 0.1));
     this.watch(cue, p, _c.add(_f.set(0, 0.2, 2.7)), 0.5, 0);
   }
