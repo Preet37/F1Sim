@@ -108,7 +108,7 @@ DARK, PALE = (0., 1., 1.), (1., 1., 1.)       # which end of the player's colour
 
 
 def rows(*r):
-    return [dict(count=n, wide=w, steps=k, off=o, depth=d, mess=m, long=l, thick=i < len(r) - 1) for i, (n, w, k, o, d, m, l) in enumerate(r)]
+    return [dict(count=n, wide=w, steps=k, off=o, depth=.80 + .20 * d, mess=m * .7, long=l, tilt=.18, root=.80 if i == 0 or w < .0085 else .94, strip='thin' if w <= .0115 else 'lock' if i else 'full') for i, (n, w, k, o, d, m, l) in enumerate(r)]
 
 
 def curly(top=.050, side=.026, back=.034, lift=1.05):
@@ -125,7 +125,7 @@ HAIR = {
     'messy': dict(comb=cropped(top=.070, side=.046, back=.052, part_side=-1, forward=.55, across=.9, lift=.42), tone=two_tone(.24), fall=.62, wave=.42, waves=60., puff=.012, layers=rows(
         (460, .0115, 4, .0008, .52, .12, 1.), (460, .0100, 5, .0026, .80, .17, 1.), (220, .0078, 5, .0044, 1., .24, 1.08)), edging=dict(count=420, long=.022)),
     'tied': dict(comb=pulled((0, .036, -.178), lift=.06), tone=two_tone(.16), fall=.03, cling=.8, puff=.003, tail=dict(at=(0, .036, -.178), long=.20, count=100), drape=.5, layers=rows(
-        (350, .0150, 5, .0006, .70, .03, 1.), (260, .0120, 5, .0020, 1., .05, 1.)), edging=dict(count=420, long=.032, mess=.16), edge=3.),
+        (420, .0114, 4, .0006, .70, .03, 1.), (330, .0150, 4, .0016, 1., .05, 1.)), edging=dict(count=420, long=.032, mess=.16), edge=3.),
     'curls': dict(comb=curly(top=.024, side=.012, back=.016, lift=.6), tone=two_tone(.14, spread_=.16), fall=.05, coils=dict(count=800, steps=8, top=.044, side=.022, back=.030), layers=rows(
         (560, .0110, 2, .0006, .40, .3, 1.), (360, .0100, 2, .0016, .55, .3, 1.)), edging=dict(count=460, long=.012, mess=.6)),
 }

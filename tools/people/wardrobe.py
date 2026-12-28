@@ -5,6 +5,7 @@ painter: given every pixel's place in the room it returns colour, slope and
 roughness. `dress` lays all of a person's pieces out on one sheet.
 """
 from figure import *
+from drape import let_go
 import PIL.Image as I
 import PIL.ImageDraw as D
 import PIL.ImageFont as F
@@ -37,11 +38,18 @@ def islands(part):
     return np.unique([root(i) for i in range(len(par))], return_inverse=True)[1]
 
 
+def known(q, part, used):
+    """Where the folds are, and the hems: a piece cut out of a cloth still has them."""
+    for k in ('fold', 'hem', 'sharp'):
+        if hasattr(part, k):
+            setattr(q, k, getattr(part, k)[used])
+
+
 def choose(part, keep):
     """The triangles whose corners are all in `keep`."""
     t = part.tri[keep[part.tri].all(1)]; used, inv = np.unique(t, return_inverse=True)
     q = Part(part.name, part.p[used], part.n[used], part.uv[used], inv.reshape(-1, 3), part.w[used], {}, None if part.extra is None else part.extra[used], None if part.src is None else part.src[used])
-    q.ouv = part.ouv[used]; return q
+    q.ouv = part.ouv[used]; known(q, part, used); return q
 
 
 def garment(name, v, w, M):
@@ -54,7 +62,7 @@ def carve(part, inside):
     """Two pieces, along the triangles whose middle is `inside`, and for each which vertices are on the cut."""
     m = inside(part.p[part.tri].mean(1), part.n[part.tri].mean(1)); out = []
     for k in (m, ~m):
-        t = part.tri[k]; used, inv = np.unique(t, return_inverse=True); q = Part(part.name, part.p[used], part.n[used], part.uv[used], inv.reshape(-1, 3), part.w[used], {}, None if part.extra is None else part.extra[used], None if part.src is None else part.src[used]); q.ouv = part.ouv[used]; out.append(q)
+        t = part.tri[k]; used, inv = np.unique(t, return_inverse=True); q = Part(part.name, part.p[used], part.n[used], part.uv[used], inv.reshape(-1, 3), part.w[used], {}, None if part.extra is None else part.extra[used], None if part.src is None else part.src[used]); q.ouv = part.ouv[used]; known(q, part, used); out.append(q)
     key = [set(map(tuple, np.round(q.p, 6).tolist())) for q in out]; both = key[0] & key[1]; return [(q, np.array([tuple(z) in both for z in np.round(q.p, 6).tolist()])) for q in out]
 
 
@@ -91,6 +99,11 @@ def lay_out(pieces, size, gap=5):
     return lo_
 
 
+def from_edge(q):
+    from mathutils.kdtree import KDTree
+    e = np.flatnonzero(open_edge(q.p, q.tri)); k = KDTree(max(len(e), 1)); [k.insert(q.p[i].tolist(), j) for j, i in enumerate(e)]; k.balance(); return np.array([k.find(z)[2] for z in q.p.tolist()]) if len(e) else np.full(len(q.p), 1.)
+
+
 class Pixels:
     """What a painter gets: for the pixels of one piece, where they are."""
 
@@ -98,6 +111,7 @@ class Pixels:
         q = piece.part; who, bary = raster(q.uv, q.tri, size); self.on = who >= 0; k = q.tri[who[self.on]]; b = bary[self.on]
         mix = lambda a: (a[k] * b[..., None]).sum(1) if a.ndim > 1 else (a[k] * b).sum(1)
         self.p, self.n, self.ouv, self.lab = mix(q.p), unit_rows(mix(q.n)), mix(q.ouv), islands(q)[k[:, 0]]; self.w = mix(q.w)
+        self.fold = mix(q.fold) if hasattr(q, 'fold') else np.zeros(len(self.p)); self.hem = mix(q.hem if hasattr(q, 'hem') else from_edge(q))      # how far out of the ironed surface it is folded, and how far away the nearest edge of the cloth is
         self.at, self.prints = np.stack(np.nonzero(self.on)[::-1], 1) / size, []
         self.ao = mix(rays(q.p, q.n, tree, 32, .22)).clip(0, 1); self.x, self.y, self.z = self.p.T
 
@@ -124,7 +138,7 @@ def dress(pieces, tree, tmp, thin, size=1024):
     """One part and its two pictures."""
     lay_out(pieces, size); prints, team = [], np.zeros((size, size, 2)); colour, bump, on = np.zeros((size, size, 3)), np.zeros((size, size, 3)), np.zeros((size, size), bool); bump[...] = (.5, .5, .8); parts = []
     for piece in pieces:
-        q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock, follow=tuple(q.shapes)) if piece.tris and piece.tris < len(q.tri) else q
+        q = piece.part; print('   ', piece.paint.__qualname__, len(q.tri), piece.tris) if VERBOSE else None; low = thin(q, piece.tris, tmp, grain=piece.grain, lock=piece.lock | q.sharp if piece.lock is not None and hasattr(q, 'sharp') else piece.lock, follow=tuple(q.shapes)) if piece.tris and piece.tris < len(q.tri) else q
         c = Pixels(piece, size, tree); COLOUR[:], ACCENT[:] = 0, 0; col, slope, rough, *raised = piece.paint(c); lift = None; prints += c.prints; COLOUR[:], ACCENT[:] = 1, 1; both = piece.paint(c)[0]
         if np.abs(both - col).max() > 1e-6:                     # shading in the picture, and beside it how much of it is whose
             ACCENT[:] = 0; main = (piece.paint(c)[0] - col).mean(-1) * TOP; second = (both - col).mean(-1) * TOP - main; own = col.mean(-1); full = (own + main + second).clip(1e-4); team[c.on] = np.stack([main / full, second / full], -1); col = col + (main + second)[:, None]
@@ -257,6 +271,62 @@ def evenly(loop, n, start):
     return q if q[n // 4, 0] < q[-n // 4, 0] else np.roll(q[::-1], 1, 0)
 
 
+# --- how it hangs ------------------------------------------------------------
+
+def arm_share(q):
+    return q.w[:, [BONE[n + s] for n in ('arm', 'fore', 'twist', 'hand') for s in 'LR']].sum(1)
+
+
+def limb(p, x, *joints_):
+    """How far round a bent limb a point is, 0 on the outer side and a quarter in front, and how far along it."""
+    s = np.where(x > 0, 1., -1.); q = np.c_[np.abs(p[:, 0]), p[:, 1:]]; best, turn, along = np.full(len(p), 1e9), np.zeros(len(p)), np.zeros(len(p))
+    for i, (a, b) in enumerate(zip(joints_, joints_[1:])):
+        d = b - a; t = ((q - a) @ d / (d @ d)); off = q - a - t.clip(0, 1)[:, None] * d; k = np.linalg.norm(off, axis=1); m = k < best; ax = unit(d); out = unit(np.array([1., 0, 0]) - ax * ax[0]); fore = np.cross(ax, out); fore = fore * np.sign(fore[2] + 1e-9)
+        best[m], turn[m], along[m] = k[m], np.arctan2(off[m] @ fore, off[m] @ out), i + t.clip(0, 1)[m]
+    return turn, along
+
+
+def welded_normals(q):
+    n = vertex_normals(q.p, q.tri); key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); s = np.zeros((key.max() + 1, 3)); np.add.at(s, key, n); return unit_rows(s)[key]
+
+
+def cloth_of(q, name, v, M, fine):
+    """The garment laid out as it was cut, arms held out, with whatever has been done to it since: what its cloth measures."""
+    k = Pack('proxies/' + name + '.pack'); gw = weights(k); p = fit(k, v); turn = np.einsum('vb,bij->vij', gw, np.asarray(M)[:, :3, :3]).reshape(-1, 9); was = skin(p, gw, np.asarray(M))
+    if fine:
+        f = Finer(faces_of(k)[0], len(p)); p, turn, was = f(p), f(turn), f(was)
+    return p[q.src] * .1 + np.linalg.solve(turn[q.src].reshape(-1, 3, 3), (q.p - was[q.src] * .1)[..., None])[..., 0]
+
+
+def hang(q, name, v, M, J, body_, fine=True, hold=0., grow=1.03, deeper=1.6, wrists=True, neck=(.045, .070), waist=None, **k):
+    """Lets a garment fall into folds (`drape.py`), irons out dents smaller than a fold, makes the folds a little deeper than cloth this coarse can, and remembers where they are. It is held at the neck, at the wrists or the `waist`, and wherever `hold` says."""
+    q.sharp = creased(q); arm = arm_share(q); sh = J['upperarm01']; stay = np.maximum(hold, smooth(sh[1] + neck[0], sh[1] + neck[1], q.p[:, 1])); k = {**dict(frames=26 if waist is not None and not wrists else 36, steps=5, stiff=40., bend=.5, gap=.0055), **k}
+    if wrists:
+        stay = np.maximum(stay, smooth(1.92, 1.99, limb(q.p, q.p[:, 0], sh, J['lowerarm01'], J['wrist'])[1]) * (arm > .5))
+    if waist is not None:
+        stay = np.maximum(stay, smooth(waist - .030, waist - .012, q.p[:, 1]) * smooth(waist + .030, waist + .012, q.p[:, 1]) * (arm < .3))
+    q.p = let_go(q.p, q.tri, cloth_of(q, name, v, M, fine) * grow, stay, body_, **k); q.p = q.p + (settled(q, 2) - q.p) * ((1 - stay) * ~q.sharp)[:, None]; flat_ = settled(q, 14); q.n = welded_normals(q); h = ((q.p - flat_) * q.n).sum(1).clip(-.012, .012) * (1 - stay)
+    q.p = over(tree_of(*body_), q.p + q.n * (h * (deeper - 1))[:, None], k['gap']); q.n = welded_normals(q); q.fold, q.hem = h, from_edge(q); return q
+
+
+def creased(q, c=.5):
+    """The corners along which a cloth is turned over: the rim of a lapel, a cuff, a flap. Thinned out, they would take light from the wrong side."""
+    key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); t = key[q.tri]; f = unit_rows(np.cross(q.p[q.tri[:, 1]] - q.p[q.tri[:, 0]], q.p[q.tri[:, 2]] - q.p[q.tri[:, 0]])); e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); w = np.tile(np.arange(len(t)), 3); o = np.lexsort((e[:, 1], e[:, 0])); e, w = e[o], w[o]
+    same = np.flatnonzero((e[1:] == e[:-1]).all(1)); return np.isin(key, e[same[(f[w[same]] * f[w[same + 1]]).sum(1) < c]])
+
+
+def settled(q, times):
+    """The same surface with its folds ironed out."""
+    key = np.unique(np.round(q.p, 6), axis=0, return_inverse=True)[1].ravel(); n = key.max() + 1; p = np.zeros((n, 3)); p[key] = q.p; e = key[np.concatenate([q.tri[:, [0, 1]], q.tri[:, [1, 2]], q.tri[:, [2, 0]]])]; e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); many = np.bincount(e[:, 0], minlength=n).clip(1)[:, None]
+    for _ in range(times):
+        m = np.zeros((n, 3)); np.add.at(m, e[:, 0], p[e[:, 1]]); p = .4 * p + .6 * m / many
+    return p[key]
+
+
+def posed_body(v, w, M):
+    return skin(v, w, M) * .1, np.array(fan([a for a in faces_of(BASE)[0] if max(a) < CHEST]))
+
+
 # --- things people wear -----------------------------------------------------
 
 def at_joint(v, M, name):
@@ -335,14 +405,25 @@ def placket(shirt, tree, top, long=.125, half=.0155, buttons=(.026, .062, .098),
     return q, out[0].join(*out[1:]), np.concatenate([b.ouv for b in out])
 
 
+JOINTS = ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')
+
+
+def folded(c, k=.26):
+    """How much light a fold keeps: less in its bottom, a little more on its back."""
+    return 1 + k * (c.fold / .0055).clip(-1, .6)
+
+
 def polo(v, w, M, spec):
     """A team shirt: navy, sleeves set in along a line of ice blue, a collar and a placket, and on the chest the team's mark."""
     q = garment('outfit_male_casualsuit06', v, w, M); lab = islands(q); y = np.array([q.p[lab == i, 1].mean() for i in range(lab.max() + 1)]); legs = np.isin(lab, [i for i in range(len(y)) if y[i] < .12 and np.ptp(q.p[lab == i, 1]) > .4])
-    body_ = np.array(fan([a for a in faces_of(BASE)[0] if max(a) < CHEST])); neck = tree_of((skin(v, w, M) * .1, body_)); shirt, jeans = snug(choose(q, ~legs), v, M, neck), choose(q, legs); g = bumps('outfit_male_casualsuit06_normal.jpg'); sh, el = (at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01'))
+    body_ = np.array(fan([a for a in faces_of(BASE)[0] if max(a) < CHEST])); neck = tree_of((skin(v, w, M) * .1, body_)); shirt, jeans = snug(choose(q, ~legs), v, M, neck), choose(q, legs); g = bumps('outfit_male_casualsuit06_normal.jpg'); J = {n: at_joint(v, M, n + '.L____head') for n in JOINTS}; sh, el = J['upperarm01'], J['lowerarm01']; whole = posed_body(v, w, M)
+    down = (np.c_[np.abs(shirt.p[:, 0]), shirt.p[:, 1:]] - sh) @ (el - sh) / ((el - sh) @ (el - sh)) * (arm_share(shirt) > .5); end = np.quantile(down, .998)      # the end of a sleeve stays a ring
+    shirt = hang(shirt, 'outfit_male_casualsuit06', v, M, J, [whole], hold=smooth(end - .10, end - .03, down) + smooth(.030, .018, np.abs(shirt.p[:, 0])) * smooth(sh[1] - .10, sh[1] - .07, shirt.p[:, 1]) * (shirt.p[:, 2] > .02), grow=1.045, bend=.25, stiff=30., wrists=False, gap=.0045); jeans = hang(jeans, 'outfit_male_casualsuit06', v, M, J, [whole], grow=1.025, wrists=False, waist=jeans.p[:, 1].max() - .02, gap=.004); trunk_ = arm_share(shirt) < .3; hem_ = np.quantile(shirt.p[trunk_, 1], .02)
+    jeans = choose(jeans, jeans.p[:, 1] < hem_ + .055); jeans.p = jeans.p - jeans.n * (.014 * smooth(hem_ - .015, hem_ + .012, jeans.p[:, 1]))[:, None]; low_ = trunk_ & (shirt.p[:, 1] < hem_ + .09); shirt.p[low_] = over(tree_of((jeans.p, jeans.tri)), shirt.p[low_], .006)      # the shirt hangs outside them
     fold, top, tree = collar(shirt, neck); strip_, dots, dots_uv = placket(shirt, tree, top); dots.ouv = dots_uv
     cy = sh[1] - .062; cx = .080; reach = lambda p: (np.c_[np.abs(p[:, 0]), p[:, 1:]] - sh) @ (el - sh) / ((el - sh) @ (el - sh)); hem = np.quantile(reach(shirt.p), .998)
     def cloth(c):
-        col = np.tile(COLOUR, (len(c.p), 1)) * (1 + .05 * c.cloud(30, 2))[:, None]; seam = np.abs(c.x) - .070 - .56 * (top + .02 - c.y); seam = seam / math.hypot(1, .56); under = smooth(-.0006, .0006, seam) * smooth(.40, .44, c.y); col = col * (1 - .32 * under[:, None])
+        col = np.tile(COLOUR, (len(c.p), 1)) * ((1 + .05 * c.cloud(30, 2) + .06 * c.cloud(1200, 5)) * folded(c, .30))[:, None]; seam = np.abs(c.x) - .070 - .56 * (top + .02 - c.y); seam = seam / math.hypot(1, .56); under = smooth(-.0006, .0006, seam) * smooth(.40, .44, c.y); col = col * (1 - .32 * under[:, None])
         pipe = smooth(.0027, .0019, np.abs(seam)) * smooth(sh[1] - .098, sh[1] - .090, c.y); col = col * (1 - pipe[:, None]) + ACCENT * .8 * pipe[:, None]; t = reach(c.p); cuff = smooth(hem - .075, hem - .071, t) * under; col = col * (1 - (.22 * cuff * (.5 + .5 * np.sin(np.arctan2(c.z - sh[2], c.x) * 260)))[:, None]) * (1 - .4 * np.exp(-((t - hem + .073) / .004) ** 2) * under)[:, None]
         c.imprint('name', (cx, cy - .024), .070); c.imprint('badge', (cx, cy), .026); c.imprint('name', (0, sh[1] - .075), .25, False); return col, c.of(g) * .85, .80 + .04 * under
     def ribbed(c):
@@ -358,7 +439,7 @@ def polo(v, w, M, spec):
 def trousers(part, name, rgb, k=.6):
     im, g = grey(name + '.jpg'), bumps(name + '_normal.jpg')
     def paint(c):
-        lum = c.of(im)[:, 0]; lum = (lum / np.median(lum)) ** k; return np.array(rgb) * lum[:, None], c.of(g), .86
+        lum = c.of(im)[:, 0]; lum = (lum / np.median(lum)) ** k; return np.array(rgb) * (lum * folded(c))[:, None], c.of(g), .86
     return Piece(part, paint, 1100, size=.55)
 
 
