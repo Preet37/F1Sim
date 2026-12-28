@@ -1397,7 +1397,7 @@ export class RaceEngine {
         stopCostS: ctx.pitCostS + car.penaltyHoldS() - this.cheapStopSavesS(),
         twoKinds: this.secondCompoundApplies && !this.weather.hasRained,
         neutral: this.raceControl.neutralisation !== 'none', racing: ctx.racing && this.raceControl.sessionFlag !== 'red',
-        nextTyre, fullPoints: !this.config.sprint,
+        nextTyre, fullPoints: !this.config.sprint, mustStop: this.pitAdvice(car) !== null,
       });
       notes.push(...watched.notes);
       if (watched.offer) wall.propose(watched.offer, nextTyre);

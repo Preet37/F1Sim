@@ -6,6 +6,7 @@ import { PLACES } from '../src/audio/phrases';
 import type { Book } from '../src/audio/script/build';
 import { RADIO } from '../src/audio/script/radio';
 import { CIRCUIT_TALK, RACE } from '../src/commentary/script/race';
+import type { CarEntry } from '../src/race/CarEntry';
 import { RaceWatch, type RaceEvent } from '../src/commentary/RaceWatch';
 import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, type VoiceRaceOptions } from './lib/voiceRace';
 
@@ -31,7 +32,7 @@ import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, t
  *   npm run probe:voice -- --files             only the files, in a few seconds
  */
 const AGAIN_S = 180;
-const MOST_MB = 14;
+const MOST_MB = 30;
 
 let bad = 0;
 const check = (ok: boolean, what: string, how = ''): void => {
@@ -124,6 +125,7 @@ function truth(name: string, r: VoiceRace, me: string): void {
   let read = 0;
   const { engine } = r;
   const winner = engine.standings[0].driver.lastName;
+  const mate = engine.cars.find((c) => c !== engine.playerCar && c.team === engine.playerCar!.team)!.driver.lastName;
   for (const l of r.lines) {
     const p = phraseOf(l);
     if (!p) { if (l.key) unread.push(l.key); continue; }
@@ -143,7 +145,15 @@ function truth(name: string, r: VoiceRace, me: string): void {
     }
     // The answer to a question is true of the moment it was asked, two seconds ago.
     const asked = l.who === 'engineer' ? r.lines.find((q) => q.who === 'driver' && q.at < l.at && q.at > l.at - 4) : undefined;
-    if (h.pos) said('the place', h.pos, 'P' + (asked && h.pos === 'P' + asked.places.get(me) ? asked : l).places.get(me));
+    // A place that is a forecast is held against the forecast, and somebody else's against theirs.
+    const forecast = /^stop\.(soon|next)/.test(p.key) ? 'stop-in' : /^net/.test(p.key) ? 'net' : '';
+    const note = forecast ? r.notes.filter((n) => n.note.kind === forecast && n.at <= l.at).pop()?.note : undefined;
+    if (forecast && !note) wrong.push(`${name} ${l.at.toFixed(0)} s "${l.text}": the wall never said so`);
+    if (note?.kind === 'stop-in') said('the place after the stop', h.pos, 'P' + note.position);
+    else if (note?.kind === 'net') said('the place after the stops', h.net, 'P' + note.net);
+    if (forecast === 'stop-in') { /* compared above */ }
+    else if (/^other/.test(p.key)) { if (h.pos) said('the place of the other car', h.pos, 'P' + l.places.get(h.who ?? mate)); }
+    else if (h.pos) said('the place', h.pos, 'P' + (asked && h.pos === 'P' + asked.places.get(me) ? asked : l).places.get(me));
     if (h.place && /^(player\.|start\.up|start\.down|pit\.out|q\.|pass)/.test(p.key)) said('the place', h.place.toLowerCase(), nth(h.who));
     if (h.place && h.whom && /^battle/.test(p.key)) said('the place', h.place.toLowerCase(), nth(h.whom));
     if (/^(leader|top\.three|start\.lead|sc\.talk|laps\.five|laps\.last)/.test(p.key) && h.who) said('the leader', l.places.get(h.who), 1);
@@ -190,7 +200,8 @@ const RACES: (VoiceRaceOptions & { name: string })[] = [
   {
     name: 'Monza, six laps, the player on pole', circuit: 'monza', laps: 6, seed: 4, player: 0,
     stage: once([
-      [170, (_, me) => { me.damage.health.frontWingL = 0.55; }],
+      // As if somebody had driven into it, because it is the hit that the wall talks about.
+      [170, (e, me) => { (e as unknown as { applyContactDamage(c: CarEntry, impact: number, zone: 'front'): void }).applyContactDamage(me, 0.8, 'front'); }],
       [220, (_, me) => { me.penalties.push({ kind: 'time-5s', reason: 'Speeding in the pit lane', lap: 3, timeS: 5, served: false }); me.penaltySeconds += 5; }],
     ]),
   },

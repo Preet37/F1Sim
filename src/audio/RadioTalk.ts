@@ -26,7 +26,8 @@ export interface RadioOutlet {
 }
 
 interface Want {
-  key: string;
+  /** Chosen when it is said, if it depends on how things are by then. */
+  key: string | (() => string);
   /** Read when it is said. Null when it is no longer true. */
   fills: () => Fills | null;
   weight: number;
@@ -50,6 +51,8 @@ export class RadioTalk {
   private lap = 0;
   private strikes = 0;
   private boxed = false;
+  /** Seconds since coming out of the pits after a stop, until the place has been said. */
+  private rejoining = -1;
   private approached = false;
 
   constructor(
@@ -134,6 +137,7 @@ export class RadioTalk {
       case 'fastest': if (e.car === me) this.want('fastest.you', 7, 10, playerFills); return;
       case 'rain': this.want('rain.first', 7, 15, () => ({})); return;
       case 'undercut': if (e.by === me) this.want('undercut.won', 8, 12, () => ({ who: whoFill(e.on) })); return;
+      case 'pit-out': if (e.car === me) this.rejoining = 0; return;
       case 'flag': if (e.to === 'green') this.last.set('tyres.cold', this.clock); return;
       default:
     }
@@ -144,7 +148,8 @@ export class RadioTalk {
   private sense(me: CarEntry, dt: number): void {
     const { engine, watch } = this;
     const { physics } = me;
-    const racing = engine.raceControl.neutralisation === 'none' && !me.inPitLane && watch.since0 > 30;
+    // Out of the pits, where they are comes before who is next.
+    const racing = engine.raceControl.neutralisation === 'none' && !me.inPitLane && watch.since0 > 30 && this.rejoining < 0;
     const hold = (what: string, so: boolean): number => {
       const t = so ? (this.held.get(what) ?? 0) + dt : 0;
       this.held.set(what, t);
@@ -203,6 +208,7 @@ export class RadioTalk {
     this.strikes = me.trackLimitStrikes;
 
     this.pits(me);
+    this.rejoin(me, dt);
     if (me.lap !== this.lap) { this.lap = me.lap; this.newLap(me); }
   }
 
@@ -215,6 +221,24 @@ export class RadioTalk {
     if (to > 700 || to < 250 || this.approached) return;
     this.approached = true;
     this.want('pit.approach', 9, 3, () => ({}), 'urgent');
+  }
+
+  /** Where the stop has put them, once the car is up to speed and nobody else is streaming past. */
+  private rejoin(me: CarEntry, dt: number): void {
+    if (this.rejoining < 0) return;
+    this.rejoining += dt;
+    if (me.inPitLane || (me.physics.speedMs < 50 && this.rejoining < 4)) return;
+    this.rejoining = -1;
+    const { engine } = this;
+    const near = (): CarEntry | null => {
+      const c = engine.standings[me.position - 2];
+      return c && this.watch.running(c) && !c.inPitLane && me.interval > 0 && me.interval < 8 ? c : null;
+    };
+    const left = (): number => (engine.config.laps || engine.track.def.raceLaps) - me.lap;
+    this.want(() => (near() ? 'stop.rejoin.behind' : 'stop.rejoin'), 7, 14, () => {
+      const c = near();
+      return left() < 1 ? null : { pos: fill.pos(me.position), laps: fill.n(left()), ...(c ? { who: whoFill(c), gap: fill.dec(me.interval) } : {}) };
+    }, 'go', 'rejoin');
   }
 
   private newLap(me: CarEntry): void {
@@ -261,7 +285,9 @@ export class RadioTalk {
 
   private ago(what: string): number { return this.clock - (this.last.get(what) ?? -1e5); }
 
-  private want(key: string, weight: number, seconds: number, fills: Want['fills'], tone: AlertTone = 'info', mark = key): void {
+  private want(
+    key: Want['key'], weight: number, seconds: number, fills: Want['fills'], tone: AlertTone = 'info', mark = String(key),
+  ): void {
     if (!key) return;
     this.last.set(mark, this.clock);
     this.wants.push({ key, weight, until: this.clock + seconds, fills, tone, once: false });
@@ -276,7 +302,7 @@ export class RadioTalk {
       if (this.quietFor < (top.weight >= 8 ? 0 : top.weight >= 6 ? 1.5 : SPACE_S) && top.tone !== 'urgent') return;
       this.wants.shift();
       const fills = top.fills();
-      const turns = fills ? radio(top.key, fills) : [];
+      const turns = fills ? radio(typeof top.key === 'string' ? top.key : top.key(), fills) : [];
       if (turns.length === 0) return;
       this.out.sayRadio(me, this.fits(turns), top.tone);
       this.quietFor = 0;
