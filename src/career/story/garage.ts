@@ -4,7 +4,7 @@ import type { CareerEvent } from './types';
 export const GARAGE: CareerEvent[] = [
   // --- Losing it, and getting it back -------------------------------------------------
   {
-    id: 'slump-trace', arc: 'slump', title: 'Four metres early', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 16,
+    id: 'slump-trace', arc: 'slump', title: 'Four metres early', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 48,
     when: { minPressure: 12, dryRun: 2, minRound: 4, minLeft: 2 },
     text: 'I want to show you something, and I do not want you to be upset. This line is you in the first race of the season. This line is you last weekend. You are braking four metres early. Everywhere. It is not the car. I do not think you know that you are doing it.',
     choices: [

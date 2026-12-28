@@ -11,7 +11,7 @@ import type { CastId, Mood } from './types';
 /** The people who are in the story mode too. The rest go by the career's names for them. */
 export const SAME: Partial<Record<string, CastId>> = { mentor: 'walt', manager: 'dominic', journalist: 'hanne' };
 /** How somebody talks when nothing says otherwise. */
-export const MANNER: Partial<Record<string, Mood>> = { mentor: 'dry', backer: 'warm', mechanic: 'warm', manager: 'amused' };
+export const MANNER: Partial<Record<string, Mood>> = { mentor: 'dry', backer: 'warm', mechanic: 'warm', manager: 'amused', tabloid: 'amused' };
 
 /** As much as somebody says in one breath, and as fits under a picture. */
 export function breaths(text: string, most = 118): string[] {

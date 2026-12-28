@@ -28,7 +28,7 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
@@ -189,6 +189,8 @@ export interface When {
 
   /** Who they were before this, by the ids in `Background.ts`. Older careers count as karting. */
   origin?: readonly string[];
+  /** These beginnings do not hear it in their first season: that year has a story of its own. */
+  laterFor?: readonly string[];
   temperament?: readonly string[];
   style?: readonly string[];
 

@@ -155,6 +155,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       { text: 'He does not say much, and he says it from the doorway. If he comes all the way in, it matters. If he shuts the door behind him, it is serious. Nobody has ever seen him sit down.' },
       { at: 60, text: 'After every race he writes one line in a small blue book. It is never about the result. It says who was tired, whose hands were cold, and who needs to be told that they did it well. Then he goes and tells them. It takes him about three words.' },
       { at: 75, text: 'The last time he came in, he sat down. The rest of the garage is still talking about it.' },
+      { when: heard('mech-three'), text: 'He had four races of his own once, a long time ago, and he was quick in the third one. Then somebody else had his old job. Every garage that he has worked in since has had a spare hook by the door.' },
     ],
     moods: [
       [75, 'He checks your wheel twice, and then he checks it once more for himself.'],
@@ -220,6 +221,25 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       [55, 'She likes you, and it worries her, because it makes it harder to cut.'],
       [40, 'She waves. The stick waves as well, a little later.'],
       [0, 'She is polite, and she films the back of your head.'],
+    ],
+  },
+
+  tabloid: {
+    age: 55, from: 'Southend, England',
+    line: 'Has the headline first, and then looks for the story that goes under it.',
+    traits: ['Loud', 'Quick', 'A gentleman, he says'],
+    bio: [
+      { text: 'Gordon writes for Full Course, a paper that people read on the train and leave on the seat. He gets one page and nine minutes. He has been doing it for thirty years, and he has never once been late with it, or early.' },
+      { text: 'He writes the headline before the race. If the race does not fit, he is very sorry for the race.' },
+      { at: 60, text: 'His wife reads everything that he writes before it is printed. If she thinks that it is unkind she puts it in the bin, and he has to start again. He says that the bin has saved a lot of people, and that none of them will ever know.' },
+      { at: 74, text: 'He wanted to write about cricket. There was no space at the cricket desk, so he said that he would do cars until there was. That was the first year. He still asks.' },
+      { when: heard('sim-three'), text: 'He once wrote "Game over" about you, before your first race, and he waited years to use it. It is in a frame now. He tells people that it was his idea.' },
+    ],
+    moods: [
+      [70, 'He would never say that he likes you. He says it to everybody else.'],
+      [55, 'He looks for you first when he comes in on a Friday. He says that it is for work.'],
+      [35, 'He writes about you when it is short.'],
+      [0, 'He has three headlines ready about you, and none of them is nice.'],
     ],
   },
 };

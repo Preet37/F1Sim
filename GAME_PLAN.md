@@ -1935,7 +1935,9 @@ After a top-three finish you see a drawn page. The champagne moment deserves to 
 - **Do this.** A podium in front of the pit building with three drivers in their race helmets, the trophies, the crowd, and a slow camera. The present page stays as the result underneath.
 - **It is right when.** It holds the frame rate of the race at every quality level, and works for any three of the twenty drivers and a My Team car.
 
-### [ ] NEXT-3. Two careers that begin differently
+### [x] NEXT-3. Two careers that begin differently
+
+> **Done.** In `src/career/story/origins.ts`. Hanne has a list, Owen a sum, Nuno a hook and Gordon Pike a headline. Two beginnings share about one conversation in twelve. The film crew comes in the first season only to the kart club kid, and to the others later.
 
 When you make a driver you choose where they come from (karting, a late start, a mechanic, a sim racer). After that, two first seasons still share about a third of their conversations.
 

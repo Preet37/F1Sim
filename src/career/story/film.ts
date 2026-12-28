@@ -31,7 +31,7 @@ const outScene = (id: string, red: number, title: string, first: string, text: s
 export const FILM: CareerEvent[] = [
   {
     id: 'film-question', arc: 'film', title: 'The woman with the stick', speaker: 'producer', phase: 'pre', chapter: true,
-    when: { bottom: true, minRound: 2, minLeft: 6, maxWins: 0 },
+    when: { bottom: true, minRound: 2, minLeft: 5, maxWins: 0, laterFor: ['late', 'mechanic', 'simracer'] },
     text: 'Priya Raman. That is Col, he has the camera, and that is Bess, she has the microphone on a stick. Please do not walk into the stick. We are making a series about the bottom of the table. It is called The Other End. I am not here to make you look bad. I am here to make you interesting. Sometimes that is the same day. Everybody films the winner. I want to know what the rest of you do on a Monday. So. How far in may we come?',
     choices: [
       { text: 'Everywhere. If there is a door, you can open it.', hint: 'They will see everything',
@@ -252,7 +252,7 @@ export const FILM_AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'film-hanne', title: 'Somebody else\'s notebook', speaker: 'journalist', phase: 'pre', once: 'career', weight: 26,
+    id: 'film-hanne', title: 'Somebody else\'s notebook', speaker: 'journalist', phase: 'pre', once: 'career', weight: 60,
     when: { after: OUT, delay: 1 },
     text: 'I have watched your film. I did not want to like it. I have been coming here for years with a notebook, and she comes for one season with a stick, and she gets you to stand still. So I asked her how she does it. She says that she lets people be boring until they forget that she is there. I have never let anybody be boring. I interrupt. I am doing it now, in a way.',
     choices: [
@@ -268,7 +268,7 @@ export const FILM_AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'film-calls', title: 'Nineteen calls', speaker: 'manager', phase: 'pre', once: 'career', weight: 26,
+    id: 'film-calls', title: 'Nineteen calls', speaker: 'manager', phase: 'pre', once: 'career', weight: 50,
     when: { after: { ...OUT, 'film-bad': true }, delay: 1 },
     text: 'Since that film I have had nineteen calls. One was a man who sells beds. Two were about a quiz. The other sixteen were for Malcolm. I do not represent Malcolm. I have never met Malcolm. A company that makes signs would like to give him a prize. I said that I would ask you if he has got anybody.',
     choices: [
