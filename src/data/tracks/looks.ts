@@ -123,7 +123,7 @@ export const LOOKS: Record<string, CircuitLook> = {
   },
   jeddah: {
     sun: NIGHT_SUN, sky: '',
-    haze: { colour: 0x4a5468, reachM: 2400 },
+    haze: { colour: 0x1c2438, reachM: 2000 },
     ground: { base: 0x8f8067, dry: 0x6f7a4c, bank: 0x9c8a6c, patchM: 38 },
     runoff: 0x41454c, mat: 0x0f6b55, kerb: [0x178a5c, WHITE],
     trees: { cover: 0, conifer: 0, grain: 60, broad: [0.25, 0.3, 0.5, 0.04], fir: [0.3, 0.3, 0.6, 0.04], tall: [7, 11], near: 26 },
@@ -144,11 +144,11 @@ export const LOOKS: Record<string, CircuitLook> = {
     ],
     streetStands: [[60, 330, -1], [420, 560, 1], [1180, 1290, -1], [2240, 2420, -1], [2980, 3090, 1], [3900, 4040, 1], [4900, 5060, 1], [5420, 5560, -1]],
     open: [[2540, 5400, -1], [560, 2240, -1]],
-    nightSky: [0x0a1330, 0x2a4470, 0x9a9cae],
+    nightSky: [0x02040c, 0x0a1430, 0x3a4260],
   },
   bahrain: {
     sun: NIGHT_SUN, sky: '',
-    haze: { colour: 0x5a4838, reachM: 2200 },
+    haze: { colour: 0x2c251f, reachM: 1900 },
     ground: { base: 0x94794f, dry: 0x7b6340, bank: 0x6e5a41, patchM: 120 },
     runoff: 0x9c8763, mat: 0x8c2f2a, kerb: [RED, WHITE],
     trees: { cover: 0, conifer: 0, grain: 60, broad: [0.25, 0.3, 0.5, 0.04], fir: [0.3, 0.3, 0.6, 0.04], tall: [7, 11], near: 26 },
@@ -157,7 +157,7 @@ export const LOOKS: Record<string, CircuitLook> = {
       swell: [{ amp: 4.5, size: 150 }, { amp: 1.6, size: 46 }],
       hills: [[650, 620, 260, 26], [760, -380, 240, 20], [-900, 300, 300, 18], [120, 960, 260, 22]],
     },
-    nightSky: [0x0a1024, 0x343a58, 0xb08a66],
+    nightSky: [0x03040a, 0x10142a, 0x5a4838],
     skyline: [
       { kind: 'ridge', from: 60, to: 215, dist: 2100, height: 120, colour: 0x6b573f, rough: 0.35, haze: 760, seed: 11 },
       { kind: 'blocks', from: 285, to: 40, dist: 1900, height: 46, colour: 0x8a7f6c, haze: 900, seed: 6 },

@@ -642,6 +642,10 @@ export class ParticleSystem {
    * Thrown up and backwards, short-lived, and bright rather than grey — spray
    * is water catching the light, not smoke. In a race this is also the reason
    * following a car in the wet is genuinely hard, so it is worth drawing well.
+   *
+   * It leaves the tyre with some of the car's own speed and hangs in its wake, so
+   * the plume starts at the rear wheels and stands up behind them. Thrown the other
+   * way, it began a car's length back with clear air in between.
    */
   emitSpray(
     x: number, y: number, z: number,
@@ -654,14 +658,14 @@ export class ParticleSystem {
     const thin = this.pass ? 0.3 : 1;
     const lit = this.pass ? 0.72 : 1;
     for (let i = 0; i < n; i++) {
-      const back = 0.35 + Math.random() * 0.5;
+      const with_ = 0.08 + Math.random() * 0.34;
       this.soft.spawn(
         x + (Math.random() - 0.5) * 0.8,
         y + 0.15,
         z + (Math.random() - 0.5) * 0.8,
-        -vx * back + (Math.random() - 0.5) * 2,
-        1.5 + Math.random() * 3 + speed * 0.03,
-        -vz * back + (Math.random() - 0.5) * 2,
+        vx * with_ + (Math.random() - 0.5) * 2,
+        1.5 + Math.random() * 3.5 + speed * 0.045,
+        vz * with_ + (Math.random() - 0.5) * 2,
         this.time,
         0.8 + Math.random() * 0.9,
         0.7, 3.2 + wetness * 2.5,

@@ -1,6 +1,7 @@
 import { clamp } from '../core/MathUtils';
 import type { SurfaceType, WheelSurface } from '../physics/VehiclePhysics';
 import type { PitLaneGeometry } from '../track/PitGeometry';
+import { gravelStart } from '../track/Gravel';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { WorldModel } from '../track/WorldObstacles';
 
@@ -21,8 +22,6 @@ const KERB_ROOM_M = KERB_OUTER_M + 0.4;
 /** Width of the gravel round the outside of a corner, metres. */
 const TRAP_W_M = 9;
 /** Curvature above which a bend is a corner with a trap, and how far it reaches. */
-const TRAP_CURVATURE = 1 / 420;
-const TRAP_REACH_M = 110;
 /** Metres in from its edge at which a trap is at its full depth. */
 const TRAP_FULL_DEPTH_M = 3.5;
 /** How much of its bite a trap has at the very edge. */
@@ -41,8 +40,8 @@ const ASTROTURF_RISE_M = -0.014;
 const VERGE_RISE_M = -0.02;
 
 export class SurfaceMap {
-  /** 1 where the strip beside the road is gravel, 0 where grass comes up to it. */
-  private readonly trap: Uint8Array;
+  /** How far from the road the gravel begins; `TRAP_W_M` where grass is all there is. */
+  private readonly trap: Float32Array;
   private readonly paved: boolean;
   /** 1 on a flyover's deck, which is tarmac out to the parapet. */
   private readonly deck: Uint8Array;
@@ -56,23 +55,18 @@ export class SurfaceMap {
     const count = track.count;
     this.nodeM = track.length / count;
     this.paved = track.def.scenery === 'street';
-    this.trap = new Uint8Array(count);
+    this.trap = gravelStart(track, TRAP_W_M);
     this.deck = new Uint8Array(count);
     for (const f of world.flyovers) for (let i = f.from; i <= f.to; i++) this.deck[i] = 1;
     if (track.def.scenery === 'desert') {
-      this.trap.fill(1);
+      this.trap.fill(0);
       return;
-    }
-    const reach = Math.ceil(TRAP_REACH_M / this.nodeM);
-    for (let i = 0; i < count; i++) {
-      if (Math.abs(track.curvature[i]) < TRAP_CURVATURE) continue;
-      for (let k = -reach; k <= reach; k++) this.trap[(i + k + count) % count] = 1;
     }
     // Grass comes up to the road that runs under a flyover.
     for (let i = 0; i < count; i++) {
       const under = (['left', 'right'] as const).some(
         (s) => world.barrierOffsets[s][i] <= 0 && world.drawnOffsets[s][i] > 0);
-      if (under) for (let k = -2; k <= 2; k++) this.trap[(i + k + count) % count] = 0;
+      if (under) for (let k = -2; k <= 2; k++) this.trap[(i + k + count) % count] = TRAP_W_M;
     }
   }
 
@@ -105,7 +99,9 @@ export class SurfaceMap {
 
     if (this.paved || this.deck[node]) return 'runoff';
     if (this.track.def.scenery === 'desert') return 'gravel';
-    return off <= TRAP_W_M && this.trap[node] ? 'gravel' : 'grass';
+    const part = (((s % track.length) + track.length) % track.length) / this.nodeM - node;
+    const start = this.trap[node] + (this.trap[(node + 1) % track.count] - this.trap[node]) * part;
+    return off <= TRAP_W_M && off >= start && start < TRAP_W_M ? 'gravel' : 'grass';
   }
 
   /** How deep the stones are at a point already known to be gravel, 0..1. */

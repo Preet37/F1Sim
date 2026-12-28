@@ -160,6 +160,9 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  */
 const EXPOSURE = { day: 0.66, dusk: 0.37, night: 1.7 };
 
+/** What comes through a rain cloud: no sun left in it, and a little blue. */
+const CLOUD_LIGHT = new THREE.Color(0.93, 0.97, 1.0);
+
 /**
  * The same, under the generated sky.
  *
@@ -1934,7 +1937,7 @@ export class Renderer {
     this.post.setFrame({
       camera: cam,
       sun: this.sunDir,
-      sunColor: this.fxColor.copy(this.sun.color).multiplyScalar(night ? 0.55 : 1 - cover * 0.7),
+      sunColor: this.fxColor.copy(this.sun.color).lerp(CLOUD_LIGHT, night ? 0 : cover).multiplyScalar(night ? 0.55 : 1 - cover * 0.7),
       shafts: night ? 0 : (this.ambience === 'dusk' ? 0.5 : 0.32) * (1 - cover),
       wetness: w.wetness,
       reflections: high,

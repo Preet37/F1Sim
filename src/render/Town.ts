@@ -545,7 +545,10 @@ export function wallMaterial(sheet: FacadeSheet, night: boolean, rooms: boolean,
           vec3 up = cross(face, across);
           gBump.z = sqrt(max(0.05, 1.0 - dot(gBump.xy, gBump.xy)));
           float still = 1.0 - gPane;
-          normal = normalize(mat3(viewMatrix) * (across * gBump.x * still + up * gBump.y * still + face * gBump.z));
+          // No two windows are hung quite the same way, so the sun catches a few of
+          // them at a time and not the whole front of a building at once.
+          vec2 hung = (vec2(dice(floor(vBay), 11.0 + floor(vFace.y + 0.5)), dice(floor(vBay), 12.0 + floor(vFace.y + 0.5))) - 0.5) * 0.09 * gPane;
+          normal = normalize(mat3(viewMatrix) * (across * (gBump.x * still + hung.x) + up * (gBump.y * still + hung.y) + face * gBump.z));
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow * ${lit.toFixed(2)};`);
   };

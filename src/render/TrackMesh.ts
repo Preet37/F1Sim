@@ -9,7 +9,7 @@ import {
 } from './Signage';
 import { byNeighbourhood } from './Neighbourhoods';
 import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
-import { clamp01 } from '../core/MathUtils';
+import { clamp, clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
   pitLaneGeometry,
@@ -27,6 +27,7 @@ import {
   type GroundSamples,
 } from './Terrain';
 import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
+import { gravelStart } from '../track/Gravel';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
 import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
@@ -1230,14 +1231,7 @@ export function buildTrackMeshes(
     ? null : { left: [], right: [], colour: vergeColour.clone() };
   const stones: VergePatches | null = grass && { left: [], right: [], colour: runoffColour };
   // Gravel belongs at corners. Down a straight the grass comes up to the road.
-  const byCorner = new Uint8Array(count);
-  if (grass) {
-    const reach = Math.ceil(110 / (track.length / count));
-    for (let i = 0; i < count; i++) {
-      if (Math.abs(track.curvature[i]) < 1 / 420) continue;
-      for (let k = -reach; k <= reach; k++) byCorner[(i + k + count) % count] = 1;
-    }
-  } else byCorner.fill(1);
+  const gravelAt = grass ? gravelStart(track, runoffW) : new Float32Array(count);
   /** Tufts creep this far onto the gravel, and stones keep off the kerb. */
   const CREEP_M = 0.9;
   const KERB_CLEAR_M = 1.6;
@@ -1918,7 +1912,10 @@ export function buildTrackMeshes(
           );
         };
 
-        const gravel = byCorner[a] === 1;
+        // Grass out to here, then gravel: a trap ends in a curve, not in a straight cut.
+        const from0 = Math.min(in0, gravelAt[a] + (gravelAt[b] - gravelAt[a]) * f0);
+        const from1 = Math.min(in1, gravelAt[a] + (gravelAt[b] - gravelAt[a]) * f1);
+        const gravel = from0 < in0 - 0.05 || from1 < in1 - 0.05;
         if (!isStreet) {
           const out = side * (s0.hw + w0);
           groundTint(look, s0.x + s0.nx * out, s0.z + s0.nz * out, vergeColour);
@@ -1940,8 +1937,12 @@ export function buildTrackMeshes(
         for (let c = 0; c < cuts.length; c++) {
           const from = cuts[c], to = cuts[c + 1] ?? Infinity;
           if (from >= in0 && from >= in1) break;
-          strip(gravel ? runoff : verge, Math.min(from, in0), Math.min(from, in1),
-            Math.min(to, in0), Math.min(to, in1), gravel ? runoffColour : ground);
+          if (from < from0 || from < from1) {
+            strip(verge, Math.min(from, from0), Math.min(from, from1), Math.min(to, from0), Math.min(to, from1), ground);
+          }
+          if (gravel && (to > from0 || to > from1)) {
+            strip(runoff, clamp(from, from0, in0), clamp(from, from1, in1), clamp(to, from0, in0), clamp(to, from1, in1), runoffColour);
+          }
         }
         if (w0 > in0 || w1 > in1) {
           const m0 = banked ? (in0 + w0) / 2 : w0, m1 = banked ? (in1 + w1) / 2 : w1;
@@ -1965,9 +1966,10 @@ export function buildTrackMeshes(
             ...framePt(s1, side * (s1.hw + toB), Y_RUNOFF), ...framePt(s0, side * (s0.hw + toA), Y_RUNOFF));
         };
         if (grass && w0 > in0 && w1 > in1) scatter(grass, in0 - CREEP_M, in1 - CREEP_M, w0, w1);
-        if (grass && !gravel && in0 > 1 && in1 > 1) scatter(grass, 0.5, 0.5, in0 - CREEP_M, in1 - CREEP_M);
-        if (stones && gravel && in0 > KERB_CLEAR_M && in1 > KERB_CLEAR_M) {
-          scatter(stones, KERB_CLEAR_M, KERB_CLEAR_M, in0, in1);
+        if (grass && Math.min(from0, from1) > 1) scatter(grass, 0.5, 0.5, from0 - (gravel ? 0 : CREEP_M), from1 - (gravel ? 0 : CREEP_M));
+        const c0 = Math.max(KERB_CLEAR_M, from0), c1 = Math.max(KERB_CLEAR_M, from1);
+        if (stones && gravel && in0 > c0 && in1 > c1) {
+          scatter(stones, c0, c1, in0, in1);
         }
 
         // The skirt down to the terrain. Into `verge`, which is drawn
@@ -2728,6 +2730,8 @@ export function buildTrackMeshes(
     });
     const distances = [150, 100, 50];
     const boards: THREE.BufferGeometry[] = [];
+    /** Two legs and a rim, so that a board stands on the ground instead of hanging over it. */
+    const stands: THREE.BufferGeometry[] = [];
 
     for (const corner of track.def.corners) {
       // Only for corners slow enough to need a marker board.
@@ -2778,6 +2782,19 @@ export function buildTrackMeshes(
         );
         g.applyMatrix4(m);
         boards.push(g);
+
+        // Legs long enough to go into the ground on the low side of a camber.
+        const parts: [number, number, number, number, number, number][] = [
+          [0.05, 1.75, 0.05, -0.36, -0.42, -0.045], [0.05, 1.75, 0.05, 0.36, -0.42, -0.045],
+          [1.08, 0.05, 0.05, 0, 0.515, -0.02], [1.08, 0.05, 0.05, 0, -0.515, -0.02],
+          [0.05, 1.08, 0.05, -0.515, 0, -0.02], [0.05, 1.08, 0.05, 0.515, 0, -0.02],
+        ];
+        for (const [w, h, d_, x, y, z] of parts) {
+          const part = new THREE.BoxGeometry(w, h, d_);
+          part.translate(x, y, z);
+          part.applyMatrix4(m);
+          stands.push(part);
+        }
       }
     }
 
@@ -2789,6 +2806,16 @@ export function buildTrackMeshes(
         mesh.frustumCulled = false;
         root.add(mesh);
         geometries.push(merged);
+      }
+      const frames = mergeGeometries(stands, false);
+      for (const g of stands) g.dispose();
+      if (frames) {
+        const steel = new THREE.MeshStandardMaterial({ color: 0x8e9297, roughness: 0.5, metalness: 0.6 });
+        const mesh = new THREE.Mesh(frames, steel);
+        mesh.castShadow = true;
+        root.add(mesh);
+        geometries.push(frames);
+        materials.push(steel);
       }
     }
     materials.push(markerMat);
@@ -3126,7 +3153,7 @@ function buildSceneryInstances(
   const night = track.def.ambience === 'night';
   const lamps = night ? new Distance(track) : null;
   const lampShade = (x: number, z: number): number =>
-    (night ? 0.07 + 0.2 * (1 - smooth((lamps!.to(x, z, 150) - 25) / 90)) : 1);
+    (night ? 0.045 + 0.13 * (1 - smooth((lamps!.to(x, z, 150) - 25) / 90)) : 1);
   /** The lowest ground under a footprint, so that nothing stands on air. */
   const footing = (item: SceneryItem): number => {
     const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
