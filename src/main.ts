@@ -5536,7 +5536,6 @@ class Game {
 
   /** The people in the story, out loud. With no recording of a line, its words are on the screen. */
   private storyVoices: StoryVoices | null = null;
-  /** The same people talk in the story and in a career, so whichever comes first makes them. */
   private people(): StoryVoices {
     if (!this.storyVoices) this.audio.host(this.storyVoices = new StoryVoices(this.audio.voices));
     this.storyVoices.you = this.settings.voices.driver === 'woman' ? 'f' : 'm';

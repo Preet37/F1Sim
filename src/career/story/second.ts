@@ -101,6 +101,7 @@ const SUNDAY: CareerEvent[] = [
       { when: { flag: 'walt-came' }, text: 'I came the once before, but I was at the back, and there was a tall man. This time they had a stool for me. Next to the car!' },
       { when: {}, text: 'I am in your garage! I have only ever seen it on the television, and on the television it is about as big as a shoe.' },
     ],
+    facts: ['pos'],
     text: 'Nobody told me that it was LOUD. I could feel it in the hip. They gave me a pass with my face on it, and one of your mechanics let me hold a wheel nut. I saw you go past, and I shouted, and then you had gone. How do you all stand it? I have not sat down since the start, and I am not supposed to be standing up.',
     choices: [
       { text: 'Keep the wheel nut, Walt.', hint: 'He was going to ask',
@@ -121,6 +122,7 @@ const NUMBER: CareerEvent[] = [
   {
     id: 'number-ask', arc: 'number', title: 'What he does on Fridays', speaker: 'engineer', phase: 'pre',
     when: { minSeason: 2, minBond: 62, minLeft: 2 },
+    facts: ['expected'],
     text: 'I am going to tell you something, and you are not going to make it into a thing. Every Friday night I write down where we will finish. I write which lap we will stop on, and how old the tyres will be. Then I fold it up, and I open it on Sunday night. I have done that since my first race. It has never all been right. It was once, until a seagull sat on the brake duct.',
     choices: [
       { text: 'What have you written for this one?', hint: 'He tells you, and then it does not count',
@@ -137,6 +139,7 @@ const NUMBER: CareerEvent[] = [
   {
     id: 'number-near', arc: 'number', title: 'One car', speaker: 'engineer', phase: 'post', weight: 6,
     when: { after: { 'number-ask': true }, delay: 1, nearTarget: true },
+    facts: ['expected', 'pos'],
     text: 'I have opened it. I was one place out. The stop was on the lap. The tyres were right to the lap. One car. I have been standing here looking at one car for twenty minutes, and the driver of it has gone home.',
     choices: [
       { text: 'Which car?', hint: 'You study it together',
@@ -150,6 +153,7 @@ const NUMBER: CareerEvent[] = [
   {
     id: 'number-right', arc: 'number', title: 'He has shut the door', speaker: 'engineer', phase: 'post', place: 'garage', weight: 60,
     when: { after: { 'number-ask': true, 'number-near': true }, delay: 1, onTarget: true },
+    facts: ['expected', 'pos'],
     text: 'Read this. I have not touched it since Friday. The top line is where you finished. Now read the next line, that is the lap we stopped on. Now the one under it, that is how old the tyres were at the flag. Now look at the last line. It says that you will ask me if I have eaten. All of it is right. All of it. I do not know what I am meant to do now.',
     choices: [
       { text: 'Have you eaten?', hint: 'It was on the list',
@@ -222,6 +226,7 @@ const NOISE: CareerEvent[] = [
   {
     id: 'noise-heard', arc: 'noise', title: 'Beatriz', speaker: 'mechanic', phase: 'post', weight: 30,
     when: { after: { 'noise-ask': true }, delay: 1, finished: true },
+    facts: ['pos'],
     text: 'She came. Beatriz. She stood by the left rear. When the engines started she put her hands over her ears. When the lights went out she took them down again. She did not put them back. I told her where you finished. She asked me if that is good. I said that I would ask you.',
     choices: [
       { text: 'Tell her it was everything we had.', hint: 'He likes that answer',

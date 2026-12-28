@@ -39,11 +39,13 @@ export function aimOn(slot: AimSlot, k: Known): Goal | null {
     if (k.expects <= 2 || (last > 0 && last <= 2)) return { kind: 'title', target: 1 };
     if (k.expects <= 5 || (last > 0 && last <= 5)) return { kind: 'win', target: wins + 1 };
     if (k.expects <= 11 || (last > 0 && last <= 10)) return { kind: 'podium', target: podiums + 1 };
-    // Nobody says that they will score a point when they have one.
-    return (k.me?.points ?? 0) > 0 ? { kind: 'podium', target: podiums + 1 } : { kind: 'points', target: 1 };
+    // At the back, a few Sundays in the points is the hard one. A single point is the steady one, below.
+    return (k.me?.points ?? 0) > 0 ? { kind: 'podium', target: podiums + 1 } : { kind: 'count', target: Math.min(all, Math.max(3, Math.round(all * 0.3))) };
   }
   if (slot === 'steady') {
     if (last > 3) return { kind: 'better', target: last };
+    // Nobody says that they will score a point when they have one.
+    if (k.expects > 13 && (k.me?.points ?? 0) === 0) return { kind: 'points', target: 1 };
     const share = Math.round(all * (k.expects <= 8 ? 0.6 : k.expects <= 13 ? 0.4 : 0.2));
     return { kind: 'count', target: Math.min(all, Math.max(2, share, inPoints(k.form) + 2)) };
   }

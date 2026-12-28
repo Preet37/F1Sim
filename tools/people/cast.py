@@ -211,6 +211,19 @@ CAST.update({
 })
 
 
+# --- The press, and the one who makes a film about you -------------
+CAST.update({
+    'producer': dict(                                             # a face as good as the story's, clothes as light as the career's
+        light='wear', sex='female', race=mix(caucasian=.62, asian=.20, african=.18), old=.32, ideal=.35, muscle=.40, weight=.46, skin='middleage_caucasian_female', seed=81, wear='maker', complexion=(.258, .134, .080),
+        eyes='brownlight', eye_tone=.40, eye_sat=.8, brow='002', brow_rgb=(.012, .009, .008), brow_a=.85, lash=1.,
+        hair=dict(comb=pulled((0, .088, -.132), lift=.10), rgb=(.011, .009, .009), light=(.075, .058, .050), tone=two_tone(.10), fall=.03, cling=.60, puff=.0065, drape=.4, edge=3., bare=.16, tail=dict(at=(0, .088, -.132), knot=.042, count=170, wide=.013), layers=layers(
+            (520, .0130, 5, .0008, .62, .05, 1.), (460, .0110, 5, .0028, .88, .08, 1.), (150, .0080, 5, .0048, 1., .14, 1.)), edging=dict(count=640, long=.042, mess=.22),
+            wisps=dict(at=[((.059, .040, -.050), 13, .165, (.10, -1, .22)), ((-.060, .036, -.054), 11, .135, (-.10, -1, .14)), ((.063, .010, -.074), 7, .110, (.10, -1, .30)), ((.044, -.046, -.142), 8, .075, (.1, -1, -.05)), ((-.030, -.050, -.150), 8, .065, (-.1, -1, -.05))])), gloss=1.2,
+        hairline=-.016, hair_rgb=(.010, .008, .008), scalp=1., tired=.40, lines=.35, flush=.6, dry=1.1,
+        shape=face(head_oval=.65, nose_hump_incr=.25, nose_scale_vert_incr=.10, both_eye_scale_incr=.25, both_eye_height2_incr=.35, both_cheek_bones_incr=.35, both_cheek_volume_incr=.15, mouth_lowerlip_volume_incr=.30, mouth_upperlip_volume_incr=.20, mouth_scale_horiz_incr=.10, mouth_angles_up=.50, eyebrows_angle_up=.35, chin_width_decr=.35, both_ear_wing_decr=.45, both_ear_scale_decr=.25, neck_scale_horiz_decr=.15, forehead_temple_decr=.15)),
+})
+
+
 class Blob:
     def __init__(self):
         self.b, self.at = [], 0
@@ -291,9 +304,9 @@ def build(who, out, quick):
     if spec.get('helmet'):
         return finish(who, out, spec, v, w, M, at, low, [helmet(v, w, M)], None, tmp, t0)
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
-    full = skinp; skinp = thin(full, spec.get('tris', 4200 if spec.get('light') else 5600), tmp, lock=edges(full) & (full.p[:, 1] < at[BONE['neck'], 1] + .02), follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
+    full = skinp; skinp = thin(full, spec.get('tris', 4200 if spec.get('light') is True else 5600), tmp, lock=edges(full) & (full.p[:, 1] < at[BONE['neck'], 1] + .02), follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
-    small = spec.get('light'); keep(colour, f'{out}/{who}-head.webp', spec.get('paint_q', 80 if small else 88)); keep(bumps, f'{out}/{who}-head-n.webp', spec.get('relief_q', 78 if small else 74), small and (spec.get('relief', 512),) * 2)
+    small = spec.get('light') is True; keep(colour, f'{out}/{who}-head.webp', spec.get('paint_q', 80 if small else 88)); keep(bumps, f'{out}/{who}-head-n.webp', spec.get('relief_q', 78 if small else 74), small and (spec.get('relief', 512),) * 2)
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)

@@ -26,7 +26,8 @@ export type Mood =
  *   react  somebody who is not speaking (`on`)
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
-export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
+/** `post` is a letter as well: the one that comes for you at the end. */
+export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
 
 /**
  * Something remembered: an answer, or how a race went.
@@ -91,6 +92,8 @@ export interface Scene {
   caption: string;
   /** Who is there when it opens. The driver always is. */
   there: CastId[];
+  /** Names and numbers that are not said out loud, on the screen until you answer. */
+  slips?: { label: string; value: string }[];
   beats: Beat[];
 }
 

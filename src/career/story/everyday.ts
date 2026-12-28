@@ -12,6 +12,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'contract-year', title: 'The last year of your deal', speaker: 'manager', phase: 'pre', once: 'career', chapter: true,
     when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'] },
+    facts: ['team'],
     text: 'Your contract is up at the end of the season, so from now on every weekend is an interview. The team will make up their minds by the last few rounds, and so will everybody else. How do you want me to play it?',
     choices: [
       { text: 'Tell the team I want to stay.', hint: 'The team trusts you more',
@@ -76,6 +77,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'home-race', title: 'Your own country', speaker: 'manager', phase: 'pre', once: 'career', chapter: true,
     when: { home: true },
+    facts: ['last'],
     text: 'Welcome home. I have had two hundred ticket requests, and forty of them are from people with your surname who I do not think are related to you. There is a banner on the bridge with your face on it. They have given you somebody else\'s chin. What do you want to do about this week?',
     choices: [
       { text: 'Go and sign everything. All of it.', hint: 'They will never forget it',
@@ -152,6 +154,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'rival-press', title: 'A question about {rival}', speaker: 'journalist', phase: 'pre',
     when: { minRivalry: 30, minRound: 2 },
+    facts: ['rival'],
     text: 'I was in your rival\'s garage this morning, and there is a photograph over the workbench. It is a very good photograph of the back of your car. The mechanics put up a new one every time somebody gets stuck behind you, and they are running out of wall. The whole room has heard about it by now. They are all looking at me, and I am looking at you. Do you want to say anything?',
     choices: [
       { text: 'Tell {rival} the results come out every Sunday.', hint: 'It heats up',
@@ -168,6 +171,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'rival-quiet', title: 'Ten numbers', speaker: 'engineer', anyEngineer: true, phase: 'pre',
     when: { minRivalry: 24, minMeetings: 3 },
+    facts: ['rival', 'rivalgap'],
     text: 'I have been thinking about your rival. I watched ten laps of their onboard last night, next to ten of yours. They have a little bit on us in the fast corners. We have a little bit on them in the slow ones. It is about a metre, in four places. I can draw you a map, if you would like one.',
     choices: [
       { text: 'Draw me the map.', hint: 'Better wheel to wheel',
@@ -186,6 +190,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'mate-setup', title: 'The pencil', speaker: 'engineer', anyEngineer: true, phase: 'pre',
     when: { minRound: 2 },
+    facts: ['teammate'],
     text: 'Your teammate\'s car will not turn here, and you were three tenths up in the simulator. Somebody from that side of the garage has been over to borrow a pencil three times this morning. We all have the same pencils. Every time, they stand next to your setup sheet for a bit, with their head on one side. I can leave the sheet where it is, or I can turn it round so that it is easier to read.',
     choices: [
       { text: 'Give them the whole thing.', hint: 'The team notices',
@@ -202,6 +207,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'mate-orders', title: 'Who goes first', speaker: 'principal', phase: 'pre', weight: 30,
     when: { minRound: 3 },
+    facts: ['teammate'],
     text: 'If the two of you are nose to tail on Sunday, I do not want to be shouting on the radio. So we settle it now. The faster car on the day goes ahead, and the other one moves over. Agreed?',
     choices: [
       { text: 'Agreed.', hint: 'The team relaxes',
@@ -563,7 +569,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- Owning the place ----------------------------------------------------------------------------
   {
-    id: 'team-poach', title: 'Somebody is ringing your engineers', speaker: 'manager', phase: 'pre', place: 'office', weight: 25,
+    id: 'team-poach', title: 'Somebody is ringing your engineers', speaker: 'manager', phase: 'pre', place: 'office', weight: 45,
     when: { mode: 'myteam', minRound: 3 },
     text: 'Another team has offered three of our people more money than I thought existed. They have not said yes. They have not said no either.',
     choices: [
@@ -639,6 +645,7 @@ const BEFORE: CareerEvent[] = [
   {
     id: 'team-second-car', title: 'Two cars', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 25,
     when: { mode: 'myteam', minRound: 3 },
+    facts: ['teammate'],
     text: 'People keep asking me an odd question, so I am passing it on. You own the team, and you drive one of the cars. If there is ever only one good engine left, who gets it? Nobody on the other side of the garage has brought it up. That is why I am.',
     choices: [
       { text: '{teammate}. I will be the one who has to explain it to everybody.', hint: 'It goes round the factory by lunch',
@@ -672,6 +679,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'rival-lost', title: 'Sixty-one looks', speaker: 'journalist', phase: 'post', place: 'pitwall',
     when: { beatRival: false, minRivalry: 22, minLeft: 1 },
+    facts: ['rival'],
     text: 'I have had the picture from your rival\'s car on my screen all afternoon. There is a little look in the mirror on every straight. I counted them, because that is the sort of person I am. Sixty-one. And you were not in it. The race has been over for five minutes now, and everybody else has got out. Your rival is still sitting there, looking in the mirror. What do I write?',
     choices: [
       { text: 'Write that next time it will be full.', hint: 'It is on',
@@ -688,6 +696,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'rival-beaten', title: 'Two people with a ruler', speaker: 'mechanic', phase: 'post', place: 'garage',
     when: { beatRival: true, minRivalry: 22, minLeft: 1 },
+    facts: ['rival'],
     text: 'There are two mechanics from next door in our corridor. They have got your lap times, and a ruler. They are trying to find the place where you got away from your rival. One of them asked me where your car went. I said that it went to the front. That did not help him. Your rival is standing behind them, doing up a boot that is already done up. Shall I tell them anything?',
     choices: [
       { text: 'Tell them that it was the second stint.', hint: 'You leave it there',
@@ -704,22 +713,24 @@ const AFTER: CareerEvent[] = [
   {
     id: 'mate-ahead', title: 'The other side of the garage', speaker: 'principal', phase: 'post',
     when: { teammateAhead: true },
+    facts: ['teammate'],
     text: 'Your teammate finished ahead of you in the same car. That happens. What I want to know is whether you know why.',
     choices: [
       { text: 'Yes. I overworked the tyres early on.', hint: 'You learn from it',
-        effects: { tyreManagement: 0.012, trust: 4 }, memory: 'Your teammate finished ahead of you, and you knew exactly why.',
+        effects: { tyreManagement: 0.012, trust: 4 }, memory: '{teammate} finished ahead of you, and you knew exactly why.',
         reply: 'Then it will not happen the same way twice. That is all I ask.' },
       { text: 'The strategy was better on that side.', hint: 'The pit wall does not enjoy that',
-        effects: { trust: -6, pressure: -3 }, memory: 'Your teammate finished ahead of you, and you blamed the strategy.',
+        effects: { trust: -6, pressure: -3 }, memory: '{teammate} finished ahead of you, and you blamed the strategy.',
         reply: 'I will ask them. I will also ask you again.' },
       { text: 'I will be in front next time.', hint: 'A promise, and pressure',
-        effects: { pressure: 8, skill: 0.004 }, memory: 'Your teammate finished ahead of you, and you promised that it would not happen again.',
+        effects: { pressure: 8, skill: 0.004 }, memory: '{teammate} finished ahead of you, and you promised that it would not happen again.',
         reply: 'I will write it on the whiteboard.' },
     ],
   },
   {
     id: 'mate-behind', title: 'Two left rears', speaker: 'mechanic', phase: 'post', place: 'garage',
     when: { teammateAhead: false, finished: true, minMateLead: 1 },
+    facts: ['teammate'],
     text: 'There is a tyre in our doorway. It is a left rear, from the other side of the garage, and it was finished after ten laps. Somebody has stood your left rear next to it, and yours is fine. And there is a chair in front of the two of them, and your teammate is on the chair, and has been for some time. The debrief over there ended an hour ago. I think that the chair is a question.',
     choices: [
       { text: 'Short-shift out of the slow ones. I will go and show them.', hint: 'You both learn something',
@@ -752,6 +763,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'wet-hero', title: 'They are talking about the rain', speaker: 'journalist', phase: 'post', weight: 16,
     when: { wet: true, maxFinish: 6 },
+    facts: ['pos'],
     text: 'Half the field looked like they were driving on soap out there, and you did not. Where did you learn to drive in the wet?',
     choices: [
       { text: 'A car park, a hosepipe and a very patient man.', hint: 'The fans love it',
@@ -770,6 +782,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'wet-lost', title: 'Soap', speaker: 'mentor', phase: 'post', weight: 14,
     when: { wet: true, minFinish: 12 },
+    facts: ['pos'],
     text: 'I watched that from behind a cushion. It looked like driving on soap. I have got a question, and it is a serious one. When it is wet like that, where are you looking? Because I think that I know. I think you are looking at the car in front.',
     choices: [
       { text: 'I was. I could not see anything else.', hint: 'Better in the rain',
@@ -799,6 +812,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'over-owner', title: 'The computer has apologised', speaker: 'engineer', anyEngineer: true, phase: 'post', weight: 12,
     when: { mode: 'myteam', overExpected: 4 },
+    facts: ['pos'],
     text: 'We ran the race on the computer this morning, a thousand times. Do you know how many times we finished as high as we did today? Twice. And in one of those there had been an earthquake. I have printed it out. It is your factory. Where would you like me to put it?',
     choices: [
       { text: 'In the canteen. Next to the soup.', hint: 'Everybody stands a little taller',
@@ -812,6 +826,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'under-target', title: 'That was not us', speaker: 'principal', phase: 'post', weight: 12,
     when: { underExpected: 5 },
+    facts: ['pos', 'engineer'],
     text: 'I am not going to raise my voice. We came here to finish a lot higher than we did. I would like to understand it before I read about it.',
     choices: [
       { text: 'I made two mistakes. They were mine.', hint: 'Honest',
@@ -841,6 +856,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'podium-again', title: 'You are getting used to it', speaker: 'journalist', phase: 'post', weight: 12,
     when: { maxFinish: 3, minFinish: 2, minCareerPodiums: 3 },
+    facts: ['pos'],
     text: 'The podium again. You did not look surprised this time. The first time, you looked as if somebody had handed you a stranger\'s baby. Now you know where to stand, and when to duck. When did that happen?',
     choices: [
       { text: 'I still do not know where to look.', hint: 'She believes you',
@@ -854,6 +870,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'won-again', title: 'The same song', speaker: 'mentor', phase: 'post', weight: 16,
     when: { maxFinish: 1, minWins: 2 },
+    facts: ['wins'],
     text: 'You have done it again. I know all the words to that song now. I sing the high bits. I wanted to ask you something, now that you have done it more than once. Is it still the same? Or does it wear off, like new shoes?',
     choices: [
       { text: 'It is better. I have time to look around.', hint: 'You are at home up there',
@@ -870,6 +887,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'at-the-back', title: 'The view from the back', speaker: 'engineer', anyEngineer: true, phase: 'post', weight: 10,
     when: { minFinish: 17 },
+    facts: ['pos'],
     text: 'I am going to say one good thing, because I have promised myself that I always will. Your third lap from the end was the best lap that anybody did in this garage all weekend. Nobody else saw it. It did not win anything. I saw it.',
     choices: [
       { text: 'What was good about it?', hint: 'You build on it',
@@ -883,6 +901,7 @@ const AFTER: CareerEvent[] = [
   {
     id: 'quiet-points', title: 'Nobody noticed', speaker: 'manager', phase: 'post',
     when: { maxFinish: 10, minFinish: 5 },
+    facts: ['pos'],
     text: 'You were in the points, and nobody said your name on the television for the last forty minutes. I timed it. That is a compliment, you know. They only talk about the ones who are in trouble. Somebody from another team did ask me about you, though. Quietly. In the queue for the toilets.',
     choices: [
       { text: 'What did they ask?', hint: 'Your name moves',

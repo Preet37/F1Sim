@@ -48,6 +48,7 @@ export const GARAGE: CareerEvent[] = [
   {
     id: 'slump-break', arc: 'slump', title: 'Four metres late', speaker: 'engineer', anyEngineer: true, phase: 'post', ends: true,
     when: { after: { 'slump-karts': true, 'slump-deny': true }, delay: 1, overExpected: 1 },
+    facts: ['pos'],
     text: 'That car should not have been up there today. I have just put the two lines on top of each other. Look. That is you in the first race. That is you today. You cannot see today\'s line, because it is right underneath. No, wait. Look at the last corner. You were four metres LATE.',
     choices: [
       { text: 'Print that.', hint: 'It goes on the wall',

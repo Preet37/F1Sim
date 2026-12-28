@@ -49,6 +49,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'first-points', title: 'On the board', speaker: 'engineer', anyEngineer: true, phase: 'post', place: 'garage', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F3'], first: 'points', maxSeason: 1 },
+    facts: ['points'],
     text: 'That is points. They are next to your name, and nobody can take them off again. I have been in this garage a long time, and I have never had to find out where we keep the good biscuits.',
     choices: [
       { text: 'That was the car. Tell them so.', hint: 'The team hears you',
@@ -67,6 +68,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'f2-arrival', title: 'A bigger room', speaker: 'principal', phase: 'opening', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F2'], newTier: true },
+    facts: ['team'],
     text: 'Welcome to the team. Formula 2 is where most careers stop, so do not mistake getting here for getting anywhere. There are Formula 1 people at every round. They are not watching the leaders. They are watching for a reason to say no.',
     choices: [
       { text: 'Then I will not give them one.', hint: 'Steadier, calmer',
@@ -99,6 +101,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'f2-first-points', title: 'It counts up here', speaker: 'engineer', anyEngineer: true, phase: 'post', place: 'garage', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F2'], first: 'points' },
+    facts: ['pos', 'points'],
     text: 'Points, in Formula 2. They are worth the same as they were in Formula 3, and they are about four times as hard to get. I looked round the garage at the flag. Nobody was sitting down.',
     choices: [
       { text: 'Tell them I said thank you.', hint: 'The team is with you',
@@ -112,6 +115,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'f1-call', title: 'The call', speaker: 'f1principal', phase: 'pre', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F2'], minRound: 7, maxPosition: 5 },
+    facts: ['f1team'],
     text: 'I run a team in Formula 1. We have been watching you all season, and there will be a seat next year. I will be honest: it is not a quick car. But it is a Formula 1 car, and I am asking you before I ask anybody else.',
     choices: [
       { text: 'Yes. The seat is mine whatever happens now.', hint: 'A guaranteed Formula 1 seat',
@@ -133,6 +137,7 @@ export const LADDER: CareerEvent[] = [
       { when: { chose: { 'f1-call': [1] } }, text: 'You once told somebody in my job to ask a champion. We all tell that story now, and we all say that it was us.' },
       { when: { chose: { 'f1-call': [2] } }, text: 'You once told somebody in my job that you would think about it. That was a year ago. I hope you have finished.' },
     ],
+    facts: ['f1team'],
     text: 'I run a team in Formula 1, and there is a seat. You have had one of these calls before, so I will not explain to you what a Formula 1 car is. You are still here, and you are still at the front, and I have started to find that more interesting than the quick ones who left. Will you come?',
     choices: [
       { text: 'Yes. Before you can hang up.', hint: 'A guaranteed Formula 1 seat',
@@ -173,6 +178,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'f1-debut', title: 'One down', speaker: 'engineer', anyEngineer: true, phase: 'post', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F1'], maxRound: 1, newTier: true, minFinish: 11 },
+    facts: ['pos'],
     text: 'So that was a Grand Prix. You finished it, and the car is mostly in one piece. I had a list of forty things that could go wrong and we only did six of them. You drove the last ten laps with your visor up. Did you know that?',
     choices: [
       { text: 'I was hot. And I may have been smiling.', hint: 'The pressure lifts',
@@ -205,6 +211,7 @@ export const LADDER: CareerEvent[] = [
     recall: [
       { when: { chose: { 'first-points': [2] } }, text: 'I brought the biscuits from Formula 3. The same packet. I have been saving them.' },
     ],
+    facts: ['pos', 'points'],
     text: 'Points, in Formula 1. That will still be in a book when we are all old. There are people in this paddock with a motorhome each who have never had one of those.',
     choices: [
       { text: 'Get everybody in the photograph.', hint: 'The whole garage is yours',
@@ -239,6 +246,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'f1-podium', title: 'The tall steps', speaker: 'journalist', phase: 'post', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F1'], first: 'podium', minCareerPodiums: 2 },
+    facts: ['pos'],
     text: 'On the podium in Formula 1. I have watched a lot of people do that for the first time. Some of them cry, some of them shout. You looked down at your shoes. I want to know what you were looking at.',
     choices: [
       { text: 'My feet. I wanted to see where they were standing.', hint: 'The line everybody quotes',
@@ -292,7 +300,7 @@ export const LADDER: CareerEvent[] = [
     recall: [
       { when: { flag: 'letters-kept' }, text: 'I got the folder out from under the seat. I read all nineteen letters out loud to the club, and after each one we cheered.' },
       { when: { flag: 'letters-burned' }, text: 'I wish we had not burned the letters. No. I do not. I would only have posted them back.' },
-      { when: { flag: 'letters-answered' }, text: 'I wrote nineteen letters tonight. Each one says the same thing. It says "First".' },
+      { when: { flag: 'letters-answered' }, facts: ['circuit'], text: 'I wrote nineteen letters tonight. Each one says the same thing. It says "First".' },
     ],
     text: 'You have won a Grand Prix. They played the song and you did not know where to look, and I had to go and stand in the car park. Somebody from the council shook my hand. I sold you a chassis with a bent rail. What do I even say to you?',
     choices: [
@@ -329,6 +337,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'title-fight', title: 'The sums', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'career', chapter: true,
     when: { maxPosition: 4, maxLeft: 3, titleAlive: true },
+    facts: ['leftraces', 'table', 'leader', 'gap'],
     text: 'I have done the sums so that you do not have to. There is not much of the season left, and you can still win it. In the other garages they have done the same sums. I can give you the numbers over the radio on Sunday, or I can keep them to myself.',
     choices: [
       { text: 'Keep them to yourself.', hint: 'Less pressure',
@@ -350,6 +359,7 @@ export const LADDER: CareerEvent[] = [
       { when: { chose: { 'title-fight': [1] } }, text: 'The last time we were here you wanted the numbers on every lap. I lost my voice.' },
       { when: { chose: { 'title-fight': [2] } }, text: 'The last time we were here you asked me what I would do. I have been thinking about it since.' },
     ],
+    facts: ['leftraces', 'table', 'leader', 'gap'],
     text: 'So here we are again. There is not much of the season left, and you can still win it. I have bought a new pencil for the sums. Nobody in the garage has said the word out loud, and one of them has started walking round the front wing instead of over it. How do you want it this time?',
     choices: [
       { text: 'Say the word out loud. We are going for the title.', hint: 'Everybody believes it, and it weighs more',
@@ -366,6 +376,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'title-fight-habit', title: 'People have started to expect it', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'career', chapter: true,
     when: { maxPosition: 4, maxLeft: 3, titleAlive: true, minTitles: 1, after: { 'title-fight-again': true }, laterSeason: true },
+    facts: ['leftraces', 'table', 'leader', 'gap'],
     text: 'The season is nearly over, and you can still win it. The first time we did this, nobody here could eat. Today two of them were arguing about where the trophy would go, and I had to tell them that there is not a trophy. I do not like it when it feels normal. Do you?',
     choices: [
       { text: 'No. Frighten them a little.', hint: 'Sharper, and everybody feels it',
@@ -382,6 +393,7 @@ export const LADDER: CareerEvent[] = [
   {
     id: 'title-lead', title: 'Everybody can see you from there', speaker: 'journalist', phase: 'pre', once: 'career', chapter: true,
     when: { maxPosition: 1, minRound: 5, minLeft: 4 },
+    facts: ['gap', 'leader'],
     text: 'You are leading the championship. I have asked eleven people whether you can hold it. Six said yes, four said no, and one asked me to turn the microphone off first. I am not going to tell you which was which. How does it feel from up there?',
     choices: [
       { text: 'Windy.', hint: 'You make light of it',
@@ -408,6 +420,7 @@ export const LADDER: CareerEvent[] = [
       { when: { chose: { 'contract-year': [1] } }, text: 'Last time your deal ran out you let everybody know that you were listening.' },
       { when: { chose: { 'contract-year': [2] } }, text: 'Last time your deal ran out you said nothing, and I aged about four years.' },
     ],
+    facts: ['team'],
     text: 'It runs out again this winter. The team took me to lunch about it, and somebody wrote a number on a napkin and pushed it across the table. It is one more year at the money you are on now. I still have the napkin. There is soup on it, but you can read the number. What do I do with it?',
     choices: [
       { text: 'Sign the napkin.', hint: 'One more year here, and that is settled',
@@ -426,7 +439,7 @@ export const LADDER: CareerEvent[] = [
     when: { mode: 'driver', minRound: 5, minLeft: 3, contractUp: true, tiers: ['F2', 'F1'], after: { 'contract-napkin': true }, laterSeason: true },
     recall: [
       { when: { chose: { 'contract-napkin': [0] } }, text: 'The laminated napkin is on my wall. People ask about it.' },
-      { when: { chose: { 'contract-napkin': [2] } }, text: 'Nobody in the team will write on a napkin near you any more. They use a menu.' },
+      { when: { chose: { 'contract-napkin': [2] } }, facts: ['team'], text: 'Nobody in the team will write on a napkin near you any more. They use a menu.' },
     ],
     text: 'Your deal is up in the winter. We have done this so often that I have made a folder for it, and the folder has a tab. I would like us to be grown up about it this time and start with what you want. Not the money. If the money was the same everywhere, what would you ask for?',
     choices: [

@@ -45,6 +45,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-again-f3', title: 'The same gate', speaker: 'mentor', phase: 'opening',
     when: { mode: 'driver', tiers: ['F3'], newTier: false, lastMin: 2 },
+    facts: ['lastpos'],
     text: 'So it is Formula 3 again. I know where you finished last year, and I know what you wanted. Listen, the ones who go up quickly are lucky, and the ones who go up slowly are ready. I had a lad once who needed three goes at it. He never lifted for anybody after that. Are you all right?',
     choices: [
       { text: 'I am angry.', hint: 'Faster, and it burns',
@@ -61,6 +62,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-again-f2', title: 'Second helping', speaker: 'principal', phase: 'opening',
     when: { mode: 'driver', tiers: ['F2'], newTier: false, lastMin: 2 },
+    facts: ['lastpos'],
     text: 'Another season of Formula 2. You know where you finished, and you can read a table as well as I can. People will ask why you are still here. I would like us to have the same answer. What is it?',
     choices: [
       { text: 'Because I am not leaving in second gear.', hint: 'You are here to win it',
@@ -77,6 +79,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-new-team', title: 'A different colour', speaker: 'principal', phase: 'opening',
     when: { mode: 'driver', newTeam: true, newTier: false },
+    facts: ['team', 'lastpoints', 'lastteam'],
     text: 'Welcome to the team. Your name is on the door, your seat has been made twice, and somebody has already taken your parking space. I know where you were last season. I do not want to hear how they did things there. I want to know what you would change here.',
     choices: [
       { text: 'Give me a week. Then I will tell you.', hint: 'A good start',
@@ -93,6 +96,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-new-garage', title: 'Boxes', speaker: 'engineer', phase: 'opening',
     when: { mode: 'driver', newTeam: true, newTier: false, notFlag: 'ines-away' },
+    facts: ['lastteam'],
     text: 'I have moved everything over from the old place in four boxes. Three of them are you. Every lap you have ever done with me, on paper, because I do not trust the other way. The people here are friendly. They keep asking me what you are like. What do I tell them?',
     choices: [
       { text: 'The truth.', hint: 'They know who they are getting',
@@ -109,6 +113,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-mate-gone', title: 'A new name next door', speaker: 'engineer', anyEngineer: true, phase: 'opening',
     when: { newTeam: false, mateGone: true },
+    facts: ['oldmate', 'teammate'],
     text: 'Your old teammate has gone. The other side of the garage has been painted, and there is a new name over the door now. I have looked at everything the new one has done in a racing car. I will give you the good news and the bad news in one go: quick enough to be useful.',
     choices: [
       { text: 'I will go and say hello.', hint: 'A good beginning',
@@ -125,6 +130,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-near-miss', title: 'One place', speaker: 'engineer', anyEngineer: true, phase: 'opening',
     when: { lastMax: 3, lastMin: 2, newTier: false },
+    facts: ['lastpos', 'lastpoints'],
     text: 'You were very nearly there last season. I have been through every race again over the winter. I know exactly where the rest of it went. I can show you, but I warn you, one of the slides is just a photograph of a wheel nut.',
     choices: [
       { text: 'Show me all of it.', hint: 'It stings, and it helps',
@@ -141,6 +147,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-poor', title: 'We do not have to talk about it', speaker: 'mentor', phase: 'opening',
     when: { mode: 'driver', lastMin: 12, newTier: false },
+    facts: ['lastpos'],
     text: 'I saw where you came last year. We do not have to talk about it. I will tell you about my tomatoes. They were terrible. I did everything the same as always and they were terrible. So I dug the whole bed over and started again, and you should see them now. That is all. That is the whole story.',
     choices: [
       { text: 'Am I the tomatoes?', hint: 'You laugh for the first time in a while',
@@ -154,6 +161,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-midfield', title: 'Halfway up the page', speaker: 'journalist', phase: 'opening',
     when: { lastMin: 4, lastMax: 11, newTier: false },
+    facts: ['lastpos'],
     text: 'I am writing the season preview. One line for every driver. For you I have where you finished last year, and then a blank. I have been looking at the blank for an hour. Help me.',
     choices: [
       { text: '"Will be higher this time."', hint: 'It is in print now',
@@ -171,6 +179,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-long-time', title: 'You and me again', speaker: 'engineer', phase: 'opening',
     when: { minSeason: 5 },
+    facts: ['season', 'pastseasons'],
     text: 'This is not our first season. It is not even near it. I worked it out on the way here. I have said "box this lap" to you more often than I have said "good morning" to anybody. You still turn in too early when you are cross. I still know before you do. Shall we?',
     choices: [
       { text: 'Good morning, Owen.', hint: 'It means something',
@@ -187,6 +196,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-years', title: 'The old hand', speaker: 'journalist', phase: 'opening',
     when: { minSeason: 7, tiers: ['F1'] },
+    facts: ['starts', 'careerwins', 'age'],
     text: 'I tried to count your races last night, and I had to start again twice. I looked at the entry list this morning and there are people on it who had your poster. One of them told me. They asked me not to say who. Does that feel good, or does it feel like a door closing somewhere?',
     choices: [
       { text: 'It was a good poster.', hint: 'You are at ease',
@@ -232,6 +242,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-owner-second', title: 'Still here', speaker: 'manager', phase: 'opening', place: 'office', once: 'career', chapter: true,
     when: { mode: 'myteam', minSeason: 2, maxSeason: 2 },
+    facts: ['lastcons'],
     text: 'Year two. The clever people gave us one. We finished the season, everybody was paid on time, and the roof only leaked in the one place. I have ordered a second kettle. It felt like the right moment.',
     choices: [
       { text: 'A second kettle. We have made it.', hint: 'Everybody relaxes',
@@ -248,6 +259,7 @@ const OPENING: CareerEvent[] = [
   {
     id: 'open-owner-up', title: 'Post', speaker: 'manager', phase: 'opening', place: 'office',
     when: { mode: 'myteam', minSeason: 3, lastConsMax: 6 },
+    facts: ['lastcons'],
     text: 'Look at where we came in the constructors\' championship last year. We used to get letters from people wanting jobs. Now we get letters from people wanting to know how we did it. I have been answering "biscuits". What do we actually tell them?',
     choices: [
       { text: 'The truth. Two hundred stubborn people.', hint: 'The factory reads it',
@@ -330,6 +342,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-champion-f3', title: 'Champion', speaker: 'engineer', anyEngineer: true, phase: 'closing', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F3'], maxPosition: 1 },
+    facts: ['points', 'wins'],
     text: 'Formula 3 champion. I have told the others that you are going up, and one of the mechanics asked if you could take him in your suitcase. What do you want to say to them?',
     choices: [
       { text: 'That half of it is theirs.', hint: 'They will tell their children',
@@ -346,6 +359,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-champion-f2', title: 'There is nothing left down here', speaker: 'manager', phase: 'closing', once: 'career', chapter: true,
     when: { mode: 'driver', tiers: ['F2'], maxPosition: 1 },
+    facts: ['points'],
     text: 'You are the Formula 2 champion. There is one championship above this one, and my phone has not stopped since the flag. I am going to say something now and I will deny it tomorrow: I was not sure. When I first met you, I was not sure.',
     choices: [
       { text: 'Neither was I.', hint: 'Honest, both ways',
@@ -368,6 +382,7 @@ const CLOSING: CareerEvent[] = [
       { when: { flag: 'letters-answered' }, text: 'Nineteen letters came this week. All nineteen of them. Some of those people must be retired. One of them has asked if you would sign a photograph.' },
       { when: { flag: 'letters-burned' }, text: 'I was going to say something about those letters. Then I thought, what letters?' },
     ],
+    facts: ['points', 'wins'],
     text: 'Champion of the world. I have practised saying it, and I cannot do it yet without stopping. You got the points. You got the cup. I got to watch. I have had a good life, you know, and then you turned up.',
     choices: [
       { text: 'It started with a bent rail.', hint: 'You will both remember this',
@@ -386,6 +401,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-champion-again', title: 'Again', speaker: 'journalist', phase: 'closing',
     when: { tiers: ['F1'], maxPosition: 1, minTitles: 1, after: { 'close-champion-f1': true } },
+    facts: ['points', 'wins'],
     text: 'Champion again. The first time, everybody asked me how you did it. This time they are asking how anybody stops you, and I do not have an answer for them. When do you get tired of this?',
     choices: [
       { text: 'Ask me when I lose.', hint: 'They will use this for years',
@@ -399,6 +415,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-second-f1', title: 'The first of the rest', speaker: 'mentor', phase: 'closing',
     when: { tiers: ['F1'], maxPosition: 2, minPosition: 2 },
+    facts: ['gap', 'leader', 'points'],
     text: 'Second in the world. One place. There are people who would sell their house to be second in the world. I know. I know you would sell yours to be first. Do you want me to be sensible, or do you want me to be angry with you?',
     choices: [
       { text: 'Angry.', hint: 'You will need it in March',
@@ -417,6 +434,7 @@ const CLOSING: CareerEvent[] = [
       { when: { maxSeason: 3, chose: { 'f3-arrival': [1] } }, text: 'On your first day you told me that you would do this loudly. You did. I have been through two pairs of ear protectors.' },
       { when: { maxSeason: 3, chose: { 'f3-arrival': [2] } }, text: 'On your first day you asked me for all of the data. There were nine folders. There are thirty-one now.' },
     ],
+    facts: ['gap', 'leader', 'bestat'],
     text: 'Second. That is one of the two that go up. One place short of the top, and it does not matter at all, because the door is the same size for both of you. I have started a new folder. I have not written the label yet. Did you think it would be this year?',
     choices: [
       { text: 'Every day.', hint: 'You believed it',
@@ -433,6 +451,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-win', title: 'The good one', speaker: 'mentor', phase: 'closing',
     when: { minWins: 1, minPosition: 3 },
+    facts: ['table', 'bestat'],
     text: 'That is the end of it, and I have forgotten most of the races already. I have not forgotten the day you won. Nobody is ever going to take that day off you. I watched it again last night with the sound off. What do you remember?',
     choices: [
       { text: 'The quiet, just after the flag.', hint: 'You keep it with you',
@@ -449,6 +468,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-podium', title: 'On the shelf', speaker: 'engineer', anyEngineer: true, phase: 'closing',
     when: { maxWins: 0, minPodiums: 1, minPosition: 3 },
+    facts: ['table', 'points', 'podiums', 'best', 'bestat'],
     text: 'That is the year, and you have been on the podium in it. I went through the whole season this morning and put a green sticker on every race where we got everything out of the car. Do you want to know how many there are?',
     choices: [
       { text: 'Tell me.', hint: 'You learn from it',
@@ -465,6 +485,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-points', title: 'One line in the book', speaker: 'journalist', phase: 'closing',
     when: { maxPodiums: 0, maxPosition: 12, minPosition: 3 },
+    facts: ['table', 'points', 'best', 'bestat'],
     text: 'I write one line on every driver for the end of the year. Yours is your place, your points, and your best day. It is all true and it says nothing at all. What did I miss?',
     choices: [
       { text: 'How close it was, most weekends.', hint: 'She looks again',
@@ -482,6 +503,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-hard', title: 'You got to the end of it', speaker: 'mentor', phase: 'closing',
     when: { minPosition: 13 },
+    facts: ['table', 'points'],
     text: 'I have seen the table. You do not have to say anything. I have had seasons like that. You get to the end, you wash the overalls, and you hang them up where you can see them. Then one morning you catch yourself looking at them. That is how you know.',
     choices: [
       { text: 'I already caught myself.', hint: 'You are still in it',
@@ -498,6 +520,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-dnfs', title: 'A shelf of broken things', speaker: 'engineer', anyEngineer: true, phase: 'closing',
     when: { minDnfs: 3 },
+    facts: ['dnfs'],
     text: 'The car stopped too often this year. I have kept the piece that broke every time. They are on the shelf in my office, with a date on each one. People think that is morbid. I think it is how you stop buying the same shelf. What do we do with them?',
     choices: [
       { text: 'Send them to the people who made them.', hint: 'It breaks less',
@@ -514,6 +537,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-mate-won', title: 'The other side of the garage', speaker: 'principal', phase: 'closing',
     when: { mode: 'driver', minMateLead: 3 },
+    facts: ['matescore', 'teammate'],
     text: 'There is a score between you and your teammate, on Sundays. It finished your way. I am supposed to say that we do not count. Everybody counts. You were the quicker of my two drivers this year. What do you want to do with that?',
     choices: [
       { text: 'Help {teammate} close the gap.', hint: 'The team is better for it',
@@ -530,6 +554,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-mate-lost', title: 'An honest conversation', speaker: 'principal', phase: 'closing',
     when: { mode: 'driver', maxMateLead: -3 },
+    facts: ['matescoreback', 'teammate'],
     text: 'There is a score between you and your teammate, on Sundays. It did not finish your way. I am not here to tell you that. You knew. I am here to ask what you know now that you did not know at the start of the year.',
     choices: [
       { text: 'Where I lose it. Exactly where.', hint: 'You come back better',
@@ -546,6 +571,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-rival', title: 'The score', speaker: 'journalist', phase: 'closing',
     when: { minRivalry: 35, minMeetings: 4 },
+    facts: ['rival', 'rivalscore'],
     text: 'I kept a score this year. You and your rival, every race where you both started. I am going to put it in the last piece of the season. Is there anything you would like me to put next to it?',
     choices: [
       { text: '"See you next year."', hint: 'It is not over',
@@ -567,6 +593,7 @@ const CLOSING: CareerEvent[] = [
       { when: { chose: { 'team-arrival': [1] } }, text: 'On the first morning you said this would be a team that races.' },
       { when: { chose: { 'team-arrival': [2] } }, text: 'On the first morning you said this would be a team that lasts.' },
     ],
+    facts: ['cons', 'table'],
     text: 'I wrote it on a piece of card and I have had it in my wallet all year. "Finish the season." We have finished it. Nobody went home without being paid. Nobody went home on a stretcher. I think that is a racing team. Do you?',
     choices: [
       { text: 'Give me the card. I want to frame it.', hint: 'It goes on the wall',
@@ -583,6 +610,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-owner-good', title: 'Look who is behind us', speaker: 'mechanic', phase: 'closing',
     when: { mode: 'myteam', minSeason: 2, maxCons: 6 },
+    facts: ['cons'],
     text: 'I went for a walk down the pit lane tonight and I counted the garages that finished behind us. Some of those garages have a cinema in them. We have a table tennis table with one bat.',
     choices: [
       { text: 'Buy a second bat.', hint: 'Everybody laughs, and stays',
@@ -596,6 +624,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-owner-hard', title: 'The long table', speaker: 'manager', phase: 'closing', place: 'office',
     when: { mode: 'myteam', minSeason: 2, minCons: 7 },
+    facts: ['cons'],
     text: 'You have seen the constructors\' championship. I have put out the long table in the canteen, and everybody is sitting at it. Nobody has decided yet if they are sad. They are waiting to see if you are. It is always like that. You could say anything you like to them, and they would remember it.',
     choices: [
       { text: '"This is the last time we sit at this end of the table."', hint: 'They stand up',
@@ -613,6 +642,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-ines', title: 'The last folder', speaker: 'engineer', anyEngineer: true, phase: 'closing', weight: 3,
     when: {},
+    facts: ['table', 'points', 'year'],
     text: 'That is the season. I have put it all in a box and written the year on the lid. I always sit with the box for a minute before I tape it up. Is there anything you want to put in it?',
     choices: [
       { text: 'My gloves.', hint: 'You let the year go',
@@ -629,6 +659,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-walt', title: 'Come and sit in the van', speaker: 'mentor', phase: 'closing', weight: 3,
     when: {},
+    facts: ['table'],
     text: 'That is the end of it, then. Come and sit in the van. I have got soup. You have been going round in circles for a living since the spring, and tomorrow morning you do not have to be anywhere. What are you going to do?',
     choices: [
       { text: 'Sleep until Thursday.', hint: 'You rest',
@@ -645,6 +676,7 @@ const CLOSING: CareerEvent[] = [
   {
     id: 'close-dominic', title: 'The good tie', speaker: 'manager', phase: 'closing', weight: 3,
     when: {},
+    facts: ['table'],
     text: 'I am wearing the good tie. There is a dinner for the end of the season, and everybody who matters is going to be there and pretend that they are only there for the fish. You have been on the television all season. They will want to look at you. Do you want to go in by the front door or the side door?',
     choices: [
       { text: 'The front. Slowly.', hint: 'They see you',

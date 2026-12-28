@@ -8,6 +8,7 @@ import { emptyUpgrades, findDriver, findTeam, UPGRADE_LIMIT, type TeamUpgrades }
 import { SCENES } from './story';
 import { aimOn, aimWords } from './story/aim';
 import { betterTeam, storyFacts, WINTER, type Parted, type StoryFacts } from './story/facts';
+import { slipsFor, type Slip } from './story/sheet';
 import { AWAY, isStoryPerson, STORY_CAST, type StoryPerson } from './story/people';
 import {
   ARCS, PERSON_ARCS,
@@ -54,6 +55,8 @@ export interface StoryMoment {
   title: string;
   text: string;
   choices: { text: string; hint?: string }[];
+  /** The names and numbers behind what is said. */
+  slips: Slip[];
   speaker: {
     id: SpeakerId; personId: string; name: string; role: string; teamId?: string;
     /** Who it is on the profile pages: the id `characterOf` takes. */
@@ -487,6 +490,12 @@ export class CareerEventManager {
     return who;
   }
 
+  /** What the scene is about today without saying it. */
+  private factsOf(ev: CareerEvent, f: StoryFacts): string[] {
+    const owner = f.s.mode === 'myteam' && ev.asOwner?.text;
+    return [...(ev.recall?.find((r) => holds(r.when, f, ev))?.facts ?? []), ...((owner ? ev.asOwner!.facts : ev.facts) ?? [])];
+  }
+
   private linesOf(ev: CareerEvent, f: StoryFacts): string {
     const text = (f.s.mode === 'myteam' && ev.asOwner?.text) || ev.text;
     const recall = ev.recall?.find((r) => holds(r.when, f, ev));
@@ -499,7 +508,7 @@ export class CareerEventManager {
     for (const c of ev.choices) {
       said.push(c.text, c.reply, c.memory ?? '', c.news?.headline ?? '', c.news?.detail ?? '');
     }
-    return [...said.join(' ').matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !f.words[k]);
+    return [...this.factsOf(ev, f), ...[...said.join(' ').matchAll(/\{(\w+)\}/g)].map((m) => m[1])].filter((k) => !f.words[k]);
   }
 
   /** Fills in the names, and finds the person. */
@@ -509,6 +518,7 @@ export class CareerEventManager {
     return {
       event: ev, phase: f.phase, place: ev.place,
       title: fill(ev.title, f), text: fill(this.linesOf(ev, f), f),
+      slips: slipsFor(this.factsOf(ev, f), f),
       speaker: this.person(who, f),
       choices: ev.choices.map((c) => ({ text: fill(c.text, f), hint: c.hint })),
       arc: ev.arc ? { id: ev.arc, name: ARCS[ev.arc], scene: (st?.scenes ?? 0) + 1 } : undefined,

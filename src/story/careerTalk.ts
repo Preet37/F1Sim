@@ -42,6 +42,7 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
     id: moment.event.id, set, light: lightFor(set, moment.phase),
     caption: moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
     there: [who],
+    slips: moment.slips,
     beats: [
       ...said(who, moment.text, OPENING, mood),
       { ask: moment.choices.map((c) => ({ say: c.text, ...(c.hint && { hint: c.hint }), then: [] })) },

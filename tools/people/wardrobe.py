@@ -181,7 +181,10 @@ def strip(rows, w, closed=False):
     t = np.array([q for j in range(m - 1) for i in range(k - 1) for q in ((j * k + i, (j + 1) * k + i, (j + 1) * k + i + 1), (j * k + i, (j + 1) * k + i + 1, j * k + i + 1))])
     along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(g, axis=1), axis=2).mean(0))]; up = np.r_[0, np.cumsum(np.linalg.norm(np.diff(g, axis=0), axis=2).mean(1))]
     uv = np.stack([np.tile(along, m), np.repeat(up, k)], 1); ww = np.asarray(w, float); ww = np.tile(ww, (len(p), 1)) if ww.ndim == 1 else ww
-    q = Part('wear', p, vertex_normals(p, t), uv.copy(), t, ww); q.ouv = uv; return q
+    nn = vertex_normals(p, t).reshape(m, k, 3)
+    if closed:                                                    # one surface, so one light, where it meets itself
+        nn[:, 0] = nn[:, -1] = unit_rows(nn[:, 0] + nn[:, -1])
+    q = Part('wear', p, nn.reshape(-1, 3), uv.copy(), t, ww); q.ouv = uv; return q
 
 
 def tube(path, r, w, sides=8, flat=1., caps=True):
@@ -359,12 +362,12 @@ def trousers(part, name, rgb, k=.6):
     return Piece(part, paint, 1100, size=.55)
 
 
-def headset(shirt, fold):
-    """Hanging round the neck: band behind, a cup on each collarbone with its cushion against the shirt, a microphone on a boom."""
-    tree = tree_of((shirt.p, shirt.tri)); both = tree_of((shirt.p, shirt.tri), (fold.p, fold.tri)); parts, kinds = [], []; up_ = bone('upper'); spots = []
+def headset(shirt, fold, coat=None, ring=None):
+    """Hanging round the neck: band behind, a cup on each collarbone with its cushion against the shirt, a microphone on a boom. With `ring`, a colour, they are for listening only."""
+    tree = tree_of((shirt.p, shirt.tri)); both = tree_of((shirt.p, shirt.tri), (fold.p, fold.tri), *([(coat.p, coat.tri)] if coat else [])); parts, kinds = [], []; up_ = bone('upper'); spots = []
     shell = [(.0010, .0320), (.0080, .0315), (.0150, .0275), (.0188, .0200), (.0172, .0180), (.0172, .0150), (.0190, .0138), (.0196, .0005)]; pad = [(-.0150, .0205), (-.0180, .0265), (-.0160, .0340), (-.0080, .0375), (.0010, .0320)]
     for s in (-1, 1):
-        at, n, _, _ = both.find_nearest(Vector((s * .118, fold.p[:, 1].mean() - .074, .13))); n = unit(np.array(n) + [s * .25, .15, .55]); o = over(both, [np.array(at) + n * .020], .019)[0]; spots.append((o, n))
+        at, n, _, _ = both.find_nearest(Vector((s * (.096 if coat else .118), fold.p[:, 1].mean() - .074, .13))); n = unit(np.array(n) + [s * .25, .15, .55]); o = over(both, [np.array(at) + n * .020], .019)[0]; spots.append((o, n))
         parts += [lathe(o, n, shell, up_, 18, 1.16), lathe(o, n, pad, up_, 18, 1.16)]; kinds += [1, 2]
     (a, na), (b, nb) = spots; high = fold.p[:, 1].max(); yoke = [z + n * .010 + [0, .040, -.004] for z, n in spots]; path = smoothly([yoke[0], yoke[0] + [.004, .034, -.022], [-.086, high - .004, .012], [-.052, high + .004, -.044], [0, high + .006, -.062], [.052, high + .004, -.044], [.086, high - .004, .012], yoke[1] + [-.004, .034, -.022], yoke[1]], 25); path = over(both, path, .008)
     for k in range(8):                                            # drawn straight over whatever pushed it out
@@ -372,16 +375,18 @@ def headset(shirt, fold):
     parts.append(tube(path, np.interp(np.linspace(-1, 1, 25) ** 2, [0, .5, .8, 1], [.0085, .0085, .0060, .0060]), up_, 7, flat=.62)); kinds.append(3)
     for o, n in spots:                                            # the fork that holds the cup
         parts.append(tube(smoothly([o + n * .010 + [0, .043, -.004], o + n * .017 + [0, .034, 0], o + n * .0205 + [0, .018, 0], o + n * .0205], 6), [.0042, .0044, .0050, .0056, .0062, .0040], up_, 6, flat=.8)); kinds.append(4)
+    if ring:
+        return radio(parts, kinds, ring)
     hub = b + nb * .0215; arm = smoothly([hub, hub + [-.012, -.030, .010], hub + [-.034, -.054, .016], hub + [-.056, -.062, .016]], 9); arm = over(both, arm, .010); parts += [lathe(b + nb * .019, nb, [(0, .0105), (.0045, .0100), (.0055, .0080), (.0055, .0004)], up_, 12), tube(arm, .0019, up_, 6)]; kinds += [4, 5]
     d = unit(arm[-1] - arm[-2]); parts.append(lathe(arm[-1] + d * .006, d, [(-.0095, .0010), (-.0080, .0048), (-.0030, .0075), (.0030, .0075), (.0080, .0048), (.0095, .0008)], up_, 10, up=(0, 0, 1))); kinds.append(6)
     return radio(parts, kinds)
 
 
-def radio(parts, kinds):
-    """The black plastic of a headset, a ring in the team's second colour."""
+def radio(parts, kinds, tint=None):
+    """The black plastic of a headset, a ring in the team's second colour, or in `tint`."""
     kind = np.concatenate([np.full(len(q.p), k) for q, k in zip(parts, kinds)]); ouv = np.concatenate([q.ouv + [0, i * .5] for i, q in enumerate(parts)]); q = parts[0].join(*parts[1:]); q.ouv = ouv; order = np.array(kinds)
     def paint(c):
         i = np.floor(c.ouv[:, 1] / .5 + 1e-6).astype(int).clip(0, len(order) - 1); h = c.ouv[:, 1] - i * .5; k = order[i]; ring = (k == 1) & (h > .0265) & (h < .0315); grain = c.cloud(900, 4)
-        col = np.select([ring[:, None], (k == 2)[:, None], (k == 3)[:, None], (k == 6)[:, None]], [ACCENT * .8, np.array([.016, .016, .018]) * (1 + .3 * grain)[:, None], np.tile([.020, .021, .024], (len(k), 1)), np.array([.010, .010, .011]) * (1 + .5 * grain)[:, None]], np.array([.030, .032, .037]))
+        col = np.select([ring[:, None], (k == 2)[:, None], (k == 3)[:, None], (k == 6)[:, None]], [ACCENT * .8 if tint is None else np.array(tint), np.array([.016, .016, .018]) * (1 + .3 * grain)[:, None], np.tile([.020, .021, .024], (len(k), 1)), np.array([.010, .010, .011]) * (1 + .5 * grain)[:, None]], np.array([.030, .032, .037]))
         return col, np.stack([grain, c.cloud(900, 5)], -1) * np.where(k == 6, .5, np.where(k == 2, .10, 0.))[:, None], np.select([ring, k == 1, k == 2, k == 4, k == 6], [.45, .34, .58, .32, .95], .55)
     return Piece(q, paint, 0, size=.62, weave=0.)

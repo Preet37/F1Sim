@@ -126,6 +126,7 @@ export const OWNER: CareerEvent[] = [
   {
     id: 'backer-question', arc: 'backer', title: 'The real answer', speaker: 'backer', phase: 'post', place: 'garage',
     when: { after: { 'backer-fridge': true }, finished: true },
+    facts: ['pos'],
     text: 'I watched it from the garage, on an upturned bucket, next to a man eating a sandwich. Now I am going to ask my question. Was that a good day? I am not asking for the newspapers. I am asking because I cannot tell, and I would like to learn.',
     choices: [
       { text: 'Here is what a good day looks like for us. This is how far off it we were.', hint: 'She takes notes',

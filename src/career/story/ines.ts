@@ -11,6 +11,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-offer', arc: 'ines', title: 'A letter with a window in it', speaker: 'engineer', phase: 'pre', keep: 'bigteam',
     when: { minSeason: 2, minRound: 2, minLeft: 2, bigteamHere: true },
+    facts: ['bigteam'],
     text: 'I would rather you heard this from me. A bigger team has offered me a job. More people, more money, and a desk with a window. They want an answer in two weeks. I have not said anything to anybody yet. You are the first.',
     choices: [
       { text: 'Take it if you want it. You have earned it.', hint: 'He is free to go',
@@ -45,6 +46,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-terms', arc: 'ines', title: 'It has one thing on it', speaker: 'engineer', phase: 'pre',
     when: { notFlag: 'ines-upstairs', after: { 'ines-offer': [2] }, delay: 1 },
+    facts: ['bigteam'],
     text: 'I wrote the list. It has one thing on it. When I tell you the tyres are finished, you believe me. You do not argue for three laps and then come in and tell me the tyres are finished. That is all I want. The other team can keep the window.',
     choices: [
       { text: 'Done. You call it and I come in.', hint: 'Kinder on tyres, and he stays',
@@ -61,6 +63,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-even', arc: 'ines', title: 'We are even', speaker: 'engineer', phase: 'post', ends: true,
     when: { notFlag: 'ines-upstairs', after: { 'ines-stayed': [0, 1], 'ines-terms': [0, 1] }, delay: 2, overExpected: 1 },
+    facts: ['pos', 'bigteam'],
     text: 'We had no business being that high up, and we were. There is a woman at the other team who sent me a message at the flag. It says "I see why". I am not going to answer it. I am going to print it out. We are even, you and I.',
     choices: [
       { text: 'I do not want to be even. I want to keep going.', hint: 'There is nobody better to do it with',
@@ -77,6 +80,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-window', arc: 'ines', title: 'They filled the desk', speaker: 'engineer', phase: 'pre', ends: true,
     when: { notFlag: 'ines-upstairs', after: { 'ines-stayed': [0, 1], 'ines-terms': [0, 1] }, delay: 4 },
+    facts: ['bigteam'],
     text: 'The other team have given the job to somebody else. I saw it this morning. I looked at it for a while, and I waited to be sorry. I was sorry for about as long as it takes to eat a biscuit. Then I went back to your brake temperatures.',
     choices: [
       { text: 'How long is that? In seconds?', hint: 'He actually timed it',
@@ -93,6 +97,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-quiet', arc: 'ines', title: 'Short answers', speaker: 'engineer', phase: 'pre', ends: [0],
     when: { notFlag: 'ines-upstairs', after: { 'ines-stayed': [2], 'ines-terms': [2] }, delay: 2 },
+    facts: ['bigteam'],
     text: 'I have been short with you on the radio since we talked about the other team. Yes. No. Box. You have noticed, or you have not noticed, and I cannot decide which one is worse. I do not want to do this job like that.',
     choices: [
       { text: 'I noticed. I was wrong, and I am sorry.', hint: 'You put it right',
@@ -111,6 +116,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-letter', arc: 'ines', title: 'The same letter', speaker: 'engineer', phase: 'pre', ends: true,
     when: { after: { 'ines-offer': true, 'ines-stayed': true, 'ines-terms': true, 'ines-quiet': true }, flag: 'ines-upstairs' },
+    facts: ['bigteam', 'lasttier', 'tier'],
     text: 'The other team have written to me again. It is the same letter, with the same window in it. They are still where we were, and we have gone up, and I do not think that they have noticed. I have folded it up and put it under the short leg of my desk. What do you think?',
     choices: [
       { text: 'Does the desk still wobble?', hint: 'He has measured it',
@@ -132,6 +138,7 @@ export const INES: CareerEvent[] = [
     recall: [
       { when: { chose: { 'f3-arrival': [2] } }, text: 'The first thing you ever asked me for was the data. All of it.' },
     ],
+    facts: ['bigteam'],
     text: 'I have said yes. I start with the other team straight away. I have written down everything I know about how you drive. It came to ten folders. The last one is only for bad days. Joss is going to look after you. He is young, and he is much better than he thinks.',
     choices: [
       { text: 'Go and be brilliant.', hint: 'You send him off well',
@@ -154,6 +161,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'joss-first', arc: 'ines', title: 'The new voice', speaker: 'standin', phase: 'pre',
     when: { after: { 'ines-goes': true }, delay: 1, flag: 'ines-away' },
+    facts: ['last'],
     text: 'Hello. Joss. Joss Pell. I am your engineer until somebody tells me that I am not. I have read all ten folders. I have written your braking points on my arm, in case the screens go off. I have never done a race on my own before. I was told not to tell you that.',
     choices: [
       { text: 'Then we will do it together. Say what you see.', hint: 'He settles, and so do you',
@@ -170,6 +178,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-call', arc: 'ines', title: 'The wrong garage', speaker: 'engineer', fromAway: true, phase: 'post', place: 'paddock',
     when: { after: { 'joss-first': true }, delay: 2, finished: true, flag: 'ines-away' },
+    facts: ['pos'],
     text: 'It is me. I am standing behind a truck so that nobody can see who I am ringing. I watched you finish from the wrong garage. You turned in early at the last corner all afternoon. Has anybody told you?',
     choices: [
       { text: 'How is the window?', hint: 'You have missed him too',
@@ -186,6 +195,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-seat', arc: 'ines', title: 'He put in a word', speaker: 'engineer', fromAway: true, phase: 'pre', place: 'paddock',
     when: { mode: 'driver', after: { 'ines-call': true }, delay: 2, flag: 'ines-away', bigteamHere: true, minRound: 4 },
+    facts: ['bigteam'],
     text: 'Behind the truck again. Listen, they asked me about you, the people here. There may be a seat next season. They wanted to know if you were difficult. I said yes, extremely, and that you were worth it. Shall I tell them to ring you when the season is over?',
     choices: [
       { text: 'Yes. Put my name down.', hint: 'An offer is coming at the end of the season',
@@ -202,6 +212,7 @@ export const INES: CareerEvent[] = [
   {
     id: 'ines-together', arc: 'ines', title: 'On the same side again', speaker: 'engineer', fromAway: true, phase: 'pre', chapter: true, ends: true,
     when: { mode: 'driver', after: { 'ines-goes': true, 'joss-first': true, 'ines-call': true, 'ines-seat': true }, delay: 0, laterSeason: true, atBigteam: true, flag: 'ines-away' },
+    facts: ['bigteam'],
     text: 'So you signed for us. I found out from the seat fitting. A man came past my window carrying a mould of your back, and I thought, I know that back. I asked for your car. They said yes. I had already moved the chairs.',
     choices: [
       { text: 'I came for the coffee.', hint: 'Exactly as it was',
@@ -222,6 +233,7 @@ export const INES: CareerEvent[] = [
       { when: { chose: { 'ines-seat': [1] } }, text: 'You said you would rather I came back. You should be careful what you say to people behind trucks.' },
       { when: { chose: { 'ines-offer': [0], 'ines-goes': [0] } }, text: 'You told me to go and be brilliant. I was. I was brilliant for a car park and a man with a pie.' },
     ],
+    facts: ['bigteam'],
     text: 'I have left the other team. They were kind, and it was easy, and every Sunday I looked at the wrong screen. I have brought nothing with me, before you ask. No secrets. I have only got better. Is my chair free?',
     choices: [
       { text: 'Nobody has sat in it.', hint: 'He is home',

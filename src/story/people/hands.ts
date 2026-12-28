@@ -53,6 +53,9 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   designer: { stand: ['hang', 'hip', 'clasp'], talk: ['roll', 'cup', 'pinch', 'open', 'aside'], lively: 1.2 },
   standin: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'calm', 'offer', 'open'], lively: 0.9 },
   backer: { stand: ['clasp', 'hang'], talk: ['one', 'blade', 'offer', 'calm'], lively: 0.6 },
+  producer: { stand: ['hang', 'hip', 'clasp'], talk: ['cup', 'open', 'offer', 'roll', 'self', 'pinch'], lively: 0.9 },
+  tabloid: { stand: ['hang', 'hip'], talk: ['blade', 'one', 'open', 'aside'], lively: 1.0 },
+  cub: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'pinch', 'offer', 'cup'], lively: 1.1 },
   you: { stand: ['hang', 'hang', 'hip'], talk: ['offer', 'calm'], lively: 0.4 },
 };
 
@@ -75,6 +78,7 @@ const under = A([-0.055, -0.50, 0.60], [-0.30, 0.05, 0.95], [-0.62, 0.80, 0.0], 
 const pinch = A([-0.165, -0.56, 0.54], [-0.30, 0.62, 0.72], [-0.10, 0.75, -0.66], 0.35, 0.42, 0.48, 0.55);
 export const HOLDS: Record<string, Hold> = {
   letter: { arm: sheet, other: pinch, show: DO.show },
+  post: { arm: sheet, other: pinch, show: DO.show },
   card: { arm: A([0.02, -0.60, 0.52], [-0.20, 0.30, 0.95], [-0.50, 0.85, 0], 0.3, 0.50, 0.58, 0.65), show: DO.show },
   phone: { arm: A([-0.02, -0.50, 0.50], [-0.30, 0.55, 0.78], [-0.15, 0.75, -0.62], 0.3, 0.34, 0.42, 0.30), show: DO.show },
   pen: { arm: A([0.02, -0.62, 0.50], [-0.30, 0.10, 0.95], [-0.80, -0.55, 0], 0.4, 0.62, 0.70, 0.70) },

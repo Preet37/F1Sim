@@ -112,6 +112,7 @@ export const LOW: CareerEvent[] = [
       { when: { contractUp: true }, text: 'Shut the door. Your contract is up at the end of the season, so you know what this is.' },
       { when: {}, text: 'Shut the door. I would like you to hear this from me.' },
     ],
+    facts: ['team'],
     text: 'The people who pay for this team have asked me if you are the right driver. I said that I would answer them after three more races. I need you in the top ten once before then. Once, and I can tell them to leave us alone. I am not trying to frighten you. I did not want you to be the only person in the building who did not know.',
     choices: [
       { text: 'You will have it.', hint: 'Three races to finish in the top ten',
@@ -181,6 +182,7 @@ export const LOW: CareerEvent[] = [
   {
     id: 'low-owner-kept', title: 'Four pieces of paper', speaker: 'mechanic', phase: 'post', once: 'career', chapter: true,
     when: { mode: 'myteam', after: { 'low-owner': [1] }, delay: 1, scoredSince: { 'low-owner': 1 }, unheard: ['low-owner-lost'] },
+    facts: ['pos'],
     text: 'There are points on the board. You asked them for three races. I had the four letters in my pocket, already written. After the flag they came to me one at a time and asked for them back. The last one ate his. I do not think that he planned it. He was very happy, and it was in his hand.',
     choices: [
       { text: 'Tell them I will not ask again.', hint: 'Nobody is leaving',
@@ -218,6 +220,7 @@ export const LOW: CareerEvent[] = [
       { when: { chose: { 'dry-run': [0] } }, text: 'You can wash the mugs now. Even the clown.' },
       { when: {}, text: 'I had stopped putting the kettle on for the finish. I had got it into my head that it was the kettle.' },
     ],
+    facts: ['pos'],
     text: 'Points! After all those weeks! I know that it is only points, and there will be people on the television with cups. I do not care about them. I have been walking up and down this kitchen since the last lap, and I have worn a line in the floor. How are you? Do not say "fine".',
     choices: [
       { text: 'I had forgotten what it felt like.', hint: 'You let yourself have it',
@@ -236,6 +239,7 @@ export const LOW: CareerEvent[] = [
   {
     id: 'low-last', title: 'One race with nothing in it', speaker: 'engineer', phase: 'pre', chapter: true, every: 4,
     when: { maxLeft: 1, minPosition: 13, aimMet: false },
+    facts: ['table'],
     text: 'This is the last one, and we are a long way down the table. There are twenty cameras here, and I have checked where they are going to point. None of them is going to point at us. That is rare. It means that we can use this race for something that we could never try if it mattered. I have three things written down. You choose.',
     choices: [
       { text: 'Let me start on the wrong tyres and see how long they last.', hint: 'You learn something about tyres',

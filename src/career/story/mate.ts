@@ -12,6 +12,7 @@ export const MATE: CareerEvent[] = [
     id: 'mate-slow', arc: 'mate', title: 'A chair at the debrief', speaker: 'principal', phase: 'pre',
     asOwner: { speaker: 'engineer' },
     when: { minMateLead: 3, minRound: 4, minLeft: 2 },
+    facts: ['matescore', 'teammate'],
     text: 'You are ahead of your teammate on Sundays, and everybody here can count. This morning there is a chair outside your debrief. Your teammate carried it over from the other side of the garage and sat down on it with a notebook, right next to the door. The door does not shut properly. I could bring the chair inside. What you say about the car, where you brake, everything. It is your two hours, so I am asking you, and I would understand a no.',
     choices: [
       { text: 'Bring the chair in. No secrets.', hint: 'Your teammate gets quicker. So does the team',
@@ -28,6 +29,7 @@ export const MATE: CareerEvent[] = [
   {
     id: 'mate-fast', arc: 'mate', title: 'The time is in the same car', speaker: 'engineer', anyEngineer: true, phase: 'pre',
     when: { maxMateLead: -2, minRound: 3, minLeft: 2 },
+    facts: ['matescoreback', 'teammate'],
     text: 'There is a score on Sundays, and your teammate has the big number. I am not going to dress it up. It is the same car. I have checked, I measured them both. That is good news, if you look at it the right way round. All of that time exists. It is forty metres away, on the other side of the garage.',
     choices: [
       { text: 'Then I will walk over there and ask.', hint: 'It is hard, and it works',
@@ -43,8 +45,9 @@ export const MATE: CareerEvent[] = [
   },
   {
     id: 'mate-wing', arc: 'mate', title: 'One new wing', speaker: 'principal', phase: 'pre',
-    asOwner: { speaker: 'engineer', text: 'The new front wing is finished, and it is quick. Here is the problem. We have made one. The second one will not be ready for a month. There are two cars, there are two drivers, and there is a very expensive piece of carbon on the table between them. Your teammate is outside. It is your team. Who gets it?' },
+    asOwner: { speaker: 'engineer', facts: ['teammate'], text: 'The new front wing is finished, and it is quick. Here is the problem. We have made one. The second one will not be ready for a month. There are two cars, there are two drivers, and there is a very expensive piece of carbon on the table between them. Your teammate is outside. It is your team. Who gets it?' },
     when: { after: { 'mate-slow': true, 'mate-fast': true } },
+    facts: ['teammate'],
     text: 'The new front wing is finished, and it is quick. Here is the problem. We have made one. The second one will not be ready for a month. There are two cars, there are two drivers, and there is a very expensive piece of carbon on the table between them. Your teammate is outside. I would like to hear what you think before I decide.',
     choices: [
       { text: 'Toss a coin. Both of us watching.', hint: 'Nobody can argue with a coin',
@@ -61,6 +64,7 @@ export const MATE: CareerEvent[] = [
   {
     id: 'mate-turn', arc: 'mate', title: 'Two forks', speaker: 'mechanic', phase: 'post', place: 'garage',
     when: { after: { 'mate-wing': true }, delay: 1, teammateAhead: true, minMateBond: 55 },
+    facts: ['teammate'],
     text: 'Your teammate was in front of you today. There is something on your workbench. It is a plate of chips. It is the biggest plate that I have ever seen, and it came across the garage on a wheel trolley, with a cloth over it. Some of the time that they have found over there is yours, and everybody knows it. I think the chips are how you say that. There are two forks.',
     choices: [
       { text: 'Two forks. Then we both eat.', hint: 'You are a team',
@@ -75,6 +79,7 @@ export const MATE: CareerEvent[] = [
     id: 'mate-turn-cold', arc: 'mate', title: 'Four conversations', speaker: 'principal', phase: 'post', place: 'garage',
     asOwner: { speaker: 'engineer' },
     when: { after: { 'mate-wing': true }, delay: 1, teammateAhead: true, maxMateBond: 54 },
+    facts: ['teammate'],
     text: 'Your teammate finished in front of you today, in the same car. I was watching when the two of you came in. You each put your helmet down, and you each looked at the floor. There is about six metres of it between you. I have been counting. The two of you have had four conversations since I started, and one of them was about a door.',
     choices: [
       { text: 'That is my fault. I will go over there.', hint: 'The air clears',
@@ -89,6 +94,7 @@ export const MATE: CareerEvent[] = [
     id: 'mate-holds', arc: 'mate', title: 'Whose hands', speaker: 'principal', phase: 'pre',
     asOwner: { speaker: 'engineer' },
     when: { after: { 'mate-wing': true }, delay: 3 },
+    facts: ['teammate'],
     text: 'The drawing office has started on the next car, and they have asked a simple question. Whose hands is it for? Your car is set up with a sharp front end. The other one is set up calm. They can draw either of them. They cannot draw both, and they would like to know by the end of the week.',
     choices: [
       { text: 'Mine. Sharp.', hint: 'A car that suits you',
@@ -105,6 +111,7 @@ export const MATE: CareerEvent[] = [
   {
     id: 'mate-note', arc: 'mate', title: 'A note on the steering wheel', speaker: 'engineer', anyEngineer: true, phase: 'pre', ends: true,
     when: { after: { 'mate-turn': true, 'mate-turn-cold': true, 'mate-holds': true }, minMateBond: 55 },
+    facts: ['teammate'],
     text: 'There was a piece of tape on your steering wheel this morning. It has a drawing of turn four on it, and a very big 3. Third gear. I tried it on the computer, and it is quicker. The tape is from the other side of the garage. One of the mechanics saw your teammate stand next to your car with it for nearly a minute, and then stick it on.',
     choices: [
       { text: 'Draw them turn nine. Later on the brakes than you think.', hint: 'Both cars get quicker',
@@ -118,6 +125,7 @@ export const MATE: CareerEvent[] = [
   {
     id: 'mate-wall', arc: 'mate', title: 'Tape on the floor', speaker: 'mechanic', phase: 'pre', ends: true,
     when: { after: { 'mate-turn': true, 'mate-turn-cold': true, 'mate-holds': true }, maxMateBond: 54 },
+    facts: ['teammate'],
     text: 'Somebody has put a line of tape down the middle of the garage floor. Your side, and your teammate\'s side. We thought that it was you. The mechanics over there thought that it was not you. Nobody can remember who did it. I have to go out of the door and in again to fetch a spanner. The coffee is on your side.',
     choices: [
       { text: 'Pull it up. This is stupid.', hint: 'You each take one end',

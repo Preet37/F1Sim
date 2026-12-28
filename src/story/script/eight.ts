@@ -81,10 +81,10 @@ export const EIGHT: Chapter = {
           { who: 'you', text: 'Check the name.', shot: 'you', mood: 'amused' } ] },
       ] },
       { who: 'walt', text: 'There is post. It has come to the track, but it is for you.', shot: 'over', mood: 'warm', wait: 0.8 },
-      { act: 'give', who: 'walt', prop: 'letter', shot: 'insert' },
-      { who: 'you', text: 'Dear Nineteen. I am eleven. I am quite good in the rain. I have written to seven teams so far.', shot: 'insert', prop: 'letter', mood: 'quiet', wait: 0.8 },
+      { act: 'give', who: 'walt', prop: 'post', shot: 'insert' },
+      { who: 'you', text: 'Dear Nineteen. I am eleven. I am quite good in the rain. I have written to seven teams so far.', shot: 'insert', prop: 'post', mood: 'quiet', wait: 0.8 },
       { who: 'owen', text: 'What does it say at the bottom?', shot: 'two', on: 'walt', mood: 'quiet' },
-      { who: 'you', text: 'It says, please write back even if it is no.', shot: 'insert', prop: 'letter', mood: 'quiet', wait: 1.0 },
+      { who: 'you', text: 'It says, please write back even if it is no.', shot: 'insert', prop: 'post', mood: 'quiet', wait: 1.0 },
       { ask: [
         { say: 'Has anybody got a pen?', sets: ['pen'], then: [{ who: 'walt', text: 'I will get the good one.', shot: 'close', mood: 'warm' }] },
         { say: 'Where does she live?', sets: ['drive-there'], then: [{ who: 'walt', text: 'Forty minutes. You have done more with less.', shot: 'close', mood: 'amused' }] },

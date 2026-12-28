@@ -12,6 +12,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'mate-board-clean', title: 'A clean white square', speaker: 'principal', phase: 'post', chapter: true,
     when: { mode: 'driver', after: { 'mate-ahead': [2] }, delay: 1, unheard: ['mate-board-still'], finished: true, teammateAhead: false },
+    facts: ['pos', 'teammate'],
     text: 'You will have seen the whiteboard in my office. It said that you were going to be in front next time. I wrote it up so that I would not forget, and then everybody who came in read it, and I could see them counting. Today your teammate was behind you. So I have wiped it. There is a clean white square there now, and people are already asking me what goes in it.',
     choices: [
       { text: 'The same again.', hint: 'You are not finished',
@@ -28,6 +29,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'mate-board-still', title: 'It is still on the board', speaker: 'principal', phase: 'post', chapter: true,
     when: { mode: 'driver', after: { 'mate-ahead': [2] }, delay: 1, unheard: ['mate-board-clean'], teammateAhead: true, minLeft: 1 },
+    facts: ['teammate'],
     text: 'There is a line on the whiteboard in my office. It says that you are going to be in front next time. This was next time, and your teammate was in front. I have not rubbed it out. I have written a small number two after it. I would like to know how many numbers I am going to need.',
     choices: [
       { text: 'None. I should not have said it.', hint: 'It takes some of the weight off',
@@ -46,6 +48,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'close-preview-yes', title: 'The third true one', speaker: 'journalist', phase: 'closing', chapter: true, every: 4,
     when: { chose: { 'open-midfield': [0] }, improved: true },
+    facts: ['lastpos', 'table'],
     text: 'I keep the previews. I told you that I read them back in the last week of the season, and this is that week. Yours says, "Will be higher this time." And you are. I have read out forty of these since this morning. This is the third one that was true.',
     choices: [
       { text: 'What were the other two?', hint: 'You are in odd company',
@@ -60,6 +63,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'close-preview-no', title: 'I read them back', speaker: 'journalist', phase: 'closing', chapter: true, every: 4,
     when: { chose: { 'open-midfield': [0] }, improved: false },
+    facts: ['lastpos', 'table'],
     text: 'I keep the previews. I told you that I read them back in the last week of the season, and this is that week. Yours says, "Will be higher this time." And you are not. I do not enjoy this part. I do it because everybody else only prints the promises.',
     choices: [
       { text: 'Print the two next to each other.', hint: 'The paddock respects it',
@@ -76,6 +80,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'close-asked-to', title: 'In pencil', speaker: 'journalist', phase: 'closing', once: 'career', chapter: true,
     when: { lastYear: { 'close-champion-again': [0] }, minPosition: 2 },
+    facts: ['table'],
     text: 'A year ago you were champion, and I asked you when you would get tired of it. You said, "Ask me when I lose." I wrote it in my diary, in pencil, on today\'s page. You have lost, and it is today. I have walked round the building twice to see if I could forget. So. When did you get tired of it?',
     choices: [
       { text: 'I did not. I got beaten.', hint: 'People will repeat that one',
@@ -95,6 +100,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'close-mate-cancel', title: 'A meeting we do not need', speaker: 'principal', phase: 'closing', chapter: true, every: 3,
     when: { mode: 'driver', lastYear: { 'close-mate-lost': [2] }, newTeam: false, minMateLead: 1 },
+    facts: ['matescore', 'teammate'],
     text: 'I have a meeting in my diary for this evening. I put it there a year ago. You had been beaten by the car next to yours, and you told me that you did not want to have that conversation twice, so I booked it, so that we could cancel it. You beat your teammate this year. I have just crossed it out. I pressed so hard that it has gone through to March.',
     choices: [
       { text: 'What do we do with the hour?', hint: 'They have already thought about it',
@@ -108,6 +114,7 @@ export const KEPT: CareerEvent[] = [
   {
     id: 'close-mate-again', title: 'The meeting we were going to cancel', speaker: 'principal', phase: 'closing', chapter: true, every: 3,
     when: { mode: 'driver', lastYear: { 'close-mate-lost': [2] }, newTeam: false, maxMateLead: -1 },
+    facts: ['matescoreback', 'teammate'],
     text: 'There is a meeting in my diary that we were going to cancel. It is now. Your teammate was in front again. A year ago you told me that you did not want to have this conversation twice. I do not want to have it either, so I am not going to say anything. I am going to sit here, and you are going to tell me what you need.',
     choices: [
       { text: 'To start again. Everything, from the first Friday.', hint: 'A hard winter',

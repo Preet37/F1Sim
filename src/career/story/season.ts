@@ -31,6 +31,7 @@ export const SEASON: CareerEvent[] = [
     id: 'aim-walt', title: 'The board by the tea urn', speaker: 'mentor', phase: 'pre', chapter: true, every: 4,
     when: { minRound: 2, maxRound: 5, aimAsked: false },
     recall: [{ when: { minSeason: 2 }, text: 'It is that time again. They have wiped the board.' }],
+    facts: ['first'],
     text: 'Where was I. Yes. You know the blackboard at the club, by the tea urn. It has the soup on it. Well, somebody has rubbed out the soup and put your name, and "is going to", and then there is a gap. They have been arguing about the gap since Sunday. Two people are not speaking. So I said I would ring you up and ask. What goes in it?',
     choices: [
       { text: 'I am going to {aimhigh}.', hint: 'Hard. It is read back to you after the last race', aim: 'high',
@@ -82,6 +83,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'aim-dominic', title: 'A line in the contract', speaker: 'manager', phase: 'pre', chapter: true, every: 4,
     when: { minRound: 4, maxRound: 6, aimAsked: false },
+    facts: ['team'],
     text: 'Sit, sit, have an egg. Now. I have talked the team into one extra line in your contract. You do a certain thing this year, and they pay you more next year. You do not do it, and nobody ever mentions it again, apart from me. They have left the certain thing blank, because I told them that you were modest. What am I writing?',
     asOwner: { text: 'Sit, sit, have an egg. Now. The bank. There is a man there called Mr Aldous, and once a year Mr Aldous wants one sentence for his file. What is the money for? If it comes true, his bank puts something extra in at the end. If it does not, he only sighs. I have heard him sigh. I would like to avoid it. What am I telling him?' },
     choices: [
@@ -102,8 +104,8 @@ export const SEASON: CareerEvent[] = [
     id: 'half-joss', title: 'The yellow one', speaker: 'standin', phase: 'pre', chapter: true,
     when: { aimBy: 'standin', halfway: true, minLeft: 2 },
     recall: [
-      { when: { aimMet: true }, text: 'It is still in the green folder, what you said you would do. You are doing it. I keep opening it to check that it has not moved.' },
-      { when: { aimMet: false }, text: 'I have to tell you something, and I would like you not to look at me while I do it. You told me what you would do this year, and you are not doing it yet. I have not moved it to the yellow folder. I have thought about it. I took it out and held it for a bit.' },
+      { when: { aimMet: true }, facts: ['aim', 'aimnow'], text: 'It is still in the green folder, what you said you would do. You are doing it. I keep opening it to check that it has not moved.' },
+      { when: { aimMet: false }, facts: ['aim', 'aimnow'], text: 'I have to tell you something, and I would like you not to look at me while I do it. You told me what you would do this year, and you are not doing it yet. I have not moved it to the yellow folder. I have thought about it. I took it out and held it for a bit.' },
     ],
     text: 'We are half way. Do you want me to leave it where it is?',
     choices: [
@@ -122,8 +124,8 @@ export const SEASON: CareerEvent[] = [
     id: 'half-walt', title: 'Question marks', speaker: 'mentor', phase: 'pre', chapter: true,
     when: { aimBy: 'mentor', halfway: true, minLeft: 2 },
     recall: [
-      { when: { aimMet: true }, text: 'I had to buy more chalk. What you said you were going to do is still up there, and you are doing it, and they have ticked it so many times that you cannot read the board.' },
-      { when: { aimMet: false }, text: 'Lovely weather. The dog has been sick, but she is all right. Now, the board. It still says what you were going to do this year, and, well, you know how that is going. Somebody put a question mark after it on Saturday. I rubbed it out. This morning there were two.' },
+      { when: { aimMet: true }, facts: ['aim', 'aimnow'], text: 'I had to buy more chalk. What you said you were going to do is still up there, and you are doing it, and they have ticked it so many times that you cannot read the board.' },
+      { when: { aimMet: false }, facts: ['aim', 'aimnow'], text: 'Lovely weather. The dog has been sick, but she is all right. Now, the board. It still says what you were going to do this year, and, well, you know how that is going. Somebody put a question mark after it on Saturday. I rubbed it out. This morning there were two.' },
     ],
     text: 'That is half the races gone. What do you want me to do with it?',
     choices: [
@@ -141,6 +143,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'half-hanne', title: 'Page eleven', speaker: 'journalist', phase: 'pre', chapter: true,
     when: { aimBy: 'journalist', aimMet: false, halfway: true, minLeft: 2, maxLeft: 4 },
+    facts: ['aim', 'aimnow'],
     text: 'I have your sentence here, about what you will do this year. We are past half way, and you are not doing it. I am not going to say anything else about it. Those are the two facts that I have. Is it still your sentence?',
     choices: [
       { text: 'It is still my sentence.', hint: 'You are held to it after the last race',
@@ -159,6 +162,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'half-ines', title: 'The last line of the plan', speaker: 'engineer', phase: 'pre', chapter: true,
     when: { aimBy: 'engineer', aimMet: false, halfway: true, minLeft: 2 },
+    facts: ['aim', 'aimnow'],
     text: 'The last line of the plan says what you told me you would do. You are not doing it. I have been back through every lap to see where the plan and the season stopped agreeing. I found nine small mistakes, and four of them are mine. I work the same hours whichever line is at the bottom. Which line is at the bottom?',
     choices: [
       { text: 'The same one.', hint: 'You are held to it after the last race',
@@ -176,8 +180,8 @@ export const SEASON: CareerEvent[] = [
     id: 'half-dominic', title: 'Salmon', speaker: 'manager', phase: 'pre', chapter: true,
     when: { aimBy: 'manager', halfway: true, minLeft: 2, maxLeft: 4 },
     recall: [
-      { when: { aimMet: true }, text: 'Toast? I am having toast. I am celebrating. We wrote down what you would do this year, and you are doing it, and I have been reading that line to people in lifts.' },
-      { when: { aimMet: false }, text: 'I have ordered you the salmon. Do not look at me like that, it is only salmon. We wrote down what you would do this year. And you are not doing it. Not yet. I am sure that it is all in hand.' },
+      { when: { aimMet: true }, facts: ['aim', 'aimnow'], text: 'Toast? I am having toast. I am celebrating. We wrote down what you would do this year, and you are doing it, and I have been reading that line to people in lifts.' },
+      { when: { aimMet: false }, facts: ['aim', 'aimnow'], text: 'I have ordered you the salmon. Do not look at me like that, it is only salmon. We wrote down what you would do this year. And you are not doing it. Not yet. I am sure that it is all in hand.' },
     ],
     text: 'I can still change what it says, up to about Thursday. There is always a Thursday. Do I touch it?',
     choices: [
@@ -210,6 +214,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-joss-no', title: 'Yellow', speaker: 'standin', phase: 'closing', weight: 30,
     when: { aimBy: 'standin', aimMet: false },
+    facts: ['aim', 'aimnow'],
     text: 'I moved it last night. I wanted to tell you before you saw it. It is in the yellow folder. You told me what you would do this year, and it did not happen. I have gone over all my calls, and there are three that I would do again differently. I have written them down, with the laps.',
     choices: [
       { text: 'I have four of my own. Sit down.', hint: 'You go through them together',
@@ -223,6 +228,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-walt-yes', title: 'No soup', speaker: 'mentor', phase: 'closing', weight: 30,
     when: { aimBy: 'mentor', aimMet: true },
+    facts: ['aim', 'aimnow'],
     text: 'So the season is over, and the board has to go back to being the soup. Only nobody will do it. It says what you were going to do this year, and you went and did it. Mrs Pugh stood there with the cloth for a good five minutes, and then she put it down again and wrote the soup on a paper bag.',
     choices: [
       { text: 'Let them have the soup back, Walt.', hint: 'You keep your feet on the ground',
@@ -240,6 +246,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-walt-no', title: 'Leek and potato', speaker: 'mentor', phase: 'closing', weight: 30,
     when: { aimBy: 'mentor', aimMet: false },
+    facts: ['aim', 'aimnow'],
     text: 'It is leek and potato today. I am only saying. It is up on the board, leek and potato, in quite small writing. You will have worked out what that means. It used to say what you were going to do this year, and, well, it did not happen. I rubbed it out myself. I did not want you to hear it from somebody else.',
     choices: [
       { text: 'Why small writing?', hint: 'He has thought about it',
@@ -256,6 +263,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-hanne-yes', title: 'The same page again', speaker: 'journalist', phase: 'closing', weight: 30,
     when: { aimBy: 'journalist', aimMet: true },
+    facts: ['aim', 'aimnow'],
     text: 'The page is printed tomorrow. On the left it says what you told me you would do. On the right it says that you did it. There is a small space under the two of them. I usually leave it empty, because there is usually nothing kind to put there. What goes in it?',
     choices: [
       { text: 'The names of the crew.', hint: 'The garage reads the paper',
@@ -274,6 +282,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-hanne-no', title: 'Left and right', speaker: 'journalist', phase: 'closing', weight: 30,
     when: { aimBy: 'journalist', aimMet: false },
+    facts: ['aim', 'aimnow'],
     text: 'The page is printed tomorrow, and I do not want you to find it by yourself. On the left it says what you told me you would do. On the right it says that you did not do it. I have not added anything. Do you want to?',
     choices: [
       { text: 'No. That is fair.', hint: 'She thinks more of you for it',
@@ -292,6 +301,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-ines-yes', title: 'The plan was right', speaker: 'engineer', phase: 'closing', weight: 30,
     when: { aimBy: 'engineer', aimMet: true },
+    facts: ['aim', 'aimnow'],
     text: 'Look at the last line of the plan. It says what you told me you would do. It is true, on the day that it had to be true. I have written a plan for every season that I have worked in. Most of them ended in the bin. This one did not. I do not have anywhere to put it.',
     choices: [
       { text: 'Frame it.', hint: 'He does not do that sort of thing',
@@ -308,6 +318,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-ines-no', title: 'Where it came apart', speaker: 'engineer', phase: 'closing', weight: 30,
     when: { aimBy: 'engineer', aimMet: false },
+    facts: ['aim', 'aimnow'],
     text: 'Look at the last line of the plan. It says what you told me you would do, and you did not do it. So the plan was wrong, or we were. I have put a red dot on every Friday where I should have seen it coming. I can show you the dots. Or I can put them in a drawer, and we can both have a winter.',
     choices: [
       { text: 'Show me the dots.', hint: 'A hard evening, and a useful one',
@@ -324,6 +335,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-dominic-yes', title: 'They have to pay up', speaker: 'manager', phase: 'closing', weight: 30,
     when: { mode: 'driver', aimBy: 'manager', aimMet: true },
+    facts: ['aim', 'aimnow'],
     text: 'Do you know what I did this morning? I read a contract out loud to a man in a towel. We wrote down what you would do this year. And you did it! He asked if it could wait until he was dressed, and I said no. They have to pay you more next year. It is in ink. What do you want it for?',
     choices: [
       { text: 'Put it in the bank.', hint: 'Your pay goes up',
@@ -340,6 +352,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-dominic-no', title: 'Nobody will mention it', speaker: 'manager', phase: 'closing', weight: 30,
     when: { mode: 'driver', aimBy: 'manager', aimMet: false },
+    facts: ['aim', 'aimnow'],
     text: 'I have booked the good place. White tablecloths. I have ordered the lobster, for both of us, so that is out of the way. We wrote down what you would do this year. It did not happen. I said that nobody would mention it again apart from me. So. This is me.',
     choices: [
       { text: 'Go on, then. Mention it.', hint: 'He has something to say',
@@ -356,6 +369,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-owner-yes', title: 'Mr Aldous smiles', speaker: 'manager', phase: 'closing', place: 'office', weight: 30,
     when: { mode: 'myteam', aimBy: 'manager', aimMet: true },
+    facts: ['aim', 'aimnow'],
     text: 'I have just come from the bank. We told Mr Aldous what you would do this year. And you did it. He opened the file and he looked at the sentence. Then he looked at me, and he did a thing with his mouth. His secretary says that it was a smile. She has worked there for nine years. There is money coming. Where does it go?',
     choices: [
       { text: 'The car.', hint: 'Two million, straight into the car',
@@ -372,6 +386,7 @@ export const SEASON: CareerEvent[] = [
   {
     id: 'end-owner-no', title: 'The sigh', speaker: 'manager', phase: 'closing', place: 'office', weight: 30,
     when: { mode: 'myteam', aimBy: 'manager', aimMet: false },
+    facts: ['aim', 'aimnow'],
     text: 'He sighed. I was ready for it, and it was still terrible. It went on for so long that somebody came in to see if there was a window open. We told Mr Aldous what you would do this year. It did not happen. He has closed the file. He has not closed the account. He would like to know what we are going to do differently.',
     choices: [
       { text: 'Tell him that we are not going to spend it before we have it.', hint: 'The bank relaxes',
