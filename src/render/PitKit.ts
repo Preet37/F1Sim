@@ -254,7 +254,7 @@ export class LooseWheels {
 
 // --- The gantry ----------------------------------------------------------------------
 
-export const GANTRY_Y = 2.92;
+export const GANTRY_Y = 3.22;
 /** Where the hoses come down, out from the middle of the box and along it. */
 export const HOSE_DROP = { x: 2.05, front: 1.55, rear: -1.95 };
 /** The light, ahead of the driver and to the garage side, clear of a camera behind the car. */
@@ -273,11 +273,11 @@ export function gantryGeometry(reachM: number, accent: THREE.ColorRepresentation
     bin.addAt(g, c, m.setPosition(x * side, y, z)); g.dispose();
   };
   for (const z of [HOSE_DROP.front, HOSE_DROP.rear]) {
-    const beam = trussGeometry(reachM - far, 0.17, 0.34).toNonIndexed(); beam.deleteAttribute('uv');
+    const beam = trussGeometry(reachM - far, 0.5, 0.26).toNonIndexed().scale(1, 0.44, 0.44); beam.deleteAttribute('uv');
     part(beam, dark, (far + reachM) / 2, GANTRY_Y, z);
     part(chamferBox(0.03, 0.24, 0.24, 0.01), accent, far - 0.02, GANTRY_Y, z);
     // Up to the canopy.
-    for (const x of [-0.9, 1.6]) part(chamferBox(0.05, 2.2, 0.05, 0.008), dark, x, GANTRY_Y + 1.18, z);
+    for (const x of [-0.9, 1.6]) part(chamferBox(0.05, 1.95, 0.05, 0.008), dark, x, GANTRY_Y + 1.02, z);
     for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) {
       // The balancer each gun hangs from.
       part(chamferCylinder(0.095, 0.07, 18, 0.012), accent, x, GANTRY_Y - 0.27, z, true);

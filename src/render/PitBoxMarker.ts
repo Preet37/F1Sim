@@ -38,6 +38,8 @@ export interface PitBoxMarker {
   root: THREE.Group;
   /** Shows or hides the marker. */
   setVisible(on: boolean): void;
+  /** Lets the mast fade once the car is close: it has said where the box is, and it is in front of the crew. */
+  approach(aheadM: number, inLane: boolean): void;
   dispose(): void;
 }
 
@@ -108,6 +110,7 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
   };
 
   const disposables: { dispose(): void }[] = [];
+  const standing: THREE.Material[] = [], onMast: THREE.Object3D[] = [];
 
   const teamMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(player.team.colour),
@@ -115,19 +118,13 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
     emissive: new THREE.Color(player.team.colour), emissiveIntensity: 0.06,
     side: THREE.DoubleSide,
   });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(player.team.accent),
-    roughness: 0.45, metalness: 0.05,
-    emissive: new THREE.Color(player.team.accent), emissiveIntensity: 0.75,
-    side: THREE.DoubleSide,
-  });
-  // Paint on the ground is paint: only what stands up, and has to be seen from
-  // the pit entry, is lit.
+  // Paint on the ground is paint: only the board, which has to be read from the
+  // pit entry, has any light of its own.
   const paintMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(player.team.accent), roughness: 0.6, metalness: 0,
     emissive: new THREE.Color(player.team.accent), emissiveIntensity: 0.12, side: THREE.DoubleSide,
   });
-  disposables.push(teamMat, accentMat, paintMat);
+  disposables.push(teamMat, paintMat);
 
   // The marking goes on the garage apron, which stands proud of the working
   // lane. Paint laid at road level disappears underneath that step.
@@ -260,26 +257,38 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
   // twenty-one people who are about to be working in the box — see the note on
   // `MAST_H` for what the previous arrangement did to the view.
   {
+    const mastMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.5, metalness: 0.4, transparent: true });
+    const boardMat = numberMat.clone();
+    boardMat.emissive.setHex(0xffffff); boardMat.emissiveMap = numberTex; boardMat.emissiveIntensity = 0.35;
+    disposables.push(mastMat, boardMat);
+    standing.push(mastMat, boardMat);
     const mastGeo = new THREE.CylinderGeometry(MAST_R, MAST_R * 1.3, MAST_H, 12);
     disposables.push(mastGeo);
     const base = W(boxS - half - 1.1, g.divider + 0.35, PIT_APRON_HEIGHT_M * 0.5);
-    const mast = new THREE.Mesh(mastGeo, accentMat);
+    const mast = new THREE.Mesh(mastGeo, mastMat);
     mast.position.set(base.x, base.y + MAST_H * 0.5, base.z);
+    onMast.push(mast);
     root.add(mast);
 
     // The board faces back up the lane, at the driver.
     const up = W(boxS - half - 1.1 - 0.5, g.divider + 0.35, 0);
     const geo = new THREE.PlaneGeometry(BOARD_W, BOARD_H);
     disposables.push(geo);
-    const board = new THREE.Mesh(geo, numberMat);
+    const board = new THREE.Mesh(geo, boardMat);
     board.position.set(base.x, base.y + MAST_H - BOARD_H * 0.55, base.z);
     board.lookAt(up.x, board.position.y, up.z);
+    onMast.push(board);
     root.add(board);
   }
 
   return {
     root,
     setVisible(on: boolean): void { root.visible = on; },
+    approach(aheadM: number, inLane: boolean): void {
+      const k = inLane ? Math.max(0, Math.min(1, (aheadM - 14) / 14)) : 1;
+      for (const m of standing) m.opacity = k;
+      for (const o of onMast) o.visible = k > 0.01;
+    },
     dispose(): void {
       for (const d of disposables) d.dispose();
       root.clear();

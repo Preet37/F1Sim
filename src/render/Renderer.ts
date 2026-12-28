@@ -1720,6 +1720,7 @@ export class Renderer {
     if (this.pitBox) {
       const p = engine.playerCar;
       this.pitBox.setVisible(!!p && (p.inPitLane || p.pitRequested));
+      if (p) this.pitBox.approach(p.perception.pitBoxAheadM, p.inPitLane);
     }
 
     // The crew. Poses twenty-one figures from the engine's own resolved stop

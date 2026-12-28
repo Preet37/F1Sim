@@ -215,6 +215,9 @@ def dress(place, part):
     edge = lambda d, soft=.0008: smooth(-soft, soft, d)               # inside where d is above nothing
     line = lambda d, half: edge(half - np.abs(d))
     suit_, boot, glove, shell = (part == k for k in range(4))
+    # The trousers end in one line round the leg, whichever of the two is on the outside there.
+    low = y - place[..., 2][boot].min() if boot.any() else y; hem = low - .150 - .010 * (z - foot[2]) / .05
+    trouser = (suit_ | boot) & (y < knee[1]); suit_, boot = (suit_ & ~trouser) | (trouser & (hem > 0)), (boot & ~trouser) | (trouser & (hem <= 0))
     # --- the suit
     put(suit_, TEAM)
     arm_dir = (wr - sh) / np.linalg.norm(wr - sh); rel = np.stack([ax - sh[0], y - sh[1], z - sh[2]], -1); along = rel @ arm_dir; off = rel - along[..., None] * arm_dir; armlen = np.linalg.norm(wr - sh)
@@ -251,7 +254,7 @@ def dress(place, part):
     put(suit_ & (np.hypot(ax, z - neck[2]) < .085), (0, 0, 0), smooth(neck[1] - .006, neck[1] - .002, y)[..., None])
     shine[suit_] = .06; shine[kn & (r < 1)] = .30
     # --- boots
-    low = y - place[..., 2][boot].min() if boot.any() else y; put(boot, (0, 0, 0)); put(boot, PALE, (line(low - .016, .0045))[..., None]); put(boot, TEAM, (line(low - .075 - (z - foot[2]) * .30, .010) * (low > .03))[..., None]); shine[boot] = .42
+    put(boot, (0, 0, 0)); put(suit_ & (y < knee[1]), (0, 0, 0), line(hem - .004, .0035)[..., None] * .8); put(boot, PALE, (line(low - .016, .0045))[..., None]); put(boot, TEAM, (line(low - .075 - (z - foot[2]) * .30, .010) * (low > .03))[..., None]); shine[boot] = .42
     # --- gloves: dark palms, the team's colour over the knuckles, a pale strap
     index, little = at('finger2-1.L____head'), at('finger5-1.L____head'); rel = np.stack([ax, y, z], -1) - wr; fwd = (index + little) / 2 - wr; reach = np.linalg.norm(fwd); fwd = fwd / reach
     back = np.cross(index - wr, little - wr); back /= np.linalg.norm(back); fa, fb = rel @ fwd, rel @ back; across = rel @ np.cross(fwd, back)
