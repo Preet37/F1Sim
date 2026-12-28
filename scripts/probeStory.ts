@@ -581,6 +581,11 @@ function readPeople(career: Career, where: string): void {
       check(!/[{}—]|undefined|NaN| {2}|^ | $|\.\.(?!\.)/.test(line), 'a broken page', at + ': "' + line + '"');
       pages.lines.add(line);
     }
+    // The headline, the sum, the hook and the list move on. A page says where they are now, and only once.
+    for (const thing of [/ headline .*wallet|wallet.* headline /, /\bsum about you\b/, /\bhook\b/, /\btwelve\b/]) {
+      const lines = (c.changed ?? []).filter((x) => thing.test(x));
+      check(lines.length <= 1, 'one thing in two places', at + ': ' + lines.join(' / '));
+    }
     if (c.want) pages.wants.add(c.id + ' ' + c.want.state);
     for (const t of c.ties ?? []) {
       check(has(t.id), 'a tie to somebody who is not here', at + ' to ' + t.id);
