@@ -1203,6 +1203,10 @@ canvas#view {
 .hud-override.is-ready { background: var(--warn); color: #1d1300; }
 .hud-override.is-on { background: #ff5148; color: #fff; }
 .hud-overridestate { font-weight: 600; }
+/* The gaps start at 292 whatever stands above them, so the group closes up to make the room. */
+.hud-ersbadge.has-override { row-gap: 3px; margin: -3px 0 -7px; }
+.has-override .hud-ersbar { height: 6px; }
+.has-override .hud-override { padding: 1px 7px; line-height: 16px; }
 
 /* --- Tyres and fuel: the CAR column, on the right --------------------
    "this information should be to the right with the rest of the car
