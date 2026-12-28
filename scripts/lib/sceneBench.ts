@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { installCanvasStub } from './domStub';
+import type { PodiumOptions } from '../../src/podium/PodiumScene';
 import type { SceneOptions } from '../../src/story/ScenePlayer';
 import type { Framing } from '../../src/story/scene/Shots';
 import type { Stage } from '../../src/story/scene/Stage';
@@ -51,6 +52,13 @@ export function inPicture(f: Framing, o: THREE.Object3D): boolean {
   const cam = new THREE.PerspectiveCamera(f.fov, 1.78, 0.08, 100), v = new THREE.Vector3();
   cam.position.copy(f.eye); cam.lookAt(f.aim); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
   return [0.1, 0.9, 1.65].some((y) => { v.set(o.position.x, y, o.position.z).project(cam); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1; });
+}
+
+/** Whether the camera sees a point: it is in the picture, and no furniture is in front of it. */
+export function inSight(f: Framing, at: THREE.Vector3, room: THREE.Object3D | null): boolean {
+  const cam = new THREE.PerspectiveCamera(f.fov, 1.78, 0.08, 100); cam.position.copy(f.eye); cam.lookAt(f.aim); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+  const v = at.clone().project(cam); if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) return false; if (!room) return true;
+  const way = at.clone().sub(f.eye), far = way.length(); room.updateMatrixWorld(true); return new THREE.Raycaster(f.eye, way.normalize(), 0.08, far - 0.01).intersectObject(room, true).length === 0;
 }
 
 let frames: ((now: number) => void)[] = [];
@@ -146,6 +154,26 @@ export async function playThrough(scene: Scene, way: Way, seen: (p: Picture) => 
     if (way.skip && time - pressed > 1) { pressed = time; app.all('scene-skip')[0]?.click(); }
     if (way.hurry && time - pressed > way.hurry) { pressed = time; app.all('scene-next')[0]?.click(); }
   }
+  if (failed) throw failed;
+  return time;
+}
+
+export interface Lifted { scene: THREE.Scene; people: readonly THREE.Object3D[]; shot: Framing; cut: boolean; t: number; dt: number }
+/** The top three on their steps, the same way. */
+export async function playCeremony(options: PodiumOptions, seen: (p: Lifted) => void, fps = 30): Promise<number> {
+  const podium = await import('../../src/podium/PodiumScene'), app = new Element('div'), people: THREE.Object3D[] = [], world = new THREE.Scene();
+  let time = 0, cut = false, shot: Framing | null = null;
+  const stage = {
+    scene: world, renderer: {}, fade: 0, resize() {}, dispose() {}, warm: async () => {}, dress() {},
+    ground(o: THREE.Object3D) { people.push(o); },
+    cut(f: Framing) { cut = true; shot = f; },
+    render(dt: number) { time += dt; if (shot && stage.fade > 0) { seen({ scene: world, people, shot, cut, t: time, dt }); cut = false; } },
+  };
+  let over = false, failed: unknown = null;
+  frames = [];
+  void podium.playPodium(app as unknown as HTMLElement, { ...options, screen: { stage: () => stage as unknown as Stage, place: (async () => ({ object: new THREE.Group() })) as unknown as typeof sets.loadPlace } }).then(() => { over = true; }, (err: unknown) => { over = true; failed = err; });
+  let now = performance.now() + 1000;
+  while (!over) { await new Promise((r) => setImmediate(r)); const due = frames; frames = []; now += due.length > 0 ? 1000 / fps : 0; for (const f of due) f(now); }
   if (failed) throw failed;
   return time;
 }
