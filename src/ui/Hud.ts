@@ -1091,7 +1091,8 @@ export class Hud {
       let time: number;
       let live = false;
       if (i === active) {
-        time = player.currentSectorElapsed(engine.time);
+        // Nothing is timed on an out lap, least of all while the car is still in the garage.
+        time = player.onOutLap ? 0 : player.currentSectorElapsed(engine.time);
         live = true;
       } else {
         time = player.currentSectors[i] > 0 ? player.currentSectors[i] : player.lastSectors[i];

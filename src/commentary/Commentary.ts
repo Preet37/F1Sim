@@ -367,7 +367,7 @@ export class Commentary {
         }, { about: [e.car] });
         return;
       }
-      case 'rain': this.add(7, 20, () => [['rain.start', this.circuit]]); return;
+      case 'rain': this.add(7, 45, () => [['rain.start', this.circuit]]); return;
       case 'drying': this.add(4, 30, () => (engine.weather.rainRate < 0.05 ? [['rain.drying']] : null)); return;
 
       case 'lap': this.lap(e.lap, e.left); return;

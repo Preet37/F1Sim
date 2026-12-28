@@ -1524,6 +1524,10 @@ export class RaceEngine {
     for (const car of this.cars) {
       const best = car.bestSectors[index];
       if (best > 0 && best < time - 1e-4) return false;
+      // A sector counts from the moment it is driven, not from the end of its lap. On lap one
+      // nobody has a best yet, and the last car on the road used to be shown the fastest first sector.
+      const now = index < car.currentSectorIndex && !car.currentLapInvalidated && !car.onOutLap ? car.currentSectors[index] : 0;
+      if (now > 0 && now < time - 1e-4) return false;
     }
     return true;
   }
