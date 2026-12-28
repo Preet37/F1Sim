@@ -24,7 +24,7 @@ const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400
 /** The career's people who are looked at closely and often: a face as good as the story's. */
 const NEAR: readonly string[] = ['engineer', 'producer'];
 /** Who has a flat portrait taken of the figure (`tools/people/flat.cjs`), and whether it takes a team's colours. */
-const FLAT: Readonly<Record<string, boolean>> = { engineer: true, producer: false };
+const FLAT: Readonly<Record<string, boolean>> = { engineer: true, producer: false, tabloid: false, cub: false };
 const FLOOR = 0.02, SLIDE = 0.012;
 
 let failures = 0, checks = 0;
