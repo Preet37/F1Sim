@@ -36,7 +36,7 @@ export interface CurbOverride {
 export interface BankingSegment {
   startS: number;
   endS: number;
-  /** Positive banks the left edge up (i.e. supports a right-hand turn). */
+  /** Positive lifts the right-hand edge, which holds a car up in a left-hand turn; negative the left. */
   degrees: number;
 }
 

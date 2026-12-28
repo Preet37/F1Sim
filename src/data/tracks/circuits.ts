@@ -161,7 +161,8 @@ const SPA: CircuitSpec = {
       { s: 3400, y: 22 }, { s: 4200, y: 10 }, { s: 5000, y: 6 },
       { s: 5900, y: 16 }, { s: 6500, y: 28 },
     ],
-    bankingSegments: [{ startS: 900, endS: 1050, degrees: 4 }],
+    // Raidillon turns right, so it leans right.
+    bankingSegments: [{ startS: 900, endS: 1050, degrees: -4 }],
   },
   turningNumber: 1,
   segments: [
@@ -587,9 +588,10 @@ const ZANDVOORT: CircuitSpec = {
     ],
     // Zandvoort's two banked corners are its signature: Hugenholtzbocht (T3)
     // and the final Arie Luyendykbocht, both around 18 degrees.
+    // The first turns left and the second right, so they lean opposite ways.
     bankingSegments: [
-      { startS: 640, endS: 800, degrees: 18 },
-      { startS: 3900, endS: 4200, degrees: 18 },
+      { startS: 825, endS: 950, degrees: 18 },
+      { startS: 3650, endS: 3950, degrees: -18 },
     ],
   },
   turningNumber: 1,
