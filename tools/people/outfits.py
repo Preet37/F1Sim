@@ -280,10 +280,10 @@ def rival(v, w, M, spec):
     pieces, *_ = race(v, w, M, spec); return [*pieces, hands(v, w, M, spec, 1.84), shoes('shoes02', v, w, M, ((.60, .60, .60), 0.), .5, even=True)]
 
 
-def open_shirt(v, w, M, sh, body_, lining):
+def open_shirt(v, w, M, sh, body_, lining, gap=.0020):
     """The front of a shirt with its top button undone: inside a jacket, but with its collar out over it."""
     s, lab = ready('outfit_male_casualsuit01', v, w, M); at = lab[s.tri[:, 0]]; size = lambda i: (at == i).sum(); body_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .1 and s.p[lab == i, 0].min() < 0 < s.p[lab == i, 0].max()), key=size); neck_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .5), key=size)
-    s.extra = np.repeat((lab == neck_i).astype(float)[:, None], 4, 1); keep = (lab == neck_i) | ((lab == body_i) & (s.p[:, 1] > .25) & (np.abs(s.p[:, 0]) < .115) & (s.p[:, 2] > -.01)); s = choose(s, keep); collar = s.extra[:, 0] > .5; s.extra = None; s.p = over(body_, s.p, .0020)
+    s.extra = np.repeat((lab == neck_i).astype(float)[:, None], 4, 1); keep = (lab == neck_i) | ((lab == body_i) & (s.p[:, 1] > .25) & (np.abs(s.p[:, 0]) < .115) & (s.p[:, 2] > -.01)); s = choose(s, keep); collar = s.extra[:, 0] > .5; s.extra = None; s.p = over(body_, s.p, gap)
     for i, z in enumerate(s.p):
         if z[2] > .0:
             hit = lining.ray_cast(Vector((z[0], z[1], .6)), Vector((0, 0, -1)))[0]
@@ -293,30 +293,43 @@ def open_shirt(v, w, M, sh, body_, lining):
 
 
 def agent(v, w, M, spec):
-    """A charcoal suit, a pale shirt with the top button undone, and very nice shoes."""
+    """A charcoal suit, a pale shirt with the top button undone, and very nice shoes. Or, from `spec`: how `crumpled` it is, a `shirt`, `legs` and `shoes` of another colour, a `pass` round the neck, how much too big (`loose`, metres), and a pen behind the ear."""
     q, lab = ready('outfit_male_elegantsuit01', v, w, M); b = trunk(v, w, M); J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; whole = posed_body(v, w, M); body_ = tree_of(whole)
     coat = patches(q, lab, lambda n, lo, hi, uv: n > 800 and lo[1] > -.2 and hi[0] - lo[0] > .1 and not (.34 < uv[0] < .5 and uv[1] < .19)); cuffs = patches(q, lab, lambda n, lo, hi, uv: 50 < n < 200 and hi[1] < J['wrist'][1] + .06 and .32 < uv[0] < .40); legs = patches(q, lab, lambda n, lo, hi, uv: lo[1] < -.5)
-    m = (arm_share(coat) < .3) & (coat.p[:, 1] < sh[1] - .10); coat.p[m] = over(b, coat.p[m], .008); coat.n = welded_normals(coat); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); lining = tree_of((coat.p, coat.tri)); tie = spec.get('tie'); shirt = patches(q, lab, lambda n, lo, hi, uv: lo[1] > .3 and .32 < uv[0] < .5 and n > 100) if tie else open_shirt(v, w, M, sh, body_, lining); shirt.n = welded_normals(shirt)
+    crumpled, loose = spec.get('crumpled', 1.), spec.get('loose', 0.)
+    if loose:                                                     # off a bigger man: out from the body everywhere, and down over the wrists
+        near = np.array([body_.find_nearest(Vector(z))[1] for z in coat.p]); arm = smooth(.3, .7, arm_share(coat)); coat.p = coat.p + near * [loose, loose * .3, loose] * (.45 + .55 * smooth(sh[1] + .06, sh[1] - .06, coat.p[:, 1]))[:, None]; d = unit(J['wrist'] - J['lowerarm01']); far = ((coat.p * np.c_[np.sign(coat.p[:, 0]), np.ones((len(coat.p), 2))] - J['lowerarm01']) @ d).clip(0) * arm; coat.p = coat.p + far[:, None] * .22 * d * np.c_[np.sign(coat.p[:, 0]), np.ones((len(coat.p), 2))]; coat.p[:, 1] -= .045 * smooth(.30, .10, coat.p[:, 1]) * (1 - arm); coat.n = welded_normals(coat)
+    m = (arm_share(coat) < .3) & (coat.p[:, 1] < sh[1] - .10); coat.p[m] = over(b, coat.p[m], .008); coat.n = welded_normals(coat); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); lining = tree_of((coat.p, coat.tri)); tie = spec.get('tie'); shirt = patches(q, lab, lambda n, lo, hi, uv: lo[1] > .3 and .32 < uv[0] < .5 and n > 100) if tie else open_shirt(v, w, M, sh, body_, lining, .0050 if 'shirt' in spec else .0020); shirt.n = welded_normals(shirt)
     im = grey('outfit_male_elegantsuit01.jpg')
     def suit(c):
-        arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); lum = c.of(im)[:, 0]; lum = (lum / np.median(lum)).clip(.4, 1.6) ** .8; col = np.array(spec.get('suit', [.030, .031, .035])) * (lum * (1 + .14 * c.cloud(800, 2)))[:, None]; badge_on(c, spec, sh); col, h = buttoned(c, col, creases(c, J, None, .7), ahead, 0., (.278, .150), [.010, .010, .011], .0095); pocket = ahead * np.exp(-((c.y - .468 + .1 * (c.x - .095)) / .0045) ** 2) * (np.abs(c.x - .098) < .046)
+        arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); lum = c.of(im)[:, 0]; lum = (lum / np.median(lum)).clip(.4, 1.6) ** .8; col = np.array(spec.get('suit', [.030, .031, .035])) * (lum * (1 + .14 * c.cloud(800, 2)))[:, None]; None if 'shirt' in spec else badge_on(c, spec, sh); col, h = buttoned(c, col, creases(c, J, None, .7 * crumpled), ahead, 0., (.278, .150), [.010, .010, .011], .0095); pocket = ahead * np.exp(-((c.y - .468 + .1 * (c.x - .095)) / .0045) ** 2) * (np.abs(c.x - .098) < .046)
         return col, np.zeros((len(c.p), 2)), .80, h + .0010 * pocket
     def poplin(c):
-        return np.tile([.56, .60, .66], (len(c.p), 1)) * (1 + .02 * c.cloud(300, 2))[:, None], np.zeros((len(c.p), 2)), .72, .0008 * smooth(.0150, .0140, np.abs(c.x - .004)) * (c.p[:, 1] < sh[1])
+        return np.tile(spec.get('shirt', [.56, .60, .66]), (len(c.p), 1)) * (1 + .02 * c.cloud(300, 2))[:, None], np.zeros((len(c.p), 2)), .72, .0008 * smooth(.0150, .0140, np.abs(c.x - .004)) * (c.p[:, 1] < sh[1])
     def silk(c):
         x = np.abs(c.x); drop = sh[1] + .055 - c.y; wide = np.where(drop < .035, .0165 - .10 * drop.clip(0), .0125 + .085 * (drop - .035)); on = smooth(wide + .0010, wide - .0004, x) * (c.y < sh[1] + .085) * (c.n[:, 2] > .1) * (c.ouv[:, 0] > .365); a, b_, r_ = poplin(c)[:3]
         return mix_in(a, on, COLOUR * .9 + .008), b_ + np.stack([0 * x, .10 * np.sin((c.x + c.y) * 2400) * on], -1), np.where(on > .5, .45, r_), .0012 * on
-    return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, silk if tie else poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, spec.get('suit', [.030, .031, .035]), 1.2, .5, .80), 1000, size=.45), hands(v, w, M, spec, 1.80, None if tie else (sh[1] - .06, sh[1] + .060)), *([spectacles(v, w, M, spec)] if 'glasses' in spec else []), shoes('shoes03', v, w, M, ((.115, .042, .016), 0.), .20, even=True)]
+    extra = [spectacles(v, w, M, spec)] if 'glasses' in spec else []
+    if 'pass' in spec:
+        extra.append(lanyard(tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)), tree_of((shirt.p, shirt.tri), whole), sh, sh[1] - .245, *spec['pass'], sh[1] + .035, off=.0085))
+    if 'pen' in spec:
+        e, _, head_ = face_at(v, w, M); a, b_ = side_of(head_, e[1] + .012, e[2] - .050, -1, .0050), side_of(head_, e[1] + .010, e[2] - .115, -1, .0120); d = unit(b_ - a); extra.append(stick((a - d * .054, b_ + d * .030), .0040, spec['pen'], bone('head'), None, (.046, [.02, .02, .022]), 8))
+    return [Piece(coat, suit, 3900, size=.9, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, silk if tie else poplin, 1300, size=1.1), Piece(cuffs, poplin, 0, size=.7), Piece(legs, flannel(J, spec.get('legs', spec.get('suit', [.030, .031, .035])), 1.2 / crumpled, .5 * crumpled, .80), 1000, size=.45), hands(v, w, M, spec, 1.80, None if tie else (sh[1] - .06, sh[1] + .060)), *extra, shoes('shoes03', v, w, M, (spec.get('shoes', (.115, .042, .016)), 0.), .20, even=True)]
 
 
-def lanyard(tree, under, sh, low, strap, ground, words, up_y, size=(.062, .088)):
+def lanyard(tree, under, sh, low, strap, ground, words, up_y, size=(.062, .088), off=.0130):
     """A pass round the neck, its strap inside the lapels."""
     def front(x, y, gap, tree=tree):
         hit = max((h[0][2] for dx in (-.012, 0, .012) if (h := tree.ray_cast(Vector((x + dx, y, .6)), Vector((0, 0, -1))))[0]), default=.1); return np.array([x, y, hit + gap])
+    def tucked(path):                                             # where a lapel lies over it, it stays under the lapel
+        hit = lambda t, z: (lambda h: h[2] if h else -9.)(t.ray_cast(Vector((z[0], z[1], .6)), Vector((0, 0, -1)))[0])
+        for z in path[4:]:
+            a, u = max(hit(tree, z + [dx, 0, 0]) for dx in (-.006, 0, .006)), max(hit(under, z + [dx, 0, 0]) for dx in (-.006, 0, .006)); z[2] = min(z[2], u + .0015) if a - u > .004 else z[2]
+        return path
     w_, h_ = size[0] / 2, size[1] / 2; hang = bone('upper'); top = low + h_; rows = []
     for s in (-1, 1):
-        path = smoothly([front(s * .006, top + .010, .006), front(s * .017, top + (up_y - top) * .30, .005, under), front(s * .033, top + (up_y - top) * .62, .004, under), front(s * .056, up_y - .012, .004, under), front(s * .070, up_y + .022, .003, under)], 20); d = unit_rows(np.gradient(path, axis=0)); side = unit_rows(np.cross(d, [0, 0, 1.])); rows.append(strip([path - side * .0055, path + side * .0055], hang))
-    z = max(front(x, y, .0130)[2] for x in (-w_, 0, w_) for y in (low - h_, low, top)); card = strip([[[x, y, z + .0012] for x in np.linspace(-w_, w_, 4)] for y in np.linspace(low - h_, top, 4)], hang); clip = tube([[0, top + .016, z + .002], [0, top - .003, z + .002]], [.0042, .0042], hang, 6, flat=1.2); parts = [*rows, card, clip]
+        path = smoothly([front(s * .006, top + .010, .006), front(s * .017, top + (up_y - top) * .30, .005, under), front(s * .033, top + (up_y - top) * .62, .004, under), front(s * .056, up_y - .012, .004, under), front(s * .070, up_y + .022, .003, under)], 20); path = tucked(path) if off < .0130 else path; d = unit_rows(np.gradient(path, axis=0)); side = unit_rows(np.cross(d, [0, 0, 1.])); rows.append(strip([path - side * .0055, path + side * .0055], hang))
+    z = max(front(x, y, off)[2] for x in (-w_, 0, w_) for y in (low - h_, low, top)); card = strip([[[x, y, z + .0012] for x in np.linspace(-w_, w_, 4)] for y in np.linspace(low - h_, top, 4)], hang); clip = tube([[0, top + .016, z + .002], [0, top - .003, z + .002]], [.0042, .0042], hang, 6, flat=1.2); parts = [*rows, card, clip]
     for q in parts[:3]:
         if q.n[:, 2].sum() < 0:
             q.tri, q.n = q.tri[:, ::-1], -q.n

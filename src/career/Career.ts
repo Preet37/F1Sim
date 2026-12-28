@@ -1,3 +1,5 @@
+import type { PressQuestionText } from './PressRoom';
+import { kindOf, remember, wentHome, type Tone } from './Said';
 import { Rng, clamp, clamp01 } from '../core/MathUtils';
 import { getTeam, type Driver } from '../data/teams';
 import { REAL_ROSTER, TIER_ORDER, type TierId } from '../data/roster';
@@ -2090,6 +2092,36 @@ export class Career {
       }
     }
   }
+
+  /**
+   * What the player said to a reporter: it does what its card promised, and it
+   * is remembered, so the paper and everybody else can come back to it.
+   */
+  answerPress(result: RoundResult, q: Pick<PressQuestionText, 'id' | 'text' | 'about'>, a: { id: string; text: string; tone?: Tone; effects?: readonly { label: string; value?: number }[] }): void {
+    if (a.effects) this.applyPressEffects(a.effects);
+    const me = this.state.playerDriverId;
+    const gone = result.retired.includes(me) || (result.disqualified ?? []).includes(me);
+    remember(this.state, {
+      year: this.season.year, tier: this.state.tier, round: result.round + 1, circuit: result.circuitId,
+      id: a.id, question: q.text, text: a.text, tone: a.tone ?? 'cool', kind: kindOf(a.id),
+      pos: gone ? 0 : result.order.indexOf(me) + 1, ...(q.about ? { about: q.about } : {}),
+    });
+  }
+
+  /**
+   * One line of the player's own from the radio of a race they drove. The
+   * longest of the day is usually the one worth hearing again. The voice in the
+   * ear is Owen's in every mode, so a line with his name in it stays in the car.
+   */
+  keepRadio(result: RoundResult, lines: readonly string[]): void {
+    const text = lines.filter((x) => x.length >= 14 && !x.includes('Owen')).reduce((a, b) => (b.length > a.length ? b : a), '');
+    const was = this.state.narrative.onRadio;
+    if (!text || (was?.year === this.season.year && was.tier === this.state.tier && was.text.length > text.length)) return;
+    this.state.narrative.onRadio = { year: this.season.year, tier: this.state.tier, round: result.round + 1, circuit: result.circuitId, text };
+  }
+
+  /** The player leaves the circuit. Somebody notices when they have not said a word. */
+  leaveCircuit(): void { wentHome(this.state); }
 
   /** The whole factory at once. What a media day and a factory visit move. */
   nudgeEveryDepartment(by: number): void {

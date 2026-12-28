@@ -59,7 +59,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'favourite', title: 'They have made you favourite', speaker: 'journalist', phase: 'pre', weight: 40,
+    id: 'favourite', title: 'They have made you favourite', speaker: 'journalist', phase: 'pre', weight: 96,
     when: { maxExpected: 2, minRound: 2 },
     text: 'You are the favourite this weekend. Every paper, every channel. I asked the man who sells the ice creams, and he said it too, and he does not even like racing. How does it sit?',
     choices: [
@@ -92,7 +92,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'after-dnf', title: 'The first corner again', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 45,
+    id: 'after-dnf', title: 'The first corner again', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 108,
     when: { retiredLast: true, minRound: 2 },
     text: 'The last race did not finish. I know that you have not said anything about it, and I know that you have washed your helmet three times. It is a new race. The car has been built again from nothing. Every bolt. I checked them myself, because I wanted to be able to tell you that I had.',
     choices: [
@@ -124,7 +124,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'dry-run', title: 'Four cups of tea', speaker: 'mentor', phase: 'pre', weight: 45,
+    id: 'dry-run', title: 'Four cups of tea', speaker: 'mentor', phase: 'pre', weight: 72,
     when: { dryRun: 4 },
     text: 'Four races with nothing to show for them. I am not going to give you a speech. I had one, and I read it to the dog, and she left. So I am going to tell you what I did every time it happened to me. I had a cup of tea after each one, and I put the mug in a row on the shelf. When you score again, you wash them all up at once.',
     choices: [
@@ -169,7 +169,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'rival-quiet', title: 'Ten numbers', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    id: 'rival-quiet', title: 'Ten numbers', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 24,
     when: { minRivalry: 24, minMeetings: 3 },
     facts: ['rival', 'rivalgap'],
     text: 'I have been thinking about your rival. I watched ten laps of their onboard last night, next to ten of yours. They have a little bit on us in the fast corners. We have a little bit on them in the slow ones. It is about a metre, in four places. I can draw you a map, if you would like one.',
@@ -188,7 +188,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- The other side of the garage ------------------------------------------------------
   {
-    id: 'mate-setup', title: 'The pencil', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    id: 'mate-setup', title: 'The pencil', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 16,
     when: { minRound: 2 },
     facts: ['teammate'],
     text: 'Your teammate\'s car will not turn here, and you were three tenths up in the simulator. Somebody from that side of the garage has been over to borrow a pencil three times this morning. We all have the same pencils. Every time, they stand next to your setup sheet for a bit, with their head on one side. I can leave the sheet where it is, or I can turn it round so that it is easier to read.',
@@ -205,7 +205,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'mate-orders', title: 'Who goes first', speaker: 'principal', phase: 'pre', weight: 30,
+    id: 'mate-orders', title: 'Who goes first', speaker: 'principal', phase: 'pre', weight: 48,
     when: { minRound: 3 },
     facts: ['teammate'],
     text: 'If the two of you are nose to tail on Sunday, I do not want to be shouting on the radio. So we settle it now. The faster car on the day goes ahead, and the other one moves over. Agreed?',
@@ -224,7 +224,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- Getting better ----------------------------------------------------------------------
   {
-    id: 'academy-day', title: 'One day of testing', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 90,
+    id: 'academy-day', title: 'One day of testing', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 144,
     when: { tiers: ['F3', 'F2'] },
     text: 'We have the test track for one day, and the fuel for about two hundred kilometres. That is enough to work on one thing properly. What is it?',
     choices: [
@@ -245,7 +245,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- People who want an hour -------------------------------------------------------------
   {
-    id: 'school-visit', title: 'Thirty children and a helmet', speaker: 'manager', phase: 'pre',
+    id: 'school-visit', title: 'Thirty children and a helmet', speaker: 'manager', phase: 'pre', weight: 16,
     when: {},
     text: 'There is a school ten minutes from the circuit. They have built a car out of cardboard, and it has your number on it. It is an hour, on the one morning that you were going to have off.',
     choices: [
@@ -285,7 +285,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'hanne-coffee', title: 'Off the record', speaker: 'journalist', phase: 'pre', place: 'paddock', weight: 16,
+    id: 'hanne-coffee', title: 'Off the record', speaker: 'journalist', phase: 'pre', place: 'paddock', weight: 26,
     when: { minBond: 58, minRound: 2 },
     text: 'My notebook is in my bag, and my bag is shut. I am not working. I just did not want to have my coffee with four men talking about brake ducts. Tell me something that has got nothing at all to do with cars. Anything.',
     choices: [
@@ -298,7 +298,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'ines-kettle', title: 'He has made a list', speaker: 'engineer', phase: 'pre', weight: 16,
+    id: 'ines-kettle', title: 'He has made a list', speaker: 'engineer', phase: 'pre', weight: 26,
     when: { minBond: 60, minSeason: 2, minRound: 2 },
     text: 'I have made a list of the things you do before a race. You do not know that you do them. You tap the steering wheel twice. You look for a bird. You always say "right then" to nobody. When you do all three, you finish, on average, two places higher. I was not going to tell you, in case it stopped working.',
     choices: [
@@ -569,7 +569,7 @@ const BEFORE: CareerEvent[] = [
 
   // --- Owning the place ----------------------------------------------------------------------------
   {
-    id: 'team-poach', title: 'Somebody is ringing your engineers', speaker: 'manager', phase: 'pre', place: 'office', weight: 45,
+    id: 'team-poach', title: 'Somebody is ringing your engineers', speaker: 'manager', phase: 'pre', place: 'office', weight: 108,
     when: { mode: 'myteam', minRound: 3 },
     text: 'Another team has offered three of our people more money than I thought existed. They have not said yes. They have not said no either.',
     choices: [
@@ -585,7 +585,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'team-wind', title: 'The wind tunnel found something', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 25,
+    id: 'team-wind', title: 'The wind tunnel found something', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 60,
     when: { mode: 'myteam', minRound: 3 },
     text: 'This might be nothing. The model that we were about to throw away is quicker than the one we kept. I can put a night shift on it and have a piece on the car for the weekend, or we can do it properly next month.',
     choices: [
@@ -598,7 +598,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'team-open-day', title: 'Open day', speaker: 'manager', phase: 'pre', place: 'office', weight: 20,
+    id: 'team-open-day', title: 'Open day', speaker: 'manager', phase: 'pre', place: 'office', weight: 32,
     when: { mode: 'myteam' },
     text: 'The town wants to come and look at the factory. All of it. The whole town. We could open the doors for a day.',
     choices: [
@@ -611,7 +611,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'strange-backer', title: 'A very small sticker', speaker: 'manager', phase: 'pre', place: 'office', weight: 20,
+    id: 'strange-backer', title: 'A very small sticker', speaker: 'manager', phase: 'pre', place: 'office', weight: 48,
     when: { mode: 'myteam', minRound: 4 },
     text: 'A company that nobody has heard of would like to give us a great deal of money for a very small sticker. I have looked into them. There is nothing wrong that I can find, which is not the same as nothing wrong.',
     choices: [
@@ -643,7 +643,7 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'team-second-car', title: 'Two cars', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 25,
+    id: 'team-second-car', title: 'Two cars', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 60,
     when: { mode: 'myteam', minRound: 3 },
     facts: ['teammate'],
     text: 'People keep asking me an odd question, so I am passing it on. You own the team, and you drive one of the cars. If there is ever only one good engine left, who gets it? Nobody on the other side of the garage has brought it up. That is why I am.',
@@ -711,7 +711,7 @@ const AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'mate-ahead', title: 'The other side of the garage', speaker: 'principal', phase: 'post',
+    id: 'mate-ahead', title: 'The other side of the garage', speaker: 'principal', phase: 'post', weight: 18,
     when: { teammateAhead: true },
     facts: ['teammate'],
     text: 'Your teammate finished ahead of you in the same car. That happens. What I want to know is whether you know why.',
@@ -841,7 +841,7 @@ const AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'just-missed', title: 'One place short', speaker: 'mentor', phase: 'post', weight: 12,
+    id: 'just-missed', title: 'One place short', speaker: 'mentor', phase: 'post', weight: 29,
     when: { maxFinish: 4, minFinish: 4 },
     text: 'Fourth. I have always thought that fourth is the loneliest number there is. You do the same race as the other three, and then they go one way, up the steps, and you go the other way, to the van. I bought a cake just in case. I have cut it into four.',
     choices: [
@@ -868,7 +868,7 @@ const AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'won-again', title: 'The same song', speaker: 'mentor', phase: 'post', weight: 16,
+    id: 'won-again', title: 'The same song', speaker: 'mentor', phase: 'post', weight: 26,
     when: { maxFinish: 1, minWins: 2 },
     facts: ['wins'],
     text: 'You have done it again. I know all the words to that song now. I sing the high bits. I wanted to ask you something, now that you have done it more than once. Is it still the same? Or does it wear off, like new shoes?',

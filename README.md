@@ -60,10 +60,12 @@ rather not tilt, there is a thumb stick on the left with both pedals on the righ
 A small team, an old letter, and the only seat left. Eight chapters. Each one is a scene,
 then a piece of a race you drive yourself, then what came of it. The people are acted out in
 3D rooms with voices and music, they remember what you said to them, and how the race goes
-changes what happens next.
+changes what happens next. After every chapter there is the front page of the local paper, and it
+is about what you did.
 
 | | |
 |---|---|
+| ![The eight chapters](docs/images/story-menu.jpg) | ![The front page after a chapter](docs/images/story-paper.jpg) |
 | ![The Kestrel garage](docs/images/story-garage.jpg) | ![Owen, the race engineer](docs/images/story-owen.jpg) |
 
 ### Career
@@ -72,6 +74,14 @@ Sign for a Formula 3 team, earn Formula 2, and get to Formula 1. You have practi
 do, a qualifying hour, a sprint on some weekends, and a race. Between races people talk to
 you: your engineer, your team boss, your rivals, a journalist. They keep count of what you
 promised.
+
+![The career page before a race at Silverstone](docs/images/career.jpg)
+
+What you tell reporters comes back too. A question after the race can quote what you said
+three weeks ago, your team reads the papers, and in a bad season a film crew turns up and
+cuts your own races and your own words together.
+
+![A film somebody made out of your season](docs/images/film.jpg)
 
 ### My Team
 
@@ -90,6 +100,8 @@ others race.
 
 An empty circuit and ten short lessons: getting out of the garage, braking, the battery,
 DRS, and a full pit stop.
+
+![The first lesson](docs/images/school.jpg)
 
 ### Paddock and Drivers
 

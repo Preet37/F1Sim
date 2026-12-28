@@ -79,7 +79,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'hire-stays', arc: 'hire', title: 'She asked the fish', speaker: 'designer', phase: 'pre', ends: true,
-    when: { after: { 'hire-offer': [2] }, delay: 1, minBond: 72 },
+    when: { after: { 'hire-offer': [2] }, delay: 1, minBond: 84 },
     text: 'I said no to them. I wrote a list. On their side it had money, and a car park with my name on it. On your side it had this place, and somebody who looked at my drawings. It was not even close. Do not ever tell me to take it if I want it again. It was a horrible week.',
     choices: [
       { text: 'I am sorry. I am really glad you stayed.', hint: 'You mean every word',
@@ -91,8 +91,8 @@ export const OWNER: CareerEvent[] = [
     ],
   },
   {
-    id: 'hire-leaves', arc: 'hire', title: 'She left the chair', speaker: 'designer', phase: 'pre', place: 'office', ends: true,
-    when: { after: { 'hire-offer': [2] }, delay: 1, maxBond: 71 },
+    id: 'hire-leaves', arc: 'hire', title: 'She left the chair', speaker: 'designer', phase: 'pre', weight: 24, place: 'office', ends: true,
+    when: { after: { 'hire-offer': [2] }, delay: 1, maxBond: 83 },
     text: 'I have said yes to them. I am sorry. I waited for a few days, in case you came to talk me out of it. I am leaving you the chair, because it is a good chair. And I am leaving you the fish. It is yours. It was always going to be on your car or on nobody\'s.',
     choices: [
       { text: 'I should have come to talk to you.', hint: 'She takes that with her',

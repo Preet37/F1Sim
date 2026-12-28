@@ -4,8 +4,8 @@ import type { CareerEvent } from './types';
 export const GARAGE: CareerEvent[] = [
   // --- Losing it, and getting it back -------------------------------------------------
   {
-    id: 'slump-trace', arc: 'slump', title: 'Four metres early', speaker: 'engineer', anyEngineer: true, phase: 'pre',
-    when: { minPressure: 25, dryRun: 2, minRound: 4, minLeft: 2 },
+    id: 'slump-trace', arc: 'slump', title: 'Four metres early', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 16,
+    when: { minPressure: 12, dryRun: 2, minRound: 4, minLeft: 2 },
     text: 'I want to show you something, and I do not want you to be upset. This line is you in the first race of the season. This line is you last weekend. You are braking four metres early. Everywhere. It is not the car. I do not think you know that you are doing it.',
     choices: [
       { text: 'I know. I can feel it happening.', hint: 'You say it out loud for the first time',
@@ -20,7 +20,7 @@ export const GARAGE: CareerEvent[] = [
     ],
   },
   {
-    id: 'slump-karts', arc: 'slump', title: 'A field and a floodlight', speaker: 'mentor', phase: 'pre',
+    id: 'slump-karts', arc: 'slump', title: 'A field and a floodlight', speaker: 'mentor', phase: 'pre', weight: 24,
     when: { after: { 'slump-trace': [0, 1] }, delay: 1 },
     text: 'I have borrowed a field, a floodlight and two karts. There is no timing. I have left all the watches at home, and I have taken the clock off the van. I am going to drink my tea, and you are going to drive round until you stop thinking. It is nine o\'clock at night, so nobody can see us. Off you go.',
     choices: [
@@ -33,7 +33,7 @@ export const GARAGE: CareerEvent[] = [
     ],
   },
   {
-    id: 'slump-deny', arc: 'slump', title: 'He left the screen on', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    id: 'slump-deny', arc: 'slump', title: 'He left the screen on', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 24,
     when: { after: { 'slump-trace': [2] }, delay: 1 },
     text: 'I came back from my coffee, and the screen had been moved. Somebody had been through every corner, one at a time, until two in the morning. It was not me. I am not going to say anything. I am going to put this list of corners here, and I am going to look out of the window.',
     choices: [
@@ -46,7 +46,7 @@ export const GARAGE: CareerEvent[] = [
     ],
   },
   {
-    id: 'slump-break', arc: 'slump', title: 'Four metres late', speaker: 'engineer', anyEngineer: true, phase: 'post', ends: true,
+    id: 'slump-break', arc: 'slump', title: 'Four metres late', speaker: 'engineer', anyEngineer: true, phase: 'post', weight: 16, ends: true,
     when: { after: { 'slump-karts': true, 'slump-deny': true }, delay: 1, overExpected: 1 },
     facts: ['pos'],
     text: 'That car should not have been up there today. I have just put the two lines on top of each other. Look. That is you in the first race. That is you today. You cannot see today\'s line, because it is right underneath. No, wait. Look at the last corner. You were four metres LATE.',
@@ -60,7 +60,7 @@ export const GARAGE: CareerEvent[] = [
     ],
   },
   {
-    id: 'slump-slow', arc: 'slump', title: 'One metre', speaker: 'engineer', anyEngineer: true, phase: 'pre', ends: true,
+    id: 'slump-slow', arc: 'slump', title: 'One metre', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 24, ends: true,
     when: { after: { 'slump-karts': true, 'slump-deny': true }, delay: 4 },
     text: 'I have been measuring it every day, and I did not want to say anything until I was sure. It was four metres. Then it was three. This morning it was one. Nothing special happened. You kept turning up, and it kept getting smaller. I do not think anybody is ever going to make a film about it. But I wanted you to know that I saw it.',
     choices: [

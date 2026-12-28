@@ -1,3 +1,4 @@
+import { SAID_KEPT, isSaid } from './Said';
 import { SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, type CareerState } from './CareerState';
 import { defaultDepartments, emptyLedger, type Ledger } from './MyTeam';
 import {
@@ -263,6 +264,10 @@ function backfill(state: CareerState): void {
   for (const key of ['origin', 'drivingStyle', 'temperament'] as const) {
     if (n[key] !== undefined && typeof n[key] !== 'string') delete n[key];
   }
+  if (n.said !== undefined) n.said = Array.isArray(n.said) ? n.said.filter(isSaid).slice(-SAID_KEPT) : [];
+  if (n.quiet !== undefined && (typeof n.quiet !== 'object' || n.quiet === null || !Number.isFinite(n.quiet.races))) delete n.quiet;
+  if (n.onRadio !== undefined && (typeof n.onRadio !== 'object' || n.onRadio === null || typeof n.onRadio.text !== 'string')) delete n.onRadio;
+  if (n.aired !== undefined && !Array.isArray(n.aired?.ids)) delete n.aired;
   if (state.tables !== undefined && !Array.isArray(state.tables)) delete state.tables;
   if (state.headToHead !== undefined
     && (typeof state.headToHead !== 'object' || state.headToHead === null)) delete state.headToHead;

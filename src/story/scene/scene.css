@@ -8,7 +8,7 @@
 .scene-skip:hover, .scene-next:hover, .scene-skip:focus-visible, .scene-next:focus-visible { color: #fff; background: rgba(255, 255, 255, 0.1); outline: none; }
 .scene-play.is-asking .scene-skip, .scene-play.is-asking .scene-next { visibility: hidden; }
 
-.scene-caption { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80vw, 900px); text-align: center; text-wrap: balance; font: 600 clamp(19px, 2.1vw, 30px)/1.35 var(--font-ui, 'Titillium Web', system-ui, sans-serif); text-shadow: 0 1px 14px rgba(0, 0, 0, 0.8); transition: opacity 0.7s ease; }
+.scene-caption { position: absolute; z-index: 3; left: max(6vw, env(safe-area-inset-left)); bottom: 15%; width: min(80vw, 760px); text-wrap: balance; font: 600 clamp(19px, 2.1vw, 30px)/1.35 var(--font-ui, 'Titillium Web', system-ui, sans-serif); text-shadow: 0 1px 14px rgba(0, 0, 0, 0.8); transition: opacity 0.7s ease; }
 .scene-caption.is-gone { opacity: 0; }
 
 .scene-loading { position: absolute; z-index: 3; left: 50%; top: calc(50% + 3.4em); transform: translateX(-50%); font: 400 14px/1 var(--font-ui, 'Titillium Web', system-ui, sans-serif); color: rgba(242, 244, 247, 0.6); opacity: 0; animation: scene-wait 0.4s ease 1.2s forwards; }

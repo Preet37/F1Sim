@@ -48,6 +48,8 @@ export class OpeningFilm {
     video.addEventListener('error', this.fail);
     video.addEventListener('ended', this.done);
     video.addEventListener('playing', () => window.clearTimeout(this.timer));
+    // The same patience for a connection that gives up half way through.
+    video.addEventListener('waiting', () => { if (this.playing) this.wait(); });
 
     const gate = document.createElement('button');
     gate.type = 'button';
@@ -90,9 +92,14 @@ export class OpeningFilm {
     this.playing = true;
     this.root.classList.add('is-on');
     this.root.querySelector<HTMLElement>('.intro-skip')?.focus({ preventScroll: true });
-    this.timer = window.setTimeout(this.fail, PATIENCE_MS);
+    this.wait();
     // Refused with its sound, it is worth seeing without.
     void this.video.play().catch(() => { this.video.muted = true; return this.video.play(); }).catch(this.fail);
+  }
+
+  private wait(): void {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(this.fail, PATIENCE_MS);
   }
 
   private readonly tick = (): void => {

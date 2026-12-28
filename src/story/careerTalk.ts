@@ -40,7 +40,7 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
   const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id];
   return {
     id: moment.event.id, set, light: lightFor(set, moment.phase),
-    caption: moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
+    caption: moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
     there: [who],
     slips: moment.slips,
     beats: [

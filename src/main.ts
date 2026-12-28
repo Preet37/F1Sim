@@ -79,6 +79,7 @@ import { MenuNav, pressable } from './ui/MenuNav';
 import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
 import { playPodium, type PodiumGuest } from './podium/PodiumScene';
+import { playFilm } from './ui/FilmReel';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
 import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
@@ -804,7 +805,8 @@ class Game {
           if (mode === 'hero') return wide ? { x: 0.14, y: 0.02 } : { x: 0, y: 0.2 };
           // Clear of the team's name and the line under it.
           if (mode === 'full') return wide ? { x: 0.17, y: 0.1 } : { x: 0, y: 0 };
-          return { x: 0, y: 0 };
+          // A bay on the page has its label in the left-hand corner.
+          return wide ? { x: 0.07, y: 0 } : { x: 0, y: 0 };
         },
       });
       // `panel` stands the car inside a box on the page — a garage bay in the
@@ -1315,7 +1317,7 @@ class Game {
       figure: this.story.progress,
       description: 'A story in eight races',
       lead: !current,
-      onSelect: () => this.askFace(() => this.story.open()),
+      onSelect: () => this.askFace(() => this.story.enter()),
     };
     // Whoever has nothing yet is offered the story first.
     if (!current) tiles.push(story);
@@ -5440,6 +5442,7 @@ class Game {
       if (!run) this.seatPlayer(config, field);
 
       this.engine = new RaceEngine(def, config, field);
+      this.hud.driverSaid.length = 0;
       this.hud.setEngineer(this.engineerName());
       // `?wet=0.8` forces the sky and soaks the road before the lights go out.
       //
@@ -5508,6 +5511,7 @@ class Game {
       }
       this.school?.dispose();
       this.school = config.school ? this.openSchool() : null;
+      this.hud.lesson = this.school !== null;
       this.practice?.dispose();
       this.practice = this.openPractice(config);
       this.clock.reset();
@@ -6736,6 +6740,7 @@ class Game {
         engineBroke: player.retired && isEngineFailure(player.retirementReason),
       };
       this.career.recordPlayerRound(result);
+      this.career.keepRadio(result, this.hud.driverSaid);
       this.forgetWeekend();
       this.saveCareer();
       // The press room is OFFERED rather than imposed. A driven race already
@@ -7411,9 +7416,7 @@ class Game {
       questions,
       // The wiring the scene shipped without. The card already showed the
       // numbers; this is what makes them true.
-      onAnswer: (_q, a) => {
-        if (a.effects) career.applyPressEffects(a.effects);
-      },
+      onAnswer: (q, a) => { career.answerPress(result, q, a); },
       onDone: () => {
         leave.textContent = 'Continue';
         leave.className = 'btn primary';
@@ -7442,6 +7445,7 @@ class Game {
     if (!career) { this.showMenu(); return; }
 
     if (career.state.endedReason) { this.showCareerOver(); return; }
+    career.leaveCircuit();
 
     if (!this.ratingsShown && career.ratingsState.history.length > 0) {
       this.ratingsShown = true;
@@ -7508,6 +7512,13 @@ class Game {
     if (!career) { this.showMenu(); return; }
     if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.showStory(moment, then)); return; }
     this.setScreen('event');
+    if (moment.tape) {
+      const { tape, ...rest } = moment;
+      const { body } = this.page({ tab: TIER_CAR[career.tier].shortName + ' · ' + career.state.season.year, where: PLACE_NAME[placeOf(moment)], title: moment.title });
+      body.classList.add('reel-room');
+      playFilm(body, tape, 'The Other End', () => { if (this.career === career && this.screen === 'event') this.showStory(rest, then); });
+      return;
+    }
     this.screenRoot.replaceChildren();
     void this.stageTalk(career, moment).then((played) => {
       if (this.career !== career || this.screen !== 'event') return;

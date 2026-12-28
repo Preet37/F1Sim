@@ -224,6 +224,7 @@ export function checkGoals(m: Moment, report: Report): void {
     if (!r) { report(false, who + ': it never ends'); continue; }
     const home = !e.out && !e.late;
     report(r.place === (home ? place : null), who + ': the result says P' + r.place);
+    for (const g of d.goals) report(g.state === 'done' || g.state === 'missed', who + ': "' + g.goal.label + '" is still open on the card');
     const got = [r.goal, ...r.extra];
     goals.forEach((g, i) => {
       const want = expected(g, m, e, place, order, d.need);

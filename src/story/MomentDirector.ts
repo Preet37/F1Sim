@@ -413,7 +413,9 @@ export class MomentDirector {
     if (moment.start === 'lap') return;
     const ask = moment.goal.kind === 'need' ? NEED_LEVEL[this.need] : 0;
     for (const c of engine.cars) {
-      const own = moment.near?.find((n) => n.car === c.driver.code)?.level ?? moment.rivals ?? 0;
+      const near = moment.near?.find((n) => n.car === c.driver.code)?.level;
+      // On the gentle settings nobody near the player drives harder than the rest, but a little less hard.
+      const own = near === undefined ? moment.rivals ?? 0 : this.gentle ? Math.min(-4, near) : near;
       c.ai?.setDifficulty(Math.min(100, Math.max(0, levelOf(difficulty) + own + ask)));
     }
   }

@@ -37,8 +37,8 @@ export const SIX: Chapter = {
     id: 'six', circuit: 'suzuka', title: 'Talk it home',
     brief: 'The engine is failing. Five laps. Every car behind you knows.',
     start: 'rolling', lap: 49, of: 53, place: 7, light: 'grey',
-    near: [{ car: 'NOV', gapS: 5.5 }, { car: 'SAN', gapS: 9 }, { car: 'LAR', gapS: 13 }, { car: 'HOF', gapS: 17 }, { car: 'MBE', gapS: -8 }],
-    rivals: 3, tyre: { compound: 'hard', ageLaps: 18 }, power: 0.9,
+    near: [{ car: 'NOV', gapS: 5.5 }, { car: 'SAN', gapS: 9 }, { car: 'LAR', gapS: 11 }, { car: 'HOF', gapS: 14 }, { car: 'MBE', gapS: -8 }],
+    rivals: 6, tyre: { compound: 'hard', ageLaps: 18 }, power: 0.86,
     goal: { kind: 'place', place: 10, label: 'Finish in the points' },
     extra: [{ kind: 'place', place: 8, label: 'Finish 8th or better' }, { kind: 'finish', label: 'Get it to the flag' }],
     radio: [

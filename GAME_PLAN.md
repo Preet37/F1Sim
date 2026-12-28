@@ -1693,7 +1693,9 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 
 ## The media: a story of its own
 
-### [ ] MED-1. What you say on Sunday is in the paper on Monday
+### [x] MED-1. What you say on Sunday is in the paper on Monday
+
+> **Done.** The paper quotes you, the press throws it back, and four people talk about it. `npm run probe:media` checks every quote.
 
 After a race you answer two or three questions, a number moves, and nobody ever mentions it again. That is why it does not feel like a story.
 
@@ -1717,7 +1719,9 @@ There is no crowd in a career. The fan number goes up and down and you never mee
 - **Careful.** Nothing cruel about anybody, nothing about how a person looks or where they come from, no real account, brand or app copied. No like button to press forty times: read, post, close.
 - **It is right when.** A new probe walks twenty careers of three seasons and finds no post about a thing that did not happen, no empty word, and no post twice in a season. The page fits at 1280 by 720 and on a phone held upright.
 
-### [ ] MED-3. The film crew
+### [x] MED-3. The film crew
+
+> **Done.** Six scenes and four more that remember them, in `src/career/story/film.ts`.
 
 The biggest thing missing: somebody with a camera and a reason of their own. This is the main story of the media.
 
@@ -1748,7 +1752,9 @@ The people calling the race know nothing about what you said.
 - **Start here.** `src/commentary/RaceVoices.ts` for how the booth picks a line and when it keeps quiet.
 - **It is right when.** It is heard at most twice in a race, never over the pit wall, and never about something the player did not say.
 
-### [ ] MED-6. The front page after every chapter
+### [x] MED-6. The front page after every chapter
+
+> **Done.** Thirty-three front pages, in `src/story/frontPages.ts`.
 
 In the story, a chapter ends and a list of chapters comes back. Somebody who took a week off does not know where they are.
 
