@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildKeepOutField } from '../track/WorldObstacles';
 import type { FlagSignal, RaceControlManager } from '../race/RaceControlManager';
 import type { TrackSpline } from '../track/TrackSpline';
+import { wear } from './Wear';
 
 /**
  * Trackside marshal posts: the FIA light panels, in the world.
@@ -150,13 +151,23 @@ const STAND_ASIDE_M = 1.6;
 /** Pole and platform, in one piece. */
 function postGeometry(): THREE.BufferGeometry {
   const m = new Model(6);
-  m.box(0, 0, 0, 0.16, POST_H, 0.16, 0x2a2f38);
+  m.box(0, 0, 0, 0.12, POST_H, 0.12, 0x8a9098);
+  m.box(0, 0, 0, 0.5, 0.22, 0.5, 0x8d8f8c);
   // Beside the panels and not behind them. The whole post is turned about where
   // this would put the marshal between the panels and the road.
   m.at(STAND_ASIDE_M, 0, 0, 0, () => {
-    m.box(0, 0, 0, 1.3, STAND_H, 1.1, 0x4a515c);
-    for (const x of [-0.62, 0.62]) m.box(x, STAND_H, 0, 0.05, 0.95, 1.05, 0xc9ced6);
-    m.box(0, STAND_H + 0.9, 0.52, 1.28, 0.06, 0.05, 0xc9ced6);
+    // Two cast blocks, one on the other, a step up the back, and a rail of tube round the top.
+    m.box(0, 0, 0, 1.3, 0.58, 1.1, 0x8f918e);
+    m.box(0, 0.6, 0, 1.26, STAND_H - 0.6, 1.06, 0x9b9d99);
+    m.box(0, 0, -0.68, 0.7, 0.55, 0.26, 0x83857f);
+    const pipe = 0xc4c9ce, x = 0.6, z = 0.5;
+    for (const sx of [-x, x]) for (const sz of [-z, z]) m.box(sx, STAND_H, sz, 0.045, 1.02, 0.045, pipe);
+    for (const y of [0.52, 0.98]) {
+      for (const sx of [-x, x]) m.box(sx, STAND_H + y, 0, 0.04, 0.04, 2 * z, pipe);
+      m.box(0, STAND_H + y, z, 2 * x, 0.04, 0.04, pipe);
+    }
+    // A board at its feet, orange and white.
+    for (let k = 0; k < 5; k++) m.box(-0.48 + k * 0.24, STAND_H, z + 0.03, 0.24, 0.22, 0.025, k % 2 ? 0xe4e4e0 : 0xd9601c);
   });
   return m.solidGeometry();
 }
@@ -245,7 +256,7 @@ export class MarshalPosts {
         transformed.x * sin(swing) + transformed.y * cos(swing),
         transformed.z + tip * length(position.xy));
     `);
-    const postMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 });
+    const postMat = wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }), low ? 'low' : 'high', { top: 'slabs', panel: [9, 9] });
     this.materials.push(panelMat, postMat, flagMat);
 
     // Two panels per post; one post structure per marshalling sector.

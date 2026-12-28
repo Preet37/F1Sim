@@ -394,6 +394,22 @@
   background: var(--ink-2);
 }
 
+/* The film: the picture, and before it one line that asks for a press. */
+.film { background: #000; }
+.film::before { display: none; }
+.film-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 500ms ease; }
+.film.is-on .film-picture { opacity: 1; }
+.film-gate {
+  position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  width: 100%; border: 0; background: none; color: var(--ink); cursor: pointer;
+}
+.film-gate:focus-visible { outline: none; }
+.film-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(56px, 12vw, 148px); line-height: 0.95; }
+.film-name i { font-style: normal; margin-left: 0.06em; color: transparent; -webkit-text-stroke: 2px rgba(242, 246, 251, 0.62); }
+.film-ask { font-size: clamp(16px, 1.6vw, 20px); color: var(--ink-2); animation: film-ask 2.4s ease-in-out infinite; }
+@keyframes film-ask { 50% { opacity: 0.35; } }
+.film.is-on .film-gate, .film:not(.is-on) .intro-skip, .film:not(.is-on) .intro-bar { display: none; }
+
 .intro-still .intro-title, .intro-still .intro-sub { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .intro.shown .intro-title,

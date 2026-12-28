@@ -83,6 +83,7 @@ import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
 import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
 import { IntroSequence, openingBeats } from './ui/IntroSequence';
+import { OpeningFilm } from './ui/OpeningFilm';
 import { SaveManager, type GameSettings } from './career/SaveManager';
 import {
   WEEKEND_PRESETS, aboutTime, championshipLaps, presetOf, qualifyingPlan, weekendContents, weekendLine,
@@ -135,6 +136,8 @@ import { applyIdentityColours, rigColours } from './ui/frontendKit';
 
 /** Short, wide and forgiving, with one long straight to learn the brakes on. */
 const SCHOOL_CIRCUIT = 'redbullring';
+/** The film the game opens with, in `public/`. Empty: there is none, and the titles are drawn instead. */
+const OPENING_FILM: string = '';
 /** The seat a quick race gives the player when they race as themselves: the teal car from the film. */
 const QUICK_SEAT = 'j-lindqvist';
 
@@ -242,7 +245,7 @@ class Game {
    */
   private paintShop: { dispose(): void } | null = null;
   /** The opening sequence, while it is on screen. */
-  private intro: IntroSequence | null = null;
+  private intro: { dispose(): void } | null = null;
   private careerId = 'slot1';
   private settings: GameSettings;
 
@@ -1215,7 +1218,7 @@ class Game {
    * because an opening that can only ever be seen once is an opening most of
    * the people it was made for will never see at all.
    */
-  private playIntro(after: () => void): void {
+  private playIntro(after: () => void, asked = false): void {
     this.settings.introSeen = true;
     this.saves.saveSettings(this.settings);
     const active = this.profiles.active;
@@ -1227,17 +1230,30 @@ class Game {
     this.disposeStage();
     this.screenRoot.innerHTML = '';
 
-    // The real Formula 1 grid's colours for the walk, then the Formula 3 team
-    // the player is about to be offered. The last car standing in the light is
-    // the one they are actually given.
-    const f1 = REAL_ROSTER.tiers.F1.teams;
-    const f3 = REAL_ROSTER.tiers.F3.teams;
-    const rookie = f3[f3.length - 1];
-
     const done = (): void => {
       this.intro = null;
       after();
     };
+    const film = OPENING_FILM && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      && !new URLSearchParams(window.location.search).has('introslow');
+    if (film) {
+      this.audio.setInMenus(false);
+      this.intro = new OpeningFilm({
+        host: document.getElementById('app') as HTMLElement, src: import.meta.env.BASE_URL + OPENING_FILM,
+        volume: this.audio.silenced ? 0 : this.settings.masterVolume, asked,
+        onDone: done, onFail: () => this.playTitles(done),
+      });
+      return;
+    }
+    this.playTitles(done);
+  }
+
+  /** The titles drawn by the game itself: where there is no film, or it cannot be played. */
+  private playTitles(done: () => void): void {
+    const f1 = REAL_ROSTER.tiers.F1.teams;
+    const f3 = REAL_ROSTER.tiers.F3.teams;
+    // The last car standing in the light is the one they are actually given.
+    const rookie = f3[f3.length - 1];
     this.intro = new IntroSequence({
       host: document.getElementById('app') as HTMLElement,
       beats: openingBeats(
@@ -1253,7 +1269,7 @@ class Game {
       // The rig behind the car in the rain is the player's own colours when
       // there is a player, and cold sodium when there is not — which is what a
       // first run looks like, because there is nobody to light it for yet.
-      streaks: rigColours(active?.helmet ?? null),
+      streaks: rigColours(this.profiles.active?.helmet ?? null),
       onDone: done,
     });
   }
@@ -1361,7 +1377,7 @@ class Game {
         {
           label: 'Opening titles',
           icon: MENU_ICONS.film,
-          onSelect: () => this.playIntro(() => this.showMenu()),
+          onSelect: () => this.playIntro(() => this.showMenu(), true),
         },
         {
           label: 'Settings',
@@ -3826,7 +3842,7 @@ class Game {
           load.textContent = 'Open a career file';
           const manage = k.button('btn', row, () => this.showDrivers());
           manage.textContent = 'Manage drivers';
-          const titles = k.button('btn', row, () => this.playIntro(() => this.showSettings(back)));
+          const titles = k.button('btn', row, () => this.playIntro(() => this.showSettings(back), true));
           titles.textContent = 'Play the opening titles';
           const wipe = k.button('btn danger', row, () => {
             void ask('Erase everything?',

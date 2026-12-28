@@ -434,6 +434,9 @@ export class AudioEngine {
   /** What the whole game is playing at. */
   private get level(): number { return this.enabled && !this.muted ? this.volume : 0; }
 
+  /** Muted by the player, or turned all the way down. */
+  get silenced(): boolean { return this.level <= 0; }
+
   /** Everything off and back on, without losing where the sliders were. */
   toggleMute(): boolean {
     this.muted = !this.muted;
