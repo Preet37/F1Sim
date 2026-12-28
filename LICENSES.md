@@ -142,6 +142,8 @@ Built and lit by `tools/story/`, which writes `public/assets/story/sets/`: the r
 shapes, and these scans are used in them, simplified and packed into shared pictures. All are from
 Poly Haven under CC0, the same terms as the skies above.
 
+The chapter pictures in `public/assets/story/cards/` are photographs of the game itself.
+
 | What | Kind | Author | Source |
 |---|---|---|---|
 | Autumn Field | sky and surroundings | Sergej Majboroda | <https://polyhaven.com/a/autumn_field> |
