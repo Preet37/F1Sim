@@ -22,6 +22,9 @@ RATE = model.RATE
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAG = 0.06      # Seconds the model's own marks run behind the sound, measured.
 VERSION = 8     # Raise it when a change here should make every line again.
+# Surnames that are also an everyday word. One is only a name with a capital, and either
+# alone or in the middle of a sentence. "He is quick" was once said "Huh is quick".
+ALSO_A_WORD = {'he'}
 
 
 def plain(word: str) -> str:
@@ -64,6 +67,8 @@ class Writer:
         assert len(flat) == len(text) or text.isascii() is False, text
         src = text if len(flat) == len(text) else flat
         for m in self.finder.finditer(flat):
+            if m.group(1) in ALSO_A_WORD and not self._is_name(src, m):
+                continue
             out = self._join(out, self._guess(src[at:m.start()], accent))
             out = self._join(out, self.words[re.sub(r'\s', '-', m.group(1))], bool(re.search(r'\w$', src[at:m.start()])))
             at = m.end()
@@ -73,6 +78,13 @@ class Writer:
         out = self._join(out, self._guess(src[at:], accent), at > 0 and bool(re.match(r'\w', src[at:])))
         self.known[key] = out
         return out
+
+    @staticmethod
+    def _is_name(src: str, m: re.Match) -> bool:
+        if not src[m.start()].isupper():
+            return False
+        before = src[:m.start()].rstrip()
+        return before[-1:].isalnum() or not re.search(r'\w', src[:m.start()] + src[m.end():])
 
     @staticmethod
     def _join(a: str, b: str, tight: bool = False) -> str:
