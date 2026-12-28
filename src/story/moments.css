@@ -217,6 +217,16 @@ body:has(.replay) .moment-count, body:has(.photo-mode) .moment-count { visibilit
   .hud.is-touch .moment-goals .moment-goal { gap: 8px; margin: 0; }
   .hud.is-touch .moment-goals .moment-goal.is-main { flex: 1; min-width: 0; font-size: 14px; }
   .hud.is-touch .moment-goals .moment-goal:not(.is-main) > :not(.moment-mark) { display: none; }
+  /* The people of the story say longer things than the pit wall does. This still ends above the car. */
+  .hud.is-touch:has(.moment-goals):not(.pit-open) .hud-notices { bottom: 56vh; }
+}
+/* The shortest ones: the goal is two lines here, so it waits while somebody is talking. */
+@media (max-width: 740px) and (max-height: 470px) and (orientation: landscape) {
+  .hud.is-touch:has(.hud-radiocard:not([style*='display: none'])) .moment-goals { display: none; }
+}
+/* On the grid the lights and the radio are where the title would be, and the page before this one has just said it. */
+@media (max-height: 470px) and (orientation: landscape), (max-width: 620px) and (orientation: portrait) {
+  .hud.is-touch ~ .moment-title.is-grid { display: none; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
   .hud.is-touch .moment-goals { top: calc(var(--cols-bottom, 236px) + 8px); width: auto; right: 74px; max-width: none; }
@@ -226,4 +236,6 @@ body:has(.replay) .moment-count, body:has(.photo-mode) .moment-count { visibilit
   .hud.is-touch ~ .moment-title:not(.is-grid) .moment-name { font-size: 21px; }
   .hud.is-touch ~ .moment-count { top: calc(var(--cols-bottom, 236px) + 104px); }
   .hud.is-touch ~ .moment-words.is-racing { top: var(--strip-top, 280px); bottom: auto; }
+  /* The car is yours: that first, and then what somebody has to say. */
+  .hud.is-touch:has(~ .moment-count:not([hidden])) ~ .moment-words.is-racing { visibility: hidden; }
 }
