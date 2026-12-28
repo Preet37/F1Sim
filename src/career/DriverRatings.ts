@@ -2,6 +2,7 @@ import { clamp, clamp01 } from '../core/MathUtils';
 import { findDriver, findTeam, performanceOf, raceSeats, type CareerWorld, type WorldDriver } from './World';
 import type { RoundResult, SeasonState } from './Season';
 import type { TierId } from '../data/roster';
+import type { BestResult, Milestone } from './DriverRecords';
 
 /**
  * THE DRIVER RATINGS MODEL — RTG, and EXP / RAC / AWA / PAC / FOC.
@@ -121,6 +122,20 @@ export const RATING_EFFECT: Readonly<Record<RatingKey, string>> = {
   awa: 'Where the car is put. Tyre life, traffic, and not asking for a gap that is not there.',
   foc: 'Whether the lap holds together. Narrows the race-day spread and keeps you out of the barrier.',
   pac: 'Outright speed. The single largest driver term in a race result.',
+};
+
+/**
+ * The same five for the player, who drives the car themselves.
+ *
+ * Their hands decide the pace, so what these do is different: the start, the
+ * stint plan, the weekends they simulate, and what a team thinks of them.
+ */
+export const PLAYER_EFFECT: Readonly<Record<RatingKey, string>> = {
+  exp: 'Races started. Teams that want a safe pair of hands look at this first.',
+  rac: 'How you do against the car next to you. Teams weigh it heavily when they choose a driver.',
+  awa: 'Looking after the tyres. Your engineer plans longer stints for you, and simulated races go a little better.',
+  foc: 'Quicker away from the lights when you drive. Fewer retirements and fewer bad days when you simulate.',
+  pac: 'Speed. It decides most of a simulated race. When you drive, that part is up to you.',
 };
 
 export interface DriverRatings {
@@ -462,6 +477,12 @@ export interface RatingsState {
   contract: ContractGoal;
   record: CareerRecord;
   recognition: RecognitionState;
+  /** The player's firsts, with where and when. See `DriverRecords.ts`. */
+  milestones?: Milestone[];
+  /** The best finishes of the seasons that are over. */
+  bestResults?: BestResult[];
+  /** Experience earned by an accolade, counted as races. */
+  extraStarts?: number;
 }
 
 /**
@@ -547,6 +568,8 @@ export interface RoundContext {
   pressure: number;
   /** Starts after this round. */
   starts: number;
+  /** Anything earned on top of the result: a finished accolade. */
+  bonus?: RatingMove['delta'];
 }
 
 /**
@@ -575,8 +598,8 @@ export function moveForRound(d: WorldDriver, ctx: RoundContext): RatingMove {
     const beat = clamp((expected - position) / field, -0.35, 0.35);
     const move = beat * MOVE_LIMIT * 2.2;
     delta.skill = move;
-    if (beat > 0.08) notes.push(`P${position} in a car worth P${expected}. Pace is up.`);
-    else if (beat < -0.08) notes.push(`P${position} in a car worth P${expected}.`);
+    if (beat > 0.08) notes.push(`You finished ${place(position)} in a car worth ${place(expected)}. Pace is up.`);
+    else if (beat < -0.08) notes.push(`You finished ${place(position)} in a car worth ${place(expected)}. Pace is down.`);
   }
 
   // --- RAC. The team-mate is the only fair comparison in motorsport. --------
@@ -585,7 +608,7 @@ export function moveForRound(d: WorldDriver, ctx: RoundContext): RatingMove {
     if (theirs >= 0 && position > 0) {
       const won = theirs > finished;
       delta.racecraft = (won ? 1 : -0.7) * MOVE_LIMIT * 0.6;
-      notes.push(won ? 'Beat the other car.' : 'Beaten by the other car.');
+      notes.push(won ? 'You beat your teammate. Racecraft is up.' : 'Your teammate beat you. Racecraft is down.');
     }
   }
   // Points are racecraft too — a top-ten finish is places held under pressure.
@@ -597,7 +620,7 @@ export function moveForRound(d: WorldDriver, ctx: RoundContext): RatingMove {
   if (retired || position === 0) {
     delta.tyreManagement = -MOVE_LIMIT * 0.5;
     delta.aggression = MOVE_LIMIT * 0.25;
-    notes.push('Out of the race. Awareness is down.');
+    notes.push('You did not finish. Awareness is down.');
   } else {
     const ahead = countFasterCarsBeaten(ctx, position);
     delta.tyreManagement = MOVE_LIMIT * (0.25 + clamp(ahead / field, 0, 0.4));
@@ -621,7 +644,7 @@ export function moveForRound(d: WorldDriver, ctx: RoundContext): RatingMove {
   // with FOC at 17. The bug is the whole reason this comment is here.
   if (retired) {
     delta.consistency = -MOVE_LIMIT * 0.9;
-    notes.push('A retirement costs focus.');
+    notes.push('Focus is down too.');
   } else if (position > 0) {
     const shortfall = position - expected;
     delta.consistency = shortfall <= 1
@@ -631,10 +654,14 @@ export function moveForRound(d: WorldDriver, ctx: RoundContext): RatingMove {
   }
   if (ctx.result.poleDriverId === ctx.driverId) {
     delta.skill = (delta.skill ?? 0) + MOVE_LIMIT * 0.5;
-    notes.push('Pole position.');
+    notes.push('Pole position. Pace is up.');
   }
   if (ctx.result.fastestLapDriverId === ctx.driverId) {
     delta.skill = (delta.skill ?? 0) + MOVE_LIMIT * 0.25;
+  }
+
+  for (const [k, v] of Object.entries(ctx.bonus ?? {}) as [keyof typeof delta, number][]) {
+    delta[k] = (delta[k] ?? 0) + v;
   }
 
   // The sample is taken from the driver AS THEY WILL BE — the caller applies
@@ -658,6 +685,11 @@ export function moveForRound(d: WorldDriver, ctx: RoundContext): RatingMove {
   };
 }
 
+const place = (n: number): string => {
+  const i = Math.round(n);
+  return i + (i % 100 >= 11 && i % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][i % 10] ?? 'th');
+};
+
 /** How many cars with a genuinely faster machine finished behind this driver. */
 function countFasterCarsBeaten(ctx: RoundContext, position: number): number {
   let n = 0;
@@ -676,7 +708,7 @@ function countFasterCarsBeaten(ctx: RoundContext, position: number): number {
  * The cap is enforced HERE and only here, so nothing can push an attribute
  * past a ceiling the screens are drawing a progress bar against.
  */
-export function applyMove(d: WorldDriver, move: RatingMove, seed = 0): void {
+export function applyMove(d: WorldDriver, move: Pick<RatingMove, 'delta'>, seed = 0): void {
   const caps = capsFor(d, seed);
   for (const [k, v] of Object.entries(move.delta) as [keyof RatingMove['delta'], number][]) {
     d[k] = clamp01((d[k] as number) + v);
@@ -724,23 +756,23 @@ export interface Accolade {
 
 export const ACCOLADES: readonly Accolade[] = [
   {
-    id: 'starts', name: 'Race Starts', note: 'Quantity of Race starts in your career',
+    id: 'starts', name: 'Race starts', note: 'Races you have started',
     enhances: 'exp', tiers: [100, 250, 500], count: (r) => r.starts, glyph: 'chevron',
   },
   {
-    id: 'top10', name: 'Top 10 Finishes', note: 'Quantity of points finishes in your career',
+    id: 'top10', name: 'Points finishes', note: 'Races you have finished in the top ten',
     enhances: 'rac', tiers: [50, 150, 300], count: (r) => r.top10, glyph: 'shield',
   },
   {
-    id: 'podiums', name: 'Podium Finishes', note: 'Quantity of podium finishes in your career',
+    id: 'podiums', name: 'Podiums', note: 'Races you have finished in the top three',
     enhances: 'pac', tiers: [10, 25, 50], count: (r) => r.podiums, glyph: 'diamond',
   },
   {
-    id: 'points', name: 'Championship Points', note: 'Championship points scored in your career',
+    id: 'points', name: 'Championship points', note: 'Points you have scored, all seasons together',
     enhances: 'awa', tiers: [500, 1500, 3000], count: (r) => r.points, glyph: 'points',
   },
   {
-    id: 'top5', name: 'Championship Top 5', note: 'Seasons finished in the top five of a championship',
+    id: 'top5', name: 'Top-five seasons', note: 'Seasons you have ended in the top five',
     enhances: 'foc', tiers: [1, 3, 5], count: (r) => r.top5Seasons, glyph: 'five',
   },
 ];
@@ -771,26 +803,57 @@ export function accoladeProgress(a: Accolade, r: CareerRecord): AccoladeProgress
   };
 }
 
+/** What a finished tier of an accolade is worth, in the attribute behind its rating: one point. */
+const ACCOLADE_POINT: Record<Exclude<RatingKey, 'exp'>, [keyof RatingMove['delta'], number]> = {
+  rac: ['racecraft', 0.010], pac: ['skill', 0.010], awa: ['tyreManagement', 0.014], foc: ['consistency', 0.0136],
+};
+/** Experience is races and nothing else, so that is what this one pays in. */
+export const ACCOLADE_STARTS = 10;
+
+/** What finishing a tier gives, in words. The same thing `accoladeReward` pays. */
+export function accoladeRewardText(a: Accolade): string {
+  return a.enhances === 'exp'
+    ? 'Counts as ' + ACCOLADE_STARTS + ' more races of experience'
+    : '+1 ' + RATING_NAME[a.enhances].toLowerCase();
+}
+
+/** What the tiers finished between two records are worth. */
+export function accoladeReward(
+  before: CareerRecord, after: CareerRecord,
+): { delta: RatingMove['delta']; starts: number; earned: Accolade[] } {
+  const delta: RatingMove['delta'] = {};
+  const earned: Accolade[] = [];
+  let starts = 0;
+  for (const a of ACCOLADES) {
+    const tiers = a.tiers.filter((t) => a.count(before) < t && a.count(after) >= t).length;
+    if (tiers === 0) continue;
+    earned.push(a);
+    if (a.enhances === 'exp') { starts += ACCOLADE_STARTS * tiers; continue; }
+    const [key, by] = ACCOLADE_POINT[a.enhances];
+    delta[key] = (delta[key] ?? 0) + by * tiers;
+  }
+  return { delta, starts, earned };
+}
+
 // ===========================================================================
 // Recognition — `reference/target/84.png`
 // ===========================================================================
 
 /**
- * The perks, and the share of team recognition each one unlocks at.
+ * What a bigger share of the team's attention does.
  *
- * The reference's own ladder: 35 / 40 / 45 / 50 / 55 / 60 / 65 per cent, with
- * the first three unlocked at 45%. Every one of them names something this
- * career can actually do, because a perk that unlocks nothing is the
- * `TIER_INFO.carPace` mistake in a nicer typeface.
+ * Three small things, and `Career` does every one of them. The first list named
+ * seven factory upgrades that nothing in the game ever gave anybody.
  */
-export const RECOGNITION_PERKS: readonly { at: number; name: string }[] = [
-  { at: 35, name: '1st R&D Secret Upgrade' },
-  { at: 40, name: '2 Simultaneous Upgrades' },
-  { at: 45, name: 'R&D Rush' },
-  { at: 50, name: '2nd R&D Secret Upgrade' },
-  { at: 55, name: '3 Simultaneous Upgrades' },
-  { at: 60, name: '3rd R&D Secret Upgrade' },
-  { at: 65, name: '∞ Simultaneous Upgrades' },
+export type PerkId = 'backing' | 'patience' | 'slot';
+
+export const RECOGNITION_PERKS: readonly { id: PerkId; at: number; name: string; effect: string }[] = [
+  { id: 'backing', at: 48, name: 'They have your back',
+    effect: 'A bad race puts a quarter less pressure on you.' },
+  { id: 'patience', at: 52, name: 'A longer rope',
+    effect: 'Missing a target costs you a third less trust.' },
+  { id: 'slot', at: 56, name: 'First call on the simulator',
+    effect: 'One more free day after every second race.' },
 ];
 
 export interface RecognitionSplit {
@@ -823,10 +886,10 @@ export function recognitionFor(opts: {
   const base = (opts.mine.rtg / total) * 100;
 
   const breakdown = [
-    { label: 'Academy Choice', pct: opts.academyChoice ? 4.66 : 0 },
-    { label: 'Secret Meeting Bonus', pct: Math.min(6, opts.meetings * 1.5) },
-    { label: 'Years with Team', pct: Math.min(5, opts.seasonsAtTeam * 1.55) },
-    { label: 'Current Contract', pct: Math.min(4, opts.contractYears * 1.395) },
+    { label: 'It is your own team', pct: opts.academyChoice ? 4.66 : 0 },
+    { label: 'Mornings at the factory', pct: Math.min(6, opts.meetings * 1.5) },
+    { label: 'Years with the team', pct: Math.min(5, opts.seasonsAtTeam * 1.55) },
+    { label: 'Length of your contract', pct: Math.min(4, opts.contractYears * 1.395) },
   ];
   const bonusPct = breakdown.reduce((a, b) => a + b.pct, 0);
 
@@ -961,6 +1024,17 @@ export function buildMarket(opts: {
   return out;
 }
 
+/** The same row for people the player's championship does not list: reserves and free agents. */
+export function marketRows(drivers: readonly WorldDriver[], seed: number, where: (d: WorldDriver) => string): MarketEntry[] {
+  return drivers.map((d) => {
+    const ratings = ratingsFor(d);
+    return {
+      driver: d, ratings, caps: capsFor(d, seed), acclaim: acclaimOf(d, ratings),
+      marketValueUsd: marketValueUsd(d, ratings), buyoutUsd: 0, teamName: where(d), isPlayer: false,
+    };
+  });
+}
+
 export function sortMarket(rows: MarketEntry[], by: MarketSort): MarketEntry[] {
   const out = rows.slice();
   switch (by) {
@@ -972,6 +1046,81 @@ export function sortMarket(rows: MarketEntry[], by: MarketSort): MarketEntry[] {
       || b.ratings.rtg - a.ratings.rtg); break;
   }
   return out;
+}
+
+// ===========================================================================
+// How somebody drives, in words
+// ===========================================================================
+
+type Trait = 'skill' | 'racecraft' | 'consistency' | 'tyreManagement' | 'wetSkill' | 'aggression';
+
+const TRAIT_WORDS: Record<Trait, { style: string; label: string; good: string; bad: string }> = {
+  skill: { style: 'Fast over one lap', label: 'Pace',
+    good: 'Quicker than most of this grid over a single lap.', bad: 'Gives away time over a single lap.' },
+  racecraft: { style: 'A racer', label: 'Wheel to wheel',
+    good: 'Gains places when cars are side by side.', bad: 'Loses places when cars are side by side.' },
+  consistency: { style: 'Steady', label: 'Consistency',
+    good: 'One lap looks like the next, and the car comes home.', bad: 'More mistakes than most, and more races that end early.' },
+  tyreManagement: { style: 'Smooth', label: 'Tyre care',
+    good: 'Makes a set of tyres last, so they can stop later.', bad: 'Hard on the tyres, so the pace fades late in a stint.' },
+  wetSkill: { style: 'Strong in the rain', label: 'Wet weather',
+    good: 'Moves forward when it rains.', bad: 'Slips back when it rains.' },
+  aggression: { style: 'Attacking', label: 'Attack',
+    good: 'Goes for gaps early and brakes late.', bad: 'Waits for a move to come, and sometimes it does not.' },
+};
+const TRAITS = Object.keys(TRAIT_WORDS) as Trait[];
+
+export interface DrivingProfile {
+  /** Two or three words. */
+  style: string;
+  /** The same in a sentence or two. */
+  text: string;
+  strengths: { label: string; text: string }[];
+  weaknesses: { label: string; text: string }[];
+}
+
+/**
+ * A driver's numbers as somebody watching would put them.
+ *
+ * Measured against the grid they race on, so a strength in Formula 3 is a
+ * strength there. It describes the simulation's driver and nothing else: many of
+ * these names belong to real people, and this must never say anything about them.
+ */
+export function drivingProfile(d: RatableDriver, field: readonly RatableDriver[]): DrivingProfile {
+  const z = {} as Record<Trait, number>;
+  for (const k of TRAITS) {
+    const v = field.map((x) => x[k]);
+    const mean = v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
+    const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, v.length));
+    z[k] = (d[k] - mean) / Math.max(0.01, sd);
+  }
+  const ranked = TRAITS.slice().sort((a, b) => z[b] - z[a]);
+  const top = ranked[0];
+  const low = ranked[ranked.length - 1];
+  const say = (k: Trait, good: boolean): { label: string; text: string } => ({
+    label: TRAIT_WORDS[k].label, text: good ? TRAIT_WORDS[k].good : TRAIT_WORDS[k].bad,
+  });
+  const strengths = ranked.filter((k) => z[k] > 0.45).slice(0, 3);
+  const weaknesses = ranked.filter((k) => z[k] < -0.45).slice(-3).reverse();
+  const flat = z[top] - z[low] < 0.9;
+  const level = TRAITS.reduce((sum, k) => sum + z[k], 0) / TRAITS.length;
+  const [flatStyle, flatText] = level > 0.45 ? ['Strong everywhere', 'Better than most of this grid at nearly every part of the job.']
+    : level < -0.45 ? ['Still finding their feet', 'Behind most of this grid at nearly every part of the job, for now.']
+      : ['Even in everything', 'No part of the job stands out, and no part of it lets them down.'];
+  return {
+    style: flat ? flatStyle : TRAIT_WORDS[top].style,
+    text: flat ? flatText : TRAIT_WORDS[top].good + (z[low] < -0.2 ? ' ' + TRAIT_WORDS[low].bad : ''),
+    strengths: strengths.map((k) => say(k, true)),
+    weaknesses: weaknesses.map((k) => say(k, false)),
+  };
+}
+
+/** Where a driver comes in a field at each part of the job, 1 for the best. Equals share a place. */
+export function traitPlaces(d: RatableDriver, field: readonly RatableDriver[]): { label: string; place: number }[] {
+  return TRAITS.map((k) => ({
+    label: TRAIT_WORDS[k].label,
+    place: 1 + field.filter((x) => x[k] > d[k] + 1e-9).length,
+  }));
 }
 
 // ===========================================================================
@@ -1008,4 +1157,11 @@ export function recordSeasonInRecord(
 /** Finds the driver's own record in the world, or null. */
 export function driverRecord(world: CareerWorld, id: string): WorldDriver | null {
   return findDriver(world, id) ?? null;
+}
+
+/** The middle of a grid, for measuring one driver against. */
+export function averageRatings(all: readonly DriverRatings[]): DriverRatings {
+  const mean = (k: keyof DriverRatings): number =>
+    Math.round(all.reduce((a, r) => a + r[k], 0) / Math.max(1, all.length));
+  return { rtg: mean('rtg'), exp: mean('exp'), rac: mean('rac'), awa: mean('awa'), pac: mean('pac'), foc: mean('foc') };
 }

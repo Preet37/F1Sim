@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { trussGeometry } from './ChamferKit';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { RaceEngine } from '../race/RaceEngine';
 
@@ -68,18 +69,18 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
   root.rotation.y = heading;
 
   const steel = new THREE.MeshStandardMaterial({
-    color: 0x2e3238, roughness: 0.55, metalness: 0.7,
+    color: 0x8d949c, roughness: 0.45, metalness: 0.6,
   });
   disposables.push(steel);
 
   // Posts and truss.
-  const postGeo = new THREE.BoxGeometry(0.32, CLEARANCE_M + 0.9, 0.32);
+  const postGeo = trussGeometry(CLEARANCE_M + 0.9, 0.4, 0.5).rotateZ(Math.PI / 2);
   for (const side of [-1, 1]) {
     const post = new THREE.Mesh(postGeo, steel);
     post.position.set(side * halfW, (CLEARANCE_M + 0.9) / 2, 0);
     root.add(post);
   }
-  const beamGeo = new THREE.BoxGeometry(halfW * 2 + 0.32, 0.5, 0.5);
+  const beamGeo = trussGeometry(halfW * 2 + 0.4, 0.55, 0.7);
   const beam = new THREE.Mesh(beamGeo, steel);
   beam.position.set(0, CLEARANCE_M + 0.55, 0);
   root.add(beam);
@@ -100,7 +101,8 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
   const m = new THREE.Matrix4();
   for (let col = 0; col < 5; col++) {
     for (let row = 0; row < 2; row++) {
-      const x = (col - 2) * POD_SPACING_M;
+      // Left to right from the grid, which looks along +z with +x on its left.
+      const x = (2 - col) * POD_SPACING_M;
       const y = CLEARANCE_M - 0.08 - row * 0.55;
       m.setPosition(x, y, -0.28);
       lamps.setMatrixAt(col * 2 + row, m);

@@ -363,6 +363,15 @@ console.log('\n3  A CAR THAT IS GOING SOMEWHERE HAS NOT STOPPED');
     if (!car) return { retiredAfterS: null };
 
     const halfW = engine.track.halfWidthAt(car.s);
+    // Really there, and not only labelled so: the engine works out where a car is
+    // across the road from its position, every step, and writes over the label.
+    {
+      const i = engine.track.indexAt(car.s);
+      const across = halfW + 4 - car.lateral;
+      car.physics.position.x += engine.track.nx[i] * across;
+      car.physics.position.y += engine.track.nz[i] * across;
+      car.physics.heading = engine.track.headingAt(car.s);
+    }
     const startT = engine.time;
     for (let i = 0; i < Math.round(holdS / PHYSICS_DT); i++) {
       // Hold it in the run-off, four metres beyond the edge, travelling along

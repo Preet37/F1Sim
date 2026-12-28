@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { TrackSpline } from '../track/TrackSpline';
+import { Relief, lumps, insideShore, smooth } from './Relief';
+import type { CircuitLook } from '../data/tracks/looks';
 
 /**
  * The ground the circuit stands on.
@@ -139,6 +141,8 @@ const CLIMB_SLOPE = 1.4;
  */
 const RELAX_START_M = 55;
 const RELAX_END_M = 145;
+/** What the circuit's own ground is taken to reach from its centreline, seen from afar. */
+const COUNTRY_EDGE_M = 20;
 
 /**
  * Node stride for the field's samples.
@@ -203,6 +207,7 @@ export class TerrainField {
    * one round each. A circuit in a valley then reads as being in a valley.
    */
   readonly baseY: number;
+  readonly relief: Relief;
 
   private readonly sx: Float64Array;
   private readonly sz: Float64Array;
@@ -221,6 +226,7 @@ export class TerrainField {
     this.sz = samples.z;
     this.sy = samples.y;
     this.sr = samples.r;
+    this.relief = new Relief(track);
     const n = this.sx.length;
 
     let sum = 0;
@@ -251,9 +257,9 @@ export class TerrainField {
    * level as the nearest road recedes.
    */
   heightAt(x: number, z: number): number {
-    // Nothing within reach: the flat world beyond the circuit.
+    // Nothing within reach: the country beyond the circuit.
     if (x < this.minX - RELAX_END_M || x > this.maxX + RELAX_END_M
-      || z < this.minZ - RELAX_END_M || z > this.maxZ + RELAX_END_M) return this.baseY;
+      || z < this.minZ - RELAX_END_M || z > this.maxZ + RELAX_END_M) return this.country(x, z);
 
     let wsum = 0;
     let wy = 0;
@@ -292,7 +298,7 @@ export class TerrainField {
         }
       }
     }
-    if (wsum === 0) return this.baseY;
+    if (wsum === 0) return this.country(x, z);
 
     dMin = Math.sqrt(dMin);
     let h = wy / wsum;
@@ -303,7 +309,18 @@ export class TerrainField {
     h -= SWALE_DEPTH_M * smoothstep((rAtMin + SWALE_RUN_M - dMin) / SWALE_RUN_M);
 
     const g = 1 - smoothstep((dMin - RELAX_START_M) / (RELAX_END_M - RELAX_START_M));
-    return this.baseY + (h - this.baseY) * g;
+    const y = this.baseY + (h - this.baseY) * g;
+    if (!this.relief.any) return y;
+    // Near the road the distance is to the edge of its ground. Further out that
+    // hands over to the plain distance, which `country` goes on using.
+    const near = dMin - rAtMin;
+    const over = smoothstep((dMin - 100) / 40);
+    return this.relief.shape(x, z, y, over === 0 ? near : near + (this.relief.toRoad(x, z) - COUNTRY_EDGE_M - near) * over);
+  }
+
+  private country(x: number, z: number): number {
+    if (!this.relief.any) return this.baseY;
+    return this.relief.shape(x, z, this.baseY, this.relief.toRoad(x, z) - COUNTRY_EDGE_M);
   }
 
   /**
@@ -381,7 +398,7 @@ const MAX_UNIFORM = 400;
  */
 const FAR_M = 6000;
 /** Growth factor of the cells outside the uniform region. */
-const FAR_GROWTH = 1.8;
+const FAR_GROWTH = 1.45;
 
 /**
  * Sample coordinates along one axis: uniform over the circuit and its
@@ -433,7 +450,17 @@ export interface TerrainMesh {
    * checks for it rather than trusting the grid to be fine enough.
    */
   sampleAt(x: number, z: number): number;
+  /** The same surface in squares that can be left out when they are off screen. */
+  tiles(): THREE.BufferGeometry[];
 }
+
+/** Cells along one side of a tile. */
+const TILE_CELLS = 42;
+/** Slope at which ground stops holding grass, and at which none is left. */
+const BANK_FROM = 0.3;
+const BANK_FULL = 0.62;
+const SAND = new THREE.Color(0xcdb98d);
+const SEABED = new THREE.Color(0x3d4a46);
 
 /**
  * The ground mesh, following the field.
@@ -494,6 +521,7 @@ export function buildTerrainMesh(
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
+  geo.setAttribute('color', new THREE.BufferAttribute(groundTints(field, positions, geo.getAttribute('normal')), 3));
 
   /** Index of the cell containing `v` in an ascending coordinate list. */
   const cell = (list: number[], v: number): number => {
@@ -511,6 +539,33 @@ export function buildTerrainMesh(
 
   return {
     geometry: geo,
+    tiles(): THREE.BufferGeometry[] {
+      const out: THREE.BufferGeometry[] = [];
+      for (let z0 = 0; z0 < nz - 1; z0 += TILE_CELLS) {
+        for (let x0 = 0; x0 < nx - 1; x0 += TILE_CELLS) {
+          const z1 = Math.min(nz - 1, z0 + TILE_CELLS), x1 = Math.min(nx - 1, x0 + TILE_CELLS);
+          const part = new (index.constructor as typeof Uint32Array)((z1 - z0) * (x1 - x0) * 6);
+          const box = new THREE.Box3();
+          const at = new THREE.Vector3();
+          let k = 0;
+          for (let iz = z0; iz <= z1; iz++) {
+            for (let ix = x0; ix <= x1; ix++) {
+              box.expandByPoint(at.fromArray(positions, (iz * nx + ix) * 3));
+              if (iz === z1 || ix === x1) continue;
+              const from = (iz * (nx - 1) + ix) * 6;
+              for (let q = 0; q < 6; q++) part[k++] = index[from + q];
+            }
+          }
+          const tile = new THREE.BufferGeometry();
+          for (const name of Object.keys(geo.attributes)) tile.setAttribute(name, geo.getAttribute(name));
+          tile.setIndex(new THREE.BufferAttribute(part, 1));
+          tile.boundingBox = box;
+          tile.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+          out.push(tile);
+        }
+      }
+      return out;
+    },
     sampleAt(x: number, z: number): number {
       const ix = cell(xs, x);
       const iz = cell(zs, z);
@@ -526,4 +581,37 @@ export function buildTerrainMesh(
         : ye + (1 - u) * (yd - ye) + (1 - v) * (yc - ye);
     },
   };
+}
+
+/** Grass or bare ground, and its dry patches. */
+export function groundTint(look: CircuitLook, x: number, z: number, into: THREE.Color): THREE.Color {
+  const size = look.ground.patchM;
+  const n = lumps(x, z, size) * 0.65 + lumps(x + 77, z + 13, size * 0.31) * 0.35;
+  return into.setHex(look.ground.base).lerp(DRY.setHex(look.ground.dry), smooth((n - 0.36) / 0.34));
+}
+const DRY = new THREE.Color();
+
+/** Bare earth on the banks, and sand by the sea. */
+function groundTints(
+  field: TerrainField, positions: Float32Array, normals: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+): Float32Array {
+  const look = field.relief.look;
+  const bank = new THREE.Color(look.ground.bank);
+  const c = new THREE.Color();
+  const out = new Float32Array(positions.length);
+  for (let o = 0; o < positions.length; o += 3) {
+    const x = positions[o], y = positions[o + 1], z = positions[o + 2];
+    groundTint(look, x, z, c);
+    const up = normals.getY(o / 3);
+    const slope = Math.sqrt(Math.max(0, 1 - up * up)) / Math.max(0.05, up);
+    c.lerp(bank, smooth((slope - BANK_FROM) / (BANK_FULL - BANK_FROM)));
+    for (const w of look.water ?? []) {
+      if (w.edge === 'beach') c.lerp(SAND, smooth((insideShore(w, x, z) + 120) / 60));
+      if (y < w.level - 0.5 && insideShore(w, x, z) > 0) c.lerp(SEABED, 0.8);
+    }
+    // The lamps light the circuit and not the country round it.
+    if (look.nightSky) c.multiplyScalar(0.12 + 0.88 * (1 - smooth((field.relief.toRoad(x, z) - 24) / 95)));
+    c.toArray(out, o);
+  }
+  return out;
 }

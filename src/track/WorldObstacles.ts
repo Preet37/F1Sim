@@ -1204,9 +1204,76 @@ export interface WorldModel {
    * closed across the gaps between walls — see `containmentOffsets`.
    */
   containment: { left: Float64Array; right: Float64Array };
+  /**
+   * Where a barrier is DRAWN: `barrierOffsets`, and across a flyover as well.
+   * Nothing solid can stand there, because the solid world is a flat plan and it
+   * would be solid to the road underneath too. `containment` does that job.
+   */
+  drawnOffsets: { left: Float64Array; right: Float64Array };
+  /** Where the lap crosses over itself: nodes of the upper road, first to last. */
+  flyovers: { from: number; to: number }[];
   /** The barrier line as world-space segments — drawn and collided identically. */
   barrier: WallSegment[];
   obstacles: ObstacleField;
+}
+
+/** The lap this far round is another piece of road, metres. */
+const OTHER_ROAD_M = 150;
+/** And this far up or down it is over or under this one, metres. */
+const OVER_M = 4;
+
+/**
+ * Carries the barrier line across a crossover, on both roads.
+ *
+ * The placement test looks at a plan, so where one road passes over the other it
+ * leaves a gap in all four barriers: a bridge with no parapet, and a road under
+ * it with nothing beside it. A car may go no further out there than the line
+ * that is drawn.
+ */
+function spanFlyovers(
+  track: TrackSpline, offsets: { left: Float64Array; right: Float64Array },
+  containment: { left: Float64Array; right: Float64Array }, pit: PitLaneGeometry,
+): { drawn: { left: Float64Array; right: Float64Array }; flyovers: { from: number; to: number }[] } {
+  const count = track.count;
+  const drawn = { left: Float64Array.from(offsets.left), right: Float64Array.from(offsets.right) };
+  /** +1 over another part of the lap, -1 under one, 0 neither. */
+  const crossing = (i: number): number => {
+    for (let j = 0; j < count; j++) {
+      const along = Math.abs(track.dist[i] - track.dist[j]);
+      if (Math.min(along, track.length - along) < OTHER_ROAD_M) continue;
+      const rise = track.elevation[i] - track.elevation[j];
+      if (Math.abs(rise) < OVER_M) continue;
+      const near = (track.width[i] + track.width[j]) * 0.5 + BARRIER_MIN_OFFSET_M;
+      if (Math.hypot(track.px[i] - track.px[j], track.pz[i] - track.pz[j]) < near) return Math.sign(rise);
+    }
+    return 0;
+  };
+  const flyovers: { from: number; to: number }[] = [];
+  for (const side of [-1, 1] as const) {
+    const src = side > 0 ? offsets.left : offsets.right;
+    const out = side > 0 ? drawn.left : drawn.right;
+    const limit = side > 0 ? containment.left : containment.right;
+    for (let i = 1; i < count - 1; i++) {
+      if (src[i] > 0 || src[i - 1] <= 0) continue;
+      let end = i;
+      while (end < count - 1 && src[end + 1] <= 0) end++;
+      if (end >= count - 1) break;
+      let way = 0;
+      for (let k = i; k <= end && way === 0; k++) way = barrierSuppressed(track, k, side, pit) ? 0 : crossing(k);
+      if (way !== 0) {
+        for (let k = i; k <= end; k++) {
+          out[k] = src[i - 1] + ((src[end + 1] - src[i - 1]) * (k - i + 1)) / (end - i + 2);
+          if (limit[k] <= 0 || limit[k] > out[k]) limit[k] = out[k];
+        }
+        if (way > 0) {
+          const same = flyovers.find((f) => i <= f.to + 20 && end >= f.from - 20);
+          if (same) { same.from = Math.min(same.from, i); same.to = Math.max(same.to, end); } else flyovers.push({ from: i, to: end });
+        }
+      }
+      i = end;
+    }
+  }
+  return { drawn, flyovers };
 }
 
 /** Node step used for both the drawn barrier and its collision chain. */
@@ -1219,11 +1286,15 @@ export function buildWorldModel(track: TrackSpline): WorldModel {
   const barrier = barrierSegments(track, offsets, BARRIER_STEP_NODES);
   const scenery = buildSceneryLayout(track, keepOut);
   scenery.push(...buildMainStands(track, keepOut));
+  const containment = containmentOffsets(track, offsets, pit);
+  const { drawn, flyovers } = spanFlyovers(track, offsets, containment, pit);
   return {
     keepOut,
     scenery,
     barrierOffsets: offsets,
-    containment: containmentOffsets(track, offsets, pit),
+    containment,
+    drawnOffsets: drawn,
+    flyovers,
     barrier,
     obstacles: new ObstacleField(buildStaticObstacles(track, scenery, barrier)),
   };

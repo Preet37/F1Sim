@@ -1,0 +1,56 @@
+/* Settings, opened over a lesson that is only paused. */
+.visiting > .school { display: none !important; }
+
+.school {
+  position: absolute; z-index: 8; left: 50%; top: max(var(--under, 0px), calc(84px + var(--safe-t, 0px))); transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px)); padding: 16px 20px 18px; border-radius: 12px;
+  background: rgba(14, 18, 25, 0.9); color: #fff; font-family: var(--font-ui); transition: background 200ms ease;
+}
+.school-count { font-size: 14px; color: #aab4c1; }
+.school-title { font-size: 24px; font-weight: 700; line-height: 1.2; margin: 2px 0 6px; }
+.school-text { font-size: 17px; line-height: 1.42; color: #e3e8ee; text-wrap: pretty; }
+.school-skip { position: absolute; right: 12px; top: 10px; border: 0; background: none; color: #aab4c1; font: inherit; font-size: 14px; padding: 6px 8px; cursor: pointer; border-radius: 6px; }
+.school-skip:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.school.is-done { background: rgba(20, 104, 62, 0.94); }
+.school.is-done .school-title::after { content: ' ✓'; }
+/* After it has been read, one line, so the road ahead stays clear. */
+.school.is-small { display: flex; align-items: baseline; gap: 10px; width: auto; max-width: min(620px, calc(100vw - 32px)); padding: 9px 16px; }
+.is-small .school-count, .is-small .school-skip { display: none; }
+.is-small .school-title { flex: none; margin: 0; font-size: 16px; }
+.is-small .school-text { font-size: 16px; font-variant-numeric: tabular-nums; }
+.school-actions { display: flex; gap: 10px; margin-top: 14px; }
+@media (max-height: 480px) {
+  .school { top: max(var(--under, 0px), calc(8px + var(--safe-t, 0px))); width: max(250px, min(400px, calc(100vw - 500px))); padding: 10px 14px 12px; }
+  .school-title { font-size: 17px; }
+  .school-text { font-size: 14px; }
+  .school.is-small { max-width: max(250px, calc(100vw - 500px)); padding: 6px 12px; }
+  .is-small .school-title, .is-small .school-text { font-size: 14px; }
+}
+/* On a phone held sideways it hangs in the sky between the two columns. In the
+   school there is no running order, so it has that corner and the road is clear. */
+@media (max-height: 470px) and (orientation: landscape) {
+  .hud.is-touch ~ .school, .hud.is-touch ~ .school.is-small { left: var(--strip-l); right: var(--strip-r); transform: none; width: auto; max-width: 360px; margin-inline: auto; padding: 7px 12px 9px; }
+  .hud.is-touch ~ .school .school-count { font-size: 12px; }
+  .hud.is-touch ~ .school .school-title { font-size: 15px; margin: 0 0 3px; }
+  .hud.is-touch ~ .school .school-text { font-size: 13px; line-height: 1.35; }
+  /* The strip starts where the card ends. Named as strongly as the rule in styles.css. */
+  #app.in-school:has(> .hud.is-touch) { --school-w: min(300px, calc(50vw - 27vh - 14px - var(--safe-l, 0px))); --strip-l: calc(18px + var(--school-w) + var(--safe-l, 0px)); }
+  .in-school .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school.is-small { left: calc(10px + var(--safe-l, 0px)); right: auto; top: calc(6px + var(--safe-t, 0px)); margin: 0; width: var(--school-w); box-sizing: border-box; }
+  .hud.is-touch ~ .school .school-skip { top: 1px; right: 2px; font-size: 12.5px; }
+  .hud.is-touch ~ .school.is-small { flex-wrap: wrap; gap: 0 10px; }
+}
+/* On an upright phone the timing takes the top, and the buttons the right. */
+@media (max-width: 620px) and (orientation: portrait) {
+  .school { left: 10px; top: max(var(--under, 0px), calc(338px + var(--safe-t, 0px))); transform: none; width: calc(100vw - 92px); padding: 12px 14px 14px; }
+  .school.is-small { max-width: calc(100vw - 92px); flex-wrap: wrap; gap: 0 10px; }
+  .in-school .school { top: max(var(--under, 0px), calc(284px + var(--safe-t, 0px))); }
+  .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school { top: calc(var(--cols-bottom, 236px) + 8px); }
+  .hud.is-touch ~ .school .school-title { font-size: 18px; }
+  .hud.is-touch ~ .school .school-text { font-size: 14px; }
+  .hud.is-touch ~ .school .school-skip { top: 3px; right: 4px; }
+}
+.in-school .hud-tower, .in-school .hud-gaps { display: none !important; }
+
+/* Watching something back or taking a picture: the job can wait. */
+body:has(.replay) .school,
+body:has(.photo-mode) .school { visibility: hidden; }

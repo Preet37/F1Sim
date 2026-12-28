@@ -1,42 +1,23 @@
 import './career.css';
 import './myteam.css';
-import { splitName, timingBoard, timingRow } from './TimingRow';
+import { buildLiveryEditor, type LiveryChoice } from './LiveryEditor';
+import { btn, el, face, hexOf, secs, usd } from './teamKit';
+import { NATIONS, helmetForDriver } from '../career/Identity';
+import { Career, FOUNDING_REPUTATION } from '../career/Career';
+import { TYPICAL_LAP } from '../career/CarPace';
 import {
-  buildLiveryEditor, hex, type LiveryChoice, type LiveryEditorHandle,
-} from './LiveryEditor';
-import { money } from './TeamHQ';
-import { NATIONS } from '../career/Identity';
-import { FALLBACK_POWER_UNIT_ID } from '../data/roster';
-import { Career } from '../career/Career';
-import {
-  COST_CAP_USD, STARTING_BUDGET_USD, defaultDepartments, engineOffers,
-  factoryAnnualCostUsd,
+  NEW_TEAM_CHASSIS, STARTING_BUDGET_USD, defaultDepartments, engineOffers, factoryAnnualCostUsd,
 } from '../career/MyTeam';
 import { DEFAULT_LIVERY_DESIGN, drawMark, type LiveryDesign } from '../render/LiveryDesign';
 import type { WorldDriver } from '../career/World';
 import { ratingsFor } from '../career/DriverRatings';
 
 /**
- * FOUNDING THE TEAM.
+ * Founding a team, one question at a time.
  *
- * ---------------------------------------------------------------------------
- * WHY IT IS ONE SCREEN AND NOT FOUR
- * ---------------------------------------------------------------------------
- *
- * Naming the team, painting the car, signing an engine and hiring the second
- * driver are four decisions, and the obvious build is four steps with a Next
- * button. That would be wrong here for a specific reason: THEY ARE NOT
- * INDEPENDENT. The engine you can afford depends on the driver you signed,
- * because both come out of the same $150M and both sit outside the cost cap —
- * and the whole point of the mode is that the player feels that trade. A wizard
- * hides it behind a page turn.
- *
- * So it is one screen with the car standing in it, and the money remaining is
- * restated under every decision that spends it. It is the same two-column
- * layout as the paint shop because it IS the paint shop, extended: the livery
- * editor owns the car and the left column, and the contracts are appended
- * beneath the paint controls in the right one. The car being named, painted,
- * engined and crewed is one object on the screen the whole time.
+ * The car and the budget never leave the screen. The engine and the teammate
+ * are paid from the same money, so the steps are separate but the bill is not:
+ * every choice moves the same bar.
  */
 
 export interface CreatedTeam {
@@ -56,346 +37,286 @@ export interface TeamCreateOptions {
   /** The player's own number and code, so the preview is their car. */
   number: number;
   driverCode: string;
+  driverName: string;
   quality?: 'low' | 'high';
+  /** Where Back, Next and the last button go. */
+  actions: HTMLElement;
   onSubmit: (team: CreatedTeam) => void;
 }
 
 export interface TeamCreateHandle {
   submit(): void;
+  /** One step back. False on the first, where the screen itself closes. */
+  back(): boolean;
   dispose(): void;
 }
 
 const DEFAULT_NAME = 'Northgate Racing';
 
-export function buildTeamCreate(
-  root: HTMLElement, opts: TeamCreateOptions,
-): TeamCreateHandle {
+const STEPS = [
+  { id: 'name', label: 'Name', title: 'What is your team called?', note: 'This is the name on the entry list and the timing screen.' },
+  { id: 'colours', label: 'Colours', title: 'What does the car look like?', note: 'You can repaint it whenever you like, for free.' },
+  { id: 'engine', label: 'Engine', title: 'Who builds your engine?', note: 'A faster engine costs more every year. The deal is for three years.' },
+  { id: 'teammate', label: 'Teammate', title: 'Who drives the other car?', note: 'They score points for the team too. A better driver wants more pay.' },
+  { id: 'review', label: 'Check', title: 'Ready to race?', note: 'Look it over. You can change anything by going back.' },
+] as const;
+
+export function buildTeamCreate(root: HTMLElement, opts: TeamCreateOptions): TeamCreateHandle {
   const agents = Career.freeAgentsFor(opts.seed);
-  // A brand-new constructor has nothing to its name, so reputation is the
-  // starting 20 — which is exactly why the strongest manufacturers will not
-  // talk to it yet and the newest programme will.
-  const offers = engineOffers('myteam', 2026, 20);
+  const offers = engineOffers('myteam', 2026, FOUNDING_REPUTATION)
+    .slice().sort((a, b) => b.powerMult - a.powerMult);
+  const factory = factoryAnnualCostUsd(defaultDepartments());
+  const factoryUsd = factory.staffUsd + factory.facilityUsd;
 
+  // The first choice offered is one that leaves money to build with.
+  const cheapest = offers.filter((o) => o.available).sort((a, b) => a.costUsd - b.costUsd)[0];
   const state = {
-    name: DEFAULT_NAME,
-    shortName: 'Northgate',
-    code: 'NGR',
-    baseCountry: 'United Kingdom',
-    // The fallback id comes out of `src/data/roster/`, which is the swappable
-    // IP boundary PROJECT.md §3 asks be kept. Naming a real manufacturer here
-    // would put one outside it.
-    powerUnitId: offers.find((o) => o.available)?.unit.id ?? FALLBACK_POWER_UNIT_ID,
-    teammate: agents[0],
+    name: DEFAULT_NAME, shortName: 'Northgate', code: 'NGR', baseCountry: 'United Kingdom',
+    powerUnitId: cheapest.unit.id, teammate: agents[0],
   };
-
-  /**
-   * The livery, as of the last change.
-   *
-   * HELD RATHER THAN READ BACK OFF THE EDITOR, and that is not a style
-   * preference. `buildLiveryEditor` paints itself once during construction and
-   * fires `onChange` from inside that first paint — before it has returned, so
-   * before `editor` is bound. Reading `editor.choice()` from the callback threw
-   * a temporal-dead-zone error that took the whole create screen down with it,
-   * which is precisely the class of fault `shoot:myteam` exists to catch,
-   * because it is invisible to the type checker and invisible to any harness
-   * that mounts the components separately.
-   */
-  /**
-   * False until everything this screen paints exists.
-   *
-   * A plain flag rather than a null check on any one element, because the whole
-   * right-hand column is declared with `const` BELOW the editor and every one
-   * of those bindings is in its temporal dead zone during the editor's first
-   * paint — so "check whether it exists yet" is itself the error. The flag is
-   * declared before the editor, which is the only way to ask the question.
-   */
-  let ready = false;
-
   let livery: LiveryChoice = {
     colour: 0x0f4d35,
     accent: 0xe0a72c,
     design: { ...DEFAULT_LIVERY_DESIGN, family: 'halo', trim: 0xe8e0d0, mark: 3 },
   };
+  let step = 0;
+  /** The editor reports its first paint before anything below exists. */
+  let ready = false;
 
-  const editor: LiveryEditorHandle = buildLiveryEditor(root, {
-    initial: livery,
-    number: opts.number,
-    code: opts.driverCode,
-    quality: opts.quality,
-    onChange: (choice) => { livery = choice; repaintIdentity(); },
+  root.classList.add('tm');
+  const bar = el('ol', 'tc-steps', root);
+  const work = el('div', 'tc', root);
+  const editor = buildLiveryEditor(work, {
+    initial: livery, number: opts.number, code: opts.driverCode, quality: opts.quality,
+    onChange: (choice) => { livery = choice; if (ready) paintCar(); },
   });
-  const panel = editor.panel;
 
-  // =========================================================================
-  // Who you are
-  // =========================================================================
-  //
-  // ABOVE the paint controls, because the name comes first — but appended after
-  // them and moved, so the livery editor's own construction order is untouched.
-  const identityHost = document.createElement('div');
-  panel.insertBefore(identityHost, panel.firstChild);
+  // --- Left: the car, its name and the money ------------------------------
+  const left = el('div', 'tc-left', work);
+  const stage = work.querySelector<HTMLElement>('.ps-stage');
+  if (stage) left.appendChild(stage);
+  const plate = el('div', 'tc-plate', left);
+  const mark = document.createElement('canvas');
+  mark.width = mark.height = 96;
+  plate.appendChild(mark);
+  const plateText = el('div', '', plate);
+  const plateName = el('div', 'tm-person-name', plateText);
+  const plateSub = el('div', 'tm-job-dept', plateText);
+  const purse = el('div', 'tc-purse', left);
 
-  section(identityHost, 'The team', 'The name that goes on the entry list and the timing tower.');
-  const names = el('div', 'sg-fields', identityHost);
-  textField(names, 'Full name', state.name, (v) => {
-    state.name = v;
-    // The short name follows the full one until somebody edits it directly,
-    // which is what stops a screen full of fields from being four things to
-    // fill in when it is really one.
-    if (!shortEdited) {
-      state.shortName = v.split(/\s+/)[0] || v;
-      shortInput.value = state.shortName;
-    }
-    if (!codeEdited) {
-      state.code = autoCode(v);
-      codeInput.value = state.code;
-    }
-    repaintIdentity();
-  });
+  // --- Right: one question ------------------------------------------------
+  const right = el('div', 'tc-right', work);
+  const title = el('h2', 'tm-pane-title', right);
+  title.tabIndex = -1;
+  const note = el('p', 'tm-text', right);
+  const pages = STEPS.map((s) => el('div', 'tc-page tc-' + s.id, right));
+  pages[1].appendChild(editor.panel);
+
+  // Name. The short name and the code follow the full one until edited.
   let shortEdited = false;
-  const shortInput = textField(names, 'Short name', state.shortName, (v) => {
-    shortEdited = true; state.shortName = v; repaintIdentity();
-  });
   let codeEdited = false;
-  const codeInput = textField(names, 'Code', state.code, (v) => {
-    codeEdited = true; state.code = v.toUpperCase().slice(0, 3); repaintIdentity();
+  field(pages[0], 'Team name', state.name, 28, (v) => {
+    state.name = v;
+    if (!shortEdited) { state.shortName = v.trim().split(/\s+/)[0] ?? ''; short.value = state.shortName; }
+    if (!codeEdited) { state.code = autoCode(v); code.value = state.code; }
+    paintCar();
   });
-  codeInput.maxLength = 3;
-  selectField(names, 'Base', NATIONS.map((n) => [n.name, n.name]), state.baseCountry,
-    (v) => { state.baseCountry = v; repaintIdentity(); });
+  const short = field(pages[0], 'Short name', state.shortName, 16, (v) => { shortEdited = true; state.shortName = v; });
+  const code = field(pages[0], 'Three letters for the timing screen', state.code, 3, (v) => {
+    codeEdited = true; state.code = v.toUpperCase(); paintCar();
+  });
+  const base = el('label', 'tc-field', pages[0]);
+  el('span', '', base, 'Where it is based');
+  const select = document.createElement('select');
+  for (const n of NATIONS) {
+    const o = document.createElement('option');
+    o.value = o.textContent = n.name;
+    select.appendChild(o);
+  }
+  select.value = state.baseCountry;
+  select.addEventListener('change', () => { state.baseCountry = select.value; paintCar(); });
+  base.appendChild(select);
 
-  const identityBlock = el('div', 'mt-identity', identityHost);
-  const identityMarkHost = el('div', 'mt-identity-mark', identityBlock);
-  const identityText = el('div', 'mt-identity-text', identityBlock);
-  const identityName = el('div', 'mt-identity-name', identityText);
-  const identitySub = el('div', 'mt-identity-sub', identityText);
-  const identityCode = el('div', 'mt-identity-code', identityBlock);
+  function paintCar(): void {
+    plate.style.setProperty('--team', hexOf(livery.colour));
+    plateName.textContent = state.name.trim() || DEFAULT_NAME;
+    plateSub.textContent = (state.code || autoCode(state.name)) + ', ' + state.baseCountry;
+    const ctx = mark.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 96, 96);
+    if (livery.design.mark >= 0) {
+      drawMark(ctx, 48, 48, 88, livery.design.mark, hexOf(livery.colour), hexOf(livery.accent));
+    } else {
+      ctx.fillStyle = hexOf(livery.colour);
+      ctx.beginPath();
+      ctx.arc(48, 48, 44, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
-  // =========================================================================
-  // The engine
-  // =========================================================================
+  const engine = (): (typeof offers)[number] => offers.find((o) => o.unit.id === state.powerUnitId)!;
+  const leftUsd = (): number => STARTING_BUDGET_USD - factoryUsd - engine().costUsd - state.teammate.salaryUsd;
 
-  section(panel, 'The engine',
-    'It multiplies the power and the deployment of the car the physics builds, '
-    + 'and it adds to the chance of not finishing. Outside the cost cap.');
-  const engineBoard = timingBoard(panel, ['#', 'Manufacturer', 'Power', 'Deploy', 'A season']);
-  const engineRows: { id: string; row: HTMLElement }[] = [];
-  const ranked = offers.slice().sort((a, b) => (b.powerMult + b.ersMult) - (a.powerMult + a.ersMult));
-  for (const [i, o] of ranked.entries()) {
-    const row = timingRow(engineBoard, {
-      pos: String(i + 1),
-      code: o.unit.shortName.slice(0, 3).toUpperCase(),
-      name: o.unit.shortName,
-      last: o.unit.shortName.toUpperCase(),
-      note: o.reason + ' · $' + money(o.costUsd) + ' a season · '
-        + (o.failureRate * 100).toFixed(1) + '% chance of a failure per race',
-      figs: [
-        { text: (o.powerMult * 100).toFixed(1) + '%', cls: o.powerMult >= 1.02 ? 'best' : '' },
-        { text: (o.ersMult * 100).toFixed(1) + '%', cls: o.ersMult >= 1.03 ? 'best' : '' },
-      ],
-      // Short: the tag cell sits immediately beside the figure column and an
-      // eight-character string overruns it.
-      tag: o.available
-        ? { text: o.costUsd > 0 ? '$' + Math.round(o.costUsd / 1e6) + 'M' : 'WORKS' }
-        : { text: 'LOCKED' },
-      index: i,
-      onClick: o.available ? () => { state.powerUnitId = o.unit.id; repaintChoices(); } : undefined,
+  /** Where the starting money goes. The last part is what builds the car. */
+  function paintPurse(): void {
+    purse.innerHTML = '';
+    const spare = leftUsd();
+    const top = el('div', 'tm-line-top', purse);
+    el('span', '', top, 'You start with ' + usd(STARTING_BUDGET_USD));
+    el('b', spare < 25_000_000 ? 'low' : '', top, usd(spare) + ' left to improve the car');
+    const parts: [string, number, string][] = [
+      ['Factory', factoryUsd, 'f'], ['Engine', engine().costUsd, 'e'],
+      ['Teammate', state.teammate.salaryUsd, 't'], ['Left', Math.max(0, spare), 'l'],
+    ];
+    const track = el('div', 'tc-track', purse);
+    const key = el('div', 'tc-key', purse);
+    for (const [name, value, cls] of parts) {
+      el('i', cls, track).style.width = value / STARTING_BUDGET_USD * 100 + '%';
+      const k = el('span', cls, key);
+      k.append(name + ' ');
+      el('b', '', k, usd(value));
+    }
+  }
+
+  function choice(
+    host: HTMLElement, on: boolean, name: string, facts: [string, string][],
+    pick: (() => void) | null, why = '', portrait?: WorldDriver,
+  ): void {
+    const b = btn(host, '', 'tc-choice' + (on ? ' on' : ''), () => { pick?.(); });
+    b.disabled = !pick;
+    b.setAttribute('aria-pressed', String(on));
+    if (portrait) face(b, helmetForDriver(portrait.id), livery.colour, livery.accent);
+    const words = el('span', 'tm-job-words', b);
+    el('span', 'tm-job-name', words, name);
+    if (why) el('span', 'tm-job-dept', words, why);
+    for (const [label, value] of facts) {
+      const f = el('span', 'tc-fact', b);
+      el('b', '', f, value);
+      el('span', '', f, label);
+    }
+  }
+
+  function paintChoices(): void {
+    const top = offers[0].powerMult;
+    pages[2].innerHTML = '';
+    for (const o of offers) {
+      const slower = (top / o.powerMult - 1) * 100 * TYPICAL_LAP.power;
+      choice(pages[2], o.unit.id === state.powerUnitId, o.unit.shortName, [
+        ['a lap', slower < 0.005 ? 'Fastest' : '+' + secs(slower)],
+        ['a year', o.costUsd > 0 ? usd(o.costUsd) : 'Free'],
+      ], o.available ? () => { state.powerUnitId = o.unit.id; refresh(); } : null,
+      // The whole car, not the engine alone, so Team HQ shows the same number later.
+      o.available ? 'Breaks down in about 1 race in '
+        + Math.round(1 / (NEW_TEAM_CHASSIS.failureRate + o.failureRate)) : o.reason + '.');
+    }
+    pages[3].innerHTML = '';
+    for (const d of agents) {
+      choice(pages[3], d === state.teammate, d.firstName + ' ' + d.lastName, [
+        ['rating', String(ratingsFor(d).rtg)], ['a year', usd(d.salaryUsd)],
+      ], () => { state.teammate = d; refresh(); },
+      d.age + ', ' + d.nationality + (d.experience === 0 ? ', new to racing at this level' : ''), d);
+    }
+  }
+
+  function paintReview(): void {
+    const p = pages[4];
+    p.innerHTML = '';
+    const line = (label: string, value: string, to: number): void => {
+      const r = el('div', 'tc-line', p);
+      const words = el('div', 'tm-job-words', r);
+      el('span', 'tm-job-dept', words, label);
+      el('span', 'tm-job-name', words, value);
+      btn(r, 'Change', 'btn ghost', () => go(to), 'Change: ' + label);
+    };
+    line('Team', state.name.trim() || DEFAULT_NAME, 0);
+    line('Engine', engine().unit.shortName + (engine().costUsd > 0 ? ', ' + usd(engine().costUsd) + ' a year' : ', free'), 2);
+    line('Drivers', opts.driverName + ' and ' + state.teammate.firstName + ' ' + state.teammate.lastName, 3);
+    el('p', 'tm-text', p, 'You start with the slowest car on the grid, or close to it. That is normal. '
+      + 'You have ' + usd(leftUsd()) + ' to make it faster, and the sponsors pay after every race. '
+      + 'Most new teams need three or four seasons to reach the middle of the field.');
+  }
+
+  /** Redraws what the choices changed, and keeps the keyboard on the one chosen. */
+  function refresh(): void {
+    const at = [...pages[step].querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
+    paintPurse();
+    paintChoices();
+    paintReview();
+    if (at >= 0) pages[step].querySelectorAll('button')[at]?.focus();
+  }
+
+  // --- Moving between the steps -------------------------------------------
+  const stepButtons = STEPS.map((s, i) => btn(el('li', '', bar), s.label, 'tc-step', () => go(i)));
+  opts.actions.innerHTML = '';
+  const backBtn = btn(opts.actions, 'Back', 'btn ghost', () => go(step - 1));
+  el('div', 'spacer', opts.actions).style.flex = '1';
+  const nextBtn = btn(opts.actions, 'Next', 'btn primary', () => {
+    if (step < STEPS.length - 1) go(step + 1);
+    else submit();
+  });
+
+  function go(to: number): void {
+    step = Math.max(0, Math.min(STEPS.length - 1, to));
+    pages.forEach((p, i) => { p.hidden = i !== step; });
+    title.textContent = STEPS[step].title;
+    note.textContent = STEPS[step].note;
+    stepButtons.forEach((b, i) => {
+      b.className = 'tc-step' + (i === step ? ' on' : i < step ? ' done' : '');
+      if (i === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
     });
-    if (!o.available) row.classList.add('is-locked');
-    engineRows.push({ id: o.unit.id, row });
+    backBtn.style.visibility = step === 0 ? 'hidden' : 'visible';
+    nextBtn.textContent = step === STEPS.length - 1
+      ? 'Enter the championship' : 'Next: ' + STEPS[step + 1].label.toLowerCase();
+    paintCar();
+    refresh();
+    root.scrollTop = 0;
+    right.scrollTop = 0;
+    if (ready) title.focus({ preventScroll: true });
   }
 
-  // =========================================================================
-  // The second car
-  // =========================================================================
-
-  section(panel, 'The second car',
-    'A real driver in this world. They qualify on merit, race the same physics '
-    + 'and score constructors’ points. Their salary is outside the cap.');
-  const driverBoard = timingBoard(panel, ['#', 'Free agent', 'RTG', 'Exp', 'Asking']);
-  const driverRows: { id: string; row: HTMLElement }[] = [];
-  for (const [i, d] of agents.entries()) {
-    const n = splitName(d.firstName + ' ' + d.lastName);
-    const row = timingRow(driverBoard, {
-      pos: String(i + 1),
-      code: d.code,
-      name: d.firstName + ' ' + d.lastName,
-      first: n.first, last: n.last,
-      note: d.nationality + ' · age ' + d.age + ' · '
-        + (d.experience === 0 ? 'a rookie' : d.experience + ' seasons'),
-      // The driver's RATING, from the one model that decides what one is.
-      figs: [
-        { text: String(ratingsFor(d).rtg), cls: ratingsFor(d).rtg >= 78 ? 'best' : '' },
-        { text: String(ratingsFor(d).exp) },
-      ],
-      tag: { text: '$' + money(d.salaryUsd) },
-      index: i,
-      onClick: () => { state.teammate = d; repaintChoices(); },
+  function submit(): void {
+    const paint = editor.choice();
+    const name = state.name.trim() || DEFAULT_NAME;
+    opts.onSubmit({
+      name,
+      shortName: state.shortName.trim() || name,
+      code: (state.code.trim() || autoCode(name)).toUpperCase().slice(0, 3),
+      baseCountry: state.baseCountry,
+      colour: paint.colour, accent: paint.accent, design: paint.design,
+      powerUnitId: state.powerUnitId, teammate: state.teammate,
     });
-    driverRows.push({ id: d.id, row });
   }
 
-  // =========================================================================
-  // The money
-  // =========================================================================
-
-  section(panel, 'The money', 'What you are starting with, and what it has to cover.');
-  const moneyBox = el('div', 'capgauge', panel);
-  const moneyHead = el('div', 'capgauge-head', moneyBox);
-  el('div', 'capgauge-label', moneyHead, 'Founding capital');
-  el('div', 'capgauge-value', moneyHead, '$' + money(STARTING_BUDGET_USD));
-  el('div', 'capgauge-of', moneyHead, 'cost cap $' + money(COST_CAP_USD) + ' a season');
-  const moneyNote = el('div', 'capgauge-note', moneyBox);
-
-  // =========================================================================
-  // Painting
-  // =========================================================================
-
-  function repaintIdentity(): void {
-    // Everything below is created after the editor, so the editor's own first
-    // paint reaches this before any of it exists. Nothing to repaint yet.
-    if (!ready) return;
-    const choice = livery;
-    identityBlock.style.setProperty('--team', hex(choice.colour));
-    identityName.textContent = state.name || DEFAULT_NAME;
-    identitySub.textContent = state.baseCountry + ' · entering the '
-      + 'FIA Formula One World Championship as the twelfth team';
-    identityCode.textContent = state.code || 'TBC';
-
-    identityMarkHost.innerHTML = '';
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 76;
-    identityMarkHost.appendChild(canvas);
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      if (choice.design.mark >= 0) {
-        drawMark(ctx, 38, 38, 72, choice.design.mark, hex(choice.colour), hex(choice.accent));
-      } else {
-        ctx.fillStyle = hex(choice.colour);
-        ctx.beginPath();
-        ctx.arc(38, 38, 36, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    repaintChoices();
-  }
-
-  function repaintChoices(): void {
-    for (const { id, row } of engineRows) {
-      row.classList.toggle('is-current', id === state.powerUnitId);
-    }
-    for (const { id, row } of driverRows) {
-      row.classList.toggle('is-current', id === state.teammate.id);
-    }
-
-    // The one number that makes the two contracts a single decision: what the
-    // first season's fixed bill leaves for building anything.
-    const factory = factoryAnnualCostUsd(defaultDepartments());
-    const engine = offers.find((o) => o.unit.id === state.powerUnitId)?.costUsd ?? 0;
-    const fixed = factory.staffUsd + factory.facilityUsd + engine + state.teammate.salaryUsd;
-    const left = STARTING_BUDGET_USD - fixed;
-    const capLeft = COST_CAP_USD - factory.staffUsd - factory.facilityUsd;
-    moneyNote.textContent =
-      `Your first season's fixed bill is $${money(fixed)} — $${money(factory.staffUsd)} of wages, `
-      + `$${money(factory.facilityUsd)} of facilities, $${money(engine)} for the engine and `
-      + `$${money(state.teammate.salaryUsd)} for ${state.teammate.lastName}. `
-      + `That leaves $${money(left)} in the bank to develop with, against $${money(capLeft)} `
-      + 'of cost-cap headroom. Cash is what limits you in the first seasons; the cap is what '
-      + 'limits you once the sport starts paying you.';
-    moneyNote.className = 'capgauge-note' + (left < 20_000_000 ? ' warn' : '');
-  }
-
+  go(0);
   ready = true;
-  repaintIdentity();
 
   return {
-    submit(): void {
-      const choice = editor.choice();
-      livery = choice;
-      opts.onSubmit({
-        name: state.name.trim() || DEFAULT_NAME,
-        shortName: state.shortName.trim() || state.name.trim() || DEFAULT_NAME,
-        code: (state.code.trim() || autoCode(state.name)).toUpperCase().slice(0, 3),
-        baseCountry: state.baseCountry,
-        colour: choice.colour,
-        accent: choice.accent,
-        design: choice.design,
-        powerUnitId: state.powerUnitId,
-        teammate: state.teammate,
-      });
-    },
-    dispose(): void { editor.dispose(); },
+    submit,
+    back: () => { if (step === 0) return false; go(step - 1); return true; },
+    dispose: () => editor.dispose(),
   };
 }
 
-// ===========================================================================
-// Small builders
-// ===========================================================================
-
-/** Three letters from a team name, the way an entry list abbreviates one. */
+/** Three letters from a team name, the way an entry list shortens one. */
 function autoCode(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return 'TBC';
   if (words.length === 1) return words[0].slice(0, 3).toUpperCase().padEnd(3, 'X');
-  return (words[0][0] + words[1][0] + (words[2]?.[0] ?? words[0][1] ?? 'X'))
-    .toUpperCase().padEnd(3, 'X');
+  return (words[0][0] + words[1][0] + (words[2]?.[0] ?? words[0][1] ?? 'X')).toUpperCase();
 }
 
-function el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  parent.appendChild(e);
-  return e;
-}
-
-function section(parent: HTMLElement, title: string, note: string): void {
-  const h = el('div', 'sg-section', parent);
-  el('div', 'sg-section-title', h, title);
-  el('div', 'sg-section-note', h, note);
-}
-
-function textField(
-  parent: HTMLElement, label: string, value: string, onInput: (v: string) => void,
+function field(
+  parent: HTMLElement, label: string, value: string, max: number, onInput: (v: string) => void,
 ): HTMLInputElement {
-  const f = el('div', 'sg-field', parent);
-  const id = 'mt-' + label.replace(/\W+/g, '-').toLowerCase();
-  const l = document.createElement('label');
-  l.textContent = label;
-  l.htmlFor = id;
-  f.appendChild(l);
+  const f = el('label', 'tc-field', parent);
+  el('span', '', f, label);
   const i = document.createElement('input');
-  i.id = id;
   i.type = 'text';
   i.value = value;
-  i.maxLength = 28;
+  i.maxLength = max;
   i.autocomplete = 'off';
   i.spellcheck = false;
   i.addEventListener('input', () => onInput(i.value));
   f.appendChild(i);
   return i;
-}
-
-function selectField(
-  parent: HTMLElement, label: string, options: [string, string][],
-  value: string, onChange: (v: string) => void,
-): HTMLSelectElement {
-  const f = el('div', 'sg-field', parent);
-  const id = 'mt-' + label.replace(/\W+/g, '-').toLowerCase();
-  const l = document.createElement('label');
-  l.textContent = label;
-  l.htmlFor = id;
-  f.appendChild(l);
-  const s = document.createElement('select');
-  s.id = id;
-  for (const [v, text] of options) {
-    const o = document.createElement('option');
-    o.value = v;
-    o.textContent = text;
-    s.appendChild(o);
-  }
-  s.value = value;
-  s.addEventListener('change', () => onChange(s.value));
-  f.appendChild(s);
-  return s;
 }

@@ -125,8 +125,20 @@ export interface EnvironmentState {
 /** Surface the car is currently on. Set by the race sim from track projection. */
 export type SurfaceType = 'track' | 'curb' | 'runoff' | 'grass' | 'gravel' | 'pitlane';
 
+/**
+ * What one WHEEL is on. Finer than `SurfaceType` by the green matting laid
+ * behind the kerbs, which nothing but a tyre can tell from run-off.
+ */
+export type WheelSurface = SurfaceType | 'astroturf';
+
+/** Index into the per-wheel arrays. Left is the driver's left. */
+export const WHEEL_FL = 0;
+export const WHEEL_FR = 1;
+export const WHEEL_RL = 2;
+export const WHEEL_RR = 3;
+
 /** Grip multiplier and rolling drag per surface. */
-const SURFACE_GRIP: Record<SurfaceType, number> = {
+const SURFACE_GRIP: Record<WheelSurface, number> = {
   track: 1.0,
   // A kerb takes about 15% of lateral grip and unsettles the platform.
   curb: 0.85,
@@ -134,11 +146,56 @@ const SURFACE_GRIP: Record<SurfaceType, number> = {
   grass: 0.42,
   gravel: 0.35,
   pitlane: 0.97,
+  astroturf: 0.72,
 };
 
-const SURFACE_ROLL_DRAG: Record<SurfaceType, number> = {
-  track: 1.0, curb: 1.6, runoff: 1.9, grass: 5.5, gravel: 9.0, pitlane: 1.0,
+/**
+ * Grip a soaked surface keeps, against the same surface dry. On top of the
+ * tyre's own wet curve, which only knows about tarmac.
+ */
+const SURFACE_WET_KEEP: Record<WheelSurface, number> = {
+  track: 1, curb: 0.85, runoff: 1, grass: 0.55, gravel: 1, pitlane: 1, astroturf: 0.5,
 };
+
+/** Rolling resistance, as a multiple of a tyre on tarmac. */
+const SURFACE_ROLL_DRAG: Record<WheelSurface, number> = {
+  track: 1.0, curb: 1.6, runoff: 1.9, grass: 5.5, gravel: 9.0, pitlane: 1.0, astroturf: 1.9,
+};
+/** Rolling resistance of a whole car on tarmac, N. */
+const ROLL_DRAG_N = 220;
+/**
+ * Gravel at speed, same units. The stones have to be thrown out of the way, so
+ * a trap costs about 1 g fast and little at a crawl. A car can creep out of one.
+ */
+const GRAVEL_PLOUGH_DRAG = 36;
+/** Half the distance between the wheels of one axle, metres. */
+export const HALF_TRACK_M = 0.8;
+/** Share of an axle's load that moves to the outside wheel per g of cornering. */
+const LOAD_SHIFT_PER_G = 0.05;
+
+/** How each wheel shakes the car, 0..1. */
+const SURFACE_SHAKE: Record<WheelSurface, number> = {
+  track: 0, curb: 0.85, runoff: 0.3, grass: 0.55, gravel: 0.55, pitlane: 0, astroturf: 0.3,
+};
+
+/** Battery charge from lifting off, as a share of the most it takes in braking. */
+const LIFT_HARVEST_SHARE = 0.4;
+/** Pedal at which the generator has let go. Above it the pedal is all engine, and grip can be shared out by it. */
+const LIFTED_PEDAL = 0.1;
+/** The same at full throttle in Harvest, where the engine drives the generator. */
+const FLAT_OUT_HARVEST_SHARE = 0.15;
+/** Most the generator may hold the car back while it does, N: about 0.1 g. */
+const LIFT_HARVEST_FORCE_N = 800;
+/** Losses between the wheels and the battery. */
+const HARVEST_EFFICIENCY = 0.85;
+
+/** How fast a locking wheel stops turning, per second, at the edge and fully locked. */
+const LOCK_RATE_MIN = 5;
+const LOCK_RATE_MAX = 34;
+/** How fast it catches the road up again once released, per second. */
+const ROLL_RATE = 22;
+/** Speed a driven wheel reaches spinning against a standing car, rad/s. */
+const SPIN_AT_REST_RADS = 55;
 
 const G = 9.81;
 
@@ -174,6 +231,13 @@ const KERB_HEAVE_M = 0.030;
  */
 const LOCKUP_FULL_EXCESS = 0.45;
 
+/** Shake from the worst flat spot there is, at full speed, 0..1. */
+const FLAT_SPOT_SHAKE = 0.8;
+
+function surfaceGripOf(kind: WheelSurface, wetness: number): number {
+  return SURFACE_GRIP[kind] * (1 - (1 - SURFACE_WET_KEEP[kind]) * clamp01(wetness));
+}
+
 // --- Barrier contact ------------------------------------------------------
 /** Restitution for a pure graze, where the velocity is parallel to the wall. */
 const BARRIER_RESTITUTION_GRAZE = 0.12;
@@ -195,6 +259,8 @@ const BARRIER_SCRAPE_RATE = 0.5;
 const BARRIER_YAW_DAMP_RATE = 2.5;
 /** Below this speed, m/s, a car held against a wall is simply stopped. */
 const BARRIER_REST_MS = 0.4;
+/** As fast as reverse goes, m/s. */
+const REVERSE_TOP_MS = 8;
 
 /**
  * Sideslip-damper rate, 1/s, and its growth with speed. See the block in
@@ -363,6 +429,11 @@ const BOOST_RATE_CLOSING = 22.0;
  */
 const RACK_TAPER_PER_MS = 0.062;
 
+/** One click of the brake balance knob, and how far it turns. */
+const BRAKE_BIAS_CLICK = 0.005;
+const BRAKE_BIAS_MIN = 0.5;
+const BRAKE_BIAS_MAX = 0.74;
+
 /**
  * Fraction of full steering lock the rack allows at a given speed, as a real
  * speed-sensitive rack is geared — a hyperbola in speed.
@@ -444,6 +515,8 @@ export class VehiclePhysics {
    * command, already served, and the gearbox is free to protect itself.
    */
   private servedGearRequest = 0;
+  /** The last manual gear request the gearbox has read. */
+  get gearServed(): number { return this.servedGearRequest; }
 
   // --- Tires ---------------------------------------------------------------
   readonly frontTires = new TireState();
@@ -461,7 +534,37 @@ export class VehiclePhysics {
   drsAvailable = false;
   drsOpen = false;
 
-  surface: SurfaceType = 'track';
+  /** What the middle of the car is over. Writing it puts all four wheels there. */
+  get surface(): SurfaceType { return this.bodySurface; }
+  set surface(kind: SurfaceType) {
+    this.bodySurface = kind;
+    this.setWheels(kind, kind, kind, kind);
+  }
+  private bodySurface: SurfaceType = 'track';
+  /** What each wheel is on, in `WHEEL_FL`..`WHEEL_RR` order. */
+  readonly wheelSurface: WheelSurface[] = ['track', 'track', 'track', 'track'];
+  /**
+   * How deep in the gravel each wheel is, 0..1. Traps are raked thin at the
+   * edge, so clipping one costs a wobble and going in costs the corner.
+   */
+  readonly wheelSink = new Float64Array([1, 1, 1, 1]);
+
+  /** What each wheel is on, when they are not all on the same thing. */
+  setWheels(fl: WheelSurface, fr: WheelSurface, rl: WheelSurface, rr: WheelSurface): void {
+    const w = this.wheelSurface;
+    w[WHEEL_FL] = fl; w[WHEEL_FR] = fr; w[WHEEL_RL] = rl; w[WHEEL_RR] = rr;
+    this.wheelSink.fill(1);
+  }
+
+  /**
+   * How fast each wheel is really turning, rad/s, in `WHEEL_FL`..`WHEEL_RR`
+   * order. Forward is positive.
+   *
+   * This is the number to draw. It is the road speed over the tyre radius until
+   * a wheel locks (falls to zero while the car slides on), spins (runs ahead of
+   * the car) or the car rolls backwards (goes negative).
+   */
+  readonly wheelRateRadS = new Float64Array(4);
   /** Banking angle of the surface under the car, radians. */
   bankingRad = 0;
   /** Longitudinal grade, positive uphill. */
@@ -645,8 +748,8 @@ export class VehiclePhysics {
    */
   get brakeLimitFraction(): number {
     const spec = this.spec;
-    const front = spec.maxBrakeForceN * spec.brakeBalanceFront;
-    const rear = spec.maxBrakeForceN * (1 - spec.brakeBalanceFront);
+    const front = spec.maxBrakeForceN * this.brakeBiasFront;
+    const rear = spec.maxBrakeForceN * (1 - this.brakeBiasFront);
     if (front <= 1 || rear <= 1) return 1;
     // Same friction-circle reasoning as the traction limit: braking capacity is
     // what is left over from cornering, which is why you cannot brake at the
@@ -658,7 +761,12 @@ export class VehiclePhysics {
 
     const limitFront = fAvail / front;
     const limitRear = rAvail / rear;
-    return clamp(Math.min(limitFront, limitRear), 0.1, 1);
+    // There is always a little left for the brakes: three tenths of what a tyre
+    // has costs a twentieth of its turning. A share, not a fixed tenth of the
+    // pedal, which on worn or wet tyres was everything the front had, and the car
+    // ran straight on with its wheels turned.
+    const floor = Math.min(0.1, 0.3 * Math.min(this.capFrontN / front, this.capRearN / rear));
+    return clamp(Math.min(limitFront, limitRear), Math.max(floor, 0.02), 1);
   }
 
   // --- Scratch (pre-allocated; step() must not allocate) -------------------
@@ -676,6 +784,7 @@ export class VehiclePhysics {
   private boost = 0;
 
   private vibrationPhase = 0;
+  private vibrationLevel = 0;
 
   constructor(spec: VehicleSpec, startCompound: CompoundId = 'medium') {
     this.spec = spec;
@@ -702,9 +811,33 @@ export class VehiclePhysics {
     return Math.sqrt(vx * vx + vy * vy);
   }
 
+  /** What the driver has dialled in on top of the setup, share of the front. */
+  private brakeBiasTrim = 0;
+
+  /** Share of the braking done by the front wheels. */
+  get brakeBiasFront(): number {
+    return clamp(this.spec.brakeBalanceFront + this.brakeBiasTrim, BRAKE_BIAS_MIN, BRAKE_BIAS_MAX);
+  }
+
+  /** One click of the balance knob, forwards for positive. */
+  nudgeBrakeBias(clicks: number): void {
+    const want = clamp(this.brakeBiasFront + clicks * BRAKE_BIAS_CLICK, BRAKE_BIAS_MIN, BRAKE_BIAS_MAX);
+    this.brakeBiasTrim = want - this.spec.brakeBalanceFront;
+  }
+
+  /** Resistance to being turned, approximated for an F1 mass distribution. */
+  get yawInertiaKgM2(): number {
+    return this.totalMassKg * 1.42;
+  }
+
   /** Speed in km/h — the number on the HUD. */
   get speedKph(): number {
     return this.speedMs * MS_TO_KPH;
+  }
+
+  /** Slip angle of the rear axle, in the sign `slipSteerRad` uses. */
+  get rearSlipRad(): number {
+    return this.alphaRearLag;
   }
 
   /** Forward speed only; negative when rolling backwards. */
@@ -750,6 +883,7 @@ export class VehiclePhysics {
     // sees is a new one. Leaving this set would mean a car re-gridded between
     // sessions ignored the first gear its driver asked for.
     this.servedGearRequest = 0;
+    this.wheelRateRadS.fill(speedMs / this.spec.tireRadiusM);
     this.alphaFrontLag = 0;
     this.alphaRearLag = 0;
     this.boost = 0;
@@ -784,6 +918,7 @@ export class VehiclePhysics {
     this.localVelY = 0;
     this.yawRate = 0;
     this.wheelSpin = 0;
+    this.wheelRateRadS.fill(0);
     this.vibration = 0;
     this.alphaFrontLag = 0;
     this.alphaRearLag = 0;
@@ -996,7 +1131,7 @@ export class VehiclePhysics {
     // not at all on the straight before it. Driven from the same oscillator the
     // vibration and the haptics use, so the strike, the shake and the rumble
     // are the same event rather than three unrelated ones.
-    const heaveDisturbanceM = this.surface === 'curb'
+    const heaveDisturbanceM = this.anyWheelOn('curb')
       ? KERB_HEAVE_M * clamp01(speed / 25) * Math.max(0, Math.sin(this.vibrationPhase))
       : 0;
 
@@ -1019,11 +1154,16 @@ export class VehiclePhysics {
     // rubbered-and-flooded). Keeping them separate is what lets a car run
     // wide onto a damp, unrubbered part of the road and find MORE grip than
     // the racing line has, which is the defining move of a wet Grand Prix.
-    const surfaceGrip = SURFACE_GRIP[this.surface] * env.surfaceGrip;
-    this.surfaceGripNow = surfaceGrip;
+    //
+    // Wheel by wheel, because two wheels on the grass is the commonest way to
+    // be off the road and half a car's grip is what it leaves.
+    const rightShare = clamp(0.5 + this.lateralG * LOAD_SHIFT_PER_G, 0.25, 0.75);
+    const gripFront = this.axleSurfaceGrip(WHEEL_FL, rightShare, env.wetness);
+    const gripRear = this.axleSurfaceGrip(WHEEL_RL, rightShare, env.wetness);
+    this.surfaceGripNow = Math.min(gripFront, gripRear) * env.surfaceGrip;
     this.weatherGripNow = env.surfaceGrip;
-    const muFront = spec.baseMu * this.frontTires.grip * surfaceGrip;
-    const muRear = spec.baseMu * this.rearTires.grip * surfaceGrip;
+    const muFront = spec.baseMu * this.frontTires.grip * gripFront * env.surfaceGrip;
+    const muRear = spec.baseMu * this.rearTires.grip * gripRear * env.surfaceGrip;
 
     // --- Steering ---------------------------------------------------------
     // Speed-sensitive steering limit — the rack, not an assist. See
@@ -1144,7 +1284,7 @@ export class VehiclePhysics {
     // Engages only below walking pace, as a real gearbox does, and is
     // deliberately feeble: reverse exists to recover from a spin or a gravel
     // trap, not to be driven.
-    this.inReverse = c.reverse && vx < 1.2 && vx > -8;
+    this.inReverse = c.reverse && vx < 1.2 && vx > -REVERSE_TOP_MS - 1;
 
     // --- What the drivetrain would deliver at FULL pedal, right now ---------
     //
@@ -1176,10 +1316,19 @@ export class VehiclePhysics {
       (p / Math.max(this.rpm * 0.10472, 1)) * gearRatioNow * spec.driveEfficiency / spec.tireRadiusM,
       (p * spec.driveEfficiency) / Math.max(absVx, 3),
     );
-    this.driveForceFullN = wheelForceFor(icePowerFull + deployFull);
+    const brake = clamp01(c.brake);
+    /** What the generator may take at this speed with the brake off, W. */
+    const harvestRoomW = !this.inReverse && brake < 0.05 && vx > 8
+      ? LIFT_HARVEST_FORCE_N * HARVEST_EFFICIENCY * vx : 0;
+    const flatOutHarvestW = c.ersMode !== 'harvest' || this.batteryJ >= spec.batteryCapacityJ ? 0
+      : Math.min(spec.maxHarvestW * ersModeNow.harvest * FLAT_OUT_HARVEST_SHARE, harvestRoomW);
+    this.driveForceFullN = wheelForceFor(icePowerFull + deployFull)
+      - flatOutHarvestW / HARVEST_EFFICIENCY / Math.max(vx, 8);
 
     if (this.inReverse) {
-      const reverseForce = 5200 * clamp01(Math.max(throttle, c.brake));
+      // Fades out over the last of it. A hard stop at the top speed handed the
+      // pedal back to the brakes, on and off, for as long as it was held.
+      const reverseForce = 5200 * clamp01(Math.max(throttle, c.brake)) * clamp01(REVERSE_TOP_MS + vx);
       driveForce = -reverseForce;
       this.fuelL = Math.max(0, this.fuelL - 0.004 * dt);
       this.gear = -1;
@@ -1203,15 +1352,14 @@ export class VehiclePhysics {
     }
 
     // --- Longitudinal: brakes ---------------------------------------------
-    const brake = clamp01(c.brake);
     let brakeForceFront = 0;
     let brakeForceRear = 0;
     // While reversing, the brake pedal is what drives it (see above), so it must
     // not also be applied as a brake or the car would never move.
     if (!this.inReverse && brake > 0.001 && absVx > 0.15) {
       const total = spec.maxBrakeForceN * brake;
-      brakeForceFront = total * spec.brakeBalanceFront;
-      brakeForceRear = total * (1 - spec.brakeBalanceFront);
+      brakeForceFront = total * this.brakeBiasFront;
+      brakeForceRear = total * (1 - this.brakeBiasFront);
 
       // Harvest under braking. The MGU-K recovers from the rear axle, which is
       // why harvesting reduces the rear brake's mechanical share.
@@ -1223,6 +1371,23 @@ export class VehiclePhysics {
       if (harvestW > 0) {
         this.ersHarvestW = harvestW;
         this.batteryJ = Math.min(spec.batteryCapacityJ, this.batteryJ + harvestW * dt);
+      }
+    }
+
+    // Lifting off charges the battery too, less than braking does. The energy
+    // comes out of the car, so it is felt as engine braking. In Harvest the
+    // engine also turns the generator while it pulls, which costs top speed.
+    if (harvestRoomW > 0) {
+      const lift = Math.max(0, 1 - throttle / LIFTED_PEDAL);
+      const harvestW = Math.min(
+        lift * Math.min(spec.maxHarvestW * ersModeNow.harvest * LIFT_HARVEST_SHARE, harvestRoomW)
+          + throttle * flatOutHarvestW,
+        (spec.batteryCapacityJ - this.batteryJ) / dt,
+      );
+      if (harvestW > 1) {
+        this.ersHarvestW = harvestW;
+        this.batteryJ = Math.min(spec.batteryCapacityJ, this.batteryJ + harvestW * dt);
+        driveForce -= harvestW / HARVEST_EFFICIENCY / vx;
       }
     }
 
@@ -1278,8 +1443,8 @@ export class VehiclePhysics {
         // the penalty it earned.
         const wanted = (vx - limitMs) * mass * 2.2;
         const applied = Math.min(wanted, mass * G * PIT_LIMITER_MAX_DECEL_G);
-        brakeForceFront += applied * spec.brakeBalanceFront;
-        brakeForceRear += applied * (1 - spec.brakeBalanceFront);
+        brakeForceFront += applied * this.brakeBiasFront;
+        brakeForceRear += applied * (1 - this.brakeBiasFront);
       }
     }
 
@@ -1290,8 +1455,11 @@ export class VehiclePhysics {
     const capFront = muFront * loadFront;
     const capRear = muRear * loadRear;
 
-    let fxFront = -brakeForceFront;
-    let fxRear = driveForce - brakeForceRear;
+    // A brake slows the car whichever way it is rolling. Without the sign, one
+    // pressed while it rolled back pushed it back harder: 100 km/h in reverse.
+    const rolling = vx < 0 ? -1 : 1;
+    let fxFront = -brakeForceFront * rolling;
+    let fxRear = driveForce - brakeForceRear * rolling;
 
     frictionCircleScale(fxFront, fyFront, capFront, this.frontScale);
     frictionCircleScale(fxRear, fyRear, capRear, this.rearScale);
@@ -1317,12 +1485,12 @@ export class VehiclePhysics {
         // how far past the limit the axle is and for how long, and the two ends
         // do it for opposite reasons — see `frontLockup`.
         this.frontLockup = clamp01(frontExcess / LOCKUP_FULL_EXCESS);
-        this.frontTires.flatSpot(frontExcess, dt);
+        this.frontTires.flatSpot(frontExcess, dt, absVx);
       }
       if (rearExcess > 0.04) {
         this.wheelsLocked = true;
         this.rearLockup = clamp01(rearExcess / LOCKUP_FULL_EXCESS);
-        this.rearTires.flatSpot(rearExcess, dt);
+        this.rearTires.flatSpot(rearExcess, dt, absVx);
       }
     }
 
@@ -1335,7 +1503,9 @@ export class VehiclePhysics {
     this.rearLongitudinalN = fxRear;
 
     // --- Resistive forces --------------------------------------------------
-    const rollDrag = 220 * SURFACE_ROLL_DRAG[this.surface] * Math.sign(vx || 1);
+    const dragLeft = this.wheelRollDragN(WHEEL_FL, speed) + this.wheelRollDragN(WHEEL_RL, speed);
+    const dragRight = this.wheelRollDragN(WHEEL_FR, speed) + this.wheelRollDragN(WHEEL_RR, speed);
+    const rollDrag = (dragLeft + dragRight) * Math.sign(vx || 1);
     // Gravity component along the slope. Uphill costs, downhill gains.
     const gradeForce = -weightN * this.gradeRatio;
     // Banking adds lateral support toward the inside of the corner.
@@ -1363,8 +1533,11 @@ export class VehiclePhysics {
     vy += (ay - this.yawRate * vx) * dt;
 
     // Yaw: moment from the lateral forces about the CoG, over yaw inertia.
-    const yawInertia = mass * 1.42; // approximated for an F1 mass distribution
-    const yawMoment = fyFrontFinal * spec.cogToFrontM * Math.cos(steerAngle) - fyRearFinal * rearArm;
+    const yawInertia = this.yawInertiaKgM2;
+    // The side that is held back is the side the car turns towards.
+    const dragMoment = (dragLeft - dragRight) * HALF_TRACK_M * clamp(vx / 3, -1, 1);
+    const yawMoment = fyFrontFinal * spec.cogToFrontM * Math.cos(steerAngle) - fyRearFinal * rearArm
+      + dragMoment;
     this.yawRate += (yawMoment / yawInertia) * dt;
 
     // --- Yaw damping: a SIDESLIP damper, not a brake on rotation ------------
@@ -1468,20 +1641,69 @@ export class VehiclePhysics {
       ? clamp01((c.throttle - tractionLimit) / Math.max(1 - tractionLimit, 0.05))
       : 0;
 
+    this.updateWheelRates(dt, vx);
+
     this.frontTires.update(dt, frontSlipSpeed, loadFront, staticFront, env.trackTempC, env.wetness, env.abrasion, this.speedMs);
     this.rearTires.update(dt, rearSlipSpeed, loadRear, staticRear, env.trackTempC, env.wetness, env.abrasion, this.speedMs);
 
     // --- Vibration ---------------------------------------------------------
     // Kerbs produce a high-frequency oscillation; lock-ups produce a lower one.
     let targetVib = 0;
-    if (this.surface === 'curb') targetVib = 0.85;
-    else if (this.surface === 'grass' || this.surface === 'gravel') targetVib = 0.55;
-    else if (this.surface === 'runoff') targetVib = 0.3;
+    for (let i = 0; i < 4; i++) targetVib = Math.max(targetVib, SURFACE_SHAKE[this.wheelSurface[i]]);
     if (this.wheelsLocked) targetVib = Math.max(targetVib, 0.65);
     targetVib *= clamp01(speed / 20);
+    // A flat spot thumps once a turn, so it is faint in a hairpin and hard to
+    // ignore at the end of a straight.
+    const flat = Math.max(this.frontTires.flatSpotDepth, this.rearTires.flatSpotDepth);
+    if (flat > 0) targetVib = Math.max(targetVib, FLAT_SPOT_SHAKE * flat * clamp01(speed / 75));
 
-    this.vibrationPhase += dt * (this.surface === 'curb' ? 62 : 24);
-    this.vibration = damp(this.vibration, targetVib, 14, dt) * (0.65 + 0.35 * Math.sin(this.vibrationPhase));
+    this.vibrationPhase += dt * (this.anyWheelOn('curb') ? 62 : 24);
+    // The oscillation is on what is felt, not on what is remembered: folded back
+    // into the running value it cut a kerb down to a fifth of itself.
+    this.vibrationLevel = damp(this.vibrationLevel, targetVib, 14, dt);
+    this.vibration = this.vibrationLevel * (0.65 + 0.35 * Math.sin(this.vibrationPhase));
+  }
+
+  private anyWheelOn(kind: WheelSurface): boolean {
+    const w = this.wheelSurface;
+    return w[0] === kind || w[1] === kind || w[2] === kind || w[3] === kind;
+  }
+
+  /** Surface grip of one axle, its two wheels weighted by the load they carry. */
+  private axleSurfaceGrip(left: number, rightShare: number, wetness: number): number {
+    const l = this.wheelSurface[left], r = this.wheelSurface[left + 1];
+    if (l === r) return surfaceGripOf(l, wetness);
+    return surfaceGripOf(l, wetness) * (1 - rightShare) + surfaceGripOf(r, wetness) * rightShare;
+  }
+
+  private wheelRollDragN(wheel: number, speed: number): number {
+    const kind = this.wheelSurface[wheel];
+    let mult = SURFACE_ROLL_DRAG[kind];
+    if (kind === 'gravel') {
+      mult += (GRAVEL_PLOUGH_DRAG - mult) * clamp01((speed - 4) / 18) * this.wheelSink[wheel];
+    }
+    return ROLL_DRAG_N * 0.25 * mult;
+  }
+
+  /** Moves the four wheel speeds towards what each tyre is doing. */
+  private updateWheelRates(dt: number, vx: number): void {
+    const rolling = vx / this.spec.tireRadiusM;
+    // The inside wheel is the lighter one, so it stops first.
+    const insideLeft = this.lateralG > 0;
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2;
+      const lock = front ? this.frontLockup : this.rearLockup;
+      let target = rolling;
+      let rate = ROLL_RATE;
+      if (lock > 0) {
+        target = 0;
+        const inside = (i === WHEEL_FL || i === WHEEL_RL) === insideLeft;
+        rate = (LOCK_RATE_MIN + (LOCK_RATE_MAX - LOCK_RATE_MIN) * lock) * (inside ? 1.4 : 0.7);
+      } else if (!front && this.wheelSpin > 0.02 && !this.inReverse) {
+        target = rolling + this.wheelSpin * Math.max(SPIN_AT_REST_RADS - rolling * 0.45, rolling * 0.12);
+      }
+      this.wheelRateRadS[i] += (target - this.wheelRateRadS[i]) * Math.min(1, rate * dt);
+    }
   }
 
   // =========================================================================
@@ -1496,6 +1718,10 @@ export class VehiclePhysics {
         spec.idleRpm, spec.redlineRpm * 0.5);
       return;
     }
+
+    // Out of reverse into first. There is no automatic change that would do it:
+    // they go up one at a time, and only from near the limiter.
+    if (this.gear < 1) { this.gear = 1; this.shiftTimer = 0; }
 
     if (this.shiftTimer > 0) {
       this.shiftTimer -= dt;

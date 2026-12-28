@@ -58,7 +58,7 @@ import type { TrackSpline } from '../track/TrackSpline';
 
 /** How a captured material set is laid over one surface. */
 export interface PhotoSpec {
-  /** Set id in `public/assets/materials/manifest.json` — `asphalt`, `grass`. */
+  /** Set id in `public/assets/materials/packed.json` — `asphalt`, `grass`. */
   set: string;
   /**
    * Tiling frequency, cycles per metre.
@@ -137,6 +137,8 @@ export interface SurfaceProfile {
   photo?: PhotoSpec;
   /** How deep the surface is, metres, for parallax occlusion. 0 is flat. */
   relief?: number;
+  /** Stands up. The maps run along it and up it instead of straight down through it. */
+  upright?: boolean;
 
   // --- Road-surface terms --------------------------------------------------
   //
@@ -204,6 +206,24 @@ export function setAdvancedSurfaces(level: number, sun: THREE.Vector3): void {
   SUN_DIR.value.copy(sun);
 }
 const SUN_DIR = { value: new THREE.Vector3(0, 1, 0) };
+
+/**
+ * How far the ground goes by, in metres along world x and z, while one frame is seen.
+ *
+ * At 300 km/h the road moves a metre and a half between one frame and the next. Every
+ * stone in it is somewhere else each time, so a road that is perfectly sharp in every
+ * frame is television static in motion. An eye, and a camera, sees streaks. So the
+ * footprint a pixel reads the ground with is made that much longer in the direction of
+ * travel, and the texture unit does the averaging: no noise, and nothing at a standstill.
+ */
+const RUSH = { value: new THREE.Vector2(0, 0) };
+/** Beyond this a frame shows one long streak anyway. */
+const RUSH_MOST_M = 1.4;
+
+export function setGroundRush(x: number, z: number): void {
+  const far = Math.hypot(x, z), k = far > RUSH_MOST_M ? RUSH_MOST_M / far : 1;
+  RUSH.value.set(x * k, z * k);
+}
 
 export const SURFACES: Record<string, SurfaceProfile> = {
   /**
@@ -393,19 +413,14 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     // not become a mirror, and a scene where it does looks flooded.
     wetResponse: 0.3,
   },
-  /** Concrete walls and barriers. Planar projection, so no bump. */
+  /** Concrete walls and barriers. */
   wall: {
     scaleA: 0.5, scaleB: 0.06,
     strengthA: 0.16, strengthB: 0.12,
     normalStrength: 0,
     roughnessVariation: 0.1,
     roughness: 0.8, metalness: 0.04,
-    // ambientCG Concrete034, CC0, and NO captured normal — `normalStrength` is
-    // omitted rather than set small. The projection is planar in XZ, so on a
-    // barrier it is stretched into vertical streaks, and that is as true of a
-    // photographed normal as of a procedural one. The albedo survives the
-    // stretch (a smeared stain still reads as a stain); a normal does not
-    // (a smeared bump reads as corduroy).
+    upright: true,
     photo: { set: 'concrete', scale: 0.35, strength: 0.72, roughness: 0.45 },
     // Only the splash line at the bottom is ever really wet, and this shader
     // has no way to know where that is.
@@ -856,6 +871,9 @@ POOL_TEX.minFilter = THREE.LinearFilter;
 POOL_TEX.generateMipmaps = false;
 POOL_TEX.needsUpdate = true;
 
+/** How wet the ground is, as a uniform that everything lying on it can share. */
+export const surfaceWet = { value: WET };
+
 /**
  * Tells the whole circuit how wet it is.
  *
@@ -1137,7 +1155,7 @@ export class SurfaceDetail {
     // honest answer — a seam you cannot resolve is not a seam, it is part of
     // the average colour of the road.
     const aggCode = aggregate <= 0 ? '' : /* glsl */`
-      float aggN = texture2D(uGrain, vDetailPos.xz * ${f(profile.aggregateScale ?? 5.5)} + vec2(0.31, 0.67)).r;
+      float aggN = sdRead(uGrain, vDetailPos.xz * ${f(profile.aggregateScale ?? 5.5)} + vec2(0.31, 0.67), ${f(profile.aggregateScale ?? 5.5)}).r;
       // A gentler contrast stretch than 0.40..0.76. Narrowing the window is
       // what turns a smooth noise field into discrete speckle, and discrete
       // speckle a fraction of a pixel across is the definition of aliasing.
@@ -1151,7 +1169,7 @@ export class SurfaceDetail {
     const seamCode = seams <= 0 ? '' : /* glsl */`
       float seamN = texture2D(uGrain, vDetailPos.xz * ${f(profile.seamScale ?? 0.05)} + vec2(0.73, 0.19)).b;
       float seamJoint = 1.0 - smoothstep(0.0, 0.014 + fwidth(seamN) * 2.0, abs(seamN - 0.5));
-      float crackN = texture2D(uGrain, vDetailPos.xz * ${f((profile.seamScale ?? 0.05) * 5.0)} + vec2(0.41, 0.62)).b;
+      float crackN = sdRead(uGrain, vDetailPos.xz * ${f((profile.seamScale ?? 0.05) * 5.0)} + vec2(0.41, 0.62), ${f((profile.seamScale ?? 0.05) * 5.0)}).b;
       float crackLine = 1.0 - smoothstep(0.0, 0.02 + fwidth(crackN) * 2.0, abs(crackN - 0.5));
       dMix *= 1.0 - (seamJoint * 0.6 + crackLine * 0.4) * ${f(seams * 0.45)};
     `;
@@ -1193,7 +1211,7 @@ export class SurfaceDetail {
        * the whole term fades with the water the map already carries.
        */
       float marbFringe = smoothstep(0.30, 0.12, rubRaw) * smoothstep(0.015, 0.06, rubRaw);
-      float marbN = texture2D(uGrain, vDetailPos.xz * 6.5 + vec2(0.57, 0.13)).g;
+      float marbN = sdRead(uGrain, vDetailPos.xz * 6.5 + vec2(0.57, 0.13), 6.5).g;
       float marbW = fwidth(marbN);
       float marbSpeck = smoothstep(0.60 - marbW, 0.82 + marbW, marbN);
       float resolveMarb = detailResolve(6.5 * 64.0);
@@ -1217,22 +1235,22 @@ export class SurfaceDetail {
      * that and needs the fade spelled out.
      */
     const photoColourCode = pStrength <= 0 ? '' : /* glsl */`
-      vec3 pDet = texture2D(uPhotoColor, pUv).rgb * uPhotoInvMean;
+      vec3 pDet = sdRead(uPhotoColor, pUv, uPhotoScale).rgb * uPhotoInvMean;
       diffuseColor.rgb *= mix(vec3(1.0), pDet, ${f(pStrength)});
-      ${!photo?.ao ? '' : /* glsl */`
+      ${!photo?.pack ? '' : /* glsl */`
         // Cavity occlusion from the capture. Held well below the albedo's
         // strength: this is contact shadowing that the real lighting cannot
         // know about, and laying it on hard is what makes a photo-textured
         // surface read as a printed picture of ground rather than as ground.
-        diffuseColor.rgb *= mix(1.0, texture2D(uPhotoAO, pUv).r, ${f(pStrength * 0.55)});
+        diffuseColor.rgb *= mix(1.0, pPack.r, ${f(pStrength * 0.55)});
       `}
     `;
-    const photoRoughCode = pRough <= 0 || !photo?.roughness ? '' : /* glsl */`
-      roughnessFactor = mix(roughnessFactor, texture2D(uPhotoRough, pUv).g, ${f(pRough)});
+    const photoRoughCode = pRough <= 0 || !photo?.pack ? '' : /* glsl */`
+      roughnessFactor = mix(roughnessFactor, pPack.g, ${f(pRough)});
     `;
     const photoNormalCode = pNormal <= 0 ? '' : /* glsl */`
       {
-        vec3 pn = texture2D(uPhotoNormal, pUv).xyz * 2.0 - 1.0;
+        vec3 pn = sdRead(uPhotoNormal, pUv, uPhotoScale).xyz * 2.0 - 1.0;
         float pRes = detailResolve(${f(pScale * PHOTO_CYCLES_PER_TILE)});
         // Flattened by water for the same reason every other bump here is:
         // standing water is a mirror, and a mirror with relief in it reads as
@@ -1278,14 +1296,14 @@ export class SurfaceDetail {
      * as well. Height is the scan's own where there is one, else the grain.
      */
     const reliefM = profile.relief ?? 0;
-    const heightAt = photo?.height
-      ? `textureLod(uPhotoHeight, p * ${f(pScale)}, lod).r`
+    const heightAt = photo?.pack
+      ? `textureLod(uPhotoPack, p * ${f(pScale)}, lod).b`
       : `textureLod(uGrain, p * ${f(profile.aggregateScale ?? profile.scaleA * 2)} + vec2(0.31, 0.67), lod).r`;
     // Texels per metre: the mip is chosen once for the whole walk. Letting the
     // sampler choose means up to sixteen reads a step for a height that is
     // about to be thrown away.
-    const heightTpm = photo?.height
-      ? pScale * ((photo.height.image as { width?: number } | null)?.width ?? 1024)
+    const heightTpm = photo?.pack
+      ? pScale * ((photo.pack.image as { width?: number } | null)?.width ?? 1024)
       : (profile.aggregateScale ?? profile.scaleA * 2) * ((this.grain.image as { width?: number } | null)?.width ?? 512);
     const reliefPars = reliefM <= 0 ? '' : /* glsl */`
       float sdHeight(vec2 p, float lod) { return ${heightAt}; }
@@ -1345,30 +1363,37 @@ export class SurfaceDetail {
       shader.uniforms.uWet = { value: WET };
       shader.uniforms.uAdvanced = ADVANCED;
       shader.uniforms.uSunDir = SUN_DIR;
+      shader.uniforms.uRush = RUSH;
       shader.uniforms.uRippleTex = RIPPLE_TEX;
       shader.uniforms.uRipple = RIPPLE;
-      if (photo?.height) shader.uniforms.uPhotoHeight = { value: photo.height };
+      if (photo?.pack) shader.uniforms.uPhotoPack = { value: photo.pack };
       shader.uniforms.uWetResponse = { value: profile.wetResponse ?? 1 };
       if (photo) {
         shader.uniforms.uPhotoColor = { value: photo.color };
         shader.uniforms.uPhotoInvMean = { value: photo.invMean };
         shader.uniforms.uPhotoScale = { value: pScale };
-        if (photo.ao) shader.uniforms.uPhotoAO = { value: photo.ao };
-        if (pRough > 0 && photo.roughness) shader.uniforms.uPhotoRough = { value: photo.roughness };
         if (pNormal > 0 && photo.normal) shader.uniforms.uPhotoNormal = { value: photo.normal };
       }
 
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;')
+        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}`)
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+          `#include <begin_vertex>
+          vDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          ${!profile.upright ? '' : /* glsl */`
+            vec3 sdFace = mat3(modelMatrix) * objectNormal;
+            float sdFlat = length(sdFace.xz);
+            vUpright = abs(sdFace.y) > sdFlat ? vDetailPos.xz
+              : vec2(dot(vDetailPos.xz, vec2(-sdFace.z, sdFace.x) / max(sdFlat, 1e-4)), vDetailPos.y);
+          `}`,
         );
 
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', /* glsl */`
           #include <common>
           varying vec3 vDetailPos;
+          ${profile.upright ? 'varying vec2 vUpright;' : ''}
           uniform sampler2D uGrain;
           uniform sampler2D uGrainNormal;
           uniform vec2 uScale;
@@ -1384,22 +1409,32 @@ export class SurfaceDetail {
           uniform vec3 uSunDir;
           uniform sampler2D uRippleTex;
           uniform vec4 uRipple;
+          uniform vec2 uRush;
+          /** The pixel's footprint on the ground in metres, as long as the ground moves in a frame. */
+          vec2 sdGx, sdGy;
+          void sdFoot(vec2 at, vec2 rush) {
+            sdGx = dFdx(at);
+            sdGy = dFdy(at);
+            float ax = dot(sdGx, rush), ay = dot(sdGy, rush);
+            if (abs(ax) > abs(ay)) sdGx += ax < 0.0 ? -rush : rush;
+            else sdGy += ay < 0.0 ? -rush : rush;
+          }
+          /** A map of the ground, \`k\` of it to the metre. */
+          vec4 sdRead(sampler2D map, vec2 at, float k) { return textureGrad(map, at, sdGx * k, sdGy * k); }
           /** Where on the ground this pixel lands once relief is allowed for. */
           vec2 sdXZ;
           float sdShade;
-          ${!photo?.height ? '' : 'uniform sampler2D uPhotoHeight;'}
+          ${!photo?.pack ? '' : 'uniform sampler2D uPhotoPack;'}
           ${reliefPars}
           ${!photo ? '' : /* glsl */`
             uniform sampler2D uPhotoColor;
             uniform vec3 uPhotoInvMean;
             uniform float uPhotoScale;
           `}
-          ${!photo?.ao || pStrength <= 0 ? '' : 'uniform sampler2D uPhotoAO;'}
-          ${pRough <= 0 || !photo?.roughness ? '' : 'uniform sampler2D uPhotoRough;'}
           ${pNormal <= 0 ? '' : 'uniform sampler2D uPhotoNormal;'}
           float detailGrain(out float coarse) {
-            float a = texture2D(uGrain, vDetailPos.xz * uScale.x).r;
-            coarse = texture2D(uGrain, vDetailPos.xz * uScale.y).r;
+            float a = sdRead(uGrain, vDetailPos.xz * uScale.x, uScale.x).r;
+            coarse = sdRead(uGrain, vDetailPos.xz * uScale.y, uScale.y).r;
             return a;
           }
 
@@ -1447,7 +1482,8 @@ export class SurfaceDetail {
         // it is a different material sitting on top of it.
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
-          sdXZ = vDetailPos.xz;
+          sdXZ = ${profile.upright ? 'vUpright' : 'vDetailPos.xz'};
+          sdFoot(sdXZ, ${profile.upright ? 'vec2(0.0)' : 'uRush'});
           sdShade = 1.0;
           ${reliefM > 0 ? 'sdRelief();' : ''}
           float dCoarse;
@@ -1477,6 +1513,7 @@ export class SurfaceDetail {
             ? (vDetailPos.xz - uRubberXf.xy) * uRubberXf.zw
             : vec2(0.0);
           ${!photo ? '' : 'vec2 pUv = vDetailPos.xz * uPhotoScale;'}
+          ${!photo?.pack ? '' : '// Occlusion, roughness, height.\n          vec3 pPack = sdRead(uPhotoPack, pUv, uPhotoScale).rgb;'}
           ${aggCode}
           ${seamCode}
           ${patchCode}
@@ -1551,13 +1588,13 @@ export class SurfaceDetail {
         .replace('#include <normal_fragment_maps>', /* glsl */`
           #include <normal_fragment_maps>
           if (uNormalStrength > 0.0) {
-            vec3 bumpA = texture2D(uGrainNormal, vDetailPos.xz * uScale.x).xyz * 2.0 - 1.0;
+            vec3 bumpA = sdRead(uGrainNormal, vDetailPos.xz * uScale.x, uScale.x).xyz * 2.0 - 1.0;
             vec3 bump = vec3(bumpA.x, 0.0, bumpA.y) * uNormalStrength * resolveN;
             ${aggregate <= 0 ? '' : /* glsl */`
               // The stones themselves. A second, much finer bump is what makes
               // a close camera see a surface with a texture instead of a tinted
               // plane, and it is the difference between "grey road" and "road".
-              vec3 bumpB = texture2D(uGrainNormal, vDetailPos.xz * ${f((profile.aggregateScale ?? 5.5))} + vec2(0.31, 0.67)).xyz * 2.0 - 1.0;
+              vec3 bumpB = sdRead(uGrainNormal, vDetailPos.xz * ${f((profile.aggregateScale ?? 5.5))} + vec2(0.31, 0.67), ${f((profile.aggregateScale ?? 5.5))}).xyz * 2.0 - 1.0;
               // 0.30 of the aggregate strength, not 0.70, and faded on its own
               // footprint rather than the coarse band's — this is the finest
               // normal perturbation anywhere in the scene, applied at the
@@ -1595,6 +1632,19 @@ export class SurfaceDetail {
             }
           }
         `)
+        // A dry road facing the sun goes silver, not sand-coloured, and it never
+        // hides the braking marks: the stock lobe has none of the grit's own shadow.
+        .replace('#include <lights_fragment_end>', /* glsl */`
+          #include <lights_fragment_end>
+          const vec3 DRY_LUMA = vec3(0.2126, 0.7152, 0.0722);
+          vec3 dryGlare = reflectedLight.directSpecular;
+          dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.42;
+          // A wet film is so smooth that one lamp becomes a blinding post on the road.
+          reflectedLight.directSpecular = mix(dryGlare, min(reflectedLight.directSpecular, vec3(0.14)), wetAmount);
+          dryGlare = reflectedLight.indirectSpecular;
+          dryGlare = mix(vec3(dot(dryGlare, DRY_LUMA)), dryGlare, 0.4) * 0.65;
+          reflectedLight.indirectSpecular = mix(dryGlare, reflectedLight.indirectSpecular, wetAmount);
+        `)
         .replace('#include <opaque_fragment>', /* glsl */`
           #include <opaque_fragment>
           gl_FragColor.a = 1.0 - 0.5 * wetAmount * uAdvanced.y;
@@ -1602,7 +1652,7 @@ export class SurfaceDetail {
       // Every lookup after the relief march lands where the march says.
       shader.fragmentShader = shader.fragmentShader
         .replaceAll('vDetailPos.xz *', 'sdXZ *')
-        .replaceAll('(vDetailPos.xz - uRubberXf', '(sdXZ - uRubberXf')
+        .replaceAll('(vDetailPos.xz - uRubberXf', profile.upright ? '(vDetailPos.xz - uRubberXf' : '(sdXZ - uRubberXf')
         .replaceAll('sdXZ * uRipple.y', 'vDetailPos.xz * uRipple.y');
     };
 
@@ -1610,17 +1660,17 @@ export class SurfaceDetail {
     // or three.js hands the second one the first one's compiled shader and
     // every surface silently gets the asphalt profile.
     material.customProgramCacheKey = () =>
-      `sd:h${reliefM}${photo?.height ? 'p' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
+      `sd:h${reliefM}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
       `:${patches}:${profile.patchScale ?? 0}:${rubber}` +
       // The captured set changes which fetches are compiled in, so two
       // surfaces that differ only in their photograph must not share a
       // program. Includes whether each optional map RESOLVED, not just what
-      // was asked for, because a set that arrived without a roughness map
+      // was asked for, because a set that arrived without its packed maps
       // compiles a different program from one that arrived with it.
       `:p${photo ? profile.photo?.set : ''}:${pScale}:${pStrength}:${pRough}:${pNormal}` +
-      `:${photo?.ao ? 'a' : ''}${photo?.roughness ? 'r' : ''}${photo?.normal ? 'n' : ''}`;
+      `:${photo?.normal ? 'n' : ''}`;
     material.needsUpdate = true;
   }
 

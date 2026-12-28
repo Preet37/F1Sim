@@ -231,6 +231,7 @@ for (let c = 0; c < CAREERS; c++) {
 
     checkEnvelope(career, where + ' end of season');
 
+    const unfinished = career.myTeam!.projects.map((p) => p.id);
     const report = career.endSeason();
     check(report.team !== null, `${where}: no team report from the off-season`);
     if (report.team) {
@@ -274,8 +275,10 @@ for (let c = 0; c < CAREERS; c++) {
     // The new season starts with a fresh cap and a charged bill.
     checkOnce(capSpent(career.myTeam!.ledger) > 0, 'no-opening-bill',
       `${where}: the next season's fixed bill was not charged`);
-    checkOnce(career.myTeam!.projects.length === 0, 'projects-carried',
-      `${where}: unfinished projects survived the off-season`);
+    // Work in hand is not thrown away in December: what was unfinished is still
+    // there, exactly as far along, and nothing else is.
+    checkOnce(JSON.stringify(career.myTeam!.projects.map((p) => p.id)) === JSON.stringify(unfinished), 'projects-carried',
+      `${where}: the factory's unfinished projects did not come through the off-season as they were`);
 
     checkGrid(career.world, where + ' (after the off-season)');
     check(career.grid().length === 24,
@@ -459,11 +462,15 @@ check(breaches === 0,
 // ---------------------------------------------------------------------------
 
 {
-  const REPS = 8;
+  // Eight careers score a point or two between them, which is luck. Where the
+  // cars finish is not, so that is asked of every one of these as well.
+  const REPS = 32;
   let developedPoints = 0;
   let idlePoints = 0;
+  let ahead = 0;
 
   for (let i = 0; i < REPS; i++) {
+    const place = [0, 0];
     for (const develop of [true, false]) {
       const career = found(2000 + i * 331);
       const rng = new Rng(7000 + i);
@@ -484,8 +491,14 @@ check(breaches === 0,
       }
       const points = career.season.tiers.F1.constructorPoints.myteam ?? 0;
       if (develop) developedPoints += points; else idlePoints += points;
+      const ts = career.season.tiers.F1;
+      const mine = ts.standings.filter((e) => e.teamId === 'myteam').map((e) => e.driverId);
+      for (const r of ts.results) for (const id of mine) place[develop ? 0 : 1] += r.order.indexOf(id) + 1;
     }
+    if (place[0] < place[1]) ahead++;
   }
+  check(ahead === REPS, `in ${REPS - ahead} of ${REPS} careers a team that never built anything finished as high `
+    + 'as one that did');
 
   console.log(`development: ${(developedPoints / REPS).toFixed(1)} constructors' points in the `
     + `fourth season against ${(idlePoints / REPS).toFixed(1)} for a team that never built anything`);
@@ -634,9 +647,11 @@ check(breaches === 0,
     `the prize was $${report.team!.prizeUsd} and the closing ledger recorded `
     + `$${report.team!.closingLedger.prizeUsd}`);
   const moved = report.team!.closingCashUsd - cashBeforeSettle;
-  check(Math.abs(moved - (report.team!.prizeUsd - fine)) < 1,
+  // The sponsors pay on the same day, for each of their targets that was met.
+  const sponsors = report.team!.objectives.reduce((a, o) => a + (o.met ? o.rewardUsd : 0), 0);
+  check(Math.abs(moved - (report.team!.prizeUsd + sponsors - fine)) < 1,
     `the audit moved $${(moved / 1e6).toFixed(2)}M of cash but the report says a `
-    + `$${(report.team!.prizeUsd / 1e6).toFixed(1)}M prize and a `
+    + `$${(report.team!.prizeUsd / 1e6).toFixed(1)}M prize, $${(sponsors / 1e6).toFixed(1)}M from sponsors and a `
     + `$${(fine / 1e6).toFixed(1)}M fine`);
   check(report.team!.penalty.pointsDeducted > 0,
     'a cap breach cost no constructors’ points');
@@ -645,8 +660,8 @@ check(breaches === 0,
   console.log('breach: ' + report.team!.penalty.summary
     + ` (constructors' points before the audit: ${pointsBefore})`);
   console.log(`breach books: prize $${(report.team!.prizeUsd / 1e6).toFixed(1)}M `
-    + `less fine $${(fine / 1e6).toFixed(1)}M = $${(moved / 1e6).toFixed(1)}M of cash, `
-    + 'both on the closing ledger');
+    + `and sponsors $${(sponsors / 1e6).toFixed(1)}M less fine $${(fine / 1e6).toFixed(1)}M `
+    + `= $${(moved / 1e6).toFixed(1)}M of cash, prize and fine on the closing ledger`);
 
   // And the ban actually stops a project being commissioned.
   const banned = career.startProject('aero', 'refinement');

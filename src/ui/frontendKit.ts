@@ -1,6 +1,6 @@
 import './frontend.css';
 import { hex, type HelmetDesign } from '../career/Identity';
-import { driverPortraitSvg } from './DriverPortrait';
+import { driverPicture } from './people/Portrait';
 
 /**
  * The small shared pieces of the front of house.
@@ -68,9 +68,9 @@ export function rigColours(helmet: HelmetDesign | null): number[] {
 }
 
 /** The helmet, at chip size, in a lit disc. */
-export function helmetChip(parent: HTMLElement, helmet: HelmetDesign, uid: string): HTMLElement {
+export function helmetChip(parent: HTMLElement, helmet: HelmetDesign, _uid: string): HTMLElement {
   const art = el('span', 'idchip-art', parent);
-  art.appendChild(driverPortraitSvg(helmet, { bust: false, uid }));
+  art.appendChild(driverPicture(helmet, { suit: helmet.base, accent: helmet.stripe, crop: 'face' }));
   return art;
 }
 

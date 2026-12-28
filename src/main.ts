@@ -1,4 +1,6 @@
-import { AID_PRESET_IDS, AID_PRESETS, aidPreset } from './physics/DriverAids';
+import {
+  AID_PRESET_IDS, AID_PRESETS, aidPreset, resolveAids, type AidPresetId, type DriverAids,
+} from './physics/DriverAids';
 import './ui/styles.css';
 
 import { SimClock } from './core/SimClock';
@@ -7,11 +9,11 @@ import { RaceEngine, type SessionConfig, type SessionKind } from './race/RaceEng
 import type { CarEntry } from './race/CarEntry';
 import { bandOf, COMPONENT_IDS, COMPONENT_NAMES } from './race/DamageModel';
 import {
-  qualifyingBoardOrder, rankSegment, resolveSegment, resultGapCell,
+  isOnlySession, qualifyingBoardOrder, rankSegment, resolveSegment, resultGapCell,
   type SegmentEntrant,
 } from './race/Classification';
 import { CIRCUITS, getCircuit } from './data/tracks/circuits';
-import { TEAMS, getDriver, getTeam, DRIVERS, type Driver, type Team } from './data/teams';
+import { TEAMS, clearGrid, getDriver, getTeam, DRIVERS, type Driver, type Team } from './data/teams';
 import { Renderer } from './render/Renderer';
 import {
   RESOLUTION_CHOICES, TIER_LABEL, normaliseTier,
@@ -21,91 +23,135 @@ import { CarStage } from './render/CarStage';
 import type { Listener } from './audio/EngineSound';
 import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './render/CameraDirector';
 import { setRubberLine } from './render/SurfaceDetail';
-import { photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
+import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
+import { FinishSequence } from './render/FinishSequence';
+import { PhotoMode } from './render/PhotoMode';
+import { Replay } from './race/Replay';
+import { GhostRun, loadGhost, saveGhost, type GhostPose } from './race/GhostLap';
+import { ReplayScreen } from './ui/ReplayScreen';
+import { applySafeColours, FOV_RANGE, loadComfort, saveComfort, type ComfortLevels } from './render/Comfort';
+import { photoProgress, photoSetCount, preloadPhotoMaterials } from './render/PhotoMaterials';
 import { InputController, pitBindingHints } from './input/InputController';
 import {
   applySteeringFeel, STEERING_FEELS, STEERING_FEEL_IDS, type SteeringFeelId,
 } from './input/SteeringFeel';
 import {
-  describeButton, unboundButton, type ButtonAction, type ButtonRef,
+  describeButton, unboundButton, type ButtonAction,
 } from './input/GamepadProfile';
 import { currentLap, Hud } from './ui/Hud';
 import {
-  cutLine, qualifyingStrip, splitName, timingBoard, timingRow, type TimingRowSpec,
+  cutLine, qualifyingStrip, timingBoard, timingRow, type TimingRowSpec,
 } from './ui/TimingRow';
-import { Career } from './career/Career';
-import { TIER_CAR } from './career/World';
-import { REAL_ROSTER } from './data/roster';
-import {
-  sortedStandings,
-  type OffSeasonReport, type RoundResult, type SeasonSummary,
-} from './career/Season';
-import type { CareerEvent } from './career/Events';
+import { Career, type SeasonOutcome, type TeamSeasonReport } from './career/Career';
+import { TIER_CAR, findDriver, findTeam } from './career/World';
+import { REAL_ROSTER, type TierId } from './data/roster';
+import { sortedStandings, type RoundResult } from './career/Season';
+import type { StoryMoment } from './career/Events';
+import { pressQuestions, pressWaits } from './career/PressRoom';
+import type { SeatOffer } from './career/Goals';
+import { buildCareerOver, buildSeasonEnd } from './ui/SeasonEnd';
+import { money, buildStory, PLACE_NAME, placeOf, buildGoals, buildGoalResults, buildOffers, buildRival } from './ui/CareerStory';
+import { ask, tell } from './ui/Dialog';
 import { needsWorldRebuild } from './career/SaveCodec';
 import { playerIndexIn } from './career/Seat';
 import { buildCareerCreate, type CreatedIdentity } from './ui/CareerCreate';
 import { buildTeamCreate, type TeamCreateHandle } from './ui/TeamCreate';
 import { buildLiveryEditor, type LiveryEditorHandle } from './ui/LiveryEditor';
-import { capGauge, engineDeal, mountTeamHQ } from './ui/TeamHQ';
-import { buildDriverDetails, type DetailTab } from './ui/DriverDetails';
-import { buildDriverMarket } from './ui/DriverMarketScreen';
+import { engineDeal, mountTeamHQ, type HqTab } from './ui/TeamHQ';
+import { nth, usd } from './ui/teamKit';
+import { buildStandings } from './ui/Standings';
+import { buildDriverDetails, DETAIL_TABS, type DetailTab } from './ui/DriverDetails';
+import { buildPeople, buildPerson, neighbours, personTitle, teamLight } from './ui/PeopleScreen';
+import { anyFace, buildDriverView, buildFacePicker } from './ui/FacePicker';
+import type { DriverFace } from './story/people/driver';
+import { driverPicture } from './ui/people/Portrait';
+import { buildDriverMarket, type MarketPool } from './ui/DriverMarketScreen';
 import { buildRatingsReveal } from './ui/RatingsReveal';
 import type { MarketSort } from './career/DriverRatings';
-
-/** The sub-tab labels, in the reference's own order. See `DriverDetails.ts`. */
-const DETAIL_TAB_LABEL: Record<DetailTab, string> = {
-  contracts: 'Contracts',
-  accolades: 'Accolades',
-  rivals: 'Rivals',
-  recognition: 'Recognition',
-  graph: 'Driver Ratings Graph',
-  comparison: 'Driver Rating Comparison',
-};
-
-const MARKET_SORT_LABEL: Record<MarketSort, string> = {
-  acclaim: 'Acclaim', value: 'Market value', rating: 'Rating',
-  name: 'Driver', team: 'Team',
-};
 import { decisionList, newsFeed } from './ui/Briefing';
+import { phonePage, phoneTile } from './ui/Phone';
+import { askedBy, atTheRail, lastWord, type RailQuestion } from './career/AtTheRail';
+import { keepWatched } from './career/Feed';
+import { toldBefore } from './career/OnAir';
+import type { Tone } from './career/Said';
+import { RaceNotes } from './career/RaceNotes';
 import { buildPreparation } from './ui/Preparation';
 import { clearLiveryDesigns, registerLiveryDesign } from './render/Livery';
 import { coerceDesign } from './render/LiveryDesign';
-import { playerHelmet } from './career/CareerState';
+import { isEngineFailure } from './career/Engines';
+import { playerHelmet, type SessionUnderWay, type WeekendProgress } from './career/CareerState';
+import { DrivingSchool } from './ui/DrivingSchool';
+import { MenuNav, pressable } from './ui/MenuNav';
+import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
+import { playPodium, type PodiumGuest } from './podium/PodiumScene';
+import { playFilm } from './ui/FilmReel';
 import { buildPressConference, type PressQuestion } from './ui/PressConference';
 import { buildGarage } from './ui/GarageScene';
 import { buildCrewChief, type CrewChiefScreen } from './ui/CrewChief';
 import { IntroSequence, openingBeats } from './ui/IntroSequence';
-import { driverCard } from './ui/DriverPortrait';
+import { OpeningFilm } from './ui/OpeningFilm';
 import { SaveManager, type GameSettings } from './career/SaveManager';
+import {
+  WEEKEND_PRESETS, aboutTime, championshipLaps, presetOf, qualifyingPlan, weekendContents, weekendLine,
+  weekendMinutes, weekendPlan,
+} from './career/Weekend';
+import { championshipGrid, roundPoints, sprintGrid, sprintPoints, type SprintResult } from './career/Season';
+import { prepareCars, releaseFirst, updatePlayerGrip } from './career/OnTrack';
+import { jobLaps, JOB_IDS } from './career/PracticeJobs';
+import { PracticeCard, practiceJobs } from './ui/PracticeCard';
 import { AudioEngine } from './audio/AudioEngine';
-import { TeamRadio } from './audio/TeamRadio';
+import { MIX_ROWS, loadMix, saveMix } from './audio/Mix';
+import { ENGINEER_NAME } from './audio/people';
+import type { VoiceSettings } from './audio/voiceSettings';
+import { RaceVoices } from './commentary/RaceVoices';
+import { StoryVoices } from './audio/Speak';
+import type { Speak } from './story/contracts';
+import type { TrackDefinition } from './data/tracks/TrackDefinition';
+import { buildDriverPage } from './ui/DriverPage';
 import { buildPaddock, PADDOCK_ORDER, type PaddockHandle } from './ui/Paddock';
 import { circuitSvg, circuitLoadingArt } from './ui/CircuitArt';
-import { buildSetupScreen, defaultSetupFor, setupSummary } from './ui/SetupScreen';
+import { buildSetupScreen, defaultSetupFor, setupSummary, TYRE_NOTE } from './ui/SetupScreen';
 import { buildStrategyScreen } from './ui/StrategyScreen';
-import { applyPlanToCar, carriesSecondCompoundRule, plannedStrategy, startingCompound } from './race/Strategy';
+import { applyPlanToCar, carriesSecondCompoundRule, plannedStrategy, startingCompound, stintLife } from './race/Strategy';
 import { driversForTeam } from './data/teams';
 import { buildControllerScreen, type ControllerScreenHandle } from './ui/ControllerScreen';
 import { applySetup, specForTeam, type CarSetup } from './physics/VehicleSpec';
 import { DRY_COMPOUNDS, WET_COMPOUNDS, getCompound, type CompoundId } from './data/tires';
 import {
   PRACTICE_SEGMENTS, RACE_DISTANCES, SESSION_LENGTHS,
-  practiceSegmentsFor, qualifyingSegmentsFor, raceLapsFor, weekendSummary,
+  practiceSegmentsFor, raceLapsFor,
 } from './race/WeekendFormat';
 import { HeadlessSession } from './race/SessionSimulator';
-import { AI_DIFFICULTIES } from './ai/AIVehicleController';
+import { aiLevelMark, aiLevelOf } from './ai/AIVehicleController';
 import { PauseMenu } from './ui/PauseMenu';
+import { STORY_TITLE } from './story/index';
+import { actorOf, playCareerTalk } from './story/careerTalk';
+import { hasActor } from './story/people';
+import { effectNotes } from './story/pressScene';
+import { playPress } from './story/pressTalk';
+import { stagedScenes } from './story/ScenePlayer';
+import { StoryMode } from './story/StoryMode';
+import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
 import { clearPitOrder } from './race/PitStop';
 import { ProfileStore } from './profile/ProfileStore';
 import { buildMainMenu, MENU_ICONS, type MenuTile } from './ui/MainMenu';
 import { buildDriversScreen } from './ui/DriversScreen';
+import { helmetForDriver } from './career/Identity';
+import { DRIVER_STORIES } from './data/gridStories';
 import { buildSettingsScreen, type SettingsTab, type SettingsTabId } from './ui/SettingsScreen';
 import { applyIdentityColours, rigColours } from './ui/frontendKit';
+import { radio } from './audio/radioLines';
 
-/** Whose car a quick race puts the player in: the teal one from the film. */
-const QUICK_SEAT = getDriver('j-lindqvist');
+/** Short, wide and forgiving, with one long straight to learn the brakes on. */
+const SCHOOL_CIRCUIT = 'redbullring';
+/** The film the game opens with, in `public/`. Empty: there is none, and the titles are drawn instead. */
+const OPENING_FILM: string = 'assets/film/opening.mp4';
+/** Another word here, and everybody sees the film once more. */
+const OPENING_FILM_CUT = 'grid-1';
+/** The seat a quick race gives the player when they race as themselves: the teal car from the film. */
+const QUICK_SEAT = 'j-lindqvist';
 
 /**
  * Application shell: screens, the game loop, and the wiring between the
@@ -117,6 +163,9 @@ const QUICK_SEAT = getDriver('j-lindqvist');
  * and a 144Hz monitor — without it, the simulation's behaviour would depend on the
  * hardware and lap records would be meaningless.
  */
+
+/** Second goes at qualifying and the race in one championship weekend. */
+const RESTARTS_PER_WEEKEND = 2;
 
 type Screen =
   | 'menu'
@@ -131,6 +180,7 @@ type Screen =
   | 'briefing'
   | 'simulating'
   | 'paddock'
+  | 'grid-driver'
   | 'racing'
   | 'results'
   // The three set-piece scenes. Every one of them was built, was correct, and
@@ -152,6 +202,8 @@ type Screen =
   // `src/career/DriverRatings.ts`, and every one is in `probe:smoke`'s
   // required set — which is what stops them going the way of the podium.
   | 'driver-details'
+  | 'people'
+  | 'person'
   | 'driver-market'
   | 'ratings'
   | 'settings'
@@ -160,7 +212,9 @@ type Screen =
   | 'driver-create';
 
 /** The build, as the front page prints it. */
-const VERSION = 'v0.1.0';
+declare const __BUILD__: string | undefined;
+/** Shown on the menu, so an old copy in another tab can be told apart from this one. */
+const VERSION = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 
 /** Laps in the quick-race screen's first row: long enough to race, short enough to finish. */
 const SHORT_RACE_LAPS = 5;
@@ -185,7 +239,12 @@ class Game {
    */
   private readonly profiles = new ProfileStore({ saves: this.saves });
   private readonly audio = new AudioEngine();
+  /** The balance between the parts of the sound. Kept on this device. */
+  private readonly mix = loadMix();
+  private readonly awake = new StayAwake();
+  private readonly comfort = loadComfort();
   private hud!: Hud;
+  private voices!: RaceVoices;
 
   private engine: RaceEngine | null = null;
   private career: Career | null = null;
@@ -198,7 +257,7 @@ class Game {
    */
   private paintShop: { dispose(): void } | null = null;
   /** The opening sequence, while it is on screen. */
-  private intro: IntroSequence | null = null;
+  private intro: { dispose(): void } | null = null;
   private careerId = 'slot1';
   private settings: GameSettings;
 
@@ -213,7 +272,7 @@ class Game {
    * tab held inside it would snap back to the first one every time anybody
    * touched a switch.
    */
-  private settingsTab: SettingsTabId = 'opposition';
+  private settingsTab: SettingsTabId = 'driving';
   /**
    * What the last graphics change could NOT apply on the spot. Video tab only.
    *
@@ -269,7 +328,14 @@ class Game {
 
   private rafHandle = 0;
   /** Controls card starts visible each session, then fades out. */
+  private nav!: MenuNav;
+  /** The driving school, while somebody is in it. */
+  private school: DrivingSchool | null = null;
+  /** The engineer's jobs, while a championship practice is being driven. */
+  private practice: PracticeCard | null = null;
   private helpVisible = false;
+  /** Where Back goes from Settings: into a paused session, or undefined for the menus. */
+  private settingsBack: (() => void) | undefined;
   private helpShownAt = 0;
 
   /**
@@ -329,7 +395,8 @@ class Game {
     detail: HTMLElement;
     startedAt: number;
     /** Session time when the player stopped, for the progress bar's origin. */
-    fromTime: number;
+    /** How much was already decided when the player stopped. */
+    fromShare: number;
     then: () => void;
     cancelled: boolean;
   } | null = null;
@@ -340,13 +407,7 @@ class Game {
     this.loadingText = document.getElementById('loading-text') as HTMLElement;
     this.loadingArt = document.getElementById('loading-art') as HTMLElement;
     this.settings = this.saves.loadSettings();
-    // The dead switch. `Hud.RadioVoice` kept its own on/off flag here, outside
-    // the settings file, and it was the second of two independent controls for
-    // one feature. Both it and the class are gone; the key is removed rather
-    // than merely ignored so that a stale value on an existing install cannot
-    // be resurrected by anybody who finds the string in this file's history and
-    // reads it "for backwards compatibility". `GameSettings.teamRadioVoice` is
-    // the only memory the spoken radio has.
+    // An old on/off flag for the radio, kept outside the settings. `settings.voices` has it now.
     try { localStorage.removeItem('f1sim.radioVoice'); } catch { /* private mode */ }
   }
 
@@ -401,14 +462,15 @@ class Game {
      * is not taken rather than a code path that happens to look similar.
      */
     if (new URLSearchParams(window.location.search).get('photo') !== 'off') {
-      void preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy());
+      void preloadPhotoMaterials(
+        this.renderer.renderer.capabilities.getMaxAnisotropy(), this.renderer.quality === 'low');
     }
 
     // The adaptive pass moves the tier during a session, so the Video tab has
     // to be told rather than assumed — otherwise the "Running now" readout is
     // stale exactly when it is most interesting.
     this.renderer.onQualityChange = () => {
-      if (this.screen === 'settings') this.showSettings();
+      if (this.screen === 'settings') this.drawSettings();
     };
 
     // ONE RADIO. The HUD's typewriter and the spoken voice are the same object,
@@ -416,6 +478,8 @@ class Game {
     // there is only one thing to switch off. `AudioEngine` owns it because it
     // owns the mix the transmission ducks; the HUD is the only listener.
     this.hud = new Hud(document.getElementById('app') as HTMLElement, this.audio.radio);
+    this.voices = new RaceVoices(this.audio, this.hud);
+    this.voices.set(this.settings.voices);
     this.hud.setVisible(false);
     this.hud.onCameraPressed = () => this.cycleCamera();
     // The pit call is a latch on the CAR, not a value written into the
@@ -423,8 +487,18 @@ class Game {
     // every physics step, and the strategy has no opinion about the player, so
     // a request written there was erased within eight milliseconds — the player
     // could never pit at all, on any lap, in any session.
+    this.hud.setScale(this.settings.hudScale);
     this.hud.onPitPressed = () => this.togglePitRequest();
     this.hud.onMenuPressed = () => this.openPauseMenu();
+    this.hud.onDrsHeld = (held) => this.input.touchDrs(held);
+    this.hud.onBatteryPressed = () => this.input.cycleErsMode();
+    this.renderer.setComfort(this.comfort);
+    applySafeColours(this.comfort.safeColours);
+    // A graphics card that resets takes the picture and not the race.
+    this.renderer.onContextLost = () => { if (this.screen === 'racing' && !this.clock.paused) this.setPaused(true); };
+    this.renderer.onImpact = (x, z, severity, own) => {
+      this.audio.impactAt(this.listener(), x, z, severity, own);
+    };
 
     const app = document.getElementById('app') as HTMLElement;
     this.pauseMenu = new PauseMenu(app);
@@ -440,6 +514,18 @@ class Game {
     this.screenRoot.className = 'screen';
     (document.getElementById('app') as HTMLElement).appendChild(this.screenRoot);
 
+    this.nav = new MenuNav({
+      // Out of the race, the only things to press are the ones that ask what next.
+      screen: () => this.replayScreen?.root ?? this.retireStatus ?? this.retireOverlay ?? this.screenRoot,
+      // The titles take any button at all, and so does the controller page
+      // while it waits for the one to use.
+      active: () => !this.building && ((this.screen !== 'racing' && this.screen !== 'intro' && !this.controllerScreen?.binding)
+        || document.querySelector('.dialog-veil, .moment-over') !== null || this.pauseMenu.visible
+        || (this.retireOverlay !== null && !this.photo) || this.replayScreen !== null),
+      stickBusy: () => this.controllerScreen?.calibrating ?? false,
+      onPad: () => { this.input.lastSource = 'gamepad'; },
+    });
+
     // Audio cannot be created before a user gesture — every browser blocks it,
     // and on iOS a context built outside one stays silently suspended forever
     // rather than throwing. So the first touch, click or keypress anywhere
@@ -448,25 +534,62 @@ class Game {
       void this.audio.start().then(() => {
         this.audio.setVolume(this.settings.masterVolume);
         this.audio.setEnabled(this.settings.masterVolume > 0);
-        this.audio.radio.setEnabled(this.settings.teamRadioVoice);
+        this.audio.setMix(this.mix);
+        this.audio.setInMenus(this.screen !== 'racing');
       });
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-      window.removeEventListener('touchstart', unlockAudio);
     };
-    window.addEventListener('pointerdown', unlockAudio);
-    window.addEventListener('keydown', unlockAudio);
-    window.addEventListener('touchstart', unlockAudio);
+    // `touchend` and `click` as well as the press: a phone does not count a touch
+    // that has only just landed as permission. They stay until it is running.
+    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+    const unlockOnce = (): void => {
+      if (!this.audio.running) { unlockAudio(); return; }
+      for (const g of gestures) window.removeEventListener(g, unlockOnce);
+    };
+    for (const g of gestures) window.addEventListener(g, unlockOnce);
+
+    // Buttons answer. Everything that is a button, in one place.
+    document.addEventListener('click', (e) => {
+      const pressed = (e.target as HTMLElement | null)?.closest?.('button, .card');
+      if (!pressed) return;
+      if (pressed.matches('.navback, [data-back]')) this.audio.playUiBack();
+      else this.audio.playUiConfirm();
+    });
+    // Moving about with the keys or a pad is heard as well as seen.
+    document.addEventListener('focusin', (e) => {
+      if ((e.target as HTMLElement | null)?.matches?.('button:focus-visible, .card:focus-visible')) this.audio.playUiFocus();
+    });
+
+    // One key for quiet, everywhere: a doorbell does not wait for a menu.
+    window.addEventListener('keydown', (e) => {
+      if (e.key.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as Element | null)?.matches?.('input, textarea, select, [contenteditable]')) return;
+      const off = this.audio.toggleMute();
+      this.renderer.say(off ? 'Sound off' : 'Sound on', off ? 'M brings it back.' : 'M turns it off.');
+    });
 
     // Backgrounding the tab should not leave an engine screaming in a tab the
     // player has navigated away from.
     document.addEventListener('visibilitychange', () => {
-      this.audio.setSuspended(document.hidden || this.screen !== 'racing');
+      // Nobody is driving a tab nobody can see. The race waits.
+      if (document.hidden && this.screen === 'racing' && !this.clock.paused) this.setPaused(true);
+      this.syncAudio();
     });
+    // The same when another window takes the keyboard and keeps it.
+    window.addEventListener('blur', () => window.setTimeout(() => {
+      if (!document.hasFocus() && this.screen === 'racing' && !this.clock.paused) this.setPaused(true);
+    }, 500));
 
     this.input.attach(this.canvas);
     this.applyAids();
     applySteeringFeel(this.input.config, this.settings.steeringFeel);
+    this.input.touchSteering = this.settings.touchSteering ?? 'turn';
+    // An iPhone forgets that it was allowed when the browser is closed, and shows
+    // its question only from inside a tap. The first one in a menu does, for
+    // somebody who has already chosen this; `askHowToSteer` is for the rest.
+    window.addEventListener('click', () => {
+      if (this.screen === 'racing' || !this.input.tiltNeedsAsking || this.settings.touchSteering !== 'turn') return;
+      void this.allowTurning();
+    }, true);
 
     // Shared by reference on purpose: the controller screen edits this object
     // and the input layer reads it every frame, so a change on the screen is
@@ -476,10 +599,13 @@ class Game {
     // A device appearing or disappearing changes what Settings should say about
     // it, so redraw if the player happens to be looking at that page.
     this.input.gamepads.onDevicesChanged = () => {
-      if (this.screen === 'settings') this.showSettings();
+      if (this.screen === 'settings') this.drawSettings();
     };
 
-    window.addEventListener('resize', () => this.renderer.resize());
+    window.addEventListener('resize', () => {
+      this.renderer.resize();
+      this.hud.setScale(this.settings.hudScale);
+    });
     // iOS fires orientationchange before the viewport has settled.
     window.addEventListener('orientationchange', () => {
       window.setTimeout(() => this.renderer.resize(), 240);
@@ -492,8 +618,11 @@ class Game {
     // Exists so a session can be launched without navigating the menus, which is
     // what makes automated and headless verification of the actual racing possible
     // — screenshotting the menu proves very little.
+    // ...or ?story=3, which `StoryMode` reads for itself.
     const deepLink = this.parseDeepLink();
-    if (deepLink) {
+    if (this.story.openFromAddress(new URLSearchParams(window.location.search))) {
+      // The story has it from here.
+    } else if (deepLink) {
       this.quickCircuitId = deepLink.circuitId;
       this.weekend = [deepLink.config];
       this.weekendIndex = 0;
@@ -529,7 +658,7 @@ class Game {
     const seedParam = Number(q.get('seed'));
     const config: SessionConfig = {
       kind, name, durationS, laps,
-      playerIndex: playerIndexIn(DRIVERS, QUICK_SEAT.id),
+      playerIndex: playerIndexIn(this.quickField(), this.quickSeat.id),
       standingStart: kind === 'race' && q.get('rolling') !== '1',
       // A deep link is used for headless verification and for jumping straight
       // into a session; honour the same garage-start rule as the menus, but let
@@ -595,8 +724,19 @@ class Game {
       this.intro?.dispose();
       this.intro = null;
     }
+    // Whoever was talking on the page of a conversation is no longer there.
+    if (this.screen === 'event') this.storyVoices?.hush();
     this.screen = s;
     const inSession = s === 'racing';
+    // The commentators may finish over the results. Any other screen has nothing to do with them.
+    if (!inSession && this.scored !== this.engine) {
+      if (this.engine) this.voices.hush(); else this.voices.leave();
+    }
+    // Settings opened from the pause menu is a visit: the lesson, the practice
+    // job and the bar after a crash are all still wanted on the way back.
+    const left = !inSession && !this.visiting;
+    this.screenRoot.parentElement?.classList.toggle('visiting', this.visiting);
+    if (left) { this.school?.dispose(); this.school = null; this.practice?.dispose(); this.practice = null; }
     this.screenRoot.classList.toggle('hidden', inSession);
     this.hud.setVisible(inSession);
     // Keys are driving inputs only while there is a car to drive. `attach` runs
@@ -612,16 +752,19 @@ class Game {
     if (!inSession && this.pauseMenu?.visible) {
       this.pauseMenu.hide();
       this.clock.paused = false;
+      this.input.menuOpen = false;
     }
     // The retirement controls belong to the track for the same reason. They no
     // longer pause the clock, but `dismissRetirement` still puts it back to
     // running, which is the state a screen change has to leave behind.
-    if (!inSession && (this.retireOverlay || this.retireStatus)) this.dismissRetirement();
+    if (left && (this.retireOverlay || this.retireStatus)) this.dismissRetirement();
     // Leaving the track cuts the car but keeps the context alive, so returning
     // to a session does not have to rebuild the whole graph.
     // A stage rendering behind a hidden menu is a GL context and a render loop
     // burning frames the player cannot see, while the race needs every one.
     if (inSession) this.disposeStage();
+    this.audio.setInMenus(!inSession);
+    this.awake.set(inSession);
     if (!inSession) {
       this.audio.silenceCar();
       // A rumble effect outlives the frame that started it, so a controller
@@ -668,6 +811,15 @@ class Game {
         // quarter angle instead, and the render loop never starts.
         still: matchMedia('(prefers-reduced-motion: reduce)').matches,
         streaks: room?.streaks,
+        // Beside the menu on a wide screen, above it on a narrow one.
+        shift: () => {
+          const wide = window.innerWidth > 720;
+          if (mode === 'hero') return wide ? { x: 0.14, y: 0.02 } : { x: 0, y: 0.2 };
+          // Clear of the team's name and the line under it.
+          if (mode === 'full') return wide ? { x: 0.17, y: 0.1 } : { x: 0, y: 0 };
+          // A bay on the page has its label in the left-hand corner.
+          return wide ? { x: 0.07, y: 0 } : { x: 0, y: 0 };
+        },
       });
       // `panel` stands the car inside a box on the page — a garage bay in the
       // flow of a dense screen. The other two hang it behind the whole screen.
@@ -797,6 +949,8 @@ class Game {
      * decorative one would be exactly the stripe this replaced.
      */
     rule?: { parts: number[]; at?: number; best?: boolean };
+    /** What this screen is, where its title changes while you are on it. */
+    key?: string;
   }): { body: HTMLElement; actions: HTMLElement } {
     // Clearing `innerHTML` would orphan the stage's canvas while its GL
     // context, its render loop and its resize observer all carried on. This is
@@ -805,6 +959,8 @@ class Game {
     this.disposeStage();
     this.paintShop?.dispose();
     this.paintShop = null;
+    this.keepPlace(opts.key ?? (opts.where ?? opts.tab ?? '') + '|' + (opts.title ?? ''));
+    this.nav.sideways = null;
     this.screenRoot.innerHTML = '';
     this.screenRoot.classList.remove('lit');
     // The front of house corrects three of this chassis's decisions — it does
@@ -847,7 +1003,8 @@ class Game {
 
       const meta = this.el('div', 'topbar-meta', bar);
       for (const [label, value] of opts.meta ?? []) {
-        const item = this.el('div', 'meta-item', meta);
+        // A phone has no room for these figures, except the one you are spending.
+        const item = this.el('div', 'meta-item' + (label === 'In the bank' ? ' keep' : ''), meta);
         this.el('div', 'meta-label', item, label);
         this.el('div', 'meta-value', item, value);
       }
@@ -858,7 +1015,37 @@ class Game {
 
     const body = this.el('div', 'page-body', page);
     const actions = this.el('div', 'actionbar', page);
+    this.paintSaveTrouble();
     return { body, actions };
+  }
+
+  private pageKey = '';
+
+  /**
+   * Redrawing the screen somebody is on must not move it under them.
+   *
+   * Changing one setting rebuilds the page. The list used to jump back to the
+   * top, the keyboard lost the button it was on, and the whole screen slid in
+   * again as though a new one had opened.
+   */
+  private keepPlace(key: string): void {
+    const same = key === this.pageKey;
+    this.pageKey = key;
+    this.screenRoot.classList.toggle('still', same);
+    if (!same) return;
+    const all = (): HTMLElement[] => [this.screenRoot, ...this.screenRoot.querySelectorAll<HTMLElement>('*')];
+    const tag = (e: Element): string => e.tagName + '.' + (e.getAttribute('class') ?? '').split(' ')[0];
+    const scrolled = all().filter((e) => e.scrollTop > 0).map((e) => [tag(e), e.scrollTop] as const);
+    const controls = (): HTMLElement[] => [...this.screenRoot.querySelectorAll<HTMLElement>('button, input, select, [tabindex="0"]')];
+    const focused = controls().indexOf(document.activeElement as HTMLElement);
+    queueMicrotask(() => {
+      const now = all();
+      for (const [t, y] of scrolled) {
+        const e = now.find((x) => tag(x) === t);
+        if (e) e.scrollTop = y;
+      }
+      if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
+    });
   }
 
   /**
@@ -885,11 +1072,9 @@ class Game {
     if (career) {
       this.el('div', 'statusrail-state', rail,
         TIER_CAR[career.tier].shortName +
-        ' · R' + Math.min(career.round + 1, career.calendar.length) +
-        '/' + career.calendar.length + ' · P' + career.championshipPosition);
-      this.el('div', 'statusrail-sep', rail, '/');
+        ' · Race ' + Math.min(career.round + 1, career.calendar.length) +
+        ' of ' + career.calendar.length + (career.round > 0 ? ' · P' + career.championshipPosition : ''));
     }
-    this.el('div', 'statusrail-live', rail, 'Live');
   }
 
   /**
@@ -904,6 +1089,7 @@ class Game {
     const el = this.el('div', 'sectorrule', page);
     const total = rule.parts.reduce((a, b) => a + b, 0) || 1;
     for (const [i, part] of rule.parts.entries()) {
+      if (part <= 0) continue;
       const seg = this.el('span', '', el);
       seg.style.flex = String(part / total);
       const at = rule.at ?? 0;
@@ -984,18 +1170,12 @@ class Game {
       '<div class="cc-cell-value">' + (def.lengthM / 1000).toFixed(3) + ' km</div></div>' +
       '<div class="cc-cell"><div class="cc-cell-label">Laps</div>' +
       '<div class="cc-cell-value">' + def.raceLaps + '</div></div>' +
-      '<div class="cc-cell"><div class="cc-cell-label">Pole</div>' +
+      '<div class="cc-cell"><div class="cc-cell-label">Real-life pole</div>' +
       '<div class="cc-cell-value record">' + formatLapTime(def.referencePoleTimeS) + '</div></div>' +
       '</div></div>';
 
     if (opts.onClick) {
-      card.addEventListener('click', opts.onClick);
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          opts.onClick?.();
-        }
-      });
+      pressable(card, opts.onClick);
     }
     return card;
   }
@@ -1041,7 +1221,7 @@ class Game {
       else this.showDriverCreate({ firstRun: true });
       return;
     }
-    if (allowIntro && !profile.introSeen) {
+    if (allowIntro && (!profile.introSeen || (OPENING_FILM && this.settings.filmSeen !== OPENING_FILM_CUT))) {
       this.playIntro(() => this.showMenu());
       return;
     }
@@ -1060,8 +1240,9 @@ class Game {
    * because an opening that can only ever be seen once is an opening most of
    * the people it was made for will never see at all.
    */
-  private playIntro(after: () => void): void {
+  private playIntro(after: () => void, asked = false): void {
     this.settings.introSeen = true;
+    if (OPENING_FILM) this.settings.filmSeen = OPENING_FILM_CUT;
     this.saves.saveSettings(this.settings);
     const active = this.profiles.active;
     if (active) this.profiles.noteIntroSeen(active.id);
@@ -1072,17 +1253,31 @@ class Game {
     this.disposeStage();
     this.screenRoot.innerHTML = '';
 
-    // The real Formula 1 grid's colours for the walk, then the Formula 3 team
-    // the player is about to be offered. The last car standing in the light is
-    // the one they are actually given.
-    const f1 = REAL_ROSTER.tiers.F1.teams;
-    const f3 = REAL_ROSTER.tiers.F3.teams;
-    const rookie = f3[f3.length - 1];
-
     const done = (): void => {
       this.intro = null;
       after();
     };
+    const film = OPENING_FILM && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      && !new URLSearchParams(window.location.search).has('introslow');
+    if (film) {
+      this.audio.setInMenus(false);
+      this.intro = new OpeningFilm({
+        host: document.getElementById('app') as HTMLElement, src: import.meta.env.BASE_URL + OPENING_FILM,
+        still: import.meta.env.BASE_URL + OPENING_FILM.replace(/\.\w+$/, '.webp'),
+        volume: this.audio.silenced ? 0 : this.settings.masterVolume, asked,
+        onDone: done, onFail: () => this.playTitles(done),
+      });
+      return;
+    }
+    this.playTitles(done);
+  }
+
+  /** The titles drawn by the game itself: where there is no film, or it cannot be played. */
+  private playTitles(done: () => void): void {
+    const f1 = REAL_ROSTER.tiers.F1.teams;
+    const f3 = REAL_ROSTER.tiers.F3.teams;
+    // The last car standing in the light is the one they are actually given.
+    const rookie = f3[f3.length - 1];
     this.intro = new IntroSequence({
       host: document.getElementById('app') as HTMLElement,
       beats: openingBeats(
@@ -1098,7 +1293,7 @@ class Game {
       // The rig behind the car in the rain is the player's own colours when
       // there is a player, and cold sodium when there is not — which is what a
       // first run looks like, because there is nobody to light it for yet.
-      streaks: rigColours(active?.helmet ?? null),
+      streaks: rigColours(this.profiles.active?.helmet ?? null),
       onDone: done,
     });
   }
@@ -1113,6 +1308,10 @@ class Game {
     this.setScreen('menu');
     const profile = this.profiles.active;
     const current = this.profiles.currentCareer();
+    if (current) this.wakeCareer(current.id);
+    // Everything here except Continue is a different game. With the career still
+    // in hand, a quick race scored as its next round.
+    const apart = (go: () => void) => (): void => { this.dropCareer(); go(); };
     const { body } = this.page({ where: 'Main Menu' });
     this.screenRoot.classList.add('frontdoor', 'is-menu');
 
@@ -1123,16 +1322,28 @@ class Game {
     // WHICH CAR. With a career running it is the one in your garage; without
     // one it is the car a quick race puts you in. Either way it stands in a rig of light built from
     // the helmet the player designed.
-    const showTeam = this.career ? getTeam(this.career.state.teamId) : getTeam(QUICK_SEAT.teamId);
-    const showDriver = DRIVERS.find((d) => d.teamId === showTeam.id);
+    const showTeam = this.career ? getTeam(this.career.state.teamId) : getTeam(this.quickSeat.teamId);
+    const showDriver = this.career ? DRIVERS.find((d) => d.teamId === showTeam.id) : this.quickSeat;
 
     const tiles: MenuTile[] = [];
+    const story: MenuTile = {
+      name: STORY_TITLE,
+      figure: this.story.progress,
+      description: 'A story in eight races',
+      lead: !current,
+      onSelect: () => this.askFace(() => this.story.enter()),
+    };
+    // Whoever has nothing yet is offered the story first.
+    if (!current) tiles.push(story);
 
     if (current) {
       tiles.push({
         name: 'Continue',
         figure: tierLabel(current.tier) + ' · Round ' + (current.round + 1),
-        description: 'Pick your career back up where you left it',
+        // Two careers on one driver: this opens the last one played, and the
+        // other is on the Drivers page.
+        description: tierLabel(current.tier) + ', ' + current.seasonYear + ', race ' + (current.round + 1)
+          + (profile && profile.careers.length > 1 ? '. Switch career in Drivers' : ''),
         lead: true,
         onSelect: () => this.openCareer(current.id),
       });
@@ -1141,9 +1352,9 @@ class Game {
       name: current ? 'New Career' : 'Start Career',
       figure: 'F3 → F2 → F1',
       description: 'Sign for a junior team and race for a Formula 1 seat',
-      lead: !current,
-      onSelect: () => this.showCareerCreate(),
+      onSelect: apart(() => this.showCareerCreate()),
     });
+    if (current) tiles.push(story);
     // The second door into a career, and it is a tile rather than a link
     // because it is a mode and not a setting: you found the constructor, you
     // drive for it, and everything the factory builds reaches the car through
@@ -1152,25 +1363,31 @@ class Game {
       name: 'My Team',
       figure: '$150M',
       description: 'Own the outfit and drive for it. Twelfth on the grid, nothing built yet',
-      onSelect: () => this.showCareerCreate('myteam'),
+      onSelect: apart(() => this.showCareerCreate('myteam')),
     });
     tiles.push({
       name: 'Quick Race',
       figure: CIRCUITS.length + ' circuits',
       description: 'Any circuit, any session, straight to the grid',
-      onSelect: () => this.showSessionSelect(true),
+      onSelect: apart(() => this.showSessionSelect(true)),
+    });
+    tiles.push({
+      name: 'Driving School',
+      figure: '10 steps',
+      description: 'An empty track. Learn the corners, the battery and the pit stop',
+      onSelect: () => this.startSchool(),
     });
     tiles.push({
       name: 'Paddock',
       figure: TEAMS.length + ' teams',
       description: 'Every team, every car and what it is good at',
-      onSelect: () => this.showPaddock(),
+      onSelect: apart(() => { this.paddockFromRace = false; this.showPaddock(); }),
     });
 
     buildMainMenu(body, {
       profile,
       standing: current
-        ? tierLabel(current.tier) + ' · R' + (current.round + 1)
+        ? tierLabel(current.tier) + ' · Race ' + (current.round + 1)
         : 'No career yet',
       onIdentity: () => this.showDrivers(),
       onSettings: () => this.showSettings(),
@@ -1184,7 +1401,7 @@ class Game {
         {
           label: 'Opening titles',
           icon: MENU_ICONS.film,
-          onSelect: () => this.playIntro(() => this.showMenu()),
+          onSelect: () => this.playIntro(() => this.showMenu(), true),
         },
         {
           label: 'Settings',
@@ -1255,6 +1472,7 @@ class Game {
   private adoptCareer(career: Career, id: string): void {
     this.career = career;
     this.careerId = id;
+    career.state.player.face = this.profiles.active?.face;
     clearLiveryDesigns();
     const t = career.state.team;
     if (t) {
@@ -1274,10 +1492,30 @@ class Game {
    * Team livery registered against a colour pair that nobody on the grid owns
    * any more. `CarMesh` knows a team only as two colours, so the next career
    * that happens to share them would be painted in somebody else's design.
+   *
+   * The teams and drivers go back to the real ones too, or a quick race is run
+   * with whatever three winters did to them.
    */
   private dropCareer(): void {
     this.career = null;
     clearLiveryDesigns();
+    clearGrid();
+  }
+
+  /**
+   * Takes up the career that Continue would open, so the menu shows its car.
+   *
+   * After a reload an owner was met by somebody else's car. A save that will not
+   * open says so when Continue is pressed, not here.
+   */
+  private wakeCareer(id: string): void {
+    if (this.career) return;
+    try {
+      const saved = this.profiles.loadCareer(id);
+      if (saved.ok && !needsWorldRebuild(saved.state)) this.adoptCareer(new Career(saved.state), id);
+    } catch {
+      this.dropCareer();
+    }
   }
 
   private openCareer(careerId: string): void {
@@ -1287,9 +1525,13 @@ class Game {
       // different situation from a corrupt file, and telling somebody their
       // career is gone when it is merely from tomorrow's build is the worst
       // possible version of this message.
-      alert(loadFailureMessage(result));
+      void tell('This career will not open', loadFailureMessage(result));
       return;
     }
+    // Said once, over the hub: a player who loses a race should know why.
+    const lost = (): void => void tell('We went back to an earlier save',
+      'The last save of this career was damaged. This is the newest copy that '
+      + 'still works, so your last race may be missing.');
     if (needsWorldRebuild(result.state)) {
       // A career from before the ladder existed. The driver survives; the
       // three championships around them cannot be reconstructed, because the
@@ -1306,14 +1548,33 @@ class Game {
       rebuilt.state.history = result.state.history;
       rebuilt.syncPlayerIntoWorld();
       this.adoptCareer(rebuilt, careerId);
-      alert('This career was started before the Formula 3 and Formula 2 '
+      void tell('Career rebuilt', 'This career was started before the Formula 3 and Formula 2 '
         + 'championships existed. Your driver has been carried over; the '
         + 'season around them has been rebuilt.');
     } else {
-      this.adoptCareer(new Career(result.state), careerId);
+      let state = result.state;
+      let recovered = result.recovered === true;
+      try {
+        this.adoptCareer(new Career(state), careerId);
+        this.career?.decisions();
+      } catch {
+        // It parsed, and is still not a career anybody can play.
+        const copy = this.profiles.loadBackup(careerId);
+        if (!copy) {
+          this.dropCareer();
+          void tell('This career will not open', 'The save is damaged, and there is no earlier copy of it.');
+          return;
+        }
+        state = copy;
+        recovered = true;
+        this.adoptCareer(new Career(state), careerId);
+      }
+      if (recovered) lost();
     }
     this.profiles.touchCareer(careerId);
-    this.showCareerHub();
+    // The page was closed between the flag and whoever wanted a word about it.
+    const race = this.career?.unspoken;
+    if (race) this.afterRace(race); else this.showCareerHub();
   }
 
   // =======================================================================
@@ -1361,20 +1622,19 @@ class Game {
         const p = this.profiles.get(id);
         if (!p) return;
         const careers = p.careers.length;
-        const ok = confirm(
-          'Delete ' + p.firstName + ' ' + p.lastName
-          + (careers > 0
-            ? ' and ' + (careers === 1 ? 'their career' : 'all ' + careers + ' of their careers')
-            : '')
-          + '? This cannot be undone.');
-        if (!ok) return;
-        if (this.profiles.active?.id === id) {
-          this.dropCareer();
-          this.forgetWeekend();
-        }
-        this.profiles.remove(id);
-        if (this.profiles.active) this.showDrivers();
-        else this.showDriverCreate({ firstRun: true });
+        void ask('Delete ' + p.firstName + ' ' + p.lastName + '?',
+          (careers > 0
+            ? (careers === 1 ? 'Their career goes' : 'All ' + careers + ' of their careers go') + ' with them. '
+            : '') + 'This cannot be undone.', 'Delete').then((ok) => {
+          if (!ok) return;
+          if (this.profiles.active?.id === id) {
+            this.dropCareer();
+            this.forgetWeekend();
+          }
+          this.profiles.remove(id);
+          if (this.profiles.active) this.showDrivers();
+          else this.showDriverCreate({ firstRun: true });
+        });
       },
       onCreate: () => this.showDriverCreate({}),
       onOpenCareer: (profileId, careerId) => {
@@ -1414,12 +1674,9 @@ class Game {
         ? 'Your name, your country, your number and your helmet. Careers you have '
           + 'already run keep the name they were run under.'
         : first
-          ? 'Nothing has been played on this browser yet. Make a driver and the game '
-            + 'is theirs — their name on the timing tower, their helmet in the car, '
-            + 'their record on the front page. There is no account and nothing leaves '
-            + 'this device.'
-          : 'A second driver, with their own helmet, their own record and their own '
-            + 'run at the ladder.',
+          ? 'Your name goes on the timing tower and your helmet goes in the car. '
+            + 'There is no account, and nothing leaves this device.'
+          : 'Somebody else to play as, with their own helmet, record and careers.',
       back: first ? undefined : () => this.showDrivers(),
     });
     this.screenRoot.classList.add('frontdoor');
@@ -1450,6 +1707,7 @@ class Game {
           nationality: editing.nationality,
           raceNumber: editing.raceNumber,
           helmet: editing.helmet,
+          face: editing.face,
         }
         : undefined,
       // The room behind the interface is relit as the helmet is painted, which
@@ -1464,7 +1722,9 @@ class Game {
             nationality: id.nationality,
             raceNumber: id.raceNumber,
             helmet: id.helmet,
+            face: id.face,
           });
+          if (this.career && this.profiles.active?.id === editing.id) this.career.state.player.face = id.face;
           this.showDrivers();
           return;
         }
@@ -1479,7 +1739,7 @@ class Game {
     });
 
     this.spacer(actions);
-    this.button(editing ? 'Save driver' : first ? 'Start driving' : 'Create driver',
+    this.button(editing ? 'Save driver' : first ? 'Continue' : 'Create driver',
       actions, () => create.submit(), 'btn primary');
   }
   /**
@@ -1504,7 +1764,7 @@ class Game {
         : me
           ? 'One seat is open in Formula 3. It is the worst one on the grid, and it '
             + 'is yours if you want it. You are signing as ' + me.firstName + ' '
-            + me.lastName + ' — change anything here and your driver changes with it.'
+            + me.lastName + '. Change anything here and your driver changes with it.'
           : 'One seat is open in Formula 3. It is the worst one on the grid, '
             + 'and it is yours if you want it.',
       back: () => this.showMenu(),
@@ -1530,6 +1790,7 @@ class Game {
           rounds: f1.calendar.length,
           colour: 0x0f4d35,
           accent: 0xe0a72c,
+          own: true,
         }
         : {
           teamName: startTeam.name,
@@ -1553,6 +1814,7 @@ class Game {
           nationality: me.nationality,
           raceNumber: me.raceNumber,
           helmet: me.helmet,
+          face: me.face,
         }
         : undefined,
       onChange: (id) => applyIdentityColours(this.screenRoot, id.helmet),
@@ -1561,6 +1823,7 @@ class Game {
         // without one — an old deep link, a cleared profile index — gets one
         // made from what they just typed rather than an orphaned save.
         if (!this.profiles.active) this.profiles.create(id);
+        else this.profiles.update(this.profiles.active.id, { face: id.face });
         // The team is founded on the next screen, and the career with it. The
         // driver has already been filed above, so an owner who backs out still
         // keeps the person they just made.
@@ -1571,9 +1834,10 @@ class Game {
           nationality: id.nationality,
           raceNumber: id.raceNumber,
           helmet: id.helmet,
+          background: id.background,
         }), 'career-' + Date.now().toString(36));
-        this.profiles.saveCareer(this.careerId, this.career!.state);
-        this.showCareerHub();
+        this.saveCareer();
+        this.showWeekendChoice(() => this.talkFirst('opening', () => this.showCareerHub()));
       },
     });
 
@@ -1597,18 +1861,17 @@ class Game {
     const { body, actions } = this.page({
       tab: 'My Team',
       where: 'My Team',
-      title: 'Found the team',
-      sub: 'Name it, paint it, sign an engine and fill the second seat. '
-        + 'Everything here is spent out of the same $150M.',
-      back: () => this.showCareerCreate('myteam'),
-      rule: { parts: [1, 1, 1], at: 0 },
+      title: 'Start your team',
+      back: () => { if (!create.back()) this.showCareerCreate('myteam'); },
     });
 
     const create: TeamCreateHandle = buildTeamCreate(body, {
       seed,
       number: id.raceNumber,
       driverCode: id.lastName.slice(0, 3).toUpperCase(),
+      driverName: id.firstName + ' ' + id.lastName,
       quality: this.renderer.menuQuality,
+      actions,
       onSubmit: (team) => {
         const career = Career.createMyTeam({
           firstName: id.firstName,
@@ -1616,6 +1879,7 @@ class Game {
           nationality: id.nationality,
           raceNumber: id.raceNumber,
           helmet: id.helmet,
+          background: id.background,
           seed,
           team: {
             name: team.name,
@@ -1633,54 +1897,51 @@ class Game {
           powerUnitId: team.powerUnitId,
         });
         this.adoptCareer(career, 'career-' + Date.now().toString(36));
-        this.profiles.saveCareer(this.careerId, career.state);
-        this.showCareerHub();
+        this.saveCareer();
+        this.showWeekendChoice(() => this.talkFirst('opening', () => this.showCareerHub()));
       },
     });
     this.paintShop = create;
-
-    this.spacer(actions);
-    this.button('Enter the championship', actions, () => create.submit(), 'btn primary');
   }
 
   /**
-   * The factory: the cost cap, the books, three departments and the pit crew.
-   *
-   * Every commission on it moves a `TeamPerformance` field. See
-   * `src/career/MyTeam.ts` for the chain from a button here to `clBase`.
+   * Where an owner runs the team: how fast the car is, what is being built, the
+   * money, and one thing to do next. The screen itself is `src/ui/TeamHQ.ts`.
    */
-  private showTeamHQ(): void {
+  private showTeamHQ(tab?: HqTab): void {
     const career = this.career;
-    if (!career?.myTeam) { this.showCareerHub(); return; }
+    const t = career?.myTeam;
+    if (!career || !t) { this.showCareerHub(); return; }
     this.setScreen('team-hq');
-    const t = career.myTeam;
+    const bank = (): string => usd(career.myTeam?.cashUsd ?? 0);
 
     const { body, actions } = this.page({
-      tab: t.name,
       where: 'Team HQ',
       title: 'Team HQ',
-      sub: 'What the factory is building, and what it is costing you.',
+      sub: t.name + ', ' + career.season.year,
       back: () => this.showCareerHub(),
       meta: [
-        ['Round', Math.min(career.round + 1, career.calendar.length)
-          + ' / ' + career.calendar.length],
-        ['Bank', '$' + (t.cashUsd / 1e6).toFixed(1) + 'M'],
+        ['In the bank', bank()],
+        ['Race', Math.min(career.round + 1, career.calendar.length)
+          + ' of ' + career.calendar.length],
       ],
-      rule: {
-        parts: [
-          Math.max(0, career.round), 1,
-          Math.max(0, career.calendar.length - career.round - 1),
-        ],
-        at: 1,
-      },
     });
+    const cash = this.screenRoot.querySelector('.topbar-meta .meta-value');
 
-    // MOUNTED ONCE AND REPAINTED IN PLACE. Rebuilding the page on every button
-    // press — which is what this did first — flashes the screen and throws the
-    // scroll position away on the busiest page in the mode. See `mountTeamHQ`.
     mountTeamHQ(body, {
       career,
-      onChange: () => this.profiles.saveCareer(this.careerId, career.state),
+      tab,
+      onChange: () => {
+        this.saveCareer();
+        if (cash) cash.textContent = bank();
+      },
+      onDriver: (id) => this.showPerson(id, () => this.showTeamHQ()),
+      mountCar: (host) => {
+        this.mountStage('panel', {
+          colour: t.colour, accent: t.accent,
+          number: career.state.player.raceNumber, code: career.state.player.code,
+        }, host);
+      },
       routes: {
         hq: () => this.showTeamHQ(),
         engine: () => this.showEngineDeal(),
@@ -1694,7 +1955,80 @@ class Game {
     this.button('Engine deal', actions, () => this.showEngineDeal(), 'btn ghost');
     this.button('Driver market', actions, () => this.showDriverMarket(), 'btn ghost');
     this.spacer(actions);
-    this.button('Back to the hub', actions, () => this.showCareerHub(), 'btn primary');
+    this.button('Back to the hub', actions, () => this.showCareerHub(), 'btn tm-leave');
+  }
+
+  private saveFailed = false;
+
+  /** Files the career, and says so on every screen if the device refused it. */
+  private saveCareer(): void {
+    if (!this.career) return;
+    this.saveFailed = !this.profiles.saveCareer(this.careerId, this.career.state);
+    this.paintSaveTrouble();
+  }
+
+  /** Gives the player their career as a file they can keep or move. */
+  private exportCareer(careerId: string): void {
+    // The one being played may be newer than anything the device agreed to keep.
+    const live = this.career && careerId === this.careerId ? this.career.state : null;
+    const text = live ? this.saves.exportSave(live) : this.profiles.exportCareer(careerId);
+    if (!text) {
+      void tell('This career will not open', 'There is nothing in it that can be put in a file.');
+      return;
+    }
+    const s = JSON.parse(text) as { player?: { lastName?: string }; season?: { year?: number } };
+    const name = (s.player?.lastName ?? 'career').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = 'f1sim-' + name + '-' + (s.season?.year ?? '') + '.json';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  }
+
+  /** Opens a career from a file, as a new career beside the ones already here. */
+  private importCareer(): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      void file.text().then((text) => {
+        const r = this.profiles.readCareerFile(text);
+        if (!r.ok) {
+          void tell('This file will not open', r.reason === 'from-the-future'
+            ? loadFailureMessage(r) : 'It is not a career from this game, or it is damaged.');
+          return;
+        }
+        try {
+          this.adoptCareer(new Career(r.state), 'career-' + Date.now().toString(36));
+          this.saveCareer();
+          this.showCareerHub();
+        } catch {
+          this.dropCareer();
+          this.showMenu();
+          void tell('This file will not open', 'It is damaged.');
+        }
+      });
+    });
+    input.click();
+  }
+
+  /**
+   * A strip across the top while the career only exists in memory. It offers the
+   * one thing that still works: keeping the career as a file.
+   */
+  private paintSaveTrouble(): void {
+    this.screenRoot.querySelector('.savetrouble')?.remove();
+    if (!this.saveFailed || !this.career) return;
+    const strip = document.createElement('div');
+    strip.className = 'savetrouble';
+    strip.setAttribute('role', 'alert');
+    this.el('span', '', strip, 'Not saved. This browser is not letting the game store anything, '
+      + 'so this career will be lost when you close the page.');
+    this.button('Save it as a file', strip, () => this.exportCareer(this.careerId), 'btn');
+    const page = this.screenRoot.querySelector('.page');
+    if (page) page.insertBefore(strip, page.children[1] ?? null);
   }
 
   /**
@@ -1714,59 +2048,34 @@ class Game {
     const { body, actions } = this.page({
       tab: TIER_CAR[career.tier].shortName,
       where: 'Preparation',
-      title: 'Between rounds',
-      sub: career.state.prepSlotsLeft + ' '
-        + (career.state.prepSlotsLeft === 1 ? 'slot' : 'slots')
-        + ' before the next race. Every one of these moves a number the car uses.',
+      title: 'Your free days',
       back: () => this.showCareerHub(),
-      rule: {
-        parts: [
-          Math.max(0, career.round), 1,
-          Math.max(0, career.calendar.length - career.round - 1),
-        ],
-        at: 1,
-      },
     });
 
-    // Mounted once and repainted in place, for the same reason Team HQ is:
-    // rebuilding the page on every press flashes the screen and throws the
-    // scroll away.
-    const prep = buildPreparation(body, {
-      career,
-      onChange: () => {
-        this.profiles.saveCareer(this.careerId, career.state);
-        prep.refresh();
-        slots.textContent = career.state.prepSlotsLeft + ' left';
-      },
-    });
-    const slots = this.el('div', 'mt-why', body, career.state.prepSlotsLeft + ' left');
+    buildPreparation(body, { career, onChange: () => this.saveCareer() });
 
     this.spacer(actions);
     this.button('Back to the hub', actions, () => this.showCareerHub(), 'btn primary');
   }
 
-  /** Five suppliers, ranked on the numbers that reach the car. */
+  /** The five suppliers, by what each would do to this car's lap. */
   private showEngineDeal(): void {
     const career = this.career;
     if (!career?.myTeam) { this.showCareerHub(); return; }
     this.setScreen('team-hq');
     const { body, actions } = this.page({
-      tab: career.myTeam.name,
       where: 'Engine deal',
       title: 'Engine deal',
-      sub: 'Five manufacturers. Straight-line speed, deployment and reliability.',
+      sub: 'Who builds the engine in your car. The better your reputation, the more of them will talk to you.',
       back: () => this.showTeamHQ(),
+      meta: [['In the bank', usd(career.myTeam.cashUsd)]],
     });
-    capGauge(body, career);
-    engineDeal(body, {
+    engineDeal(this.el('div', 'tm', body), {
       career,
-      onChange: () => {
-        this.profiles.saveCareer(this.careerId, career.state);
-        this.showEngineDeal();
-      },
+      onChange: () => { this.saveCareer(); this.showEngineDeal(); },
     });
     this.spacer(actions);
-    this.button('Back to the factory', actions, () => this.showTeamHQ(), 'btn primary');
+    this.button('Back to the factory', actions, () => this.showTeamHQ(), 'btn');
   }
 
   // =======================================================================
@@ -1780,22 +2089,22 @@ class Game {
   // back to the first one every time anybody pressed anything. The settings
   // screen has carried `settingsTab` for exactly this reason since it existed.
 
-  private detailTab: DetailTab = 'contracts';
+  private detailTab: DetailTab = 'profile';
+  /** Which championship the list of drivers is showing. Null until it is chosen. */
+  private peopleTier: TierId | null = null;
   /** Whether this weekend's reveal has already been shown. See `afterRace`. */
   private ratingsShown = false;
   private marketSort: MarketSort = 'acclaim';
   private marketSelected: string | null = null;
+  private marketPool: MarketPool = 'racing';
   private compareTo: string | null = null;
 
   /**
    * Driver Details — `reference/target/83.png` and `85.png`.
    *
-   * ONE SCREEN ID, SIX HEADINGS, which is the pattern `settings` (eight tabs)
-   * and `team-hq` (four rooms) already use. `probe:smoke` identifies a screen
-   * by its id PLUS the headings it prints plus its set of buttons, so the six
-   * sub-tabs are six distinct screens to the walk and each one is named in the
-   * required set — the alternative is six routes that all pass by falling back
-   * to Contracts, which is the exact bug #62 fixed.
+   * One screen id, seven headings. `probe:smoke` tells screens apart by id and
+   * heading, so every tab prints its own: a route that falls back to the first
+   * tab has to fail.
    */
   private showDriverDetails(tab?: DetailTab): void {
     const career = this.career;
@@ -1803,25 +2112,15 @@ class Game {
     if (tab) this.detailTab = tab;
     this.setScreen('driver-details');
 
-    const label = DETAIL_TAB_LABEL[this.detailTab];
+    const profile = this.detailTab === 'profile';
     const { body, actions } = this.page({
       tab: TIER_CAR[career.tier].shortName + ' · ' + career.season.year,
       where: 'Driver Details',
-      title: label,
-      sub: career.state.player.firstName + ' ' + career.state.player.lastName
-        + ' · ' + career.teamNameOf(career.state.teamId),
+      title: profile ? career.displayName(career.state.playerDriverId)
+        : DETAIL_TABS.find(([id]) => id === this.detailTab)?.[1] ?? 'Profile',
+      sub: (profile ? '' : career.displayName(career.state.playerDriverId) + ' · ')
+        + career.teamNameOf(career.state.teamId) + (profile ? ', ' + TIER_CAR[career.tier].shortName : ''),
       back: () => this.showCareerHub(),
-      meta: [
-        ['RTG', String(career.ratings().rtg)],
-        ['Starts', String(career.starts())],
-      ],
-      rule: {
-        parts: [
-          Math.max(0, career.round), 1,
-          Math.max(0, career.calendar.length - career.round - 1),
-        ],
-        at: 1,
-      },
     });
 
     buildDriverDetails(body, {
@@ -1830,15 +2129,8 @@ class Game {
       compareTo: this.compareTo,
       onTab: (t) => this.showDriverDetails(t),
       onCompareTo: (id) => { this.compareTo = id; this.showDriverDetails('comparison'); },
-      onChange: () => this.profiles.saveCareer(this.careerId, career.state),
-      routes: {
-        overview: () => this.showCareerHub(),
-        standings: () => this.showStandings(),
-        vehicle: () => this.showSetup(career.currentCircuitId,
-          () => this.showDriverDetails()),
-        factory: career.myTeam ? () => this.showTeamHQ() : null,
-        market: () => this.showDriverMarket(),
-      },
+      onPerson: (id) => this.showPerson(id, () => this.showDriverDetails()),
+      onChange: () => this.saveCareer(),
     });
 
     this.button('Ratings', actions, () => this.showRatings(), 'btn ghost');
@@ -1847,15 +2139,88 @@ class Game {
     this.button('Back to the hub', actions, () => this.showCareerHub(), 'btn primary');
   }
 
+  /** Everybody in the career. See `PeopleScreen.ts`. */
+  private showPeople(tier?: TierId): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    this.peopleTier = tier ?? this.peopleTier ?? career.tier;
+    this.setScreen('people');
+    const { body, actions } = this.page({
+      tab: TIER_CAR[career.tier].shortName + ' · ' + career.season.year,
+      where: 'People',
+      title: 'People',
+      sub: 'Who you know, who you race, and how it stands between you.',
+      back: () => this.showCareerHub(),
+    });
+    buildPeople(body, {
+      career,
+      tier: this.peopleTier,
+      onTier: (t) => this.showPeople(t),
+      onPerson: (id) => this.showPerson(id),
+    });
+    this.spacer(actions);
+    this.button('Back to the hub', actions, () => this.showCareerHub(), 'btn primary');
+  }
+
+  /**
+   * Anybody's page: a driver, a principal, or the player's own.
+   *
+   * `midRace` is for the results board, where the race is not in the save until
+   * the player presses on: every way off the page then leads back to the board.
+   */
+  private showPerson(id: string, back: () => void = () => this.showPeople(), midRace = false): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    if (id === career.state.playerDriverId) { if (midRace) back(); else this.showDriverDetails('profile'); return; }
+    const who = personTitle(career, id);
+    if (!who) { back(); return; }
+    this.setScreen('person');
+    const { body, actions } = this.page({
+      tab: TIER_CAR[career.tier].shortName + ' · ' + career.season.year,
+      where: who.title,
+      title: who.title,
+      sub: who.sub,
+      back,
+    });
+    buildPerson(body, {
+      career,
+      id,
+      onPerson: (other) => this.showPerson(other, back, midRace),
+      onChange: () => {
+        this.saveCareer();
+        this.showPerson(id, back, midRace);
+      },
+    });
+    const beside = neighbours(career, id);
+    if (beside) {
+      this.button('Previous driver', actions, () => this.showPerson(beside.previous, back, midRace), 'btn ghost');
+      this.button('Next driver', actions, () => this.showPerson(beside.next, back, midRace), 'btn ghost');
+    }
+    this.spacer(actions);
+    if (midRace) this.button('Back to the results', actions, back, 'btn primary');
+    else if (beside) {
+      this.button('Compare with you', actions, () => {
+        this.compareTo = id;
+        this.showDriverDetails('comparison');
+      }, 'btn primary');
+    } else this.button('Back to people', actions, () => this.showPeople(), 'btn primary');
+  }
+
   /**
    * The driver market — `reference/target/88.png`.
    *
    * ONE MARKET. `TeamHQ.driverMarket` used to be a second one, printing
    * `skill × 100` under a column headed "Pace"; see the note where it was.
    */
+  private marketBack: () => void = () => this.showCareerHub();
+
   private showDriverMarket(): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
+    // Back goes to whichever page opened it.
+    if (this.screen === 'career-hub') this.marketBack = () => this.showCareerHub();
+    else if (this.screen === 'driver-details') this.marketBack = () => this.showDriverDetails();
+    else if (this.screen === 'team-hq') this.marketBack = () => this.showTeamHQ();
     this.setScreen('driver-market');
     const { body, actions } = this.page({
       tab: career.myTeam?.name ?? TIER_CAR[career.tier].shortName,
@@ -1864,19 +2229,20 @@ class Game {
       sub: career.myTeam
         ? 'Every driver in your championship, and whoever could drive your second car.'
         : 'Every driver in your championship, and what the paddock thinks they are worth.',
-      back: () => (career.myTeam ? this.showTeamHQ() : this.showDriverDetails()),
-      meta: [['Sorted by', MARKET_SORT_LABEL[this.marketSort]]],
+      back: () => this.marketBack(),
     });
-    if (career.myTeam) capGauge(body, career);
     buildDriverMarket(body, {
       career,
       sort: this.marketSort,
       selected: this.marketSelected,
+      pool: this.marketPool,
+      onPool: (p) => { this.marketPool = p; this.marketSelected = null; this.showDriverMarket(); },
       onSort: (s) => { this.marketSort = s; this.showDriverMarket(); },
       onSelect: (id) => { this.marketSelected = id; this.showDriverMarket(); },
       onCompare: (id) => { this.compareTo = id; this.showDriverDetails('comparison'); },
+      onPerson: (id) => this.showPerson(id, () => this.showDriverMarket()),
       onChange: () => {
-        this.profiles.saveCareer(this.careerId, career.state);
+        this.saveCareer();
         this.showDriverMarket();
       },
     });
@@ -1901,31 +2267,23 @@ class Game {
     if (!career) { this.showMenu(); return; }
     this.setScreen('ratings');
     const team = getTeam(career.state.teamId);
-    // THE CHASSIS TITLE IS THE DRIVER, NOT THE WORD "RATINGS".
-    //
-    // `86.png` carries the word once, outlined, over the chevron strip in the
-    // middle of the frame. Putting it in the page title as well printed it
-    // twice on one screen in two different faces, which the first screenshot
-    // made obvious and no amount of reading the code would have.
     const { body, actions } = this.page({
       tab: TIER_CAR[career.tier].shortName + ' · ' + career.season.year,
       where: 'Ratings',
       title: career.state.player.firstName + ' ' + career.state.player.lastName,
-      sub: 'What the last weekend did to you.',
+      sub: career.round > 0 || (career.lastRatingMove?.notes ?? []).length > 0
+        ? 'What the last weekend did to you.' : 'How good you are before your first race.',
       back: then ?? (() => this.showDriverDetails()),
     });
 
     const reveal = career.ratingsReveal();
     buildRatingsReveal(body, {
       ...reveal,
-      firstName: career.state.player.firstName,
-      lastName: career.state.player.lastName,
-      driverId: career.state.playerDriverId,
-      teamName: team.name,
-      colour: hexColour(team.colour),
-      accent: hexColour(team.accent),
-      round: career.round,
-      rounds: career.calendar.length,
+      picture: driverPicture(playerHelmet(career.state), {
+        suit: team.colour, accent: team.accent, number: career.state.player.raceNumber, pose: 'arms', face: career.state.player.face,
+      }),
+      colour: teamLight(team),
+      notes: career.lastRatingMove?.notes ?? [],
     });
 
     // Marking it seen is what makes the NEXT reveal a delta. Done on the way
@@ -1934,7 +2292,7 @@ class Game {
     this.spacer(actions);
     this.button('Advance', actions, () => {
       career.markRatingsRevealed();
-      this.profiles.saveCareer(this.careerId, career.state);
+      this.saveCareer();
       if (then) then(); else this.showDriverDetails();
     }, 'btn primary');
   }
@@ -1989,9 +2347,22 @@ class Game {
         mark: choice.design.mark,
       });
       registerLiveryDesign(choice.colour, choice.accent, choice.design);
-      this.profiles.saveCareer(this.careerId, career.state);
+      this.saveCareer();
       this.showTeamHQ();
     }, 'btn primary');
+  }
+
+  /** What people wrote after the last race, and what the player says before the next one. */
+  private showPhone(): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    this.setScreen('career-hub');
+    const { body, actions } = this.page({
+      where: 'Career', title: 'Your phone', sub: '', back: () => this.showCareerHub(),
+    });
+    phonePage(body, career, () => this.saveCareer());
+    this.el('div', 'actionbar-spacer', actions);
+    this.button('Put it away', actions, () => this.showCareerHub(), 'btn primary');
   }
 
   private showCareerHub(): void {
@@ -2021,59 +2392,14 @@ class Game {
       rule: {
         parts: [
           Math.max(0, career.round),
-          1,
+          career.seasonComplete ? 0 : 1,
           Math.max(0, career.calendar.length - career.round - 1),
         ],
         at: 1,
       },
     });
 
-    // YOU, before your car.
-    //
-    // The hub used to open on a garage bay and six columns of figures, and a
-    // career about a person had no person anywhere in it — "there is no figure,
-    // there is no person, and there's no rendering happening of an actual
-    // person". The card is the same driver the create screen made and the same
-    // one that stands on the podium, so the protagonist is continuous across
-    // the mode instead of being a string in a page title.
-    driverCard(body, {
-      helmet: playerHelmet(s),
-      firstName: s.player.firstName,
-      lastName: s.player.lastName,
-      code: s.player.code,
-      nationality: s.player.nationality,
-      raceNumber: s.player.raceNumber,
-      teamName: team.name,
-      colour: team.colour,
-      accent: team.accent,
-      note: TIER_CAR[s.tier].name + ' · ' + s.season.year
-        + ' · round ' + round + ' of ' + career.calendar.length,
-    });
-
-    // WHAT JUST HAPPENED, AND WHAT YOU ARE BEING ASKED TO DECIDE.
-    //
-    // Above the instruments, deliberately. The verdict on this mode was that it
-    // is not clear what is going on or what you are supposed to do, and the hub
-    // was the specific place that was true: it opened on six meters and a form
-    // table, and everything the simulation had just done — a part delivered, a
-    // championship position lost, a rival signed somebody, an idle factory —
-    // went unreported. Both blocks are generated from state that already
-    // exists; see `src/career/Newsroom.ts`.
-    decisionList(body, career, {
-      hq: () => this.showTeamHQ(),
-      engine: () => this.showEngineDeal(),
-      market: () => this.showDriverMarket(),
-      prep: () => this.showPreparation(),
-    });
-    newsFeed(body, career, 5);
-
-    // Your own car, in your own garage.
-    //
-    // A BAY on the page rather than a backdrop behind the whole screen: the
-    // hub is the densest page in the game — six figures, a form table, the
-    // next round and a setup summary — and a full-height car standing behind
-    // all of that is a collision, not a composition. Bounded, it is the one
-    // picture on a page of numbers.
+    // Your own car, in your own garage, across the top of the page.
     const bay = this.el('div', 'garagebay', body);
     const bayInfo = this.el('div', 'garagebay-info', bay);
     const plate = this.el('div', 'nameplate', bayInfo);
@@ -2082,19 +2408,62 @@ class Game {
       '<span class="nameplate-rank">' + s.player.raceNumber + '</span>' +
       '<span class="nameplate-name">' + escapeHtml(team.name) + '</span>';
     // In Formula 1 the engine is a supply deal worth naming. In the junior
-    // formulae it is spec, so `team.engine` is already the championship's name
-    // and printing both gave "Formula 3 · Formula 3 · your car".
+    // formulae everybody has the same one.
     this.el('div', 'garagebay-line', bayInfo,
-      s.tier === 'F1'
-        ? team.engine + ' · ' + TIER_CAR[s.tier].shortName + ' · your car'
-        : TIER_CAR[s.tier].shortName + ' · spec chassis · your car');
-
+      s.tier === 'F1' ? team.engine + ' engine' : 'Every car in ' + TIER_CAR[s.tier].shortName + ' is the same');
     this.mountStage('panel', {
       colour: team.colour,
       accent: team.accent,
       number: s.player.raceNumber,
       code: s.player.code,
     }, bay);
+
+    // What is next, and what is wanted from it: the first thing on the page.
+    const circuit = getCircuit(career.currentCircuitId);
+    const resumable = this.resumableWeekend();
+    if (!career.seasonComplete) {
+      const top = this.el('div', 'hub-top', body);
+      const left = this.el('div', 'hub-next', top);
+      const head = this.el('div', 'section-title', left, 'Round ' + round + ' of ' + career.calendar.length);
+      if (resumable) {
+        const next = (s.weekendInProgress?.sessions[resumable.index] as SessionConfig | undefined)?.name;
+        this.el('span', 'section-count', head, (next ?? 'The next session') + ' is next');
+        if (resumable.running) this.el('div', 'notice', left, this.leftWords(resumable));
+      }
+      const card = this.el('div', 'round-card', left);
+      this.el('div', 'round-map', card).innerHTML = circuitSvg(circuit);
+      const text = this.el('div', 'round-text', card);
+      this.el('div', 'round-name', text, circuit.name);
+      this.el('div', 'round-official', text, circuit.city + ', ' + circuit.country);
+      const facts = this.el('div', 'round-facts', text);
+      const fact = (label: string, value: string) => {
+        const f = this.el('div', 'round-fact', facts);
+        this.el('div', 'cc-cell-label', f, label);
+        this.el('div', 'cc-cell-value', f, value);
+      };
+      fact('Lap', (circuit.lengthM / 1000).toFixed(3) + ' km');
+      fact('Corners', String(circuit.turns));
+      // It is a Formula 1 time, and nobody in Formula 3 will ever see it.
+      if (career.tier === 'F1') fact('Real-life pole', formatLapTime(circuit.referencePoleTimeS));
+      fact('Chance of rain', Math.round(circuit.rainChance * 100) + '%');
+      if (career.gridDrop) fact('New engine', 'Start ' + career.gridDrop + ' places lower');
+      if (career.sprintToCome) fact('Races', 'Sprint and ' + (career.tier === 'F1' ? 'Grand Prix' : 'feature race'));
+
+      const right = this.el('div', 'hub-want', top);
+      this.el('div', 'section-title', right, career.myTeam ? 'Your targets' : 'What the team wants');
+      buildGoals(right, career.raceGoals());
+      buildRival(right, career);
+    }
+
+    // Then anything waiting for an answer, and what has just happened.
+    decisionList(body, career, {
+      hq: () => this.showTeamHQ(),
+      engine: () => this.showEngineDeal(),
+      market: () => this.showDriverMarket(),
+      prep: () => this.showPreparation(),
+    });
+    newsFeed(body, career, 6);
+    phoneTile(body, career, () => this.showPhone());
 
     // --- Driver and team state -------------------------------------------
     const seasonHead = this.el('div', 'section-title', body, 'Season so far');
@@ -2128,41 +2497,41 @@ class Game {
     };
 
     const leading = champPos === 1 && (mine?.points ?? 0) > 0;
-    stat('Championship', 'P' + champPos,
-      (mine?.points ?? 0) + ' pts · ' + (mine?.wins ?? 0) + ' wins',
+    const points = mine?.points ?? 0, wins = mine?.wins ?? 0;
+    const raced = career.round > 0 || points > 0;
+    stat('Championship', raced ? 'P' + champPos : '—', !raced ? 'Nobody has raced yet'
+      : points + (points === 1 ? ' point, ' : ' points, ') + (wins === 0 ? 'no wins' : wins === 1 ? 'one win' : wins + ' wins'),
       leading ? { hero: true } : { hero: true, band: champPos <= 3 ? 'good' : 'plain' });
     const n = s.narrative;
-    // Promotion is the only figure that matters in a junior season, so it is
-    // stated as a fact rather than left to be inferred from a table.
+    // Moving up is the only figure that matters in a junior season, so it is
+    // stated rather than left to be worked out from a table.
     if (s.tier !== 'F1') {
       const up = champPos <= 2;
-      stat('Promotion', up ? 'IN' : 'OUT',
-        up ? 'top two go up at the end of the season'
-          : 'P' + champPos + ' — the top two go up',
-        { band: up ? 'good' : 'warn' });
+      const second = standings[1]?.points ?? 0;
+      const left = career.calendar.length - career.round;
+      const short = Math.max(1, second - points);
+      const over = career.seasonComplete;
+      stat('Moving up', !raced ? 'Top two' : up ? (over ? 'You go up' : 'On course') : short + (short === 1 ? ' point away' : ' points away'),
+        !raced ? 'go up at the end of the season' : up ? 'The top two go up at the end of the season'
+          : over ? 'You finished that far from second place. The top two go up'
+          : 'From second place, with ' + left + (left === 1 ? ' race' : ' races') + ' to go. The top two go up',
+        { band: raced && up ? 'good' : 'plain' });
     }
-    stat('Reputation', String(Math.round(n.reputation)), 'better seats open above 60',
-      { meter: n.reputation, band: band(n.reputation) });
-    stat('Fans', String(Math.round(n.fanRating)), 'what the sport thinks of you',
-      { meter: n.fanRating, band: band(n.fanRating) });
-    // Pressure is the one figure where high is bad, so its band is inverted
-    // and a high number goes red rather than green. It is not decoration: it is
-    // subtracted from consistency in the car the physics actually builds.
-    stat('Pressure', String(Math.round(n.pressure)), 'costs you consistency',
+    stat('Reputation', String(Math.round(n.reputation)), 'Better teams call above 60', { meter: n.reputation });
+    stat('Fans', String(Math.round(n.fanRating)), 'They change what the press asks', { meter: n.fanRating });
+    // Pressure is the one figure where high is bad. It is taken off consistency
+    // in the car the physics actually builds.
+    stat('Pressure', String(Math.round(n.pressure)), 'It makes you less consistent',
       { meter: n.pressure, band: band(n.pressure, true) });
-    stat('Pace', (s.player.skill * 100).toFixed(0),
-      'consistency ' + (s.player.consistency * 100).toFixed(0),
-      { meter: s.player.skill * 100, band: band(s.player.skill * 100) });
     // An owner-driver has no contract to run down — they own the seat — so the
     // slot says what is actually true of them rather than printing the sentinel
     // the career stores to mean "never expires".
     if (career.myTeam) {
       stat('Contract', 'Owner',
-        'you own ' + career.myTeam.shortName + ' and drive for it');
+        'You own ' + career.myTeam.shortName + ' and drive for it');
     } else {
       stat('Contract', s.contractYears + (s.contractYears === 1 ? ' year' : ' years'),
-        s.seasonsInTier + ' ' + (s.seasonsInTier === 1 ? 'season' : 'seasons') +
-        ' in ' + TIER_CAR[s.tier].shortName);
+        nth(s.seasonsInTier + 1) + ' season in ' + TIER_CAR[s.tier].shortName);
     }
 
     // --- Form -------------------------------------------------------------
@@ -2171,21 +2540,24 @@ class Game {
     // every finishing position of the season and printed none of them.
     if (ts.results.length > 0) {
       const formHead = this.el('div', 'section-title', body, 'Form');
-      this.el('span', 'section-count', formHead, ts.results.length + ' rounds');
+      this.el('span', 'section-count', formHead, ts.results.length + (ts.results.length === 1 ? ' race' : ' races'));
       const b = this.board(body, ['Rnd', 'Circuit', 'Finish', 'Points', '']);
       b.classList.add('tboard-form');
-      const pointsTable = TIER_CAR[s.tier].points;
       for (const [i, r] of ts.results.entries()) {
         const def = getCircuit(r.circuitId);
         const idx = r.order.indexOf(s.playerDriverId);
         const p = idx + 1;
         const dnf = r.retired.includes(s.playerDriverId);
-        const pts = !dnf && idx >= 0 && idx < pointsTable.length ? pointsTable[idx] : 0;
+        const pts = roundPoints(s.tier, r, s.playerDriverId);
+        const short = r.sprint?.order.indexOf(s.playerDriverId) ?? -1;
         this.trow(b, {
           pos: String(r.round + 1),
           colour: hexColour(team.colour),
           code: def.countryCode,
           name: def.name,
+          // Its points are in the column, so where they came from is on the row.
+          note: short < 0 ? undefined
+            : r.sprint?.retired.includes(s.playerDriverId) ? 'Out of the sprint' : nth(short + 1) + ' in the sprint',
           index: i,
           figs: [
             {
@@ -2195,7 +2567,7 @@ class Game {
             { text: String(pts), cls: pts > 0 ? '' : 'none' },
           ],
           tag: r.fastestLapDriverId === s.playerDriverId
-            ? { text: 'FL', cls: 'best' }
+            ? { text: 'Fastest lap', cls: 'best' }
             : r.wetRace ? { text: 'Wet', cls: 'warn' } : undefined,
           state: !dnf && p === 1 ? 'best' : undefined,
         });
@@ -2219,89 +2591,49 @@ class Game {
       }
     }
 
-    // --- Next round -------------------------------------------------------
+    // --- The end of the season -------------------------------------------
     if (career.seasonComplete) {
-      this.el('div', 'section-title', body, 'Season complete');
-      this.el('div', 'notice', body,
-        'Every round has been run. Close the season to take your promotion, your ' +
-        'contract offers and next year’s calendar.');
-
       if (career.myTeam) {
         this.button('Team HQ', actions, () => this.showTeamHQ(), 'btn ghost');
       }
-      this.button('Driver Details', actions, () => this.showDriverDetails(), 'btn ghost');
+      this.button('People', actions, () => this.showPeople(), 'btn ghost');
+      this.button('Driver Details', actions, () => this.showDriverDetails('profile'), 'btn ghost');
       this.button('Driver Market', actions, () => this.showDriverMarket(), 'btn ghost');
       this.button('Standings', actions, () => this.showStandings(), 'btn ghost');
       this.spacer(actions);
-      this.button('End Season', actions, () => {
-        const before = career.tier;
-        const outcome = career.endSeason();
-        this.profiles.saveCareer(this.careerId, career.state);
-        this.showOffSeason(before, outcome);
-      }, 'btn primary');
+      this.button('End Season', actions, () => this.talkFirst('closing', () => this.showOffers()), 'btn primary');
       return;
     }
-
-    const circuit = getCircuit(career.currentCircuitId);
-    this.el('div', 'section-title', body, 'Round ' + round + ' — next up');
-
-    const round1 = this.el('div', 'round-card', body);
-    const art = this.el('div', 'round-map', round1);
-    art.innerHTML = circuitSvg(circuit);
-    const rtext = this.el('div', 'round-text', round1);
-    this.el('div', 'round-name', rtext, circuit.name);
-    this.el('div', 'round-official', rtext, circuit.officialName + ' · ' + circuit.city + ', ' + circuit.country);
-    const rfacts = this.el('div', 'round-facts', rtext);
-    const fact = (label: string, value: string) => {
-      const f = this.el('div', 'round-fact', rfacts);
-      this.el('div', 'cc-cell-label', f, label);
-      this.el('div', 'cc-cell-value', f, value);
-    };
-    fact('Distance', (circuit.lengthM / 1000).toFixed(3) + ' km × ' + circuit.raceLaps);
-    fact('Corners', String(circuit.corners?.length ?? 0));
-    fact('Pole', formatLapTime(circuit.referencePoleTimeS));
-    fact('Rain risk', Math.round(circuit.rainChance * 100) + '%');
 
     this.garageCard(body, circuit.id, () => this.showCareerHub());
     this.weekendLengthControls(body, circuit.id, () => this.showCareerHub());
 
-    // A weekend left part-way through. Offered before anything else, because a
-    // player who qualified on Saturday and came back on Sunday is looking for
-    // exactly one thing, and the alternative — starting the weekend again —
-    // would throw the grid they earned away.
-    const resumable = this.resumableWeekend();
-    if (resumable) {
-      const next = (this.career?.state.weekendInProgress?.sessions[resumable.index] as
-        SessionConfig | undefined)?.name ?? 'the next session';
-      this.el('div', 'notice', body,
-        'You are part-way through this weekend. ' + next + ' is next, and the '
-        + 'grid qualifying has built so far is still yours.');
-      this.button('Resume Weekend', actions, () => this.resumeWeekend(), 'btn ghost');
-    }
-
     if (career.myTeam) {
       this.button('Team HQ', actions, () => this.showTeamHQ(), 'btn ghost');
     }
-    // ISSUE #77's THREE SCREENS, ON THE HUB.
-    //
-    // Both buttons are on the hub for a driver career as well as a My Team
-    // one, because a driver's rating and what the paddock thinks they are
-    // worth is the whole subject of a driver career. The reveal hangs off
-    // Driver Details rather than the hub — it is a moment, not a destination —
-    // and `probe:smoke` reaches it through that route.
-    this.button('Driver Details', actions, () => this.showDriverDetails(), 'btn ghost');
+    this.button('People', actions, () => this.showPeople(), 'btn ghost');
+    this.button('Driver Details', actions, () => this.showDriverDetails('profile'), 'btn ghost');
     this.button('Driver Market', actions, () => this.showDriverMarket(), 'btn ghost');
     this.button('Standings', actions, () => this.showStandings(), 'btn ghost');
-    this.button('Practice Only', actions, () => {
-      this.weekend = [this.sessionConfig('practice', 'Practice', circuit.id, 600, 0)];
-      this.weekendIndex = 0;
-      this.showBriefing(circuit.id);
-    }, 'btn ghost');
-    this.button('Simulate Race', actions, () => {
-      const wet = Math.random() < circuit.rainChance;
-      const result = career.simulatePlayerRound({ wet });
+    // Not in the middle of a weekend: the one being kept would be replaced by it.
+    if (!resumable) {
+      this.button('Practice Only', actions, () => {
+        this.weekend = [this.sessionConfig('practice', 'Practice', circuit.id, 600, 0)];
+        this.weekendIndex = 0;
+        this.showBriefing(circuit.id);
+      }, 'btn ghost');
+    }
+    const leftRace = resumable?.running?.laps ? resumable : null;
+    const stuck = leftRace !== null && this.goesLeft(leftRace) === 0;
+    if (leftRace) {
+      if (!stuck) this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn ghost');
+    } else this.button('Simulate Race', actions, () => {
+      // A grid already earned on track is the grid this race starts from.
+      const kept = this.resumableWeekend() ? career.state.weekendInProgress?.qualifyingGrid : undefined;
+      const result = career.simulatePlayerRound({ grid: (kept && this.decidedGrid(kept)) ?? undefined });
+      this.forgetWeekend();
       career.recordPlayerRound(result);
-      this.profiles.saveCareer(this.careerId, career.state);
+      this.saveCareer();
       // The rostrum, then the press room, then whatever the paddock had to
       // say. Simulating a round used to jump from this button straight to a
       // narrative event, which is why a career player could run a whole
@@ -2309,63 +2641,43 @@ class Game {
       this.showPodium(result, () => this.afterRace(result));
     }, 'btn ghost');
     this.spacer(actions);
-    this.button('Race Weekend', actions, () => this.startWeekend(circuit.id), 'btn primary');
+    // With a weekend half done, going on with it is the button. Starting again
+    // is there too, and says what it costs.
+    // Once anything that counts has been driven, that is a restart like any other.
+    const counts = resumable !== null && (resumable.running !== undefined
+      || resumable.sessions.slice(0, resumable.index).some((x) => (x as SessionConfig).kind !== 'practice'));
+    if (!resumable || !counts || this.goesLeft(resumable) > 0) {
+      this.button(resumable ? 'Start Weekend Again' : 'Race Weekend', actions, () => {
+        if (!resumable) { this.startWeekend(circuit.id); return; }
+        void ask('Start this weekend again?',
+          'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.'
+          + (career.season.tiers[career.tier].sprint ? ' The sprint is over, so its result stands.' : '')
+          + (counts ? ' It uses one restart, and you have ' + this.goesLeft(resumable) + '.' : ''),
+          'Start again').then((yes) => {
+          if (!yes) return;
+          if (counts) resumable.restarts = (resumable.restarts ?? 0) + 1;
+          resumable.running = undefined;
+          this.startWeekend(circuit.id);
+        });
+      }, resumable ? 'btn ghost' : 'btn primary');
+    }
+    if (stuck) this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn primary');
+    else if (resumable) this.button('Resume Weekend', actions, () => this.resumeWeekend(), 'btn primary');
   }
 
   private showStandings(): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
     this.setScreen('standings');
-
-    const s = career.state;
-    const rows = sortedStandings(s.season.tiers[s.tier]);
-    const leader = rows[0];
     const done = career.round;
     const { body } = this.page({
-      tab: TIER_CAR[s.tier].shortName,
       where: 'Championship',
       title: 'Championship',
-      sub: s.season.year + ' · ' + (done === 0
-        ? 'before the first round'
-        : 'after ' + done + (done === 1 ? ' round' : ' rounds')),
+      sub: career.season.year + ', ' + (done === 0 ? 'before the first race'
+        : 'after ' + done + ' of ' + career.calendar.length + (career.calendar.length === 1 ? ' race' : ' races')),
       back: () => this.showCareerHub(),
-      meta: leader ? [['Leader', career.displayName(leader.driverId)]] : [],
-      rule: {
-        parts: [Math.max(0, done), 1, Math.max(0, career.calendar.length - done - 1)],
-        at: 1,
-      },
     });
-
-    // The gap to the lead is the number a championship table is read for, and
-    // it was the one number the old table did not have.
-    const topPoints = leader?.points ?? 0;
-    const b = this.board(body, ['P', 'Driver', 'Points', 'Gap', 'Won']);
-    b.classList.add('tboard-champ');
-    for (const [i, e] of rows.entries()) {
-      const team = e.teamId ? getTeam(e.teamId) : null;
-      const me = e.driverId === s.playerDriverId;
-      const gap = topPoints - e.points;
-      const name = splitName(career.displayName(e.driverId));
-      this.trow(b, {
-        pos: String(i + 1),
-        colour: team ? hexColour(team.colour) : undefined,
-        team: team ?? undefined,
-        code: career.displayCode(e.driverId),
-        name: career.displayName(e.driverId),
-        first: name.first,
-        last: name.last,
-        note: team ? team.name : undefined,
-        index: i,
-        figs: [
-          { text: String(e.points), cls: e.points > 0 ? '' : 'none' },
-          i === 0
-            ? { text: '—', cls: 'best' }
-            : { text: gap === 0 ? 'level' : '-' + gap, cls: 'dim' },
-        ],
-        tag: e.wins > 0 ? { text: e.wins + '×', cls: 'best' } : undefined,
-        state: me ? 'me' : i === 0 ? 'best' : undefined,
-      });
-    }
+    buildStandings(body, { career, onDriver: (id) => this.showPerson(id, () => this.showStandings()) });
   }
 
   private showSessionSelect(quick: boolean): void {
@@ -2374,23 +2686,41 @@ class Game {
 
     const { body } = this.page({
       tab: quick && !this.career ? 'Quick Race' : 'Race Weekend',
+      key: 'session-select',
       where: circuit.name,
       title: circuit.name,
       sub: circuit.officialName + ' · ' + circuit.city + ', ' + circuit.country,
       back: () => (this.career ? this.showCareerHub() : this.showMenu()),
       meta: [
         ['Lap', (circuit.lengthM / 1000).toFixed(3) + ' km'],
-        ['Pole', formatLapTime(circuit.referencePoleTimeS)],
+        ['Real-life pole', formatLapTime(circuit.referencePoleTimeS)],
       ],
       // This circuit's own sector splits — so Monaco's rule and Spa's rule
       // are visibly different shapes.
       rule: this.circuitRule(circuit),
     });
 
+    // Where on the left, what on the right, and everything that only changes the
+    // details underneath.
+    const pick = this.el('div', 'qr', body);
+    const where = this.el('div', 'qr-where', pick);
+    const what = this.el('div', 'qr-what', pick);
+    const cards = this.el('div', 'grid-circuits', where);
+    for (const [i, c] of CIRCUITS.entries()) {
+      this.circuitCard(cards, c, {
+        selected: c.id === circuit.id,
+        index: i,
+        onClick: () => {
+          this.quickCircuitId = c.id;
+          this.showSessionSelect(quick);
+        },
+      });
+    }
+
     // The circuit itself, at the size it deserves: this is the decision the
     // screen is about, and the shape of the place tells you more about the
     // session ahead than any of the figures beside it.
-    const hero = this.el('div', 'circuit-hero', body);
+    const hero = this.el('div', 'circuit-hero', what);
     const map = this.el('div', 'circuit-hero-map', hero);
     map.innerHTML = circuitSvg(circuit, { weight: 4.4 });
     const facts = this.el('div', 'circuit-hero-facts', hero);
@@ -2400,7 +2730,7 @@ class Game {
       this.el('div', 'cc-cell-value', f, value);
     };
     fact('Grand Prix', circuit.raceLaps + ' laps');
-    fact('Corners', String(circuit.corners?.length ?? 0));
+    fact('Corners', String(circuit.turns));
     fact('Direction', circuit.clockwise ? 'Clockwise' : 'Anti-clockwise');
     fact('DRS zones', String(circuit.drsZones.length));
     fact('Downforce', circuit.downforceDemand >= 0.66 ? 'High'
@@ -2416,9 +2746,13 @@ class Game {
       this.weekendIndex = 0;
       void this.launchSession(circuit.id);
     };
-    this.button('Race now', this.el('div', 'race-now', hero), startShort).classList.add('primary');
-    this.el('div', 'section-title', body, 'Or choose a session');
-    const sessions = this.board(body, ['', 'Session', 'Runs for', 'Distance', '']);
+    const raceMins = (laps: number) => weekendMinutes(
+      [{ kind: 'race', name: '', durationS: 0, laps }], circuit.referencePoleTimeS);
+    const go = this.el('div', 'race-now', hero);
+    this.button('Race now', go, startShort).classList.add('primary');
+    this.el('div', 'race-now-what', go, SHORT_RACE_LAPS + ' laps, about ' + raceMins(SHORT_RACE_LAPS) + ' minutes');
+    this.el('div', 'section-title', what, 'Or choose a session');
+    const sessions = this.board(what, ['', 'Session', 'Takes about', 'What it is', '']);
     sessions.classList.add('tboard-sessions');
 
     const mins = (s: number) => Math.round(s / 60) + ' min';
@@ -2455,65 +2789,71 @@ class Game {
     // will actually run to. A row that says 22 min and then runs 18 is worse
     // than no figure at all.
     const opts = this.settings.weekend;
-    const raceLaps = raceLapsFor(circuit.raceLaps, opts);
-    const quali = qualifyingSegmentsFor(opts, circuit.referencePoleTimeS);
+    const raceLaps = this.career
+      ? championshipLaps(this.career.tier, circuit.raceLaps, opts) : raceLapsFor(circuit.raceLaps, opts);
+    const quali = qualifyingPlan(this.career?.tier ?? 'F1', this.gridSize(), opts, circuit.referencePoleTimeS);
     const practice = practiceSegmentsFor(opts);
     const practiceS = practice[0]?.durationS ?? 600;
     const sprintLaps = Math.max(5, Math.round(circuit.raceLaps * 0.25));
     const qualTotal = quali.reduce((a, q) => a + q.durationS, 0);
-    const practiceTotal = practice.reduce((a, p) => a + p.durationS, 0);
+    const whole = weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), opts, circuit, this.career?.sprintToCome);
 
     // First, because it is what somebody opening the game for the first time
     // wants: one race they can finish in ten minutes. Every other row is a
     // session of a real weekend at a real weekend's length.
-    option('Short Race', '—', lapsOf(SHORT_RACE_LAPS),
+    option('Short Race', raceMins(SHORT_RACE_LAPS) + ' min', lapsOf(SHORT_RACE_LAPS),
       () => [this.sessionConfig('race', 'Short Race', circuit.id, 0, SHORT_RACE_LAPS)],
       { text: 'Start here', cls: 'go' });
-    option('Free Practice', mins(practiceS), 'Open running',
+    option('Free Practice', mins(practiceS), 'Drive as you like',
       () => [this.sessionConfig('practice', 'Free Practice', circuit.id, practiceS, 0)]);
-    option('Qualifying', mins(qualTotal), 'Q1 · Q2 · Q3',
+    option('Qualifying', mins(qualTotal), quali.length > 1 ? 'Q1 · Q2 · Q3' : 'One session',
       () => quali.map((q) =>
         this.sessionConfig('qualifying', q.name, circuit.id, q.durationS, 0,
           { qualifyingPhase: q.phase, advancing: q.advancing })),
-      { text: 'Knockout', cls: 'warn' });
-    option('Sprint Race', '—', lapsOf(sprintLaps),
+      quali.length > 1 ? { text: 'Knockout', cls: 'warn' } : undefined);
+    // At a quarter of the distance the Grand Prix is a sprint: one row, not two the same.
+    if (sprintLaps !== raceLaps) option('Sprint Race', raceMins(sprintLaps) + ' min', lapsOf(sprintLaps),
       () => [this.sessionConfig('race', 'Sprint', circuit.id, 0, sprintLaps)]);
-    option('Grand Prix', '—', lapsOf(raceLaps),
+    option('Grand Prix', raceMins(raceLaps) + ' min', lapsOf(raceLaps),
       () => [this.sessionConfig('race', 'Grand Prix', circuit.id, 0, raceLaps)],
       raceLaps === circuit.raceLaps
         ? { text: 'Full', cls: 'go' }
-        : { text: Math.round((raceLaps / circuit.raceLaps) * 100) + '%', cls: 'warn' });
-    option('Full Weekend', mins(practiceTotal + qualTotal), 'FP1-3 · Q · Race',
-      () => this.weekendSessions(circuit.id),
-      { text: 'All', cls: 'best' });
+        : { text: Math.round((raceLaps / circuit.raceLaps) * 100) + '% length', cls: 'warn' });
+    option('Full Weekend', weekendMinutes(whole, circuit.referencePoleTimeS) + ' min',
+      whole.length + ' sessions', () => this.weekendSessions(circuit.id));
 
     // Under the board and not over it: picking what to drive is why anybody is
     // on this page, and on a laptop the sheet pushed the board off the screen.
-    this.garageCard(body, circuit.id, () => this.showSessionSelect(quick));
+    this.garageCard(this.el('div', 'qr-who', pick), circuit.id, () => this.showSessionSelect(quick));
 
     // How long all of the above is, and the way to change it. Directly under
     // the board it governs, so the columns visibly move when it changes.
     this.weekendLengthControls(body, circuit.id, () => this.showSessionSelect(quick));
+  }
 
-    const elseHead = this.el('div', 'section-title', body, 'Race somewhere else');
-    this.el('span', 'section-count', elseHead, CIRCUITS.length + ' circuits');
-    const other = this.el('div', 'grid-circuits', body);
-    for (const [i, c] of CIRCUITS.entries()) {
-      this.circuitCard(other, c, {
-        selected: c.id === circuit.id,
-        round: i + 1,
-        index: i,
-        onClick: () => {
-          this.quickCircuitId = c.id;
-          this.showSessionSelect(quick);
-        },
-      });
-    }
+  /**
+   * Who the player is in a quick race: a driver picked in the paddock or, until
+   * they pick one, themselves, in the teal car from the film.
+   */
+  private get quickSeat(): Driver {
+    const picked = DRIVERS.find((d) => d.id === this.settings.quickDriver);
+    if (picked) return picked;
+    const seat = getDriver(QUICK_SEAT), me = this.profiles.active;
+    return me ? {
+      ...seat, id: 'you', firstName: me.firstName, lastName: me.lastName, code: me.code,
+      raceNumber: me.raceNumber, nationality: me.nationality,
+    } : seat;
+  }
+
+  /** The twenty of a quick race, with the player in the seat they took. */
+  private quickField(): Driver[] {
+    const me = this.quickSeat;
+    return DRIVERS.map((d) => (me.id === 'you' && d.id === QUICK_SEAT ? me : d));
   }
 
   /** The team whose car the player is driving. */
   private playerTeam(): Team {
-    return getTeam(this.career ? this.career.state.teamId : QUICK_SEAT.teamId);
+    return getTeam(this.career ? this.career.state.teamId : this.quickSeat.teamId);
   }
 
   /**
@@ -2547,27 +2887,54 @@ class Game {
    * the same `applySetup` the physics runs, so this card is the first place the
    * chain from slider to car is visible.
    */
-  private garageCard(parent: HTMLElement, circuitId: string, back: () => void): void {
+  private garageCard(
+    parent: HTMLElement, circuitId: string, back: () => void,
+  ): void {
     const circuit = getCircuit(circuitId);
     const setup = this.ensureSetup(circuitId);
-    // The same expression the setup sheet and the briefing use, so the tyre
-    // named on this card is the tyre the car will be on.
-    const compound = this.raceStartCompound(circuitId) ?? this.playerCompound ?? 'medium';
-    const s = setupSummary(this.playerTeam(), circuit, setup, compound);
+    const s = setupSummary(this.playerTeam(), circuit, setup);
 
+    if (!this.career) {
+      const d = this.quickSeat, t = this.playerTeam();
+      this.el('div', 'section-title', parent, 'Your driver');
+      const who = this.el('div', 'garage-card', parent);
+      who.style.setProperty('--team', hexColour(t.colour));
+      const me = this.profiles.active, own = d.id === 'you';
+      this.el('div', 'garage-face', who).appendChild(driverPicture((own && me?.helmet) || helmetForDriver(d.id), {
+        suit: t.colour, accent: t.accent, crop: 'face', face: own ? me?.face : null,
+      }));
+      const words = this.el('div', 'garage-text', who);
+      this.el('div', 'garage-headline', words, d.firstName + ' ' + d.lastName + ', ' + t.name);
+      this.el('div', 'garage-detail', words, own
+        ? 'You, in the number ' + d.raceNumber + ' car. You can also race as anybody on the grid.'
+        : DRIVER_STORIES[d.id] ?? '');
+      const acts = this.el('div', 'garage-action', who);
+      if (!own && me) this.button('Race as yourself', acts, () => { this.takeQuickSeat(''); back(); });
+      this.button('Change driver', acts, () => { this.paddockFromRace = true; this.showPaddock(); });
+    }
     this.el('div', 'section-title', parent, 'Your car');
     const card = this.el('div', 'garage-card', parent);
 
     const text = this.el('div', 'garage-text', card);
-    const head = this.el('div', 'garage-head', text);
-    this.el('span', '', head, this.playerTeam().name + ' · ' + circuit.name);
-    this.el('span', 'garage-tag' + (s.modified ? ' modified' : ''), head,
-      s.modified ? 'your setup' : 'engineers’ baseline');
     this.el('div', 'garage-headline', text, s.headline);
     this.el('div', 'garage-detail', text, s.detail);
 
-    this.button('Car Setup', this.el('div', 'garage-action', card),
-      () => this.showSetup(circuitId, back));
+    const action = this.el('div', 'garage-action', card);
+    if (this.setupLocked()) {
+      this.el('div', 'garage-detail', action, 'Locked since qualifying. Nobody may change their car now.');
+    } else this.button('Car Setup', action, () => this.showSetup(circuitId, back));
+  }
+
+  /** From the first qualifying session on, every car races as it is (parc fermé). */
+  private setupLocked(): boolean {
+    // Going home between sessions does not open the garage again. A weekend that
+    // is over does: its sessions stay in the list until the next one is made, and
+    // locked the car for every race after the first.
+    const going = this.weekendIndex < this.weekend.length;
+    const kept = going ? null : this.resumableWeekend();
+    const run = kept ? (kept.sessions as SessionConfig[]).slice(0, kept.index)
+      : going ? this.weekend.slice(0, this.weekendIndex) : [];
+    return run.some((c) => c.kind === 'qualifying');
   }
 
   /**
@@ -2592,7 +2959,11 @@ class Game {
     const config = this.weekend[this.weekendIndex];
     if (!config || config.kind !== 'race') return null;
     const circuit = getCircuit(circuitId);
-    if (!carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps)) return 'medium';
+    // No plan, so the tyre picked on the briefing is the tyre on the grid. The
+    // engine's own roll of the dice put softs on a car every page called medium.
+    if (this.oneSetRace(config, circuit)) {
+      return DRY_COMPOUNDS.find((id) => id === this.playerCompound) ?? (this.softsLast(config, circuit) ? 'soft' : 'medium');
+    }
     const plan = plannedStrategy(
       this.playerTeam(), this.playerDriverRecord(), circuit,
       config.laps || circuit.raceLaps,
@@ -2613,8 +2984,7 @@ class Game {
       where: 'Garage',
       rule: this.circuitRule(circuit),
       title: 'Car Setup',
-      sub: 'Every slider changes a number the physics integrates, not a rating. ' +
-        'The readout at the top is what the car will actually do.',
+      sub: 'Take a quick choice, or move a slider and watch what it does to the car.',
       back,
       meta: [
         ['Team', this.playerTeam().shortName],
@@ -2629,11 +2999,11 @@ class Game {
 
     buildSetupScreen(body, {
       setup,
-      compound: raceStart ?? this.playerCompound ?? 'medium',
+      compound: raceStart ?? this.playerCompound ?? 'soft',
       team: this.playerTeam(),
       track: circuit,
       offerWets: circuit.rainChance > 0.08,
-      compoundLocked: raceStart !== null,
+      compoundLocked: raceStart !== null && !this.oneSetRace(this.weekend[this.weekendIndex], circuit),
       // The sheet updates its own readouts as the sliders move; this only has
       // to remember the choice. Re-rendering the screen from here would destroy
       // the slider mid-drag.
@@ -2643,7 +3013,7 @@ class Game {
       },
     });
 
-    this.button('Reset to baseline', actions, () => {
+    this.button('Undo my changes', actions, () => {
       this.playerSetup = defaultSetupFor(circuit);
       this.playerCompound = null;
       this.showSetup(circuitId, back);
@@ -2659,38 +3029,32 @@ class Game {
    * team, which turns it into a way of sizing up the machinery you are actually
    * racing against rather than just a roster.
    */
-  private showPaddock(): void {
+  private showPaddock(teamId?: string): void {
+    const race = this.paddockFromRace;
     this.setScreen('paddock');
     // No title and no prose: the car IS the title, and a paragraph laid over
     // a photograph of it would be the one thing on the screen asking to be
     // read instead of looked at. What the screen means is said by the
     // nameplate and by the bars, both of which are shorter than a sentence.
     const { body, actions } = this.page({
-      tab: 'Main Menu',
+      tab: race ? 'Quick Race' : 'Main Menu',
       where: 'Paddock',
-      back: () => this.showMenu(),
+      back: () => (race ? this.showSessionSelect(true) : this.showMenu()),
     });
     body.classList.add('showcase-body');
 
-    const stage = this.mountStage('full', {
-      colour: PADDOCK_ORDER[0].colour,
-      accent: PADDOCK_ORDER[0].accent,
-    });
+    const stage = this.mountStage('full', { colour: this.playerTeam().colour, accent: this.playerTeam().accent });
 
     const handle: PaddockHandle = buildPaddock(body, {
-      currentTeamId: this.career?.state.teamId,
-      // Every change of team refits the livery on the car already standing
-      // there. `buildCar` shares geometry and materials through its own cache,
-      // so this is one livery canvas and nothing else.
+      driverId: this.quickSeat.id,
+      teamId: teamId ?? this.quickSeat.teamId,
+      onDriver: (id) => this.takeQuickSeat(id),
+      onRead: (id) => this.showGridDriver(id),
+      // The car already standing there is repainted, not rebuilt.
       onShow: (team) => {
-        const drivers = DRIVERS.filter((d) => d.teamId === team.id)
-          .sort((a, b) => a.raceNumber - b.raceNumber);
-        stage?.setLivery({
-          colour: team.colour,
-          accent: team.accent,
-          number: drivers[0]?.raceNumber,
-          code: drivers[0]?.code,
-        });
+        const drivers = DRIVERS.filter((d) => d.teamId === team.id).sort((a, b) => a.raceNumber - b.raceNumber);
+        const on = drivers.find((d) => d.id === this.quickSeat.id) ?? drivers[0];
+        stage?.setLivery({ colour: team.colour, accent: team.accent, number: on?.raceNumber, code: on?.code });
       },
     });
 
@@ -2711,14 +3075,8 @@ class Game {
     blade(-1, 'Previous team', 'M15 4 L7 12 L15 20');
     blade(1, 'Next team', 'M9 4 L17 12 L9 20');
 
-    // The arrow keys walk the grid too. On a screen whose whole job is left
-    // and right, the keyboard should not have to hunt for the blades. The
-    // listener hangs off the page, which is thrown away on navigation — on
-    // `screenRoot`, which is not, it would accumulate one per visit.
-    page.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); handle.step(-1); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); handle.step(1); }
-    });
+    // Left and right walk the grid too, on a keyboard or a pad.
+    this.nav.sideways = (step) => handle.step(step);
 
     // INTO THE BAY. `GarageScene` is drawn with a car-shaped hole in the
     // middle of it precisely so a real `CarStage` can stand in front of it,
@@ -2729,6 +3087,53 @@ class Game {
       () => this.showGarage(handle.current().id), 'btn ghost');
     this.spacer(actions);
     this.button('Quick Race', actions, () => this.showSessionSelect(true), 'btn primary');
+  }
+
+  /** The paddock was opened from the quick race page, so Back goes there. */
+  private paddockFromRace = false;
+
+  private takeQuickSeat(id: string): void {
+    this.settings.quickDriver = id;
+    this.saves.saveSettings(this.settings);
+    // The sheet was worked out for the other car.
+    this.playerSetup = null;
+    this.playerStrategy = {};
+  }
+
+  /**
+   * One of the twenty invented drivers. Career people are `showPerson`.
+   *
+   * `results` is the way back to a results board the player opened this from.
+   * The race is still on it, so nothing here may change whose car it was.
+   */
+  private showGridDriver(id: string, results?: () => void): void {
+    const d = DRIVERS.find((x) => x.id === id);
+    if (!d) { this.showPaddock(); return; }
+    const mine = id === this.quickSeat.id;
+    this.setScreen('grid-driver');
+    const { body, actions } = this.page({
+      tab: results ? 'Results' : 'Paddock',
+      where: d.firstName + ' ' + d.lastName,
+      title: d.firstName + ' ' + d.lastName,
+      sub: getTeam(d.teamId).name,
+      back: results ?? (() => this.showPaddock(d.teamId)),
+    });
+    buildDriverPage(body, { id, onDriver: (other) => this.showGridDriver(other, results) });
+    // Down the pit lane, team by team.
+    const all = PADDOCK_ORDER.flatMap((t) => DRIVERS.filter((x) => x.teamId === t.id));
+    const at = all.findIndex((x) => x.id === id);
+    const beside = (by: number): void => this.showGridDriver(all[(at + by + all.length) % all.length].id, results);
+    this.button('Previous driver', actions, () => beside(-1), 'btn ghost');
+    this.button('Next driver', actions, () => beside(1), 'btn ghost');
+    this.spacer(actions);
+    if (results) this.button('Back to the results', actions, results, 'btn primary');
+    else if (mine) this.button('Quick Race', actions, () => this.showSessionSelect(true), 'btn primary');
+    else {
+      this.button('Race as ' + d.firstName, actions, () => {
+        this.takeQuickSeat(id);
+        this.showGridDriver(id);
+      }, 'btn primary');
+    }
   }
 
   /**
@@ -2763,10 +3168,6 @@ class Game {
       teamName: team.name,
       colour: team.colour,
       accent: team.accent,
-      crew: 3,
-      principal: true,
-      // Stable, so a team's bay is the same bay every time it is opened.
-      seed: team.id.length * 31 + team.colour,
     });
     // The hole in the middle of the drawing, as a positioned box. `.garage` is
     // already `position: relative`, so the stage's own `inset` rule lands
@@ -2807,72 +3208,119 @@ class Game {
    * session rather than at the main menu with the race thrown away.
    */
   private showSettings(back?: () => void): void {
+    this.settingsBack = back;
+    this.drawSettings();
+  }
+
+  /**
+   * Draws Settings again without forgetting where Back goes.
+   *
+   * A pad plugged in, a tier change or a trip to Controller setup used to redraw
+   * it through `showSettings()`, which dropped the way back into a paused race.
+   */
+  private drawSettings(): void {
+    const back = this.settingsBack;
     this.setScreen('settings');
     const { body, actions } = this.page({
       tab: back ? 'Session' : 'Main Menu',
       where: 'Settings',
       title: 'Settings',
       sub: 'Every change here is saved and applied the moment you make it.',
-      back: () => (back ? back() : this.career ? this.showCareerHub() : this.showMenu()),
+      back: () => (back ? back() : this.showMenu()),
     });
     this.screenRoot.classList.add('frontdoor');
     applyIdentityColours(this.screenRoot, this.profiles.active?.helmet ?? null);
 
     const save = () => this.saves.saveSettings(this.settings);
-    const repaint = () => this.showSettings(back);
+    const repaint = () => this.drawSettings();
     const s = this.settings;
 
     const tabs: SettingsTab[] = [
       {
-        id: 'opposition',
-        label: 'Opposition',
-        title: 'Opposition',
-        note: 'How hard the other nineteen cars are to race. It is the setting '
-          + 'that changes this game most.',
-        build: (panel, k) => {
-          k.choice(panel, {
-            name: 'Difficulty',
-            value: s.aiDifficulty,
-            options: (['easy', 'medium', 'hard'] as const).map((id) => ({
-              id, label: AI_DIFFICULTIES[id].label, note: AI_DIFFICULTIES[id].blurb,
-            })),
-            onChange: (id) => {
-              s.aiDifficulty = id;
-              // Applied live as well as saved, so a player who changes it
-              // mid-weekend sees it immediately instead of wondering whether
-              // it took.
-              for (const car of this.engine?.cars ?? []) car.ai?.setDifficulty(id);
-              save();
-              repaint();
-            },
-          });
-          k.block(panel, {
-            head: 'What it changes',
-            line: 'The pace the field runs at, how hard they defend, and how often '
-              + 'they make a mistake you can use.',
-            note: 'It does not change your car. Every tier of this ladder gives you '
-              + 'the machine your team can afford and nothing else.',
-          });
-        },
-      },
-      {
         id: 'driving',
-        label: 'Driving',
-        title: 'Driving and assists',
-        note: 'The car is the same at every level. An aid limits what your hands and '
-          + 'feet can ask for; it never adds grip or power.',
+        label: 'Driving help',
+        title: 'Driving help',
+        note: 'Choose how much the car does for you. Start with a quick choice, then turn '
+          + 'any single one on or off. You can change these in the middle of a race.',
         build: (panel, k) => {
+          const now = resolveAids(s.aids, s.aidOverrides);
+          const changed = Object.keys(s.aidOverrides).length > 0;
           k.choice(panel, {
-            name: 'Driving aids',
-            value: s.aids,
-            options: AID_PRESET_IDS.map((id) => ({
-              id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note,
-            })),
+            name: 'Quick choice',
+            value: (changed ? 'own' : s.aids) as AidPresetId | 'own',
+            options: [
+              ...AID_PRESET_IDS.map((id) => ({
+                id: id as AidPresetId | 'own', label: AID_PRESETS[id].label, note: AID_PRESETS[id].note,
+              })),
+              ...(changed ? [{
+                id: 'own' as const, label: 'My own',
+                note: 'Your own mix, set below. Pick Rookie, Racer or Pro to go back to one of ours.',
+              }] : []),
+            ],
             onChange: (id) => {
+              if (id === 'own') return;
               s.aids = id;
+              s.aidOverrides = {};
               this.applyAids();
               save(); repaint();
             },
+          });
+          const set = <K extends keyof DriverAids>(key: K, v: DriverAids[K]): void => {
+            const own = { ...s.aidOverrides, [key]: v };
+            if (aidPreset(s.aids).aids[key] === v) delete own[key];
+            s.aidOverrides = own;
+            this.applyAids();
+            save(); repaint();
+          };
+          k.choice(panel, {
+            name: 'Automatic braking',
+            value: String(now.braking),
+            options: [
+              { id: '0', label: 'Off', note: 'You do all of the braking.' },
+              { id: '1', label: 'Emergencies', note: 'The car brakes only when you have left it too late for the corner.' },
+              { id: '2', label: 'Every corner', note: 'The car brakes for every corner. You steer and accelerate.' },
+            ],
+            onChange: (v) => set('braking', Number(v) as DriverAids['braking']),
+          });
+          k.choice(panel, {
+            name: 'Automatic steering',
+            value: String(now.steering),
+            options: [
+              { id: '0', label: 'Off', note: 'The wheels go exactly where you point them.' },
+              { id: '1', label: 'Steady hands', note: 'You do all of the steering. The car stops you turning further than the tyres can use.' },
+              { id: '2', label: 'Follows the road', note: 'The car follows most of each bend and you place it on the road.' },
+            ],
+            onChange: (v) => set('steering', Number(v) as DriverAids['steering']),
+          });
+          k.toggle(panel, {
+            name: 'Automatic pit stops',
+            note: now.pit
+              ? 'Call the stop and the car does the rest: over to the pit lane, stopped in your box, and out again.'
+              : 'You drive in, stop on your marks and pull away yourself. The speed limiter is still automatic.',
+            value: now.pit,
+            onChange: (v) => set('pit', v),
+          });
+          k.choice(panel, {
+            name: 'Traction control',
+            value: String(now.traction),
+            options: [
+              { id: '0', label: 'Off', note: 'Too much throttle out of a slow corner spins the car.' },
+              { id: '1', label: 'Light', note: 'A little wheelspin gets through.' },
+              { id: '2', label: 'Full', note: 'The rear tyres never spin up.' },
+            ],
+            onChange: (v) => set('traction', Number(v) as DriverAids['traction']),
+          });
+          k.toggle(panel, {
+            name: 'Anti-lock brakes',
+            note: 'Stops the wheels locking when you brake hard, so the car still turns.',
+            value: now.abs,
+            onChange: (v) => set('abs', v),
+          });
+          k.toggle(panel, {
+            name: 'Spin protection',
+            note: 'Eases the throttle and steadies the car when the back starts to slide.',
+            value: now.stability,
+            onChange: (v) => set('stability', v),
           });
           // Keyboard steering feel — issue #46. This is a FEEL decision that
           // changes the car for every player on every device, so it is offered
@@ -2894,22 +3342,28 @@ class Game {
               save(); repaint();
             },
           });
-          k.block(panel, {
-            head: 'What this changes',
-            line: 'How quickly the wheel winds on when you hold a key, how quickly '
-              + 'it straightens when you let go, and what a frame reports to the car.',
-            note: 'It does not change the car. Measured by probe:steeringfeel: on a '
-              + '2.0g corner at 200 km/h the old feel wandered 7.67m against 0.12m '
-              + 'with a wheel; Settled wanders 0.36m. The price is 184ms more to '
-              + 'unwind from full lock when you simply let go.',
-          });
           k.toggle(panel, {
             name: 'Speed-sensitive steering',
-            note: 'Reduces lock as speed rises, as a real rack does.',
+            note: now.steering === 0
+              ? 'Turns the wheels less the faster you go, so a tap at top speed is not a spin.'
+              : 'Only used when automatic steering is off. Yours is already handling this.',
             value: s.speedSensitiveSteering,
             onChange: (v) => {
               s.speedSensitiveSteering = v;
               this.applyAids();
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
+            name: 'Manual gears',
+            note: s.manualGears
+              ? 'You change gear yourself, all the time.'
+              : 'The car changes gear. A number key or a paddle still works, and it '
+                + 'goes back to automatic a few seconds later.',
+            value: s.manualGears,
+            onChange: (v) => {
+              s.manualGears = v;
+              this.input.setOwnGears(v);
               save(); repaint();
             },
           });
@@ -2924,14 +3378,57 @@ class Game {
               save(); repaint();
             },
           });
+          k.toggle(panel, {
+            name: 'Ghost of your best lap',
+            note: 'A glass car that drives your best lap at this circuit. In practice and qualifying. You cannot hit it.',
+            value: s.ghostCar,
+            onChange: (v) => { s.ghostCar = v; save(); repaint(); },
+          });
+        },
+      },
+      {
+        id: 'opposition',
+        label: 'Opposition',
+        title: 'Opposition',
+        note: 'How hard the other nineteen cars are to race. It is the setting '
+          + 'that changes this game most.',
+        build: (panel, k) => {
+          k.slider(panel, {
+            name: 'Difficulty',
+            note: '0 is Beginner, 25 Easy, 50 Medium, 75 Hard, 100 Elite.',
+            value: aiLevelOf(s.aiDifficulty),
+            min: 0, max: 100, step: 5,
+            onInput: (level) => {
+              const mark = aiLevelMark(level);
+              named.children[0].textContent = mark.label;
+              named.children[1].textContent = mark.blurb;
+            },
+            onCommit: (level) => {
+              if (level === aiLevelOf(s.aiDifficulty)) return;
+              s.aiDifficulty = level;
+              // Applied live as well as saved, so a player who changes it
+              // mid-weekend sees it immediately instead of wondering whether
+              // it took.
+              for (const car of this.engine?.cars ?? []) car.ai?.setDifficulty(level);
+              this.storyRun?.director?.setLevel(level);
+              save();
+            },
+          });
+          const mark = aiLevelMark(s.aiDifficulty);
+          const named = k.block(panel, { head: mark.label, line: mark.blurb });
+          k.block(panel, {
+            head: 'What it changes',
+            line: 'The pace the field runs at, how hard they defend, and how often '
+              + 'they make a mistake you can use.',
+            note: 'It does not change your own car.',
+          });
         },
       },
       {
         id: 'controls',
         label: 'Controls',
         title: 'Controls',
-        note: 'A gamepad or a wheel needs binding and calibrating; a keyboard '
-          + 'needs neither, so it is listed rather than configured.',
+        note: 'The keys are listed here. A gamepad or a wheel can be set up button by button.',
         build: (panel, k) => {
           const pads = this.input.gamepads.list();
           k.block(panel, {
@@ -2939,72 +3436,74 @@ class Game {
               : pads.length === 1 ? '1 device' : pads.length + ' devices',
             line: pads.length > 0 ? pads[0].id : 'Keyboard and touch',
             note: pads.length > 0
-              ? 'Bind every control, calibrate the axes and pedals, shape the '
-                + 'steering curve, and set up rumble.'
-              : 'Connect a gamepad or wheel and press a button on it — browsers hide '
-                + 'a controller from a page until it has been used. Keyboard and '
-                + 'touch keep working either way.',
+              ? 'Choose what every button does, set how far the sticks and pedals travel, '
+                + 'and how much it shakes.'
+              : 'Plug in a gamepad or a wheel and press any button on it: the browser only '
+                + 'shows it to the game once it has been used. Keyboard and touch keep working.',
           });
           const row = k.el('div', 'drv-actions', panel);
           const open = k.button('btn primary', row, () => this.showControllerSetup());
           open.textContent = 'Controller setup';
 
           if (this.input.touchAvailable) {
-            k.toggle(panel, {
-              name: 'Tilt steering',
-              note: 'Steer by tilting the phone. Needs permission from the browser.',
-              value: this.input.tiltEnabled,
+            k.choice(panel, {
+              name: 'Steering on a touchscreen',
+              value: this.input.touchSteering,
+              options: [
+                { id: 'turn', label: 'Turn the phone', note: 'Hold it like a steering wheel. The brake is under your left thumb and the throttle under your right.' },
+                { id: 'stick', label: 'Thumb stick', note: 'Slide your left thumb to steer. The throttle and the brake are both on the right.' },
+              ],
               onChange: (v) => {
                 void (async () => {
-                  if (!v) {
-                    this.input.disableTilt();
-                    s.tiltSteering = false;
-                  } else {
-                    const ok = await this.input.enableTilt();
-                    s.tiltSteering = ok;
-                    if (!ok) alert('Device orientation is not available or was declined.');
+                  if (v !== 'turn') {
+                    s.touchSteering = this.input.touchSteering = 'stick';
+                    save();
+                  } else if (!await this.allowTurning()) {
+                    void tell('Turn the phone', 'Your phone said no, so the thumb stick steers. To change that, '
+                      + 'close the browser, open the game again and choose this once more.');
                   }
-                  save(); repaint();
+                  repaint();
                 })();
               },
             });
+            if (this.input.touchSteering === 'turn' && !this.input.tiltEnabled) {
+              k.el('div', 'opt-block-note', panel, this.input.tiltNeedsAsking
+                ? 'Your phone will ask if the game may use its motion sensor.'
+                : 'This device has not said how it is being held, so the thumb stick steers until it does.');
+            }
           }
 
           k.el('div', 'set-panel-note', panel, 'Keyboard');
           const keys = k.el('div', 'opt-keys', panel);
-          const KEYS: [string, string][] = [
-            ['↑ / W', 'Accelerate'],
-            ['B / Space', 'Brake'],
-            ['↓', 'Brake, then reverse when stopped'],
-            ['← →', 'Steer'],
-            ['Shift', 'DRS, where it is available'],
-            ['E', 'Cycle ERS mode'],
-            ['C', 'Change camera'],
-            ['L', 'Call yourself into the pits'],
-            ['P', 'Pause'],
-            ['R', 'Show the racing line'],
-            ['H', 'Show the controls in a session'],
-          ];
-          for (const [key, what] of KEYS) {
+          for (const [key, what] of KEYBOARD) {
             const r = k.el('div', 'opt-key', keys);
             k.el('kbd', '', r, key);
             k.el('span', '', r, what);
           }
           if (this.input.touchAvailable) {
             k.el('div', 'opt-block-note', panel,
-              'On a touchscreen the pedals and the steering pad appear over the '
-              + 'track once a session starts.');
+              'On a touchscreen the pedals appear in the bottom corners once a session starts. '
+              + 'Hold the brake once the car has stopped and it reverses.');
           }
         },
       },
       {
         id: 'camera',
-        label: 'Camera',
-        title: 'Camera',
-        note: 'Where you sit. Changed here or with C at any point in a session.',
+        label: 'View',
+        title: 'View',
+        note: 'Where you sit, and how big the numbers are.',
         build: (panel, k) => {
           k.choice(panel, {
-            name: 'View',
+            name: 'Size of the race display',
+            value: String(s.hudScale),
+            options: ([[0, 'Automatic', 'Follows the size of your screen.'], [0.85, 'Small', 'More of the road, less of the numbers.'],
+              [1, 'Normal', 'The size it was designed at.'], [1.3, 'Large', 'As much bigger as your screen has room for, up to 130%.'],
+              [1.6, 'Largest', 'As much bigger as your screen has room for, up to 160%.']] as const)
+              .map(([n, label, note]) => ({ id: String(n), label, note })),
+            onChange: (v) => { s.hudScale = Number(v); this.hud.setScale(s.hudScale); save(); repaint(); },
+          });
+          k.choice(panel, {
+            name: 'Camera',
             value: s.cameraMode,
             options: CAMERA_MODES.map((m) => ({ id: m as string, label: CAMERA_LABELS[m] })),
             onChange: (mode) => {
@@ -3016,15 +3515,62 @@ class Game {
         },
       },
       {
+        id: 'comfort',
+        label: 'Comfort',
+        title: 'Comfort',
+        note: 'Turn down whatever makes you uncomfortable. If this device is set to reduce '
+          + 'motion, these start low.',
+        build: (panel, k) => {
+          const set = (change: Partial<ComfortLevels>, keep: boolean): void => {
+            Object.assign(this.comfort, change);
+            this.renderer.setComfort(this.comfort);
+            applySafeColours(this.comfort.safeColours);
+            if (keep) saveComfort(this.comfort);
+          };
+          k.slider(panel, {
+            name: 'Camera shake', note: 'Over kerbs, lock-ups and contact.',
+            value: Math.round(this.comfort.shake * 100), min: 0, max: 100, step: 10,
+            onInput: (v) => set({ shake: v / 100 }, false),
+            onCommit: (v) => set({ shake: v / 100 }, true),
+          });
+          k.slider(panel, {
+            name: 'Motion blur', note: 'Smears the road and the cars as they rush past.',
+            value: Math.round(this.comfort.blur * 100), min: 0, max: 100, step: 10,
+            onInput: (v) => set({ blur: v / 100 }, false),
+            onCommit: (v) => set({ blur: v / 100 }, true),
+          });
+          k.slider(panel, {
+            name: 'Field of view', note: 'Wider shows more to each side and feels faster. Trackside cameras keep their own lens.',
+            value: this.comfort.fov, min: FOV_RANGE.min, max: FOV_RANGE.max, step: 2,
+            format: (v) => (v === 0 ? '0' : `${v > 0 ? '+' : ''}${v}°`),
+            onInput: (v) => set({ fov: v }, false),
+            onCommit: (v) => set({ fov: v }, true),
+          });
+          k.toggle(panel, {
+            name: 'Reduce flashing',
+            note: 'Holds the full-screen flashes at the start and in crashes down to a glow.',
+            value: this.comfort.softFlashes,
+            onChange: (v) => { set({ softFlashes: v }, true); repaint(); },
+          });
+          k.toggle(panel, {
+            name: 'Colour-blind colours',
+            note: 'Blue for good and orange for bad instead of green and red: the driving line, the timing screens and the car. '
+              + 'Flags also differ by shape.',
+            value: this.comfort.safeColours,
+            onChange: (v) => { set({ safeColours: v }, true); repaint(); },
+          });
+        },
+      },
+      {
         id: 'audio',
         label: 'Audio',
         title: 'Audio',
-        note: 'One engine, one set of tyres, and the pit wall. Nothing here is a '
-          + 'recording; the engine note is synthesised from the crank speed.',
+        note: 'How loud each part of the game is. The M key turns all of it off, and on again, '
+          + 'on any screen.',
         build: (panel, k) => {
           k.slider(panel, {
             name: 'Master volume',
-            note: 'Zero silences the game entirely.',
+            note: 'Everything at once. Zero is silence.',
             value: Math.round(s.masterVolume * 100),
             min: 0, max: 100, step: 5,
             onInput: (v) => {
@@ -3041,51 +3587,78 @@ class Game {
               save();
             },
           });
-          // THE ONE SWITCH FOR THE SPOKEN RADIO. There used to be a second one
-          // — a 🔊 pip on the radio card itself, backed by its own
-          // `localStorage` flag and its own `speechSynthesis` client — and two
-          // off-switches for one feature is the complaint this whole piece of
-          // work exists to answer. The card's pip is gone; this row is the
-          // feature's only control and `GameSettings.teamRadioVoice` its only
-          // memory.
-          //
-          // It sits under Audio rather than in its own tab because it is a
-          // sound, but it is deliberately a separate row from the volume
-          // slider: everything else in the mix is synthesised from the
-          // simulation and this is the operating system's own voice, which
-          // cannot be routed through WebAudio and therefore cannot be
-          // processed on the way past. See `src/audio/RadioChain`.
-          //
-          // TURNING IT ON IS A USER GESTURE, and that matters on iOS. WebKit
-          // requires user activation before `speechSynthesis.speak()` will
-          // make a sound, and every call the radio makes afterwards is from a
-          // `setTimeout` — outside activation. `primeSpeech()` spends this
-          // click on a silent utterance so the engine is unlocked before the
-          // first transmission. See `TeamRadio.primeSpeech`.
-          if (TeamRadio.supported) {
-            k.toggle(panel, {
-              name: 'Spoken team radio',
-              note: 'Reads the pit wall and your driver aloud, in your device’s '
-                + 'own voice. The radio card types either way.',
-              value: s.teamRadioVoice,
-              onChange: (v) => {
-                s.teamRadioVoice = v;
-                if (v) this.audio.radio.primeSpeech();
-                this.audio.radio.setEnabled(v);
-                if (s.masterVolume > 0) this.audio.playUiClick();
-                save(); repaint();
+          for (const row of MIX_ROWS) {
+            k.slider(panel, {
+              name: row.name, note: row.note,
+              value: Math.round(this.mix[row.id] * 100),
+              min: 0, max: 100, step: 5,
+              onInput: (v) => { this.mix[row.id] = v / 100; this.audio.setMix(this.mix); },
+              // Heard as it is set down, or there is nothing to set it by.
+              onCommit: (v) => {
+                this.mix[row.id] = v / 100;
+                this.audio.setMix(this.mix);
+                this.audio.playSample(row.id);
+                saveMix(this.mix);
               },
             });
           }
+          // Who talks. How loud they are is above.
+          const voice = (v: Partial<VoiceSettings>): void => {
+            s.voices = { ...s.voices, ...v };
+            this.voices.set(s.voices);
+            if (s.masterVolume > 0) this.audio.playUiClick();
+            save(); repaint();
+          };
+          k.toggle(panel, {
+            name: 'Team radio out loud',
+            note: 'Your engineer, Owen, talks to you while you drive. The radio card shows the words either way.',
+            value: s.voices.radio,
+            onChange: (v) => voice({ radio: v }),
+          });
+          k.choice(panel, {
+            name: 'Your voice on the radio',
+            value: s.voices.driver,
+            options: [
+              { id: 'man' as const, label: 'A man', note: 'Your driver answers with a man’s voice.' },
+              { id: 'woman' as const, label: 'A woman', note: 'Your driver answers with a woman’s voice.' },
+              { id: 'off' as const, label: 'Silent', note: 'Your answers are on the card and nobody says them.' },
+            ],
+            onChange: (v) => voice({ driver: v }),
+          });
+          k.toggle(panel, {
+            name: 'Commentary',
+            note: 'Two people talk you through the race. They say less in qualifying, and nothing in practice.',
+            value: s.voices.commentary,
+            onChange: (v) => voice({ commentary: v }),
+          });
+          k.toggle(panel, {
+            name: 'Commentary in writing',
+            note: 'What they say, in one small line under the race.',
+            value: s.voices.subtitles,
+            onChange: (v) => voice({ subtitles: v }),
+          });
+          const surname = this.career?.state.player.lastName ?? this.quickSeat.lastName;
+          k.choice(panel, {
+            name: 'What the commentators call you',
+            value: s.voices.called,
+            options: [
+              {
+                id: 'name' as const, label: surname,
+                note: RaceVoices.knows(surname) ? 'They can say your name.'
+                  : 'They have not learned to say this name yet, so they use your race number.',
+              },
+              { id: 'number' as const, label: 'Your number', note: 'They call you by the number on your car.' },
+            ],
+            onChange: (v) => voice({ called: v }),
+          });
         },
       },
       {
         id: 'video',
         label: 'Video',
         title: 'Video',
-        note: 'What the renderer is allowed to spend. Auto starts from what the '
-          + 'device says and then measures what it can actually hold; the four '
-          + 'switches below override the tier one item at a time.',
+        note: 'How good the picture looks against how smoothly it runs. If the game stutters, '
+          + 'choose a lower quality.',
         // ISSUE #29. What was here offered `auto | low | high` and said a change
         // needed a new session. Both halves were wrong: two tiers cannot
         // describe a phone — `low` withheld the post chain, the shadow map, MSAA
@@ -3095,6 +3668,14 @@ class Game {
         // which returns what it could not apply, and this screen says so rather
         // than claiming a change that has not happened.
         build: (panel, k) => {
+          if (canFillScreen()) {
+            k.toggle(panel, {
+              name: 'Full screen',
+              note: 'Escape, or this switch, brings the window back.',
+              value: fillsScreen(),
+              onChange: () => { void toggleFullScreen().then(repaint); },
+            });
+          }
           const r = this.renderer;
           const f = r.features;
           // Pushes the whole preference state at the renderer. Idempotent, so
@@ -3111,33 +3692,25 @@ class Game {
             options: [
               {
                 id: 'auto' as const, label: 'Auto',
-                note: 'Starts from what the device reports and then measures it. '
-                  + 'A browser will not say how fast a phone is — every iPhone '
-                  + 'reports the same core count — so this watches the frame '
-                  + 'time instead and moves up or down on what it finds.',
+                note: 'The game watches how smoothly it runs here and moves up or down by itself.',
               },
               {
                 id: 'low' as const, label: 'Low',
-                note: 'No post-processing, no shadows, no antialiasing, fewer '
-                  + 'particles and simpler geometry. For a device that is '
-                  + 'struggling.',
+                note: 'The plainest picture, with no shadows. For a device that is struggling.',
               },
               {
                 id: 'medium' as const, label: 'Medium',
-                note: 'Full geometry and the post-processing chain — bloom, the '
-                  + 'colour grade and contact shading — without the shadow map '
-                  + 'or antialiasing, which are the two most expensive items.',
+                note: 'Detailed cars and circuits, with glow and richer colour. No shadows from the sun.',
               },
               {
                 id: 'high' as const, label: 'High',
-                note: 'Everything: shadows, antialiasing, the full post chain and '
-                  + 'the complete weather effects.',
+                note: 'Everything: shadows, smooth edges, reflections and all of the weather.',
               },
             ],
             onChange: (v) => { s.quality = v as 'auto' | QualityTier; push(); },
           });
 
-          // The four switches. Each is `auto` — follow the tier — or forced.
+          // The switches. Each is `auto` — follow the quality above — or forced.
           const sw = (
             name: string, key: 'post' | 'shadows' | 'msaa', on: boolean, note: string,
           ) => {
@@ -3145,37 +3718,34 @@ class Game {
               name,
               value: s.graphics[key],
               options: [
-                { id: 'auto' as const, label: 'Auto', note: note + ' Following the tier: currently ' + (on ? 'on' : 'off') + '.' },
+                { id: 'auto' as const, label: 'Auto', note: note + ' Follows the quality above: ' + (on ? 'on' : 'off') + ' now.' },
                 { id: 'on' as const, label: 'On', note },
                 { id: 'off' as const, label: 'Off', note },
               ],
               onChange: (v) => { s.graphics[key] = v as GraphicsPref; push(); },
             });
           };
-          sw('Post-processing', 'post', f.post,
-            'Bloom, the colour grade and contact occlusion. Four full-screen '
-            + 'passes over the drawing buffer.');
+          sw('Glow and colour', 'post', f.post,
+            'Bright lights glow, colours are richer and corners are darker.');
           sw('Shadows', 'shadows', f.shadows,
-            'Real sun shadows. Draws the scene a second time into a depth map '
-            + 'every frame.');
-          sw('Antialiasing', 'msaa', f.msaa,
-            'Four-sample MSAA on the geometry edges. This one is an attribute '
-            + 'of the graphics context and only changes when the page reloads.');
+            'Shadows from the sun. They look good and cost the most speed.');
+          sw('Smooth edges', 'msaa', f.msaa,
+            'Takes the jagged steps off straight lines. Changes when the page is reloaded.');
 
           k.choice(panel, {
-            name: 'Resolution limit',
+            name: 'Sharpness limit',
             value: s.graphics.resolution === 'auto' ? 'auto' : String(s.graphics.resolution),
             options: [
               {
                 id: 'auto', label: 'Auto',
-                note: 'Up to full resolution; the renderer lowers it on its own '
-                  + 'when frames get slow and raises it again when they do not.',
+                note: 'As sharp as your screen. The game softens the picture by itself when it '
+                  + 'runs slowly, and sharpens it again.',
               },
               ...RESOLUTION_CHOICES.map((v) => ({
                 id: String(v),
                 label: Math.round(v * 100) + '%',
-                note: 'Never draw above ' + Math.round(v * 100) + '% of the native '
-                  + 'resolution. The renderer may still go below it.',
+                note: 'Never sharper than ' + Math.round(v * 100) + '% of your screen. Lower is '
+                  + 'softer and runs faster.',
               })),
             ],
             onChange: (v) => {
@@ -3188,22 +3758,16 @@ class Game {
           k.block(panel, {
             head: 'Running now',
             line: TIER_LABEL[f.tier]
-              + (f.adaptive ? ' — auto, measured' : ' — set by you')
-              + '  ·  post ' + (f.post ? 'on' : 'off')
-              + '  ·  shadows ' + (f.shadows ? 'on' : 'off')
-              + '  ·  AA ' + (f.msaa ? 'on' : 'off')
-              + '  ·  ' + Math.round(r.resolutionScale * 100) + '% of '
-              + Math.round(f.maxResolutionScale * 100) + '%',
+              + (f.adaptive ? ' quality, chosen by the game' : ' quality, chosen by you')
+              + '. Glow ' + (f.post ? 'on' : 'off')
+              + ', shadows ' + (f.shadows ? 'on' : 'off')
+              + ', smooth edges ' + (f.msaa ? 'on' : 'off')
+              + ', ' + Math.round(r.resolutionScale * 100) + '% sharpness',
             note: pend?.needsReload
-              ? 'Antialiasing changes when the page is reloaded — it is fixed '
-                + 'when the graphics context is created and cannot be moved on a '
-                + 'live one. Everything else on this page is already in effect.'
+              ? 'Smooth edges change when you reload the page. Everything else has changed already.'
               : pend?.needsNewSession
-                ? 'The tier is in effect; the extra geometry detail arrives with '
-                  + 'the next session, because the circuit and the cars are built '
-                  + 'once and rebuilding them here would stall for seconds.'
-                : 'In effect now. The post chain, the shadows and the resolution '
-                  + 'limit all change without ending the session.',
+                ? 'Changed. The extra detail on the cars and the circuit comes with the next session.'
+                : undefined,
           });
         },
       },
@@ -3211,21 +3775,26 @@ class Game {
         id: 'weekend',
         label: 'Weekend',
         title: 'Race weekend',
-        note: 'How long a weekend runs. A preference about your evening rather '
-          + 'than a fact about your championship, so it is kept here and not in '
-          + 'the save.',
+        note: 'How long a race weekend takes. You can change it at any time, and every career '
+          + 'uses it.',
         build: (panel, k) => {
           const w = s.weekend;
           const c = getCircuit(this.career?.calendar[this.career.round] ?? this.quickCircuitId);
           k.choice(panel, {
             name: 'Race distance',
             value: w.raceDistance,
-            options: RACE_DISTANCES.filter((d) => d.id !== 'custom').map((d) => ({
-              id: d.id,
-              label: d.label,
-              note: d.blurb + ' — ' + raceLapsFor(c.raceLaps, { ...w, raceDistance: d.id })
-                + ' laps at ' + c.name + '.',
-            })),
+            // Counted off the real plan, like the line at the foot of the page: a
+            // Formula 3 race is not half a Grand Prix and has no stop in it.
+            options: RACE_DISTANCES.filter((d) => d.id !== 'custom').map((d) => {
+              const { laps } = weekendPlan(this.career?.tier ?? 'F1', this.gridSize(),
+                { ...w, raceDistance: d.id }, c, this.career?.sprintToCome).at(-1)!;
+              return {
+                id: d.id,
+                label: d.label,
+                note: laps + ' laps at ' + c.name + (carriesSecondCompoundRule(laps, c.raceLaps)
+                  ? ', with a stop for tyres.' : ', with no stop for tyres.'),
+              };
+            }),
             onChange: (v) => { w.raceDistance = v; save(); repaint(); },
           });
           k.choice(panel, {
@@ -3235,27 +3804,27 @@ class Game {
             onChange: (v) => { w.sessionLength = v; save(); repaint(); },
           });
           k.choice(panel, {
-            name: 'Practice',
+            name: 'Practice sessions',
             value: String(w.practiceCount),
             options: [0, 1, 2, 3].map((n) => ({
               id: String(n),
               label: n === 0 ? 'None' : String(n),
               note: n === 0 ? 'Straight to qualifying.'
-                : PRACTICE_SEGMENTS.slice(0, n).map((p) => p.name).join(', ') + '.',
+                : 'Time to learn the circuit and set the car up before it counts.',
             })),
             onChange: (v) => { w.practiceCount = Number(v); save(); repaint(); },
           });
           k.toggle(panel, {
             name: 'Run qualifying',
             note: w.runQualifying
-              ? 'Q1, Q2 and Q3 decide the grid.'
+              ? 'Your lap times decide where you start.'
               : 'The race starts from the championship order.',
             value: w.runQualifying,
             onChange: (v) => { w.runQualifying = v; save(); repaint(); },
           });
           k.block(panel, {
             head: 'A weekend at ' + c.name,
-            line: weekendSummary(w, c.raceLaps, c.referencePoleTimeS),
+            line: this.weekendWords(c.id),
           });
         },
       },
@@ -3276,30 +3845,69 @@ class Game {
             note: this.profiles.isEphemeral
               ? 'Private browsing or a storage policy is preventing writes, so '
                 + 'nothing you do now will survive a reload. Everything else works.'
-              : 'Everything is in this browser. There is no account, no server and '
-                + 'no network call — which is also why the game works offline.',
+              : 'Everything is kept in this browser and nowhere else. There is no account.',
           });
+          for (const p of drivers) {
+            for (const c of p.careers) {
+              const line = k.el('div', 'savefile', panel);
+              k.el('span', '', line, p.firstName + ' ' + p.lastName + ', '
+                + tierLabel(c.tier as 'F1') + ', ' + c.seasonYear);
+              const keep = k.button('btn ghost', line, () => this.exportCareer(c.id));
+              keep.textContent = 'Save as a file';
+              keep.setAttribute('aria-label', 'Save the career of ' + p.firstName + ' ' + p.lastName
+                + ', ' + c.seasonYear + ', as a file');
+              const drop = k.button('btn ghost', line, () => {
+                void ask('Delete this career?',
+                  p.firstName + ' ' + p.lastName + ', ' + tierLabel(c.tier as 'F1') + ', ' + c.seasonYear
+                  + '. The save and its backups are removed from this device for good.',
+                  'Delete it').then((yes) => {
+                  if (!yes) return;
+                  this.profiles.removeCareer(c.id);
+                  if (this.career && this.careerId === c.id) this.dropCareer();
+                  this.showSettings(back);
+                });
+              });
+              drop.textContent = 'Delete';
+              // Not the one with a paused session behind this screen.
+              drop.disabled = this.engine !== null && this.career !== null && this.careerId === c.id;
+              drop.setAttribute('aria-label', 'Delete the career of ' + p.firstName + ' ' + p.lastName
+                + ', ' + c.seasonYear);
+            }
+          }
+          // Each of these leaves for another part of the game, and its way back is
+          // the main menu. With a session paused behind this page that lost it.
+          if (back && this.engine) {
+            k.block(panel, {
+              head: 'Drivers and career files',
+              line: 'Finish or leave this session first. They are on this page when you open it '
+                + 'from the main menu.',
+            });
+            return;
+          }
           const row = k.el('div', 'drv-actions', panel);
+          const load = k.button('btn', row, () => this.importCareer());
+          load.textContent = 'Open a career file';
           const manage = k.button('btn', row, () => this.showDrivers());
           manage.textContent = 'Manage drivers';
-          const titles = k.button('btn', row, () => this.playIntro(() => this.showSettings(back)));
+          const titles = k.button('btn', row, () => this.playIntro(() => this.showSettings(back), true));
           titles.textContent = 'Play the opening titles';
           const wipe = k.button('btn danger', row, () => {
-            if (!confirm('Delete every driver and every career stored in this browser? '
-              + 'This cannot be undone.')) return;
-            this.profiles.removeAll();
-            this.dropCareer();
-            this.forgetWeekend();
-            this.showDriverCreate({ firstRun: true });
+            void ask('Erase everything?',
+              'Every driver and every career in this browser goes. This cannot be undone.',
+              'Erase everything').then((yes) => {
+              if (!yes) return;
+              this.profiles.removeAll();
+              this.dropCareer();
+              this.forgetWeekend();
+              this.showDriverCreate({ firstRun: true });
+            });
           });
           wipe.textContent = 'Erase everything';
 
           k.block(panel, {
-            head: 'Build',
+            head: 'Version',
             line: 'F1SIM ' + VERSION,
-            note: CIRCUITS.length + ' surveyed circuits, ' + TEAMS.length + ' teams, '
-              + 'a 120Hz fixed-step vehicle model and a three-tier career. '
-              + 'No team badge, sponsor artwork or driver likeness is reproduced.',
+            note: 'No real team badge, sponsor artwork or driver likeness is used.',
           });
         },
       },
@@ -3307,13 +3915,13 @@ class Game {
 
     buildSettingsScreen(body, {
       tabs,
-      active: tabs.some((t) => t.id === this.settingsTab) ? this.settingsTab : 'opposition',
+      active: tabs.some((t) => t.id === this.settingsTab) ? this.settingsTab : 'driving',
       onTab: (id) => { this.settingsTab = id; repaint(); },
     });
 
     this.spacer(actions);
     this.button('Done', actions,
-      () => (back ? back() : this.career ? this.showCareerHub() : this.showMenu()),
+      () => (back ? back() : this.showMenu()),
       'btn primary');
   }
   /**
@@ -3332,9 +3940,8 @@ class Game {
       tab: 'Settings',
       where: 'Controller',
       title: 'Controller',
-      sub: 'Bindings, calibration and steering feel — for a gamepad or a wheel. ' +
-        'Every bar on this page is live.',
-      back: () => this.showSettings(),
+      sub: 'Choose what each button does, and how the steering feels. The bars move as you press.',
+      back: () => this.drawSettings(),
     });
 
     this.controllerScreen = buildControllerScreen(body, {
@@ -3344,7 +3951,7 @@ class Game {
     });
 
     this.spacer(actions);
-    this.button('Done', actions, () => this.showSettings());
+    this.button('Done', actions, () => this.drawSettings(), 'btn primary');
   }
 
   // =======================================================================
@@ -3390,43 +3997,73 @@ class Game {
     };
   }
 
-  /**
-   * A full Grand Prix weekend in the real format.
-   *
-   * Three practice sessions, then knockout qualifying, then the race. The
-   * qualifying segments are the part that matters: Q1 runs the whole field and
-   * knocks out the slowest five, Q2 runs the surviving fifteen and knocks out
-   * five more, and Q3 is a ten-car shootout for pole. Eliminated cars keep the
-   * grid slots they earned, filled in from the back — so the final grid is Q3
-   * order on rows one to five, then the Q2 casualties, then the Q1 casualties.
-   *
-   * Segment lengths follow the real ones: 18, 15 and 12 minutes, compressed
-   * here because nobody wants to sit through 45 minutes of qualifying, but the
-   * proportions and the knockout counts are the genuine article.
-   */
+  /** Every session of a weekend, by the rules of the championship being raced. */
   private weekendSessions(circuitId: string): SessionConfig[] {
-    const c = getCircuit(circuitId);
-    const opts = this.settings.weekend;
-    const sessions: SessionConfig[] = [];
-
-    // The lengths are the player's, but they are not taken on trust: a
-    // qualifying segment is floored at whatever this circuit needs to classify
-    // the field, because a Q1 too short to get everyone across the line does not
-    // produce a shorter grid, it produces a grid decided by garage release
-    // order. See `minimumQualifyingDurationS`.
-    for (const fp of practiceSegmentsFor(opts)) {
-      sessions.push(this.sessionConfig('practice', fp.name, circuitId, fp.durationS, 0));
-    }
-    if (opts.runQualifying) {
-      for (const q of qualifyingSegmentsFor(opts, c.referencePoleTimeS)) {
-        sessions.push(this.sessionConfig('qualifying', q.name, circuitId, q.durationS, 0,
-          { qualifyingPhase: q.phase, advancing: q.advancing }));
-      }
-    }
-    sessions.push(this.sessionConfig('race', 'Grand Prix', circuitId, 0,
-      raceLapsFor(c.raceLaps, opts)));
-    return sessions;
+    return weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), this.settings.weekend, getCircuit(circuitId),
+      this.career?.sprintToCome)
+      .map((p) => this.sessionConfig(p.kind, p.name, circuitId, p.durationS, p.laps, {
+        ...(p.phase ? { qualifyingPhase: p.phase, advancing: p.advancing } : {}),
+        ...(p.sprint ? { sprint: p.sprint, mandatoryStop: false } : {}),
+      }));
   }
+
+  /** How many cars are entered, which decides who is knocked out of qualifying. */
+  private gridSize(): number {
+    return this.career ? this.career.grid().length : DRIVERS.length;
+  }
+
+  /** The weekend these settings make at a circuit, in one plain line. */
+  private weekendWords(circuitId: string): string {
+    const c = getCircuit(circuitId);
+    return weekendLine(
+      weekendPlan(this.career?.tier ?? 'F1', this.gridSize(), this.settings.weekend, c, this.career?.sprintToCome),
+      c.referencePoleTimeS);
+  }
+
+  /** Quick, Medium or Full, as three cards. Everything finer is in Settings. */
+  private weekendPresets(parent: HTMLElement, circuitId: string, onPick: () => void): void {
+    const c = getCircuit(circuitId);
+    const now = presetOf(this.settings.weekend);
+    const row = this.el('div', 'wk-choices', parent);
+    for (const p of WEEKEND_PRESETS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wk-choice' + (p === now ? ' on' : '');
+      b.setAttribute('aria-pressed', String(p === now));
+      this.el('span', 'wk-name', b, p.name);
+      // Read off the real plan: a Formula 3 weekend has no Q2 to promise.
+      const plan = weekendPlan(this.career?.tier ?? 'F1', this.gridSize(),
+        { ...this.settings.weekend, ...p.set }, c, this.career?.sprintToCome);
+      const laps = plan[plan.length - 1].laps;
+      this.el('span', 'wk-what', b, weekendContents(plan)
+        + (carriesSecondCompoundRule(laps, c.raceLaps) ? ' You stop for tyres.' : ' No stop for tyres.'));
+      this.el('span', 'wk-time', b,
+        aboutTime(weekendMinutes(plan, c.referencePoleTimeS)) + ' at ' + c.name);
+      b.addEventListener('click', () => {
+        Object.assign(this.settings.weekend, p.set);
+        this.saves.saveSettings(this.settings);
+        onPick();
+      });
+      row.appendChild(b);
+    }
+  }
+
+  /** Asked once, when a career starts. */
+  private showWeekendChoice(then: () => void): void {
+    const career = this.career;
+    if (!career) { then(); return; }
+    this.setScreen('career-create');
+    const { body } = this.page({
+      where: 'New career',
+      title: 'How long should a race weekend be?',
+      sub: 'You can change this before any race, and you can always skip a session.',
+    });
+    body.classList.add('wk-ask');
+    this.weekendPresets(body, career.currentCircuitId, then);
+  }
+
+  /** Whether the detailed lengths are unfolded. Kept while the screen redraws. */
+  private wkMoreOpen = false;
 
   /**
    * The weekend-length controls.
@@ -3437,7 +4074,7 @@ class Game {
    * because a player who cannot find it sits through a 57-lap Grand Prix they
    * did not want.
    */
-  private weekendLengthControls(parent: HTMLElement, circuitId: string, back: () => void): void {
+  private weekendLengthControls(page: HTMLElement, circuitId: string, back: () => void): void {
     const c = getCircuit(circuitId);
     const opts = this.settings.weekend;
     const commit = () => {
@@ -3445,21 +4082,49 @@ class Game {
       back();
     };
 
-    this.el('div', 'section-title', parent, 'Weekend length');
-    this.el('div', 'card-meta', parent,
-      weekendSummary(opts, c.raceLaps, c.referencePoleTimeS));
+    this.el('div', 'section-title', page, 'Weekend length');
+    this.weekendPresets(page, circuitId, back);
+    // The chosen card already says it; only a mix of your own needs spelling out.
+    if (!presetOf(opts)) this.el('div', 'wk-line', page, this.weekendWords(circuitId));
+
+    // --- The sky ------------------------------------------------------------
+    if (!this.career) {
+      this.el('div', 'section-title', page, 'Conditions');
+      const wg = this.el('div', 'card-grid', page);
+      for (const w of [
+        { id: 'forecast', label: 'Forecast', blurb: 'Whatever this circuit usually gets. It can change mid-race.' },
+        { id: 'dry', label: 'Dry', blurb: 'Dry from lights to flag.' },
+        { id: 'wet', label: 'Wet', blurb: 'Rain before the start and all race long. The grid is on wet tyres.' },
+      ] as const) {
+        const card = this.el('div', 'card' + (opts.conditions === w.id ? ' selected' : ''), wg);
+        this.el('div', 'card-name', card, w.label);
+        this.el('div', 'card-meta', card, w.blurb);
+        pressable(card, () => { opts.conditions = w.id; commit(); });
+      }
+    }
+
+    // Each part on its own, for whoever wants something the three do not offer.
+    const more = document.createElement('details');
+    more.className = 'wk-more';
+    more.open = this.wkMoreOpen;
+    more.addEventListener('toggle', () => { this.wkMoreOpen = more.open; });
+    page.appendChild(more);
+    const summary = document.createElement('summary');
+    summary.textContent = 'Set each part yourself';
+    more.appendChild(summary);
+    const parent = more;
 
     // --- Race distance ----------------------------------------------------
+    this.el('div', 'section-title', parent, 'Race');
     const dg = this.el('div', 'card-grid', parent);
     for (const d of RACE_DISTANCES) {
       const selected = opts.raceDistance === d.id;
       const card = this.el('div', 'card' + (selected ? ' selected' : ''), dg);
       this.el('div', 'card-name', card,
-        d.id === 'custom' ? 'Custom' : d.label + ' — ' + raceLapsFor(c.raceLaps, {
-          ...opts, raceDistance: d.id,
-        }) + ' laps');
+        d.id === 'custom' ? 'Your own' : weekendPlan(this.career?.tier ?? 'F1', this.gridSize(),
+          { ...opts, raceDistance: d.id }, c).at(-1)!.laps + ' laps');
       this.el('div', 'card-meta', card, d.blurb);
-      card.addEventListener('click', () => {
+      pressable(card, () => {
         opts.raceDistance = d.id;
         commit();
       });
@@ -3484,36 +4149,20 @@ class Game {
       field.appendChild(input);
     }
 
-    // --- The sky ------------------------------------------------------------
-    if (!this.career) {
-      this.el('div', 'section-title', parent, 'Conditions');
-      const wg = this.el('div', 'card-grid', parent);
-      for (const w of [
-        { id: 'forecast', label: 'Forecast', blurb: 'Whatever this circuit usually gets. It can change mid-race.' },
-        { id: 'dry', label: 'Dry', blurb: 'Dry from lights to flag.' },
-        { id: 'wet', label: 'Wet', blurb: 'Rain before the start and all race long. The grid is on wet tyres.' },
-      ] as const) {
-        const card = this.el('div', 'card' + (opts.conditions === w.id ? ' selected' : ''), wg);
-        this.el('div', 'card-name', card, w.label);
-        this.el('div', 'card-meta', card, w.blurb);
-        card.addEventListener('click', () => { opts.conditions = w.id; commit(); });
-      }
-    }
-
     // --- Practice and qualifying -----------------------------------------
     this.el('div', 'section-title', parent, 'Practice and qualifying');
     const lg = this.el('div', 'card-grid', parent);
     for (const l of SESSION_LENGTHS) {
       const selected = opts.sessionLength === l.id;
-      const q = qualifyingSegmentsFor({ ...opts, sessionLength: l.id }, c.referencePoleTimeS);
+      const q = qualifyingPlan(this.career?.tier ?? 'F1', this.gridSize(),
+        { ...opts, sessionLength: l.id }, c.referencePoleTimeS);
       const card = this.el('div', 'card' + (selected ? ' selected' : ''), lg);
       this.el('div', 'card-name', card, l.label);
       this.el('div', 'card-meta', card, l.blurb);
       this.el('div', 'card-stat', card,
-        'Q1 ' + Math.round(q[0].durationS / 60) + ' min · FP ' +
-        Math.round((practiceSegmentsFor({ ...opts, sessionLength: l.id })[0]?.durationS ?? 0) / 60) +
-        ' min');
-      card.addEventListener('click', () => {
+        (q.length === 1 ? 'One qualifying session, ' : 'Q1, Q2 and Q3, from ')
+          + Math.round(q[0].durationS / 60) + ' min');
+      pressable(card, () => {
         opts.sessionLength = l.id;
         commit();
       });
@@ -3523,10 +4172,10 @@ class Game {
     for (const n of [0, 1, 2, 3]) {
       const selected = opts.practiceCount === n;
       const card = this.el('div', 'card' + (selected ? ' selected' : ''), cg);
-      this.el('div', 'card-name', card, n === 0 ? 'No practice' : n + ' practice');
+      this.el('div', 'card-name', card, ['No practice', 'One practice', 'Two practices', 'Three practices'][n]);
       this.el('div', 'card-meta', card,
         n === 0 ? 'Straight to qualifying' : PRACTICE_SEGMENTS.slice(0, n).map((p) => p.name).join(', '));
-      card.addEventListener('click', () => {
+      pressable(card, () => {
         opts.practiceCount = n;
         commit();
       });
@@ -3538,9 +4187,9 @@ class Game {
       const card = this.el('div', 'card' + (selected ? ' selected' : ''), qg);
       this.el('div', 'card-name', card, on ? 'Run qualifying' : 'Skip qualifying');
       this.el('div', 'card-meta', card, on
-        ? 'Q1, Q2 and Q3 decide the grid'
+        ? 'Your lap times decide where you start'
         : 'Start the race from the championship order');
-      card.addEventListener('click', () => {
+      pressable(card, () => {
         opts.runQualifying = on;
         commit();
       });
@@ -3588,7 +4237,7 @@ class Game {
     this.weekend = this.weekendSessions(circuitId);
     this.weekendIndex = 0;
     this.rememberWeekend(circuitId);
-    this.showBriefing(circuitId);
+    this.talkFirst('pre', () => this.showBriefing(circuitId));
   }
 
   // =======================================================================
@@ -3613,6 +4262,8 @@ class Game {
   private rememberWeekend(circuitId: string): void {
     const career = this.career;
     if (!career) return;
+    const before = career.state.weekendInProgress?.round === career.round
+      ? career.state.weekendInProgress : undefined;
     career.state.weekendInProgress = {
       circuitId,
       round: career.round,
@@ -3621,8 +4272,13 @@ class Game {
       qualifyingGrid: [...this.qualifyingGrid],
       qualifyingSurvivors: [...this.qualifyingSurvivors],
       qualifyingBarred: [...this.qualifyingBarred],
+      setup: this.playerSetupCircuitId === circuitId ? this.playerSetup : undefined,
+      // They belong to the round, so starting the weekend again does not hand them back.
+      restarts: before?.restarts ?? 0,
+      running: before?.running?.index === this.weekendIndex ? before.running : undefined,
+      jobs: before?.jobs,
     };
-    this.profiles.saveCareer(this.careerId, career.state);
+    this.saveCareer();
   }
 
   /** The weekend is over, or was abandoned. Nothing left to come back to. */
@@ -3630,7 +4286,7 @@ class Game {
     const career = this.career;
     if (!career || !career.state.weekendInProgress) return;
     delete career.state.weekendInProgress;
-    this.profiles.saveCareer(this.careerId, career.state);
+    this.saveCareer();
   }
 
   /**
@@ -3640,7 +4296,7 @@ class Game {
    * against round three is meaningless once round three has been scored and the
    * career has moved on, and resuming into it would run a round twice.
    */
-  private resumableWeekend(): { circuitId: string; index: number } | null {
+  private resumableWeekend(): WeekendProgress | null {
     const career = this.career;
     const w = career?.state.weekendInProgress;
     if (!career || !w) return null;
@@ -3648,7 +4304,7 @@ class Game {
     if (!Array.isArray(w.sessions) || w.sessions.length === 0) return null;
     if (w.index >= w.sessions.length) return null;
     if (!CIRCUITS.some((c) => c.id === w.circuitId)) return null;
-    return { circuitId: w.circuitId, index: w.index };
+    return w;
   }
 
   /** Puts a saved weekend back on screen where the player left it. */
@@ -3656,12 +4312,20 @@ class Game {
     const career = this.career;
     const w = career?.state.weekendInProgress;
     if (!career || !w) { this.showCareerHub(); return; }
+    this.loadWeekend(w);
+    this.showBriefing(w.circuitId);
+  }
+
+  private loadWeekend(w: WeekendProgress): void {
     this.weekend = w.sessions as SessionConfig[];
     this.weekendIndex = w.index;
     this.qualifyingGrid = [...w.qualifyingGrid];
     this.qualifyingSurvivors = [...w.qualifyingSurvivors];
     this.qualifyingBarred = [...w.qualifyingBarred];
-    this.showBriefing(w.circuitId);
+    if (w.setup) {
+      this.playerSetup = w.setup as CarSetup;
+      this.playerSetupCircuitId = w.circuitId;
+    }
   }
 
   /**
@@ -3791,8 +4455,7 @@ class Game {
 
     const circuit = getCircuit(circuitId);
     const isRace = config.kind === 'race';
-    const planned = isRace
-      && carriesSecondCompoundRule(config.laps || circuit.raceLaps, circuit.raceLaps);
+    const planned = isRace && !this.oneSetRace(config, circuit);
     this.setScreen('briefing');
 
     const length = isRace
@@ -3802,16 +4465,17 @@ class Game {
     const { body, actions } = this.page({
       tab: circuit.name,
       title: config.name,
-      sub: isRace
-        ? planned ? 'Grid up. What you start on decides what you have left for the stop.'
-          : 'Grid up. One set of tyres to the flag, and no stop to make.'
+      sub: config.sprint ? this.sprintWords(config.sprint === 'paper') : isRace
+        ? planned ? 'You will stop for fresh tyres in this one.'
+          : 'One set of tyres to the flag, and no stop to make.'
         : 'In the garage, waiting to be released. Set the car up before you go out.',
-      back: () => this.afterWeekend(),
+      back: () => this.leaveWeekend(),
       meta: [
+        ...(isRace && this.qualifyingGrid.includes('PLAYER')
+          ? [['You start', nth(this.startingOrder(config).indexOf('PLAYER') + 1)] as [string, string]] : []),
         ['Length', length],
-        ['Session', this.weekend.length > 1
-          ? (this.weekendIndex + 1) + ' of ' + this.weekend.length
-          : 'one-off'],
+        ...(this.weekend.length > 1
+          ? [['Session', (this.weekendIndex + 1) + ' of ' + this.weekend.length] as [string, string]] : []),
       ],
     });
 
@@ -3824,6 +4488,16 @@ class Game {
           : i === this.weekendIndex ? 'weekend-step current' : 'weekend-step';
         this.el('div', cls, strip, entry.name);
       }
+    }
+
+    const mine = this.career ? this.resumableWeekend() : null;
+    const left = mine?.running?.index === this.weekendIndex ? mine : null;
+    if (left) this.el('div', 'notice', body, this.leftWords(left));
+    const e = mine && !config.sprint ? this.career?.engines() : null;
+    if (e?.drop) {
+      this.el('div', 'notice', body, 'This is engine ' + e.used + ' of the season and only ' + e.allowed + ' are allowed. '
+        + (isRace ? 'You start ' + e.drop + ' places lower than you qualified.'
+          : 'You will start the race ' + e.drop + ' places lower than you qualify.'));
     }
 
     // --- Can the player go out at all? -------------------------------------
@@ -3850,15 +4524,13 @@ class Game {
     const phase = config.kind === 'qualifying' ? (config.qualifyingPhase ?? 1) : 0;
     // Q1 has no previous segment to have been knocked out of.
     const enteredInSegment = phase <= 1 || this.qualifyingSurvivors.includes('PLAYER');
-    const gridSlot = this.qualifyingGrid.indexOf('PLAYER') + 1;
+    const gridSlot = (this.career?.raceGrid(this.qualifyingGrid, 'PLAYER') ?? this.qualifyingGrid).indexOf('PLAYER') + 1;
 
     if (barred && enteredInSegment) {
       this.el('div', 'notice', body,
-        'Your car is still in the garage. The marshals recovered it earlier in ' +
-        'qualifying, so under the regulations you take no further part in the ' +
-        'session — but you are still entered in ' + config.name + ' and still ' +
-        'classified in it. You keep every place your lap times have earned; ' +
-        'what you cannot do is improve on them.');
+        'Your car is still in the garage. The marshals had to fetch it earlier in ' +
+        'qualifying, so you may not drive again until the race. You keep the place ' +
+        'your lap earned until somebody beats it.');
     } else if (!enteredInSegment) {
       this.el('div', 'notice', body,
         'Your qualifying is over. You were knocked out in Q' + (phase - 1) + ', so ' +
@@ -3879,7 +4551,7 @@ class Game {
     // the player in.
     const bSeat = this.career
       ? this.career.state.player
-      : DRIVERS.find((d) => d.teamId === bTeam.id);
+      : this.quickSeat;
     const bNumber = bSeat?.raceNumber;
     const bCode = bSeat?.code;
     const bay = this.el('div', 'garagebay', body);
@@ -3899,6 +4571,13 @@ class Game {
     }, bay);
 
 
+    if (this.weekendIndex === 0 && this.career && this.resumableWeekend()) {
+      const row = this.el('div', 'wk-change', body);
+      const now = presetOf(this.settings.weekend);
+      this.el('span', '', row, (now ? now.name + ' weekend. ' : '') + this.weekendWords(circuitId));
+      this.button('Change length', row, () => this.showWeekendChoice(() => this.startWeekend(circuitId)), 'btn ghost');
+    }
+    if (mine) practiceJobs(body, { circuitId, done: mine.jobs ?? [], practice: config.kind === 'practice' });
     this.garageCard(body, circuitId, () => this.showBriefing(circuitId));
 
     // --- The tyre you go out on ------------------------------------------
@@ -3916,27 +4595,29 @@ class Game {
     // decision one page later. Practice and qualifying still ask, because they
     // have no strategy page \u2014 there is no stint plan to make in a session that
     // is three laps of your own.
-    if (isRace && !planned) {
-      this.el('div', 'section-title', body, 'Starting tyre');
-      this.el('div', 'card-meta', body,
-        'A race this short is run on one set. You only stop if it rains or you damage the car.');
-    } else if (isRace) {
+    //
+    // A race too short to have a plan asks here, because it has no next page.
+    if (planned) {
       const start = getCompound(this.raceStartCompound(circuitId) ?? 'medium');
       this.el('div', 'section-title', body, 'Starting tyre');
       this.el('div', 'card-meta', body,
-        'Set by your race strategy, on the next page. You go to the grid on ' +
-        start.name.toUpperCase() + ' \u2014 a dry race must be finished on two ' +
-        'different dry compounds, so that decides what is left for the stop.');
+        'You start on ' + start.name + '. Your tyre plan is on the next page, and you can change it there.');
     } else {
-      this.el('div', 'section-title', body, 'Tyre for your first run');
-      this.el('div', 'card-meta', body,
-        'Softs are quickest for one lap and last a handful of them.');
+      const laps = config.laps || circuit.raceLaps;
+      const softTooShort = isRace && !this.softsLast(config, circuit);
+      this.el('div', 'section-title', body, isRace ? 'Starting tyre' : 'Tyre for your first run');
+      this.el('div', 'card-meta', body, isRace
+        ? 'A race this short is run on one set. You only stop if it rains or you damage the car.'
+        : 'Softs are quickest for one lap and last a handful of them.');
 
-      const wetsLikely = circuit.rainChance > 0.08;
+      // Rain on the grid puts everybody on wet tyres without being asked.
+      const wetsLikely = !isRace && circuit.rainChance > 0.08;
       const offered: CompoundId[] = wetsLikely
         ? [...DRY_COMPOUNDS, ...WET_COMPOUNDS]
         : [...DRY_COMPOUNDS];
-      const chosen = this.playerCompound ?? 'soft';
+      // A wet tyre picked somewhere it might rain is not a choice made here.
+      if (this.playerCompound && !offered.includes(this.playerCompound)) this.playerCompound = null;
+      const chosen = isRace ? this.raceStartCompound(circuitId) : this.playerCompound ?? 'soft';
 
       const tyres = this.el('div', 'tyre-row', body);
       for (const id of offered) {
@@ -3946,8 +4627,8 @@ class Game {
         this.el('div', 'tyre-chip-code', chip, c.code);
         this.el('div', 'tyre-chip-name', chip, c.name);
         this.el('div', 'tyre-chip-meta', chip,
-          'grip x' + c.peakGrip.toFixed(2) + ' \u00b7 wear x' + c.wearRate.toFixed(2));
-        chip.addEventListener('click', () => {
+          id === 'soft' && softTooShort ? 'Fastest, but it may not last ' + laps + ' laps' : TYRE_NOTE[id] ?? '');
+        pressable(chip, () => {
           this.playerCompound = id;
           this.showBriefing(circuitId);
         });
@@ -3955,13 +4636,26 @@ class Game {
     }
 
     // --- Go, or do not go -------------------------------------------------
-    this.button('Car Setup', actions,
-      () => this.showSetup(circuitId, () => this.showBriefing(circuitId)), 'btn ghost');
+    if (!this.setupLocked()) {
+      this.button('Car Setup', actions,
+        () => this.showSetup(circuitId, () => this.showBriefing(circuitId)), 'btn ghost');
+    }
     // Skipping the race is offered too, because "I want the result without
     // driving 57 laps" is the same request as skipping FP2, just more expensive
     // to honour.
-    this.button('Skip ' + config.name, actions, () => this.skipSession(circuitId), 'btn ghost');
-    this.spacer(actions);
+    const over = left !== null && this.goesLeft(left) === 0;
+    if (left && isRace) {
+      if (!over) this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn ghost');
+      this.spacer(actions);
+      if (over) { this.button('Finish the race', actions, () => this.finishLeftRace(), 'btn primary'); return; }
+    } else {
+      if (over) this.spacer(actions);
+      if (config.sprint !== 'paper') {
+        this.button('Skip ' + config.name, actions, () => this.skipSession(circuitId), over ? 'btn primary' : 'btn ghost');
+      }
+      if (over) return;
+      this.spacer(actions);
+    }
     if (barred || !enteredInSegment) {
       // Nothing to drive, so the primary action is the one that gets the
       // player to the other side of a session they are only a spectator in.
@@ -3975,9 +4669,15 @@ class Game {
         () => this.skipSession(circuitId, true), 'btn primary');
       return;
     }
+    // A quick weekend has no time for this one, so the result is the button.
+    if (config.sprint === 'paper' && !left) {
+      this.button('Drive the sprint', actions, () => this.launchSession(circuitId), 'btn ghost');
+      this.button('Get the result', actions, () => this.workOutSprint(), 'btn primary');
+      return;
+    }
     // A race goes via the pit wall. Practice and qualifying do not: there is
     // no stint plan to make when the session is three laps of your own.
-    this.button(planned ? 'Race Strategy' : isRace ? 'To the Grid' : 'To the Garage', actions,
+    this.button(planned ? 'Tyre plan' : isRace ? 'To the Grid' : 'To the Garage', actions,
       () => (planned ? this.showStrategy(circuitId) : this.launchSession(circuitId)), 'btn primary');
   }
 
@@ -4015,8 +4715,8 @@ class Game {
 
     const { body, actions } = this.page({
       tab: 'Race weekend · ' + circuit.name,
-      title: 'Race Setup',
-      sub: 'The plan for both cars, over ' + laps + ' laps',
+      title: 'Tyre plan',
+      sub: 'When you will stop for fresh tyres. You can still change your mind in the race.',
       back: () => this.showBriefing(circuitId),
       meta: [['Laps', String(laps)], ['Pit limit', circuit.pitLane.speedLimitKph + ' km/h']],
       rule: this.circuitRule(circuit, 2),
@@ -4033,10 +4733,12 @@ class Game {
       onChoose: (driverId, optionId) => { this.playerStrategy[driverId] = optionId; },
     });
 
-    this.button('Car Setup', actions,
-      () => this.showSetup(circuitId, () => this.showStrategy(circuitId)), 'btn ghost');
+    if (!this.setupLocked()) {
+      this.button('Car Setup', actions,
+        () => this.showSetup(circuitId, () => this.showStrategy(circuitId)), 'btn ghost');
+    }
     this.spacer(actions);
-    this.button('Confirm — to the grid', actions,
+    this.button('Go to the grid', actions,
       () => this.launchSession(circuitId), 'btn primary');
     this.setScreen('strategy');
   }
@@ -4062,8 +4764,12 @@ class Game {
     const car = engine.playerCar;
     if (!car) return;
     const laps = engine.config.laps || engine.track.def.raceLaps;
-    // One set to the flag. The engine has already put the whole grid on it.
-    if (!engine.secondCompoundApplies) return;
+    // One set to the flag, and it is the one the briefing said.
+    if (!engine.secondCompoundApplies) {
+      const compound = this.raceStartCompound(engine.track.def.id);
+      if (compound) { car.plan = [{ compound, pitOnLap: -1 }]; car.targetPitLap = -1; }
+      return;
+    }
 
     for (const entry of engine.cars) {
       if (entry.team.id !== car.team.id) continue;
@@ -4076,11 +4782,31 @@ class Game {
     }
   }
 
-  /** Where to go when a weekend runs out of sessions, or is abandoned. */
+  /** A sprint, or a race too short to owe a stop. The same question the engine asks. */
+  private oneSetRace(config: SessionConfig, circuit: TrackDefinition): boolean {
+    const laps = config.laps || circuit.raceLaps;
+    return !(config.mandatoryStop ?? carriesSecondCompoundRule(laps, circuit.raceLaps));
+  }
+
+  /** Whether softs see out the whole race, by the sum the computer cars use. */
+  private softsLast(config: SessionConfig, circuit: TrackDefinition): boolean {
+    return stintLife(this.playerTeam(), this.playerDriverRecord(), circuit, config.laps || circuit.raceLaps).soft * 0.95 >= (config.laps || circuit.raceLaps);
+  }
+
+  /** The weekend has run out of sessions. */
   private afterWeekend(): void {
     this.forgetWeekend();
     if (this.career) this.showCareerHub();
-    else this.showMenu();
+    else this.showSessionSelect(true);
+  }
+
+  /** Walks away from a weekend. A championship keeps its place in it. */
+  private leaveWeekend(): void {
+    this.weekend = [];
+    this.weekendIndex = 0;
+    this.resetQualifying();
+    if (this.career) this.showCareerHub();
+    else this.showSessionSelect(true);
   }
 
   /**
@@ -4094,7 +4820,7 @@ class Game {
   private fieldFor(config: SessionConfig): Driver[] | undefined {
     // In career mode the player's entry replaces a grid slot with their own
     // driver record, so the sim races the career driver rather than a stand-in.
-    let field: Driver[] | undefined;
+    let field: Driver[] | undefined = this.career ? undefined : this.quickField();
     if (this.career) {
       // The whole championship's grid, in team order, with the player's own
       // record in their seat. Team order matters: the pit geometry lays two
@@ -4108,17 +4834,111 @@ class Game {
     // produced. The engine builds the grid from the field's array order, so
     // sorting the field here IS setting the grid.
     if (config.kind === 'race' && this.qualifyingGrid.length > 0) {
+      const grid = this.startingOrder(config);
       const base = field ?? DRIVERS.slice();
       const playerId = this.playerDriverId();
       const rank = (d: Driver) => {
         const key = d.id === playerId ? 'PLAYER' : d.id;
-        const i = this.qualifyingGrid.indexOf(key);
+        const i = grid.indexOf(key);
         // Anyone with no qualifying slot starts behind those who have one.
-        return i < 0 ? this.qualifyingGrid.length + base.indexOf(d) : i;
+        return i < 0 ? grid.length + base.indexOf(d) : i;
       };
       field = base.slice().sort((a, b) => rank(a) - rank(b));
+    } else if (config.kind === 'race' && this.career && field) {
+      const { world, season } = this.career.state;
+      const base = championshipGrid(world, season, this.career.tier);
+      const order = config.sprint ? sprintGrid(this.career.tier, base) : this.career.raceGrid(base);
+      field = field.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     }
     return field;
+  }
+
+  /** Who starts a race where, first to last, with the player as 'PLAYER'. */
+  private startingOrder(config: SessionConfig): string[] {
+    const career = this.career;
+    if (!career) return this.qualifyingGrid;
+    return config.sprint ? sprintGrid(career.tier, this.qualifyingGrid) : career.raceGrid(this.qualifyingGrid, 'PLAYER');
+  }
+
+  /** The order of qualifying by driver id, or of the championship when there was none. */
+  private qualified(): string[] {
+    const career = this.career;
+    return this.decidedGrid()
+      ?? (career ? championshipGrid(career.state.world, career.state.season, career.tier) : []);
+  }
+
+  /** What makes the sprint different from the race it comes before. */
+  private sprintWords(paper: boolean): string {
+    const car = TIER_CAR[this.career?.tier ?? 'F1'];
+    return 'A short race with no stops. The first ' + car.sprintPoints.length + ' score, from '
+      + car.sprintPoints[0] + ' points down. ' + (car.sprintReversed
+        ? 'The quickest ' + car.sprintReversed + ' in qualifying start it in reverse.' : 'It starts in the order you qualified.')
+      + (paper ? ' On a quick weekend it is worked out for you, unless you want to drive it.' : '');
+  }
+
+  /** The sprint on paper: one nobody drove, or the rest of one that was left. */
+  private workOutSprint(from?: SessionUnderWay): void {
+    const career = this.career;
+    const circuitId = this.resumableWeekend()?.circuitId;
+    if (!career || !circuitId) return;
+    const result = career.simulatePlayerSprint(this.qualified(), from);
+    career.recordPlayerSprint(result);
+    this.weekendIndex++;
+    this.rememberWeekend(circuitId);
+    this.showSprintResult(circuitId, result);
+  }
+
+  private showSprintResult(circuitId: string, result: SprintResult): void {
+    const career = this.career;
+    if (!career) return;
+    this.setScreen('results');
+    const me = this.playerDriverId();
+    const at = result.order.indexOf(me);
+    const mine = sprintPoints(career.tier, result, me);
+    const { body, actions } = this.page({
+      tab: getCircuit(circuitId).name,
+      title: 'Sprint result',
+      sub: result.retired.includes(me) ? 'Your car did not finish.'
+        : mine === 0 ? 'No points for you in this one.' : 'You scored ' + mine + (mine === 1 ? ' point.' : ' points.'),
+      meta: at < 0 ? [] : [['You', result.retired.includes(me) ? 'Out' : nth(at + 1) + ' of ' + result.order.length]],
+    });
+    const field = new Map(career.grid().map((d) => [d.id, d]));
+    const table = this.board(body, ['P', 'Driver', 'Started', 'Points']);
+    for (const [i, id] of result.order.entries()) {
+      const d = field.get(id);
+      if (!d) continue;
+      const team = getTeam(d.teamId);
+      const out = result.retired.includes(id);
+      const pts = sprintPoints(career.tier, result, id);
+      this.trow(table, {
+        pos: out ? '\u2014' : String(i + 1),
+        colour: hexColour(team.colour),
+        team,
+        code: d.code,
+        name: d.firstName + ' ' + d.lastName,
+        first: d.firstName,
+        last: d.lastName.toUpperCase(),
+        note: team.name,
+        index: i,
+        figs: [
+          { text: nth(result.grid.indexOf(id) + 1), cls: 'dim' },
+          out ? { text: 'Out', cls: 'out' } : { text: pts ? String(pts) : '', cls: pts ? '' : 'none' },
+        ],
+        // Below Formula 1 it is worth a point, so the numbers would not add up without it.
+        tag: id === result.fastestLapDriverId ? { text: 'Fastest lap', cls: 'best' } : undefined,
+        state: id === me ? 'me' : undefined,
+      });
+    }
+    this.spacer(actions);
+    this.button('Continue', actions, () => this.showBriefing(circuitId), 'btn primary');
+  }
+
+  /** The grid qualifying decided, by driver id, or null while it is unfinished. */
+  private decidedGrid(from: readonly string[] = this.qualifyingGrid): string[] | null {
+    const size = this.gridSize();
+    const me = this.playerDriverId();
+    const ids = Array.from({ length: size }, (_, i) => (from[i] === 'PLAYER' ? me : from[i]));
+    return ids.every(Boolean) ? ids : null;
   }
 
   /**
@@ -4127,7 +4947,7 @@ class Game {
    * `SessionConfig.playerIndex` is the index into the entry list of the car the
    * human drives, and every config in this file was built with it hard-coded to
    * zero. Outside a career that is right by construction: the quick-race field
-   * is the static grid and the player is `QUICK_SEAT`.
+   * is the static grid and the player is `quickSeat`.
    *
    * Inside a career it was wrong, and it was the bug behind "I can change my
    * name on the front page, but that doesn't change anything else". A career
@@ -4147,12 +4967,12 @@ class Game {
    * rather than a copy of it.
    */
   private seatPlayer(config: SessionConfig, field: readonly Driver[] | undefined): void {
-    config.playerIndex = playerIndexIn(field ?? DRIVERS, this.playerDriverId());
+    config.playerIndex = playerIndexIn(field ?? this.quickField(), this.playerDriverId());
   }
 
   /** The driver id the player is racing under, career or not. */
   private playerDriverId(): string {
-    return this.career ? this.career.playerAsDriver().id : QUICK_SEAT.id;
+    return this.career ? this.career.playerAsDriver().id : this.quickSeat.id;
   }
 
   /**
@@ -4161,7 +4981,7 @@ class Game {
    * the strategy page will offer rather than a generic one.
    */
   private playerDriverRecord(): Driver {
-    return this.career ? this.career.playerAsDriver() : QUICK_SEAT;
+    return this.career ? this.career.playerAsDriver() : this.quickSeat;
   }
 
   // =======================================================================
@@ -4194,8 +5014,11 @@ class Game {
       return;
     }
 
+    if (config.sprint && this.career) { this.workOutSprint(); return; }
+
     const def = getCircuit(circuitId);
     const session = new HeadlessSession(def, config, this.fieldFor(config), this.playerDriverId());
+    if (this.career) prepareCars(session.engine, this.playerDriverId(), this.career.ready);
 
     this.setScreen('simulating');
     const { body, actions } = this.page({
@@ -4204,14 +5027,10 @@ class Game {
       // WATCH, and being shown a screen headed "Simulating" is what made a
       // session they were barred from feel like a session the game took off
       // them — "Q3 was then simulated like I didn't even get to race".
-      title: watching ? 'Watching ' + config.name : 'Simulating ' + config.name,
+      title: watching ? 'Watching ' + config.name : 'Skipping ' + config.name,
       sub: watching
-        ? 'You take no further part in this one, so it runs without you — at ' +
-          'full simulation, with the same cars on the same circuit. Every lap ' +
-          'below is one they really set, and the classification at the end is ' +
-          'the real one.'
-        : 'The same session, run at full simulation with nothing drawn. The ' +
-          'result is what those twenty cars actually did, not a guess.',
+        ? 'You are not in this one. The other cars run it now, and the result counts.'
+        : 'Your car is driven for you. Every car runs the session, and the result counts.',
     });
 
     const bar = this.el('div', 'sim-bar', body);
@@ -4255,10 +5074,7 @@ class Game {
     skip.bar.style.width = (p * 100).toFixed(1) + '%';
     const elapsed = (performance.now() - skip.startedAt) / 1000;
     skip.label.textContent = Math.round(p * 100) + '%';
-    skip.detail.textContent =
-      skip.session.engine.time.toFixed(0) + 's of session simulated in ' +
-      elapsed.toFixed(1) + 's · ' +
-      (elapsed > 0.5 ? (skip.session.engine.time / elapsed).toFixed(0) + 'x realtime' : '');
+    skip.detail.textContent = waitWords(elapsed, p);
 
     if (!skip.session.done) return;
 
@@ -4289,7 +5105,7 @@ class Game {
     }
 
     this.showSkipResult(
-      circuitId, config?.name ?? 'Session', result, skip.session, skip.watching);
+      circuitId, config?.name ?? 'Session', result, skip.session);
   }
 
   /** The classification of a session the player did not drive. */
@@ -4298,7 +5114,7 @@ class Game {
     name: string,
     result: { order: string[]; bestLaps: Map<string, number>; simSeconds: number; wallMs: number },
     session: HeadlessSession,
-    watching = false,
+    then: () => void = () => this.advanceWeekend(circuitId),
   ): void {
     this.setScreen('results');
     const def = getCircuit(circuitId);
@@ -4306,51 +5122,55 @@ class Game {
 
     const { body, actions } = this.page({
       tab: def.name,
-      // A session the player was not permitted to drive has a RESULT, not a
-      // simulation. Heading it "Simulated" told a driver who had just sat out
-      // Q3 under Art. B4.3.2 that the thing they watched had not really
-      // happened \u2014 when it decides the front five rows of the grid they start
-      // from.
-      title: watching ? name + ' \u2014 Result' : name + ' \u2014 Simulated',
+      title: name + ' result',
       sub: config?.kind === 'qualifying' && config.advancing !== undefined
-        ? this.qualifyingSurvivors.length + ' advance, ' +
-          (result.order.length - this.qualifyingSurvivors.length) + ' eliminated'
-        : 'Classification in full.',
-      meta: [
-        ['Simulated', result.simSeconds.toFixed(0) + 's'],
-        ['Took', (result.wallMs / 1000).toFixed(1) + 's'],
-      ],
+        ? 'The first ' + this.qualifyingSurvivors.length + ' go through. The other '
+          + (result.order.length - this.qualifyingSurvivors.length) + ' are out.'
+        : config?.kind === 'qualifying' ? (this.career?.gridDrop
+          ? 'You start the race ' + this.career.gridDrop + ' places lower than this, for the new engine.'
+          : 'This is the starting order for the race.')
+          + (this.weekend[this.weekendIndex + 1]?.sprint && TIER_CAR[this.career?.tier ?? 'F1'].sprintReversed
+            ? ' In the sprint the first ' + TIER_CAR[this.career?.tier ?? 'F1'].sprintReversed + ' start in reverse.' : '') : '',
+      meta: result.order.includes('PLAYER')
+        ? [['You', nth(result.order.indexOf('PLAYER') + 1) + ' of ' + result.order.length]] : [],
     });
 
     const byId = new Map(session.engine.cars.map((c) => [
       c.driver.id === this.playerDriverId() ? 'PLAYER' : c.driver.id, c,
     ]));
 
-    const wrap = this.el('div', 'table-wrap', body);
-    const table = document.createElement('table');
-    table.className = 'standings';
-    table.innerHTML =
-      '<thead><tr><th>Pos</th><th>Driver</th><th>Team</th><th class="num">Best Lap</th></tr></thead>';
-    const tbody = document.createElement('tbody');
+    const race = config?.kind === 'race';
+    const cut = config?.kind === 'qualifying' && config.advancing !== undefined
+      ? this.qualifyingSurvivors.length : -1;
+    const best = result.bestLaps.get(result.order[0]) ?? 0;
+    const table = this.board(body, ['P', 'Driver', 'Best lap', race ? '' : 'Gap']);
     for (const [i, id] of result.order.entries()) {
+      if (i === cut) this.cutLine(table, 'Out of qualifying', true);
       const car = byId.get(id);
-      const tr = document.createElement('tr');
-      if (id === 'PLAYER') tr.className = 'me';
-      const chip = car
-        ? '<span class="team-chip" style="background:' + hexColour(car.team.colour) + '"></span>'
-        : '';
-      tr.innerHTML =
-        '<td class="pos">' + (i + 1) + '</td>' +
-        '<td>' + chip + escapeHtml(car ? car.driver.firstName + ' ' + car.driver.lastName : id) + '</td>' +
-        '<td>' + escapeHtml(car ? car.team.shortName : '\u2014') + '</td>' +
-        '<td class="num">' + formatLapTime(result.bestLaps.get(id) ?? 0) + '</td>';
-      tbody.appendChild(tr);
+      if (!car) continue;
+      const lap = result.bestLaps.get(id) ?? 0;
+      const out = race && (car.retired || car.disqualified);
+      this.trow(table, {
+        pos: out ? '\u2014' : String(i + 1),
+        colour: hexColour(car.team.colour),
+        team: car.team,
+        code: car.driver.code,
+        name: car.driver.firstName + ' ' + car.driver.lastName,
+        first: car.driver.firstName,
+        last: car.driver.lastName.toUpperCase(),
+        note: car.team.name,
+        index: i,
+        figs: [
+          lap > 0 ? { text: formatLapTime(lap) } : { text: 'No time', cls: 'none' },
+          { text: race ? (out ? 'Out' : '') : i > 0 && lap > 0 && best > 0 ? '+' + (lap - best).toFixed(3) : '',
+            cls: out ? 'out' : 'dim' },
+        ],
+        state: id === 'PLAYER' ? 'me' : undefined,
+      });
     }
-    table.appendChild(tbody);
-    wrap.appendChild(table);
 
     this.spacer(actions);
-    this.button('Continue', actions, () => this.advanceWeekend(circuitId), 'btn primary');
+    this.button('Continue', actions, then, 'btn primary');
   }
 
   // =======================================================================
@@ -4396,13 +5216,8 @@ class Game {
     this.setScreen('simulating');
     const { body, actions } = this.page({
       tab: def.name,
-      title: 'Running out ' + engine.config.name,
-      // Said plainly, because it is the thing the player asked to be told: you
-      // are out, they are not, and the result waits for them.
-      sub: 'You are out of this one, the other cars are not. The rest of ' +
-        engine.config.name + ' is being run at full simulation — the same cars ' +
-        'on the same circuit, with nothing drawn — so the classification you ' +
-        'get is the one they really produce.',
+      title: 'Finishing ' + engine.config.name,
+      sub: 'You are out. The other cars are still going, and the result waits for them.',
     });
 
     const bar = this.el('div', 'sim-bar', body);
@@ -4415,14 +5230,14 @@ class Game {
     this.button('Watch it instead', actions, () => {
       if (this.runningOut) this.runningOut.cancelled = true;
       this.runningOut = null;
-      this.spectating = true;
+      this.watchTheOthers();
       this.setScreen('racing');
     }, 'btn ghost');
 
     this.runningOut = {
       label, bar: fill, detail,
       startedAt: performance.now(),
-      fromTime: engine.time,
+      fromShare: this.runOutProgress(engine),
       then,
       cancelled: false,
     };
@@ -4469,7 +5284,8 @@ class Game {
       // whole segment — including, always, the player's own.
       if (c.retired || c.withdrawn || (c.bestLapTime > 0 && c.lap >= 3)) ready++;
     }
-    return clamp(Math.max(byClock, ready / cars.length), 0, 1);
+    // With the clock out, the laps already started still count.
+    return clamp(Math.max(engine.over ? 1 : Math.min(byClock, 0.99), ready / cars.length), 0, 1);
   }
 
   /** One animation frame's worth of running the session out. */
@@ -4492,10 +5308,7 @@ class Game {
     run.bar.style.width = (p * 100).toFixed(1) + '%';
     run.label.textContent = Math.round(p * 100) + '%';
     const elapsed = (performance.now() - run.startedAt) / 1000;
-    const simmed = engine.time - run.fromTime;
-    run.detail.textContent =
-      simmed.toFixed(0) + 's of ' + engine.config.name + ' run in ' + elapsed.toFixed(1) + 's' +
-      (elapsed > 0.5 ? ' · ' + (simmed / elapsed).toFixed(0) + 'x realtime' : '');
+    run.detail.textContent = waitWords(elapsed, (p - run.fromShare) / Math.max(0.001, 1 - run.fromShare));
 
     if (!done) return;
     this.runningOut = null;
@@ -4509,6 +5322,8 @@ class Game {
 
     const engine = session.engine;
     const fl = engine.fastestLap();
+    const grid = this.decidedGrid()
+      ?? championshipGrid(career.state.world, career.state.season, career.tier);
     const result: RoundResult = {
       round: career.round,
       circuitId,
@@ -4518,16 +5333,21 @@ class Game {
       // disqualified driver scores nothing but has not had a DNF.
       retired: engine.cars.filter((c) => c.retired && !c.disqualified).map((c) => c.driver.id),
       disqualified: engine.cars.filter((c) => c.disqualified).map((c) => c.driver.id),
-      poleDriverId: order[0] ?? career.state.playerDriverId,
+      poleDriverId: grid[0] ?? '',
+      grid: career.raceGrid(grid),
       fastestLapDriverId: fl ? fl.car.driver.id : (order[0] ?? ''),
       wetRace: engine.weather.hasRained,
       driven: false,
+      engineBroke: engine.cars.some((c) =>
+        c.driver.id === this.playerDriverId() && c.retired && isEngineFailure(c.retirementReason)),
     };
     career.recordPlayerRound(result);
-    this.profiles.saveCareer(this.careerId, career.state);
-    this.showSkipResult(circuitId, 'Grand Prix',
+    this.forgetWeekend();
+    this.saveCareer();
+    // The same Sunday a driven race has: the podium, the press, the paddock.
+    this.showSkipResult(circuitId, 'Race',
       { order, bestLaps: session.result().bestLaps, simSeconds: engine.time, wallMs: session.result().wallMs },
-      session);
+      session, () => this.showPodium(result, () => this.afterRace(result)));
   }
 
   /** Moves to the next session of the weekend, or leaves it. */
@@ -4541,10 +5361,69 @@ class Game {
     }
   }
 
+  /**
+   * Waits for the pictures, says how far they have got, and stops waiting.
+   *
+   * On a slow line the race is worth more than its textures: after eight seconds
+   * it starts on the surfaces the game makes for itself.
+   */
+  private async waitForPictures(pictures: Promise<unknown>): Promise<void> {
+    const said = this.loadingText.textContent ?? '';
+    const tick = window.setInterval(() => {
+      const { loaded, total } = photoProgress();
+      if (total > 0 && loaded < total) {
+        this.loadingText.textContent = `${said}  ·  ${(loaded / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB`;
+      }
+    }, 200);
+    await Promise.race([pictures, new Promise((r) => window.setTimeout(r, 8000))]);
+    window.clearInterval(tick);
+    this.loadingText.textContent = said;
+  }
+
+  /** Turns the phone into the wheel. From a tap: the phone may put its own question up. */
+  private async allowTurning(): Promise<boolean> {
+    const yes = !this.input.tiltNeedsAsking || await this.input.askForTilt();
+    // A no is an answer. Asking again at every start would not change it, and
+    // Settings is where to change it.
+    this.settings.touchSteering = this.input.touchSteering = yes ? 'turn' : 'stick';
+    this.saves.saveSettings(this.settings);
+    return yes;
+  }
+
+  /**
+   * Before the first session on a phone that wants its owner asked. Returns false
+   * when there is nothing to ask, which is every other phone: those just answer.
+   */
+  private askHowToSteer(then: () => void): boolean {
+    if (this.settings.touchSteering !== null || !this.input.tiltNeedsAsking
+      || !this.input.showTouchOverlay || this.screen === 'racing') return false;
+    void ask('Steer by turning your phone',
+      'Hold it in front of you like a steering wheel and turn it. Level is straight ahead. '
+        + 'Your phone will ask if the game may use its motion sensor. '
+        + 'Or steer with your left thumb. You can change this in Settings, under Controls.',
+      'Turn the phone', 'Use my thumb').then(async (turn) => {
+      if (turn) await this.allowTurning();
+      else {
+        this.settings.touchSteering = this.input.touchSteering = 'stick';
+        this.saves.saveSettings(this.settings);
+      }
+      then();
+    });
+    return true;
+  }
+
+  /** True from the press that starts a session until it is on the screen. */
+  private building = false;
+
   /** Builds the engine and loads the renderer for the queued session. */
   private launchSession(circuitId: string): void {
+    // A second press on Start while the first is still being answered.
+    if (this.building) return;
     const config = this.weekend[this.weekendIndex];
     if (!config) { this.afterWeekend(); return; }
+    if (this.askHowToSteer(() => this.launchSession(circuitId))) return;
+    this.building = true;
+    this.visiting = false;
 
     // `Restart session` is reachable from the retirement sheet and from the
     // pause menu, and either can be pressed while the previous session is being
@@ -4552,8 +5431,23 @@ class Game {
     // under the old session's progress bar.
     if (this.runningOut) this.runningOut.cancelled = true;
     this.runningOut = null;
+    // The setup going out on this car is the one a reopened game must bring back.
+    const kept = this.career?.state.weekendInProgress;
+    if (kept && this.resumableWeekend() && this.playerSetupCircuitId === circuitId) {
+      kept.setup = this.playerSetup ?? undefined;
+      this.saveCareer();
+    }
 
-    this.setLoading(true, getCircuit(circuitId).name + ' — ' + config.name, circuitId);
+    // Going out again in a session already started is what a restart is, whether
+    // it was the menu, the page being closed or the battery that ended it.
+    if (kept?.running?.index === this.weekendIndex) {
+      kept.restarts = (kept.restarts ?? 0) + 1;
+      kept.running = undefined;
+      this.saveCareer();
+    }
+
+    const run = this.storyRun;
+    this.setLoading(true, run ? getCircuit(circuitId).name : getCircuit(circuitId).name + ' — ' + config.name, circuitId);
 
     // Yield a frame so the loading screen paints before the synchronous build,
     // which takes a few hundred milliseconds for the racing line solve.
@@ -4566,15 +5460,21 @@ class Game {
     // normally settled during the menus and resolves immediately; when it has
     // not, the loading screen is already up and saying so.
     const photoOff = new URLSearchParams(window.location.search).get('photo') === 'off';
-    void (photoOff
-      ? Promise.resolve()
-      : preloadPhotoMaterials(this.renderer.renderer.capabilities.getMaxAnisotropy())
-    ).then(() => window.requestAnimationFrame(() => {
+    const pictures = Promise.all([
+      photoOff ? null : preloadPhotoMaterials(
+        this.renderer.renderer.capabilities.getMaxAnisotropy(), this.renderer.quality === 'low'),
+      this.renderer.prepareSky(getCircuit(circuitId)),
+      run?.read,
+    ]);
+    void this.waitForPictures(pictures).then(() => new Promise<void>((r) => { window.requestAnimationFrame(() => r()); })).then(async () => {
       const def = getCircuit(circuitId);
-      const field = this.fieldFor(config);
-      this.seatPlayer(config, field);
+      const field = run ? run.field : this.fieldFor(config);
+      if (!run) this.seatPlayer(config, field);
 
       this.engine = new RaceEngine(def, config, field);
+      this.hud.driverSaid.length = 0;
+      this.notes = this.career && config.kind === 'race' && !run ? new RaceNotes(this.engine) : null;
+      this.hud.setEngineer(this.engineerName());
       // `?wet=0.8` forces the sky and soaks the road before the lights go out.
       //
       // Weather is stochastic, and a screenshot, a frame-time measurement or a
@@ -4587,12 +5487,32 @@ class Game {
       if (Number.isFinite(wetParam) && wetParam > 0) {
         this.engine.weather.forceRain(clamp(wetParam, 0, 1), true);
       }
-      this.applyStrategy(this.engine);
-      this.engine.fitStartingTyres();
-      this.applyPlayerSetup(this.engine);
+      if (run) run.begin(this.engine);
+      else {
+        this.applyStrategy(this.engine);
+        this.engine.fitStartingTyres();
+        this.applyPlayerSetup(this.engine);
+        if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
+        releaseFirst(this.engine);
+      }
       this.applyAids();
+      this.input.setOwnGears(this.settings.manualGears);
+      // Before the slow part, so somebody is already talking while the circuit is built.
+      this.audio.setSuspended(false);
+      const told = this.career && config.kind === 'race' && !config.sprint && !run ? toldBefore(this.career.state) : null;
+      await this.voices.begin(this.engine, this.storyRun !== null, told);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
+      this.flagShown = false;
+      this.finish?.dispose();
+      this.finish = null;
+      this.photo?.dispose();
+      this.photo = null;
+      this.replayScreen?.dispose();
+      this.replayScreen = null;
+      this.renderer.watching = false;
+      this.replay = new Replay(this.engine);
+      this.ghost = this.openGhost(this.engine);
       this.spectating = false;
       this.retiredAt = 0;
       // The rubbered-in racing line, rasterised from this circuit's spline into
@@ -4607,18 +5527,165 @@ class Game {
     this.renderer.setRacingLineVisible(this.settings.racingLine);
       this.audio.configureForTrack(def.scenery, this.engine.weather.wetness);
       this.audio.setSuspended(false);
+      this.audio.setPaused(this.clock.paused);
       this.renderer.director.setMode(this.settings.cameraMode as CameraMode);
       this.hud.setCameraLabel(this.renderer.director.modeLabel);
       this.hud.setCameraMode(this.renderer.director.mode);
-      // Show the controls at the start of every session.
-      this.helpVisible = true;
+      // The list of keys, the first time anybody drives. After that it is on H.
+      this.helpVisible = !this.settings.helpSeen && !config.school && !run;
+      this.helpAfterTitle = !this.settings.helpSeen && !!run && run.config.standingStart === true;
       this.helpShownAt = performance.now();
-      this.hud.setHelpVisible(true);
+      this.hud.setHelpVisible(this.helpVisible, this.controlList());
+      // A driving lesson shows its own keys, so the first race still has the card to come.
+      if (this.helpVisible || this.helpAfterTitle) {
+        this.settings.helpSeen = true;
+        this.saves.saveSettings(this.settings);
+      }
+      this.school?.dispose();
+      this.school = config.school ? this.openSchool() : null;
+      this.hud.lesson = this.school !== null;
+      this.practice?.dispose();
+      this.practice = this.openPractice(config);
       this.clock.reset();
       this.clock.paused = false;
+      this.input.menuOpen = false;
+      this.building = false;
       this.setLoading(false);
       this.setScreen('racing');
-    }));
+    }).catch((err: unknown) => {
+      console.error(err);
+      this.building = false;
+      this.setLoading(false);
+      showFatal('The circuit could not be built.', String(err), () => {
+        // Or the next race would be run by the story's rules.
+        this.story.leave();
+        this.closeSession();
+        this.showMenu();
+      });
+    });
+  }
+
+  private helpAfterTitle = false;
+
+  /** The moment of the story that is being driven. */
+  private storyRun: StoryRun | null = null;
+
+  /** The people in the story, out loud. With no recording of a line, its words are on the screen. */
+  private storyVoices: StoryVoices | null = null;
+  private people(): StoryVoices {
+    if (!this.storyVoices) this.audio.host(this.storyVoices = new StoryVoices(this.audio.voices));
+    this.storyVoices.you = this.settings.voices.driver === 'woman' ? 'f' : 'm';
+    return this.storyVoices;
+  }
+  private readonly speakStory: Speak = (line) => this.people().speak(line);
+
+  /** Nineteen Letters. It knows its own order; this lends it the game. */
+  private readonly story = new StoryMode({
+    app: document.getElementById('app') as HTMLElement,
+    loading: document.getElementById('loading') as HTMLElement,
+    hud: () => this.hud,
+    difficulty: () => this.settings.aiDifficulty,
+    name: () => {
+      const p = this.profiles.active;
+      return p ? { firstName: p.firstName, lastName: p.lastName, code: p.code, nationality: p.nationality } : undefined;
+    },
+    paused: () => this.clock.paused,
+    freeze: () => { this.clock.paused = true; this.input.menuOpen = true; this.syncAudio(); },
+    enter: () => { this.dropCareer(); this.setScreen('event'); this.screenRoot.replaceChildren(); this.disposeStage(); },
+    launch: (run) => {
+      this.storyRun = run;
+      this.weekend = [run.config];
+      this.weekendIndex = 0;
+      this.launchSession(run.def.id);
+    },
+    unload: () => {
+      this.storyRun = null;
+      this.closeSession();
+      this.setScreen('event');
+      this.screenRoot.replaceChildren();
+    },
+    page: (opts) => this.page({ ...opts, tab: 'Story' }),
+    settings: (back) => this.showSettings(back),
+    menu: () => { this.story.leave(); this.showMenu(); },
+  }, {
+    playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
+      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, face: () => this.profiles.active?.face, speak: this.speakStory, sound: this.audio.room,
+    }),
+    speak: this.speakStory,
+  });
+
+  /** Somewhere to learn: an empty circuit, no clock, nothing at stake. */
+  private startSchool(): void {
+    this.dropCareer();
+    this.forgetWeekend();
+    this.weekend = [this.sessionConfig('practice', 'Driving school', SCHOOL_CIRCUIT, 3600, 0, {
+      conditions: 'dry',
+      participants: [playerIndexIn(this.quickField(), this.quickSeat.id)],
+      school: true,
+    })];
+    this.weekendIndex = 0;
+    this.launchSession(SCHOOL_CIRCUIT);
+  }
+
+  /** What the engineer wants from this practice, if there is anything left to do. */
+  private openPractice(config: SessionConfig): PracticeCard | null {
+    const w = this.resumableWeekend();
+    const career = this.career;
+    if (!career || !w || config.kind !== 'practice' || (w.jobs ?? []).length >= JOB_IDS.length) return null;
+    return new PracticeCard({
+      parent: document.getElementById('app') as HTMLElement,
+      name: this.engineerName(),
+      circuitId: w.circuitId,
+      key: () => this.skipKey(),
+      laps: jobLaps(this.weekend.filter((s) => s.kind === 'practice').length),
+      done: w.jobs ?? [],
+      onEarned: (job) => {
+        w.jobs = [...(w.jobs ?? []), job];
+        if (this.engine) prepareCars(this.engine, this.playerDriverId(), career.ready);
+        this.saveCareer();
+      },
+      onEnd: () => this.finishSession(),
+    });
+  }
+
+  private openSchool(): DrivingSchool {
+    const aids = resolveAids(this.settings.aids, this.settings.aidOverrides);
+    // The circuit goes too. It stayed loaded behind the menu.
+    const leave = (go: () => void): void => {
+      this.renderer.unloadSession();
+      this.engine = null;
+      this.forgetWeekend();
+      go();
+    };
+    return new DrivingSchool({
+      parent: document.getElementById('app') as HTMLElement,
+      autoBrake: aids.braking === 2,
+      keys: () => {
+        const from = this.input.lastSource;
+        const pad = (a: ButtonAction): string => this.padButton(a);
+        if (from === 'gamepad') {
+          const wheel = this.input.gamepads.profileFor(this.input.gamepadSettings)?.deviceClass === 'wheel';
+          return {
+            ...(wheel ? { throttle: 'the accelerator', brake: 'the brake pedal', steer: 'Turn the wheel' }
+              : { throttle: 'the right trigger', brake: 'the left trigger', steer: 'Use the left stick' }),
+            battery: pad('ers'), drs: pad('drs'), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'), skip: this.skipKey(),
+          };
+        }
+        if (from === 'touch' || from === 'tilt') {
+          return {
+            throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Turn the phone like a steering wheel' : 'Slide your left thumb, anywhere on the left,',
+            battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
+          };
+        }
+        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
+      },
+      speak: (key, waits) => {
+        const me = this.engine?.playerCar, turns = radio(key);
+        if (me && turns.length > 0) this.hud.sayRadio(me, turns, 'info', !waits);
+      },
+      onRace: () => leave(() => this.showSessionSelect(true)),
+      onLeave: () => leave(() => this.showMenu()),
+    });
   }
 
   /**
@@ -4628,7 +5695,7 @@ class Game {
    * versions stay off: two limiters on one pedal argue with each other.
    */
   private applyAids(): void {
-    const { aids } = aidPreset(this.settings.aids);
+    const aids = resolveAids(this.settings.aids, this.settings.aidOverrides);
     if (this.engine) this.engine.playerAids = aids;
     this.input.config.tractionAssist = false;
     this.input.config.brakingAssist = false;
@@ -4698,11 +5765,15 @@ class Game {
     const engine = this.engine;
     const car = engine?.playerCar;
     if (!engine || !car) return;
+    // In the box, or on the way out of it, there is nothing left to call or call off.
+    if (car.inPitBox || (car.inPitLane && car.servicedThisVisit)) return;
     const on = !car.pitRequested;
     engine.requestPit(car, on);
+    // Waved off on the way down the lane: straight through and out.
+    if (car.inPitLane && !car.pendingServePenalty()) car.pitTransitOnly = !on;
     engine.raceControl.log(
-      on ? 'Box this lap — your box is ready'
-        : 'Stay out, stay out',
+      on ? (engine.pitCallTooLate(car) ? 'Too late for this lap. We will be ready for you next time round.' : 'Copy, box this lap. We are ready for you.')
+        : 'Stay out, stay out.',
       'info', engine.time, car.index,
       { feed: 'team' },
     );
@@ -4756,7 +5827,8 @@ class Game {
     // Only meaningful on track. Pausing the menu would be an odd thing to offer.
     if (paused && this.screen !== 'racing') return;
     this.clock.paused = paused;
-    this.audio.setSuspended(paused || this.screen !== 'racing');
+    this.input.menuOpen = paused;
+    this.syncAudio();
 
     if (!paused) { this.pauseMenu.hide(); return; }
 
@@ -4773,15 +5845,16 @@ class Game {
       : rc.neutralisation === 'safety-car' ? 'Safety car'
       : rc.neutralisation === 'vsc' ? 'Virtual safety car'
       : player
-        ? 'Sector ' + (Math.floor((player.s / engine.track.length) * 3) + 1) + ' ' +
-          rc.signalAt(player.s).replace('-', ' ')
-        : 'Green';
+        ? { green: 'track clear', yellow: 'yellow flag', 'double-yellow': 'double yellow flag' }[
+          rc.signalAt(player.s) as string] ?? rc.signalAt(player.s).replace('-', ' ')
+        : 'track clear';
 
     const totalLaps = engine.config.laps || engine.track.def.raceLaps;
-    const status = player
+    // Nobody is racing anybody in a lesson.
+    const status = player && !engine.config.school
       ? 'P' + player.position + ' of ' + engine.cars.length +
         (engine.config.kind === 'race'
-          ? ' \u00b7 lap ' + currentLap(player, totalLaps) + '/' + totalLaps
+          ? ' \u00b7 lap ' + currentLap(player, totalLaps) + ' of ' + totalLaps
           : ' \u00b7 best ' + formatLapTime(player.bestLapTime)) +
         ' \u00b7 ' + flag
       : flag;
@@ -4791,32 +5864,156 @@ class Game {
         sessionName: engine.config.name,
         circuitName: engine.track.def.name,
         status,
-        quitWarning: engine.config.kind === 'race' && this.career
-          ? 'Abandon the race \u2014 no points, no result'
-          : undefined,
+        restartsLeft: this.restartsLeft(engine),
+        keeps: this.resumableWeekend() !== null,
+        story: this.storyRun?.goal,
+        kind: engine.config.kind,
+        help: {
+          value: Object.keys(this.settings.aidOverrides).length ? '' : this.settings.aids,
+          options: AID_PRESET_IDS.map((id) => ({ id, label: AID_PRESETS[id].label, note: AID_PRESETS[id].note })),
+        },
       },
       {
         onResume: () => this.setPaused(false),
-        onRestart: () => {
-          this.setPaused(false);
-          this.renderer.unloadSession();
-          this.engine = null;
-          this.pitPrompt.close();
-          this.hud.setPitSheetOpen(false);
-          this.launchSession(circuitId);
+        onRestart: () => (this.storyRun ? this.story.again() : this.restartSession(circuitId)),
+        onSettings: () => this.settingsFromPause(),
+        onPhoto: () => this.openPhotoMode(),
+        onReplay: this.canReplay ? () => this.openReplay() : undefined,
+        onHelpDetail: () => { this.settingsTab = 'driving'; this.settingsFromPause(); },
+        onHelp: (id) => {
+          this.settings.aids = aidPreset(id).id;
+          this.settings.aidOverrides = {};
+          this.applyAids();
+          this.saves.saveSettings(this.settings);
         },
-        onSettings: () => {
-          // The menu is hidden rather than dismissed, so Back from Settings
-          // returns to the paused session instead of to the main menu.
-          this.pauseMenu.hide();
-          this.showSettings(() => {
-            this.setScreen('racing');
-            this.setPaused(true);
-          });
-        },
+        onRecover: player && !player.retired && !player.finished && !player.inPitLane
+          ? () => { engine.rescuePlayer(); this.setPaused(false); }
+          : undefined,
+        onEndPractice: engine.config.kind === 'practice' && this.resumableWeekend()
+          ? () => { this.setPaused(false); this.finishSession(); } : undefined,
         onQuit: () => this.abandonSession(),
+        onRetire: engine.config.kind === 'race' && !this.storyRun && player && !player.retired && !player.finished
+          ? () => this.retireByChoice(engine, player) : undefined,
       },
     );
+  }
+
+  /**
+   * How often this session may still be started again. Null for as often as you
+   * like: practice, and anything outside a championship, decides nothing.
+   */
+  private restartsLeft(engine: RaceEngine): number | null {
+    const w = this.career?.state.weekendInProgress;
+    if (!w || !this.resumableWeekend() || engine.config.kind === 'practice') return null;
+    return Math.max(0, RESTARTS_PER_WEEKEND - (w.restarts ?? 0));
+  }
+
+  /**
+   * Writes down how the session stands: when it starts, each time the player
+   * finishes a lap, and the moment they are out of it.
+   */
+  private noteSession(engine: RaceEngine, player: CarEntry): void {
+    const w = this.resumableWeekend();
+    const { kind, laps } = engine.config;
+    if (!w || kind === 'practice' || !(kind === 'race' ? engine.started : player.leftThePits)) return;
+    const was = w.running;
+    const lap = kind === 'race' ? clamp(player.lap - 1, 0, laps) : 0;
+    if (was && was.lap === lap && was.out.includes(player.driver.id) === player.retired) return;
+    w.running = {
+      index: this.weekendIndex,
+      lap,
+      laps: kind === 'race' ? laps : 0,
+      order: engine.standings.filter((c) => !c.retired).map((c) => c.driver.id),
+      out: engine.standings.filter((c) => c.retired).map((c) => c.driver.id),
+      wet: engine.weather.hasRained,
+      engineBroke: player.retired && isEngineFailure(player.retirementReason),
+    };
+    this.saveCareer();
+  }
+
+  /** Second goes still to be had this weekend. */
+  private goesLeft(w: WeekendProgress): number {
+    return Math.max(0, RESTARTS_PER_WEEKEND - (w.restarts ?? 0));
+  }
+
+  /** What happened to a session that was left part-way, and what can be done about it. */
+  private leftWords(w: WeekendProgress): string {
+    const r = w.running;
+    if (!r) return '';
+    const goes = this.goesLeft(w);
+    const cost = 'uses ' + (goes === 1 ? 'your last restart' : 'one of your ' + goes + ' restarts');
+    if (!r.laps) {
+      return 'You left this session before it finished. ' + (goes ? 'Going out again ' + cost + '.'
+        : 'You have no restarts left, so it has to be run without you.');
+    }
+    const place = r.order.indexOf(this.playerDriverId()) + 1;
+    return 'You left this race ' + (r.lap === 0 ? 'on the first lap' : 'after ' + r.lap + ' of ' + r.laps + ' laps')
+      + (place > 0 ? ', in ' + nth(place) + '. ' : ', when you were already out of it. ')
+      + (goes ? 'Starting it again ' + cost + '. \u201cFinish the race\u201d '
+        + (place > 0 ? 'works out the rest from where you were.' : 'lets the others finish without you.')
+        : 'You have no restarts left, so ' + (place > 0 ? 'the rest is worked out from where you were.'
+          : 'the others finish it without you.'));
+  }
+
+  /** Works out the rest of a race that was left, and goes on as if it had been skipped. */
+  private finishLeftRace(): void {
+    const career = this.career;
+    const w = this.resumableWeekend();
+    if (!career || !w?.running) return;
+    this.loadWeekend(w);
+    if (this.weekend[this.weekendIndex]?.sprint) { this.workOutSprint(w.running); return; }
+    const result = career.simulatePlayerRound({ grid: this.decidedGrid() ?? undefined }, w.running);
+    this.forgetWeekend();
+    career.recordPlayerRound(result);
+    this.saveCareer();
+    this.showPodium(result, () => this.afterRace(result));
+  }
+
+
+  private restartSession(circuitId: string): void {
+    const engine = this.engine;
+    if (engine && this.restartsLeft(engine) === 0) return;
+    this.setPaused(false);
+    this.renderer.unloadSession();
+    this.engine = null;
+    this.pitPrompt.close();
+    this.hud.setPitSheetOpen(false);
+    this.launchSession(circuitId);
+  }
+
+  /** The driver's own decision to stop. The others race on and the result counts. */
+  private retireByChoice(engine: RaceEngine, player: CarEntry): void {
+    void ask('Retire the car?',
+      'Your race ends here and you score nothing. The others finish it, and the result counts.',
+      'Retire the car').then((yes) => {
+      if (!yes || this.engine !== engine) return;
+      player.retire('Retired by the team', engine.time);
+      player.physics.stop();
+      // Into the garage, not a wreck on the road for the marshals and a safety car.
+      player.recovery.done = true;
+      player.recovered = true;
+      player.cleared = true;
+      this.retirementShown = true;
+      this.setPaused(false);
+      this.runOutToTheFlag(() => this.finishSession());
+    });
+  }
+
+  /** True while Settings is open over a session that is only paused. */
+  private visiting = false;
+
+  /** Settings, with Back leading into the paused session rather than the main menu. */
+  private settingsFromPause(): void {
+    // The menu is hidden rather than dismissed: the session is still there.
+    this.pauseMenu.hide();
+    this.visiting = true;
+    this.showRetirementBar(false);
+    this.showSettings(() => {
+      this.visiting = false;
+      this.showRetirementBar(true);
+      this.setScreen('racing');
+      this.setPaused(true);
+    });
   }
 
   /** Opens the pause menu. Wired to the HUD button and to `P`/`Escape`. */
@@ -4863,6 +6060,16 @@ class Game {
   private retirementShown = false;
   /** Set when the player dismisses the overlay to keep watching. */
   private spectating = false;
+
+  /** From here the cameras follow the race. Only your own car has a cockpit to sit in. */
+  private watchTheOthers(): void {
+    this.spectating = true;
+    const d = this.renderer.director;
+    if (!isOnboardMode(d.mode)) return;
+    d.setMode('chase');
+    this.hud.setCameraLabel(d.modeLabel);
+    this.hud.setCameraMode(d.mode);
+  }
   /** Session time at which the player's car retired, for the delay. */
   private retiredAt = 0;
 
@@ -5017,8 +6224,9 @@ class Game {
         this.dismissRetirement();
         this.runOutToTheFlag(() => this.finishSession());
       });
+      if (this.canReplay) act('Replay', 'ghost', () => this.openReplay());
       act('Watch the race', 'ghost', () => {
-        this.spectating = true;
+        this.watchTheOthers();
         this.dismissRetirement();
       });
     } else {
@@ -5029,7 +6237,7 @@ class Game {
       act('Continue', 'primary', () => this.showRetirementStatus(engine, player));
       act(isQualifying ? 'See out ' + engine.config.name : 'See out the session',
         'ghost', () => {
-          this.spectating = true;
+          this.watchTheOthers();
           this.dismissRetirement();
         });
     }
@@ -5128,15 +6336,13 @@ class Game {
       // disqualification. An accident is none of them.
       lede.innerHTML =
         'Your ' + escapeHtml(engine.config.name) + ' is over — <strong>' + reason +
-        '</strong>. The lap is not: a ' +
-        (isQualifying ? 'qualifying' : 'practice') + ' session is classified on ' +
-        'the time you set, so your <strong>' + formatLapTime(player.bestLapTime) +
+        '</strong>. Your lap still counts: <strong>' + formatLapTime(player.bestLapTime) +
         '</strong> stays on the board' +
-        (mineIsFastest ? ' — and it is still the quickest of the session.' : '.');
+        (mineIsFastest ? ', and it is still the quickest of the session.' : '.');
     } else {
       lede.innerHTML =
         'Your ' + escapeHtml(engine.config.name) + ' is over — <strong>' + reason +
-        '</strong>. You had not set a representative lap, so there is no time to keep.';
+        '</strong>, before you had finished a timed lap.';
     }
 
     const worst = player.damage.worst();
@@ -5148,12 +6354,12 @@ class Game {
         // physical assistance takes no further part in THE SESSION — and Q1,
         // Q2 and Q3 are three periods of one session (Art. B2.4.2), so the
         // rest of qualifying is gone however quickly the crew work.
-        ? 'The marshals have to recover the car, so under the regulations you take ' +
-          'no further part in qualifying — but you keep every place your lap earned. ' +
-          'The crew have until the race to rebuild it.'
-        : 'The crew take the car back to the garage and start rebuilding it. ' +
-          'Nothing downstream depends on a practice result; what this costs you is ' +
-          'the running, not a grid slot.');
+        ? 'A car the marshals have to fetch takes no further part in qualifying. ' +
+          (hasLap ? 'You keep every place your lap earned, until somebody beats it. '
+            : 'You keep every place your lap earned, and with no lap that is the back of the grid. ') +
+          'The crew will have the car ready for the race.'
+        : 'The crew take the car back to the garage and mend it. ' +
+          'You lose the rest of practice, and nothing else.');
 
     // --- The facts ---------------------------------------------------------
     const facts = this.el('div', 'retire-facts', body);
@@ -5243,7 +6449,7 @@ class Game {
     // published the truncated order as the segment's classification.
     act(isQualifying ? 'See out ' + engine.config.name : 'See out the session',
       'primary', () => {
-        this.spectating = true;
+        this.watchTheOthers();
         this.dismissRetirement();
       });
 
@@ -5269,26 +6475,41 @@ class Game {
       this.dismissRetirement();
       this.runOutToTheFlag(() => this.finishSession());
     });
-    act('Restart session', 'secondary', () => {
-      const id = engine.track.def.id;
-      this.dismissRetirement();
-      this.launchSession(id);
-    });
-    act(this.career ? 'Back to the paddock' : 'Back to the menu', 'ghost', () => {
-      this.dismissRetirement();
-      this.abandonSession();
-    });
+    const again = this.restartsLeft(engine);
+    if (again !== 0) {
+      act('Restart session' + (again === null ? '' : ' (' + again + ' left this weekend)'), 'secondary', () => {
+        this.dismissRetirement();
+        this.restartSession(engine.track.def.id);
+      });
+    }
+    // Leaving a session you crashed out of would be a free second go at it.
+    if (!this.resumableWeekend()) {
+      act(this.career ? 'Back to the paddock' : 'Back to the menu', 'ghost', () => {
+        this.dismissRetirement();
+        this.abandonSession();
+      });
+    }
 
     this.el('div', 'retire-hint', body,
-      'The other nineteen keep running either way. Seeing it out watches them do it with ' +
-      'the cameras on the leaders; running it out simulates the rest of ' +
-      engine.config.name + ' at full speed. Both publish the same classification.');
+      'The others are still running. See it out to watch them, or run it out to skip ' +
+      'to the result. The result is the same either way.');
 
     (document.getElementById('app') as HTMLElement).appendChild(card);
     this.retireStatus = card;
     // One frame before the class goes on, so the transition has a start state
     // to run from rather than being applied to an element that was born visible.
     window.requestAnimationFrame(() => card.classList.add('shown'));
+  }
+
+  /** Sound runs whenever somebody is there to hear it, except over a paused race. */
+  private syncAudio(): void {
+    this.audio.setSuspended(document.hidden);
+    this.audio.setPaused(this.screen === 'racing' && this.clock.paused);
+  }
+
+  /** Out of the way for something that covers the track, and back again after it. */
+  private showRetirementBar(on: boolean): void {
+    for (const bar of [this.retireOverlay, this.retireStatus]) if (bar) bar.style.visibility = on ? '' : 'hidden';
   }
 
   private dismissRetirement(): void {
@@ -5303,18 +6524,183 @@ class Game {
     // still the state this has to leave — a session resumed frozen is the
     // failure this guards, and the pause menu is reachable from a corner bar.
     this.clock.paused = false;
-    this.audio.setSuspended(false);
+    this.input.menuOpen = false;
+    this.syncAudio();
   }
 
   /**
    * Leaves a session that is still running.
    *
-   * The session is thrown away rather than classified: the player did not
-   * complete it, so recording a result for it would put a fictitious finishing
-   * position into a career. A weekend abandoned part-way is abandoned whole,
-   * which is why the queue is cleared as well as the engine.
+   * In a championship the weekend is kept: the sessions already run stand, and
+   * this one starts again when the player comes back. Nothing is classified,
+   * because nothing was finished.
    */
+  private finish: FinishSequence | null = null;
+  /** The flag has been waved at the player once already this session. */
+  private flagShown = false;
+
+  /**
+   * Holds the race on screen for a few seconds after the player's flag.
+   *
+   * The result used to replace the race on the frame it was decided, so a race
+   * that somebody had spent an hour winning ended in the middle of a corner.
+   */
+  private updateFinish(engine: RaceEngine, player: CarEntry): void {
+    if (this.finish) { this.finish.update(this.clock.frameDt); return; }
+    const story = this.storyRun;
+    if (this.flagShown || (story ? !story.flagged : engine.config.kind !== 'race' || engine.config.school
+      || !player.finished || player.retired || player.disqualified || player.inPitLane)) return;
+    this.flagShown = true;
+    this.pitPrompt.close();
+    this.hud.setPitSheetOpen(false);
+    this.hud.setVisible(false);
+    this.renderer.finishing = true;
+    // Seen from outside, so the car is drawn whole whatever the player sat in.
+    this.renderer.director.setMode('chase');
+    const { track } = engine;
+    const walls = engine.world.barrierOffsets, line = track.indexAt(0);
+    const who = `${player.driver.firstName} ${player.driver.lastName}`;
+    this.finish = new FinishSequence({
+      host: this.canvas.parentElement ?? document.body,
+      track,
+      car: player,
+      flag: this.renderer.flagPoint(),
+      room: Math.min(...[walls.left[line], walls.right[line]].filter((w) => w > 0), 6),
+      title: player.position === 1 ? `${who} wins` : `${who}, P${player.position}`,
+      line: `${track.def.name}, ${engine.config.name}`,
+      fade: () => !story && engine.over,
+      paused: () => this.clock.paused,
+      bare: !!story,
+      hold: story ? () => story.speaking : undefined,
+      onDone: () => {
+        this.finish = null;
+        if (story) { story.end(); return; }
+        this.renderer.director.shot = null;
+        this.renderer.director.setMode(this.settings.cameraMode as CameraMode);
+        if (engine.over) { this.finishSession(); return; }
+        this.hud.setVisible(true);
+        this.renderer.say('Slow-down lap', 'The result comes when the last car is home.', 5000);
+      },
+    });
+    this.renderer.director.shot = this.finish.shot;
+    this.audio.cheer(player.position <= 3 ? 1 : 0.6);
+  }
+
+  private photo: PhotoMode | null = null;
+
+  /** Walks round the stopped race with a camera. For the pause menu to call. */
+  openPhotoMode(): void {
+    const engine = this.engine;
+    const car = engine?.playerCar ?? engine?.standings[0];
+    if (this.screen !== 'racing' || !engine || !car || this.photo) return;
+    if (!this.clock.paused) this.setPaused(true);
+    this.pauseMenu.hide();
+    this.showRetirementBar(false);
+    this.hud.setVisible(false);
+    const { director } = this.renderer;
+    const mode = director.mode;
+    const name = `f1sim-${engine.track.def.id}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
+    this.photo = new PhotoMode({
+      host: this.canvas.parentElement ?? document.body,
+      car,
+      world: engine.world,
+      groundAt: director.groundAt ?? (() => 0),
+      from: director.camera,
+      name,
+      picture: () => {
+        // The canvas forgets what it holds once a frame has been shown.
+        this.renderer.render(0, this.clock.interpolationAlpha, engine, car);
+        return this.renderer.picture();
+      },
+      onClose: () => {
+        this.photo = null;
+        director.shot = null;
+        director.setMode(mode);
+        this.hud.setVisible(true);
+        this.showRetirementBar(true);
+        this.setPaused(true);
+      },
+    });
+    director.setMode('chase');
+    director.shot = this.photo.shot;
+  }
+
+  /** The last half minute of whatever is being driven. */
+  private replay: Replay | null = null;
+  private ghost: GhostRun | null = null;
+  private readonly ghostPose: GhostPose = { s: 0, lateral: 0, slip: 0, steer: 0 };
+
+  /** In practice it is the best lap you have ever done here in this kind of car. In a race, the best of the race. */
+  private openGhost(engine: RaceEngine): GhostRun | null {
+    const car = engine.playerCar;
+    if (!car || this.storyRun || engine.config.school) return null;
+    const circuit = engine.track.def.id, tier = this.career?.tier ?? 'F1', kept = loadGhost(circuit, tier);
+    return new GhostRun(engine, car, engine.config.kind === 'race' ? null : kept, (lap) => {
+      if (!kept || lap.time < kept.time) saveGhost(circuit, tier, lap);
+    });
+  }
+  private replayScreen: ReplayScreen | null = null;
+
+  private get canReplay(): boolean {
+    return !!this.replay && this.replay.to - this.replay.from > 2;
+  }
+
+  /** Shows it again. For the pause menu and the end of a race to call. */
+  private openReplay(): void {
+    const { engine, replay } = this;
+    if (this.screen !== 'racing' || !engine || !replay || !this.canReplay || this.photo || this.replayScreen) return;
+    const wasPaused = this.clock.paused;
+    if (!wasPaused) this.setPaused(true);
+    this.pauseMenu.hide();
+    this.hud.setVisible(false);
+    this.showRetirementBar(false);
+    const { director } = this.renderer;
+    const { mode, shot } = director;
+    director.shot = null;
+    this.renderer.watching = true;
+    const player = engine.playerCar;
+    const watch = player && !(player.retired && this.spectating) ? player : engine.standings.find((c) => !c.retired) ?? engine.standings[0];
+    this.replayScreen = new ReplayScreen({
+      host: this.canvas.parentElement ?? document.body,
+      replay,
+      watch: watch.index,
+      camera: (next) => { if (next) director.cycleMode(); return director.modeLabel; },
+      sound: (on) => this.audio.setPaused(!on),
+      show: (view, car, dt, jumped) => {
+        if (jumped) this.renderer.jump();
+        this.renderer.render(dt, 1, view, car);
+        this.audio.update(dt, view, car, this.listener());
+      },
+      onClose: () => {
+        this.replayScreen = null;
+        this.renderer.watching = false;
+        director.shot = shot;
+        director.setMode(mode);
+        this.renderer.jump();
+        this.showRetirementBar(true);
+        this.hud.setVisible(!shot);
+        this.setPaused(wasPaused);
+      },
+    });
+  }
+
   private abandonSession(): void {
+    if (this.storyRun) { this.story.open(); return; }
+    this.closeSession();
+    this.leaveWeekend();
+  }
+
+  /** Lets go of the session on the canvas, and of everything that was drawn over it. */
+  private closeSession(): void {
+    // Leaving in the middle of the finish shots took them along to the menu.
+    this.finish?.dispose();
+    this.finish = null;
+    this.photo?.dispose();
+    this.photo = null;
+    this.renderer.director.shot = null;
+    this.replayScreen?.dispose();
+    this.replayScreen = null;
+    this.replay = null;
     this.dismissRetirement();
     // A run-out in flight is stepping the engine this is about to release.
     if (this.runningOut) this.runningOut.cancelled = true;
@@ -5326,22 +6712,41 @@ class Game {
     this.hud.setPitSheetOpen(false);
     this.renderer.unloadSession();
     this.engine = null;
-    this.weekend = [];
-    this.weekendIndex = 0;
-    this.resetQualifying();
-    // A weekend abandoned part-way is abandoned whole — including the copy on
-    // disk, or the hub would offer to resume something the player just walked
-    // out of.
-    this.forgetWeekend();
-    if (this.career) this.showCareerHub(); else this.showMenu();
+    this.visiting = false;
+    this.voices.leave();
   }
+
+  /** What people will have seen of the race that is on, for the phone. */
+  private notes: RaceNotes | null = null;
+
+  /** The session that has been scored, so that nothing can score it again. */
+  private scored: RaceEngine | null = null;
 
   private finishSession(): void {
     const engine = this.engine;
-    if (!engine) return;
+    if (!engine || this.scored === engine) return;
+    this.scored = engine;
+    if (this.screen === 'racing') this.voices.over(); else this.voices.leave();
 
     const config = engine.config;
     const player = engine.playerCar;
+
+    if (config.sprint && this.career && player) {
+      const fl = engine.fastestLap();
+      const circuitId = engine.track.def.id;
+      this.career.recordPlayerSprint({
+        order: engine.standings.map((c) => c.driver.id),
+        retired: engine.cars.filter((c) => c.retired && !c.disqualified).map((c) => c.driver.id),
+        disqualified: engine.cars.filter((c) => c.disqualified).map((c) => c.driver.id),
+        grid: sprintGrid(this.career.tier, this.qualified()),
+        fastestLapDriverId: fl ? fl.car.driver.id : engine.standings[0]?.driver.id ?? '',
+        driven: true,
+      });
+      this.weekendIndex++;
+      this.rememberWeekend(circuitId);
+      this.showResults(() => this.showBriefing(circuitId));
+      return;
+    }
 
     // A race result feeds the career; practice and qualifying do not.
     if (config.kind === 'race' && this.career && player) {
@@ -5351,6 +6756,8 @@ class Game {
       // the driven path and the simulated one.
       const order = engine.standings.map((c) => c.driver.id);
       const fl = engine.fastestLap();
+      const grid = this.decidedGrid()
+        ?? championshipGrid(this.career.state.world, this.career.state.season, this.career.tier);
       const result: RoundResult = {
         round: this.career.round,
         circuitId: engine.track.def.id,
@@ -5360,20 +6767,25 @@ class Game {
         // disqualified driver scores nothing but has not had a DNF.
         retired: engine.cars.filter((c) => c.retired && !c.disqualified).map((c) => c.driver.id),
         disqualified: engine.cars.filter((c) => c.disqualified).map((c) => c.driver.id),
-        poleDriverId: this.qualifyingGrid[0] ?? order[0] ?? '',
+        poleDriverId: grid[0] ?? '',
+        grid: this.career.raceGrid(grid),
         fastestLapDriverId: fl ? fl.car.driver.id : (order[0] ?? ''),
         wetRace: engine.weather.hasRained,
         driven: true,
+        engineBroke: player.retired && isEngineFailure(player.retirementReason),
       };
       this.career.recordPlayerRound(result);
-      this.profiles.saveCareer(this.careerId, this.career.state);
-      // The press room is OFFERED rather than imposed. A driven race already
-      // ends on the classification with the rostrum at the head of it, and a
-      // mandatory screen between the flag and the paddock every single round
-      // is the kind of thing players learn to click through without reading.
+      this.career.keepRadio(result, this.hud.driverSaid);
+      if (this.notes) keepWatched(this.career.state, this.notes.done());
+      this.notes = null;
+      this.forgetWeekend();
+      this.saveCareer();
+      // The reporters come when they have a reason to, and are offered when they do not. The
+      // same screen after every single round is one that players learn not to read.
       this.showResults(
         () => this.afterRace(result),
         () => this.showPresser(result, () => this.afterRace(result)),
+        pressWaits(this.career, result),
       );
       return;
     }
@@ -5401,20 +6813,30 @@ class Game {
    * @param presser opens the post-race press conference, when there is a
    * career round for the room to be about. Omitted for practice, qualifying
    * and every quick race, none of which the press turn up to.
+   * @param waits they are standing in the way, so talking to them is the way on.
    */
-  private showResults(onContinue: () => void, presser?: () => void): void {
+  private showResults(onContinue: () => void, presser?: () => void, waits = false): void {
     const engine = this.engine;
     if (!engine) { onContinue(); return; }
 
-    this.setScreen('results');
     const isRace = engine.config.kind === 'race';
     const player = engine.playerCar;
+    if (isRace && !engine.config.sprint && this.ceremonyFor !== engine && player && !player.retired && !player.disqualified && player.position <= 3) {
+      const mine = this.career ? playerHelmet(this.career.state) : player.driver.id === 'you' ? this.profiles.active?.helmet : undefined;
+      this.ceremony(engine, engine.standings.slice(0, 3).map((c) => ({
+        first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
+        number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
+        face: c === player && (this.career || player.driver.id === 'you') ? this.profiles.active?.face : null,
+      })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser, waits));
+      return;
+    }
+    this.setScreen('results');
     const fastest = engine.fastestLap();
 
     const { body, actions } = this.page({
       tab: engine.config.name,
       where: engine.track.def.name,
-      title: 'Classification',
+      title: 'Result',
       sub: engine.track.def.officialName + ' · ' + engine.weather.label,
       meta: [
         ['Session', engine.config.name],
@@ -5443,7 +6865,7 @@ class Game {
     // A podium is what happens at the end of a motor race, in a career or not.
     // The career still gets the part that needs one — the tier's name on it —
     // and a quick race simply omits that. See `src/ui/Podium.ts`.
-    if (isRace && engine.standings.length > 0) {
+    if (isRace && !engine.config.sprint && engine.standings.length > 0) {
       const s = this.career?.state ?? null;
       const meId = s?.playerDriverId ?? player?.driver.id ?? '';
       buildPodium(body, {
@@ -5463,7 +6885,7 @@ class Game {
           // the right head on the rostrum too. Everybody else's is derived from
           // their driver id, so the whole grid has one and none of it is stored.
           helmet: c.driver.id === meId
-            ? (s ? playerHelmet(s) : this.profiles.active?.helmet)
+            ? (s ? playerHelmet(s) : meId === 'you' ? this.profiles.active?.helmet : undefined)
             : undefined,
         })),
         playerPosition: player && !player.retired ? player.position : 0,
@@ -5512,21 +6934,31 @@ class Game {
       tile(headline,
         dnf ? 'DNF' : 'P' + player.position,
         dnf ? player.retirementReason
-          : player.retired ? player.retirementReason + ' — the lap still counts'
+          : player.retired ? player.retirementReason + (player.bestLapTime > 0 ? '. Your lap still counts' : '')
           : player.position === 1 ? topNote : 'of ' + engine.standings.length + ' cars',
         outcome);
+
+      const career = this.career;
+      const sprint = engine.config.sprint && career?.season.tiers[career.tier].sprint?.result;
+      if (career && sprint) {
+        const pts = sprintPoints(career.tier, sprint, career.state.playerDriverId);
+        tile('Points', String(pts), pts > 0 ? 'Added to the championship' : 'The first ' + TIER_CAR[career.tier].sprintPoints.length + ' score');
+      }
 
       const mineIsFastest = fastest ? fastest.car.isPlayer : false;
       tile('Your best lap',
         player.bestLapTime > 0 ? formatLapTime(player.bestLapTime) : '--:--.---',
-        player.pitStops + (player.pitStops === 1 ? ' stop' : ' stops'),
+        isRace ? player.pitStops + (player.pitStops === 1 ? ' pit stop' : ' pit stops')
+          : player.lapHistory.length ? 'From ' + player.lapHistory.length + (player.lapHistory.length === 1 ? ' timed lap' : ' timed laps') : 'No clean lap',
         mineIsFastest ? 'hero' : '');
       if (fastest && !mineIsFastest) {
         tile('Fastest lap', formatLapTime(fastest.time),
           fastest.car.driver.firstName + ' ' + fastest.car.driver.lastName, 'hero');
       }
       if (isRace && !player.retired && player.position > 1) {
-        tile('Gap to the win', '+' + player.gapToLeader.toFixed(3) + 's',
+        // The table below says '+1 LAP', and so does this.
+        tile('Gap to the win', player.lapsDown > 0
+          ? player.lapsDown + (player.lapsDown === 1 ? ' lap' : ' laps') : '+' + player.gapToLeader.toFixed(3) + 's',
           engine.standings[0].driver.lastName + ' took it');
       }
     }
@@ -5553,7 +6985,7 @@ class Game {
     // in the three. The sector rule already carries "how far through the lap";
     // this carries "how far through the session", which is the fact a knockout
     // format has and a practice session does not.
-    if (isQualifying && phase) {
+    if (isQualifying && phase && !isOnlySession(engine.config)) {
       qualifyingStrip(body, phase);
     }
 
@@ -5570,16 +7002,16 @@ class Game {
     }
 
     const classHead = this.el('div', 'section-title', body,
-      isRace ? 'Race classification' : isQualifying ? 'Qualifying' : 'Timesheet');
+      engine.config.sprint ? 'Sprint classification' : isRace ? 'Race classification' : isQualifying ? 'Qualifying' : 'Timesheet');
     this.el('span', 'section-count', classHead,
-      isQualifying ? runners.length + ' running' : engine.standings.length + ' cars');
+      isQualifying ? runners.length + ' cars' : engine.standings.length + ' cars');
 
     // The classification, as the timing board it is. The fastest lap of the
     // session is purple, everything else is white — the sport's own rule, so
     // the board needs no legend.
     const bestOfAll = fastest?.time ?? 0;
     const board = this.board(body, isRace
-      ? ['P', 'Driver', 'Best Lap', 'Gap', 'Stops']
+      ? ['P', 'Driver', 'Best Lap', 'Gap', 'Stops and penalties']
       : ['P', 'Driver', 'Best Lap', 'Gap', '']);
     board.classList.add(isQualifying ? 'tboard-quali' : 'tboard-class');
 
@@ -5591,6 +7023,7 @@ class Game {
     // grid slots they have earned.
     const order = isQualifying ? [...runners, ...alreadyOut] : engine.standings;
     const segmentLeader = isQualifying ? runners[0] : engine.standings[0];
+    const world = this.career?.world;
 
     for (const [i, car] of order.entries()) {
       const notes: string[] = [];
@@ -5646,6 +7079,11 @@ class Game {
         last: car.driver.lastName.toUpperCase(),
         note: car.team.name,
         index: i,
+        onClick: world && !car.isPlayer && findDriver(world, car.driver.id)
+          ? () => this.showPerson(car.driver.id, () => this.showResults(onContinue, presser), true)
+          : !world && !car.isPlayer && DRIVERS.some((d) => d.id === car.driver.id)
+            ? () => this.showGridDriver(car.driver.id, () => this.showResults(onContinue, presser))
+            : undefined,
         figs: [
           hasLap
             ? { text: formatLapTime(car.bestLapTime), cls: isFastest ? 'best' : '' }
@@ -5676,19 +7114,50 @@ class Game {
       }
     }
 
-    if (presser) {
-      this.button('Press conference', actions, () => {
-        this.renderer.unloadSession();
-        this.engine = null;
-        presser();
-      }, 'btn ghost');
-    }
-    this.spacer(actions);
-    this.button('Continue', actions, () => {
+    const go = (where: () => void) => (): void => {
       this.renderer.unloadSession();
       this.engine = null;
-      onContinue();
-    }, 'btn primary');
+      where();
+    };
+    this.pressButtons(actions, presser && go(presser), go(onContinue), waits);
+  }
+
+  /**
+   * The end of the season: who wants you, and on what terms.
+   *
+   * An owner has no offers to read, they own the seat, so they go straight on.
+   */
+  private showOffers(): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    const before = career.tier;
+    const close = (accept?: SeatOffer): void => {
+      const outcome = career.endSeason({ accept });
+      this.saveCareer();
+      this.showOffSeason(before, outcome);
+    };
+    const offers = career.seatOffers();
+    if (offers.length === 0) { close(); return; }
+
+    this.setScreen('career-hub');
+    const pos = career.championshipPosition;
+    const up = offers.some((o) => o.tier !== before);
+    const { body } = this.page({
+      tab: career.state.season.year + ' season',
+      where: 'Contract offers',
+      title: 'Where next?',
+      sub: 'You finished P' + pos + ' in ' + TIER_CAR[before].shortName + '. '
+        + (up ? 'You have an offer from the championship above.'
+          : before === 'F1' ? 'Pick your seat for next season.'
+            : 'The top two move up. Pick your seat for another year.'),
+      back: () => this.showCareerHub(),
+    });
+    buildOffers(body, career, offers, (o) => {
+      const team = getTeam(o.teamId);
+      void ask(o.renewal ? 'Stay with ' + team.shortName + '?' : 'Sign for ' + team.shortName + '?',
+        'This closes the ' + career.state.season.year + ' season and starts the winter. You cannot go back.',
+        o.renewal ? 'Stay' : 'Sign').then((yes) => { if (yes) close(o); });
+    });
   }
 
   /**
@@ -5700,109 +7169,57 @@ class Game {
    * moved where. None of it is invented for the screen: every line is read from
    * the report the off-season actually produced.
    */
-  private showOffSeason(
-    fromTier: string,
-    outcome: { report: OffSeasonReport; summary: SeasonSummary; promoted: boolean },
-  ): void {
+  private showOffSeason(fromTier: TierId, outcome: SeasonOutcome): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
     this.setScreen('career-hub');
 
-    const { report, summary, promoted } = outcome;
-    const wonTitle = summary.playerTier
-      && report.champions.find((c) => c.tier === summary.playerTier)?.driverId
-        === career.state.playerDriverId;
+    const { summary, promoted } = outcome;
+    const wonTitle = summary.playerTier !== null && summary.playerPosition === 1;
 
     const { body, actions } = this.page({
       tab: summary.year + ' season',
       where: 'Off-season',
-      title: wonTitle ? 'Champion' : promoted ? 'Promoted' : 'Season over',
-      sub: 'P' + summary.playerPosition + ' in ' +
-        TIER_CAR[fromTier as keyof typeof TIER_CAR].shortName +
-        ' · ' + summary.playerPoints + ' points',
+      title: wonTitle ? (fromTier === 'F1' ? 'World Champion' : 'Champion') : promoted ? 'Promoted' : 'Season over',
       back: () => this.showCareerHub(),
     });
 
-    // The player's own outcome, stated first and plainly.
-    const lead = this.el('div', 'notice', body);
-    lead.textContent = promoted
-      ? 'Top two. You move up to ' + TIER_CAR[career.tier].shortName + ' with ' +
-        career.teamNameOf(career.state.teamId) + ' next season.'
-      : career.state.endedReason
-        ? career.state.endedReason
-        : 'The top two moved up. You did not, so you stay in ' +
-          TIER_CAR[career.tier].shortName + ' for another year.';
-
-    // Champions, all three tiers.
-    this.el('div', 'section-title', body, 'Champions');
-    const champs = this.el('div', 'stat-grid', body);
-    for (const c of report.champions) {
-      const card = this.el('div', 'stat hero', champs);
-      this.el('div', 'stat-label', card, TIER_CAR[c.tier].shortName);
-      this.el('div', 'stat-value', card, career.displayName(c.driverId));
-      this.el('div', 'stat-meta', card, career.teamNameOf(c.teamId));
-    }
-
-    // Who came up, and from where.
-    const moves = report.promotions.filter((p) => p.to !== p.from);
-    if (moves.length > 0) {
-      const head = this.el('div', 'section-title', body, 'Promoted');
-      this.el('span', 'section-count', head, moves.length + ' drivers');
-      const b = this.board(body, ['', 'Driver', 'From', 'To', '']);
-      b.classList.add('tboard-form');
-      for (const [i, p] of moves.entries()) {
-        const mine = p.driverId === career.state.playerDriverId;
-        this.trow(b, {
-          pos: String(p.championshipPosition),
-          colour: hexColour(getTeam(p.toTeamId).colour),
-          code: TIER_CAR[p.to].shortName.replace('Formula ', 'F'),
-          name: career.displayName(p.driverId),
-          index: i,
-          figs: [
-            { text: TIER_CAR[p.from].shortName.replace('Formula ', 'F'), cls: 'dim' },
-            { text: career.teamNameOf(p.toTeamId), cls: '' },
-          ],
-          state: mine ? 'me' : undefined,
-        });
-      }
-    }
-
-    if (report.departures.length > 0) {
-      const head = this.el('div', 'section-title', body, 'Left the sport');
-      this.el('span', 'section-count', head, report.departures.length + ' drivers');
-      const list = this.el('div', 'notice', body);
-      list.textContent = report.departures
-        .map((d) => career.displayName(d.driverId) +
-          (d.reason === 'retired' ? ' (retired)' : ' (dropped)'))
-        .join(' · ');
-    }
-
-    if (report.signings.length > 0) {
-      const head = this.el('div', 'section-title', body, 'Silly season');
-      this.el('span', 'section-count', head, report.signings.length + ' moves');
-      const b = this.board(body, ['', 'Driver', 'From', 'To', '']);
-      b.classList.add('tboard-form');
-      for (const [i, sg] of report.signings.slice(0, 12).entries()) {
-        this.trow(b, {
-          pos: '',
-          colour: hexColour(getTeam(sg.teamId).colour),
-          code: TIER_CAR[sg.tier].shortName.replace('Formula ', 'F'),
-          name: career.displayName(sg.driverId),
-          index: i,
-          figs: [
-            { text: career.teamNameOf(sg.previousTeamId), cls: 'dim' },
-            { text: career.teamNameOf(sg.teamId), cls: '' },
-          ],
-        });
-      }
-    }
+    buildSeasonEnd(body, {
+      career, outcome, tier: fromTier,
+      onPerson: (id) => this.showPerson(id, () => this.showOffSeason(fromTier, outcome)),
+    });
+    if (outcome.team) this.teamYearEnd(body, outcome.team);
 
     this.spacer(actions);
     if (career.state.endedReason) {
       this.button('Career over', actions, () => this.showCareerOver(), 'btn primary');
     } else {
       this.button('Start ' + career.state.season.year, actions,
-        () => this.showCareerHub(), 'btn primary');
+        () => this.talkFirst('opening', () => this.showCareerHub()), 'btn primary');
+    }
+  }
+
+  /** An owner's year: what the season paid, what the board thought of it, and what it cost. */
+  private teamYearEnd(body: HTMLElement, r: TeamSeasonReport): void {
+    this.el('div', 'section-title', body, 'Your team');
+    const grid = this.el('div', 'stat-grid', body);
+    const card = (label: string, value: string, meta: string, cls = ''): void => {
+      const c = this.el('div', 'stat ' + cls, grid);
+      this.el('div', 'stat-label', c, label);
+      this.el('div', 'stat-value', c, value);
+      this.el('div', 'stat-meta', c, meta);
+    };
+    card('Constructors', 'P' + r.constructorPosition, 'where the team finished', 'hero');
+    card('Prize money', money(r.prizeUsd), 'paid into the bank');
+    const over = r.penalty.pointsDeducted > 0 || r.penalty.fineUsd > 0;
+    card('Cost cap', over ? 'Over' : 'Inside', over
+      ? 'fined ' + money(r.penalty.fineUsd) + (r.penalty.pointsDeducted > 0 ? ' and ' + r.penalty.pointsDeducted + ' points' : '')
+      : money(r.capSpentUsd) + ' spent on the car', over ? 'bad' : 'good');
+    card('In the bank', money(Math.max(0, r.closingCashUsd)), r.bailout
+      ? 'the board covered your debts. It will do that once.' : 'to start the new season with', r.bailout ? 'bad' : '');
+    if (r.objectives.length > 0) {
+      this.el('div', 'section-title', body, 'What the board asked for');
+      buildGoalResults(body, r.objectives.map((o) => ({ label: o.label, met: o.met, trust: 0 })));
     }
   }
 
@@ -5813,45 +7230,14 @@ class Game {
     this.setScreen('career-hub');
 
     const s = career.state;
-    const wins = s.history.filter(
-      (h) => h.playerTier && h.championByTier[h.playerTier] === s.playerDriverId).length;
-
     const { body, actions } = this.page({
       tab: 'Career',
       where: 'Career',
       title: s.player.firstName + ' ' + s.player.lastName,
-      sub: s.history.length + ' seasons · ' + wins +
-        (wins === 1 ? ' championship' : ' championships'),
       back: () => this.showMenu(),
     });
 
-    this.el('div', 'notice', body, s.endedReason ?? 'The career has ended.');
-
-    if (s.history.length > 0) {
-      this.el('div', 'section-title', body, 'Every season');
-      const b = this.board(body, ['Year', 'Championship', 'Finish', 'Points', '']);
-      b.classList.add('tboard-form');
-      for (const [i, h] of s.history.entries()) {
-        const tier = h.playerTier ? TIER_CAR[h.playerTier].shortName : '—';
-        const champ = h.playerTier && h.championByTier[h.playerTier] === s.playerDriverId;
-        this.trow(b, {
-          pos: String(h.year),
-          colour: hexColour(getTeam(h.playerTeamId).colour),
-          code: tier.replace('Formula ', 'F'),
-          name: career.teamNameOf(h.playerTeamId),
-          index: i,
-          figs: [
-            {
-              text: 'P' + h.playerPosition,
-              cls: h.playerPosition === 1 ? 'best' : h.playerPosition <= 3 ? 'gain' : 'dim',
-            },
-            { text: String(h.playerPoints), cls: h.playerPoints > 0 ? '' : 'none' },
-          ],
-          tag: champ ? { text: 'WDC', cls: 'best' } : undefined,
-          state: champ ? 'best' : undefined,
-        });
-      }
-    }
+    buildCareerOver(body, career);
 
     this.spacer(actions);
     this.button('New career', actions, () => this.showCareerCreate(), 'btn primary');
@@ -5904,6 +7290,20 @@ class Game {
     };
   }
 
+  /** The race the player has already stood on the steps for. */
+  private ceremonyFor: object | null = null;
+
+  /** The top three on the steps, and then `page`. Once for each race, and only when the player is up there. */
+  private ceremony(of: object, top: PodiumGuest[], circuit: { name: string; ambience?: string }, wet: boolean, page: () => void): void {
+    this.ceremonyFor = of;
+    this.setScreen('podium');
+    this.screenRoot.replaceChildren();
+    void playPodium(document.getElementById('app') as HTMLElement, {
+      top, place: circuit.name, sub: this.career ? TIER_CAR[this.career.tier].shortName + ' · Podium' : 'Podium',
+      light: circuit.ambience === 'night' ? 'night' : wet ? 'grey' : 'day', low: this.renderer.menuQuality === 'low', sound: this.audio.room,
+    }).catch((err) => console.warn('The podium cannot be staged', err)).then(page);
+  }
+
   /**
    * The rostrum for a round the career has just recorded.
    *
@@ -5913,7 +7313,6 @@ class Game {
   private showPodium(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
-    this.setScreen('podium');
 
     const s = career.state;
     const circuit = getCircuit(result.circuitId);
@@ -5922,19 +7321,30 @@ class Game {
     const myIndex = result.order.indexOf(me);
     const retired = result.retired.includes(me);
     const nameOf = this.driverName(career);
+    if (this.ceremonyFor !== result && !retired && myIndex >= 0 && myIndex < 3) {
+      this.ceremony(result, result.order.slice(0, 3).map((id) => {
+        const d = grid.find((g) => g.id === id), team = d ? getTeam(d.teamId) : getTeam(s.teamId), name = nameOf(id);
+        return {
+          first: name.first, last: name.last, team: team.shortName, colour: team.colour, accent: team.accent,
+          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id), face: id === me ? s.player.face : null,
+        };
+      }), circuit, result.wetRace ?? false, () => this.showPodium(result, onContinue));
+      return;
+    }
+    this.setScreen('podium');
 
     const { body, actions } = this.page({
       tab: TIER_CAR[s.tier].shortName + ' · Round ' + (result.round + 1),
       where: 'Podium',
       title: circuit.name,
-      sub: circuit.officialName + ' · the rostrum',
+      sub: circuit.officialName,
       // No `back`: a ceremony you can reverse out of into the round it was for
       // is a ceremony that has not happened. The way on is the action bar.
       meta: [['Round', result.round + 1 + ' / ' + career.calendar.length]],
     });
 
     buildPodium(body, {
-      top3: result.order.slice(0, 3).map((id, i) => {
+      top3: result.order.slice(0, 3).map((id) => {
         const d = grid.find((g) => g.id === id);
         const team = d ? getTeam(d.teamId) : getTeam(s.teamId);
         const name = nameOf(id);
@@ -5945,10 +7355,8 @@ class Game {
           teamName: team.shortName,
           colour: team.colour,
           accent: team.accent,
-          // A simulated round records an order and not a gap, so the rostrum
-          // prints the position rather than inventing a time to three decimal
-          // places that no part of the simulation produced.
-          gap: i === 0 ? '' : 'P' + (i + 1),
+          // A simulated round records an order and not a gap.
+          gap: '',
           isPlayer: id === me,
           helmet: id === me ? playerHelmet(s) : undefined,
         };
@@ -5958,10 +7366,16 @@ class Game {
       tierName: TIER_CAR[s.tier].shortName,
     });
 
-    this.button('Press conference', actions,
-      () => this.showPresser(result, onContinue), 'btn ghost');
+    this.pressButtons(actions, () => this.showPresser(result, onContinue), onContinue, pressWaits(career, result));
+  }
+
+  /** The way on after a race. When the reporters are waiting it leads past them, and there is another way out. */
+  private pressButtons(actions: HTMLElement, press: (() => void) | undefined, on: () => void, waits: boolean): void {
+    if (press && waits) this.button('Walk past the press', actions, on, 'btn ghost');
+    else if (press) this.button('Talk to the press', actions, press, 'btn ghost');
     this.spacer(actions);
-    this.button('Continue', actions, onContinue, 'btn primary');
+    if (press && waits) this.button('Talk to the press', actions, press, 'btn primary');
+    else this.button('Continue', actions, on, 'btn primary');
   }
 
   /**
@@ -5969,9 +7383,8 @@ class Game {
    *
    * The panel is who the regulations put on it — the top three — with the
    * player added when they are not among them, because a press conference the
-   * protagonist is not in is a cutscene. The questions are generated from what
-   * actually happened in the round rather than being a fixed script, so the
-   * room is asking about the race that was just run.
+   * protagonist is not in is a cutscene. The questions come from `PressRoom`,
+   * which picks them by what actually happened.
    *
    * AND THE ANSWERS LAND. Every effect printed on an answer card is applied
    * through `Career.applyPressEffects` the moment the answer is chosen — the
@@ -5985,8 +7398,50 @@ class Game {
   private showPresser(result: RoundResult, onContinue: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
+    if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.showPresser(result, onContinue)); return; }
     this.setScreen('presser');
+    this.screenRoot.replaceChildren();
+    // Asked for once: what has been asked is not asked again for a while.
+    const questions = atTheRail(career, pressQuestions(career, result));
+    void this.stagePress(career, result, questions).then((played) => {
+      if (this.career !== career || this.screen !== 'presser') return;
+      if (played) { this.saveCareer(); onContinue(); } else this.showPresserPage(career, result, questions, onContinue);
+    });
+  }
 
+  /** The questions over the rail in the paddock. False when it cannot be drawn, and nothing has been said. */
+  private async stagePress(career: Career, result: RoundResult, questions: readonly RailQuestion[]): Promise<boolean> {
+    if (questions.length === 0) return true;
+    const team = findTeam(career.state.world, career.state.teamId) ?? getTeam(career.state.teamId);
+    const said: Tone[] = [];
+    try {
+      await playPress(document.getElementById('app') as HTMLElement, {
+        questions, where: 'The paddock. ' + getCircuit(result.circuitId).name + ', after the race.', light: getCircuit(result.circuitId).ambience === 'night' ? 'night' : 'dusk',
+        askedByWren: (career.state.narrative.aired?.ids ?? []).filter((id) => id.startsWith('wren-')).length,
+        answer: (q, i) => {
+          const a = questions[q].answers[i];
+          career.answerPress(result, questions[q], a);
+          said.push(a.tone);
+          this.saveCareer();
+          return { notes: effectNotes(a.effects), last: q === questions.length - 1 ? lastWord(career, said) : null };
+        },
+      }, {
+        low: () => this.renderer.menuQuality === 'low',
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        helmet: () => career.state.player.helmet,
+        face: () => this.profiles.active?.face,
+        sound: this.audio.room,
+        speak: this.people().rail(),
+      });
+      return true;
+    } catch (err) {
+      console.warn('The questions cannot be staged', err);
+      return said.length > 0;
+    }
+  }
+
+  /** The same questions on a page, for a device that cannot draw the paddock. */
+  private showPresserPage(career: Career, result: RoundResult, asked: readonly RailQuestion[], onContinue: () => void): void {
     const s = career.state;
     const circuit = getCircuit(result.circuitId);
     const grid = career.grid();
@@ -5994,8 +7449,6 @@ class Game {
     const myIndex = result.order.indexOf(me);
     const myPos = result.retired.includes(me) || myIndex < 0 ? 0 : myIndex + 1;
     const nameOf = this.driverName(career);
-    const winner = result.order[0];
-    const winnerName = winner ? nameOf(winner).last : 'the winner';
 
     const { body, actions } = this.page({
       tab: circuit.name + ' · Round ' + (result.round + 1),
@@ -6010,99 +7463,7 @@ class Game {
     const panelIds = result.order.slice(0, 3);
     if (myPos === 0 || myPos > 3) panelIds[2] = me;
 
-    const questions: PressQuestion[] = [];
-    if (myPos === 1) {
-      questions.push({
-        id: 'won',
-        text: 'You led that from the front. Was it as comfortable as it looked?',
-        answers: [
-          {
-            id: 'won-warm', tone: 'warm',
-            text: 'The car was in a window all weekend. That is the factory, not me.',
-            effects: [{ label: 'Chassis morale', value: 9 }],
-          },
-          {
-            id: 'won-cool', tone: 'cool',
-            text: 'It is never comfortable. You just do not show it on the radio.',
-          },
-          {
-            id: 'won-hot', tone: 'hot',
-            text: 'Nobody had anything for us. I would not read too much into the gap.',
-            effects: [{ label: 'Fan rating', value: -4 }],
-          },
-        ],
-      });
-    } else if (myPos > 0) {
-      questions.push({
-        id: 'placed',
-        text: 'P' + myPos + ', and ' + winnerName + ' took it. What was missing?',
-        answers: [
-          {
-            id: 'placed-warm', tone: 'warm',
-            text: 'They were quicker today. We take the points and go again.',
-            effects: [{ label: 'Team trust', value: 6 }],
-          },
-          {
-            id: 'placed-sharp', tone: 'sharp',
-            text: 'Pace was there. We lost it in the window we chose to stop in.',
-            // 'Team morale', not the 'Strategy morale' it used to claim: there
-            // is no strategy department to demoralise, and a card must never
-            // name a consequence the career cannot deliver. Hanging the pit
-            // wall out in public lands on everybody in the building anyway.
-            effects: [{ label: 'Team morale', value: -7 }],
-          },
-          {
-            id: 'placed-cool', tone: 'cool',
-            text: 'A tenth here and a tenth there. That is the whole of it.',
-          },
-        ],
-      });
-    } else {
-      questions.push({
-        id: 'out',
-        text: 'You did not see the flag. Talk us through it.',
-        answers: [
-          {
-            id: 'out-warm', tone: 'warm',
-            text: 'My mistake, and the crew had built me a good car. That hurts more.',
-            effects: [{ label: 'Chassis morale', value: 7 }, { label: 'Pressure', value: 5 }],
-          },
-          {
-            id: 'out-cool', tone: 'cool',
-            text: 'We will look at the data before I say anything I cannot support.',
-          },
-          {
-            id: 'out-hot', tone: 'hot',
-            text: 'Ask the car. I was a passenger from the moment it let go.',
-            effects: [{ label: 'Team trust', value: -9 }, { label: 'Fan rating', value: 5 }],
-          },
-        ],
-      });
-    }
-    questions.push({
-      id: 'season',
-      text: result.wetRace
-        ? 'That is the second wet race the championship has had. Does it suit this car?'
-        : 'Where does that leave you with ' + Math.max(
-          0, career.calendar.length - result.round - 1) + ' rounds still to run?',
-      answers: [
-        {
-          id: 'season-cool', tone: 'cool',
-          text: 'We are racing the calendar, not the weekend. Nothing changes.',
-        },
-        {
-          id: 'season-warm', tone: 'warm',
-          text: 'The people upstairs have given me a car that is getting better. '
-            + 'That is all I need.',
-          effects: [{ label: 'Factory morale', value: 8 }],
-        },
-        {
-          id: 'season-sharp', tone: 'sharp',
-          text: 'If we bring what we have been promised, we are in this.',
-          effects: [{ label: 'Pressure', value: 6 }],
-        },
-      ],
-    });
+    const questions: PressQuestion[] = asked.map((q) => ({ ...q, askedBy: askedBy(q.by) }));
 
     buildPressConference(body, {
       circuitName: circuit.name,
@@ -6127,104 +7488,165 @@ class Game {
           isPlayer: id === me,
           raceNumber: d?.raceNumber,
           helmet: id === me ? playerHelmet(s) : undefined,
+          face: id === me ? s.player.face : null,
         };
       }),
       questions,
       // The wiring the scene shipped without. The card already showed the
       // numbers; this is what makes them true.
-      onAnswer: (_q, a) => {
-        if (a.effects) career.applyPressEffects(a.effects);
+      onAnswer: (q, a) => { career.answerPress(result, q, a); },
+      onDone: () => {
+        leave.textContent = 'Continue';
+        leave.className = 'btn primary';
+        leave.focus({ preventScroll: true });
       },
     });
 
     this.spacer(actions);
-    this.button('Continue', actions, () => {
+    // Not 'Continue' until there is nothing left to answer: the one red button
+    // on the page threw the questions away.
+    const leave = this.button('Skip the questions', actions, () => {
       // Persisted HERE rather than trusting the next screen to do it: the
       // effects mutated the career during the scene, and the podium/ratings
       // path this hands on to saves at its own moments, not this one's.
-      this.profiles.saveCareer(this.careerId, career.state);
+      this.saveCareer();
       onContinue();
-    }, 'btn primary');
+    }, 'btn ghost');
   }
 
-  /** After a race, offer a narrative event if one is eligible. */
+  /**
+   * On the way back from a race: what the weekend did to the ratings, how the
+   * team's targets went, and then whoever wants a word.
+   */
   private afterRace(result: RoundResult): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
 
     if (career.state.endedReason) { this.showCareerOver(); return; }
+    career.leaveCircuit();
 
-    // THE RATINGS REVEAL, on the way back from the race — `86.png`.
-    //
-    // Between the podium and the paddock, which is where the reference puts it
-    // and where it belongs: the weekend has just moved five numbers and this
-    // is the screen that says by how much. It is shown once per weekend and
-    // then handed on, so nothing on the way to the hub is skipped.
     if (!this.ratingsShown && career.ratingsState.history.length > 0) {
       this.ratingsShown = true;
       this.showRatings(() => {
         career.markRatingsRevealed();
-        this.profiles.saveCareer(this.careerId, career.state);
+        this.saveCareer();
         this.afterRace(result);
       });
       return;
     }
     this.ratingsShown = false;
 
-    const me = career.state.playerDriverId;
-    const myIndex = result.order.indexOf(me);
-    // Whether the teammate finished ahead is a real condition several events
-    // read, and it used to be hard-coded false — so every event that asked
-    // about the teammate was unreachable.
-    const mateId = career.grid().find(
-      (d) => d.teamId === career.state.teamId && d.id !== me)?.id;
-    const mateIndex = mateId ? result.order.indexOf(mateId) : -1;
+    const moment = career.storyMoment('post', result);
+    const home = (): void => { career.heardOut(); this.saveCareer(); this.showCareerHub(); };
+    if (moment) this.showStory(moment, home);
+    else home();
+  }
 
-    const ev = career.drawEvent({
-      lastFinishPosition: myIndex >= 0 ? myIndex + 1 : undefined,
-      wetRace: result.wetRace,
-      teammateAhead: mateIndex >= 0 && myIndex >= 0 && mateIndex < myIndex,
+  /** Whose voice is on the radio. The same man everywhere. */
+  private engineerName(): string { return ENGINEER_NAME.split(' ')[0]; }
+
+  /** Somebody catches the player on their way to something, if anybody wants to. */
+  private talkFirst(phase: 'opening' | 'pre' | 'closing', then: () => void): void {
+    const moment = this.career?.storyMoment(phase);
+    if (moment) this.showStory(moment, then);
+    else then();
+  }
+
+  /**
+   * Who is under the helmet, asked once of a driver who was made before there
+   * was anybody. It comes the first time somebody is about to talk to them.
+   */
+  private askFace(then: () => void): void {
+    const me = this.profiles.active;
+    if (!me || me.face !== undefined) { then(); return; }
+    this.setScreen('driver-create');
+    const { body, actions } = this.page({
+      where: me.firstName + ' ' + me.lastName,
+      title: 'Who is under the helmet?',
+      sub: 'People talk to you now, and this is who they see. You can change it later under Drivers.',
     });
+    applyIdentityColours(this.screenRoot, me.helmet);
+    body.classList.add('signing');
+    const box = this.el('div', 'sg-showcase', body), host = this.el('div', 'sg-portrait', this.el('div', 'sg-plinth', box));
+    const team = this.career ? getTeam(this.career.state.teamId) : null, colour = team?.colour ?? me.helmet.base, accent = team?.accent ?? me.helmet.stripe;
+    const view = buildDriverView(host, () => driverPicture(me.helmet, { suit: colour, accent, number: me.raceNumber, pose: 'arms' }));
+    let face: DriverFace | null = anyFace();
+    const picker = buildFacePicker(this.el('section', 'sg-sheet', this.el('div', 'sg-panel', body)), (f) => { face = f; paint(); });
+    const paint = (): void => {
+      picker.repaint(face, me.helmet);
+      view.show(face, { colour, accent, name: team?.shortName ?? '', number: me.raceNumber }, me.helmet);
+    };
+    paint();
+    this.spacer(actions);
+    this.button('Continue', actions, () => {
+      this.profiles.update(me.id, { face });
+      if (this.career) { this.career.state.player.face = face; this.saveCareer(); }
+      then();
+    }, 'btn primary');
+  }
 
-    if (ev) {
-      this.showEvent(ev);
-    } else {
-      this.showCareerHub();
+  /** A conversation in the paddock. `then` is where the player was going. */
+  private showStory(moment: StoryMoment, then: () => void): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.showStory(moment, then)); return; }
+    this.setScreen('event');
+    if (moment.tape) {
+      const { tape, ...rest } = moment;
+      const { body } = this.page({ tab: TIER_CAR[career.tier].shortName + ' · ' + career.state.season.year, where: PLACE_NAME[placeOf(moment)], title: moment.title });
+      body.classList.add('reel-room');
+      playFilm(body, tape, 'The Other End', () => { if (this.career === career && this.screen === 'event') this.showStory(rest, then); });
+      return;
+    }
+    this.screenRoot.replaceChildren();
+    void this.stageTalk(career, moment).then((played) => {
+      if (this.career !== career || this.screen !== 'event') return;
+      if (played) then(); else this.showTalkPage(career, moment, then);
+    });
+  }
+
+  /** Plays a conversation as a scene. False when there is nobody to play it, and nothing has been said. */
+  private async stageTalk(career: Career, moment: StoryMoment): Promise<boolean> {
+    if (!hasActor(actorOf(moment))) return false;
+    const team = findTeam(career.state.world, moment.speaker.teamId ?? career.state.teamId) ?? getTeam(career.state.teamId);
+    const place = placeOf(moment);
+    let answered = false;
+    try {
+      await playCareerTalk(document.getElementById('app') as HTMLElement, moment, place, PLACE_NAME[place], (i) => {
+        answered = true;
+        const out = career.answerStory(moment, i);
+        this.saveCareer();
+        return out;
+      }, {
+        low: () => this.renderer.menuQuality === 'low',
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        helmet: () => career.state.player.helmet,
+        face: () => this.profiles.active?.face,
+        sound: this.audio.room,
+        speak: this.people().talk(moment.event.id, moment.speaker.id, actorOf(moment)),
+      });
+      return true;
+    } catch (err) {
+      console.warn('The conversation cannot be staged', err);
+      return answered;
     }
   }
 
-  private showEvent(ev: CareerEvent): void {
-    const career = this.career;
-    if (!career) { this.showMenu(); return; }
-
-    this.setScreen('event');
-    const { body } = this.page({
-      tab: 'Paddock · ' + career.state.season.year,
-      where: 'Team radio',
-      title: ev.title,
+  private showTalkPage(career: Career, moment: StoryMoment, then: () => void): void {
+    const { body, actions } = this.page({
+      tab: TIER_CAR[career.tier].shortName + ' · ' + career.state.season.year,
+      where: PLACE_NAME[placeOf(moment)],
+      title: moment.title,
     });
-
-    const prompt = this.el('div', 'event-prompt', body);
-    this.el('div', 'event-speaker', prompt, ev.speaker);
-    this.el('div', '', prompt, ev.promptText);
-
-    this.el('div', 'section-title', body, 'What do you say?');
-    ev.choices.forEach((choice, i) => {
-      const c = this.el('div', 'choice', body);
-      c.setAttribute('role', 'button');
-      c.tabIndex = 0;
-      this.el('div', 'choice-text', c, choice.choiceText);
-      if (choice.hint) this.el('div', 'choice-hint', c, choice.hint);
-      const answer = () => {
-        const messages = career.applyEventChoice(ev, i);
-        this.profiles.saveCareer(this.careerId, career.state);
-        if (messages.length > 0) alert(messages.join('\n\n'));
-        this.showCareerHub();
-      };
-      c.addEventListener('click', answer);
-      c.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); answer(); }
-      });
+    const say = this.people().read(moment.event.id, moment.speaker.id, actorOf(moment));
+    void say(moment.text);
+    buildStory(body, moment, (i) => {
+      const out = career.answerStory(moment, i);
+      void say(out.reply);
+      this.saveCareer();
+      this.spacer(actions);
+      this.button('Continue', actions, then, 'btn primary').focus();
+      return out;
     });
   }
 
@@ -6245,13 +7667,18 @@ class Game {
     // outside a session that needs the loop, and it needs it for the same
     // reason the session does: it is displaying live hardware.
     if (this.screen === 'controller') this.controllerScreen?.tick();
+    this.nav.poll(now);
 
-    if (engine && this.screen === 'racing') {
+    if (this.replayScreen && this.screen === 'racing') {
+      this.replayScreen.frame(this.clock.frameDt);
+    } else if (engine && this.screen === 'racing') {
       const player = engine.playerCar;
 
       if (player) {
         // Player input runs once per frame, not per physics step: it is sampled
         // from hardware at frame rate and interpolating it would be inventing data.
+        this.renderer.director.thumbs = this.input.showTouchOverlay;
+        this.input.mayReverse = engine.playerMayReverse && !this.clock.paused;
         this.input.update(
           this.clock.frameDt,
           engine.playerControls,
@@ -6260,18 +7687,48 @@ class Game {
           player.physics.tractionLimitFraction,
         );
 
-        if (this.input.cameraCyclePressed) this.cycleCamera();
+        // A photographer's buttons are not the driver's.
+        if (this.photo) this.input.endFrame();
+        this.finish?.drive(engine.playerControls);
+        if (this.input.cameraCyclePressed && !this.finish) this.cycleCamera();
+        if (this.school && !this.clock.paused) {
+          this.school.update({
+            speedKmh: player.physics.speedMs * 3.6,
+            brake: engine.playerControls.brake,
+            throttle: engine.playerControls.throttle,
+            steer: engine.playerControls.steer,
+            inPitLane: player.inPitLane,
+            pitCalled: player.pitRequested,
+            stopped: player.servicedThisVisit,
+            battery: this.input.ersMode,
+            camera: this.renderer.director.mode,
+          }, now);
+        }
+        if (this.practice && !this.clock.paused) this.practice.update(engine, now);
+        this.noteSession(engine, player);
         if (this.input.helpToggled) {
           this.helpVisible = !this.helpVisible;
           this.helpShownAt = performance.now();
-          this.hud.setHelpVisible(this.helpVisible);
+          this.hud.setHelpVisible(this.helpVisible, this.controlList());
         }
         // Auto-hide on WALL-CLOCK time, not simulation time. On a device slow
         // enough that the sim runs behind realtime, sim time would leave the card
         // up for far longer than the player expects.
+        // In the story the title comes first.
+        if (this.helpAfterTitle && this.storyRun?.titled) {
+          this.helpAfterTitle = false;
+          this.helpVisible = true;
+          this.helpShownAt = performance.now();
+          this.hud.setHelpVisible(true, this.controlList());
+        }
         if (this.helpVisible && performance.now() - this.helpShownAt > 6500) {
           this.helpVisible = false;
           this.hud.setHelpVisible(false);
+        }
+        if (this.input.gearsToggled) {
+          const own = this.input.ownGears;
+          this.renderer.say(own ? 'Manual gears' : 'Automatic gears',
+            own ? 'You change gear now, with 1 to 8. Press G to go back to automatic.' : 'The car changes gear for you.', 4500);
         }
         if (this.input.racingLineToggled) {
           this.settings.racingLine = !this.settings.racingLine;
@@ -6284,10 +7741,11 @@ class Game {
         // like before there was a menu to put here.
         if (this.input.pausePressed) {
           if (this.pauseMenu.visible) this.closePauseMenu();
-          else this.openPauseMenu();
+          else if (!this.storyRun?.over) this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
-        if (this.input.resetPressed) engine.rescuePlayer();
+        if (this.input.askPressed) this.voices.ask();
+        if (this.input.resetPressed && !this.storyRun?.busy) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
         //
@@ -6296,23 +7754,25 @@ class Game {
         // driver's hand is already near. That is the whole point: a stop is
         // chosen at 300 km/h with a lap and a half of warning, and a panel that
         // needs a cursor is a panel nobody can use while racing.
-        if (this.input.pitTyreCyclePressed) this.pitPrompt.cycleTyre(engine, 1);
-        if (this.input.pitRepairTogglePressed) this.pitPrompt.toggleRepair(engine);
-        if (this.input.pitConfirmPressed) this.pitPrompt.confirm();
+        if (this.hud.asked && (this.input.answerPressed !== null
+          || this.input.pitConfirmPressed || this.input.pitRepairTogglePressed)) {
+          this.hud.answerRadio(this.input.answerPressed ?? this.input.pitConfirmPressed);
+        } else {
+          if (this.input.pitTyreCyclePressed) this.pitPrompt.cycleTyre(engine, 1);
+          if (this.input.pitRepairTogglePressed) this.pitPrompt.toggleRepair(engine);
+          if (this.input.pitConfirmPressed) {
+            // With no tyres to confirm it is the pad's K: without one, a lesson
+            // that only wants reading could not be got past.
+            // And in a race, with nothing to confirm either, it is how a pad asks the engineer.
+            const lesson = this.school ?? this.practice;
+            if (this.input.lastSource !== 'gamepad' || this.pitPrompt.choosing) this.pitPrompt.confirm();
+            else if (lesson) lesson.press();
+            else this.voices.ask();
+          }
+        }
 
-        // The manual selector follows the gearbox.
-        //
-        // A sequential selector's position IS the gear — there is nowhere else
-        // for it to be — and after issue #45 the gearbox can move on its own
-        // even in manual, because the limiter backstop in `VehiclePhysics`
-        // upshifts a car that has run out of revs whatever mode it is in. Left
-        // unsynced, the request would still name the gear the driver picked ten
-        // seconds ago, so asking for it AGAIN would be no change at all and do
-        // nothing. Written after `input.update` has already published this
-        // frame's press, and keystrokes cannot interleave with a synchronous
-        // frame, so this can never overwrite an input the player has just made.
-        if (this.input.gearMode === 'manual') {
-          this.input.gearRequest = Math.max(1, player.physics.gear);
+        if (this.input.brakeBiasClicks !== 0) {
+          player.physics.nudgeBrakeBias(this.input.brakeBiasClicks);
         }
 
         // Paddle shifts. Resolved here rather than in the input layer because
@@ -6330,7 +7790,7 @@ class Game {
             ? this.input.gearRequest
             : Math.max(1, player.physics.gear);
           this.input.selectGear(clamp(from + dir, 1, 8));
-          engine.playerControls.gearRequest = this.input.gearRequest;
+          this.input.publishGear(engine.playerControls);
         }
 
         // Rumble, driven from the physics rather than from canned effects.
@@ -6342,15 +7802,33 @@ class Game {
         );
       }
 
+      const run = this.storyRun;
       for (let i = 0; i < steps; i++) {
+        if (!this.finish) run?.before(engine.playerControls);
         engine.step();
+        run?.after();
+        this.ghost?.after();
         if (engine.over) break;
       }
+      run?.frame(now);
+      if (steps) this.replay?.record();
+      this.notes?.look();
+      // Looks at the race before the renderer clears what was hit.
+      this.voices.update(this.clock.paused ? 0 : this.clock.frameDt);
+      // The gearbox can move on its own even in manual, off the limiter, so the
+      // selector is brought to the gear the car is in.
+      if (player) this.input.followGearbox(player.physics.gear, player.physics.gearServed);
 
       // Raise the retirement screen once the player's car is out. Checked after
       // the physics has run, so `retirementReason` and the damage report the
       // screen prints are the ones the accident actually produced.
-      if (player) this.updateRetirement(engine, player);
+      if (player && !run) this.updateRetirement(engine, player);
+      if (player) this.updateFinish(engine, player);
+      // The end of the finish shots can be the end of the session, and then this
+      // frame has nothing left to draw. It used to carry on to the check at the
+      // bottom and finish the session a second time: the race was scored twice
+      // and the next round of the championship was gone.
+      if (this.scored === engine) { this.input.endFrame(); return; }
 
       // Who the cameras follow. A retired player is no longer driving, so the
       // director follows the race instead — otherwise "watch the rest" would be
@@ -6359,13 +7837,18 @@ class Game {
         ? player
         : engine.standings.find((c) => !c.retired) ?? engine.standings[0] ?? player;
       if (!focus) return;
+      this.renderer.director.lookBack = this.input.lookBackHeld && focus === player && !engine.over;
       // The alpha the clock has been computing since it was written and nobody
       // ever asked for. Without it every car on the circuit is drawn at the last
       // completed 120Hz step, and because a frame is almost never a whole number
       // of steps, the field advances in a 2-2-3-2-3 stagger — visible as jitter
       // on every car except the player's, whose camera staggers with it. See
       // `Renderer.updateRenderPoses`.
-      this.renderer.render(this.clock.frameDt, this.clock.interpolationAlpha, engine, focus);
+      this.renderer.ghost = focus === player && this.settings.ghostCar && engine.config.kind !== 'race'
+        ? this.ghost?.pose(this.ghostPose, (1 - this.clock.interpolationAlpha) / 120) ?? null : null;
+      this.hud.ghost = !!this.renderer.ghost;
+      this.renderer.render(
+        this.clock.frameDt, this.clock.interpolationAlpha, engine, focus, this.clock.paused);
 
       // Audio is driven from the focused car and panned around the camera, so a
       // trackside or drone camera hears the scene from where it is standing
@@ -6379,6 +7862,7 @@ class Game {
 
       if (player) {
         this.hud.update(engine, player, this.input, this.renderer.fps, this.renderer.drawCalls);
+        if (this.career) updatePlayerGrip(engine, this.career.ready);
         this.updatePitPrompt(engine, player);
 
         // The start sequence. The HUD owns the gantry's state and reports the
@@ -6395,7 +7879,7 @@ class Game {
         }
       }
 
-      if (engine.over) this.finishSession();
+      if (engine.over && !this.finish) this.finishSession();
     }
 
     // A session being simulated rather than driven gets the frame instead.
@@ -6429,22 +7913,50 @@ class Game {
     // compound was being picked for the player by the race strategist's
     // function in a session that has no strategy.
     const relevant = engine.pitDecisionPending(player);
+    const hints = pitBindingHints(this.input.lastSource, (a) => this.padButton(a));
+    const touch = this.input.lastSource === 'touch' || this.input.lastSource === 'tilt';
+    const pad = this.input.lastSource === 'gamepad';
+    this.hud.setControlNames(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N',
+      pad ? this.padButton('ers') : 'E', pad ? this.padButton('drs') : 'Shift');
+    this.pitSounds(engine, player);
 
     if (relevant) {
-      this.pitPrompt.render(
-        engine, player,
-        pitBindingHints(this.input.lastSource, (a) => describeButton(this.activeButtonRef(a))),
-      );
+      this.pitPrompt.render(engine, player, hints);
     } else if (this.pitPrompt.visible) {
       this.pitPrompt.close();
     }
-    this.hud.setPitSheetOpen(this.pitPrompt.visible);
+    this.hud.setPitSheetOpen(this.pitPrompt.choosing);
   }
 
-  /** The live binding for one action on whichever device is in the player's hands. */
-  private activeButtonRef(action: ButtonAction): ButtonRef {
+  private pitHeard = { limiter: false, box: false };
+
+  /** The limiter coming on and off, and the green light. */
+  private pitSounds(engine: RaceEngine, player: CarEntry): void {
+    const limiter = player.appliedControls.pitLimiter && !player.inPitBox;
+    if (limiter !== this.pitHeard.limiter && !player.inPitBox && !engine.over) this.audio.playLimiterBeep();
+    if (this.pitHeard.box && !player.inPitBox && player.servicedThisVisit) this.audio.playStartGo();
+    this.pitHeard.limiter = limiter;
+    this.pitHeard.box = player.inPitBox;
+  }
+
+  /** What does what, on whatever is in the player's hands. */
+  private controlList(): ControlList {
+    const from = this.input.lastSource;
+    if (from === 'touch' || from === 'tilt') return touchControls(from === 'tilt');
+    const profile = from === 'gamepad' ? this.input.gamepads.profileFor(this.input.gamepadSettings) : null;
+    return profile ? padControls(profile) : KEYBOARD;
+  }
+
+  /** What goes past a lesson or a practice job. */
+  private skipKey(): string {
+    const from = this.input.lastSource;
+    return from === 'gamepad' ? this.padButton('pitConfirm') : from === 'touch' || from === 'tilt' ? '' : 'K';
+  }
+
+  /** What the button for one action is called on the device in the player's hands. */
+  private padButton(action: ButtonAction): string {
     const profile = this.input.gamepads.profileFor(this.input.gamepadSettings);
-    return profile ? profile.buttons[action] : unboundButton();
+    return describeButton(profile ? profile.buttons[action] : unboundButton(), profile);
   }
 
   stop(): void {
@@ -6455,6 +7967,14 @@ class Game {
 }
 
 /** A team's livery colour as a CSS hex string. */
+/** How long a progress bar still has to go, in words. */
+function waitWords(elapsedS: number, done: number): string {
+  if (elapsedS < 1.5 || done < 0.03) return '';
+  const left = elapsedS / Math.min(1, done) - elapsedS;
+  return left < 8 ? 'Nearly there' : left < 75 ? 'About ' + Math.round(left / 10) * 10 + ' seconds left'
+    : 'About ' + Math.round(left / 60) + (Math.round(left / 60) === 1 ? ' minute left' : ' minutes left');
+}
+
 function hexColour(colour: number): string {
   return '#' + colour.toString(16).padStart(6, '0');
 }
@@ -6500,11 +8020,37 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** Says what went wrong in plain words, with a way to carry on. */
+function showFatal(what: string, detail: string, onBack?: () => void): void {
+  document.querySelector('.fatal')?.remove();
+  const box = document.createElement('div');
+  box.className = 'fatal';
+  box.setAttribute('role', 'alertdialog');
+  const add = (tag: string, cls: string, text: string): HTMLElement => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    e.textContent = text;
+    box.appendChild(e);
+    return e;
+  };
+  add('div', 'fatal-what', what);
+  add('div', 'fatal-detail', detail);
+  if (onBack) add('button', 'btn primary', 'Back to the menu').addEventListener('click', () => { box.remove(); onBack(); });
+  add('button', onBack ? 'btn secondary' : 'btn primary', 'Reload the game')
+    .addEventListener('click', () => window.location.reload());
+  document.body.appendChild(box);
+}
+
 // Guard against a WebGL context failure so the player sees a message rather than
 // a blank page.
 try {
   const game = new Game();
-  void game.start();
+  game.start().catch((err: unknown) => {
+    console.error(err);
+    document.getElementById('loading')?.classList.add('hidden');
+    showFatal('This browser could not start the 3D graphics.',
+      'Turn on hardware acceleration in the browser settings, or try another browser. (' + String(err) + ')');
+  });
   (window as unknown as { __game: Game }).__game = game;
   // How many captured material sets resolved, for `probe:materials`. A getter
   // rather than a value because the load is in flight while this runs, and a
@@ -6518,6 +8064,8 @@ try {
   }
   console.error(err);
 }
+
+keepOffline();
 
 // Keep unused imports honest.
 void clamp;

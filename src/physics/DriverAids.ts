@@ -1,6 +1,7 @@
+import { requiredDecelMs2, TRAFFIC_STANDOFF_M } from '../ai/TrafficAwareness';
 import { clamp, clamp01 } from '../core/MathUtils';
 import type { TrackSpline } from '../track/TrackSpline';
-import type { VehicleControls, VehiclePhysics } from './VehiclePhysics';
+import { steerRackLimit, type VehicleControls, type VehiclePhysics } from './VehiclePhysics';
 
 /**
  * The player's driving aids, applied at physics rate.
@@ -43,6 +44,12 @@ export interface DriverAids {
    * longer be made otherwise. 2: the car brakes for corners by itself.
    */
   braking: AidLevel;
+  /**
+   * The car makes the pit stop: over to the pit side for the entry, down the
+   * lane, stopped on its marks and away again. The driver still makes the call
+   * and picks the tyres.
+   */
+  pit: boolean;
   /** Share of an impact the player's car takes. 1 is what everybody else's takes. */
   damage: number;
 }
@@ -56,22 +63,22 @@ export const AID_PRESETS: Record<AidPresetId, AidPreset> = {
     id: 'rookie',
     label: 'Rookie',
     note: 'Traction control, anti-lock brakes and stability on. The steering follows '
-      + 'the road and the keys place you on it, the car brakes for you if you leave it too late, and a knock '
-      + 'costs you less than half what it would.',
-    aids: { steering: 2, traction: 2, abs: true, stability: true, braking: 1, damage: 0.45 },
+      + 'the road and the keys place you on it, the car brakes for you if you leave it too late, it '
+      + 'makes the pit stop for you once you call it, and a knock costs you less than half what it would.',
+    aids: { steering: 2, traction: 2, abs: true, stability: true, braking: 1, pit: true, damage: 0.45 },
   },
   racer: {
     id: 'racer',
     label: 'Racer',
     note: 'Light traction control and anti-lock brakes. You pick every braking point, '
-      + 'and the car will slide if you ask too much of it.',
-    aids: { steering: 1, traction: 1, abs: true, stability: false, braking: 0, damage: 0.8 },
+      + 'the car will slide if you ask too much of it, and pit stops are still made for you.',
+    aids: { steering: 1, traction: 1, abs: true, stability: false, braking: 0, pit: true, damage: 0.8 },
   },
   pro: {
     id: 'pro',
     label: 'Pro',
     note: 'Nothing at all, as in the real sport. Best with a wheel or an analogue pad.',
-    aids: { steering: 0, traction: 0, abs: false, stability: false, braking: 0, damage: 1 },
+    aids: { steering: 0, traction: 0, abs: false, stability: false, braking: 0, pit: false, damage: 1 },
   },
 };
 
@@ -81,6 +88,28 @@ export const NO_AIDS: DriverAids = AID_PRESETS.pro.aids;
 
 export function aidPreset(id: unknown): AidPreset {
   return AID_PRESETS[id as AidPresetId] ?? AID_PRESETS[DEFAULT_AID_PRESET];
+}
+
+/** What a player has changed one at a time, on top of the preset they started from. */
+export type AidOverrides = Partial<DriverAids>;
+
+/** The aids the car actually runs. */
+export function resolveAids(id: unknown, own: AidOverrides | null | undefined): DriverAids {
+  return { ...aidPreset(id).aids, ...own };
+}
+
+/** Whatever is on disk, reduced to values the car can use and that differ from the preset. */
+export function normaliseAidOverrides(id: unknown, raw: unknown): AidOverrides {
+  const preset = aidPreset(id).aids;
+  const from = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, base] of Object.entries(preset)) {
+    const v = from[key];
+    if (key === 'damage' || v === undefined || typeof v !== typeof base || v === base) continue;
+    if (typeof v === 'number' && ![0, 1, 2].includes(v)) continue;
+    out[key] = v;
+  }
+  return out as AidOverrides;
 }
 
 /**
@@ -93,6 +122,8 @@ const FORMULA_C = 1.42;
 /** Below this the slip-angle picture is meaningless and the wheel is a wheel. */
 const LOW_SPEED_MS = 4;
 const FULL_SPEED_MS = 11;
+/** Below this the car is as good as standing, and turning the wheel does nothing. */
+const CRAWL_MS = 0.5;
 
 /** Metres ahead the braking aid looks. Longer than any stop on the calendar. */
 const BRAKE_SCAN_M = 330;
@@ -107,6 +138,8 @@ export function applyDriverAids(
   aids: DriverAids, car: VehiclePhysics, c: VehicleControls,
   track: TrackSpline | null, s: number, state: AidState, dt: number,
   road: RoadHold | null = null,
+  /** The car in front that this one would drive into, if there is one. */
+  inWay: { gapM: number; speedMs: number } | null = null,
 ): void {
   const v = car.speedMs;
   const vx = car.forwardSpeedMs;
@@ -120,9 +153,11 @@ export function applyDriverAids(
     car.slipSteerBlend = 0;
     state.heldSlip = false;
   }
-  // The pit lane is a car and a half wide with a wall down it. The keys nudge.
-  if (aids.steering === 2 && road && road.lane !== null) c.steer *= 0.12;
-  if (aids.steering > 0 && vx > LOW_SPEED_MS && !car.inReverse) {
+  // Into the pits and back out is the pit aid's, whoever is steering otherwise.
+  const led = road !== null && road.lane !== null && aids.pit;
+  const follow = aids.steering === 2 || led;
+  if (led || (road?.walled && follow)) c.steer *= road!.walled ? 0.12 : 0.25;
+  if ((aids.steering > 0 || led) && vx > LOW_SPEED_MS && !car.inReverse) {
     // The hands. A key is on or off; an arm is not, and at 280 km/h the same
     // movement is worth five times the force it is at 60. So the demand winds on
     // at a rate that falls with speed and comes off faster than it went on —
@@ -148,7 +183,8 @@ export function applyDriverAids(
     // Force is what the driver is asking for; invert the tyre curve for the
     // slip angle that makes it, so the response is linear in cornering force.
     let force = Math.min(shaped * share, 0.995) * (demand < 0 ? -1 : 1);
-    if (aids.steering === 2 && road) force = followRoad(car, road, s, demand, share, force);
+    if (follow && road) force = followRoad(car, road, s, demand, share, force);
+    if (aids.stability) force = catchSlide(car, force);
     const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
     car.slipSteerRad = Math.sign(force) * alpha;
@@ -157,11 +193,18 @@ export function applyDriverAids(
   }
 
   if (car.slipSteerBlend === 0) state.steer = clamp(c.steer, -1, 1);
+  // Slow, the slip command fades and what is left is the wheel itself. Somebody
+  // who has let go of it still expects to be taken round the hairpin.
+  if (aids.steering === 2 && road && !led && !car.inReverse && vx > CRAWL_MS && car.slipSteerBlend < 1) {
+    c.steer = turnWheel(car, road, s, clamp(c.steer, -1, 1));
+  }
 
   // --- Braking aid ---------------------------------------------------------
-  const onRoad = car.surface === 'track' || car.surface === 'curb';
-  if (aids.braking > 0 && track && onRoad && !car.inReverse && v > 12) {
-    const need = brakingNeed(car, track, s, aids.braking === 2 ? 0.86 : 0.97);
+  const onRoad = car.surface === 'track' || car.surface === 'curb' || car.surface === 'pitlane';
+  const forCar = aids.braking > 0 && track && inWay !== null && !car.inReverse && v > 3
+    ? trafficNeed(car, track, inWay) : 0;
+  if (aids.braking > 0 && track && onRoad && !car.inReverse && (v > 12 || forCar > 0)) {
+    const need = Math.max(forCar, v > 12 ? brakingNeed(car, track, s, aids.braking === 2 ? 0.86 : 0.97) : 0);
     // Slew the pedal: an aid that stamps reads as a fault.
     state.brake += clamp(need - state.brake, -6 * dt, 7 * dt);
     if (state.brake > 0.04 && state.brake > c.brake) {
@@ -173,17 +216,24 @@ export function applyDriverAids(
     state.brake = 0;
   }
 
+  if (led && !road!.walled && v > road!.capMs) {
+    c.throttle = 0;
+    c.brake = Math.max(c.brake, clamp((v - road!.capMs) * 0.14, 0, 0.8));
+  }
+
   // --- Anti-lock -----------------------------------------------------------
-  if (aids.abs && c.brake > 0) c.brake = Math.min(c.brake, car.brakeLimitFraction * 0.97);
+  // In reverse the brake is what drives the car, and at a standstill the limit is
+  // a sixth of the pedal: it could not back out of anything.
+  if (aids.abs && c.brake > 0 && !(c.reverse && vx < 1.2)) c.brake = Math.min(c.brake, car.brakeLimitFraction * 0.97);
 
   // --- Traction control ----------------------------------------------------
-  if (aids.traction > 0 && c.throttle > 0 && !car.inReverse) {
-    c.throttle = Math.min(c.throttle, car.tractionLimitFraction * (aids.traction === 2 ? 0.95 : 1.12));
+  if ((aids.traction > 0 || led) && c.throttle > 0 && !car.inReverse) {
+    c.throttle = Math.min(c.throttle, car.tractionLimitFraction * (aids.traction === 2 || led ? 0.95 : 1.12));
   }
 
   // --- Stability -----------------------------------------------------------
   car.stabilityAid = 0;
-  if (aids.stability && vx > 3) {
+  if ((aids.stability || led) && vx > 3) {
     const slide = Math.abs(Math.atan2(car.localVelY, Math.max(vx, 1)));
     const urgency = clamp01((slide - 0.055) / 0.16);
     car.stabilityAid = urgency;
@@ -200,6 +250,10 @@ export interface RoadHold {
   lateral: number;
   /** Lateral the car is held at when nothing is asked, or null for wherever it is. */
   lane: number | null;
+  /** A lane with a wall down it, where the keys only nudge. */
+  walled: boolean;
+  /** Fastest the road ahead can be taken on that lane, m/s. Only read while led. */
+  capMs: number;
   /** Leave the edges alone: the driver is heading for the pits. */
   free: boolean;
 }
@@ -229,16 +283,57 @@ const HEADING_GAIN = 2.6;
 function followRoad(
   car: VehiclePhysics, road: RoadHold, s: number, demand: number, share: number, raw: number,
 ): number {
-  const { track, lateral } = road;
-  const v = Math.max(car.speedMs, 6);
-  // Positive is pointing left of the road.
-  let off = car.heading - track.headingAt(s + v * 0.12);
-  off = Math.atan2(Math.sin(off), Math.cos(off));
-  // Direction of travel, not of the nose: in a slide they differ. Positive is left in both.
-  const travel = off + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
+  const trust = trustIn(car, road, s);
   // Half round or more, this is a recovery and the wheel is the driver's.
-  const trust = 1 - clamp01((Math.abs(off) - 0.7) / 0.5);
   if (trust === 0) return raw;
+  const v = Math.max(car.speedMs, 6);
+  const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
+    * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
+  const help = clamp(turnWanted(car, road, s, demand, v) / Math.max(grip, 1), -share, share);
+  return raw + (help - raw) * trust;
+}
+
+/** Share of the front axle given back for each radian the rear is past its best. */
+const CATCH_GAIN = 9;
+
+/**
+ * Steering into a slide.
+ *
+ * With the back stepping out, a front axle kept at its best goes on turning the
+ * car, and it went round backwards with the help switched on and nobody near it.
+ */
+function catchSlide(car: VehiclePhysics, force: number): number {
+  const rear = car.rearSlipRad;
+  const past = Math.abs(rear) - 0.85 * PEAK_SLIP_NUMERATOR / car.spec.corneringStiffnessRear;
+  if (past <= 0) return force;
+  return clamp(force - Math.sign(rear) * past * CATCH_GAIN, -0.94, 0.94);
+}
+
+/** The same help as a wheel angle, for speeds where the tyres hardly slip. */
+function turnWheel(car: VehiclePhysics, road: RoadHold, s: number, raw: number): number {
+  const v = Math.max(car.speedMs, 6);
+  const bend = turnWanted(car, road, s, raw, v) / (v * v);
+  const lock = car.spec.maxSteerRad * steerRackLimit(car.speedMs);
+  const help = clamp(Math.atan(bend * car.spec.wheelbaseM) / lock, -1, 1);
+  // Whoever is turning the wheel gets the wheel: this is where cars are manoeuvred.
+  return raw + (help - raw) * trustIn(car, road, s) * (1 - Math.abs(raw));
+}
+
+/** How far the nose is off the line of the road, radians, positive to the left. */
+function offRoad(car: VehiclePhysics, road: RoadHold, s: number): number {
+  const off = car.heading - road.track.headingAt(s + Math.max(car.speedMs, 6) * 0.12);
+  return Math.atan2(Math.sin(off), Math.cos(off));
+}
+
+function trustIn(car: VehiclePhysics, road: RoadHold, s: number): number {
+  return 1 - clamp01((Math.abs(offRoad(car, road, s)) - 0.7) / 0.5);
+}
+
+/** Sideways acceleration that takes the car where it was asked to go, positive to the right. */
+function turnWanted(car: VehiclePhysics, road: RoadHold, s: number, demand: number, v: number): number {
+  const { track, lateral } = road;
+  // Direction of travel, not of the nose: in a slide they differ. Positive is left in both.
+  const travel = offRoad(car, road, s) + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
 
   let across = -demand * ACROSS_MS;
   if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4);
@@ -248,13 +343,12 @@ function followRoad(
     across = clamp(across, Math.min(6, -room - lateral), Math.max(-6, room - lateral));
   }
   const want = Math.atan2(across, v);
-  const bend = track.curvature[track.indexAt(s + v * 0.22)] * (road.lane !== null ? 1 : FOLLOW);
-  const accel = v * v * bend + v * HEADING_GAIN * (travel - want);
-
-  const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
-    * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
-  const help = clamp(accel / Math.max(grip, 1), -share, share);
-  return raw + (help - raw) * trust;
+  let bend = track.curvature[track.indexAt(s + v * 0.22)];
+  // Off to one side of the road the bend is a different size: ten metres inside a
+  // twenty-metre corner it is a ten-metre one.
+  if (road.lane === null) bend *= FOLLOW;
+  else bend /= Math.max(1 + bend * lateral, 0.3);
+  return v * v * bend + v * HEADING_GAIN * (travel - want);
 }
 
 /**
@@ -317,6 +411,25 @@ function brakingNeed(car: VehiclePhysics, track: TrackSpline, s: number, commitm
   // Nothing at all until the stop is nearly at the limit; that is what makes it
   // a net under the driver instead of a hand on the pedal.
   return worst < 0.88 ? 0 : clamp01((worst - 0.80) / 0.18);
+}
+
+/**
+ * Pedal needed now not to run into the car in front, 0 when there is no need.
+ *
+ * The same sum as a corner, with their speed and the gap in place of the apex's.
+ */
+function trafficNeed(car: VehiclePhysics, track: TrackSpline, them: { gapM: number; speedMs: number }): number {
+  const v = car.speedMs;
+  const room = them.gapM - (v - them.speedMs) * 0.2;
+  const decel = requiredDecelMs2(v, room, them.speedMs, TRAFFIC_STANDOFF_M);
+  if (decel === 0) return 0;
+  CAP.mu = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip) * car.surfaceGripNow;
+  CAP.cl = car.spec.clBase * car.dirtyAirDownforceMult;
+  CAP.cd = car.spec.cdBase;
+  CAP.massKg = car.totalMassKg;
+  CAP.maxBrakeForceN = car.spec.maxBrakeForceN;
+  const worst = decel / Math.max(track.brakingDecelForCar((v + them.speedMs) * 0.5, CAP) * 0.92, 1);
+  return worst < 0.6 ? 0 : clamp01((worst - 0.5) / 0.4);
 }
 
 /**

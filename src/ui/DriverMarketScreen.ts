@@ -1,296 +1,238 @@
 import './driver.css';
-import './people/people.css';
-import { escapeHtml } from './TimingRow';
-import { nationPlateSvg } from './DriverPortrait';
-import { figureSvg } from './people/Figure';
-import { lookFor } from './people/Look';
-import { hex } from './LiveryEditor';
 import type { Career } from '../career/Career';
-import { findTeam } from '../career/World';
-import {
-  ACCLAIM_MAX, RATING_CODE,
-  type MarketEntry, type MarketSort, type RatingKey,
-} from '../career/DriverRatings';
+import { tierRacedBy } from '../career/DriverRecords';
+import { drivingProfile, marketRows, ratingsFor, sortMarket, type MarketEntry, type MarketSort } from '../career/DriverRatings';
+import { nationOf } from '../career/Identity';
+import { engineOffers } from '../career/MyTeam';
+import { TIER_CAR, findDriver, raceSeats, type WorldDriver } from '../career/World';
+import { ask } from './Dialog';
+import { money } from './CareerStory';
+import { nationPlateSvg } from './DriverPortrait';
+import { driverArt, driverIcon, driverLook } from './PeopleScreen';
+import { button, card, el, facts, ordinal, plural, tabs } from './profileKit';
+import { sortedStandings } from '../career/Season';
 
 /**
- * THE DRIVER MARKET — `reference/target/88.png`.
+ * The driver market: every driver in the championship and what they would cost.
  *
- * ===========================================================================
- * WHY THERE IS ONLY ONE OF THESE
- * ===========================================================================
- *
- * There was already a driver market: `TeamHQ.driverMarket`, the My Team
- * signing screen, a `timingBoard` of twelve rows printing `skill × 100` in a
- * column headed "Pace". It was one of the four places `probe:ratings` §6 found
- * a screen inventing its own rating out of a raw attribute, and it is not
- * `88.png`.
- *
- * Building the reference's table beside it would have left the game with two
- * driver markets disagreeing about what a driver is worth — which is
- * `TIER_INFO.carPace` and the pit panel's four derivations of one fact, again.
- * So this REPLACES it: one market, reading `Career.market()`, doing both jobs.
- * A driver career opens it to see where they stand; a My Team career opens the
- * same screen and can sign the second car from it.
- *
- * ===========================================================================
- * WHAT IS COPIED
- * ===========================================================================
- *
- *   · The columns and their order: DRIVER, TEAM, ACCLAIM, MKT. VALUE, RATING.
- *   · Sortable headers, with a marker on the one in force.
- *   · The driver cell: nation, forename in sentence case, SURNAME in capitals.
- *   · The team cell: a flash of the team's own colour, then the name.
- *   · Acclaim as a figure and a run of skewed blocks.
- *   · Money as `$10.55m`, lower-case m, two decimals when it needs them.
- *   · The selected row INVERTED — white plate, dark type.
- *   · The player's own row pinned under a red rule at the foot of the table.
- *   · A detail card down the right: nation, name, acclaim, `93 RATING`, the
- *     four attributes with their headroom, `98 Foc` on its own green plate,
- *     market value, base salary, buyout, and the driver at full height.
- *
- * The flags are `nationPlateSvg` and the face is generated; both departures are
- * argued at the head of `driver.css`.
+ * One market for both kinds of career. A driver opens it to see where they
+ * stand; an owner opens the same one and can sign somebody from it. The terms
+ * are on the page before the button is pressed, because the button spends them.
  */
+
+export type MarketPool = 'racing' | 'free';
 
 export interface MarketOptions {
   career: Career;
   sort: MarketSort;
   /** Driver id of the selected row. */
   selected: string | null;
+  /** An owner can also look at people nobody has under contract to race. */
+  pool: MarketPool;
+  onPool: (pool: MarketPool) => void;
   onSort: (sort: MarketSort) => void;
   onSelect: (driverId: string) => void;
-  /** Opens the head-to-head comparison against this driver. */
+  /** Opens the comparison with this driver. */
   onCompare: (driverId: string) => void;
+  /** Opens their page. */
+  onPerson: (driverId: string) => void;
   /** Called after a signing, so the caller can persist and repaint. */
   onChange: () => void;
 }
 
-const COLUMNS: [MarketSort, string, boolean][] = [
-  ['name', 'Driver', false],
-  ['team', 'Team', false],
-  ['acclaim', 'Acclaim', true],
-  ['value', 'Mkt. Value', true],
-  ['rating', 'Rating', true],
+const COLUMNS: [MarketSort, string, string][] = [
+  ['name', 'Driver', ''],
+  ['team', 'Team', 'team'],
+  ['rating', 'Rating', 'num'],
+  ['value', 'Value', 'num'],
+  ['acclaim', 'Fame', 'num fame'],
 ];
 
 export function buildDriverMarket(parent: HTMLElement, opts: MarketOptions): void {
   const { career } = opts;
-  const rows = career.market(opts.sort);
+  const free = career.myTeam !== null && opts.pool === 'free';
+  const rows = free
+    ? sortMarket(marketRows(career.driverMarket(), career.state.seed, (d) => without(career, d)), opts.sort)
+    : career.market(opts.sort);
   const me = rows.find((r) => r.isPlayer) ?? null;
-  const selected = rows.find((r) => r.driver.id === opts.selected) ?? me ?? rows[0] ?? null;
+  const selected = rows.find((r) => r.driver.id === opts.selected) ?? rows.find((r) => !r.isPlayer) ?? me;
 
-  const stage = el('div', 'dm-stage', parent);
-  const left = el('div', '', stage);
+  const page = el('div', 'pf', parent);
+  if (career.myTeam) {
+    deals(page, opts);
+    tabs(page, [['racing', 'Racing now'], ['free', 'Free to sign']] as const, opts.pool, opts.onPool);
+  }
 
-  const table = el('div', 'dm-table', left);
-  const head = el('div', 'dm-head', table);
-  for (const [key, label, num] of COLUMNS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'dm-col' + (num ? ' num' : '') + (opts.sort === key ? ' on' : '');
+  const stage = el('div', 'dm-stage', page);
+  const list = el('div', 'dm-list', stage);
+  const head = el('div', 'dm-head', list);
+  for (const [key, label, cls] of COLUMNS) {
+    const b = button('dm-col ' + cls + (opts.sort === key ? ' on' : ''), head, () => opts.onSort(key));
     b.textContent = label;
-    b.addEventListener('click', () => opts.onSort(key));
-    head.appendChild(b);
+    b.setAttribute('aria-pressed', String(opts.sort === key));
+    b.title = 'Sort by ' + label.toLowerCase();
   }
+  // The player first: "where am I in this" is what the list is opened for.
+  if (me) marketRow(list, me, me === selected, opts);
+  for (const row of rows) if (!row.isPlayer) marketRow(list, row, row === selected, opts);
 
-  // The rows scroll inside the box; the cut and the pinned row do not. See
-  // `.dm-table` in `driver.css` for why.
-  const scroll = el('div', 'dm-scroll', table);
-  for (const row of rows) {
-    if (row.isPlayer) continue;
-    marketRow(scroll, row, career, row.driver.id === selected?.driver.id, opts);
-  }
-
-  // THE PLAYER'S OWN ROW, PINNED UNDER A RED RULE. `88.png` does exactly this:
-  // the same driver appears once in the sorted table and again below the cut,
-  // so "where am I in this list" never needs scrolling for.
-  if (me) {
-    el('div', 'dm-cut', table);
-    marketRow(table, me, career, me.driver.id === selected?.driver.id, opts).classList.add('me');
-  }
-
-  // --- The card ------------------------------------------------------------
-  const cardHost = el('div', '', stage);
-  if (selected) marketCard(cardHost, selected, career, opts);
+  if (selected) driverCard(el('div', 'dm-side', stage), selected, opts);
 }
 
-function marketRow(
-  parent: HTMLElement, row: MarketEntry, career: Career, on: boolean, opts: MarketOptions,
-): HTMLElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'dm-row' + (on ? ' on' : '');
-  b.addEventListener('click', () => opts.onSelect(row.driver.id));
-  parent.appendChild(b);
-
-  const driver = el('div', 'dm-driver', b);
-  driver.appendChild(nationPlateSvg(row.driver.nationality));
-  const name = el('div', 'dm-driver-name', driver);
-  name.innerHTML = escapeHtml(row.driver.firstName) + ' <b>'
-    + escapeHtml(row.driver.lastName.toUpperCase()) + '</b>';
-
-  const team = el('div', 'dm-team', b);
-  const world = findTeam(career.world, row.driver.teamId);
-  const flash = el('span', 'dm-team-flash', team);
-  flash.style.setProperty('--team', hex(world?.colour ?? 0x5a6673));
-  el('div', 'dm-team-name', team, row.teamName);
-
-  const acclaim = el('div', 'dm-acclaim', b);
-  el('div', 'dm-acclaim-fig', acclaim, String(row.acclaim));
-  const bar = el('div', 'dm-acclaim-bar', acclaim);
-  // Five blocks over a 0..20 scale, so one block is four points of acclaim and
-  // the whole grid fits in the width the reference gives it.
-  const lit = Math.round((row.acclaim / ACCLAIM_MAX) * 5);
-  for (let i = 0; i < 5; i++) el('i', i < lit ? 'on' : '', bar);
-
-  el('div', 'dm-value', b, money(row.marketValueUsd));
-  el('div', 'dm-rating', b, String(row.ratings.rtg));
-  return b;
+/** What somebody without a race seat is doing instead. */
+function without(career: Career, d: WorldDriver): string {
+  return findDriver(career.world, d.id) ? 'Reserve, ' + TIER_CAR[d.tier].shortName : 'Free agent';
 }
 
-/**
- * The detail card.
- *
- * The attribute chips carry the HEADROOM to the driver's own cap rather than a
- * change since last week, because that is the number a team signing somebody
- * actually wants: `88.png` shows `+10` beside every attribute on a 21-year-old
- * and the reference's own reading of it is potential. It comes from
- * `Career`'s caps, which are fixed per driver for the whole career — see
- * `capsFor`, and the note there about why the first version of it could never
- * bind.
- */
-function marketCard(
-  parent: HTMLElement, row: MarketEntry, career: Career, opts: MarketOptions,
-): void {
-  const card = el('div', 'dm-card', parent);
-  const world = findTeam(career.world, row.driver.teamId);
-  card.style.setProperty('--edge', hex(world?.colour ?? 0x5a6673));
+function marketRow(parent: HTMLElement, row: MarketEntry, on: boolean, opts: MarketOptions): void {
+  const d = row.driver;
+  const look = driverLook(opts.career, d);
+  const where = d.reserve && !/^(Reserve|Free)/.test(row.teamName) ? 'Reserve' : row.teamName;
+  const b = button('dm-row' + (on ? ' on' : '') + (row.isPlayer ? ' me' : ''), parent, () => opts.onSelect(d.id));
+  b.style.setProperty('--team', look.colour);
+  b.setAttribute('aria-pressed', String(on));
+  const who = el('span', 'dm-who', b);
+  el('span', 'dm-face', who).appendChild(driverIcon(opts.career, d));
+  const name = el('span', 'dm-name', who);
+  el('b', '', name, d.firstName + ' ' + d.lastName + (row.isPlayer ? ' (you)' : ''));
+  el('span', 'dm-under', name, where);
+  el('span', 'dm-team', b, where);
+  el('span', 'dm-num', b, String(row.ratings.rtg));
+  el('span', 'dm-num', b, money(row.marketValueUsd));
+  el('span', 'dm-num fame', b, String(row.acclaim));
+}
 
-  const nat = el('div', 'dd-cmp-nat', card);
-  nat.appendChild(nationPlateSvg(row.driver.nationality));
-  const names = el('div', '', nat);
-  el('div', 'dd-cmp-first', names, row.driver.firstName);
-  el('div', 'dd-cmp-last', names, row.driver.lastName);
+function driverCard(parent: HTMLElement, row: MarketEntry, opts: MarketOptions): void {
+  const { career } = opts;
+  const d = row.driver;
+  const s = career.state;
+  const look = driverLook(career, d);
+  const c = el('section', 'dm-card', parent);
+  c.style.setProperty('--team', look.colour);
+  const top = el('div', 'dm-top', c);
+  el('div', 'dm-art', top).appendChild(driverArt(career, d, { pose: 'arms' }));
+  const who = el('div', 'dm-who-text', top);
+  el('h2', 'dm-title', who, d.firstName + ' ' + d.lastName);
+  const id = el('div', 'pf-id', who);
+  const nat = el('span', 'pf-id-item', id);
+  nat.appendChild(nationPlateSvg(d.nationality));
+  nat.append(nationOf(d.nationality).name);
+  el('span', 'pf-id-item', id, `${d.age} years old`);
 
-  const acclaim = el('div', 'dm-acclaim', card);
-  el('div', 'dm-acclaim-fig', acclaim, String(row.acclaim));
-  const bar = el('div', 'dm-acclaim-bar', acclaim);
-  const lit = Math.round((row.acclaim / ACCLAIM_MAX) * 5);
-  for (let i = 0; i < 5; i++) el('i', i < lit ? 'on' : '', bar);
+  const inside = el('div', 'dm-inside', c);
+  const seats = raceSeats(career.world, d.tier);
+  const p = drivingProfile(d, seats.length > 0 ? seats : [d]);
+  el('p', 'dm-style', inside, p.style + '. ' + p.text);
 
-  const rating = el('div', 'dd-cmp-rating', card);
-  rating.textContent = String(row.ratings.rtg);
-  el('span', '', rating, 'RATING');
+  const tier = tierRacedBy(s, d.id);
+  const at = tier && !d.reserve ? sortedStandings(s.season.tiers[tier]).findIndex((e) => e.driverId === d.id) + 1 : 0;
+  const seated = !d.reserve && d.teamId !== '';
+  facts(inside, [
+    ['Rating', String(row.ratings.rtg)],
+    ...(at > 0 && career.round > 0 ? [['Championship', ordinal(at) + ' in ' + TIER_CAR[d.tier].shortName] as [string, string]] : []),
+    ...(seated && !row.isPlayer ? [['Contract to the end of', String(s.season.year + Math.max(1, d.contractYears) - 1)] as [string, string]] : []),
+    // Below Formula 1 the figure is what it would cost to hire them away, and
+    // nobody in Formula 3 is paid it.
+    ...(d.tier === 'F1' ? [['Pay for a year', money(d.salaryUsd)] as [string, string]] : []),
+    ['Worth', money(row.marketValueUsd)],
+  ]);
 
-  const attrs = el('div', 'dd-cmp-attrs', card);
-  for (const k of ['exp', 'rac', 'awa', 'pac'] as RatingKey[]) {
-    // See `DriverDetails.compareCard` for why experience carries no chip.
-    const head = k === 'exp' ? 0 : Math.max(0, row.caps[k] - row.ratings[k]);
-    const line = el('div', 'dd-cmp-attr' + (head > 0 ? ' gain' : ''), attrs);
-    el('div', 'dd-cmp-attr-value', line, String(row.ratings[k]));
-    el('div', 'dd-cmp-attr-name', line, title(RATING_CODE[k]));
-    el('div', 'dd-cmp-attr-delta', line, head > 0 ? '+' + head : '—');
-  }
-  const foc = el('div', 'dd-cmp-foc', card);
-  el('div', 'dd-cmp-attr-value', foc, String(row.ratings.foc));
-  el('div', 'dd-cmp-attr-name', foc, 'Foc');
-  el('div', 'dd-cmp-attr-delta', foc, focFace(row.ratings.foc));
-
-  const money$ = el('div', 'dd-cmp-money', card);
-  const value = el('div', 'dd-cmp-value', money$);
-  value.textContent = money(row.marketValueUsd);
-  el('span', '', value, 'Market Value');
-  const pair = el('div', 'dd-cmp-pair', money$);
-  figure(pair, money(row.driver.salaryUsd), 'Base Salary');
-  figure(pair, money(row.buyoutUsd), 'Buyout');
-
-  // The figure, at the height the card gives it.
-  const art = el('div', 'dd-figure', card);
-  const fig = figureSvg(lookFor(row.driver.id, 'driver'), {
-    uid: 'dm-' + row.driver.id,
-    suit: hex(world?.colour ?? 0x2b3440),
-    accent: hex(world?.accent ?? 0xe8e0d0),
-    team: hex(world?.colour ?? 0x2b3440),
-    pose: 'folded',
-    sponsors: true,
-  });
-  fig.setAttribute('class', 'person-figure');
-  art.appendChild(fig);
-
-  const actions = el('div', 'dm-actions', card);
-  const reason = el('div', 'dm-reason', card);
-
+  if (career.myTeam && !row.isPlayer) terms(inside, row, opts);
+  const actions = el('div', 'pf-row dm-actions', inside);
+  // A free agent is nobody in this world until they are signed.
+  if (!findDriver(career.world, d.id)) return;
+  const open = button('btn ghost', actions, () => opts.onPerson(d.id));
+  open.textContent = 'Open profile';
   if (!row.isPlayer) {
-    action(actions, 'Compare', () => opts.onCompare(row.driver.id));
-  }
-
-  // SIGNING, only where signing is a thing. A driver career cannot hire
-  // anybody, and a button that says it can is worse than no button.
-  const t = career.myTeam;
-  if (t && !row.isPlayer && row.driver.id !== t.teammateDriverId) {
-    const check = career.canCommit(row.driver.salaryUsd, { underCap: false });
-    const b = action(actions, 'Sign for the second car', () => {
-      const r = career.signTeammate(row.driver);
-      reason.textContent = r.ok
-        ? `${row.driver.firstName} ${row.driver.lastName} is in the second car.`
-        : r.reason;
-      reason.classList.toggle('ok', r.ok);
-      if (r.ok) opts.onChange();
-    });
-    b.disabled = !check.ok;
-    if (!check.ok) b.title = check.reason;
-  } else if (t && row.driver.id === t.teammateDriverId) {
-    reason.textContent = 'Already in your second car.';
+    const cmp = button('btn ghost', actions, () => opts.onCompare(d.id));
+    cmp.textContent = 'Compare with you';
   }
 }
 
-function figure(parent: HTMLElement, value: string, label: string): void {
-  const box = el('div', '', parent);
-  el('div', 'dd-cmp-pair-fig', box, value);
-  el('div', 'dd-cmp-pair-label', box, label);
+/** What signing somebody costs, and the button that does it. */
+function terms(parent: HTMLElement, row: MarketEntry, opts: MarketOptions): void {
+  const { career } = opts;
+  const d = row.driver;
+  const mate = career.teammate();
+  const box = el('div', 'dm-terms', parent);
+  if (mate?.id === d.id) {
+    el('p', 'pf-text', box, 'Already in your second car.');
+    return;
+  }
+  const t = career.signingTerms(d);
+  el('h3', 'dm-terms-title', box, 'To sign them now');
+  facts(box, [
+    ['Price to buy them out', t.buyoutUsd > 0 ? money(t.buyoutUsd) : 'Nothing, they have no seat'],
+    ['Pay for the rest of the season', money(t.salaryUsd)],
+    ['You pay today', money(t.totalUsd)],
+    ['In the bank', money(career.myTeam?.cashUsd ?? 0)],
+  ]);
+  const go = button('btn primary dm-sign', box, () => {
+    const out = mate ? ` ${mate.firstName} ${mate.lastName} loses the seat and becomes a reserve.` : '';
+    void ask(`Sign ${d.firstName} ${d.lastName}?`,
+      `You pay ${money(t.totalUsd)} today, for a contract to the end of ${career.season.year + 1}.${out}`, 'Sign them')
+      .then((yes) => {
+        if (!yes) return;
+        const r = career.signTeammate(d);
+        if (r.ok) opts.onChange();
+        else note.textContent = r.reason;
+      });
+  });
+  go.textContent = `Sign for ${money(t.totalUsd)}`;
+  go.disabled = !t.ok;
+  const note = el('p', 'pf-small', box, t.ok ? 'Paid from your cash. Drivers do not count towards the cost cap.' : t.reason);
 }
 
-function action(parent: HTMLElement, label: string, onClick: () => void): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'btn ghost';
+/** The two deals an owner has to keep alive: the second driver and the engine. */
+function deals(page: HTMLElement, opts: MarketOptions): void {
+  const { career } = opts;
+  const t = career.myTeam!;
+  const s = career.state;
+  const row = el('div', 'dm-deals', page);
+
+  const mate = career.teammate();
+  if (mate) {
+    const due = mate.contractYears <= 1;
+    const box = card(row, 'Your second driver');
+    const who = el('div', 'dm-deal-who', box);
+    who.style.setProperty('--team', driverLook(career, mate).colour);
+    el('span', 'dm-deal-pic', who).appendChild(driverArt(career, mate, { crop: 'face' }));
+    const text = el('div', '', who);
+    el('div', 'dm-deal-name', text, mate.firstName + ' ' + mate.lastName);
+    el('div', 'pf-small', text, `Rated ${ratingsFor(mate).rtg}`);
+    facts(box, [
+      ['Contract to the end of', String(s.season.year + Math.max(1, mate.contractYears) - 1)],
+      ['Pay for a year', money(mate.salaryUsd)],
+      ...(due ? [['New deal', `To the end of ${s.season.year + 2}, for ${money(Math.round(mate.salaryUsd * 1.08))} a year`] as [string, string]] : []),
+    ]);
+    renew(box, due, `Renew ${mate.lastName}`, 'You can renew in the last season of the contract. Nothing to pay up front.',
+      () => career.renewTeammate(), opts);
+  }
+
+  const engine = engineOffers(t.teamId, s.season.year, s.narrative.reputation).find((o) => o.unit.id === t.powerUnitId);
+  if (engine) {
+    const due = t.powerUnitYearsLeft <= 1;
+    const box = card(row, 'Your engine');
+    el('div', 'dm-deal-name', box, engine.unit.name);
+    facts(box, [
+      ['Seasons left', t.powerUnitYearsLeft <= 0 ? 'None' : t.powerUnitYearsLeft === 1 ? 'This is the last one' : String(t.powerUnitYearsLeft)],
+      ['Price for a season', engine.costUsd > 0 ? money(engine.costUsd) : 'Nothing, you are their own team'],
+      ...(due ? [['New deal', `${plural(3, 'season')}, this one included, at the same price`] as [string, string]] : []),
+    ]);
+    renew(box, due, 'Renew the engine', 'You can renew in the last season of the deal. Nothing to pay up front.',
+      () => career.renewPowerUnit(), opts);
+  }
+}
+
+function renew(
+  box: HTMLElement, due: boolean, label: string, note: string, go: () => { ok: boolean; reason: string }, opts: MarketOptions,
+): void {
+  const b = button('btn ghost dm-renew', box, () => {
+    const r = go();
+    if (r.ok) opts.onChange();
+    else line.textContent = r.reason;
+  });
   b.textContent = label;
-  b.addEventListener('click', onClick);
-  parent.appendChild(b);
-  return b;
-}
-
-/**
- * `$10.55m`, the reference's own format.
- *
- * Lower-case `m`, two decimals only where they carry information — `88.png`
- * has `$9m`, `$9.05m` and `$10.55m` in one column, so a fixed two decimals
- * would print `$9.00m` where the frame prints `$9m`.
- */
-export function money(usd: number): string {
-  const m = usd / 1e6;
-  if (usd === 0) return '$0';
-  if (m >= 1) {
-    const s = m.toFixed(2).replace(/\.?0+$/, '');
-    return '$' + s + 'm';
-  }
-  const k = usd / 1e3;
-  return '$' + (k >= 10 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')) + 'k';
-}
-
-/** A smiling, level or unhappy face for focus, as `87.png` and `88.png` do. */
-function focFace(foc: number): string {
-  return foc >= 80 ? '☺' : foc >= 55 ? '•' : '☹';
-}
-
-function title(code: string): string {
-  return code.charAt(0) + code.slice(1).toLowerCase();
-}
-
-function el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  parent.appendChild(e);
-  return e;
+  b.disabled = !due;
+  const line = el('p', 'pf-small', box, due ? 'Nothing to pay up front.' : note);
 }

@@ -1,5 +1,5 @@
 import { clamp01, loopDelta } from '../core/MathUtils';
-import { SC_QUEUE_TARGET_SHARE } from '../physics/NeutralisedLimiter';
+import { NEUTRAL_FLOOR_MS, SC_QUEUE_TARGET_SHARE } from '../physics/NeutralisedLimiter';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { CarEntry } from './CarEntry';
 import { RECOVERY_FAST_SECTION_MS, RECOVERY_TRACKSIDE_M } from './Recovery';
@@ -7,6 +7,7 @@ import type { DebrisField } from './DebrisField';
 import { Stewards, type StewardsNotice } from './Stewards';
 import { SafetyCar } from './SafetyCar';
 import type { Offence } from './DrivingStandards';
+import type { OfferAbout } from './StrategyWatch';
 
 /**
  * Race Control: flags, track limits, and penalties.
@@ -166,7 +167,12 @@ export interface Penalty {
   timeS: number;
   /** True once a drive-through or stop-go has been served. */
   served: boolean;
+  /** Laps left to serve it in. Unset until the first of them has gone by. */
+  lapsLeft?: number;
 }
+
+/** Laps a driver has to come in for a drive-through or a stop-go. */
+export const SERVE_WITHIN_LAPS = 3;
 
 /**
  * Which feed a bulletin belongs on.
@@ -268,7 +274,30 @@ export type TeamNote =
    */
   | { kind: 'stranded'; onTrack?: boolean }
   | { kind: 'recovered' }
-  | { kind: 'stop'; compound: string }
+  | {
+    kind: 'stop'; compound: string;
+    /** How long it took, what went wrong, and the extra job done if there was one. */
+    seconds?: number; trouble?: string; extra?: 'wing' | 'penalty' | 'queue';
+    /** The place the car will have at the end of the pit lane, in a race. */
+    rejoin?: number;
+  }
+  /** Too far past the box for the crew to reach. */
+  | { kind: 'box-missed' }
+  /** Out of the pit lane again with the stop still to make. */
+  | { kind: 'stop-owed'; served: boolean }
+  /** Last lap to come in for a penalty, and the lap after it. */
+  | { kind: 'serve-now' }
+  | { kind: 'black-flag' }
+  /** The planned lap went by. The new one, or -1 for running to the end. */
+  | { kind: 'plan'; lap: number; compound: string }
+  /** A flat spot the driver will be feeling until the tyres are changed. */
+  | { kind: 'flat-spot'; axle: 'front' | 'rear' }
+  /** The car is stuck and the marshals are waiting for a gap, or it is back. */
+  | { kind: 'rescue'; state: 'waiting' | 'back'; lapLost: boolean }
+  /** The faster car behind has been kept waiting. */
+  | { kind: 'blue' }
+  /** The clock has run out with a timed lap in progress. */
+  | { kind: 'final-lap' }
   | { kind: 'pit-closed' }
   | { kind: 'pit-missed' }
   | { kind: 'pit-fast' }
@@ -314,7 +343,7 @@ export type TeamNote =
    */
   | {
     kind: 'call'; message: string; reason: string; compound: string;
-    question: string | null; callId: number; urgent: boolean;
+    question: string | null; callId: number; urgent: boolean; about?: OfferAbout;
   }
   /** What the wall said back once the driver answered — or did not. */
   | { kind: 'reply'; outcome: 'yes' | 'no' | 'lapsed'; compound: string }
@@ -334,7 +363,25 @@ export type TeamNote =
    */
   | { kind: 'position'; gained: boolean; position: number; who: string; teammate: boolean }
   /** Fuel, as the margin in laps — the number the readout does not give. */
-  | { kind: 'fuel'; marginLaps: number };
+  | { kind: 'fuel'; marginLaps: number }
+
+  // --- The race as the pit wall sees it: `StrategyWatch` -----------------
+  /** Somebody you are racing has come in. `owed`: your own stop is still to come. `plan`: its lap, when they are far too early to answer. */
+  | { kind: 'rival-in'; who: string; ahead: boolean; teammate: boolean; owed: boolean; gapS: number; plan?: number }
+  /** They are out again. Where you would be against them if you stopped now, or where you are if you need not. Less than nothing is in front. */
+  | { kind: 'rival-out'; who: string; compound: string; deltaS: number; owed: boolean; teammate: boolean }
+  /** Your stop is coming up, and where it will put you. */
+  | { kind: 'stop-in'; laps: number; compound: string; position: number; behind: string; gapS: number }
+  /** Your place on the road, and your place once everybody has made their stops. */
+  | { kind: 'net'; position: number; net: number; toStop: number }
+  /** Your last lap against the car you are racing. Less than nothing is quicker. */
+  | { kind: 'pace'; who: string; ahead: boolean; deltaS: number; gapS: number }
+  /** The other side of the garage. */
+  | { kind: 'mate'; who: string; position: number; ahead: boolean; gapS: number; stops: number }
+  /** What the team is taking home if it ended now. */
+  | { kind: 'team-points'; points: number; rank: number; of: number }
+  /** The plan is not what it was: the tyres are going faster, or slower. */
+  | { kind: 'replan'; lap: number; was: number; compound: string };
 
 export interface RaceControlMessage {
   /** Session time the message was issued. */
@@ -357,6 +404,15 @@ export interface MessageDetail {
   notice?: RaceNotice;
   team?: TeamNote;
 }
+
+/** Marshal posts a blue flag may be ignored at before it costs five seconds. */
+const BLUE_POSTS = 3;
+/** A post only counts with the faster car this close behind, in seconds. */
+const BLUE_CLOSE_S = 1;
+/** Seconds without a blue flag after which the matter is closed. */
+const BLUE_OVER_S = 6;
+/** Share of racing speed below which a driver is letting the other car by. */
+const BLUE_YIELD_PACE = 0.82;
 
 /** Number of marshalling sectors the track is divided into. */
 const MARSHAL_SECTORS = 20;
@@ -475,6 +531,8 @@ const VSC_PACE_SCALE = 0.46;
  * until the leader arrives, and everyone watching says so.
  */
 const SC_BUNCHING_PACE_SHARE = 0.38;
+/** How close the leader gets to the safety car before hurrying the last of it. */
+const LEADER_HOLDS_UNTIL_M = 250;
 
 /**
  * How far short of the pit exit the leader has to be for the car to be released,
@@ -513,6 +571,9 @@ const SC_RELEASE_WINDOW_M = 900;
  * goes.
  */
 const SC_SCRAMBLE_BACKSTOP_S = 30;
+
+/** Road between a car and the leader before it counts as ahead of the leader, metres. */
+const GREEN_LIGHT_CLEAR_M = 15;
 
 /**
  * The longest the safety car may spend gathering the leader, seconds.
@@ -775,6 +836,12 @@ export class RaceControlManager {
    * out." — 2025 Art. 34.15 / 2026 Art. B1.6.4.
    */
   pitEntryClosed = false;
+  /**
+   * The leader is still a long way behind the safety car and the field is strung
+   * out behind the leader. Hurrying to catch it would keep them strung out: with
+   * everybody at the same speed no gap closes until the front one has stopped.
+   */
+  private leaderHoldsPace = false;
   /** Leader's lap when lapped cars were waved past. */
   private scWaveLap = -1;
   private scTimer = 0;
@@ -1108,8 +1175,9 @@ export class RaceControlManager {
       if (car.retired) continue;
       if (car.holdUntilLine) holding = true;
       this.checkTrackLimits(car, i, sessionTime, isRace);
-      this.checkPitLaneSpeed(car, i, sessionTime);
+      this.checkPitLaneSpeed(car, i, sessionTime, isRace);
       this.checkNeutralisationDelta(car, i, dt, sessionTime);
+      if (isRace && car.isPlayer) this.checkBlueFlags(car, cars, sessionTime);
     }
     // Art. 55.8 / B5.13.2c, folded once per step so `endingPhase` — which the
     // HUD reads every frame — is a field read rather than a walk of the field.
@@ -1204,7 +1272,9 @@ export class RaceControlManager {
 
     let incidents = 0;
     for (const car of cars) {
-      if (car.inPitLane) continue;
+      // A car knocked out of qualifying is parked in its garage, which is off
+      // the road and in nobody's way.
+      if (car.inPitLane || car.sittingOut) continue;
 
       // What, if anything, is this car giving the marshals to signal?
       //
@@ -1342,6 +1412,9 @@ export class RaceControlManager {
     this.activeIncidents = incidents;
   }
 
+  /** The most race control may do about an accident. Flags always come out. */
+  mostSevere: 'safety-car' | 'vsc' | 'none' = 'safety-car';
+
   /** Number of cars currently causing a yellow. Drives SC/VSC decisions. */
   activeIncidents = 0;
 
@@ -1396,7 +1469,7 @@ export class RaceControlManager {
       return;
     }
 
-    if (this.activeIncidents === 0) return;
+    if (this.activeIncidents === 0 || this.mostSevere === 'none') return;
 
     // A stranded car in a fast place is more dangerous than one in a
     // gravel trap, so the response escalates with where the incident is.
@@ -1424,7 +1497,7 @@ export class RaceControlManager {
     // not a safety car — and treating them as one meant a field that crashes
     // often spent a third of the race behind a safety car that the regulations
     // would never have deployed.
-    if (dangerous || this.activeIncidents >= 3) {
+    if (this.mostSevere !== 'vsc' && (dangerous || this.activeIncidents >= 3)) {
       this.deploySafetyCar(cars, sessionTime);
     } else {
       this.deployVirtualSafetyCar(cars, sessionTime);
@@ -1618,6 +1691,7 @@ export class RaceControlManager {
         // and all remaining F1 Cars are queued behind them" (B5.13.5a /
         // Art. 55.10). The second half is `bunching`.
         if (!leader) return;
+        this.showGreenLight(cars, leader);
         const toSafetyCar = loopDelta(leader.s, sc.s, this.track.length);
         // Bounded, and it has to be. If the backstop released the car with the
         // leader already past the pit exit, the leader has to come the whole way
@@ -1664,6 +1738,7 @@ export class RaceControlManager {
         // has gone. A crane that takes three minutes holds it for three minutes
         // and a car pushed behind a barrier in twenty seconds does not hold it
         // at all, and neither number is written down anywhere in this file.
+        if (leader) this.showGreenLight(cars, leader);
         if (this.scTimer > 0 || this.activeIncidents > 0) return;
         if (!leader) return;
         if (!this.fieldFormedUp(standings) && this.scTimer > -SC_MAX_BUNCH_EXTRA_S) return;
@@ -1673,6 +1748,7 @@ export class RaceControlManager {
         if (this.countLappedCars(cars, leader) > 0) {
           this.waveLappedCarsPast(cars, leader, sessionTime);
         } else {
+          for (const car of cars) car.mustUnlap = false;
           this.callSafetyCarIn(sessionTime);
         }
         return;
@@ -1840,9 +1916,14 @@ export class RaceControlManager {
    */
   private safetyCarPaceMs(leader: CarEntry | null, standings: readonly CarEntry[]): number {
     const sc = this.safetyCar;
+    this.leaderHoldsPace = false;
     if (!sc.onTrack) return 0;
     const line = this.track.targetSpeed[this.track.indexAt(sc.s)];
-    const pace = Math.min(line * SC_PACE_SCALE, SC_PACE_MS);
+    // Never below the speed the cars behind are allowed to fall to. Waiting for
+    // the back of the queue took it round Monaco's hairpin at 2 m/s; the cars
+    // behind, holding station on it, were then retired as stopped on the track.
+    const floor = Math.min(line, NEUTRAL_FLOOR_MS);
+    const pace = Math.max(Math.min(line * SC_PACE_SCALE, SC_PACE_MS), floor);
 
     // Only while the queue is still forming. Once it has, the safety car sets
     // the pace and the field holds station on it.
@@ -1869,8 +1950,12 @@ export class RaceControlManager {
     // on it, because from there everybody was doing the same speed.
     const limit = this.maxQueueGapM * Math.max(standings.length, 2);
     const want = limit * SC_QUEUE_TARGET_SHARE;
+    let toLeader = loopDelta(leader.s, sc.s, len);
+    if (toLeader < 0) toLeader += len;
+    this.leaderHoldsPace = this.scPhase === 'picking-up'
+      && toLeader > LEADER_HOLDS_UNTIL_M && tail - toLeader > want;
     const t = clamp01((tail - want) / limit);
-    return pace * (1 - t * (1 - SC_BUNCHING_PACE_SHARE));
+    return Math.max(pace * (1 - t * (1 - SC_BUNCHING_PACE_SHARE)), floor);
   }
 
   /**
@@ -1896,7 +1981,7 @@ export class RaceControlManager {
    * classified ahead of it would mean waiting for it to make up a lap under the
    * safety car, which is the opposite of what is about to be asked of it.
    *
-   * The tolerance is 2.5x the stated gap rather than 1x because the gap rule is
+   * The tolerance is 1.6x the stated gap rather than 1x because the gap rule is
    * a target the drivers close onto, not a tripwire — a queue whose cars are
    * each within a couple of car lengths of the limit IS formed up, and demanding
    * that all twenty simultaneously sit inside it is a condition a real safety
@@ -1915,7 +2000,7 @@ export class RaceControlManager {
     const toSafetyCar = loopDelta(leader.s, this.scS, this.track.length);
     if (toSafetyCar < 0 || toSafetyCar > this.maxQueueGapM * 3) return false;
 
-    const tolerance = this.maxQueueGapM * 2.5;
+    const tolerance = this.maxQueueGapM * 1.6;
     let total = 0;
     let pairs = 0;
     for (let i = 1; i < running.length; i++) {
@@ -1985,6 +2070,24 @@ export class RaceControlManager {
     // Signed distance from the safety car to the pit exit, forwards positive.
     const ahead = loopDelta(this.scS, exitS, this.track.length);
     return ahead < SC_QUEUE_LEAD_M && ahead > -SC_QUEUE_TAIL_M;
+  }
+
+  /**
+   * The green light on the safety car: whoever is between it and the leader goes
+   * past, and runs round to the back of the queue (Art. 55.9 / B5.13.4a).
+   *
+   * When it had to join in the middle of the field these cars were held there,
+   * just under a lap behind the leader coming round to join them. They were not
+   * lapped, so nobody ever waved them past, and they lost the lap for good.
+   */
+  private showGreenLight(cars: readonly CarEntry[], leader: CarEntry): void {
+    const len = this.track.length;
+    const behind = (c: CarEntry): number => ((this.scS - c.s) % len + len) % len;
+    const reach = Math.min(behind(leader) - GREEN_LIGHT_CLEAR_M, this.maxQueueGapM * 3);
+    for (const car of cars) {
+      car.mustUnlap = car !== leader && !car.retired && !car.inPitLane
+        && behind(car) < reach && !this.isLapped(car, leader);
+    }
   }
 
   private callSafetyCarIn(sessionTime: number): void {
@@ -2102,8 +2205,9 @@ export class RaceControlManager {
           notice: {
             parties: [a.driver.code, b.driver.code],
             where: 'SECTOR ' + (this.sectorIndexAt(a.s) + 1),
-            offence: this.neutralisation === 'vsc'
-              ? 'OVERTAKING UNDER VSC' : 'OVERTAKING UNDER SAFETY CAR',
+            offence: this.neutralisation === 'vsc' ? 'OVERTAKING UNDER VSC'
+              : this.neutralisation !== 'none' || a.holdUntilLine ? 'OVERTAKING UNDER SAFETY CAR'
+                : 'OVERTAKING UNDER YELLOW FLAG',
             status: 'POSITION TO BE GIVEN BACK',
           },
         },
@@ -2368,7 +2472,8 @@ export class RaceControlManager {
    * step, which would issue 120 penalties a second.
    */
   private checkTrackLimits(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
-    if (car.inPitLane) return;
+    // The road out of the pits runs outside the white line all the way to the merge.
+    if (car.inPitLane || car.blendRemainingM > 0) return;
 
     const halfWidth = this.track.halfWidthAt(car.s);
     this.measureContactSpan(car);
@@ -2534,7 +2639,7 @@ export class RaceControlManager {
    * A car genuinely travelling too fast down the lane is unaffected — that speed
    * IS its forward speed.
    */
-  private checkPitLaneSpeed(car: CarEntry, index: number, sessionTime: number): void {
+  private checkPitLaneSpeed(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
     if (!car.inPitLane) {
       car.pitSpeedingFlagged = false;
       return;
@@ -2544,6 +2649,18 @@ export class RaceControlManager {
     const limit = this.track.def.pitLane.speedLimitKph + PIT_SPEED_TOLERANCE_KPH;
     if (alongLaneKph > limit && !car.pitSpeedingFlagged) {
       car.pitSpeedingFlagged = true;
+      if (!isRace) {
+        // A fine for the team outside the race, and never a wasted visit.
+        this.log(
+          car.driver.code + ' — too fast in the pit lane, the team is fined',
+          'warning', sessionTime, index,
+          { notice: {
+            parties: [car.driver.code], where: 'PIT LANE',
+            offence: 'SPEEDING IN THE PIT LANE', status: 'FINE',
+          } },
+        );
+        return;
+      }
       car.penalties.push({
         kind: 'drive-through',
         reason: 'Speeding in the pit lane (' + alongLaneKph.toFixed(1) + ' km/h)',
@@ -2662,6 +2779,41 @@ export class RaceControlManager {
     }
   }
 
+  /**
+   * A car has crossed the line, on the track, with a penalty still to come in for.
+   *
+   * Three laps, and then the black flag. Laps behind a safety car do not count,
+   * because a penalty may not be served there.
+   *
+   * @returns true when the last of them has gone and the car is out of the race
+   */
+  countServeLap(car: CarEntry, sessionTime: number): boolean {
+    const pen = car.pendingServePenalty();
+    // The first crossing only starts lap one.
+    if (!pen || car.lap <= 1 || this.neutralisation !== 'none' || this.raceFinished) return false;
+    pen.lapsLeft = (pen.lapsLeft ?? SERVE_WITHIN_LAPS) - 1;
+    if (pen.lapsLeft > 1) return false;
+    if (pen.lapsLeft === 1) {
+      this.log(car.driver.code + ' — last lap to serve the penalty', 'warning', sessionTime, car.index,
+        { feed: 'team', team: { kind: 'serve-now' } });
+      return false;
+    }
+    pen.served = true;
+    car.penalties.push({
+      kind: 'disqualified', reason: 'Did not come in to serve a penalty', lap: car.lap, timeS: 0, served: true,
+    });
+    car.disqualified = true;
+    this.log(car.driver.code + ' DISQUALIFIED — penalty not served', 'critical', sessionTime, car.index, {
+      feed: 'either',
+      notice: {
+        parties: [car.driver.code], where: '',
+        offence: 'PENALTY NOT SERVED', status: 'DISQUALIFIED',
+      },
+      team: { kind: 'black-flag' },
+    });
+    return true;
+  }
+
   /** Red-flags the session, freezing the order. */
   redFlag(reason: string, sessionTime: number): void {
     this.sessionFlag = 'red';
@@ -2691,32 +2843,79 @@ export class RaceControlManager {
    * earliest opportunity." — ISC Appendix H Art. 2.5.5e. Yielding is required
    * within a few corners, so the check is a distance one.
    *
-   * Note on the widely-quoted "three blue flags and it is a five second
-   * penalty": that is not in the Sporting Regulations or in Appendix H. Every
-   * mention of blue in the 2024, 2025 and 2026 F1 Sporting Regulations is the
-   * pit-exit warning flag (2025 Art. 37.2 / 2026 Art. B1.6.3e). The three-flag
-   * threshold is a stewarding convention published per-event in the Race
-   * Director's Event Notes, so there is no article to cite for it and it is
-   * deliberately not modelled as a penalty here.
+   * The well-known "three blue flags and it is a penalty" is a convention from
+   * the Race Director's event notes rather than an article. See
+   * `checkBlueFlags`, which is where it is applied.
    *
    * Suspended under a neutralisation: nobody is being lapped behind a safety
    * car, and while lapped cars are unlapping themselves the obligation is
    * reversed — see `mustUnlap`.
    */
   shouldShowBlueFlag(car: CarEntry, cars: CarEntry[]): boolean {
-    if (car.inPitLane || car.retired) return false;
-    if (this.neutralisation !== 'none') return false;
+    return this.lappingCarM(car, cars) < 190;
+  }
+
+  /** Metres back to the nearest faster car about to lap this one, or Infinity. */
+  private lappingCarM(car: CarEntry, cars: readonly CarEntry[]): number {
+    let nearest = Infinity;
+    if (car.finished || car.inPitLane || car.retired || this.neutralisation !== 'none') return nearest;
     for (const other of cars) {
       if (other === car || other.retired || other.inPitLane) continue;
-      // A car a full lap or more ahead, closing on us.
-      if (other.lap <= car.lap) continue;
+      // Really a lap or more ahead. By ground covered: the lap counters differ
+      // by one for any two cars either side of the line, so a race for position
+      // was being waved apart every time it crossed it.
+      if (other.totalDistance - car.totalDistance < this.track.length * 0.5) continue;
       const gap = loopDelta(car.s, other.s, this.track.length);
-      // Behind us but within a couple of hundred metres and coming quickly.
-      if (gap < 0 && gap > -190 && other.physics.speedMs > car.physics.speedMs + 1.5) {
-        return true;
-      }
+      // Behind us and coming quickly.
+      if (gap < 0 && -gap < nearest && other.physics.speedMs > car.physics.speedMs + 1.5) nearest = -gap;
     }
-    return false;
+    return nearest;
+  }
+
+  /**
+   * The player and the blue flag: a warning at the second post passed without
+   * giving way, five seconds at the third.
+   *
+   * Only posts passed at racing speed count. A driver who has lifted has done
+   * what was asked, and it is not their fault if the other car hesitates.
+   */
+  private checkBlueFlags(car: CarEntry, cars: readonly CarEntry[], sessionTime: number): void {
+    if (!car.blueFlag) {
+      // The flag blinks as the car behind brakes and accelerates, so it is only
+      // over when it has been away for a while.
+      if (sessionTime - car.blueLastAt > BLUE_OVER_S) { car.blueIgnored = 0; car.blueSector = -1; }
+      return;
+    }
+    car.blueLastAt = sessionTime;
+    const sector = this.sectorIndexAt(car.s);
+    if (sector === car.blueSector) return;
+    const first = car.blueSector < 0;
+    car.blueSector = sector;
+    // The post the flag first came out at is the one that told them.
+    if (first) return;
+    const pace = car.physics.speedMs /
+      Math.max(this.track.targetSpeed[this.track.indexAt(car.s)], 1);
+    if (pace < BLUE_YIELD_PACE) return;
+    // Nobody has been held up by a car that is still a hundred metres ahead.
+    if (this.lappingCarM(car, cars) > car.physics.speedMs * BLUE_CLOSE_S) return;
+
+    car.blueIgnored++;
+    if (car.blueIgnored === BLUE_POSTS - 1) {
+      this.log(
+        car.driver.code + ' — let the faster car past', 'warning', sessionTime, car.index,
+        {
+          feed: 'either',
+          notice: {
+            parties: [car.driver.code], where: '',
+            offence: 'IGNORING BLUE FLAGS', status: 'WARNING',
+          },
+          team: { kind: 'blue' },
+        },
+      );
+    } else if (car.blueIgnored >= BLUE_POSTS) {
+      car.blueIgnored = 0;
+      this.issueTimePenalty(car, 5, 'IGNORING BLUE FLAGS', '', sessionTime);
+    }
   }
 
   /**
@@ -2736,6 +2935,7 @@ export class RaceControlManager {
     // Nothing to queue behind yet: the safety car is still in the pit lane.
     if (this.scPhase === 'deploying') return 0;
     if (isLeader && this.scPhase === 'in-this-lap') return 0;
+    if (isLeader && this.leaderHoldsPace) return 0;
     return this.maxQueueGapM;
   }
 

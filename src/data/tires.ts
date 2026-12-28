@@ -93,7 +93,7 @@ export const TIRE_COMPOUNDS: Record<CompoundId, TireCompound> = {
   },
   hard: {
     id: 'hard', code: 'H', name: 'Hard', colour: 0xe8e8e8,
-    peakGrip: 0.94,
+    peakGrip: 0.955,
     wearRate: 0.66,
     optimalTempMinC: 90, optimalTempMaxC: 105,
     thermalSensitivity: 0.78,
@@ -126,6 +126,11 @@ export const TIRE_COMPOUNDS: Record<CompoundId, TireCompound> = {
     warmupLaps: 0.3,
   },
 };
+
+/** Its colour for lettering on a dark panel. The red of the sidewall is too deep to read there. */
+export function compoundInk(id: CompoundId): string {
+  return id === 'soft' ? '#ff2d3c' : id === 'wet' ? '#5b9cff' : '#' + TIRE_COMPOUNDS[id].colour.toString(16).padStart(6, '0');
+}
 
 /** The three dry compounds, in the order the HUD and strategy screens show them. */
 export const DRY_COMPOUNDS: readonly CompoundId[] = ['soft', 'medium', 'hard'];

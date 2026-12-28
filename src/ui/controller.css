@@ -1,229 +1,78 @@
-/* ======================================================================= */
-/* Controller setup and calibration                                         */
-/*                                                                          */
-/* The organising idea of this page is that every control on it is next to  */
-/* a bar that moves. A binding screen where you have to look away from the  */
-/* control to find out whether the device responded is a screen that cannot */
-/* be used to diagnose a device that is misbehaving — which is the only     */
-/* reason anyone opens one.                                                 */
-/* ======================================================================= */
+/* Controller setup.
+ *
+ * Every control on this page is next to a bar or a dot that moves, because a
+ * page where you look away from the control to find out whether it answered
+ * cannot be used on a controller that is misbehaving. The rows, sliders and
+ * switches are the Settings page's own (`.opt`).
+ */
 
-.ctrl-banner {
-  border-radius: 0;
-  padding: 11px 14px;
-  margin: 10px 0 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 600;
-  border: 1px solid var(--hud-border);
-  background: var(--carbon-1);
-  color: var(--hud-dim);
-}
-.ctrl-banner.warn {
-  border-color: rgba(255, 176, 46, 0.5);
-  background: rgba(255, 176, 46, 0.12);
-  color: #ffd79a;
-}
-.ctrl-banner.live {
-  border-color: rgba(53, 208, 224, 0.45);
-  background: rgba(53, 208, 224, 0.1);
-  color: #bfeef4;
-}
-.ctrl-banner b { color: var(--hud-text); font-weight: 800; }
+.ctrl { --accent: var(--sig-white); }
 
-.ctrl-list { display: flex; flex-direction: column; gap: 8px; }
+.ctrl-list, .ctrl-sliders { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; }
+.ctrl-list { gap: 8px; }
+.ctrl .btn-row { margin-top: 16px; }
+.ctrl .ctrl-list .btn-row { margin-top: 0; }
+.ctrl .ctrl-list .opt-block { margin-top: 0; }
+.ctrl-warn { background: rgba(255, 176, 46, 0.12); }
 
-.ctrl-row {
-  background: var(--carbon-1);
-  border: 1px solid var(--hud-border);
-  border-radius: 0;
-  padding: 10px 13px;
-}
-.ctrl-row.active { border-color: var(--accent); background: rgba(53, 208, 224, 0.1); }
-
-.ctrl-row-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-.ctrl-name { font-size: 14px; font-weight: 700; min-width: 86px; }
-.ctrl-binding {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  color: var(--accent);
-  background: rgba(53, 208, 224, 0.13);
-  border-radius: 0;
-  padding: 3px 8px;
-  min-width: 72px;
-  text-align: center;
-}
-.ctrl-binding.none { color: var(--hud-dim); background: rgba(150, 180, 214, 0.07); }
+.ctrl-row { background: var(--carbon-1); border-radius: 10px; padding: 12px 16px; }
+.ctrl-row.active { background: var(--carbon-3); }
+.ctrl-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctrl-name { font-size: 16px; font-weight: 600; }
+.ctrl-list .ctrl-name { min-width: 104px; }
+.ctrl-binding { font-size: 14px; font-weight: 600; color: var(--ink); background: var(--carbon-3); border-radius: 6px; padding: 5px 10px; }
+.ctrl-binding.none { color: var(--ink-2); font-weight: 500; }
 .ctrl-binding.waiting { color: #06210f; background: var(--good); }
 .ctrl-spacer { flex: 1; }
 
-.ctrl-btn {
-  background: rgba(150, 180, 214, 0.11);
-  color: var(--hud-text);
-  border: 1px solid var(--hud-border);
-  border-radius: 0;
-  padding: 6px 11px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  font-family: inherit;
-  white-space: nowrap;
-}
-.ctrl-btn:hover { background: rgba(53, 208, 224, 0.2); border-color: rgba(53, 208, 224, 0.5); }
-.ctrl-btn.on { background: var(--accent); color: #04161a; border-color: transparent; }
+.ctrl-btn { min-height: 36px; background: var(--carbon-3); color: var(--ink); border: 0; border-radius: 8px; padding: 7px 13px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ctrl-row.active .ctrl-btn { background: #4c5766; }
+.ctrl-btn:hover { background: #4c5766; }
+.ctrl-btn:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 2px; }
+.ctrl-btn[aria-pressed='true'] { background: #f2f6fb; color: #12151b; }
 .ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-/* --- The live bar ----------------------------------------------------- */
-.ctrl-bar {
-  position: relative;
-  height: 16px;
-  margin-top: 9px;
-  border-radius: 0;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid var(--hud-border);
-  overflow: hidden;
-}
-.ctrl-bar-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: var(--accent);
-  opacity: 0.85;
-}
-.ctrl-bar-fill.wide { background: var(--good); }
-/* Centre tick for a bipolar axis, so "centred" is a visible place. */
-.ctrl-bar-centre {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  left: 50%;
-  background: rgba(242, 246, 251, 0.42);
-}
-.ctrl-bar-raw {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: #fff;
-  opacity: 0.75;
-}
-.ctrl-readout {
-  display: flex;
-  justify-content: space-between;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--hud-dim);
-  margin-top: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.ctrl-readout .val { color: var(--hud-text); }
+/* --- The live bar --- */
+.ctrl-bar { position: relative; height: 12px; margin-top: 12px; border-radius: 6px; background: var(--carbon-0); overflow: hidden; }
+.ctrl-bar-fill { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+/* The middle of a steering bar, so 'straight' is a place you can see. */
+.ctrl-bar-centre { position: absolute; top: 0; bottom: 0; width: 2px; left: calc(50% - 1px); background: #6d7a8b; }
+/* What the hand is doing, next to what the car gets. */
+.ctrl-bar-raw { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--good); }
+.ctrl-readout { font-size: 14px; color: var(--ink-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
 
-/* --- Calibration wizard ------------------------------------------------ */
-.ctrl-calib {
-  margin-top: 10px;
-  border-top: 1px solid var(--hud-border);
-  padding-top: 10px;
-}
-.ctrl-calib-step {
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 600;
-  color: #cfe9ee;
-  margin-bottom: 8px;
-}
-.ctrl-calib-step b { color: var(--accent); }
+/* --- Calibrating --- */
+.ctrl-calib { margin-top: 12px; }
+.ctrl-calib-step { font-size: 15px; line-height: 1.5; color: var(--ink); margin-bottom: 10px; }
 .ctrl-calib-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.ctrl-calib-nums {
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  color: var(--hud-dim);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
+.ctrl-calib-nums { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
-/* --- Button grid ------------------------------------------------------- */
-.ctrl-buttons {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px;
-}
-.ctrl-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: rgba(150, 180, 214, 0.15);
-  flex: 0 0 auto;
-  border: 1px solid var(--hud-border);
-}
-.ctrl-dot.on { background: var(--good); border-color: #b6f2d0; box-shadow: 0 0 8px rgba(61, 220, 132, 0.75); }
+/* --- Buttons --- */
+.ctrl-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 8px; }
+.ctrl-buttons .ctrl-row { padding: 10px 12px 10px 16px; }
+.ctrl-buttons .ctrl-row-head { flex-wrap: nowrap; }
+.ctrl-buttons .ctrl-name { font-size: 15px; line-height: 1.25; }
+.ctrl-buttons .ctrl-binding { white-space: nowrap; order: 1; }
+.ctrl-buttons .ctrl-btn { order: 2; }
+.ctrl-dot { width: 12px; height: 12px; border-radius: 50%; background: #4c5766; flex: 0 0 auto; }
+.ctrl-dot.on { background: var(--good); }
 
-/* --- Tuning and the response plot -------------------------------------- */
-.ctrl-tune {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(200px, 260px);
-  gap: 14px;
-  align-items: start;
-}
-@media (max-width: 720px) {
-  .ctrl-tune { grid-template-columns: 1fr; }
-}
-.ctrl-sliders { display: flex; flex-direction: column; gap: 11px; }
-.ctrl-slider-item {
-  background: var(--carbon-1);
-  border: 1px solid var(--hud-border);
-  border-radius: 0;
-  padding: 9px 13px 11px;
-}
-.ctrl-slider-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-}
-.ctrl-slider-name { font-size: 13px; font-weight: 700; }
-.ctrl-slider-value { font-size: 11px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
-.ctrl-slider-item input[type='range'] {
-  width: 100%;
-  margin-top: 7px;
-  accent-color: var(--accent);
-  height: 22px;
-}
-.ctrl-slider-note { font-size: 10px; color: var(--hud-dim); line-height: 1.45; margin-top: 4px; font-weight: 600; }
-
-/* Pinned while the sliders scroll past it. The curve is the readout for every
-   control in this section, and a readout you have to scroll away from the
-   control to see is a readout nobody looks at. */
-.ctrl-plot {
-  background: rgba(0, 0, 0, 0.32);
-  border: 1px solid var(--hud-border);
-  border-radius: 0;
-  padding: 10px;
-  position: sticky;
-  top: 8px;
-}
-@media (max-width: 720px) {
-  /* On one column the plot sits above the sliders, so pinning it would cover
-     the control being dragged. */
-  .ctrl-plot { position: static; }
-}
+/* --- Steering --- */
+.ctrl-tune { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+/* It stays in sight while the sliders scroll past it. */
+.ctrl-plot { background: var(--carbon-1); border-radius: 10px; padding: 14px; position: sticky; top: 8px; }
 .ctrl-plot svg { width: 100%; height: auto; display: block; }
-.ctrl-plot-caption {
-  font-size: 10px;
-  color: var(--hud-dim);
-  margin-top: 7px;
-  line-height: 1.45;
-  font-weight: 600;
-}
-.ctrl-plot-grid { stroke: rgba(150, 180, 214, 0.13); stroke-width: 0.5; }
-.ctrl-plot-ref { stroke: rgba(150, 180, 214, 0.24); stroke-width: 0.6; stroke-dasharray: 2 2; }
+.ctrl-plot-caption { font-size: 14px; color: var(--ink-2); margin-top: 8px; line-height: 1.45; }
+.ctrl-plot-grid { stroke: rgba(214, 224, 236, 0.18); stroke-width: 0.5; }
+.ctrl-plot-ref { stroke: rgba(214, 224, 236, 0.3); stroke-width: 0.6; stroke-dasharray: 2 2; }
 .ctrl-plot-curve { stroke: var(--accent); stroke-width: 1.8; fill: none; }
 .ctrl-plot-dot { fill: var(--good); }
+
+@media (max-width: 720px) {
+  .ctrl-tune { grid-template-columns: 1fr; }
+  .ctrl-plot { position: static; max-width: 300px; }
+  .ctrl-list .ctrl-spacer { flex-basis: 100%; }
+}
+
+/* The controllers, one to a line, so down from here reaches the steering row. */
+.ctrl .card-grid { grid-template-columns: 1fr; margin-bottom: 0; }

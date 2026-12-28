@@ -1,3 +1,4 @@
+import { SAFE_COLOURS } from './Comfort';
 import * as THREE from 'three';
 import { clamp01 } from '../core/MathUtils';
 import type { CarCapability, TrackSpline } from '../track/TrackSpline';
@@ -83,15 +84,10 @@ const LOOKAHEAD_M = 900;
 /** Metres behind, so the ribbon does not start abruptly under the nose. */
 const LOOKBEHIND_M = 25;
 /**
- * Ribbon width, metres.
- *
- * A racing car is 2m wide and the track is 12-15m. At 0.55m the line was a
- * thread that disappeared into the asphalt at any distance — exactly where it
- * needs to be readable. At 1.4m and near opaque it was a carpet that hid the road
- * under a chase camera, and 0.9m still read as a painted lane. Half a metre
- * from the higher camera is a line.
+ * Ribbon width, metres. Its edges are soft, so what reads as the line is about
+ * two thirds of this: a stripe of light on the road rather than a painted lane.
  */
-const WIDTH_M = 0.5;
+const WIDTH_M = 0.78;
 /** Height above the road, metres. Above the kerbs and the painted lines. */
 const Y_OFFSET = 0.05;
 
@@ -150,6 +146,9 @@ const LATERAL_HORIZON_S = 1.9;
 /** Slowest speed the lateral horizon is evaluated at, m/s — keeps it sane in the pits. */
 const LATERAL_MIN_SPEED = 12;
 
+const A: number[] = [0, 0, 0, 0, 0];
+const B: number[] = [0, 0, 0, 0, 0];
+
 export class RacingLine {
   readonly mesh: THREE.Mesh;
 
@@ -157,6 +156,8 @@ export class RacingLine {
   private readonly material: THREE.MeshBasicMaterial;
   private readonly positions: Float32Array;
   private readonly colours: Float32Array;
+  /** Across the ribbon (-1..1), metres round the lap, metres ahead of the car. */
+  private readonly along: Float32Array;
   /** Per-segment braking urgency, before the backward maximum is applied. */
   private readonly ratio: Float32Array;
   private readonly segments: number;
@@ -179,6 +180,7 @@ export class RacingLine {
     const verts = this.segments * 6;
     this.positions = new Float32Array(verts * 3);
     this.colours = new Float32Array(verts * 3);
+    this.along = new Float32Array(verts * 3);
     this.ratio = new Float32Array(this.segments);
 
     const geo = new THREE.BufferGeometry();
@@ -188,6 +190,7 @@ export class RacingLine {
     col.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', pos);
     geo.setAttribute('color', col);
+    geo.setAttribute('aLine', new THREE.BufferAttribute(this.along, 3).setUsage(THREE.DynamicDrawUsage));
     // The ribbon moves with the car every frame, so a bounding sphere would be
     // stale the moment it was computed. Culling is off; it is one draw call.
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
@@ -196,7 +199,6 @@ export class RacingLine {
     this.material = new THREE.MeshBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.5,
       depthWrite: false,
       // Coplanar with the asphalt; without an offset this z-fights into a
       // shimmering line at any distance.
@@ -210,6 +212,35 @@ export class RacingLine {
       fog: false,
     });
 
+    // Arrowheads lying on the road, soft at the edges. Quiet while the car is
+    // inside its budget; they close up into a solid, bright band where it is not.
+    this.material.onBeforeCompile = (sh) => {
+      sh.uniforms.uSafe = SAFE_COLOURS;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 aLine;\nvarying vec3 vLine;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLine = aLine;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLine;\nuniform float uSafe;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float x = abs(vLine.x);
+          float urgent = 0.4 * smoothstep(0.2, 0.95, vColor.r) + 0.6 * (1.0 - smoothstep(0.08, 0.72, vColor.g));
+          float edge = 1.0 - smoothstep(0.35, 1.0, x);
+          float at = (vLine.y + x * -0.55) / 3.0;
+          float soft = max(fwidth(at), 0.04);
+          float cell = abs(fract(at) - 0.5) * 2.0;
+          float gap = smoothstep(0.30 - soft, 0.30 + soft, cell);
+          // Past the point where an arrow is a pixel long, their average.
+          gap = mix(gap, 0.7, smoothstep(0.25, 0.8, soft));
+          float body = mix(gap, 1.0, urgent * 0.75);
+          float near = smoothstep(2.0, 12.0, vLine.z);
+          float far = 1.0 - smoothstep(260.0, 820.0, vLine.z) * (1.0 - 0.6 * urgent);
+          // Blue, yellow, orange for anybody to whom green and red are one colour.
+          vec3 other = mix(vec3(0.95, 0.26, 0.0),
+            mix(vec3(0.06, 0.36, 1.0), vec3(1.0, 0.86, 0.10), smoothstep(0.15, 1.0, vColor.r)), smoothstep(0.05, 0.75, vColor.g));
+          diffuseColor.rgb = mix(diffuseColor.rgb, other, uSafe);
+          diffuseColor.a *= edge * body * near * far * mix(0.34, 0.80, urgent);`);
+    };
+
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
@@ -218,6 +249,28 @@ export class RacingLine {
 
   get visible(): boolean {
     return this._visible;
+  }
+
+  /**
+   * The line at a lap distance: x, y, z, and half the ribbon's width along the
+   * normal. Between nodes, not at the nearest one, or the ribbon has a corner in
+   * it every eight metres.
+   */
+  private pointAt(s: number, half: number, out: number[]): number[] {
+    const t = this.track;
+    const i = t.indexAt(s);
+    const j = i + 1 >= t.count ? 0 : i + 1;
+    const f = clamp01((s / t.length) * t.count - i);
+    const mix = (v: Float32Array): number => v[i] + (v[j] - v[i]) * f;
+    const nx = mix(t.nx);
+    const nz = mix(t.nz);
+    const off = mix(t.lineOffset);
+    out[0] = mix(t.px) + nx * off;
+    out[1] = mix(t.elevation) + Y_OFFSET;
+    out[2] = mix(t.pz) + nz * off;
+    out[3] = nx * half;
+    out[4] = nz * half;
+    return out;
   }
 
   setVisible(on: boolean): void {
@@ -311,20 +364,8 @@ export class RacingLine {
       const iB = track.indexAt(sB);
 
       // Points on the solved racing line, not the centreline.
-      const offA = track.lineOffset[iA];
-      const offB = track.lineOffset[iB];
-      const ax = track.px[iA] + track.nx[iA] * offA;
-      const az = track.pz[iA] + track.nz[iA] * offA;
-      const bx = track.px[iB] + track.nx[iB] * offB;
-      const bz = track.pz[iB] + track.nz[iB] * offB;
-      const ay = track.elevation[iA] + Y_OFFSET;
-      const by = track.elevation[iB] + Y_OFFSET;
-
-      // Widen along the track normal.
-      const anx = track.nx[iA] * half;
-      const anz = track.nz[iA] * half;
-      const bnx = track.nx[iB] * half;
-      const bnz = track.nz[iB] * half;
+      const [ax, ay, az, anx, anz] = this.pointAt(sA, half, A);
+      const [bx, by, bz, bnx, bnz] = this.pointAt(sB, half, B);
 
       const p = v * 3;
       const px = this.positions;
@@ -334,6 +375,12 @@ export class RacingLine {
       px[p +  9] = ax + anx; px[p + 10] = ay; px[p + 11] = az + anz;
       px[p + 12] = bx - bnx; px[p + 13] = by; px[p + 14] = bz - bnz;
       px[p + 15] = bx + bnx; px[p + 16] = by; px[p + 17] = bz + bnz;
+      for (let k = 0; k < 6; k++) {
+        const far = k === 2 || k === 4 || k === 5;
+        this.along[p + k * 3] = k === 0 || k === 3 || k === 5 ? 1 : -1;
+        this.along[p + k * 3 + 1] = sA + (far ? this.stepM : 0);
+        this.along[p + k * 3 + 2] = far ? dB : dA;
+      }
 
       // --- 1. Longitudinal: can the car still slow down enough? -------------
       // The distance available to shed speed before reaching it — less the road
@@ -439,6 +486,7 @@ export class RacingLine {
 
     (this.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    (this.geometry.getAttribute('aLine') as THREE.BufferAttribute).needsUpdate = true;
     this.geometry.setDrawRange(0, c);
   }
 

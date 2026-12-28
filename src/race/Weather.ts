@@ -2,6 +2,7 @@ import { clamp, clamp01, damp, lerp, Rng, smoothstep } from '../core/MathUtils';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import type { CompoundId } from '../data/tires';
+import type { OfferAbout, StrategyOffer } from './StrategyWatch';
 import { getCompound } from '../data/tires';
 import {
   ALL_COMPOUNDS, crossoverCandidates, forecastCrossoverCase, interToWetWetness,
@@ -241,6 +242,8 @@ export class Weather {
    * this through a channel that adds error rather than being handed it.
    */
   private next: WeatherEvent | null = null;
+  /** The next change is the last one: a staged sky does what it was told and stays there. */
+  private staged = false;
   private targetRain = 0;
   private rampRate = 0.02;
   /** How many cars are circulating, for the drying model. */
@@ -343,7 +346,7 @@ export class Weather {
       this.rampRate = 1 / Math.max(this.next.rampS, 1);
       // The next change is committed the moment this one lands, so there is
       // always something for the forecast to be uncertain about.
-      this.next = {
+      this.next = this.staged ? null : {
         atS: this.timeS + this.rng.range(EVENT_LEAD_MIN_S, EVENT_LEAD_MAX_S),
         intensity: 0, rampS: 0,
       };
@@ -440,6 +443,16 @@ export class Weather {
   settle(sky: 'dry' | 'wet'): void {
     if (sky === 'wet') this.forceRain(0.62, true);
     else { this.targetRain = 0; this.rainRate = 0; this.next = null; }
+  }
+
+  /**
+   * Rain at a set time, and then no more changes. For a race whose story needs
+   * it. The pit wall sees it coming through the ordinary forecast.
+   */
+  rainAt(inS: number, intensity: number, rampS: number): void {
+    this.targetRain = 0;
+    this.next = { atS: this.timeS + inS, intensity, rampS };
+    this.staged = true;
   }
 
   /**
@@ -1101,6 +1114,8 @@ export interface RadioCall {
   expiresInS: number;
   /** Urgency, for whatever the HUD does with it. */
   priority: 'info' | 'advice' | 'urgent';
+  /** Who it is about, when it is about another car. */
+  about?: OfferAbout;
 }
 
 /** How the driver answered, for whoever is watching. */
@@ -1182,6 +1197,19 @@ export class PitWall {
       this.requestedCompound = null;
     }
     return 'yes';
+  }
+
+  /**
+   * Another good reason to stop, from the strategist: covering somebody, or
+   * going before them. False if the radio is taken or the driver has just been
+   * asked something, and then it is not worth waiting with.
+   */
+  propose(offer: StrategyOffer, compound: CompoundId): boolean {
+    if (this.call || this.cooldown > 0 || this.boxRequested) return false;
+    this.call = {
+      ...offer, id: this.nextId++, action: 'box', compound, confidence: 0.75, expiresInS: OFFER_WINDOW_S * 0.6, priority: 'advice',
+    };
+    return true;
   }
 
   /** The engine calls this once it has actually served the stop. */

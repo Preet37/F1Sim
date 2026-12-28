@@ -57,28 +57,40 @@ export const AXIS_ROLES: readonly AxisRole[] = ['steer', 'throttle', 'brake', 'c
 /** Everything that can be put on a button. */
 export type ButtonAction =
   | 'shiftUp' | 'shiftDown' | 'drs' | 'ers' | 'pit' | 'camera' | 'pause' | 'reverse'
-  | 'pitTyre' | 'pitRepair' | 'pitConfirm';
+  | 'pitTyre' | 'pitRepair' | 'pitConfirm'
+  | 'lookBack' | 'overtake' | 'autoGears' | 'biasFront' | 'biasRear'
+  | 'reset' | 'racingLine' | 'help';
 
 export const BUTTON_ACTIONS: readonly ButtonAction[] = [
   'shiftUp', 'shiftDown', 'drs', 'ers', 'pit', 'camera', 'pause', 'reverse',
   'pitTyre', 'pitRepair', 'pitConfirm',
+  'lookBack', 'overtake', 'autoGears', 'biasFront', 'biasRear',
+  'reset', 'racingLine', 'help',
 ];
 
 export const BUTTON_LABELS: Record<ButtonAction, string> = {
   shiftUp: 'Shift up',
   shiftDown: 'Shift down',
   drs: 'DRS',
-  ers: 'ERS mode',
-  pit: 'Pit request',
-  camera: 'Camera',
+  ers: 'Battery',
+  pit: 'Come into the pits',
+  camera: 'Change camera',
   pause: 'Pause',
   reverse: 'Reverse',
   // The three that operate the pit sheet without taking a hand off the wheel.
   // They do nothing at all unless the sheet is up, which is why they can sit on
   // the D-pad next to controls a driver uses every lap.
-  pitTyre: 'Pit: next tyre',
-  pitRepair: 'Pit: front wing',
-  pitConfirm: 'Pit: confirm',
+  pitTyre: 'Pit stop: next tyre',
+  pitRepair: 'Pit stop: front wing',
+  pitConfirm: 'Pit stop: confirm',
+  lookBack: 'Look back (hold)',
+  overtake: 'Full battery power (hold)',
+  autoGears: 'Automatic gears on or off',
+  biasFront: 'Brakes: more front',
+  biasRear: 'Brakes: more rear',
+  reset: 'Put the car back on the track',
+  racingLine: 'Racing line on or off',
+  help: 'Show the controls',
 };
 
 /**
@@ -100,9 +112,32 @@ function padPitButtons(nButtons: number): Pick<
   };
 }
 
+/** Everything added after the first profiles were saved. */
+type LaterAction = 'lookBack' | 'overtake' | 'autoGears' | 'biasFront' | 'biasRear'
+  | 'reset' | 'racingLine' | 'help';
+
+/**
+ * Where those land on a device nobody has configured. A pad has three buttons
+ * left; the paddles put it in manual gears, so the way back gets one of them.
+ */
+function laterButtons(cls: DeviceClass, nButtons: number): Record<LaterAction, ButtonRef> {
+  const at = (i: number): ButtonRef => (nButtons > i ? btn(i) : unboundButton());
+  const wheel = cls === 'wheel';
+  return {
+    lookBack: at(wheel ? 7 : 11),
+    overtake: wheel ? unboundButton() : at(10),
+    autoGears: at(wheel ? 23 : 13),
+    biasFront: wheel ? at(19) : unboundButton(),
+    biasRear: wheel ? at(20) : unboundButton(),
+    reset: unboundButton(),
+    racingLine: unboundButton(),
+    help: unboundButton(),
+  };
+}
+
 export const AXIS_LABELS: Record<AxisRole, string> = {
   steer: 'Steering',
-  throttle: 'Throttle',
+  throttle: 'Accelerator',
   brake: 'Brake',
   clutch: 'Clutch',
 };
@@ -318,6 +353,7 @@ export function autoProfileFor(pad: GamepadLike): GamepadProfile {
         pitTyre: nButtons > 10 ? btn(10) : unboundButton(),
         pitRepair: nButtons > 11 ? btn(11) : unboundButton(),
         pitConfirm: nButtons > 6 ? btn(6) : unboundButton(),
+        ...laterButtons(cls, nButtons),
       },
       // A wheel has real travel and real self-centring, so it wants none of the
       // softening a thumbstick needs.
@@ -347,6 +383,7 @@ export function autoProfileFor(pad: GamepadLike): GamepadProfile {
       pause: nButtons > 9 ? btn(9) : unboundButton(),
       reverse: nButtons > 1 ? btn(1) : unboundButton(),
       ...padPitButtons(nButtons),
+      ...laterButtons(cls, nButtons),
     },
     // Linear and uncapped, which is exactly what the hard-coded gamepad path
     // did before this profile existed. A thumbstick usually wants a curve above
@@ -630,17 +667,38 @@ export function buttonFromCapture(cap: CapturedInput): ButtonRef {
   return { kind: cap.kind, index: cap.index, dir: cap.dir, rest: cap.rest };
 }
 
-/** How a binding reads on screen. */
-export function describeAxis(cal: AxisCal): string {
-  if (cal.kind === 'none') return 'unbound';
-  if (cal.kind === 'button') return 'Button ' + cal.index;
-  return 'Axis ' + cal.index;
+// What is printed on the pad, in the browser's order for a standard one.
+// 'Hold Button 0' is nothing a player can find with their thumbs.
+const DPAD = ['D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →'];
+const XBOX_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick press', 'Right stick press', ...DPAD, 'Home'];
+const PLAYSTATION_NAMES = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', ...DPAD, 'PS', 'Touchpad'];
+const NINTENDO_NAMES = ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', 'Minus', 'Plus', 'Left stick press', 'Right stick press', ...DPAD, 'Home'];
+const STICK_NAMES = ['Left stick', 'Left stick up and down', 'Right stick', 'Right stick up and down'];
+
+/** The part of a profile that says what its buttons are called. */
+type Named = Pick<GamepadProfile, 'deviceId' | 'deviceClass'>;
+
+function buttonName(index: number, device?: Named | null): string {
+  if (device?.deviceClass === 'standard') {
+    const names = /054c|playstation|dualshock|dualsense|sony/i.test(device.deviceId) ? PLAYSTATION_NAMES
+      : /057e|nintendo|joy-con|switch pro/i.test(device.deviceId) ? NINTENDO_NAMES : XBOX_NAMES;
+    if (names[index]) return names[index];
+  }
+  // Counted from one, as the wheel's own software does.
+  return 'Button ' + (index + 1);
 }
 
-export function describeButton(ref: ButtonRef): string {
-  if (ref.kind === 'none') return 'unbound';
-  if (ref.kind === 'axis') return 'Axis ' + ref.index + (ref.dir > 0 ? ' +' : ' −');
-  return 'Button ' + ref.index;
+/** How a binding reads on screen. */
+export function describeAxis(cal: AxisCal, device?: Named | null): string {
+  if (cal.kind === 'none') return 'Not set';
+  if (cal.kind === 'button') return buttonName(cal.index, device);
+  return (device?.deviceClass === 'standard' ? STICK_NAMES[cal.index] : undefined) ?? 'Axis ' + (cal.index + 1);
+}
+
+export function describeButton(ref: ButtonRef, device?: Named | null): string {
+  if (ref.kind === 'none') return 'Not set';
+  if (ref.kind === 'axis') return 'Axis ' + (ref.index + 1) + (ref.dir > 0 ? ' +' : ' −');
+  return buttonName(ref.index, device);
 }
 
 // ===========================================================================
@@ -698,6 +756,18 @@ export function normaliseProfile(raw: unknown, fallbackId = 'controller'): Gamep
   for (const role of AXIS_ROLES) axes[role] = axis(rawAxes[role], unboundAxis());
   const buttons = {} as Record<ButtonAction, ButtonRef>;
   for (const action of BUTTON_ACTIONS) buttons[action] = button(rawButtons[action], unboundButton());
+  // A profile saved before some of these existed gets their usual buttons, as
+  // long as the player has not put something else there. The saved key ends in
+  // the device's button count.
+  const count = Number(/(\d+)b$/.exec(fallbackId)?.[1] ?? 0);
+  const later = laterButtons(cls, count);
+  for (const action of Object.keys(later) as LaterAction[]) {
+    const ref = later[action];
+    if (rawButtons[action] !== undefined || ref.kind === 'none') continue;
+    const taken = BUTTON_ACTIONS.some((a) => buttons[a].kind === 'button' && buttons[a].index === ref.index)
+      || AXIS_ROLES.some((r) => axes[r].kind === 'button' && axes[r].index === ref.index);
+    if (!taken) buttons[action] = ref;
+  }
 
   const t = (o.steer ?? {}) as Partial<SteerTuning>;
   return {

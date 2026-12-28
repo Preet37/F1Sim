@@ -135,10 +135,16 @@ function drive(engine: RaceEngine, dirs: Map<CameraMode, CameraDirector>): Map<C
       c.steer = Number.isNaN(steer)
         ? Math.sin(frames * FRAME_DT * Math.PI * 4) * 0.8
         : steer;
+      const { x, y } = car.physics.position;
+      const was = car.physics.speedMs;
       for (let s = 0; s < STEPS_PER_FRAME; s++) engine.step();
       frames++;
 
       const ph = car.physics;
+      // Two things that are not the car driving itself: a crash, which is more g than
+      // tyres have, and the marshals putting it back on the road after one.
+      const thrown = Math.abs(ph.speedMs - was) > 2.5
+        || Math.hypot(ph.position.x - x, ph.position.y - y) > ph.speedMs * FRAME_DT + 2;
 
       for (const [mode, dir] of dirs) {
         const before = dir.reverseBlend;
@@ -150,7 +156,7 @@ function drive(engine: RaceEngine, dirs: Map<CameraMode, CameraDirector>): Map<C
         // outlasts the blend that caused it.
         const swinging = Math.abs(dir.reverseBlend - before) > 0.002;
         const key = mode;
-        if (swinging) blackouts.set(key, CHANGEOVER_S);
+        if (swinging || thrown) blackouts.set(key, CHANGEOVER_S);
         const blackout = Math.max(0, (blackouts.get(key) ?? 0) - FRAME_DT);
         blackouts.set(key, blackout);
         const yaw = camYaw(dir.camera, v, ph.heading);

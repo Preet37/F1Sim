@@ -1,10 +1,10 @@
 # How to test F1SIM
 
-Written for Preet. Everything below is a thing you can do by hand, in order, with what
+Written for whoever owns the game. Everything below is a thing you can do by hand, in order, with what
 to look for and what a *known* fault looks like so you don't spend time reporting
 something already on the list.
 
-**Run the game:** `npm run dev` → http://localhost:5173/
+**Run the game:** `npm run dev` → http://localhost:5190/
 **Run everything automated:** `npm run validate && npm run regress` (see §6).
 
 ---
@@ -131,7 +131,7 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
    Zandvoort 20%, Monaco 9.5%, Bahrain 0.5%, Jeddah 1.0%.** So a wet race is something you
    should occasionally *be surprised by* rather than something you can order, and if you want
    one on demand you still want the URL below.
-   **To see the wet model on purpose: `http://localhost:5173/?wet=0.9`.**
+   **To see the wet model on purpose: `http://localhost:5190/?wet=0.9`.**
    With `?wet=` set, watch where the cars put themselves through a corner. The field should
    stop using the dark, rubbered-in groove and run **wider — a later apex, roughly two and a
    half metres off the dry line at a tight corner** — because rubber under water is slick and
@@ -506,6 +506,6 @@ Screenshots and recordings are by far the most valuable thing you send — PROJE
 records that nearly every serious bug in this project was found that way, and today alone
 your screenshots produced #45, #46, #47, #48, #54, #58, #73, #74, #75 and #76.
 
-For recordings: **save to `/Users/preet/Desktop/f1/`** rather than the Desktop. macOS
+For recordings: **save to `~/Desktop/f1/`** rather than the Desktop. macOS
 blocks shell access to `~/Desktop`, so a recording left there cannot be read — that has
 already cost one video.

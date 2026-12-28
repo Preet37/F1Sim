@@ -86,7 +86,6 @@ const input = {
   joystickOffset: { x: 0, y: 0, radius: 60 },
   throttleHeld: false,
   brakeHeld: false,
-  reverseTouchHeld: false,
 } as never;
 
 /** Which car the HUD is pointed at. Mid-field, so the gaps read both ways. */

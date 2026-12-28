@@ -1,3 +1,5 @@
+import { RunOn } from './RunOn';
+import { flashStrength, loadComfort, type ComfortLevels } from './Comfort';
 import { releaseTyreTextures } from './TyreTexture';
 import * as THREE from 'three';
 import { clamp, clamp01, damp } from '../core/MathUtils';
@@ -7,6 +9,7 @@ import {
 } from './CarMesh';
 import { MIRROR_FAR, MIRROR_STRIDE_HIGH, MIRROR_STRIDE_LOW } from './CockpitMesh';
 import { Wreckage } from './Wreckage';
+import { lookOf, type CircuitLook } from '../data/tracks/looks';
 import {
   buildTrackMeshes, bankedCarGroundY, roadPoseUnderCar, type TrackMeshes,
 } from './TrackMesh';
@@ -15,6 +18,7 @@ import {
   corneringPitch, corneringRoll, groundLift, newSurfacePose, wreckLean,
 } from './CarAttitude';
 import { buildPaddock, type PaddockScene } from './Paddock';
+import { ResolutionScaler } from './ResolutionScaler';
 import { CameraDirector, isOnboardMode } from './CameraDirector';
 import { EffectsDirector } from './EffectsDirector';
 import { rearLightState, rearLightLevel } from './RearLight';
@@ -24,7 +28,7 @@ import { PostFX } from './PostFX';
 import { Cascades } from './Cascades';
 import { LiveReflections } from './LiveReflections';
 import { Ripples } from './Ripples';
-import { setAdvancedSurfaces } from './SurfaceDetail';
+import { setAdvancedSurfaces, setGroundRush } from './SurfaceDetail';
 import {
   AutoTierPolicy, DEFAULT_GRAPHICS, applyOverrides, readDeviceSignals, resolveGraphics,
   tierNoticeFor,
@@ -38,9 +42,18 @@ import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
 import { VergeField } from './VergeField';
+import { prepareWorld } from './WorldAssets';
+import type { GhostPose } from '../race/GhostLap';
+import { GhostCar } from './GhostCar';
+import { setFine } from './Finish';
 import { PlanarReflection } from './PlanarReflection';
+import { CarShadows } from './CarShadows';
+import { recallFrame, rememberFrame } from './FrameMemory';
 import { buildSafetyCar, type SafetyCarVisual } from './SafetyCarMesh';
 import type { RaceEngine } from '../race/RaceEngine';
+import { newWheelGround, wheelGround } from '../race/WheelGround';
+import { newWheelData, readWheelData } from '../race/WheelData';
+import { WHEEL_FL, WHEEL_FR, WHEEL_RL, WHEEL_RR } from '../physics/VehiclePhysics';
 import type { CarEntry } from '../race/CarEntry';
 // One threshold, read by the simulation (which files the debris and raises the
 // flag) and by the renderer (which takes the part off the car). It used to be
@@ -70,6 +83,12 @@ import { PART_DETACH_HEALTH, PART_REPAIR_HEALTH } from '../race/DamageModel';
  *     render loop runs at display rate on top of a 120Hz physics loop, and garbage
  *     collection pauses show up as stutter exactly when the car is at the limit.
  */
+
+/** The most pixels a frame is drawn at: 2560 by 1440, and 1920 by 1200 on the lowest tier. */
+const MOST_PIXELS: Record<QualityTier, number> = { low: 2.3e6, medium: 3.7e6, high: 3.7e6 };
+
+/** Metres within which another car is seen in the paint of yours. */
+const MIRRORED_M = 80;
 
 /** Suspension health below which a corner starts visibly folding up. */
 const SUSPENSION_BEND_HEALTH = 0.62;
@@ -152,10 +171,6 @@ const EXPOSURE_GENERATED = { day: 0.8, dusk: 0.6, night: 1.7 };
 
 const NO_BEAMS: readonly number[] = [];
 
-/** Never scale below this fraction of native resolution. */
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 1.0;
-
 /**
  * What the distance goes toward in the rain.
  *
@@ -166,72 +181,14 @@ const MAX_SCALE = 1.0;
  */
 const WET_FOG_COLOUR = new THREE.Color(0x8f97a1);
 
-/**
- * How the dynamic resolution scaler decides. See `updateResolutionScale`.
- *
- * The thresholds are FRAME TIMES rather than frame rates, and they are compared
- * against a trimmed mean rather than an average — see `frameCostMs` for why
- * neither a plain mean nor a median can be used here.
- */
-/** Frames of history each decision is taken on. About 0.75s at 60Hz. */
-const SCALE_WINDOW = 45;
-/**
- * Frame cost above which the image shrinks. 20ms is 50fps.
- *
- * Not tighter than this, and that is a measured decision rather than a
- * tolerant one. On the machine this was developed on the game is CPU-bound at
- * around 20ms a frame once the drawing buffer is under about 2.6 megapixels:
- * dropping Monaco from scale 0.95 to 0.85 moved it from 49 to 51fps. Below
- * this point the scaler would be giving away sharpness and buying nothing,
- * which is exactly the trade that made the picture look cheap in the first
- * place.
- */
-const DROP_MS = 20;
-/**
- * Frame cost below which the image grows. 17.2ms is 58fps.
- *
- * The number that was here before asked for more than 68fps before it would
- * grow the image back, and 68fps is not a thing a vsync-limited display can
- * report. The browser hands out frames at the refresh rate and no faster, so
- * on the overwhelmingly common 60Hz panel the climb branch was unreachable
- * code: once the scale had dropped it could never recover, for the rest of the
- * session, on every circuit. Sitting AT the refresh rate is precisely what
- * headroom looks like when a display is capping you, so that is what this
- * tests for.
- */
-const CLIMB_MS = 17.2;
-/**
- * How far one decision moves the scale. Down is coarser than up on purpose,
- * and grows with how far over budget the frame is.
- *
- * A fixed step is fine for a machine that is a little short and wrong for one
- * that is nowhere near: at 0.1 a step and 1.2s a decision, a device managing
- * 10fps would spend six seconds walking down to the floor with every one of
- * those seconds unplayable. The multiplier gets it there in two.
- */
-const SCALE_STEP_DOWN = 0.1;
-const SCALE_STEP_DOWN_MAX = 0.25;
-const SCALE_STEP_UP = 0.05;
-/**
- * Seconds after a session loads during which the scaler watches but does not
- * act.
- *
- * The first seconds of a session are shader compilation, texture upload and the
- * first shadow cascade, measured here at 3 to 15fps for about five seconds on a
- * machine that then holds 60 comfortably. Reacting to that transient is what
- * drove the scale to its floor within two seconds of every session starting.
- *
- * It is not free, though, so it is not longer than it has to be. A device that
- * genuinely cannot render the first frame is being asked to keep trying for the
- * whole of it, and on software GL that is measurable: the headless exit
- * regression's page-`load` event went from just under its thirty-second budget
- * to 31.7s with this at five seconds.
- */
-const SCALE_GRACE_S = 3.5;
-/** A drop this soon after a climb is blamed on the climb. */
-const CLIMB_VERDICT_S = 5;
-/** How long a ceiling learned that way survives before it is retried. */
-const CEILING_RELAX_S = 25;
+/** A parked car smaller than this on the screen is not drawn. */
+const PARKED_LENGTH_M = 5.4, PARKED_MIN_PX = 7;
+
+interface FxCar { root: THREE.Object3D; spin: number; hot: boolean; size: THREE.Vector4; d: number }
+/** Half width, half length, height and axle distance: what moves with a car, for the motion blur. */
+const RACER_SIZE = new THREE.Vector4(1.08, 2.95, 1.25, 1.8);
+const SAFETY_CAR_SIZE = new THREE.Vector4(1.08, 2.46, 1.42, 1.32);
+const nearestFirst = (a: FxCar, b: FxCar): number => a.d - b.d;
 
 export interface RendererOptions {
   canvas: HTMLCanvasElement;
@@ -250,8 +207,14 @@ export class Renderer {
   /** Racing-line overlay, or null outside a session. */
   racingLine: RacingLine | null = null;
 
+  /** Decides the resolution. See `ResolutionScaler`. */
+  readonly scaler = new ResolutionScaler();
   /** Current resolution scale, 0.5 .. 1.0. */
-  resolutionScale = 1;
+  get resolutionScale(): number { return this.scaler.scale; }
+  set resolutionScale(v: number) { this.scaler.scale = v; }
+  /** The highest scale thought affordable. The graphics probe pins it. */
+  get climbCeiling(): number { return this.scaler.ceiling; }
+  set climbCeiling(v: number) { this.scaler.ceiling = v; }
 
   /**
    * What is actually lighting the scene: `hdri:<name>` or `generated`.
@@ -264,6 +227,42 @@ export class Renderer {
    */
   get environmentSource(): string {
     return this.envProbe.hdriActive ? `hdri:${this.envProbe.hdriName}` : 'generated';
+  }
+
+  /**
+   * Fetches what the circuit's sky needs, rain included, before it is raced on.
+   * A first shower must not be the moment a picture is downloaded and filtered.
+   */
+  prepareSky(def: { id: string; ambience: string }): Promise<void> {
+    return Promise.all([
+      this.envProbe.preload(lookOf(def.id).sky, def.ambience === 'night'),
+      prepareWorld(def.id, this.features.detail === 'low', this.features.shadows ? this.renderer.capabilities.getMaxAnisotropy() : 2),
+    ]).then(() => undefined);
+  }
+
+  /** The chequered flag is out for the player. */
+  finishing = false;
+  private runOn: RunOn | null = null;
+
+  /** Where the chequered flag is waved. */
+  flagPoint(): THREE.Vector3 {
+    const at = new THREE.Vector3();
+    return this.marshalPosts?.handAt(0, at) ?? at;
+  }
+
+  /** This frame as a file, at the size it is drawn. Call straight after `render`. */
+  picture(): Promise<Blob | null> {
+    return new Promise((done) => this.canvas.toBlob(done, 'image/png'));
+  }
+
+  private comfort: ComfortLevels = loadComfort();
+
+  /** Shake, blur, lens and flashes, as the player wants them. Takes effect at once. */
+  setComfort(c: ComfortLevels): void {
+    this.comfort = { ...c };
+    this.director.shakeScale = c.shake;
+    this.director.lensOffset = c.fov;
+    this.post.blurScale = c.blur;
   }
 
   /** Light masts placed, for the same reason. Zero everywhere but at night. */
@@ -314,7 +313,9 @@ export class Renderer {
   private paddock: PaddockScene | null = null;
   /** The player's own pit box, highlighted so they can find it. */
   private pitBox: PitBoxMarker | null = null;
-  private pitCrew: PitCrewScene | null = null;
+  private pitCrews: PitCrewScene[] = [];
+  private readonly crewed = new Set<number>();
+  private readonly wheelData = newWheelData();
   private startGantry: StartGantryScene | null = null;
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
@@ -347,8 +348,16 @@ export class Renderer {
    */
   private leanRoll: number[] = [];
   private leanPitch: number[] = [];
+  private steerShown: number[] = [];
+  private readonly roadEuler = new THREE.Euler();
+  private readonly roadQuat = new THREE.Quaternion();
   /** Scratch for the road's attitude under the car currently being placed. */
   private readonly carSurfacePose = newSurfacePose();
+  /** Where the ground is under each wheel, and what the springs have made of it so far. */
+  private readonly underWheels = newWheelGround();
+  private readonly bodyHeave: number[] = [];
+  private readonly bodyRoll: number[] = [];
+  private readonly bodyPitch: number[] = [];
   /**
    * The safety car.
    *
@@ -361,6 +370,7 @@ export class Renderer {
    * alongside them.
    */
   private safetyCar: SafetyCarVisual | null = null;
+  private carShadows: CarShadows | null = null;
   /** Bodywork lying on the circuit. One draw call, session-lifetime. */
   private wreckage: Wreckage | null = null;
   private readonly canvas: HTMLCanvasElement;
@@ -395,19 +405,6 @@ export class Renderer {
   private ambience: 'day' | 'dusk' | 'night' = 'day';
 
   // Frame-time tracking for the resolution scaler. A ring buffer of the last
-  // `SCALE_WINDOW` frame times in milliseconds, plus the scratch it is sorted
-  // into — allocated once, because this runs every frame.
-  private readonly frameTimes = new Float64Array(SCALE_WINDOW);
-  private readonly frameSort = new Float64Array(SCALE_WINDOW);
-  private frameIdx = 0;
-  private frameFilled = 0;
-  private scaleCooldown = 0;
-  private sessionTime = 0;
-  private graceLeft = SCALE_GRACE_S;
-  /** Highest scale the scaler currently believes this machine can hold. */
-  private climbCeiling = MAX_SCALE;
-  private lastClimbAt = -1e9;
-  private lastDropAt = -1e9;
 
   // Hoisted scratch.
   private readonly tmpColour = new THREE.Color();
@@ -425,7 +422,10 @@ export class Renderer {
     this.tierPref = opts.quality ?? 'auto';
     this.prefs = opts.graphics ?? { ...DEFAULT_GRAPHICS };
     this.features = resolveGraphics(this.tierPref, this.prefs, this.signals);
+    const known = this.tierPref === 'auto' ? recallFrame() : null;
+    if (known) this.features = applyOverrides(known.tier, this.features.detectedTier, true, this.prefs);
     this.quality = this.features.tier;
+    setFine(this.features.shadows);
     this.builtDetail = this.features.detail;
     // The tier we start on is the one a demotion is measured against, so the
     // policy has to be told it rather than assuming `high`.
@@ -517,10 +517,67 @@ export class Renderer {
 
     // A stated resolution ceiling applies to the very first frame, not from
     // the scaler's first decision two seconds in.
-    this.resolutionScale = Math.min(MAX_SCALE, this.features.maxResolutionScale);
-    this.climbCeiling = this.resolutionScale;
+    this.scaler.reset(this.features.maxResolutionScale);
+    this.scaler.setLimit(this.features.maxResolutionScale);
+    if (known?.pixels) this.scaler.startAt(Math.sqrt(known.pixels / this.fullPixels()));
     this.applySize();
+
+    // After three's own listeners, which put its state back first.
+    this.canvas.addEventListener('webglcontextlost', this.lost);
+    this.canvas.addEventListener('webglcontextrestored', this.restored);
   }
+
+  /**
+   * True while the graphics card has thrown everything away.
+   *
+   * A driver update, a sleeping laptop or a phone short of memory does this to
+   * any page. Nothing can be drawn until the browser hands the context back.
+   */
+  contextLost = false;
+  /** Told when the picture goes, so the race and its sound can wait for it. */
+  onContextLost: (() => void) | null = null;
+  /** Told when it is back, with the last frame already drawn again. */
+  onContextRestored: (() => void) | null = null;
+  private lossTimer = 0;
+
+  private readonly lost = (e: Event): void => {
+    // Without this the browser never offers it back.
+    e.preventDefault();
+    this.contextLost = true;
+    this.onContextLost?.();
+    this.showNotice({ text: 'Graphics reset, restoring…', hint: 'The race is paused. Nothing has been lost.' }, 0);
+    clearTimeout(this.lossTimer);
+    this.lossTimer = window.setTimeout(() => {
+      if (!this.contextLost) return;
+      this.showNotice({
+        text: 'The graphics card has not come back',
+        hint: 'Close other tabs or apps that use it, then reload this page.',
+      }, 0);
+    }, 12_000);
+  };
+
+  private readonly restored = (): void => {
+    clearTimeout(this.lossTimer);
+    this.contextLost = false;
+    // Meshes and pictures are uploaded again as they are drawn. What was only
+    // ever on the card has to be made again: the skies, the reflections and the
+    // chain of buffers the picture passes through.
+    this.reflections?.dispose();
+    this.reflections = null;
+    this.envProbe.reset();
+    this.dressedWetness = -1;
+    this.post.setEnabled(false);
+    this.post.setEnabled(this.features.post, this.features.msaa);
+    this.post.setCamera(this.director.camera, this.scene);
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true;
+    });
+    this.applySize();
+    this.scaler.reset(this.features.maxResolutionScale);
+    this.showNotice({ text: 'Graphics restored', hint: 'Carry on when you are ready.' }, 5000);
+    this.onContextRestored?.();
+  };
 
   /** True when the frame goes through the post chain rather than straight out. */
   get postEnabled(): boolean {
@@ -591,6 +648,7 @@ export class Renderer {
     const prev = this.features;
     this.features = next;
     this.quality = next.tier;
+    setFine(next.shadows);
 
     if (next.shadows !== prev.shadows) {
       this.renderer.shadowMap.enabled = next.shadows;
@@ -616,11 +674,7 @@ export class Renderer {
       this.post.setCamera(this.director.camera, this.scene);
     }
 
-    if (next.maxResolutionScale < this.resolutionScale) {
-      this.resolutionScale = next.maxResolutionScale;
-      this.resetFrameWindow();
-    }
-    this.climbCeiling = Math.min(this.climbCeiling, next.maxResolutionScale);
+    this.scaler.setLimit(next.maxResolutionScale);
     this.applySize();
     this.onQualityChange?.(next);
   }
@@ -649,6 +703,7 @@ export class Renderer {
         cloudAmount: { value: 0.5 },
         uRain: { value: 0 },
         uTime: { value: 0 },
+        uStars: { value: 0 },
       },
       vertexShader: `
         varying vec3 vWorld;
@@ -668,6 +723,7 @@ export class Renderer {
         uniform float cloudAmount;
         uniform float uRain;
         uniform float uTime;
+        uniform float uStars;
         varying vec3 vWorld;
 
         // Value noise on a 3D lattice. Cheap, and the sky is drawn once per
@@ -712,6 +768,16 @@ export class Renderer {
           // It does not rain out of blue. The gaps in a rain deck show more
           // deck, so the clear sky behind it greys out with the weather.
           sky = mix(sky, mix(cloudColor * 0.72, cloudShadow, smoothstep(0.0, 0.5, t)), uRain);
+
+          if (uStars > 0.0 && h > 0.02) {
+            // One star to a cell or none, drawn wide enough not to twinkle as
+            // the camera turns.
+            vec3 cell = dir * 90.0, id = floor(cell);
+            float here = step(0.93, hash(id));
+            vec3 at = vec3(hash(id + 3.1), hash(id + 7.7), hash(id + 12.3)) * 0.6 + 0.2;
+            float d = length(fract(cell) - at);
+            sky += vec3(0.8, 0.88, 1.0) * here * smoothstep(0.16, 0.02, d) * hash(id + 21.0) * uStars * smoothstep(0.04, 0.35, h);
+          }
 
           // --- Sun ------------------------------------------------------
           // A disc plus a wide forward-scattering halo. The halo is what makes
@@ -820,6 +886,7 @@ export class Renderer {
 
     this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world);
     this.scene.add(this.trackMeshes.root);
+    this.director.groundAt = this.trackMeshes.groundAt;
     if (this.quality !== 'low') {
       const { grass, stones } = this.trackMeshes;
       if (grass) this.verges.push(new VergeField(grass, 'grass'));
@@ -831,7 +898,11 @@ export class Renderer {
     // separately from the circuit because it is architecture rather than track
     // surface, and because every session that is not a race start opens looking
     // straight at it.
-    this.paddock = buildPaddock(engine.track, this.features.detail, engine.world);
+    // Two boxes to a garage, in the order of the entry list: see `pitSlot`.
+    const teams = engine.cars.filter((c) => c.pitSlot % 2 === 0)
+      .sort((a, b) => a.pitSlot - b.pitSlot).map((c) => c.team);
+    this.paddock = buildPaddock(
+      engine.track, this.features.detail, engine.world, this.trackMeshes.groundAt, teams);
     this.scene.add(this.paddock.root);
 
     for (const car of engine.cars) {
@@ -866,7 +937,7 @@ export class Renderer {
     // The flag panels, one per marshalling sector. Built from race control's own
     // sector count rather than a constant of the renderer's, so the panel a
     // driver sees and the sector the simulation is flagging are the same object.
-    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount);
+    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount, this.quality === 'low');
     this.scene.add(this.marshalPosts.root);
 
     // The light masts, at a circuit that races under lights. Issue #78: the
@@ -892,11 +963,12 @@ export class Renderer {
     }
 
     // The working pit crew: twenty-one people, their equipment and the release
-    // light. Exactly ONE crew exists — it follows whichever car is being
-    // serviced and hides when none is — so a pit lane with nothing happening in
-    // it costs a visibility test. See `PitCrew.ts`.
-    this.pitCrew = buildPitCrew(this.features.detail);
-    this.scene.add(this.pitCrew.root);
+    // light. Each follows a car being serviced and hides when there is none, so
+    // a quiet pit lane costs a visibility test. A second one, off the lowest
+    // tier, is for the car stopping next to yours. See `PitCrew.ts`.
+    const crews = this.features.detail === 'low' ? 1 : 2;
+    this.pitCrews = Array.from({ length: crews }, () => buildPitCrew(this.features.detail));
+    for (const c of this.pitCrews) this.scene.add(c.root);
 
     // The start-light gantry over the line. Present for every session — a
     // practice out-lap passes under a dark one, which is correct — and driven
@@ -905,7 +977,7 @@ export class Renderer {
     this.scene.add(this.startGantry.root);
 
     // The safety car, parked in its garage until race control sends it out.
-    this.safetyCar = buildSafetyCar(this.features.detail);
+    this.safetyCar = buildSafetyCar();
     this.safetyCar.root.visible = false;
     this.scene.add(this.safetyCar.root);
 
@@ -924,10 +996,12 @@ export class Renderer {
   /** Sky, fog and light for the circuit's time of day and weather. */
   private applyAmbience(engine: RaceEngine): void {
     const def = engine.track.def;
+    this.look = lookOf(def.id);
     const night = def.ambience === 'night';
     const dusk = def.ambience === 'dusk';
 
     const skyMat = this.sky?.material as THREE.ShaderMaterial | undefined;
+    if (skyMat) skyMat.uniforms.uStars.value = 0;
     const setSky = (top: number, mid: number, bottom: number) => {
       if (!skyMat) return;
       (skyMat.uniforms.topColor.value as THREE.Color).setHex(top);
@@ -1005,14 +1079,15 @@ export class Renderer {
       // three. `scratch`-side, `toScene()` from `scripts/lib/gradeModel.ts`
       // inverts that whole chain on the measured sRGB targets above and returns
       // these three values.
-      setSky(0x070b18, 0x131a2c, 0x33343c);
+      setSky(...(this.look.nightSky ?? [0x070b18, 0x131a2c, 0x33343c]));
+      if (skyMat) skyMat.uniforms.uStars.value = 0.5;
       // The cloud deck goes with it. A near-black cloud colour against a mid
       // grey sky would draw the deck as holes punched in the sky, which is the
       // inverse of what thin cloud over a lit city does.
-      setClouds(0x2b2f3c, 0x10131d, 0x6a5f50, overcast * 0.3);
+      setClouds(0x5a5a68, 0x1c2030, 0x6a5f50, overcast * 0.3);
       // Fog matched to the horizon band rather than to the old navy, so that
       // distance fades into the sky it is actually in front of.
-      fogColour = 0x1e2027;
+      fogColour = this.look.haze.colour;
       // Floodlights, not moonlight. A circuit under lights is genuinely BRIGHT
       // at track level — the reference footage has asphalt sitting at a solid
       // mid grey — and it is the sky that is black, not the road. The previous
@@ -1093,19 +1168,24 @@ export class Renderer {
       // pass's threshold and every cloud blooms into the sky around it, which
       // is what turned the first version into uniform haze.
       setClouds(0xeef3fa, 0x6e788c, 0xfff0d0, overcast);
-      fogColour = 0xc6d8e8;
+      fogColour = this.look.haze.colour;
       this.hemi.color.setHex(0xcfe0ff);
       this.hemi.groundColor.setHex(0x3a3a30);
       this.hemi.intensity = 0.75;
-      this.sun.color.setHex(0xfff4e2);
-      this.sun.intensity = 2.6;
-      this.sun.position.set(-220, 400, 180);
+      const { az, el, colour, power } = this.look.sun;
+      this.sun.color.setHex(colour);
+      this.sun.intensity = power;
+      this.sun.position.setFromSphericalCoords(490, ((90 - el) * Math.PI) / 180, Math.PI - (az * Math.PI) / 180);
       this.fill.color.setHex(0xbcd2f2);
       this.fill.intensity = 0.55;
       this.rim.color.setHex(0xdfe8ff);
       this.rim.intensity = 0.9;
       this.renderer.toneMappingExposure = EXPOSURE.day;
     }
+
+    Object.assign(this.dryLamps, {
+      sun: this.sun.intensity, rim: this.rim.intensity, fill: this.fill.intensity, hemi: this.hemi.intensity,
+    });
 
     // The probe has to agree with the light rig, or the reflection on a flank
     // says "midday" while the shading on it says "dusk" and the car reads as a
@@ -1117,7 +1197,7 @@ export class Renderer {
     this.sunDir.copy(this.sun.position).normalize();
     this.cascades.setSun(this.sunDir);
     this.post.noteCut();
-    this.envProbe.apply(this.scene, this.ambience, engine.weather.wetness, this.sunDir);
+    this.envProbe.apply(this.scene, this.ambience, engine.weather.wetness, this.sunDir, this.look.sky);
 
     // THE COLOUR GRADE BELONGS TO THE TIME OF DAY. Until issue #78 there was no
     // colour grade at all: the frame went from ACES straight to the screen, and
@@ -1137,7 +1217,7 @@ export class Renderer {
     // that assignment happens in a promise callback and this line has already
     // run by then; the dome below hides itself when the capture wins.
     //
-    // With no `public/assets/hdri/` on the machine the capture never arrives,
+    // With no `public/assets/sky/` on the machine the capture never arrives,
     // this stays null, and the generated dome is the background exactly as it
     // was before any of this — which is the guarantee `probe:env` holds.
     this.scene.background = null;
@@ -1162,8 +1242,13 @@ export class Renderer {
     this.applyWeather(engine, true);
   }
 
+  /** Called for every crash as it is drawn, so that it can be heard as well. */
+  onImpact: ((x: number, z: number, severity: number, own: boolean) => void) | null = null;
+
   /** The ambience's own fog colour, before the weather greys it down. */
   private fogColour = 0xc6d8e8;
+  /** The circuit's own light, haze and sky. */
+  private look: CircuitLook = lookOf('');
   /** Wetness the scene was last dressed for, so the work can be skipped. */
   private dressedWetness = -1;
 
@@ -1193,7 +1278,7 @@ export class Renderer {
 
     // Visibility. A wet circuit is a hazy one — the spray of twenty-two cars is
     // the largest part of it and the low cloud is the rest.
-    const far = 1700 - wet * 900;
+    const far = this.look.haze.reachM * (1 - wet * 0.53);
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (fog) {
       fog.density = 1.9 / far;
@@ -1212,14 +1297,14 @@ export class Renderer {
       skyMat.uniforms.cloudAmount.value = night ? base * 0.3 : base;
       // A rain deck takes the sun with it and scatters what is left, or the wet
       // road throws back a white glare from a sun nobody can see.
-      if (this.ambience === 'day') {
-        const dim = clamp01(wet * 1.6);
-        this.sun.intensity = 2.6 * (1 - 0.95 * dim);
-        // Lamps standing in for bounced light must not be mirrored in a puddle.
-        this.rim.intensity = 0.9 * (1 - 0.97 * dim);
-        this.fill.intensity = 0.55 * (1 - 0.95 * dim);
-        this.hemi.intensity = 0.75 * (1 + 1.6 * dim);
-      }
+      const dim = clamp01(wet * 1.6);
+      const dry = this.dryLamps;
+      const day = this.ambience === 'day';
+      if (this.ambience !== 'night') this.sun.intensity = dry.sun * (1 - 0.985 * dim);
+      // Lamps standing in for bounced light must not be mirrored in a puddle.
+      this.rim.intensity = dry.rim * (1 - 0.97 * dim);
+      this.fill.intensity = dry.fill * (1 - 0.95 * dim);
+      this.hemi.intensity = dry.hemi * (1 + (day ? 1.6 : 0.3) * dim);
       skyMat.uniforms.uRain.value = night ? 0 : clamp01(wet * 1.6) * 0.92;
     }
 
@@ -1236,7 +1321,7 @@ export class Renderer {
 
     // The probe: a flattened sun and a ground mirror term, both already
     // implemented and both previously frozen at the session's opening wetness.
-    this.envProbe.apply(this.scene, this.ambience, wet);
+    this.envProbe.apply(this.scene, this.ambience, wet, this.sunDir, this.look.sky);
   }
 
   /** Player preference, kept across sessions. */
@@ -1248,6 +1333,12 @@ export class Renderer {
   }
 
   unloadSession(): void {
+    this.finishing = false;
+    this.runOn = null;
+    this.director.shot = null;
+    // It holds the paint of the car that is about to go, and would go on
+    // painting the next one with the last circuit.
+    this.reflections?.release();
     releaseTyreTextures();
     if (this.racingLine) {
       this.scene.remove(this.racingLine.mesh);
@@ -1269,6 +1360,7 @@ export class Renderer {
       this.scene.remove(this.trackMeshes.root);
       this.trackMeshes.dispose();
       this.trackMeshes = null;
+      this.director.groundAt = null;
     }
     if (this.paddock) {
       this.scene.remove(this.paddock.root);
@@ -1285,11 +1377,11 @@ export class Renderer {
       this.startGantry.dispose();
       this.startGantry = null;
     }
-    if (this.pitCrew) {
-      this.scene.remove(this.pitCrew.root);
-      this.pitCrew.dispose();
-      this.pitCrew = null;
+    for (const c of this.pitCrews) {
+      this.scene.remove(c.root);
+      c.dispose();
     }
+    this.pitCrews = [];
     if (this.marshalPosts) {
       this.scene.remove(this.marshalPosts.root);
       this.marshalPosts.dispose();
@@ -1300,6 +1392,11 @@ export class Renderer {
       this.floodlights.dispose();
       this.floodlights = null;
     }
+    this.ghost = null;
+    this.ghostCar?.dispose();
+    this.ghostCar = null;
+    this.carShadows?.dispose();
+    this.carShadows = null;
     if (this.safetyCar) {
       this.scene.remove(this.safetyCar.root);
       this.safetyCar.dispose();
@@ -1312,6 +1409,7 @@ export class Renderer {
     this.carVisuals.length = 0;
     this.leanRoll.length = 0;
     this.leanPitch.length = 0;
+    this.steerShown.length = 0;
   }
 
   /** Handles a viewport change. */
@@ -1323,12 +1421,7 @@ export class Renderer {
   private applySize(): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    // Cap the device pixel ratio before the dynamic scaler even starts. A phone
-    // reporting DPR 3 is asking for nine times the pixels of DPR 1 for a
-    // difference almost nobody can see on a moving image.
-    const dprCap = this.quality === 'low' ? 2 : 2.5;
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-    this.renderer.setPixelRatio(dpr * this.resolutionScale);
+    this.renderer.setPixelRatio(this.fullRatio() * this.resolutionScale);
     this.renderer.setSize(w, h, false);
 
     // The composer's targets are sized in device pixels, and it does not read
@@ -1340,62 +1433,37 @@ export class Renderer {
     this.effects?.setProjection(this.director.camera.fov, buffer.y);
   }
 
-  private readonly tmpSize = new THREE.Vector2();
-
   /**
-   * What a frame costs, in milliseconds: the mean of the fastest 90% of the
-   * window.
+   * Device pixels to a CSS pixel before the dynamic scaler has its say.
    *
-   * A trimmed mean rather than either of the obvious choices, and both of the
-   * obvious choices are wrong here:
-   *
-   *  - A plain MEAN is what the old scaler used, and one 200ms hitch in half a
-   *    second drags it from 60fps to 30 on its own. That is what made the
-   *    scaler collapse the image over a shader compile.
-   *
-   *  - A MEDIAN cannot see judder at all. Under vsync a machine that misses
-   *    every other frame produces exactly two frame times, 16.7ms and 33.3ms,
-   *    and as long as a bare majority land on the fast one the median reads a
-   *    flawless 16.7 — measured here at 45fps on Spa with a median of 17.2ms.
-   *    The scaler would have sat at full resolution calling it 60fps.
-   *
-   * Discarding the slowest tenth removes the hitches without hiding sustained
-   * missed frames, so a 60/40 split between 16.7 and 33.3 reads as 22ms, which
-   * is what it feels like.
+   * A phone reporting 3 is asking for nine times the pixels of 1 for a difference
+   * almost nobody can see on a moving image, and a laptop's or a 4K screen for
+   * five to eight million of them, with a dozen passes over each. So there is a
+   * ceiling on the total as well, unless the player has set a resolution.
    */
-  private frameCostMs(): number {
-    const n = this.frameFilled;
-    const a = this.frameSort;
-    for (let i = 0; i < n; i++) a[i] = this.frameTimes[i];
-    // An insertion sort on 45 numbers allocates nothing and beats `sort` with a
-    // comparator, which matters in a per-frame path.
-    for (let i = 1; i < n; i++) {
-      const v = a[i];
-      let j = i - 1;
-      while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j--; }
-      a[j + 1] = v;
-    }
-    const keep = Math.max(1, Math.floor(n * 0.9));
-    let sum = 0;
-    for (let i = 0; i < keep; i++) sum += a[i];
-    return sum / keep;
+  private fullRatio(): number {
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality === 'low' ? 2 : 2.5);
+    if (this.prefs.resolution !== 'auto') return dpr;
+    const css = Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight);
+    return Math.min(dpr, Math.sqrt(MOST_PIXELS[this.quality] / css));
   }
 
-  /** Throws away the history. Called whenever the resolution changes. */
-  private resetFrameWindow(): void {
-    this.frameIdx = 0;
-    this.frameFilled = 0;
+  private fullPixels(): number {
+    return Math.max(1, this.canvas.clientWidth * this.canvas.clientHeight * this.fullRatio() ** 2);
   }
+
+  /** See `FrameMemory.ts`. Only what was measured is worth keeping. */
+  private remember(): void {
+    if (this.tierPref !== 'auto') return;
+    const s = this.scaler;
+    rememberFrame({ tier: this.quality, pixels: s.scale < s.limit ? Math.round(this.fullPixels() * s.scale ** 2) : null });
+  }
+
+  private readonly tmpSize = new THREE.Vector2();
 
   /** Puts the scaler back to a clean slate. Called when a session loads. */
   private resetResolutionScaler(): void {
-    this.resetFrameWindow();
-    this.sessionTime = 0;
-    this.graceLeft = SCALE_GRACE_S;
-    this.scaleCooldown = 0;
-    this.climbCeiling = Math.min(MAX_SCALE, this.features.maxResolutionScale);
-    this.lastClimbAt = -1e9;
-    this.lastDropAt = -1e9;
+    this.scaler.reset(this.features.maxResolutionScale);
     // The timers go; the demotion counts and the latch STAY. Those describe the
     // device, which has not changed between one session load and the next, and
     // forgetting them would hand a machine that genuinely cannot hold a tier
@@ -1444,8 +1512,8 @@ export class Renderer {
     const move = this.autoTier.update(this.features.tier, {
       dt,
       costMs: med,
-      atMinScale: this.resolutionScale <= MIN_SCALE + 1e-6,
-      atCeiling: this.resolutionScale >= Math.min(this.climbCeiling, MAX_SCALE) - 1e-6,
+      atMinScale: this.scaler.spent,
+      atCeiling: this.scaler.atCeiling,
     });
     if (move) this.moveTier(move);
   }
@@ -1468,7 +1536,8 @@ export class Renderer {
   private moveTier(m: AutoTierMove): void {
     this.applyResolved(applyOverrides(m.to, this.features.detectedTier, true, this.prefs));
     // The frames either side of a tier change describe two different pictures.
-    this.resetFrameWindow();
+    this.scaler.clearWindow();
+    this.remember();
     const notice = tierNoticeFor(m);
     if (!notice) return;
     if (this.onTierNotice) this.onTierNotice(notice);
@@ -1494,6 +1563,16 @@ export class Renderer {
    * is a different file with a different owner.
    */
   private presentTierNotice(n: TierNotice): void {
+    this.showNotice(n, 8000);
+  }
+
+  /** Two short lines at the foot of the picture, over whatever screen is up. */
+  say(text: string, hint: string, forMs = 2500): void {
+    this.showNotice({ text, hint }, forMs);
+  }
+
+  /** `forMs` of zero stays until something replaces it. */
+  private showNotice(n: TierNotice, forMs: number): void {
     if (typeof document === 'undefined') return;
     const host = this.canvas.parentElement ?? document.body;
     if (!this.tierNoticeEl) {
@@ -1503,7 +1582,7 @@ export class Renderer {
       el.style.cssText = [
         'position:fixed', 'left:50%', 'transform:translateX(-50%)',
         'bottom:calc(64px + env(safe-area-inset-bottom, 0px))',
-        'z-index:60', 'pointer-events:none', 'max-width:min(420px, 86vw)',
+        'z-index:400', 'pointer-events:none', 'max-width:min(420px, 86vw)',
         'padding:9px 14px', 'border-radius:9px', 'text-align:center',
         'background:rgba(8,10,15,0.86)', 'border:1px solid rgba(255,255,255,0.14)',
         'box-shadow:0 6px 22px rgba(0,0,0,0.45)',
@@ -1527,102 +1606,26 @@ export class Renderer {
     }
     el.style.opacity = '1';
     if (this.tierNoticeTimer) clearTimeout(this.tierNoticeTimer);
+    this.tierNoticeTimer = 0;
+    if (forMs <= 0) return;
     this.tierNoticeTimer = setTimeout(() => {
       if (this.tierNoticeEl) this.tierNoticeEl.style.opacity = '0';
       this.tierNoticeTimer = 0;
-    }, 8000) as unknown as number;
+    }, forMs) as unknown as number;
   }
 
-  /**
-   * Adjusts resolution to hold a playable frame rate.
-   *
-   * Three things this has to get right, all of which the previous version got
-   * wrong and all of which were measured on a real GPU rather than reasoned
-   * about:
-   *
-   *   1. It must be able to go back up. The old climb condition was "faster
-   *      than 68fps", which a vsync-limited display can never report; the game
-   *      therefore ran the entire session at the floor. See `CLIMB_MS`.
-   *
-   *   2. It must ignore the start of a session. Shader compilation and the
-   *      first texture uploads cost five seconds at 3-15fps on hardware that
-   *      then holds 60 without effort. Reacting to that put every session at
-   *      the floor within two seconds of the lights going out, and nothing
-   *      afterwards could undo it. See `SCALE_GRACE_S`.
-   *
-   *   3. It must judge on a statistic that sees sustained judder but not a
-   *      one-off hitch — a plain mean sees only the hitch, a median sees only
-   *      the judder. See `frameCostMs`.
-   *
-   * Still deliberately asymmetric: down in 0.1 steps after 1.2s, up in 0.05
-   * steps after 2.5s, and if a climb is followed by a drop the level that
-   * failed is remembered as a ceiling and not retried for `CEILING_RELAX_S`.
-   * That is what stops it pulsing between two resolutions, which is worse to
-   * look at than either of them.
-   */
+  /** Adjusts resolution to hold a playable frame rate. The rule is `ResolutionScaler`. */
   private updateResolutionScale(dt: number): void {
-    // A tab-switch, a breakpoint or a thermal stall is not a frame time.
-    if (dt > 0 && dt < 0.5) {
-      this.frameTimes[this.frameIdx] = dt * 1000;
-      this.frameIdx = (this.frameIdx + 1) % SCALE_WINDOW;
-      if (this.frameFilled < SCALE_WINDOW) this.frameFilled++;
+    const moved = this.scaler.update(dt, this.workMs);
+    if (this.scaler.ready) {
+      this.fps = 1000 / Math.max(this.scaler.cost, 0.001);
+      this.updateAutoTier(dt, this.scaler.tierCost);
     }
-
-    this.sessionTime += dt;
-    this.scaleCooldown -= dt;
-    if (this.graceLeft > 0) {
-      this.graceLeft -= dt;
-      return;
-    }
-    if (this.frameFilled < SCALE_WINDOW) return;
-
-    const med = this.frameCostMs();
-    this.fps = 1000 / Math.max(med, 0.001);
-
-    // Whether the TIER should move is judged on the same window and before the
-    // cooldown, because the tier's own timers are far longer than the scaler's
-    // and it must not be starved by a scaler that is busy oscillating.
-    this.updateAutoTier(dt, med);
-
-    if (this.scaleCooldown > 0) return;
-
-    // Whatever the tier or the player allows. `MAX_SCALE` is the renderer's
-    // hard limit; this is the one in force.
-    const ceiling = Math.min(MAX_SCALE, this.features.maxResolutionScale);
-
-    // A ceiling learned from a failed climb is not permanent. Machines get
-    // busy and then stop being busy — the whole point of this pass is that it
-    // is allowed to change its mind in both directions.
-    if (this.climbCeiling < ceiling && this.sessionTime - this.lastDropAt > CEILING_RELAX_S) {
-      this.climbCeiling = Math.min(ceiling, this.climbCeiling + SCALE_STEP_UP);
-      this.lastDropAt = this.sessionTime;
-    }
-
-    const before = this.resolutionScale;
-    if (med > DROP_MS && this.resolutionScale > MIN_SCALE) {
-      // If this arrives right after a climb, the climb is what caused it.
-      if (this.sessionTime - this.lastClimbAt < CLIMB_VERDICT_S) {
-        this.climbCeiling = clamp(this.resolutionScale - SCALE_STEP_UP, MIN_SCALE, ceiling);
-      }
-      const step = clamp(SCALE_STEP_DOWN * (med / DROP_MS), SCALE_STEP_DOWN, SCALE_STEP_DOWN_MAX);
-      this.resolutionScale = clamp(this.resolutionScale - step, MIN_SCALE, ceiling);
-      this.scaleCooldown = 1.2;
-      this.lastDropAt = this.sessionTime;
-    } else if (med < CLIMB_MS && this.resolutionScale < Math.min(ceiling, this.climbCeiling)) {
-      this.resolutionScale = clamp(this.resolutionScale + SCALE_STEP_UP, MIN_SCALE,
-        Math.min(ceiling, this.climbCeiling));
-      this.scaleCooldown = 2.5;
-      this.lastClimbAt = this.sessionTime;
-    }
-
-    if (this.resolutionScale !== before) {
-      // The frames either side of a resolution change describe two different
-      // images. Mixing them would have the next decision judging the new
-      // resolution on the old one's cost.
-      this.resetFrameWindow();
-      this.applySize();
-    }
+    if (moved) { this.applySize(); this.remember(); }
   }
+
+  /** What the last frame cost the processor, from the moment the browser asked for it. */
+  private workMs = Infinity;
 
   /**
    * Places every car where it should be DRAWN this frame.
@@ -1649,17 +1652,25 @@ export class Renderer {
    *              passing 1 draws the last completed step, which is what this
    *              did before interpolation existed.
    */
-  render(dt: number, alpha: number, engine: RaceEngine, focusCar: CarEntry): void {
+  /**
+   * One frame. With the race stopped only the camera and the screen go on:
+   * smoke hangs, wheels stand, and a photograph is of one moment.
+   */
+  render(dt: number, alpha: number, engine: RaceEngine, focusCar: CarEntry, stopped = false): void {
+    if (this.contextLost) return;
+    const sceneDt = stopped ? 0 : dt;
     // FIRST. Every consumer below — the cars, the cameras, the effects, the
     // shadow frustum, the motion-blur focus — reads the render pose, and they
     // must all read the same one.
     this.updateRenderPoses(engine, alpha);
+    if (this.finishing && engine.over) (this.runOn ??= new RunOn()).apply(engine.cars, engine.track, sceneDt);
     this.updateResolutionScale(dt);
     this.applyWeather(engine);
     this.drainImpacts(engine);
     this.drainDebris(engine);
-    this.syncCars(dt, engine, focusCar);
-    this.wreckage?.advance(dt);
+    this.syncCars(sceneDt, engine, focusCar);
+    this.syncGhost(sceneDt, engine, focusCar);
+    this.wreckage?.advance(sceneDt);
     this.director.update(dt, focusCar, engine.track, engine.world);
 
     const cam = this.director.camera;
@@ -1668,20 +1679,22 @@ export class Renderer {
     // lap, fast enough that a stationary car on the grid is not sitting under a
     // frozen photograph.
     const skyMat = this.sky?.material as THREE.ShaderMaterial | undefined;
-    if (skyMat) skyMat.uniforms.uTime.value += dt;
+    if (skyMat) skyMat.uniforms.uTime.value += sceneDt;
 
     // Particles are sized in metres, so the metres-to-pixels conversion has to
     // track the camera's FOV — which the director widens continuously with
     // speed. Without this, smoke visibly changes size as the car accelerates.
     const buffer = this.renderer.getDrawingBufferSize(this.tmpSize);
     this.effects.setProjection(cam.fov, buffer.y);
-    this.effects.update(dt, engine, cam.position);
+    this.effects.update(sceneDt, engine, cam.position);
 
     // Driven from the focused car, so a spectator camera still shows the line
     // relevant to whoever is being watched — including what that car can
     // actually do, which is not what the reference car the line was solved for
     // can do. See `capabilityOf`.
     if (this.racingLine) {
+      // A driving aid, and nobody is driving in a picture.
+      this.racingLine.setVisible(this.racingLineVisible && !this.director.shot && !this.watching);
       const cap = capabilityOf(focusCar.physics, engine.track.solverParams.maxSpeedMs);
       this.racingLine.update(focusCar.renderS, focusCar.physics.speedMs, cap);
     }
@@ -1697,13 +1710,14 @@ export class Renderer {
 
     // The crew. Poses twenty-one figures from the engine's own resolved stop
     // while a car is in its box, and returns after one branch when none is.
-    this.pitCrew?.update(engine);
+    this.crewed.clear();
+    for (const c of this.pitCrews) c.update(engine, this.director.camera.position, this.crewed);
     this.startGantry?.update(engine);
 
     // The marshal panels. Cheap: the colour buffer is only touched on the frame
     // a sector's flag actually changes.
-    this.marshalPosts?.update(engine.raceControl);
-    this.syncSafetyCar(dt, engine);
+    this.marshalPosts?.update(engine.raceControl, sceneDt, this.finishing);
+    this.syncSafetyCar(sceneDt, engine);
 
     // The radial blur converges on the point the car is heading for, not the
     // centre of the screen. In a corner the vanishing point swings wide, and
@@ -1745,7 +1759,7 @@ export class Renderer {
 
     this.cascades.update(
       focusCar.renderX, engine.track.elevationAt(focusCar.renderS), focusCar.renderZ, focusCar.renderHeading);
-    this.syncFx(dt, engine, focusCar, cam);
+    this.syncFx(sceneDt, engine, focusCar, cam);
 
     // Mirror feeds, immediately before the frame that samples them.
     //
@@ -1787,10 +1801,47 @@ export class Renderer {
     }
 
     this.post.render(this.scene, cam);
+
+    // Work, as opposed to waiting for the screen. The page's own clock reads the
+    // moment this frame was asked for, so the simulation that ran first counts.
+    const asked = document.timeline?.currentTime;
+    this.workMs = typeof asked === 'number' ? performance.now() - asked : Infinity;
   }
 
   private readonly fxColor = new THREE.Color();
   private lastMode = '';
+
+  // Kept between frames: a list built sixty times a second is a pause for the
+  // garbage collector every few seconds, and those land as stutter.
+  private readonly fxCars: FxCar[] = [];
+  private fxSafety: FxCar | null = null;
+  private readonly fxSlots: FxCar[] = [];
+  private readonly hidden: THREE.Object3D[] = [];
+  private readonly paintList: THREE.MeshStandardMaterial[] = [];
+
+  /** The lamps as the time of day sets them, before any rain. */
+  private readonly dryLamps = { sun: 1, rim: 1, fill: 1, hemi: 1 };
+
+  /** How big something on the ground is on the screen, by last frame's camera. */
+  private pixelsAcross(metres: number, x: number, z: number): number {
+    const cam = this.director.camera;
+    const far = Math.hypot(x - cam.position.x, z - cam.position.z);
+    return (metres * this.canvas.clientHeight) / Math.max(1, far * 2 * Math.tan((cam.fov * Math.PI) / 360));
+  }
+
+  /** What a reflection should not show, with one more thing if there is one. */
+  private hideList(also: THREE.Object3D | null): THREE.Object3D[] {
+    const hide = this.hidden;
+    hide.length = 0;
+    hide.push(this.effects.root);
+    if (also) hide.push(also);
+    if (this.racingLine) hide.push(this.racingLine.mesh);
+    if (this.pitBox) hide.push(this.pitBox.root);
+    for (const g of this.verges) hide.push(g.root);
+    return hide;
+  }
+
+  private readonly lastEye = new THREE.Vector3();
 
   /** Rain rings, live paint reflections, and the numbers the post chain needs. */
   private syncFx(dt: number, engine: RaceEngine, focusCar: CarEntry, cam: THREE.PerspectiveCamera): void {
@@ -1798,22 +1849,39 @@ export class Renderer {
     const high = this.quality === 'high';
     this.ripples.update(this.renderer, dt, this.quality === 'low' ? 0 : clamp01(w.rainRate * 1.4));
     setAdvancedSurfaces(high && this.post.fx ? 1 : 0, this.sunDir);
+    // How far the ground goes by under this frame. A slow frame shows no more of it than a
+    // sixtieth of a second, and a cut to another camera is not a movement.
+    const dx = cam.position.x - this.lastEye.x, dz = cam.position.z - this.lastEye.z;
+    if (dt >= 1e-4) {
+      const k = Math.hypot(dx, dz) > 25 ? 0 : Math.min(1, 1 / 60 / dt);
+      setGroundRush(dx * k, dz * k);
+      this.lastEye.copy(cam.position);
+    }
     this.effects.setVolumes(this.post.fx);
     for (const v of this.verges) {
       v.root.visible = this.quality !== 'low';
       v.update(dt, cam.position);
     }
 
+    this.trackMeshes?.trees?.update(dt, cam.position, high ? 72 : 44);
+
     // Not before the shadow maps exist: the cube is drawn ahead of the first frame.
     if (high && this.sun.shadow.map) {
       const v = this.carVisuals[engine.cars.indexOf(focusCar)];
       if (v) {
         this.reflections ??= new LiveReflections(this.renderer);
-        const hide: THREE.Object3D[] = [v.root, this.effects.root];
-        if (this.racingLine) hide.push(this.racingLine.mesh);
-        if (this.pitBox) hide.push(this.pitBox.root);
-        for (const g of this.verges) hide.push(g.root);
-        this.reflections.update(this.scene, v.root.position, hide, [v.paint]);
+        const hide = this.hideList(v.root);
+        // A car further off than this is a few pixels of a curved panel.
+        for (const o of this.carVisuals) {
+          if (o === v) continue;
+          if (o.root.position.distanceToSquared(v.root.position) > MIRRORED_M * MIRRORED_M) hide.push(o.root);
+          else o.setMirrored(true);
+        }
+        this.paintList[0] = v.paint;
+        this.reflections.update(this.scene, v.root.position, hide, this.paintList);
+        for (const o of this.carVisuals) {
+          if (o !== v && o.root.position.distanceToSquared(v.root.position) <= MIRRORED_M * MIRRORED_M) o.setMirrored(false);
+        }
       }
     } else if (this.reflections) {
       this.reflections.dispose();
@@ -1821,8 +1889,9 @@ export class Renderer {
     }
 
     if (!this.post.fx) return;
-    if (this.director.mode !== this.lastMode) {
-      this.lastMode = this.director.mode;
+    const view = this.director.lookBack ? 'back' : this.director.mode;
+    if (view !== this.lastMode) {
+      this.lastMode = view;
       this.post.noteCut();
     }
     cam.updateMatrixWorld();
@@ -1834,25 +1903,31 @@ export class Renderer {
       const i = t.indexAt(s);
       pl.normal.set(-t.tx[i] * slope, 1, -t.tz[i] * slope).normalize();
       pl.point.set(t.px[i], t.elevationAt(s) + 0.02, t.pz[i]);
-      const hide: THREE.Object3D[] = [this.effects.root];
-      if (this.sky) hide.push(this.sky);
-      if (this.racingLine) hide.push(this.racingLine.mesh);
-      if (this.pitBox) hide.push(this.pitBox.root);
-      for (const g of this.verges) hide.push(g.root);
-      pl.update(this.scene, cam, hide);
+      pl.update(this.scene, cam, this.hideList(this.sky));
     } else if (this.planar) {
       this.planar.valid = false;
     }
-    const cars = this.carVisuals
-      .map((v, i) => ({ v, car: engine.cars[i] }))
-      .filter(({ v, car }) => v && car && v.root.visible)
-      .map(({ v, car }) => ({
-        root: v.root,
-        spin: (car.physics.speedMs / v.tyreRadiusM) * dt,
-        hot: !car.retired && engine.started,
-        d: v.root.position.distanceToSquared(cam.position),
-      }))
-      .sort((a, b) => a.d - b.d);
+    const cars = this.fxCars;
+    cars.length = 0;
+    for (let i = 0; i < this.carVisuals.length; i++) {
+      const v = this.carVisuals[i], car = engine.cars[i];
+      if (!v || !car || !v.root.visible) continue;
+      const slot = this.fxSlots[i] ??= { root: v.root, spin: 0, hot: false, size: RACER_SIZE, d: 0 };
+      slot.root = v.root;
+      slot.spin = (car.physics.speedMs / v.tyreRadiusM) * dt;
+      slot.hot = !car.retired && engine.started;
+      slot.d = v.root.position.distanceToSquared(cam.position);
+      cars.push(slot);
+    }
+    const sc = this.safetyCar;
+    if (sc?.root.visible) {
+      const slot = this.fxSafety ??= { root: sc.root, spin: 0, hot: false, size: SAFETY_CAR_SIZE, d: 0 };
+      slot.root = sc.root;
+      slot.spin = (engine.raceControl.safetyCar.speedMs / 0.345) * dt;
+      slot.d = sc.root.position.distanceToSquared(cam.position);
+      cars.push(slot);
+    }
+    cars.sort(nearestFirst);
     const night = this.ambience === 'night';
     const cover = clamp01(Math.max(w.wetness, w.rainRate) * 1.5);
     this.post.setFrame({
@@ -1923,9 +1998,20 @@ export class Renderer {
   private readonly tmpVec = new THREE.Vector3();
   private readonly focusUv = new THREE.Vector2(0.5, 0.5);
 
+  /** Somebody is watching rather than driving. */
+  watching = false;
+
+  /** The next picture is of another moment, or from somewhere else altogether. */
+  jump(): void {
+    this.director.jump();
+    this.effects.jump();
+    for (const c of this.pitCrews) c.jump();
+    this.post.noteCut();
+  }
+
   /** A full-screen flash — start lights going out, a heavy impact. */
   flash(strength: number, decayPerSecond: number, colour: THREE.ColorRepresentation): void {
-    this.post.triggerFlash(strength, decayPerSecond, colour);
+    this.post.triggerFlash(flashStrength(strength, this.comfort), decayPerSecond, colour);
   }
 
   /**
@@ -1945,6 +2031,8 @@ export class Renderer {
       if (!car) continue;
       const y = engine.track.elevationAt(car.renderS);
       this.effects.reportImpact(car.physics.position.x, y, car.physics.position.y, ev.severity);
+
+      this.onImpact?.(car.physics.position.x, car.physics.position.y, ev.severity, car === engine.playerCar);
 
       // Whether the hit shed any bodywork is not decided here any more. It is
       // decided in the simulation, because a piece of carbon on the racing line
@@ -2034,6 +2122,8 @@ export class Renderer {
    * The only thing that IS remembered is which parts have already been thrown on
    * the ground, because debris is spawned once, on the transition.
    */
+  private readonly partHealth: Record<BodyPartId, number> = { frontWing: 1, rearWing: 1, sidepodL: 1, sidepodR: 1 };
+
   private syncDamage(car: CarEntry, v: CarVisual): void {
     const h = car.damage.health;
 
@@ -2041,12 +2131,11 @@ export class Renderer {
     // A part is gone when its component is in the 'critical' band. The front
     // wing takes the worse of its two halves: an F1 wing is one assembly on two
     // mounts, and losing either side takes the whole thing off.
-    const condition: Record<BodyPartId, number> = {
-      frontWing: Math.min(h.frontWingL, h.frontWingR),
-      rearWing: h.rearWing,
-      sidepodL: h.sidepodL,
-      sidepodR: h.sidepodR,
-    };
+    const condition = this.partHealth;
+    condition.frontWing = Math.min(h.frontWingL, h.frontWingR);
+    condition.rearWing = h.rearWing;
+    condition.sidepodL = h.sidepodL;
+    condition.sidepodR = h.sidepodR;
 
     for (const id of BODY_PART_IDS) {
       const part = v.bodyParts[id];
@@ -2070,13 +2159,11 @@ export class Renderer {
     // not ask for. That silhouette — one wheel folded under the car — is what
     // reads as a broken car from a hundred metres away, and it is the single
     // most recognisable damage state in the sport.
-    const corners: [number, THREE.Object3D, number][] = [
-      [h.suspFL, v.frontLeftSteer, -1],
-      [h.suspFR, v.frontRightSteer, 1],
-      [h.suspRL, v.rearLeftSteer, -1],
-      [h.suspRR, v.rearRightSteer, 1],
-    ];
-    for (const [health, hub, side] of corners) {
+    for (let corner = 0; corner < 4; corner++) {
+      const health = corner === 0 ? h.suspFL : corner === 1 ? h.suspFR : corner === 2 ? h.suspRL : h.suspRR;
+      const hub = corner === 0 ? v.frontLeftSteer : corner === 1 ? v.frontRightSteer
+        : corner === 2 ? v.rearLeftSteer : v.rearRightSteer;
+      const side = corner % 2 === 0 ? -1 : 1;
       // Nothing until the corner is genuinely hurt, then it runs to fully
       // collapsed at the component's floor.
       const collapse = clamp01((SUSPENSION_BEND_HEALTH - health) / (SUSPENSION_BEND_HEALTH - 0.25));
@@ -2087,6 +2174,20 @@ export class Renderer {
       hub.rotation.z = -side * collapse * 0.42;
       hub.rotation.x = collapse * 0.10;
     }
+  }
+
+  /** Your best lap, where it is now. Null when there is nobody to race. */
+  ghost: GhostPose | null = null;
+  private ghostCar: GhostCar | null = null;
+
+  private syncGhost(dt: number, engine: RaceEngine, focusCar: CarEntry): void {
+    if (!this.ghost && !this.ghostCar) return;
+    if (!this.ghostCar) {
+      const ambience = engine.track.def.ambience;
+      this.ghostCar = new GhostCar(this.features.detail === 'low', ambience === 'night' ? 0.55 : 1.5);
+      this.scene.add(this.ghostCar.root);
+    }
+    this.ghostCar.update(engine.track, this.ghost, { x: focusCar.renderX, z: focusCar.renderZ }, dt);
   }
 
   /** Copies simulation state onto the visuals. */
@@ -2126,7 +2227,7 @@ export class Renderer {
 
     // Wheels turn at the speed the car is doing. A course car whose wheels are
     // stationary while it circulates is the single most obvious tell there is.
-    const spin = (sc.speedMs / 0.35) * dt;
+    const spin = (sc.speedMs / 0.345) * dt;
     for (const w of v.wheelSpin) w.rotation.x += spin;
 
     // ...and the fronts point where the road goes. The safety car has no driver
@@ -2159,6 +2260,10 @@ export class Renderer {
     // `wheelSpin` doubles as the wall clock the rear lights flash against.
     // Shared across the field on purpose — twenty units of one part number, all
     // switched by the same rule, do not flash out of phase with each other.
+
+    const shadows = this.sun.castShadow
+      ? this.carShadows ??= new CarShadows(this.scene, engine.cars.length) : null;
+    shadows?.begin();
 
     for (let i = 0; i < engine.cars.length; i++) {
       const car = engine.cars[i];
@@ -2204,7 +2309,11 @@ export class Renderer {
         v.root.visible = false;
         continue;
       }
-      v.root.visible = true;
+      // Nineteen cars standing in the pits are nearly five hundred draws, from
+      // the far side of the circuit as much as from the pit straight.
+      v.root.visible = car === focusCar || !car.inPitLane || car.physics.speedMs > 2
+        || this.pixelsAcross(PARKED_LENGTH_M, car.renderX, car.renderZ) > PARKED_MIN_PX;
+      if (!v.root.visible) continue;
 
       this.syncDamage(car, v);
 
@@ -2248,7 +2357,12 @@ export class Renderer {
       // a sixty-metre threshold is not something anybody can see, and reading it
       // here rather than after the director runs keeps all the per-car work in
       // one loop.
-      v.updateDetail(this.director.camera.position.distanceTo(v.root.position));
+      const h = car.damage.health;
+      const intact = !car.retired && !car.inPitLane
+        && BODY_PART_IDS.every((id) => v.bodyParts[id].attached)
+        && Math.min(h.suspFL, h.suspFR, h.suspRL, h.suspRR) > 0.6;
+      const away = this.director.camera.position.distanceTo(v.root.position);
+      v.updateDetail(away, intact);
 
       // THE ROAD'S OWN ATTITUDE — issue #71, and it is the larger half of
       // *"one the wheels are in the ground not sure how thats possible"*.
@@ -2305,6 +2419,23 @@ export class Renderer {
         roll = lean.roll;
         pitch = lean.pitch;
       }
+      // Each wheel stands on what is really under it: a kerb, a dip, a verge that
+      // lies lower than the road. The body follows on its springs.
+      const g = this.underWheels;
+      if (car.retired || car.inPitBox) {
+        g.travelM.fill(0); g.heaveM = 0; g.rollRad = 0; g.pitchRad = 0;
+      } else {
+        wheelGround(track, engine.surfaces, (gs, gl) => bankedCarGroundY(track, gs, gl),
+          car.renderS, car.renderLateral, car.renderHeading,
+          { y: v.root.position.y, pitch: surf.pitch, roll: surf.roll }, g);
+      }
+      // The eye has a pose of its own, and the cockpit must not move round it.
+      if (inside) { g.heaveM = 0; g.rollRad = 0; g.pitchRad = 0; }
+      const heave = this.bodyHeave[i] = damp(this.bodyHeave[i] ?? 0, g.heaveM, 22, dt);
+      this.bodyRoll[i] = damp(this.bodyRoll[i] ?? 0, g.rollRad, 22, dt);
+      this.bodyPitch[i] = damp(this.bodyPitch[i] ?? 0, g.pitchRad, 22, dt);
+      v.root.position.y += heave;
+      v.planted.position.y = -heave;
       this.leanRoll[i] = damp(this.leanRoll[i], roll, 8, dt);
       this.leanPitch[i] = damp(this.leanPitch[i], pitch, 8, dt);
 
@@ -2317,11 +2448,19 @@ export class Renderer {
       // same Euler and both were wrong together, which is why it never showed
       // up as a mismatch. Issue #71.
       v.root.rotation.set(
-        surf.pitch + this.leanPitch[i],
+        surf.pitch + this.leanPitch[i] + this.bodyPitch[i],
         car.renderHeading,
-        surf.roll + this.leanRoll[i],
+        surf.roll + this.leanRoll[i] + this.bodyRoll[i],
         'YXZ',
       );
+      // The body leans and the tyres do not. A wreck lies over as one piece.
+      if (car.retired) {
+        v.planted.quaternion.identity();
+      } else {
+        this.roadEuler.set(surf.pitch, car.renderHeading, surf.roll, 'YXZ');
+        v.planted.quaternion.copy(v.root.quaternion).invert()
+          .multiply(this.roadQuat.setFromEuler(this.roadEuler));
+      }
 
       // AND THE LEAN HAS TO STAND ON SOMETHING — issue #58, *"one the wheels
       // are in the ground not sure how thats possible"*. The rotation above is
@@ -2337,16 +2476,8 @@ export class Renderer {
       // it is what puts the tyres on the road — and a lift taken against the
       // horizontal would launch every car on a banked corner.
       //
-      // ONLY FOR A WRECK, and the omission is deliberate and unchanged by #71.
-      // A running car's roll and pitch model the BODY moving on its suspension
-      // while the tyres stay planted, and this rig cannot express that —
-      // `Renderer` places the whole visual at one height and nothing moves the
-      // body relative to the wheels (see `CarMesh.frontCornerForProbe`).
-      // Lifting the whole car under braking would draw it hopping off the road,
-      // which is a worse artefact than the one it fixes, and it is transient in
-      // a way a wreck's lean is not. The wreck's lean is a settled pose on a
-      // stationary car, and a stationary car stands on the ground. Recorded in
-      // PROJECT.md section 7.
+      // Only for a wreck. On a running car the lean is the body's alone and the
+      // wheels, which hang from `planted`, never leave the road plane.
       if (car.retired) {
         v.root.position.y += groundLift(
           v.root.rotation.x, v.root.rotation.y, v.root.rotation.z,
@@ -2372,13 +2503,24 @@ export class Renderer {
       // about Y, but that lives on the MESH, inside the spin group, so the axis
       // being spun about is the car's own x on every corner. The tyre is a solid
       // of revolution either way.
-      const spin = (p.speedMs / v.tyreRadiusM) * dt;
-      v.frontLeftSpin.rotation.x += spin;
-      v.frontRightSpin.rotation.x += spin;
-      v.rearLeftSpin.rotation.x += spin;
-      v.rearRightSpin.rotation.x += spin;
+      // Each at its own rate, so a locked wheel stands still and a spinning one
+      // runs away. The mesh's names are the other way round to the driver's: its
+      // "left" wheels are on the driver's right.
+      const hub = v.tyreRadiusM;
+      const turn = p.wheelRateRadS;
+      v.frontLeftSpin.rotation.x += turn[WHEEL_FR] * dt;
+      v.frontRightSpin.rotation.x += turn[WHEEL_FL] * dt;
+      v.rearLeftSpin.rotation.x += turn[WHEEL_RR] * dt;
+      v.rearRightSpin.rotation.x += turn[WHEEL_RL] * dt;
+      v.frontLeftSteer.position.y = hub + g.travelM[WHEEL_FR];
+      v.frontRightSteer.position.y = hub + g.travelM[WHEEL_FL];
+      v.rearLeftSteer.position.y = hub + g.travelM[WHEEL_RR];
+      v.rearRightSteer.position.y = hub + g.travelM[WHEEL_RL];
 
-      const steer = car.appliedControls.steer * p.spec.maxSteerRad;
+      // Where the front wheels ARE, positive to the right, and not what was asked
+      // of them: at speed the car takes a few degrees of a full lock, and with
+      // the steering help on it turns with nothing asked at all.
+      const steer = this.steerShown[i] = damp(this.steerShown[i] ?? 0, -p.steerAngleRad, 28, dt);
       v.frontLeftSteer.rotation.y = -steer;
       v.frontRightSteer.rotation.y = -steer;
 
@@ -2396,6 +2538,7 @@ export class Renderer {
             rpmFraction: p.rpmFraction,
             drsOpen: p.drsOpen,
             ersPercent: p.ersChargePercent,
+            data: readWheelData(engine, car, car.appliedControls.ersMode, this.wheelData),
           });
         }
       }
@@ -2471,6 +2614,11 @@ export class Renderer {
       });
       v.setRainLight(lit.on, rearLightLevel(lit, this.wheelSpin));
 
+      // The driver's own car, seen from inside it, is shaded by its real parts.
+      const joined = !!shadows && intact && !inside;
+      v.setCasts(!joined);
+      if (joined) shadows.add(v.root, away);
+
       // Brake glow from braking effort. Cheap and reads brilliantly at night.
       //
       // A disc under load has to end up above the bloom threshold or it is just
@@ -2485,10 +2633,14 @@ export class Renderer {
         (disc.material as THREE.MeshBasicMaterial).color.copy(this.tmpColour);
       }
     }
+    shadows?.end();
   }
 
   /** Frees everything. */
   dispose(): void {
+    this.canvas.removeEventListener('webglcontextlost', this.lost);
+    this.canvas.removeEventListener('webglcontextrestored', this.restored);
+    clearTimeout(this.lossTimer);
     this.unloadSession();
     this.effects.dispose();
     this.effects.setVolumes(null);

@@ -1,15 +1,14 @@
 import type { VergePatches } from './VergeField';
 import * as THREE from 'three';
 import { patchLightingChunks } from './Cascades';
-import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { chamferBox } from './ChamferKit';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { chamferBox, trussGeometry } from './ChamferKit';
 import {
   makeGantryTexture, makeHoardingTexture, makeMarkerTexture,
   BOARD_WIDTH_M, HOARDING_BOARDS,
 } from './Signage';
-import { isPaddockGround } from './Paddock';
 import { byNeighbourhood } from './Neighbourhoods';
-import { buildGrandstandGeometry, grandstandPreset } from './Grandstands';
+import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
 import { clamp01 } from '../core/MathUtils';
 import { SurfaceDetail, SURFACES, type SurfaceProfile } from './SurfaceDetail';
 import {
@@ -24,13 +23,28 @@ import {
   PIT_WALL_HEIGHT_M,
 } from '../track/PitGeometry';
 import {
-  TerrainField, buildTerrainMesh, GROUND_SAMPLE_STRIDE, GROUND_MESH_NAME,
+  TerrainField, buildTerrainMesh, groundTint, GROUND_SAMPLE_STRIDE, GROUND_MESH_NAME,
   type GroundSamples,
 } from './Terrain';
-import type { SceneryItem, WorldModel } from '../track/WorldObstacles';
+import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
-import { buildBackdrop, townBehind } from './Backdrop';
+import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
+import { Planting } from './Planting';
+import { Trees } from './Trees';
+import { buildBarriers, WALL_DEEP_M, WALL_TOP_M } from './Barriers';
+import { fine, matte } from './Finish';
+import { wear, wearAlong } from './Wear';
+import { crowdSheet, facadeSheet, landSheet, treeSheet } from './WorldAssets';
+import { alongTheFence, crowdGeometry, crowdMaterial, fill, onBalconies, scattered, seated } from './Crowd';
+import { paddockYard } from './Paddock';
+import { landMaterial, layLand } from './Country';
+import { campus, gulf, riviera, Town } from './Town';
+import { Distance, hash, smooth } from './Relief';
+import { drawFrond, makePalmGeometry } from './Palms';
+import { buildSurroundings } from './Surroundings';
+import { buildPlinths, buildTerraces, standFloor } from './Terraces';
+import { lookOf } from '../data/tracks/looks';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
 patchLightingChunks();
@@ -50,11 +64,15 @@ patchLightingChunks();
  */
 
 export interface TrackMeshes {
+  /** Scanned trees, or null where the game draws its own. Moved to the eye each frame. */
+  trees: Trees | null;
   /** Everything static: asphalt, kerbs, run-off, grass, walls, scenery. */
   root: THREE.Group;
   /** Where grass grows and stones lie, for `VergeField`. Null where there is none. */
   grass: VergePatches | null;
   stones: VergePatches | null;
+  /** The drawn ground's height, for whatever has to stand on it or clear of it. */
+  groundAt(x: number, z: number): number;
   /** Disposes every geometry and material this created. */
   dispose(): void;
 }
@@ -103,6 +121,13 @@ export function bankHeight(bank: number, lat: number, halfWidth: number): number
  * but there is still ground to draw — the garages and the paddock stand on it.
  */
 const VERGE_FALLBACK_M = 16;
+/** Where the ground beside the road is cut across, metres out: level, and beside banking. */
+const FLAT_CUTS_M: readonly number[] = [0];
+const BANKED_CUTS_M: readonly number[] = [0, 0.6, 1.185, 1.8, 2.5, 3.3, 4.2, 5.3, 6.8, 9.5];
+/** The widest of those near the mat. */
+const CUT_M = 0.9;
+/** One flat strip may be this far off the ground it stands for before it is cut, metres. */
+const WARP_MAX_M = 0.003;
 /** Most the ground beside the road may step in or out between nodes, metres. */
 export const SHOULDER_SLOPE_M = 0.6;
 /**
@@ -153,6 +178,8 @@ export const Y_RUNOFF = 0.0;
  * fight.
  */
 const Y_ASTRO = 0.006;
+/** Never prouder than the kerb it lies behind. */
+const MAT_LIFT_MAX_M = 0.05;
 /**
  * Height of the ASPHALT above the elevation the simulation uses, metres.
  *
@@ -489,7 +516,7 @@ const DRS_MARK_W_M = 0.4;
  */
 const FURNITURE_CLEARANCE_M = 1.2;
 
-const COLOUR = {
+const BASE_COLOUR = {
   // Asphalt's real albedo is around 0.10, which is sRGB 0x58 — not the near
   // black it is usually guessed at. The previous 0x1d survived daylight only
   // because a 2.6-intensity sun was compensating for it; under floodlights it
@@ -501,7 +528,7 @@ const COLOUR = {
   /** Scratch for the along-track shade drift; never read directly. */
   asphaltMix: new THREE.Color(),
   /** Pale, dusty gravel: what a run-off trap is actually filled with. */
-  gravel: new THREE.Color(0x8d8574),
+  gravel: new THREE.Color(0x81786a),
   whiteLine: new THREE.Color(0xd8dade),
   kerbA: new THREE.Color(0xc8353c),
   kerbB: new THREE.Color(0xe8e8ea),
@@ -518,17 +545,12 @@ const COLOUR = {
   wall: new THREE.Color(0x9aa0a8),
   /** Painted stripe along the top of a street circuit's wall. */
   wallStripe: new THREE.Color(0xd8dce2),
-  /** Concrete footing under the armco, and the fence rail above it. */
+  /** Under a flyover, and other concrete in the shade. */
   wallBase: new THREE.Color(0x6f757e),
-  /** Galvanised steel: bright, slightly blue, and it catches the sun. */
-  armco: new THREE.Color(0xb9c0c9),
-  /** The shadowed gap between the two rails. */
-  armcoGap: new THREE.Color(0x2a2e35),
   pit: new THREE.Color(0x33363c),
   startLine: new THREE.Color(0xe8e8ea),
-  /** Pit wall: painted white concrete under a sponsor band. */
+  /** Pit wall: pale concrete behind its boards. */
   pitWallFace: new THREE.Color(0xd7dade),
-  pitWallBand: new THREE.Color(0xa2242c),
   pitWallTop: new THREE.Color(0xb6bbc1),
   /** Pit-lane edge kerbing. Blue down the wall, green round the entry road. */
   pitKerbBlue: new THREE.Color(0x1d4fa0),
@@ -536,50 +558,18 @@ const COLOUR = {
   /** The stop bar inside a pit box: yellow, so it reads against the asphalt. */
   pitBoxMark: new THREE.Color(0xd8c23a),
   /** Box outline on the pale garage apron, where white would vanish. */
-  pitBoxEdge: new THREE.Color(0x24272c),
+  pitBoxEdge: new THREE.Color(0xd9dcdf),
 };
-
-/** Scenery ground colour by circuit type. */
-function groundColour(scenery: string): THREE.Color {
-  switch (scenery) {
-    case 'desert': return COLOUR.desert;
-    case 'street': return new THREE.Color(0x4a4d54);
-    case 'coastal': return new THREE.Color(0x6d6a55);
-    case 'forest': return new THREE.Color(0x2b4527);
-    default: return COLOUR.grass;
-  }
-}
-
-/**
- * What the nine metres immediately beyond the white line is made of.
- *
- * One colour, 0x4f4034, used to serve every permanent circuit on the calendar,
- * and it is a dark chocolate brown that nothing at a real one is. What is
- * actually there is either pale gravel or grey asphalt, and at a desert circuit
- * it is sand — which is why the reference footage of Bahrain shows the kerb
- * meeting beige, not meeting a dark band. The dark band read as a shadow or a
- * seam around the outside of every corner.
- *
- * A shade off the ground colour behind it in every case, rather than the same
- * value, because the two ARE different surfaces and a run-off that vanishes
- * into the landscape takes the edge of the circuit with it.
- */
-function runoffColourFor(scenery: string): THREE.Color {
-  switch (scenery) {
-    // Sand, a little warmer and lighter than the desert floor behind it.
-    case 'desert': return new THREE.Color(0x9c8763);
-    // A street circuit's run-off is a metre or two of the same asphalt.
-    case 'street': return COLOUR.pit;
-    // Pale, dusty gravel, which is what a trap is filled with.
-    default: return COLOUR.gravel;
-  }
-}
 
 /**
  * Accumulates triangles with vertex colours into one buffer.
  * Building typed arrays up front and filling them beats pushing onto JS arrays
  * for a mesh this size.
  */
+/** A drop beside the road taller than this is held up by concrete. */
+const RETAINED_M = 1.6;
+const RETAINING = new THREE.Color(0x84827b);
+
 class StripBuilder {
   private positions: number[] = [];
   private normals: number[] = [];
@@ -1148,6 +1138,11 @@ export function buildTrackMeshes(
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
 
+  const look = lookOf(track.def.id);
+  const COLOUR = {
+    ...BASE_COLOUR,
+    kerbA: new THREE.Color(look.kerb[0]), kerbB: new THREE.Color(look.kerb[1]), astroturf: new THREE.Color(look.mat),
+  };
   const count = track.count;
   // Step in nodes. At 3m per node, a step of 2 gives 6m quads — plenty for a
   // stylised look and it halves the triangle count on mobile.
@@ -1164,10 +1159,11 @@ export function buildTrackMeshes(
   /** Grass verge out to the barrier, and the skirt down to the ground plane. */
   const verge = new StripBuilder();
   const walls = new StripBuilder();
+  /** Sponsor boards down both faces of the pit wall, hung with the rest of the hoardings. */
+  const pitBoards: { a: number[]; b: number[]; sA: number; sB: number; side: number }[] = [];
   const pit = new StripBuilder();
 
   const LINE_W = EDGE_LINE_WIDTH_M;
-  const WALL_H = 1.5;
 
   // The pit lane's full plan and cross-section, derived once and shared by
   // everything below — the lane surface, its paint, its walls, and the decision
@@ -1184,7 +1180,8 @@ export function buildTrackMeshes(
    * the far side of the fence.
    */
   const barrierAt = (node: number, side: -1 | 1): number =>
-    (side > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[node];
+    (side > 0 ? world.drawnOffsets.left : world.drawnOffsets.right)[node];
+  const crossed = underFlyovers(track, world);
 
   /**
    * Pushes a piece of trackside furniture out until it is off the circuit.
@@ -1220,10 +1217,12 @@ export function buildTrackMeshes(
 
   const isStreet = track.def.scenery === 'street';
   const runoffW = isStreet ? STREET_RUNOFF_W : RUNOFF_W;
-  const runoffColour = runoffColourFor(track.def.scenery);
-  const vergeColour = groundColour(track.def.scenery);
+  const runoffColour = new THREE.Color(look.runoff);
+  // Between the walls of a street circuit the ground is paved.
+  const panel = new THREE.Color();
+  const vergeColour = new THREE.Color(isStreet ? 0x5a5d61 : look.ground.base);
   const grass: VergePatches | null = isStreet || track.def.scenery === 'desert'
-    ? null : { left: [], right: [], colour: vergeColour };
+    ? null : { left: [], right: [], colour: vergeColour.clone() };
   const stones: VergePatches | null = grass && { left: [], right: [], colour: runoffColour };
   // Gravel belongs at corners. Down a straight the grass comes up to the road.
   const byCorner = new Uint8Array(count);
@@ -1250,8 +1249,11 @@ export function buildTrackMeshes(
   // height — the skirt below the verge, the plane beyond it — asks this
   // instead. See `Terrain.ts` for why there is no constant any more.
   const terrain = new TerrainField(track, groundSamples(track, shoulders));
-  /** The drawn ground, once it is built. */
-  let groundAt = (x: number, z: number): number => terrain.heightAt(x, z);
+  const ground = buildTerrainMesh(track, terrain);
+  /** The ground as it is drawn, which is held lower than the field where two levels of road pass. */
+  const groundAt = (x: number, z: number): number => ground.sampleAt(x, z);
+  let surroundings: { dispose(): void } | null = null;
+  let trees: Trees | null = null;
 
   /** World position at (node, lateral, height). */
   const px = (i: number, lat: number) => track.px[i] + track.nx[i] * lat;
@@ -1576,6 +1578,15 @@ export function buildTrackMeshes(
     }
   };
 
+  /** How far a flat strip this wide between two stations is from the ground it stands for. */
+  const warpOf = (s0: ReturnType<typeof frameLerp>, s1: ReturnType<typeof frameLerp>, wide: number): number =>
+    0.5 * wide * Math.hypot(s1.nx - s0.nx, s1.nz - s0.nz)
+      * Math.abs(s1.elev - s0.elev) / Math.max(0.1, Math.hypot(s1.x - s0.x, s1.z - s0.z));
+
+  /** Whether the ground beside the road from node `a` to `b` is laid in narrow strips. */
+  const isCut = (a: number, b: number): boolean => track.banking[a] !== 0 || track.banking[b] !== 0
+    || warpOf(frameLerp(a, b, 0), frameLerp(a, b, 1), runoffW) / step > WARP_MAX_M;
+
   /** Sweeps the kerb section from node `a` to node `b` on one side. */
   const sweepKerb = (a: number, b: number, sign: 1 | -1): void => {
     const colourA = ((a / step) & 1) === 0 ? 0 : 1;
@@ -1631,15 +1642,24 @@ export function buildTrackMeshes(
         room1 - KERB_OUTER_M - SHOULDER_CLEARANCE_M,
       );
       if (astro > 0.15) {
-        const g0 = at(s0, KERB_OUTER_M, Y_ASTRO);
-        const g1 = at(s1, KERB_OUTER_M, Y_ASTRO);
-        const h1 = at(s1, KERB_OUTER_M + astro, Y_ASTRO);
-        const h0 = at(s0, KERB_OUTER_M + astro, Y_ASTRO);
-        kerbs.quadFlat(
-          g0[0], g0[1], g0[2], g1[0], g1[1], g1[2],
-          h1[0], h1[1], h1[2], h0[0], h0[1], h0[2],
-          COLOUR.astroturf,
-        );
+        // Where a corner climbs as it turns, the verge quad below is warped and
+        // comes up through a mat laid flat on it. Lifted by as much as that warp.
+        const cut = isCut(a, b);
+        const y = Y_ASTRO + Math.min(MAT_LIFT_MAX_M,
+          warpOf(s0, s1, cut ? CUT_M : Math.max(room0, room1)) * (KERB_SUB / step));
+        const mats = cut ? 3 : 1;
+        for (let m = 0; m < mats; m++) {
+          const from = KERB_OUTER_M + astro * m / mats, to = KERB_OUTER_M + astro * (m + 1) / mats;
+          const g0 = at(s0, from, y);
+          const g1 = at(s1, from, y);
+          const h1 = at(s1, to, y);
+          const h0 = at(s0, to, y);
+          kerbs.quadFlat(
+            g0[0], g0[1], g0[2], g1[0], g1[1], g1[2],
+            h1[0], h1[1], h1[2], h0[0], h0[1], h0[2],
+            COLOUR.astroturf,
+          );
+        }
       }
 
       for (let i = 0; i < KERB_SEG.length; i++) {
@@ -1669,9 +1689,6 @@ export function buildTrackMeshes(
 
   for (let a = 0; a < count; a += step) {
     const b = (a + step) % count;
-
-    const hwA = track.width[a] * 0.5;
-    const hwB = track.width[b] * 0.5;
 
     // --- Asphalt ---------------------------------------------------------
     // A slow, irregular drift in shade along the circuit, so the surface reads
@@ -1738,16 +1755,37 @@ export function buildTrackMeshes(
       // correct on the left and backwards on the right, and the right-hand line
       // was consequently generated on all eleven circuits and drawn on none of
       // them. See `quadFlat`.
+      // Between nodes the paint follows the curve through them. Drawn node to
+      // node it showed every joint of a hairpin as a corner in the line.
+      const n0 = (a + k) % count, n1 = (n0 + 1) % count;
+      const bend = Math.abs(track.nx[n0] * track.nz[n1] - track.nz[n0] * track.nx[n1]);
+      const parts = bend > 0.09 ? 4 : bend > 0.03 ? 3 : bend > 0.012 ? 2 : 1;
+      const chord = Math.hypot(s1.x - s0.x, s1.z - s0.z);
       for (const side of [-1, 1] as const) {
-        const i0 = side * (s0.hw - LINE_W), i1 = side * (s1.hw - LINE_W);
-        const o0 = side * s0.hw, o1 = side * s1.hw;
-        const a0 = framePt(s0, i0, Y_LINE), a1 = framePt(s1, i1, Y_LINE);
-        const b1 = framePt(s1, o1, Y_LINE), b0 = framePt(s0, o0, Y_LINE);
-        lines.quadUp(
-          a0[0], a0[1], a0[2], a1[0], a1[1], a1[2],
-          b1[0], b1[1], b1[2], b0[0], b0[1], b0[2],
-          rn, COLOUR.whiteLine,
-        );
+        const edge = (lat0: number, lat1: number, f: number): readonly [number, number, number] => {
+          const p = framePt(s0, side * lat0, Y_LINE), q = framePt(s1, side * lat1, Y_LINE);
+          if (f <= 0) return p;
+          if (f >= 1) return q;
+          const run = Math.hypot(q[0] - p[0], q[2] - p[2]);
+          // Cubic through both ends, leaving each along the road's own heading.
+          const h1 = f * (1 - f) * (1 - f), h2 = f * f * (1 - f), m = chord > 0 ? run : 0;
+          const t = f * f * (3 - 2 * f);
+          return [
+            p[0] + (q[0] - p[0]) * t + (track.tx[n0] * h1 - track.tx[n1] * h2) * m,
+            p[1] + (q[1] - p[1]) * f,
+            p[2] + (q[2] - p[2]) * t + (track.tz[n0] * h1 - track.tz[n1] * h2) * m,
+          ];
+        };
+        for (let g = 0; g < parts; g++) {
+          const f0 = g / parts, f1 = (g + 1) / parts;
+          const a0 = edge(s0.hw - LINE_W, s1.hw - LINE_W, f0), a1 = edge(s0.hw - LINE_W, s1.hw - LINE_W, f1);
+          const b1 = edge(s0.hw, s1.hw, f1), b0 = edge(s0.hw, s1.hw, f0);
+          lines.quadUp(
+            a0[0], a0[1], a0[2], a1[0], a1[1], a1[2],
+            b1[0], b1[1], b1[2], b0[0], b0[1], b0[2],
+            rn, COLOUR.whiteLine,
+          );
+        }
       }
     }
 
@@ -1848,6 +1886,15 @@ export function buildTrackMeshes(
           const i1 = framePt(s1, side * (s1.hw + inB), Y_RUNOFF);
           const o1 = framePt(s1, side * (s1.hw + outB), Y_RUNOFF);
           const o0 = framePt(s0, side * (s0.hw + outA), Y_RUNOFF);
+          if (colour === COLOUR.astroturf) {
+            // Folded ground is lit as the flat mat it stands in for.
+            builder.quadUp(
+              i0[0], i0[1], i0[2], i1[0], i1[1], i1[2],
+              o1[0], o1[1], o1[2], o0[0], o0[1], o0[2],
+              [0, 1, 0], colour,
+            );
+            return;
+          }
           builder.quadFlat(
             i0[0], i0[1], i0[2], i1[0], i1[1], i1[2],
             o1[0], o1[1], o1[2], o0[0], o0[1], o0[2],
@@ -1856,10 +1903,47 @@ export function buildTrackMeshes(
         };
 
         const gravel = byCorner[a] === 1;
-        if (gravel) strip(runoff, 0, 0, in0, in1, runoffColour);
-        else strip(verge, 0, 0, in0, in1, vergeColour);
-        if (w0 > in0 || w1 > in1) strip(verge, in0, in1, w0, w1, vergeColour);
+        if (!isStreet) {
+          const out = side * (s0.hw + w0);
+          groundTint(look, s0.x + s0.nx * out, s0.z + s0.nz * out, vergeColour);
+        }
+        // Green all the way to the wall where a street kerb's mat covers what there
+        // is, and inside a hairpin, where this ground folds over itself on a climb
+        // and no height would keep it under the mat.
+        const wide = Math.max(w0, w1);
+        const matted = isStreet && (side > 0 ? track.isCurbLeft : track.isCurbRight)[a]
+          && (wide < KERB_OUTER_M + ASTROTURF_W_M + SHOULDER_CLEARANCE_M
+            || Math.abs(track.curvature[a]) > 0.045);
+        const ground = matted ? COLOUR.astroturf : vergeColour;
+        // Beside a banked road the camber runs out in a curve. One flat strip
+        // across all of it buries the kerb on one side and leaves cars hanging
+        // in the air on the other.
+        // Nor will one lie on a corner that climbs as it turns.
+        const banked = isCut(a, b);
+        const cuts = banked ? BANKED_CUTS_M : FLAT_CUTS_M;
+        for (let c = 0; c < cuts.length; c++) {
+          const from = cuts[c], to = cuts[c + 1] ?? Infinity;
+          if (from >= in0 && from >= in1) break;
+          strip(gravel ? runoff : verge, Math.min(from, in0), Math.min(from, in1),
+            Math.min(to, in0), Math.min(to, in1), gravel ? runoffColour : ground);
+        }
+        if (w0 > in0 || w1 > in1) {
+          const m0 = banked ? (in0 + w0) / 2 : w0, m1 = banked ? (in1 + w1) / 2 : w1;
+          strip(verge, in0, in1, m0, m1, ground);
+          if (banked) strip(verge, m0, m1, w0, w1, ground);
+        }
+        // Nothing grows on the pit lane, its apron or the paddock behind it.
+        const lapS = track.dist[a];
+        const inPits = side === pitGeom.sign && pitGeom.covers(lapS);
+        const pitRoom = (hw: number): number => pitGeom.edgesAt(pitGeom.u(lapS), hw).inner - hw - CREEP_M;
         const scatter = (to: VergePatches, fromA: number, fromB: number, toA: number, toB: number): void => {
+          if (inPits) {
+            // Between the track and the pit wall it is all paved.
+            if (pitGeom.u(lapS) > pitGeom.entryOpenU && pitGeom.u(lapS) < pitGeom.exitU) return;
+            toA = Math.min(toA, pitRoom(s0.hw));
+            toB = Math.min(toB, pitRoom(s1.hw));
+            if (toA <= fromA || toB <= fromB) return;
+          }
           (side > 0 ? to.left : to.right).push(
             ...framePt(s0, side * (s0.hw + fromA), Y_RUNOFF), ...framePt(s1, side * (s1.hw + fromB), Y_RUNOFF),
             ...framePt(s1, side * (s1.hw + toB), Y_RUNOFF), ...framePt(s0, side * (s0.hw + toA), Y_RUNOFF));
@@ -1890,89 +1974,75 @@ export function buildTrackMeshes(
         // It now drops to `terrain.heightAt` at its own foot, and the ground
         // mesh is built by sampling the same function at its own vertices, so
         // the two meet. What is left is a lip of about a metre.
-        const e0 = framePt(s0, side * (s0.hw + w0), Y_RUNOFF);
-        const e1 = framePt(s1, side * (s1.hw + w1), Y_RUNOFF);
-        const g0 = terrain.heightAt(e0[0], e0[2]);
-        const g1 = terrain.heightAt(e1[0], e1[2]);
+        const e0: P3 = [...framePt(s0, side * (s0.hw + w0), Y_RUNOFF)];
+        const e1: P3 = [...framePt(s1, side * (s1.hw + w1), Y_RUNOFF)];
+        //
+        // Meets it as DRAWN, that is. Where one road passes above another the
+        // drawn ground is held under the lower one, and a foot that asked the
+        // field hung metres up in the air.
+        const g0 = Math.min(terrain.heightAt(e0[0], e0[2]), groundAt(e0[0], e0[2]) - 0.15);
+        const g1 = Math.min(terrain.heightAt(e1[0], e1[2]), groundAt(e1[0], e1[2]) - 0.15);
         if (e0[1] > g0 + 0.02 || e1[1] > g1 + 0.02) {
-          verge.quad(
+          // Taller than a bank would stand, it is a retaining wall.
+          // Cast a length at a time, and no two lengths came out the same grey.
+          const wall = Math.max(e0[1] - g0, e1[1] - g1) > RETAINED_M;
+          if (wall && crossed.trim(e0, e1)) continue;
+          if (matted && !wall) {
+            // Shows through where the ground above it folds.
+            verge.quadUp(
+              e0[0], e0[1], e0[2], e1[0], e1[1], e1[2],
+              e1[0], Math.min(g1, e1[1]), e1[2], e0[0], Math.min(g0, e0[1]), e0[2],
+              [0, 1, 0], ground,
+            );
+            continue;
+          }
+          (wall ? walls : verge).quad(
             e0[0], e0[1], e0[2],
             e1[0], e1[1], e1[2],
             e1[0], Math.min(g1, e1[1]), e1[2],
             e0[0], Math.min(g0, e0[1]), e0[2],
-            vergeColour,
+            wall ? panel.copy(RETAINING).multiplyScalar(0.86 + 0.2 * ((a * 0.137) % 1)) : vergeColour,
           );
         }
       }
     }
+  }
 
-    // --- Barriers ----------------------------------------------------------
-    //
-    // Placed exactly where RaceEngine.enforceBarriers puts them, so a barrier
-    // you can see is a barrier you actually hit.
-    //
-    // Built as real trackside furniture rather than as one flat slab. A permanent
-    // circuit runs steel armco — a concrete base, two or three horizontal rails
-    // with a gap between them, and posts at intervals — with debris fencing
-    // above it. Those horizontal lines streaming past are a large part of the
-    // sensation of speed, and the gap between the rails is what lets you see
-    // through to the run-off and the crowd beyond. A solid wall reads as a
-    // corridor; this reads as a circuit.
-    //
-    // Street circuits get a solid concrete wall instead, because that is what
-    // they actually use and it is why they punish a mistake so much harder.
-    for (const side of [-1, 1] as const) {
-      // Along the pits the pit wall and the garages are the boundary, and where
-      // the circuit doubles back on itself the barrier is pulled in so it does
-      // not stand on the other section's road.
-      const offA = barrierAt(a, side);
-      const offB = barrierAt(b, side);
-      if (offA <= 0 || offB <= 0) continue;
-      const oA = side * (hwA + offA);
-      const oB = side * (hwB + offB);
-      const yA = py(a, oA) + Y_RUNOFF;
-      const yB = py(b, oB) + Y_RUNOFF;
-
-      /**
-       * One vertical band of barrier, from y0 to y1 above the ground.
-       * Wound so the face toward the track is the front face on both sides.
-       */
-      const band = (y0: number, y1: number, colour: THREE.Color) => {
-        if (side > 0) {
-          walls.quad(
-            px(a, oA), yA + y0, pz(a, oA),
-            px(b, oB), yB + y0, pz(b, oB),
-            px(b, oB), yB + y1, pz(b, oB),
-            px(a, oA), yA + y1, pz(a, oA),
-            colour,
-          );
-        } else {
-          walls.quad(
-            px(a, oA), yA + y1, pz(a, oA),
-            px(b, oB), yB + y1, pz(b, oB),
-            px(b, oB), yB + y0, pz(b, oB),
-            px(a, oA), yA + y0, pz(a, oA),
-            colour,
-          );
-        }
-      };
-
-      if (isStreet) {
-        // Solid concrete, with a painted stripe along the top edge the way a
-        // real street circuit marks its walls.
-        band(0, WALL_H * 0.86, COLOUR.wall);
-        band(WALL_H * 0.86, WALL_H, COLOUR.wallStripe);
-      } else {
-        // Concrete footing, then armco: lower rail, gap, upper rail.
-        band(0, 0.30, COLOUR.wallBase);
-        band(0.30, 0.62, COLOUR.armco);
-        band(0.62, 0.74, COLOUR.armcoGap);
-        band(0.74, 1.06, COLOUR.armco);
-        // The fence itself is drawn separately as a transparent mesh; this is
-        // the dark rail it is bolted to.
-        band(1.06, WALL_H, COLOUR.wallBase);
+  // --- Flyovers ------------------------------------------------------------
+  //
+  // The deck a road crosses another on. The road's own surface is one sheet seen
+  // from above, so from the road below there was nothing overhead but sky.
+  for (const f of world.flyovers) {
+    const DEEP = DECK_DEEP_M, OUT = DECK_OUT_M, LEAD = 6;
+    const at = (k: number, side: -1 | 1, down: number): [number, number, number] => {
+      const n = (k + count) % count;
+      const off = side * (track.width[n] * 0.5 + Math.max(barrierAt(n, side), 2.2) + OUT);
+      return [px(n, off), py(n, off) - down, pz(n, off)];
+    };
+    for (let k = f.from - LEAD; k < f.to + LEAD; k++) {
+      const n = (k + count) % count, m = (k + 1 + count) % count;
+      // Underside: seen from below, so it runs the other way round.
+      walls.quad(...at(k, -1, DEEP), ...at(k, 1, DEEP), ...at(k + 1, 1, DEEP), ...at(k + 1, -1, DEEP), COLOUR.wallBase);
+      for (const side of [-1, 1] as const) {
+        // The edge beam, facing out over the road below.
+        const lo0 = at(k, side, DEEP), lo1 = at(k + 1, side, DEEP), hi0 = at(k, side, -0.05), hi1 = at(k + 1, side, -0.05);
+        if (side > 0) walls.quad(...lo1, ...lo0, ...hi0, ...hi1, COLOUR.wall);
+        else walls.quad(...lo0, ...lo1, ...hi1, ...hi0, COLOUR.wall);
+        // And the strip of deck between the road and the parapet.
+        const e0 = side * track.width[n] * 0.5, e1 = side * track.width[m] * 0.5;
+        const top0 = at(k, side, 0.03), top1 = at(k + 1, side, 0.03);
+        pit.quadFlat(
+          px(n, e0), py(n, e0) - 0.03, pz(n, e0), ...top0, ...top1,
+          px(m, e1), py(m, e1) - 0.03, pz(m, e1), COLOUR.asphalt);
       }
     }
+  }
+
+  // The abutments it rests on, close behind the boards of the road below.
+  for (const [a, b, top] of crossed.abutments) {
+    const p = panel.copy(RETAINING).multiplyScalar(0.98);
+    walls.quad(b[0], b[1] - 0.4, b[2], a[0], a[1] - 0.4, a[2], a[0], top, a[2], b[0], top, b[2], p);
+    walls.quad(a[0], a[1] - 0.4, a[2], b[0], b[1] - 0.4, b[2], b[0], top, b[2], a[0], top, a[2], p);
   }
 
   // --- Pit lane ------------------------------------------------------------
@@ -2205,9 +2275,6 @@ export function buildTrackMeshes(
       const apronY = PIT_APRON_HEIGHT_M + 0.015;
       const sideLine = (u: number): void => {
         bar(lines, u, 0.18, g.divider + 0.25, apronEdge - 0.05, Y_LINE, COLOUR.whiteLine);
-        // Dark on the apron rather than white. The apron is pale concrete
-        // under a bright sky and blows out to near-white in the tone map, and
-        // white paint on white concrete is not a marking.
         bar(lines, u, 0.22, apronEdge + 0.05, g.garageFace - 0.45, apronY, COLOUR.pitBoxEdge);
       };
       sideLine(uu - boxHalf);
@@ -2218,24 +2285,18 @@ export function buildTrackMeshes(
     }
 
     // --- The pit wall ------------------------------------------------------
-    // The paddock builds the wall, the team stands and the garages along the
-    // row of bays. Outside the row the lane still needs separating from the
-    // circuit, so the wall is carried on to the pit entry at one end and to the
-    // pit exit at the other, and the outer edge of the entry and exit roads
-    // gets a wall of its own.
+    // From the pit entry to the pit exit, straight past the garages: the teams'
+    // timing stands are built against it. The outer edge of the entry and exit
+    // roads gets a wall of its own.
     const walledFrom = g.entryOpenU;
     const walledTo = g.exitU;
     const wallA = g.wallMag - g.wallThick * 0.5;
     const wallB = g.wallMag + g.wallThick * 0.5;
     run(walledFrom, walledTo, 6, (a, b2) => {
-      const s = g.splitS + (a + b2) * 0.5;
-      // Skip the stretch the paddock has already walled, so the two do not
-      // fight over the same cubic metre.
-      if (isPaddockGround(track, track.indexAt(s), sgn as -1 | 1)) return;
-      slab(a, b2, wallA, wallA, wallB, wallB, 0, PIT_WALL_HEIGHT_M * 0.62,
-        COLOUR.pitWallFace, COLOUR.pitWallFace);
-      slab(a, b2, wallA, wallA, wallB, wallB, PIT_WALL_HEIGHT_M * 0.62, PIT_WALL_HEIGHT_M,
-        COLOUR.pitWallBand, COLOUR.pitWallTop);
+      slab(a, b2, wallA, wallA, wallB, wallB, 0, PIT_WALL_HEIGHT_M, COLOUR.pitWallFace, COLOUR.pitWallTop);
+      for (const [m, side] of [[wallA - 0.012, sgn], [wallB + 0.012, -sgn]] as const) {
+        pitBoards.push({ a: W(a, m, 0.1), b: W(b2, m, 0.1), sA: g.splitS + a, sB: g.splitS + b2, side });
+      }
     });
 
     const outerWall = (u0: number, u1: number): void => run(u0, u1, 6, (a, b2) => {
@@ -2306,6 +2367,8 @@ export function buildTrackMeshes(
     addMesh(root, marks, false, geometries, materials, detail, SURFACES.paint, 2);
   }
 
+  /** Sand, dune and scrub: no lawn anywhere. */
+  const bare = isStreet || track.def.scenery === 'desert' || track.def.scenery === 'coastal';
   addMesh(root, road, false, geometries, materials, detail, SURFACES.asphalt, 0,
     ROAD_MESH_NAME);
   // Biased in the order they are stacked: kerbs over paint over road over
@@ -2317,10 +2380,33 @@ export function buildTrackMeshes(
   // Double-sided: the skirt is a vertical face and is seen from both sides —
   // from outside the circuit at ground level, and from above where the ground
   // falls away underneath a banked or elevated section.
+  const land = landSheet();
   addMesh(root, verge, true, geometries, materials, detail,
-    track.def.scenery === 'desert' ? SURFACES.runoff : SURFACES.grass);
+    isStreet ? SURFACES.wall : bare ? SURFACES.runoff : SURFACES.grass, 0, '',
+    land && !isStreet ? (geo) => { layLand(geo, track, look, true); return landMaterial(land, track.def.id); } : undefined);
   addMesh(root, pit, false, geometries, materials, detail, SURFACES.asphalt);
   addMesh(root, walls, true, geometries, materials, detail, SURFACES.wall);
+
+  // --- Barriers ------------------------------------------------------------
+  //
+  // Placed exactly where RaceEngine.enforceBarriers puts them, so a barrier you
+  // can see is a barrier you actually hit. Along the pits the pit wall and the
+  // garages are the boundary, and where the circuit doubles back on itself the
+  // barrier is pulled in so it does not stand on the other section's road.
+  const barriers = buildBarriers({
+    count, step, dist: track.dist, length: track.length,
+    wall: (n, side) => { const off = barrierAt(n, side); return off > 0 ? track.width[n] * 0.5 + off : 0; },
+    at: (n, lat) => [px(n, lat), py(n, lat) + Y_RUNOFF, pz(n, lat)],
+  }, isStreet, quality);
+  if (barriers) {
+    const mesh = new THREE.Mesh(barriers.geometry, barriers.material);
+    mesh.name = 'barriers';
+    mesh.receiveShadow = mesh.castShadow = true;
+    mesh.frustumCulled = false; // one object round the whole circuit
+    root.add(mesh);
+    geometries.push(barriers.geometry);
+    materials.push(barriers.material);
+  }
 
   // --- Catch fencing -------------------------------------------------------
   //
@@ -2334,9 +2420,13 @@ export function buildTrackMeshes(
   // field of black dots. A blended one averages to an even grey haze, which is
   // what a debris fence looks like from a car. It stands behind everything the
   // race happens in, so drawing it after the opaque scene is sorting enough.
-  if (track.def.scenery !== 'street') {
-    const FENCE_BOTTOM = 1.5;
-    const FENCE_TOP = 5.4;
+  {
+    const FENCE_BOTTOM = WALL_TOP_M - 0.02;
+    // In a town it is lower, and stands on the wall and not in front of it.
+    const FENCE_TOP = isStreet ? 4.5 : 5.4;
+    const FENCE_BEND = isStreet ? 3.9 : 4.7;
+    const FENCE_LEAN = isStreet ? 0.55 : 0.75;
+    const FENCE_BACK = isStreet ? WALL_DEEP_M / 2 : 0.08;
 
     const positions: number[] = [];
     const normals: number[] = [];
@@ -2356,8 +2446,8 @@ export function buildTrackMeshes(
         const offA = barrierAt(a2, side);
         const offB = barrierAt(b2, side);
         if (offA <= 0 || offB <= 0) continue;
-        const oA = side * (hwA2 + offA);
-        const oB = side * (hwB2 + offB);
+        const oA = side * (hwA2 + offA + FENCE_BACK);
+        const oB = side * (hwB2 + offB + FENCE_BACK);
         const yA = py(a2, oA) + Y_RUNOFF;
         const yB = py(b2, oB) + Y_RUNOFF;
         const x0 = px(a2, oA), z0 = pz(a2, oA);
@@ -2365,11 +2455,16 @@ export function buildTrackMeshes(
         const nx = -track.nx[a2] * side;
         const nz = -track.nz[a2] * side;
 
+        // Upright to the bend, then leaning in over the road to throw debris back.
+        const bend = 1 - (FENCE_BEND - FENCE_BOTTOM) / (FENCE_TOP - FENCE_BOTTOM);
+        const lxA = -track.nx[a2] * side * FENCE_LEAN, lzA = -track.nz[a2] * side * FENCE_LEAN;
+        const lxB = -track.nx[b2] * side * FENCE_LEAN, lzB = -track.nz[b2] * side * FENCE_LEAN;
+        const a0 = [x0, yA + FENCE_BOTTOM, z0, uA, 1], b0 = [x1, yB + FENCE_BOTTOM, z1, uB, 1];
+        const a1 = [x0, yA + FENCE_BEND, z0, uA, bend], b1 = [x1, yB + FENCE_BEND, z1, uB, bend];
+        const a3 = [x0 + lxA, yA + FENCE_TOP, z0 + lzA, uA, 0], b3 = [x1 + lxB, yB + FENCE_TOP, z1 + lzB, uB, 0];
         const quad = side > 0
-          ? [[x0, yA + FENCE_BOTTOM, z0, uA, 1], [x1, yB + FENCE_BOTTOM, z1, uB, 1], [x1, yB + FENCE_TOP, z1, uB, 0],
-             [x0, yA + FENCE_BOTTOM, z0, uA, 1], [x1, yB + FENCE_TOP, z1, uB, 0], [x0, yA + FENCE_TOP, z0, uA, 0]]
-          : [[x0, yA + FENCE_TOP, z0, uA, 0], [x1, yB + FENCE_TOP, z1, uB, 0], [x1, yB + FENCE_BOTTOM, z1, uB, 1],
-             [x0, yA + FENCE_TOP, z0, uA, 0], [x1, yB + FENCE_BOTTOM, z1, uB, 1], [x0, yA + FENCE_BOTTOM, z0, uA, 1]];
+          ? [a0, b0, b1, a0, b1, a1, a1, b1, b3, a1, b3, a3]
+          : [a1, b1, b0, a1, b0, a0, a3, b3, b1, a3, b1, a1];
 
         for (const v of quad) {
           positions.push(v[0], v[1], v[2]);
@@ -2388,15 +2483,27 @@ export function buildTrackMeshes(
 
       const tex = makeFenceTexture();
       const mat = new THREE.MeshStandardMaterial({
-        alphaMap: tex,
+        map: tex,
         transparent: true,
-        opacity: 0.6,
         depthWrite: false,
-        side: THREE.DoubleSide,
+        side: THREE.DoubleSide, forceSinglePass: true,
         roughness: 0.75,
         metalness: 0.25,
-        color: 0x7a827c,
       });
+      // Far off a net is nothing at all, and not a grey pane against the sky.
+      // Its posts and cables are what is left of it. And a camera that stands
+      // right behind one looks through a hole in it, as they do.
+      // In a town, where there is one on both sides all the way round, only where
+      // there is room for it: laid over the picture twice it costs what it shows.
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uFine = isStreet ? fine : { value: 1 };
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFine;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nif (uFine < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+        shader.fragmentShader = matte(shader.fragmentShader).replace('#include <alphamap_fragment>',
+          '#include <alphamap_fragment>\nfloat steel = smoothstep(0.42, 0.85, diffuseColor.a);\n'
+          + 'diffuseColor.a *= mix(1.0, mix(0.12, 0.8, steel), smoothstep(25.0, 110.0, length(vViewPosition))) * smoothstep(1.2, 6.5, length(vViewPosition));');
+      };
+      mat.customProgramCacheKey = () => 'fence';
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       mesh.renderOrder = 1;
@@ -2426,6 +2533,8 @@ export function buildTrackMeshes(
     const positions: number[] = [];
     const normals: number[] = [];
     const uvs: number[] = [];
+    /** Metres along and up, for the joints and the dirt. */
+    const along: number[] = [];
 
     const hoardStep = Math.max(step, 2);
     for (let a2 = 0; a2 < count; a2 += hoardStep) {
@@ -2490,7 +2599,23 @@ export function buildTrackMeshes(
           positions.push(p[0], p[1], p[2]);
           normals.push(nx, 0, nz);
           uvs.push(p[3], p[4]);
+          along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * BOARD_H);
         }
+      }
+    }
+
+    for (const { a: [x0, yA, z0], b: [x1, yB, z1], sA, sB, side } of pitBoards) {
+      const h = 0.86;
+      const every = BOARD_EVERY_M * (h / BOARD_H);
+      const [fA, fB] = [(side * sA) / every, (side * sB) / every];
+      const lo0 = [x0, yA, z0, fA, 0], lo1 = [x1, yB, z1, fB, 0];
+      const hi0 = [x0, yA + h, z0, fA, 1], hi1 = [x1, yB + h, z1, fB, 1];
+      const len = Math.hypot(x1 - x0, z1 - z0) || 1;
+      for (const p of side > 0 ? [lo0, lo1, hi1, lo0, hi1, hi0] : [hi0, hi1, lo1, hi0, lo1, lo0]) {
+        positions.push(p[0], p[1], p[2]);
+        normals.push((-side * (z1 - z0)) / len, 0, (side * (x1 - x0)) / len);
+        uvs.push(p[3], p[4]);
+        along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * h);
       }
     }
 
@@ -2499,6 +2624,7 @@ export function buildTrackMeshes(
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 2));
       const tex = makeHoardingTexture(quality);
       // The hoardings measured 2.8 display levels of shimmer under a
       // third-of-a-pixel camera move, second only to the fence, and for a
@@ -2508,9 +2634,9 @@ export function buildTrackMeshes(
       // sample of a footprint stretched thirty to one reads a handful of texels
       // out of hundreds and picks a different handful every frame.
       tex.anisotropy = 16;
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = wearAlong(new THREE.MeshStandardMaterial({
         map: tex, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide,
-      });
+      }), quality, 'boards', BOARD_WIDTH_M);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       root.add(mesh);
@@ -2529,8 +2655,9 @@ export function buildTrackMeshes(
     const heading = Math.atan2(track.tx[i0], track.tz[i0]);
 
     const group = new THREE.Group();
-    const postGeo = chamferBox(0.55, 7.2, 0.55, 0.05);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.6, metalness: 0.35 });
+    const postGeo = trussGeometry(7.6, 0.5, 0.62).rotateZ(Math.PI / 2);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.45, metalness: 0.6 });
+    const footGeo = chamferBox(0.56, 0.7, 0.56, 0.04), footMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.9 });
     // Each post pushed out independently until it is off the circuit, then the
     // beam spanned across whichever pair that produced. The beam itself is
     // seven metres up and cannot be hit; the posts are the part a car reaches.
@@ -2540,8 +2667,10 @@ export function buildTrackMeshes(
     };
     for (const side of [-1, 1] as const) {
       const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(side > 0 ? postLat.left : postLat.right, 3.6, 0);
-      group.add(post);
+      post.position.set(side > 0 ? postLat.left : postLat.right, 3.8, 0);
+      const foot = new THREE.Mesh(footGeo, footMat);
+      foot.position.set(post.position.x, 0.3, 0);
+      group.add(post, foot);
     }
 
     const beamGeo = new THREE.BoxGeometry(postLat.left - postLat.right, 1.5, 0.5);
@@ -2552,12 +2681,17 @@ export function buildTrackMeshes(
     const beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.set(0, 6.9, 0);
     group.add(beam);
+    // What carries it, over and under the board.
+    const spanGeo = trussGeometry(postLat.left - postLat.right + 0.5, 0.5, 0.8), over = new THREE.Mesh(spanGeo, postMat), under = new THREE.Mesh(spanGeo, postMat);
+    over.position.y = 7.92;
+    under.position.y = 5.88;
+    group.add(over, under);
 
     group.position.set(track.px[i0], y, track.pz[i0]);
     group.rotation.y = heading;
     root.add(group);
-    geometries.push(postGeo, beamGeo);
-    materials.push(postMat, beamMat);
+    geometries.push(postGeo, beamGeo, footGeo, spanGeo);
+    materials.push(postMat, beamMat, footMat);
     textures.push(gantryTex);
   }
 
@@ -2656,29 +2790,22 @@ export function buildTrackMeshes(
   // its own edge as a hard horizon line, so it reaches beyond the fog's far
   // distance rather than beyond the track.
   {
-    const ground = buildTerrainMesh(track, terrain);
-    const geo = ground.geometry;
-    groundAt = (x, z) => ground.sampleAt(x, z);
-    const mat = new THREE.MeshStandardMaterial({
-      color: groundColour(track.def.scenery), roughness: 0.95, metalness: 0,
-    });
+    const mat = land ? landMaterial(land, track.def.id) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
     // The ground is the single largest surface in the scene, so it is also the
     // one where a flat colour is most obvious.
-    detail.apply(mat, track.def.scenery === 'desert' ? SURFACES.runoff : SURFACES.grass);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = false;
-    // Named, because `probe:world` used to identify the ground as "the only
-    // mesh in the circuit with four vertices" — which was true of a quad and is
-    // not true of a height field. Unnamed, it was classified as braking boards
-    // and every terrain vertex under the road was reported as signage standing
-    // on the racing surface.
-    mesh.name = GROUND_MESH_NAME;
-    // The far cells are kilometres across and their bounding sphere is centred
-    // on the circuit, so a camera at a corner would cull the ground it is
-    // standing on if this were left alone.
-    mesh.frustumCulled = false;
-    root.add(mesh);
-    geometries.push(geo);
+    if (land) layLand(ground.geometry, track, look);
+    else detail.apply(mat, bare ? SURFACES.runoff : SURFACES.grass);
+    for (const tile of ground.tiles()) {
+      const mesh = new THREE.Mesh(tile, mat);
+      mesh.receiveShadow = quality === 'high';
+      // Named, so that a probe can tell the ground from what stands on it.
+      mesh.name = GROUND_MESH_NAME;
+      // After what stands on it: from the road half of it is behind a house, a tree or a wall.
+      mesh.renderOrder = 1;
+      root.add(mesh);
+      geometries.push(tile);
+    }
+    geometries.push(ground.geometry);
     materials.push(mat);
   }
 
@@ -2687,19 +2814,58 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const dressing = buildSceneryInstances(track, quality, [...world.scenery, ...townBehind(track, world)]);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, paddockYard(track));
+    const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
+    const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
+    root.add(around.root);
+    const town = townBehind(track, world);
+    // Nothing the circuit placed is drawn standing in the sea, or where a stand is.
+    const items = [...world.scenery, ...town].filter((i) => i.kind === 'tree'
+      || (toWater(look, i.x, i.z) < -12 && !around.taken(i.x, i.z, Math.max(i.spanX, i.spanZ) / 2)));
+    const dressing = buildSceneryInstances(track, quality, items, groundAt, planting, world, houses);
     if (dressing) {
       for (const m of dressing.meshes) root.add(m);
       geometries.push(...dressing.geometries);
       materials.push(...dressing.materials);
       textures.push(...dressing.textures);
     }
-    const backdrop = buildBackdrop(track, world, quality, groundAt, treeCutout);
+    const backdrop = buildBackdrop(
+      track, world, quality, groundAt, treeCutout, [...town, ...around.houses], dressing?.firs ?? [], planting);
     if (backdrop) {
       for (const m of backdrop.meshes) root.add(m);
       geometries.push(...backdrop.geometries);
       materials.push(...backdrop.materials);
       textures.push(...backdrop.textures);
+    }
+    surroundings = around;
+    if (houses && houses.count > 0) {
+      const built = houses.build(fronts!, track.def.ambience === 'night');
+      for (const m of built.meshes) root.add(m);
+      geometries.push(...built.meshes.map((m) => m.geometry));
+      materials.push(...built.materials);
+      textures.push(...built.textures);
+    }
+    const watching = crowdSheet();
+    if (watching) {
+      const near = new Distance(track), yard = paddockYard(track), fans = look.stands.fans;
+      const people = onBalconies(houses?.ledges ?? [], (x, z) => near.to(x, z, 120), quality, fans);
+      if (quality !== 'low' && track.def.scenery !== 'street') {
+        const built = items.filter((i) => i.kind !== 'tree').map(footprintOf);
+        const free = (x: number, z: number): boolean => !yard(x, z) && toWater(look, x, z) < -4 && !around.taken(x, z, 1)
+          && world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
+          && !built.some((f) => Math.abs((x - f.x) * f.cos - (z - f.z) * f.sin) < f.halfX + 1.5 && Math.abs((x - f.x) * f.sin + (z - f.z) * f.cos) < f.halfZ + 1.5);
+        people.push(...alongTheFence(track, world.barrierOffsets, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
+      }
+      if (people.length > 0) {
+        const mat = crowdMaterial(watching, quality, track.def.ambience === 'night'), all = scattered(people, mat);
+        for (const m of all) root.add(m);
+        geometries.push(...all.map((m) => m.geometry));
+        materials.push(mat);
+      }
+    }
+    if (planting.plants.length > 0) {
+      trees = new Trees(planting.plants, treeSheet, quality);
+      root.add(trees.root);
     }
   }
 
@@ -2707,11 +2873,15 @@ export function buildTrackMeshes(
     root,
     grass,
     stones,
+    trees,
+    groundAt,
     dispose(): void {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
       detail.dispose();
+      surroundings?.dispose();
+      trees?.dispose();
       root.clear();
     },
   };
@@ -2751,12 +2921,15 @@ function addMesh(
    * inverts. Same reason `Terrain` exports `GROUND_MESH_NAME`.
    */
   name = '',
+  /** Another material than the usual, for this shape. */
+  made?: (geo: THREE.BufferGeometry) => THREE.MeshStandardMaterial,
 ): void {
   const geo = builder.build();
   if (!geo) return;
   // Standard rather than Lambert: the road picks up the environment probe, which
   // is what stops asphalt reading as flat paint next to a reflective car.
-  const mat = new THREE.MeshStandardMaterial({
+  const own = made?.(geo);
+  const mat = own ?? new THREE.MeshStandardMaterial({
     vertexColors: true,
     side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
     polygonOffset: depthBias !== 0,
@@ -2766,7 +2939,8 @@ function addMesh(
   // Projected grain, roughness break-up and a bump. Without this every surface
   // is a single flat colour over hundreds of square metres, which no amount of
   // lighting or post-processing disguises.
-  detail.apply(mat, profile);
+  if (own) own.side = doubleSided ? THREE.DoubleSide : THREE.FrontSide;
+  else detail.apply(mat, profile);
   const mesh = new THREE.Mesh(geo, mat);
   if (name) mesh.name = name;
   mesh.receiveShadow = true;
@@ -2775,6 +2949,91 @@ function addMesh(
   root.add(mesh);
   geometries.push(geo);
   materials.push(mat);
+}
+
+/** Stands are drawn, and choose whether to have a roof, by the square. */
+const STAND_SQUARE_M = 160;
+
+/** The deck's half width beyond the parapet line, metres, and how deep it is. */
+const DECK_OUT_M = 0.55, DECK_DEEP_M = 1.25;
+
+type P3 = [number, number, number];
+
+/**
+ * What a flyover does to the road that runs under it: the walls that hold up
+ * the road above have to stop at that road's own barrier, and the deck has to
+ * land on something there.
+ */
+function underFlyovers(track: TrackSpline, world: WorldModel): {
+  /** Cuts a wall back to the lower road's barrier. True if none of it is left. */
+  trim(a: P3, b: P3): boolean;
+  /** Foot, foot and top height of each length of abutment. */
+  abutments: [P3, P3, number][];
+} {
+  const count = track.count;
+  const line = (n: number, side: -1 | 1): number =>
+    track.width[n] * 0.5 + Math.max(2.2, (side > 0 ? world.drawnOffsets.left : world.drawnOffsets.right)[n]);
+  const abutments: [P3, P3, number][] = [];
+  const lower: number[] = [];
+  for (const f of world.flyovers) {
+    const mid = track.elevation[(f.from + f.to) >> 1];
+    /** Height of the deck's underside over a point, or null if it is not under it. */
+    const deckOver = (x: number, z: number): number | null => {
+      let best = Infinity, n = 0;
+      for (let k = f.from - 6; k <= f.to + 6; k++) {
+        const u = (k + count) % count;
+        const d = Math.hypot(track.px[u] - x, track.pz[u] - z);
+        if (d < best) { best = d; n = u; }
+      }
+      const lat = (x - track.px[n]) * track.nx[n] + (z - track.pz[n]) * track.nz[n];
+      return Math.abs(lat) < line(n, lat > 0 ? 1 : -1) + DECK_OUT_M ? track.elevation[n] - DECK_DEEP_M + 0.15 : null;
+    };
+    for (let i = 0; i < count; i++) {
+      if (mid - track.elevation[i] < 4) continue;
+      let near = Infinity;
+      for (let k = f.from; k <= f.to; k++) {
+        near = Math.min(near, Math.hypot(track.px[i] - track.px[k], track.pz[i] - track.pz[k]));
+      }
+      if (near > 45) continue;
+      lower.push(i);
+      const j = (i + 1) % count;
+      for (const side of [-1, 1] as const) {
+        const at = (t: number): P3 => {
+          const off = side * (line(i, side) * (1 - t) + line(j, side) * t + 0.45);
+          const x = (track.px[i] + track.nx[i] * off) * (1 - t) + (track.px[j] + track.nx[j] * off) * t;
+          const z = (track.pz[i] + track.nz[i] * off) * (1 - t) + (track.pz[j] + track.nz[j] * off) * t;
+          return [x, track.elevation[i] * (1 - t) + track.elevation[j] * t, z];
+        };
+        for (let q = 0; q < 6; q++) {
+          const a = at(q / 6), b = at((q + 1) / 6);
+          const top = deckOver((a[0] + b[0]) / 2, (a[2] + b[2]) / 2);
+          if (top !== null) abutments.push([a, b, top]);
+        }
+      }
+    }
+  }
+  const inside = (p: P3): boolean => lower.some((n) => {
+    const dx = p[0] - track.px[n], dz = p[2] - track.pz[n];
+    if (track.elevation[n] > p[1] - 3 || Math.abs(dx * track.tx[n] + dz * track.tz[n]) > 2.5) return false;
+    const lat = dx * track.nx[n] + dz * track.nz[n];
+    return Math.abs(lat) < line(n, lat > 0 ? 1 : -1) + 0.45;
+  });
+  return {
+    abutments,
+    trim(a, b): boolean {
+      if (lower.length === 0) return false;
+      const ia = inside(a), ib = inside(b);
+      if (!ia && !ib) return false;
+      if (ia && ib) return true;
+      const out: P3 = [...(ia ? b : a)], cut = ia ? a : b;
+      let lo = 0, hi = 1;
+      const on = (t: number): P3 => [out[0] + (cut[0] - out[0]) * t, out[1] + (cut[1] - out[1]) * t, out[2] + (cut[2] - out[2]) * t];
+      for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (inside(on(m))) hi = m; else lo = m; }
+      const end = on(lo);
+      cut[0] = end[0]; cut[1] = end[1]; cut[2] = end[2];
+      return false;
+    },
+  };
 }
 
 /**
@@ -2802,7 +3061,13 @@ function buildSceneryInstances(
   track: TrackSpline,
   quality: 'low' | 'high',
   items: readonly SceneryItem[],
+  groundAt: (x: number, z: number) => number,
+  planting: Planting,
+  world: WorldModel,
+  houses: Town | null,
 ): {
+  /** Trees that are conifers here, left for `buildBackdrop` to draw. */
+  firs: PlacedTree[];
   meshes: THREE.InstancedMesh[];
   geometries: THREE.BufferGeometry[];
   materials: THREE.Material[];
@@ -2820,6 +3085,21 @@ function buildSceneryInstances(
   const textures: THREE.Texture[] = [];
 
   const scenery = track.def.scenery;
+  const look = lookOf(track.def.id);
+  const night = track.def.ambience === 'night';
+  const lamps = night ? new Distance(track) : null;
+  const lampShade = (x: number, z: number): number =>
+    (night ? 0.07 + 0.2 * (1 - smooth((lamps!.to(x, z, 150) - 25) / 90)) : 1);
+  /** The lowest ground under a footprint, so that nothing stands on air. */
+  const footing = (item: SceneryItem): number => {
+    const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
+    let low = groundAt(item.x, item.z);
+    for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const lx = (u * item.spanX) / 2, lz = (v * item.spanZ) / 2;
+      low = Math.min(low, groundAt(item.x + c * lx + sn * lz, item.z - sn * lx + c * lz));
+    }
+    return low - 0.3;
+  };
 
   // --- Tree ---------------------------------------------------------------
   /**
@@ -2839,11 +3119,7 @@ function buildSceneryInstances(
   const isDesert = scenery === 'desert';
   let treeGeo: THREE.BufferGeometry;
   if (isDesert) {
-    const palm = makePalmGeometry(quality);
-    treeGeo = toCreasedNormals(palm, (50 * Math.PI) / 180);
-    treeGeo.setAttribute('color', new THREE.BufferAttribute(
-      new Float32Array(treeGeo.getAttribute('position').count * 3).fill(1), 3));
-    if (treeGeo !== palm) palm.dispose();
+    treeGeo = makePalmGeometry(quality);
   } else {
     treeGeo = makeBroadleafGeometry(quality);
   }
@@ -2851,7 +3127,12 @@ function buildSceneryInstances(
   // --- Grandstand: a raked seating deck, a cantilever roof, and a crowd ----
   // Vertex-coloured, so one instanced mesh covers every stand on the circuit
   // and each still has seats, steelwork and several hundred people in it.
-  const standGeo = buildGrandstandGeometry(grandstandPreset('trackside', quality, 11));
+  // Two sorts, with a roof and without, a neighbourhood of each at a time.
+  const standSpec = grandstandPreset('trackside', quality, 11, look.stands);
+  const watching = crowdSheet(), standSpecs = [standSpec, { ...standSpec, roof: false, seed: 23 }];
+  const standGeos = standSpecs.map((o) => buildGrandstandGeometry(o, !watching));
+  const roofed = (item: SceneryItem): boolean =>
+    hash(Math.floor(item.x / STAND_SQUARE_M), Math.floor(item.z / STAND_SQUARE_M), 9) < look.stands.roofed;
 
   // --- Building, for street circuits --------------------------------------
   // A unit cube, scaled per instance. Chamfered on the unit, so a 20m block
@@ -2872,7 +3153,7 @@ function buildSceneryInstances(
    * game has. Splitting them would cost a second draw call per circuit for a
    * detail no shot contains.
    */
-  const treeMap = isDesert ? makePalmFrondTexture() : makeFoliageTexture();
+  const treeMap = isDesert ? treeCutout(drawFrond()) : makeFoliageTexture();
   textures.push(treeMap);
   const treeMat = new THREE.MeshStandardMaterial({
     map: treeMap,
@@ -2905,15 +3186,15 @@ function buildSceneryInstances(
         float through = pow(clamp(dot(V, -normalize(L + normal * 0.4)), 0.0, 1.0), 3.0) * 1.3
                       + clamp(-dot(normal, L), 0.0, 1.0) * 0.45;
         reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb
-          * vec3(1.05, 1.2, 0.42) * RECIPROCAL_PI * through * leaf * 1.6;
+          * vec3(1.05, 1.15, 0.5) * RECIPROCAL_PI * through * leaf * 1.1;
       }
       #endif
     `);
   };
   treeMat.customProgramCacheKey = () => (isDesert ? 'fronds' : 'leaves');
-  const standMat = new THREE.MeshStandardMaterial({
+  const standMat = wear(new THREE.MeshStandardMaterial({
     roughness: 0.75, metalness: 0.05, vertexColors: true,
-  });
+  }), quality, { top: 'ribs', seats: look.stands.seats });
   /**
    * BUILDINGS WITH FACADES, PROJECTED FROM WORLD SPACE.
    *
@@ -2950,6 +3231,7 @@ function buildSceneryInstances(
     textures.push(facade);
     buildingMat.onBeforeCompile = (shader) => {
       shader.uniforms.uFacade = { value: facade };
+      shader.uniforms.uNight = { value: night ? 1 : 0 };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>',
           '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\nvarying float vCorner;')
@@ -2964,7 +3246,7 @@ function buildSceneryInstances(
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>',
           '#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;\nvarying float vCorner;\n'
-          + 'uniform sampler2D uFacade;')
+          + 'uniform sampler2D uFacade; uniform float uNight; float vPane = 0.0; vec3 vPaneTint = vec3(0.0);')
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
           vec3 an = abs(vWorldNrm);
@@ -2980,11 +3262,47 @@ function buildSceneryInstances(
           // building's overall tone and the texture only ever removes light —
           // the same rule the road's grain follows.
           diffuseColor.rgb *= mix(vec3(1.0), fac.rgb, 0.9);
-        `);
+          if (uNight > 0.5 && an.y < 0.7) {
+            // One pane in the picture is an eighth of it wide and a third high.
+            vec2 cell = fUv * vec2(8.0, 3.0);
+            vec2 id = floor(cell), in2 = fract(cell);
+            float whole = floor(vCorner);
+            float pick = fract(sin(dot(id, vec2(12.99, 78.23)) + whole * 3.7) * 43758.5);
+            // Rooms are lit by the floor as much as one at a time.
+            float storey = fract(sin(id.y * 4.1 + whole * 1.3) * 951.1);
+            float lit = step(0.8 - storey * 0.4, pick);
+            float glass = step(0.1, in2.x) * step(in2.x, 0.9) * step(0.42, in2.y) * step(in2.y, 0.86);
+            float blur = clamp(max(fwidth(cell.x), fwidth(cell.y)) * 1.2, 0.0, 1.0);
+            vPane = mix(lit * glass, 0.16, blur) * smoothstep(1.5, 3.0, vWorldPos.y);
+            vPaneTint = mix(vec3(1.0, 0.72, 0.4), vec3(0.75, 0.88, 1.0), step(0.72, fract(whole * 0.37 + storey)));
+          }
+        `)
+        .replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vPaneTint * vPane * 0.85;');
     };
     buildingMat.customProgramCacheKey = () => 'facade';
   }
 
+  /** The same block as a house, on the level its terrace is laid at. */
+  const reach = new Distance(track);
+  const raise = (item: SceneryItem, foot: number, top: number): void => {
+    const c = Math.cos(item.yaw), sn = Math.sin(item.yaw);
+    let high = -Infinity;
+    for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const lx = (u * item.spanX) / 2, lz = (v * item.spanZ) / 2;
+      high = Math.max(high, groundAt(item.x + c * lx + sn * lz, item.z - sn * lx + c * lz));
+    }
+    const level = high + (high - foot - 0.3 < 1.1 ? 0.06 : 0.36), h = Math.max(6.5, top - level);
+    const d = reach.to(item.x, item.z, 150) - Math.max(item.spanX, item.spanZ) / 2;
+    houses!.raise({
+      x: item.x, z: item.z, yaw: item.yaw, w: item.spanX, d: item.spanZ, foot, level, h, a: item.h, b: item.h2, near: d < 62, shade: lampShade(item.x, item.z),
+      pave: world.keepOut.clearOfBox(item.x, item.z, c, sn, item.spanX / 2 + 1.7, item.spanZ / 2 + 1.7, 0.5),
+      design: scenery !== 'street' ? campus(item.h, item.h2) : night ? gulf(item.h, item.h2, h) : riviera(item.h, item.h2, h),
+    });
+  };
+
+  const firs: PlacedTree[] = [];
+  const isFir = (item: SceneryItem): boolean => !isDesert && hash(item.x, item.z, 8) < look.trees.conifer;
   let treeSlots = 0;
   let standSlots = 0;
   let buildingSlots = 0;
@@ -3015,10 +3333,9 @@ function buildSceneryInstances(
   // capacity of zero, and removed from the count, which is what actually gets
   // drawn.
   const trees = new THREE.InstancedMesh(treeGeo, treeMat, Math.max(1, treeSlots));
-  const stands = new THREE.InstancedMesh(standGeo, standMat, Math.max(1, standSlots));
+  const stands = standGeos.map((g) => new THREE.InstancedMesh(g, standMat, Math.max(1, standSlots)));
   const buildings = new THREE.InstancedMesh(buildingGeo, buildingMat, Math.max(1, buildingSlots));
-  for (const m of [trees, stands, buildings]) { m.frustumCulled = false; m.castShadow = true; }
-  stands.receiveShadow = buildings.receiveShadow = true;
+  for (const m of [trees, ...stands, buildings]) { m.castShadow = true; m.receiveShadow = m !== trees; }
 
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -3029,7 +3346,7 @@ function buildSceneryInstances(
 
   const roofs: SceneryItem[] = [];
   let treeN = 0;
-  let standN = 0;
+  const standN = [0, 0];
   let buildingN = 0;
 
   for (const item of items) {
@@ -3039,32 +3356,39 @@ function buildSceneryInstances(
     if (item.kind === 'building') {
       // The box geometry is a unit cube centred on its origin, so it is lifted
       // by half its height to stand on the ground.
-      pos.set(item.x, item.y + item.height * 0.5, item.z);
-      scale.set(item.spanX, item.height, item.spanZ);
+      const foot = footing(item), tall = item.height + Math.max(0, groundAt(item.x, item.z) - foot);
+      if (houses) {
+        raise(item, foot, foot + tall);
+        continue;
+      }
+      pos.set(item.x, foot + tall * 0.5, item.z);
+      scale.set(item.spanX, tall, item.spanZ);
       matrix.compose(pos, quat, scale);
       buildings.setMatrixAt(buildingN, matrix);
       if (scenery === 'street' && track.def.ambience === 'day') {
         // Riviera plaster: cream, ochre, peach, rose, and some plain white.
         const plaster = [0xf2e6cc, 0xe9cf9f, 0xefc3a0, 0xe6b3a0, 0xf4efe6, 0xdcc9b0, 0xf1dcb4];
         colour.setHex(plaster[Math.floor(item.h2 * 6.99)]);
-        roofs.push(item);
-      } else if (scenery === 'street') colour.setHSL(0.09, 0.16, 0.42 + item.h * 0.3);
+        roofs.push({ ...item, y: foot + tall - item.height });
+      } else if (scenery === 'street') colour.setHSL(0.09, 0.2 - item.h2 * 0.14, 0.5 + item.h * 0.32);
       else colour.setHSL(0.58 + item.h2 * 0.05, 0.06, 0.24 + item.h * 0.2);
+      // Only what stands near the lamps is lit by them.
+      if (night) colour.multiplyScalar(lampShade(item.x, item.z));
       buildings.setColorAt(buildingN, colour);
       buildingN++;
       continue;
     }
 
     if (item.kind === 'grandstand') {
-      pos.set(item.x, item.y, item.z);
+      pos.set(item.x, standFloor(item, groundAt).floor, item.z);
       scale.set(1, 1, 1);
       matrix.compose(pos, quat, scale);
-      stands.setMatrixAt(standN, matrix);
+      const sort = roofed(item) ? 0 : 1;
+      stands[sort].setMatrixAt(standN[sort], matrix);
       // Near-white: the stand carries its own colours per vertex, and an
       // instance tint multiplies them, so anything darker greys out the crowd.
       colour.setHSL(0.58, 0.05, 0.86 + item.h * 0.1);
-      stands.setColorAt(standN, colour);
-      standN++;
+      stands[sort].setColorAt(standN[sort]++, colour);
       continue;
     }
 
@@ -3074,45 +3398,73 @@ function buildSceneryInstances(
     // Desert: the palm is authored at one metre, so this IS its height. Date
     // palms along a Gulf circuit run eight to fifteen metres and vary a lot,
     // which is what stops a row of them reading as a fence.
-    const size = scenery === 'desert' ? 8.0 + item.h * 7.0 : 0.8 + item.h * 0.85;
-    pos.set(item.x, item.y, item.z);
-    // A palm's crown does not get wider as the trunk gets taller anything like
-    // proportionally, so the horizontal scale is held back hard. Applying the
-    // broadleaf's near-uniform scaling to a fifteen-metre palm gives a crown
-    // eight metres across, which is a tree from a children's book.
-    const wide = scenery === 'desert' ? size * (0.32 + item.h2 * 0.10) : size;
-    scale.set(wide, size * (scenery === 'desert' ? 1 : 0.85 + item.h2 * 0.5), wide);
+    if (isFir(item)) {
+      firs.push({ x: item.x, z: item.z, h: item.h, h2: item.h2 });
+      continue;
+    }
+    const size = isDesert ? 8.0 + item.h * 7.0 : (0.8 + item.h * 0.85) * (look.trees.tall[0] / 10);
+    // The drawn crown was 8.5m of tree at a size of one.
+    if (planting.put(isDesert ? 'palm' : 'broad', item.x, groundAt(item.x, item.z) - 0.12, item.z,
+      isDesert ? size : size * 7.8 * (0.85 + item.h2 * 0.5), item.h, item.h2)) continue;
+    pos.set(item.x, isDesert ? groundAt(item.x, item.z) - 0.1 : groundAt(item.x, item.z) - 0.15, item.z);
+    // A palm's crown does not widen with its trunk.
+    const wide = isDesert ? 9.5 + item.h2 * 3 : size;
+    scale.set(wide, size * (isDesert ? 1 : 0.85 + item.h2 * 0.5), wide);
     matrix.compose(pos, quat, scale);
     trees.setMatrixAt(treeN, matrix);
-    // Palms are green. The old brown was the broadleaf being disguised as
-    // scrub; a real date palm's crown is as green as any other tree and only
-    // the trunk is fibrous brown.
-    if (scenery === 'desert') colour.setHSL(0.24, 0.30, 0.34 + item.h2 * 0.10);
-    else if (scenery === 'forest') colour.setHSL(0.31, 0.34, 0.40 + item.h2 * 0.16);
-    else colour.setHSL(0.28, 0.30, 0.46 + item.h2 * 0.2);
+    const [hue, sat, light, wander] = look.trees.broad;
+    if (isDesert) colour.setHSL(0.2, 0.12, 0.62 + item.h2 * 0.14);
+    else if (look.trees.blossom && item.h2 < look.trees.blossom.share) colour.setHex(look.trees.blossom.colour).multiplyScalar(1.7);
+    else colour.setHSL(hue + 0.02 + (item.h - 0.5) * wander * 2, sat * 0.85, light * (0.5 + item.h2 * 0.2));
     trees.setColorAt(treeN, colour);
     treeN++;
   }
 
   trees.count = treeN;
-  stands.count = standN;
+  stands.forEach((m, k) => { m.count = standN[k]; });
   buildings.count = buildingN;
-  for (const m of [trees, stands, buildings]) {
+  for (const m of [trees, ...stands, buildings]) {
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 
   const meshes: THREE.InstancedMesh[] = [];
-  if (treeN > 0) meshes.push(trees);
-  if (standN > 0) meshes.push(...byNeighbourhood(stands, 160));
+  const extraGeo: THREE.BufferGeometry[] = [];
+  const extraMat: THREE.Material[] = [];
+  if (treeN > 0) meshes.push(...byNeighbourhood(trees, 500));
+  if (watching && standN.some((n) => n > 0)) {
+    const mat = crowdMaterial(watching, quality, track.def.ambience === 'night');
+    extraMat.push(mat);
+    stands.forEach((m, k) => {
+      if (standN[k] === 0) return;
+      const people = crowdGeometry(seated(standSpecs[k], FRONT_ROW_M, quality));
+      extraGeo.push(people);
+      meshes.push(...fill(m, people, mat, STAND_SQUARE_M));
+    });
+  }
+  stands.forEach((m, k) => { if (standN[k] > 0) meshes.push(...byNeighbourhood(m, STAND_SQUARE_M)); });
   // Buildings were STREET-ONLY, which is why the Bahrain horizon was an empty
   // grey field. A desert circuit has the paddock tower, the pit complex and the
   // hospitality blocks standing well above everything else, and the reference
   // frame is defined by them. Any scenery that placed a building gets to draw
   // it; the layout decides whether to place any.
-  if (buildingN > 0) meshes.push(buildings);
-  const extraGeo: THREE.BufferGeometry[] = [];
-  const extraMat: THREE.Material[] = [];
+  if (buildingN > 0) meshes.push(...byNeighbourhood(buildings, 320));
+  const shelves = scenery === 'street'
+    ? buildTerraces(track, items.filter((i) => i.kind === 'building'), groundAt, lampShade, houses) : null;
+  const plinths = buildPlinths(items.filter((i) => i.kind === 'grandstand'), groundAt, lampShade);
+  if (plinths) {
+    meshes.push(...plinths.meshes);
+    extraGeo.push(plinths.geometry);
+    extraMat.push(plinths.material);
+  }
+  if (shelves) {
+    if (shelves.stone) {
+      meshes.push(...shelves.stone.meshes);
+      extraGeo.push(shelves.stone.geometry);
+      extraMat.push(shelves.stone.material);
+    }
+    firs.push(...shelves.planting);
+  }
   if (roofs.length > 0) {
     // A tiled hip roof with eaves on every house.
     const hip = new THREE.ConeGeometry(Math.SQRT1_2 * 1.1, 1, 4, 1).toNonIndexed();
@@ -3126,17 +3478,17 @@ function buildSceneryInstances(
       pos.set(r.x, r.y + r.height, r.z);
       scale.set(r.spanX, r.height > 34 ? 0.8 : 2.4 + r.h * 1.6, r.spanZ);
       tops.setMatrixAt(i, matrix.compose(pos, quat, scale));
-      tops.setColorAt(i, colour.setHSL(0.035 + r.h * 0.02, 0.5, 0.36 + r.h2 * 0.1));
+      tops.setColorAt(i, colour.setHSL(0.03 + r.h * 0.02, 0.52, 0.24 + r.h2 * 0.08));
     });
-    tops.frustumCulled = false;
-    meshes.push(tops);
+    meshes.push(...byNeighbourhood(tops, 320));
     extraGeo.push(hip);
     extraMat.push(tiles);
   }
 
   return {
     meshes,
-    geometries: [treeGeo, standGeo, buildingGeo, ...extraGeo],
+    firs,
+    geometries: [treeGeo, ...standGeos, buildingGeo, ...extraGeo],
     materials: [treeMat, standMat, buildingMat, ...extraMat],
     textures,
   };
@@ -3483,7 +3835,7 @@ const FOLIAGE_ALPHA_TEST = 0.35;
  * Tiled at 0.11 cycles per metre by the projection above, so one tile is about
  * nine metres — three storeys. Drawn once for every building on the circuit.
  */
-/** Three storeys of a Riviera town house: shuttered windows, sills and balconies. */
+/** House fronts for a daylight town: plaster, shutters and small balconies. */
 function makeTownhouseTexture(): THREE.Texture {
   const S = 512;
   const canvas = document.createElement('canvas');
@@ -3601,118 +3953,6 @@ function makeFacadeTexture(): THREE.Texture {
   return tex;
 }
 
-function makePalmFrondTexture(): THREE.Texture {
-  const S = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const g = canvas.getContext('2d')!;
-  g.clearRect(0, 0, S, S);
-
-  let seed = 0x51ed270b;
-  const rnd = (): number => {
-    seed = (seed + 0x6d2b79f5) >>> 0;
-    let t = seed;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-
-  // The frond runs left to right across the tile and DROOPS: a date palm's
-  // frond arcs over under its own weight, and a straight one reads as a fern.
-  const y0 = S * 0.30;
-  const droop = S * 0.34;
-  const rib = (u: number): number => y0 + droop * u * u;
-
-  // The leaflets, in pairs off the rib, shortening toward the tip.
-  const LEAFLETS = 46;
-  for (let i = 0; i < LEAFLETS; i++) {
-    const u = i / (LEAFLETS - 1);
-    const x = u * S;
-    const y = rib(u);
-    // Long in the middle of the frond, short at both ends.
-    const len = Math.sin(Math.min(1, u * 1.15) * Math.PI) * S * 0.20 * (0.75 + rnd() * 0.5);
-    const lean = 0.55 + u * 0.5;
-    const shade = rnd();
-    g.strokeStyle = shade < 0.3 ? '#3f6b2c' : shade < 0.7 ? '#598c3a' : '#74a850';
-    g.lineWidth = 2.4 + rnd() * 1.4;
-    g.lineCap = 'round';
-    for (const side of [-1, 1]) {
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + len * lean * 0.45, y + side * len);
-      g.stroke();
-    }
-  }
-  // The rib itself, drawn last and slightly lighter so it reads as the spine.
-  g.strokeStyle = '#7d9a52';
-  g.lineWidth = 3.2;
-  g.beginPath();
-  for (let i = 0; i <= 32; i++) {
-    const u = i / 32;
-    const x = u * S;
-    const y = rib(u);
-    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-  }
-  g.stroke();
-
-  const src = g.getImageData(0, 0, S, S).data;
-  const levels = coveragePreservingMips(new Uint8Array(src), S, FOLIAGE_ALPHA_TEST);
-  const tex = new THREE.DataTexture(levels[0].data, S, S, THREE.RGBAFormat);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = false;
-  tex.mipmaps = levels;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * A date palm: a slim tapered trunk and a crown of fronds.
- *
- * Authored at ONE METRE so the instance scale in the placement loop is the
- * palm's height in metres directly — the broadleaf is authored at its real size
- * and scaled around 1, which is a different convention and mixing them silently
- * is how the desert ended up with shrubs.
- */
-function makePalmGeometry(quality: CarTierLike): THREE.BufferGeometry {
-  const seg = quality === 'low' ? 5 : 9;
-  const parts: THREE.BufferGeometry[] = [];
-
-  // The trunk: 0.9 of the height, leaning very slightly, tapering upward.
-  const trunk = new THREE.CylinderGeometry(0.022, 0.040, 0.90, seg);
-  trunk.translate(0, 0.45, 0);
-  parts.push(trunk);
-
-  // The crown. Fronds radiate and droop; the geometry is a flat card and the
-  // droop is in the texture, so a card only has to be rotated outward.
-  const FRONDS = quality === 'low' ? 5 : 8;
-  for (let i = 0; i < FRONDS; i++) {
-    const a = (i / FRONDS) * Math.PI * 2;
-    // Alternating pitch, so the crown is a dome rather than a wheel.
-    const pitch = i % 2 === 0 ? -0.30 : -0.10;
-    const card = new THREE.PlaneGeometry(0.52, 0.30, 1, 1);
-    // The frond's own root is at its left edge, so shift it out along +x
-    // before rotating: a card rotated about its centre puts half the frond
-    // inside the trunk.
-    card.translate(0.26, 0, 0);
-    card.rotateZ(pitch);
-    card.rotateY(a);
-    card.translate(0, 0.92, 0);
-    parts.push(card);
-  }
-
-  const merged = mergeGeometries(parts, false) ?? trunk;
-  for (const p of parts) if (p !== merged) p.dispose();
-  return merged;
-}
-
-/** Local alias so this file does not have to import the car's tier type. */
-type CarTierLike = 'low' | 'high';
-
 function makeFenceTexture(): THREE.Texture {
   // 1024. One texture for the whole circuit, so it costs 4MB and is the only
   // texture in the game allowed to be this size — see the link count below for
@@ -3771,8 +4011,27 @@ function makeFenceTexture(): THREE.Texture {
   }
   g.stroke();
 
-  const src = g.getImageData(0, 0, S, S).data;
-  const tex = new THREE.DataTexture(new Uint8Array(src), S, S, THREE.RGBAFormat);
+  // What it hangs on: a post every four metres, and steel cables along it. A
+  // net with neither reads as a sheet of glass.
+  const cover = g.getImageData(0, 0, S, S).data;
+  const src = new Uint8Array(S * S * 4);
+  const cables = [0.006, 0.18, 0.4, 0.62, 0.84, 0.994];
+  for (let y = 0; y < S; y++) {
+    const cable = cables.some((v) => Math.abs((y + 0.5) / S - v) < 0.0055);
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const post = Math.abs(x + 0.5 - S / 2) / S;
+      const steel = post < 0.013;
+      // Colour goes everywhere, gaps included, so that a shrunken copy of the
+      // picture never picks up a dark edge.
+      // Rounded: light down the middle, dark at the edges.
+      const c = steel ? 118 - (post / 0.013) * 52 : cable ? 104 : 124;
+      src[i] = c * 0.95; src[i + 1] = c; src[i + 2] = c * 0.97;
+      src[i + 3] = steel ? 255 : cable ? 225 : cover[i] * 0.6;
+    }
+  }
+  const tex = new THREE.DataTexture(src, S, S, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

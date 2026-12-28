@@ -26,7 +26,11 @@ import { getCompound } from '../data/tires';
  */
 
 /** Wear level below which grip starts falling off sharply. */
-const CLIFF_START = 0.4;
+export const CLIFF_START = 0.4;
+
+/** Grip short on the first lap of a set, and of one that has been in the blankets for a stop. */
+const COLD_LOSS = 0.1;
+export const BLANKET_LOSS = 0.03;
 
 // ===========================================================================
 // The curves, as pure functions
@@ -65,6 +69,18 @@ export function thermalFactorOf(c: TireCompound, tempC: number): number {
   // Quadratic above the window: 20 degrees hot is survivable, 60 is not.
   const f = 1 - (excess * excess) / 5200 * c.thermalSensitivity;
   return clamp(f, 0.42, 1);
+}
+
+/** Grip vs wear: see `TireState.wearFactor`. The strategist's sums use this same curve. */
+export function wearFactorOf(w: number): number {
+  if (w >= CLIFF_START) {
+    // Gentle linear loss across the healthy range: ~6% by the cliff.
+    return 1 - (1 - w) * 0.1;
+  }
+  // Below the cliff, grip decays exponentially in how far past it we are.
+  const past = (CLIFF_START - w) / CLIFF_START; // 0 at cliff, 1 at destroyed
+  const atCliff = 1 - (1 - CLIFF_START) * 0.1;
+  return atCliff * Math.exp(-2.35 * past * past);
 }
 
 /** Grip vs standing water, interpolated through the compound's wet curve. */
@@ -251,6 +267,13 @@ export function aquaplaneFraction(
  */
 const AQUAPLANE_FLOOR = 0.30;
 
+/** Brake demand over the grip limit at which the wheel is fully stopped. */
+const FLAT_SPOT_FULL_EXCESS = 0.45;
+/** Metres of sliding on one patch that take a flat spot most of the way. */
+const FLAT_SPOT_DEPTH_M = 45;
+/** Grip a fully flat-spotted axle never gets back, as a share. */
+const FLAT_SPOT_GRIP_LOSS = 0.04;
+
 export class TireState {
   compound: TireCompound;
 
@@ -260,6 +283,24 @@ export class TireState {
   tempC = 80;
   /** Surface condition, 1.0 = clean. Lock-ups and graining reduce it. */
   surface = 1;
+  /**
+   * How deep the worst flat spot on this set is, 0..1. Only `fit` clears it.
+   *
+   * Separate from `surface`, which is graining and heals as the tyre cleans up.
+   * Rubber ground off one patch does not grow back, so the car shakes until the
+   * tyres are changed, which is the price of a locked wheel.
+   */
+  flatSpotDepth = 0;
+  /** What this driver and car do to the wear and the grip of any set. Set per session. */
+  wearScale = 1;
+  /**
+   * How fast a set goes at this circuit over this distance: `tyreWearRate`. The
+   * strategist promises a number of laps, and this is what makes it the truth.
+   */
+  wearRate = 1;
+  /** Grip a new set is short of until it is warm. Less for one out of the blankets at a stop. */
+  coldLoss = COLD_LOSS;
+  gripScale = 1;
   /** Laps completed on this set, used for warm-up. */
   lapsOnSet = 0;
   /** Distance covered on this set, metres. */
@@ -302,8 +343,10 @@ export class TireState {
     this.compound = getCompound(compound);
     this.wear = 1;
     this.surface = 1;
+    this.flatSpotDepth = 0;
     this.lapsOnSet = 0;
     this.distanceOnSet = 0;
+    this.coldLoss = COLD_LOSS;
     this.tempC = blanketTempC;
     this.slipRatio = 0;
     this.slipAngle = 0;
@@ -371,7 +414,7 @@ export class TireState {
     const overheat = Math.max(0, this.tempC - c.optimalTempMaxC);
     const thermalWearMult = 1 + overheat * overheat * 0.0016;
     const wearPerSecond =
-      slipPower * c.wearRate * abrasion * thermalWearMult * 7.4e-6;
+      slipPower * c.wearRate * abrasion * thermalWearMult * this.wearScale * this.wearRate * 7.4e-6;
     this.wear = Math.max(0, this.wear - wearPerSecond * dt);
 
     // --- Surface condition -------------------------------------------------
@@ -406,9 +449,11 @@ export class TireState {
     const c = this.compound;
     return (
       c.peakGrip *
+      this.gripScale *
       this.thermalFactor() *
       this.wearFactor() *
       this.surface *
+      (1 - FLAT_SPOT_GRIP_LOSS * this.flatSpotDepth) *
       this.wetFactor(wetness) *
       this.warmupFactor() *
       // Aquaplaning multiplies rather than replaces. A tyre that is half
@@ -432,17 +477,7 @@ export class TireState {
    * a linear decline the player can ignore, and it is why teams pit before the
    * tire is "gone" rather than after.
    */
-  wearFactor(): number {
-    const w = this.wear;
-    if (w >= CLIFF_START) {
-      // Gentle linear loss across the healthy range: ~6% by the cliff.
-      return 1 - (1 - w) * 0.1;
-    }
-    // Below the cliff, grip decays exponentially in how far past it we are.
-    const past = (CLIFF_START - w) / CLIFF_START; // 0 at cliff, 1 at destroyed
-    const atCliff = 1 - (1 - CLIFF_START) * 0.1;
-    return atCliff * Math.exp(-2.35 * past * past);
-  }
+  wearFactor(): number { return wearFactorOf(this.wear); }
 
   /** Grip vs standing water, interpolated through the compound's wet curve. */
   wetFactor(wetness: number): number {
@@ -453,7 +488,7 @@ export class TireState {
   warmupFactor(): number {
     const need = this.compound.warmupLaps;
     if (need <= 0) return 1;
-    return 0.9 + 0.1 * smoothstep(0, need, this.lapsOnSet);
+    return 1 - this.coldLoss * (1 - smoothstep(0, need, this.lapsOnSet));
   }
 
   /** Called by the session when the car crosses the line. */
@@ -474,8 +509,12 @@ export class TireState {
    * of its grip; it does not become ice. Letting it approach zero turned a
    * lock-up into an unrecoverable death spiral.
    */
-  flatSpot(excess: number, dt: number): void {
+  flatSpot(excess: number, dt: number, speedMs = 0): void {
     const rate = clamp(excess, 0, 1.5);
+    // Depth goes with the distance the patch was dragged along the road, and
+    // each further metre digs less because the flat is already wider.
+    const draggedM = speedMs * dt * clamp01(rate / FLAT_SPOT_FULL_EXCESS);
+    this.flatSpotDepth += (1 - this.flatSpotDepth) * (1 - Math.exp(-draggedM / FLAT_SPOT_DEPTH_M));
     this.surface = Math.max(0.68, this.surface - rate * 0.09 * dt);
     this.wear = Math.max(0, this.wear - rate * 0.004 * dt);
     this.tempC += rate * 30 * dt;

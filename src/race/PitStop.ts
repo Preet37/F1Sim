@@ -69,6 +69,8 @@ export interface PitSheet {
   note: string;
   /** Front-wing condition, e.g. `FRONT WING 44%`. */
   wingLabel: string;
+  /** The front wing is damaged enough to be worth asking about. */
+  wingWorn: boolean;
   /** Where the stop has got to: called, in the lane, stationary. */
   status: string;
   /**
@@ -120,9 +122,9 @@ export function pitSheet(engine: RaceEngine, car: CarEntry): PitSheet {
   });
 
   const crewWants = getCompound(briefing.compound).name.toLowerCase();
-  const note = briefing.lapsRemaining > 0
-    ? briefing.lapsRemaining + ' laps left. We would go ' + crewWants + '.'
-    : 'We would go ' + crewWants + '.';
+  const left = briefing.lapsRemaining;
+  const note = (engine.config.kind === 'race' && left > 0 ? left + (left === 1 ? ' lap left. ' : ' laps left. ') : '')
+    + 'The crew would fit ' + crewWants + '.' + rejoinNote(briefing.rejoin);
 
   // The disqualification, and only the disqualification. `secondCompoundRequired`
   // says the rule is still outstanding; what matters is whether THIS stop — the
@@ -135,15 +137,15 @@ export function pitSheet(engine: RaceEngine, car: CarEntry): PitSheet {
     : '';
 
   const repairs: PitRepairOption[] = [
-    { value: 'crew', label: 'CREW', selected: car.pitNoseChangeRequest === null },
+    { value: 'crew', label: 'Crew decides', selected: car.pitNoseChangeRequest === null },
     {
       value: 'change',
       label: briefing.noseChangeCostS >= 1
-        ? 'NEW NOSE +' + Math.round(briefing.noseChangeCostS) + 's'
-        : 'NEW NOSE',
+        ? 'New wing +' + Math.round(briefing.noseChangeCostS) + 's'
+        : 'New wing',
       selected: car.pitNoseChangeRequest === true,
     },
-    { value: 'keep', label: 'RUN IT', selected: car.pitNoseChangeRequest === false },
+    { value: 'keep', label: 'Keep it', selected: car.pitNoseChangeRequest === false },
   ];
 
   return {
@@ -153,25 +155,32 @@ export function pitSheet(engine: RaceEngine, car: CarEntry): PitSheet {
     tiles,
     repairs,
     note,
-    wingLabel: 'FRONT WING ' + Math.round(briefing.frontWing * 100) + '%',
-    status: pitStatus(car, fitting, repairing),
+    wingLabel: 'Front wing ' + Math.round(briefing.frontWing * 100) + '%',
+    wingWorn: briefing.frontWing < 0.9,
+    status: pitStatus(car, fitting, repairing, engine.pitCallTooLate(car)),
     warning,
   };
 }
 
+/** Where stopping now would put the car, in one short sentence. */
+function rejoinNote(r: ReturnType<RaceEngine['pitBriefing']>['rejoin']): string {
+  if (!r) return '';
+  return ' You would come out about P' + r.position
+    + (r.behind && r.gapS < 30 ? ', ' + Math.max(1, Math.round(r.gapS)) + ' s behind ' + r.behind : '') + '.';
+}
+
 /** Where the stop has got to, in the words the driver needs at that moment. */
-function pitStatus(car: CarEntry, fitting: CompoundId, repairing: boolean): string {
-  const tyre = getCompound(car.compound).name.toLowerCase();
-  if (car.inPitBox) {
-    return 'STATIONARY ' + car.pitBoxTimer.toFixed(1) + 's · ' + tyre + ' going on';
-  }
+function pitStatus(car: CarEntry, fitting: CompoundId, repairing: boolean, late: boolean): string {
   const wants = getCompound(fitting).name.toLowerCase();
+  if (car.inPitBox) {
+    return 'STATIONARY ' + car.pitBoxTimer.toFixed(1) + 's · ' + wants + ' going on';
+  }
   if (car.inPitLane) {
     const d = car.perception.pitBoxAheadM;
     return (d >= 0 ? 'BOX IN ' + Math.round(d) + 'm' : 'BOX AHEAD') +
       ' · ' + wants + (repairing ? ' + new nose' : '');
   }
-  return 'BOX THIS LAP · ' + wants + (repairing ? ' + new nose' : '');
+  return (late ? 'BOX NEXT LAP · ' : 'BOX THIS LAP · ') + wants + (repairing ? ' + new nose' : '');
 }
 
 // ===========================================================================

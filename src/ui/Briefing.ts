@@ -82,7 +82,7 @@ function labelFor(d: Decision): string {
  * that matters most is the thing at the top.
  */
 export function newsFeed(
-  parent: HTMLElement, career: Career, limit = 8,
+  parent: HTMLElement, career: Career, limit = 8, title = 'News',
 ): void {
   const stories = career.stories();
   if (stories.length === 0) return;
@@ -92,20 +92,21 @@ export function newsFeed(
   const ordered = stories.slice().sort((a, b) =>
     weight(a) - weight(b) || (a.mine === b.mine ? 0 : a.mine ? -1 : 1));
 
+  if (title) el('div', 'section-title', parent, title);
   const feed = el('div', 'news', parent);
   for (const s of ordered.slice(0, limit)) {
-    const item = el('div',
-      'newsitem k-' + s.kind + (s.mine ? ' mine' : '') + ' ' + s.weight, feed);
+    const item = el('div', 'newsitem k-' + s.kind + (s.mine ? ' mine' : ''), feed);
     el('div', 'newsitem-kind', item, KIND_LABEL[s.kind]);
-    const body = el('div', 'newsitem-body', item);
-    el('div', 'newsitem-head', body, s.headline);
-    if (s.detail) el('div', 'newsitem-detail', body, s.detail);
+    el('div', 'newsitem-head', item, s.headline);
+    if (s.detail) el('div', 'newsitem-detail', item, s.detail);
+    if (s.by) el('div', 'newsitem-by', item, s.by);
   }
 }
 
-/** The column on the left of every line. Six words at most, all of them nouns. */
+/** What sort of story it is. */
 const KIND_LABEL: Record<Story['kind'], string> = {
   result: 'Result',
+  quote: 'You said it',
   championship: 'Standings',
   factory: 'Factory',
   money: 'Money',

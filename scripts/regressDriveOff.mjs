@@ -64,7 +64,7 @@ async function run(c) {
   await page.keyboard.down('ArrowUp');
   let top = 0, b = a;
   // Twelve seconds of the race's own clock, which a loaded machine may take longer over.
-  const until = Date.now() + 60000;
+  const until = Date.now() + 200000;
   while (b.t < a.t + 12 && Date.now() < until) {
     await page.waitForTimeout(250);
     b = await state();
@@ -78,7 +78,8 @@ async function run(c) {
 }
 
 console.log('Hold the throttle: does the car go?');
-await Promise.all(CASES.map(run));
+// Two at a time: four games drawn by one processor never get to the lights.
+for (let i = 0; i < CASES.length; i += 2) await Promise.all(CASES.slice(i, i + 2).map(run));
 await browser.close();
 await server.close();
 console.log(failures.length ? `\n${failures.length} FAILED` : '\nall of them drove away');

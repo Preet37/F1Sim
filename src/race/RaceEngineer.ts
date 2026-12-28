@@ -83,7 +83,9 @@ const COOLDOWN_S: Readonly<Record<string, number>> = {
   tyres: 70,
   weather: 90,
   position: 12,
+  'far back': 30,
   fuel: 75,
+  flat: 60,
   cede: 999,
   penalty: 999,
   call: 0,
@@ -109,15 +111,24 @@ const RACING_GAP_S = 4.5;
  */
 const CLOSING_RATE_S = 0.18;
 
+/** A flat patch this deep is one the driver feels, and one this much deeper is news again. */
+const FLAT_SPOT_FELT = 0.22;
+
+/** Quicker than this is not pace. Somebody went off, or was let through, or the flags came out. */
+const PACE_S = 2.5;
+
 export class RaceEngineer {
   /** Session time each kind of note was last filed. */
   private readonly lastSaid = new Map<string, number>();
   /** Interval to the car behind, sampled a lap ago, for the closing rate. */
-  private lastInterval = { behind: 0, ahead: 0, atLap: -1 };
+  /** The two gaps at the last sample, and who they were to. */
+  private lastInterval = { behind: 0, ahead: 0, behindWho: -1, aheadWho: -1, stops: 0, atLap: -1 };
   /** Rate the gaps are moving at, s/lap, smoothed over the last two laps. */
   private rate = { behind: 0, ahead: 0 };
   /** Position at the end of the last completed lap, to notice it changing. */
   private lastPosition = 0;
+  /** How often everybody had stopped by the start of this lap. */
+  private readonly stopsAtLap = new Map<number, number>();
   /** Penalties already announced, by their index in `car.penalties`. */
   private penaltiesSaid = 0;
   /** The car the driver was last told to hand a place back to. */
@@ -126,17 +137,21 @@ export class RaceEngineer {
   private callSaid = 0;
   /** The lap the tyre warning last quoted, so it is not repeated on the same one. */
   private tyreLapSaid = -1;
+  /** How flat the worst axle was when the wall last mentioned it. */
+  private flatSaid = 0;
 
   /** Clears everything. New session, or a car that has retired. */
   reset(): void {
     this.lastSaid.clear();
-    this.lastInterval = { behind: 0, ahead: 0, atLap: -1 };
+    this.lastInterval = { behind: 0, ahead: 0, behindWho: -1, aheadWho: -1, stops: 0, atLap: -1 };
     this.rate = { behind: 0, ahead: 0 };
     this.lastPosition = 0;
+    this.stopsAtLap.clear();
     this.penaltiesSaid = 0;
     this.cedeSaid = -1;
     this.callSaid = 0;
     this.tyreLapSaid = -1;
+    this.flatSaid = 0;
   }
 
   /**
@@ -168,6 +183,7 @@ export class RaceEngineer {
     // the only note in this file that the driver can ANSWER, and an offer the
     // player never sees is an offer that lapses.
     this.collectPosition(ctx, notes);
+    this.collectFlatSpot(ctx, notes);
     this.collectTyres(ctx, notes);
     this.collectWeather(ctx, notes);
     this.collectFuel(ctx, notes);
@@ -194,6 +210,7 @@ export class RaceEngineer {
       question: call.question,
       callId: call.id,
       urgent: call.priority === 'urgent',
+      ...(call.about ? { about: call.about } : {}),
     };
   }
 
@@ -243,7 +260,8 @@ export class RaceEngineer {
 
   private collectPosition(ctx: EngineerContext, out: TeamNote[]): void {
     const now = ctx.car.position;
-    if (this.lastPosition === 0) { this.lastPosition = now; return; }
+    // Behind the safety car the order is not anybody's doing.
+    if (this.lastPosition === 0 || ctx.car.perception?.neutralised) { this.lastPosition = now; return; }
     if (now === this.lastPosition) return;
     const gained = now < this.lastPosition;
     const was = this.lastPosition;
@@ -255,17 +273,32 @@ export class RaceEngineer {
     // or, having gained one, the car they just displaced.
     const other = ctx.standings.find((c) => c.position === (gained ? now + 1 : was));
     if (!other || other === ctx.car) return;
+    // A place that changed hands because somebody stopped was not won or lost on the road.
+    const stopped = (c: CarEntry): boolean => c.inPitLane || c.pitStops !== (this.stopsAtLap.get(c.index) ?? 0);
+    if (other.retired || stopped(ctx.car) || stopped(other)) return;
     // Losing a place to a stranger is racing. Losing it to the car the same
     // people built is politics, and the two cannot be said in the same words.
     const teammate = ctx.mate !== null && other.index === ctx.mate.index;
-    // A place changing hands in the ordinary run of a lap is not worth a
-    // transmission unless it was the other side of the garage or it was for
-    // something — the podium, the points, the lead.
-    if (!teammate && now > 10) return;
+    // Outside the points a place is still a place, but it isn't worth a call every time.
+    if (!teammate && now > 10 && !this.due('far back', ctx.timeS)) return;
+    this.said('far back', ctx.timeS);
     out.push({
       kind: 'position', gained, position: now, who: other.driver.lastName, teammate,
     });
     this.said('position', ctx.timeS);
+  }
+
+  /** A locked wheel that left a flat patch: why the car has started to shake. */
+  private collectFlatSpot(ctx: EngineerContext, out: TeamNote[]): void {
+    const front = ctx.car.physics.frontTires.flatSpotDepth;
+    const rear = ctx.car.physics.rearTires.flatSpotDepth;
+    const worst = Math.max(front, rear);
+    // New tyres are round again.
+    if (worst < this.flatSaid) this.flatSaid = worst;
+    if (worst < this.flatSaid + FLAT_SPOT_FELT || !this.due('flat', ctx.timeS)) return;
+    this.flatSaid = worst;
+    this.said('flat', ctx.timeS);
+    out.push({ kind: 'flat-spot', axle: front >= rear ? 'front' : 'rear' });
   }
 
   /**
@@ -355,10 +388,12 @@ export class RaceEngineer {
 
     const behind = order[at + 1];
     const ahead = order[at - 1];
+    // Four laps to catch somebody is no use to anybody with two left.
+    const arrives = (gap: number, rate: number): boolean => gap / -rate <= Math.max(1, ctx.lapsRemaining);
     // Whichever of the two is the live story: somebody closing on you outranks
     // somebody you are closing on, because it is the one you can lose from.
     if (behind && !behind.retired && behind.interval > 0 && behind.interval < RACING_GAP_S
-      && this.rate.behind < -CLOSING_RATE_S) {
+      && this.rate.behind < -CLOSING_RATE_S && arrives(behind.interval, this.rate.behind)) {
       out.push({
         kind: 'gap', who: behind.driver.lastName, gapS: behind.interval,
         perLapS: this.rate.behind, behind: true,
@@ -367,7 +402,7 @@ export class RaceEngineer {
       return;
     }
     if (ahead && !ahead.retired && car.interval > 0 && car.interval < RACING_GAP_S
-      && this.rate.ahead < -CLOSING_RATE_S) {
+      && this.rate.ahead < -CLOSING_RATE_S && arrives(car.interval, this.rate.ahead)) {
       out.push({
         kind: 'gap', who: ahead.driver.lastName, gapS: car.interval,
         perLapS: this.rate.ahead, behind: false,
@@ -392,19 +427,28 @@ export class RaceEngineer {
     const behind = at >= 0 ? order[at + 1] : undefined;
     const bNow = behind && !behind.retired ? behind.interval : 0;
     const aNow = car.interval > 0 ? car.interval : 0;
+    const behindWho = behind?.index ?? -1;
+    const aheadWho = order[at - 1]?.index ?? -1;
+    const last = this.lastInterval;
 
-    if (this.lastInterval.atLap >= 0) {
-      const laps = Math.max(1, car.lap - this.lastInterval.atLap);
+    if (last.atLap >= 0) {
+      const laps = Math.max(1, car.lap - last.atLap);
+      // A rate is one gap changing. A different car in the mirrors, or a stop in
+      // between, is two gaps, and the difference between those means nothing:
+      // it told a driver just out of the pits that they were closing.
+      const same = car.pitStops === last.stops && !car.inPitLane;
+      if (!same || behindWho !== last.behindWho) { last.behind = 0; this.rate.behind = 0; }
+      if (!same || aheadWho !== last.aheadWho) { last.ahead = 0; this.rate.ahead = 0; }
       // Negative means the gap is shrinking, which is the direction that
       // matters — for the car behind and for the car ahead alike.
-      const bRate = bNow > 0 && this.lastInterval.behind > 0
-        ? (bNow - this.lastInterval.behind) / laps : 0;
-      const aRate = aNow > 0 && this.lastInterval.ahead > 0
-        ? (aNow - this.lastInterval.ahead) / laps : 0;
+      const pace = (d: number): number => (Math.abs(d) > PACE_S ? 0 : d);
+      const bRate = bNow > 0 && last.behind > 0 ? pace((bNow - last.behind) / laps) : 0;
+      const aRate = aNow > 0 && last.ahead > 0 ? pace((aNow - last.ahead) / laps) : 0;
       this.rate.behind = this.rate.behind * 0.5 + bRate * 0.5;
       this.rate.ahead = this.rate.ahead * 0.5 + aRate * 0.5;
     }
-    this.lastInterval = { behind: bNow, ahead: aNow, atLap: car.lap };
+    for (const c of order) this.stopsAtLap.set(c.index, c.pitStops);
+    this.lastInterval = { behind: bNow, ahead: aNow, behindWho, aheadWho, stops: car.pitStops, atLap: car.lap };
   }
 
   // -------------------------------------------------------------------------

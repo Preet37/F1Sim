@@ -125,16 +125,33 @@ for (const scenario of SCENARIOS) {
   const atFlag = new Map<number, { lap: number; best: number; time: number }>();
   /** Cars that retired on a step AFTER they had already taken the flag. */
   const retiredAfterFlag: string[] = [];
+  /** The place each car was shown a moment after it took the flag. */
+  const placeShown = new Map<number, number>();
 
   const maxSteps = Math.round(3000 / PHYSICS_DT);
   let steps = 0;
+  let lapTaken = false;
   while (!engine.over && steps < maxSteps) {
     engine.step();
     steps++;
     if (leaderCrossedAt < 0 && engine.raceControl.raceFinished) leaderCrossedAt = engine.time;
+    // §5 needs a lapped car that takes the flag right behind the winner, and six
+    // laps lap nobody. So second place has a lap taken off its count.
+    if (!scenario.full && !lapTaken && engine.standings[0].lap === 3 && engine.standings[1].lap === 3) {
+      const car = engine.standings[1];
+      car.lap -= 1;
+      car.totalDistance -= engine.track.length;
+      (car as unknown as { distanceAtLastCrossing: number }).distanceAtLastCrossing -= engine.track.length;
+      lapTaken = true;
+    }
     for (const car of engine.cars) {
       if (car.finished && !atFlag.has(car.index)) {
         atFlag.set(car.index, { lap: car.lap, best: car.bestLapTime, time: engine.time });
+      }
+      // The order is worked out twenty times a second, so not on the same step.
+      const flag = atFlag.get(car.index);
+      if (flag && !placeShown.has(car.index) && engine.time - flag.time > 0.1) {
+        placeShown.set(car.index, car.position);
       }
       if (car.retired && atFlag.has(car.index) &&
           !retiredAfterFlag.includes(car.driver.code)) {
@@ -250,6 +267,25 @@ for (const scenario of SCENARIOS) {
   check(stampedInBatch <= 1,
     `${cid}: ${stampedInBatch} classified finishers carry the session's own end time — they ` +
     'were stamped in a batch by `finishSession` rather than timed across the Line');
+
+  // --- 5. THE PLACE YOU ARE TOLD AT THE FLAG IS THE PLACE YOU GET ----------
+  //
+  // A lapped car that crossed right behind the winner was put in front of every
+  // car still on its way round: the screen said tenth and the result said
+  // twenty-second. Nobody can come past a car that has finished, so without a
+  // penalty its place can only get better.
+  const lost: string[] = [];
+  for (const car of engine.cars) {
+    const shown = placeShown.get(car.index);
+    if (!shown || car.retired || car.classifiedTime() > car.finishTime + 1e-9) continue;
+    if (car.position > shown) lost.push(`${car.driver.code} P${shown} -> P${car.position}`);
+  }
+  const lapped = finishers.filter((c) => c.lap <= laps).length;
+  console.log(`${''.padEnd(14)} ${lapped} lapped finishers, ${lost.length} told a better place than they got`);
+  check(scenario.full || lapped > 0, `${cid}: nobody finished a lap down, so §5 measured nothing`);
+  check(lost.length === 0,
+    `${cid}: ${lost.length} cars were told a better place at the flag than they were given ` +
+    `(${lost.join(', ')})`);
 }
 
 console.log('');

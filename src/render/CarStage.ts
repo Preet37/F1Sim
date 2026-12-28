@@ -75,8 +75,8 @@ export type StageLook = 'hero' | 'flank' | 'nose' | 'wing' | 'low';
 const LOOKS: Record<StageLook, {
   yaw: number; pitch: number; dist: number; aim: number; fov: number;
 }> = {
-  // The launch photograph. Unchanged from what every menu in the game has used.
-  hero: { yaw: 0.326, pitch: 0.176, dist: 1.00, aim: -0.06, fov: 30 },
+  // The launch photograph.
+  hero: { yaw: 0.326, pitch: 0.150, dist: 0.88, aim: 0.18, fov: 30 },
   // Side on and low, the length of the car across the frame.
   flank: { yaw: 1.42, pitch: 0.055, dist: 0.80, aim: 0.30, fov: 34 },
   // Head on, from the height of the front wing. The shot that makes a car
@@ -93,6 +93,12 @@ const LOOKS: Record<StageLook, {
 const LOOK_EASE_S = 1.35;
 
 export interface CarStageOptions {
+  /**
+   * How far to one side and up the car stands, as fractions of the box, so that
+   * a picture can fill the screen with the interface beside the car. Read on
+   * every resize.
+   */
+  shift?: () => { x: number; y: number };
   /** Livery body colour, as a 24-bit RGB integer. */
   colour: number;
   /** Livery accent colour. */
@@ -162,6 +168,8 @@ export class CarStage {
    */
   private mirror: CarVisual | null = null;
   private turntable = new THREE.Group();
+  /** The painted shadow it stands on, where the light casts none. */
+  private standing: THREE.Mesh | null = null;
   private mirrorTable = new THREE.Group();
 
   private readonly quality: 'low' | 'high';
@@ -181,6 +189,8 @@ export class CarStage {
   private halfHeight = 1.05;
   /** The host box's aspect. Kept so a look change can reframe without a resize. */
   private aspect = 1.6;
+  private viewAspect = 1.6;
+  private readonly shift: () => { x: number; y: number };
 
   private raf = 0;
   private lastT = 0;
@@ -228,6 +238,7 @@ export class CarStage {
   constructor(opts: CarStageOptions) {
     this.quality = opts.quality ?? 'high';
     this.still = opts.still ?? false;
+    this.shift = opts.shift ?? (() => ({ x: 0, y: 0 }));
     this.set = opts.set ?? 'showroom';
     this.streakColours = [...(opts.streaks ?? [])].slice(0, 6);
     this.look = opts.look ?? 'hero';
@@ -262,6 +273,13 @@ export class CarStage {
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.4, 90);
 
     this.buildEnvironment();
+    // The room's reflections are only ever on the card; the rest goes back by itself.
+    this.canvas.addEventListener('webglcontextlost', (e) => { if (!this.disposed) e.preventDefault(); });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      if (this.disposed) return;
+      this.buildEnvironment();
+      this.renderOnce();
+    });
     this.buildLights();
     this.buildFloor();
     this.buildStreaks();
@@ -381,6 +399,7 @@ export class CarStage {
     // contact blob is for a track surface and reads as a smudge on polish.
     this.car.shadow.visible = false;
     this.car.setCockpitVisible(false);
+    if (this.standing) this.turntable.add(this.standing);
     this.turntable.add(this.car.root);
 
     if (this.quality === 'high') {
@@ -481,7 +500,11 @@ export class CarStage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
     this.renderer.setSize(w, h, false);
 
-    this.aspect = w / h;
+    const shift = this.shift();
+    // The car is fitted to what is left of the box once it has moved over.
+    this.aspect = (w * (1 - 2 * Math.abs(shift.x))) / h;
+    this.camera.setViewOffset(w, h, -shift.x * w, shift.y * h, w, h);
+    this.viewAspect = w / h;
     // Framed against BOTH axes, and pulled back to whichever binds.
     //
     // Fitting the width alone was wrong in the two places it matters most: a
@@ -522,7 +545,11 @@ export class CarStage {
     const room = this.aspect >= 1 ? 0.78
       : 0.78 + (1 - Math.min(1, Math.max(0.3, this.aspect))) * 0.34;
     const distW = (this.halfSpan / room) / (tanY * Math.max(this.aspect, 0.35));
-    const distH = (this.halfHeight / 0.62) / tanY;
+    // A LETTERBOX, like the garage bay on the career page, is short of height and
+    // nothing else. There the car has the box to itself: closer, and higher in it,
+    // because the front wing is the nearest thing to the camera and the lowest.
+    const letterbox = THREE.MathUtils.clamp((this.aspect - 2.6) / 1.6, 0, 1);
+    const distH = (this.halfHeight / (0.62 + 0.15 * letterbox)) / tanY;
     this.fitDistance = THREE.MathUtils.clamp(Math.max(distW, distH), 6, 40);
 
     // The drift: a fifth of a degree of orbit and two centimetres of rise, on
@@ -550,8 +577,8 @@ export class CarStage {
     // aiming near the contact patch is what puts the horizon across the middle
     // of the frame and the car in the top half of it. The tighter shots aim
     // higher, at the thing they are a shot OF.
-    this.camera.lookAt(0, this.at.aim, 0);
-    this.camera.aspect = this.aspect;
+    this.camera.lookAt(0, this.at.aim - 0.16 * letterbox, 0);
+    this.camera.aspect = this.viewAspect;
     this.camera.fov = this.at.fov;
     this.camera.updateProjectionMatrix();
   }
@@ -682,7 +709,9 @@ export class CarStage {
     }
     for (const o of this.streakOwned) o.dispose();
     this.streakOwned.length = 0;
-    if (this.streakColours.length === 0) return;
+    // The titles have them. In the studio the colours only tint the softboxes, so
+    // they land in the paint and nothing stands behind the car but the wall.
+    if (this.streakColours.length === 0 || this.set !== 'wet') return;
 
     const wet = this.set === 'wet';
     const group = new THREE.Group();
@@ -862,10 +891,9 @@ export class CarStage {
       grad.addColorStop(0.66, '#070a10');
       grad.addColorStop(1.00, '#030507');
     } else {
-      grad.addColorStop(0.00, '#2b323d');
-      grad.addColorStop(0.28, '#1a2028');
-      grad.addColorStop(0.62, '#0d1116');
-      grad.addColorStop(1.00, '#05070a');
+      grad.addColorStop(0.00, '#6d7685');
+      grad.addColorStop(0.20, '#5b6472');
+      grad.addColorStop(1.00, '#39414d');
     }
     g.fillStyle = grad;
     g.fillRect(0, 0, size, size);
@@ -907,10 +935,13 @@ export class CarStage {
       mask.addColorStop(0.62, 'rgba(0,0,0,0.72)');
       mask.addColorStop(1.00, 'rgba(0,0,0,0.96)');
     } else {
-      mask.addColorStop(0.00, 'rgba(0,0,0,0.56)');
-      mask.addColorStop(0.22, 'rgba(0,0,0,0.62)');
-      mask.addColorStop(0.52, 'rgba(0,0,0,0.88)');
-      mask.addColorStop(1.00, 'rgba(0,0,0,1)');
+      // A studio has no horizon: the floor curves up into the wall. So it is
+      // solid where the reflection is, and gone well before its own edge.
+      mask.addColorStop(0.00, 'rgba(0,0,0,0.80)');
+      mask.addColorStop(0.17, 'rgba(0,0,0,0.84)');
+      mask.addColorStop(0.30, 'rgba(0,0,0,0.42)');
+      mask.addColorStop(0.46, 'rgba(0,0,0,0.10)');
+      mask.addColorStop(0.60, 'rgba(0,0,0,0)');
     }
     g.globalCompositeOperation = 'destination-in';
     g.fillStyle = mask;
@@ -946,6 +977,43 @@ export class CarStage {
       this.owned.push(catcher.geometry, shadowMat);
     }
 
+    if (this.quality !== 'high') this.buildStanding();
+
+    this.owned.push(geo, mat, tex);
+  }
+
+  /**
+   * The shadow under the car on machines that do not cast one: black under the
+   * floor and the four tyres, going to nothing within a metre. Without it the
+   * car hangs in the air.
+   */
+  private buildStanding(): void {
+    const w = 160, h = 288, across = 4.4, along = 7.9;
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d')!;
+    const img = g.createImageData(w, h);
+    /** 1 inside a box, falling to 0 over `soft` metres outside it. */
+    const box = (x: number, z: number, cx: number, cz: number, hx: number, hz: number, soft: number) => {
+      const d = Math.hypot(Math.max(0, Math.abs(x - cx) - hx), Math.max(0, Math.abs(z - cz) - hz)) / soft;
+      return d >= 1 ? 0 : (1 - d) * (1 - d) * (1 + 2 * d);
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = Math.abs((x / (w - 1) - 0.5) * across), pz = (y / (h - 1) - 0.5) * along;
+        const clear = (1 - 0.86 * box(px, pz, 0, -0.2, 0.55, 1.9, 0.75))
+          * (1 - 0.8 * box(px, pz, 0.78, 1.8, 0.14, 0.12, 0.42)) * (1 - 0.8 * box(px, pz, 0.76, -1.8, 0.18, 0.12, 0.42))
+          * (1 - 0.42 * box(px, pz, 0, 0, 0.7, 2.6, 1.3));
+        img.data[(y * w + x) * 4 + 3] = Math.round(255 * (1 - clear));
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(cv);
+    const geo = new THREE.PlaneGeometry(across, along).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    this.standing = new THREE.Mesh(geo, mat);
+    this.standing.position.y = 0.004;
+    this.standing.renderOrder = 2;
     this.owned.push(geo, mat, tex);
   }
 }

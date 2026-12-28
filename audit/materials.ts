@@ -77,9 +77,9 @@ probe.apply(scene, AMBIENCE, 0);
 
 let car: { root: THREE.Group; dispose(): void } | null = null;
 
-function build(quality: 'low' | 'high' = 'high'): void {
+function build(): void {
   if (car) { scene.remove(car.root); car.dispose(); car = null; }
-  const built = buildSafetyCar(quality);
+  const built = buildSafetyCar();
   car = built;
   built.root.traverse((o) => {
     const m = o as THREE.Mesh;

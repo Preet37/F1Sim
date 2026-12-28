@@ -144,7 +144,7 @@ const hudInput = {
   // fits in the box.
   ersMode: 'balanced', gearMode: 'auto', showTouchOverlay: false, joystickActive: false,
   joystickCentreX: 0, joystickCentreY: 0, joystickOffset: { x: 0, y: 0, radius: 60 },
-  throttleHeld: false, brakeHeld: false, reverseTouchHeld: false,
+  throttleHeld: false, brakeHeld: false,
 } as never;
 
 function hudScene(scene: string): void {

@@ -33,8 +33,8 @@ A browser-based Formula 1 simulator and career game. TypeScript, Three.js, Vite.
 desktop browsers and iOS Safari. No server — everything is client-side, persisted to
 browser storage.
 
-**Repo:** `/Users/preet/Desktop/f1` — GitHub `Preet37/F1Sim`, branch `main`.
-**Dev server:** `npm run dev` → http://localhost:5173/
+**Repo:** `~/Desktop/f1` — GitHub `Preet37/F1Sim`, branch `main`.
+**Dev server:** `npm run dev` → http://localhost:5190/
 
 ### The goal, in the user's words
 
@@ -54,7 +54,7 @@ It must be **publishable**. That is their stated end goal and it constrains asse
 
 ## 2. The user
 
-- Name: Preet Karia. Uses "Preet Karia" as their career driver name in-game.
+- Races under their own name in-game.
 - Tests by playing and sending screenshots and screen recordings. **This has been by far
   the most valuable input in the project** — nearly every serious bug was found this way.
 - Direct, impatient with repetition, and correct far more often than not. When they say
@@ -260,6 +260,23 @@ Run `npm run` to list. The important ones:
 
 | Command | What it proves |
 |---|---|
+| `probe:firstcorner` | Somebody who only knows the accelerator gets round the first lap of every circuit with the default help on |
+| `probe:opponents` | The other nineteen make mistakes, lose time for it and change places, without a pile-up |
+| `probe:fairplay` | The moments a player calls unfair: a last flying lap, blue flags, being stuck |
+| `probe:contact` | A hit depends on where you were hit, and on nothing else |
+| `probe:openinglap` | The running order is right before anybody has finished a lap |
+| `probe:turnin` | The car rotates as much as its steering says it should |
+| `probe:brakebalance` | How much grip there is against how much pedal and wheel sit behind it |
+| `probe:surfaces`, `probe:surfacesteps` | A tyre is on what it looks as if it is on, with no step in it at any point of any lap |
+| `probe:wheelground` | No tyre and no part of the floor goes into the road, anywhere, on kerbs and verges too |
+| `probe:pitaid` | Somebody who has never played can make a pit stop |
+| `probe:pitloss` | What a stop costs when it is driven, against what the pit wall plans with |
+| `probe:pitrules` | Who has the crew, how long a penalty may be put off, and what happens to a stop nobody made |
+| `probe:weekend` | Practice jobs, a race left part-way, sprints, and one engine too many |
+| `probe:story` | Every scene drawn in at least 84 careers is true, finishes, and is never about somebody who has left |
+| `probe:storymoments` | The eight races of Nineteen Letters start as written, their goals can be met and missed, the radio speaks once and in order, and how often a simulated driver wins them (`-- table`) |
+| `probe:press` | The consequence printed on an answer is the one that happens |
+| `probe:cockpit` | The driver's-eye views, photographed and measured |
 | `probe:renderperf` | Real GPU, headful Chrome, actual resolution and frame time. `PERF_PAIR=` toggles a factor inside one session so contention cancels; `PERF_VIEWPORT=390x844x2` measures at the pixel count a phone draws rather than a desktop's |
 | `probe:graphics` | The graphics setting reaches the GL context: tiers, the four switches, the Settings screen, and persistence. Reads `getContextAttributes()`, not the settings object |
 | `probe:autotier` | **Does the picture come back?** Drives the real `AutoTierPolicy` off synthetic frame costs — a load spike at minimum resolution, then the load removed — and asserts the tier *returns*, in node and again through the real `Renderer` in a browser reading `shadowMap.enabled` and the composer. Also: a transient is absorbed, repeated failure still latches, and a tier chosen in Settings survives five minutes of trouble untouched. **Not load sensitive** — every frame cost is stated, not measured. Issue #73 |
@@ -312,7 +329,6 @@ Run `npm run` to list. The important ones:
 | `probe:hudstrip` | **The race-control strip against `reference/target/77.png`, element by element.** Real `Hud`, real `RaceEngine`, the game's own stylesheet, `getBoundingClientRect`; the reference is DECODED on every run by `scripts/lib/png.ts`, so no number in it is a constant somebody copied out of a picture. Where each of the four blocks sits as a fraction of the strip, the wording, the colour system by HUE (luma cannot separate a red headline from a white one), the ground, the numeral's polarity, and the type ratio, on three frame shapes. **§4 is a PAIRED ARM**: the same message at three severities in one page, asserting the RESOLVED colours differ — because grepping the stylesheet for `tone-urgent` tests the instrument. `HUDSTRIP_BREAK=prefix\|tone\|seq\|ground` puts one row of #15's table back. Issue #15 |
 | `probe:tower` | **The running order, after layout, in a real browser** — real `Hud`, real `RaceEngine`, the game's own stylesheet, `getBoundingClientRect`. §1 every rival's lap time in a cell with pixels in it (#35); §2 the row count against the room the panel has, and that positions increment by exactly one (#17, #76); §3 fields of 18/20/22/24; §4 the five things the reference's row is, per row, drawn; **§5 the COPY — where each column sits as a fraction of the panel, against numbers measured off `reference/target/68.png` itself, plus the face, the size relationships, the compound's own colour, the header's wording, centring and weights, and the badge's shape (#76).** Writes `hud-out/tower/*.png` |
 | `probe:people` | **Two halves, and the second is not arithmetic.** §1–6: 42 principals, all named, all unique, none within a look distance. §Anatomy (#22): 40 figures × 5 poses, **measured off the drawn markup** — a hand overlaps its forearm, a forearm its upper arm, an upper arm the torso without being buried in it, a held object's grip is inside the hand, and every limb is a filled shape that measurably tapers. 3,615 checks. `PEOPLE_LEGACY=1` runs it against the body as it shipped at `5ac0a09` (**276 of 1,471 fail**); `PEOPLE_BREAK=hands|detach|stick|bury|grip` damages the drawing five ways |
-| `shoot:people` | Contact sheet of the cast, the five poses (`SHOOT_PEOPLE=bodies`), the shipped body beside the rig at one scale (`compare`), plus the presser/podium/garage scenes |
 | `probe:ratings` | **The driver ratings model — does it MOVE, does it PREDICT, and do the screens read it?** RTG plus EXP/RAC/AWA/PAC/FOC as a pure projection of the `WorldDriver` the simulation races. A season of wins rates 64 and a season of retirements 59; between two drivers **in the same car** the higher-rated one finishes ahead **69.3%** of 11,600 pairs; caps bind over 340 starts; and **no file in `src/ui/` may read a raw driver attribute** — four were, three of them printing `skill x 100` under a column headed "Pace". Node only and **not load sensitive**. `RATINGS_BREAK=static\|weights`. Issue #77 |
 | `probe:smoke` | **The front end, in a real browser, as a player walks it.** A **required set** of routes — the main menu, all eight settings tabs, the driver rack, career create, My Team, team create, the paddock, session select, car setup, the briefing, the strategy screen, Continue, standings, Team HQ and its three rooms, **and since #13/#38 the opening titles, the podium, the press conference and the garage** — each of which must open *and land on the screen id it names*, then a free walk of everything else. Screens are de-duplicated by **what they are** (the shell's own `Screen` id + the headings it prints + its set of buttons), never by the button that led to them, which is what stops a livery swatch reading as a new screen. Rewritten for issue #62 — see §7 |
 
@@ -541,7 +557,7 @@ Preserved verbatim because the phrasing carries information a summary loses.
 > Full world requested: *"All the other teams / Their stories / News media headlines / Your analyst / Your publicist / Your marketer / Your PA / Your manager / Your contracts / Your sponsorships / Your agencies."*
 
 ### First-run / identity
-> *"imagine if I logged into the website for the first time, what would i see? rn it seems that i am logging in with Preet Karia somehow, but in the future how would we do that... do I need to logout someway or some form?"*
+> *"imagine if I logged into the website for the first time, what would i see? rn it seems that i am logging in with [the owner's name] somehow, but in the future how would we do that... do I need to logout someway or some form?"*
 > *"I have yet to see the in game renders at all about the podiums, the career starts."*
 
 ### Process criticism — worth keeping
@@ -6892,7 +6908,7 @@ reference. So #30's excursion count needs twenty cars and #1's pace gap does not
 - **Verifying on one circuit.** Repeatedly wrong.
 - Truncating a search meant to prove absence (`grep | head -12`, importer on line 13).
 - Deleting a branch one commit before its tip.
-- **An agent switched the shared `/Users/preet/Desktop/f1` checkout off `main`, and the
+- **An agent switched the shared `~/Desktop/f1` checkout off `main`, and the
   next two merges went to the wrong branch.** On 2026-08-03 the AI-pace agent's worktree
   was somehow bound to the main checkout; it pushed one commit straight to `main` (docs
   only, and it disclosed this unprompted, which is the only reason it was caught quickly)

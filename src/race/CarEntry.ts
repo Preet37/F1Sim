@@ -11,7 +11,7 @@ import type { CompoundId } from '../data/tires';
 import { NeutralisedAssistState } from '../physics/NeutralisedLimiter';
 import { CarDamage } from './DamageModel';
 import { RecoveryOperation } from './Recovery';
-import type { Penalty } from './RaceControlManager';
+import { SERVE_WITHIN_LAPS, type Penalty } from './RaceControlManager';
 
 /**
  * One car in the session: its driver, its physics, its timing, and its state.
@@ -371,8 +371,12 @@ export class CarEntry {
    * round again, and from then on it is a car stopped on the road.
    */
   get waitingOnGrid(): boolean {
-    return this.isPlayer && this.stuckTimer < 90 && Math.abs(this.totalDistance - this.gridDistance) < 6;
+    // Until they touch the throttle, however far they have been pushed is not their doing.
+    return this.isPlayer && this.stuckTimer < 90
+      && (!this.pulledAway || Math.abs(this.totalDistance - this.gridDistance) < 6);
   }
+  /** Whether the driver has touched the throttle since the lights. Until then a shove from behind is not their stop. */
+  pulledAway = false;
   /** `totalDistance` as the car was placed on the grid. */
   gridDistance = Number.NaN;
   /**
@@ -422,6 +426,10 @@ export class CarEntry {
    * the pit exit into a pile-up, and a real session trickles them out anyway.
    */
   releaseTimer = 0;
+  /** Seconds between the lights going out and this driver letting the clutch go. */
+  reactionS = 0;
+  /** How much of the grip they find off the line, 1 being all of it. */
+  launchShare = 1;
   /**
    * True once this car has been knocked out of qualifying. An eliminated car
    * keeps its lap time and its grid slot but takes no part in later segments.
@@ -536,6 +544,10 @@ export class CarEntry {
    * speed. While this is positive the car holds the pit side of the track.
    */
   blendRemainingM = 0;
+  /** The stop was called with the entry already behind the car: next time round. */
+  pitCalledPastEntry = false;
+  /** The stop was called to serve a drive-through, and not for tyres. */
+  pitCallForPenalty = false;
   /**
    * Per-component condition. Every part feeds a real term in the vehicle spec,
    * so what the damage panel shows is what the physics is running.
@@ -548,8 +560,34 @@ export class CarEntry {
   /** Index of the DRS zone the eligibility was earned for. */
   drsEligibleZone = -1;
 
+  /** The clock ran out on a timed session with this lap already started. */
+  onFinalLap = false;
+
+  /** Seconds spent well off the pace with a clear road ahead. */
+  slowS = 0;
+
+  // --- Stopping for good ---------------------------------------------------
+  /** Controls that are used instead of the driver's own: an accident that has to happen. */
+  staged: VehicleControls | null = null;
+
+  /**
+   * What has broken, once something has. The car has no power and is looking for
+   * somewhere to stop; it retires when it does.
+   */
+  failing: string | null = null;
+  /** Seconds since it broke. */
+  failingS = 0;
+  /** Which side of the road it is pulling off on, positive left. */
+  failingSide = 1;
+
   // --- Flags ---------------------------------------------------------------
   blueFlag = false;
+  /** Marshal posts passed with a blue flag out and no attempt to let the car by. */
+  blueIgnored = 0;
+  /** The marshalling sector the last of those was counted in. */
+  blueSector = -1;
+  /** Session time a blue flag was last out for this car. */
+  blueLastAt = -1;
   /**
    * This car has been waved past and is REQUIRED to unlap itself.
    *
@@ -770,13 +808,21 @@ export class CarEntry {
     return crossedLine;
   }
 
+  /** A car waiting for the lights has not started a lap or a sector. */
+  holdClock(sessionTime: number): void {
+    this.lapStartTime = sessionTime;
+    this.sectorStartTime = sessionTime;
+  }
+
   /** Records a completed lap. */
   completeLap(sessionTime: number, sectorCount = 3): void {
     const lapTime = sessionTime - this.lapStartTime;
 
     // Close out the final sector — of a lap. The dash from the grid to the Line
     // is not one, and showing it as S3 put a six-second sector on the board.
-    if (this.lap > 0 || this.onOutLap) {
+    // Nor is any part of an out lap: the run from the garage door to the Line was
+    // a fourteen-second S3 in purple that no sector of the session could beat.
+    if (this.lap > 0 && !this.onOutLap) {
       this.currentSectors[sectorCount - 1] = sessionTime - this.sectorStartTime;
     }
 
@@ -842,7 +888,7 @@ export class CarEntry {
     }
 
     const prev = this.currentSectorIndex;
-    if (prev >= 0 && prev < this.currentSectors.length) {
+    if (prev >= 0 && prev < this.currentSectors.length && !this.onOutLap) {
       this.currentSectors[prev] = sessionTime - this.sectorStartTime;
     }
     this.sectorStartTime = sessionTime;
@@ -919,6 +965,12 @@ export class CarEntry {
       if (!p.served && (p.kind === 'drive-through' || p.kind === 'stop-go-10s')) return p;
     }
     return null;
+  }
+
+  /** Laps left to come in for the penalty above, this one included. 0 when there is none. */
+  serveLapsLeft(): number {
+    const p = this.pendingServePenalty();
+    return p ? p.lapsLeft ?? SERVE_WITHIN_LAPS : 0;
   }
 
   /**

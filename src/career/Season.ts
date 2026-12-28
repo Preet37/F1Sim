@@ -1,5 +1,7 @@
-import { clamp01, Rng } from '../core/MathUtils';
+import { clamp, clamp01, Rng } from '../core/MathUtils';
 import { TIER_ORDER, tierAbove, type TierId } from '../data/roster';
+import { getCircuit } from '../data/tracks/circuits';
+import { QUALIFYING_LUCK_S, RACE_LUCK_S, racePaceS } from './CarPace';
 import {
   TIER_CAR, ageDrivers, expireContracts, findDriver, findTeam, performanceOf,
   raceSeats,
@@ -66,9 +68,25 @@ export interface RoundResult {
    */
   disqualified?: string[];
   poleDriverId: string;
+  /** Starting order, when it is known. Pole first. */
+  grid?: string[];
   fastestLapDriverId: string;
   wetRace: boolean;
   /** True when the player drove this one rather than it being simulated. */
+  driven: boolean;
+  /** The sprint of the same weekend, when there was one. */
+  sprint?: SprintResult;
+  /** The player's engine broke, when it is known what stopped them. */
+  engineBroke?: boolean;
+}
+
+/** The shorter race of a weekend. It pays fewer points and is nobody's Grand Prix win. */
+export interface SprintResult {
+  order: string[];
+  retired: string[];
+  disqualified?: string[];
+  grid: string[];
+  fastestLapDriverId: string;
   driven: boolean;
 }
 
@@ -79,6 +97,8 @@ export interface TierSeason {
   standings: StandingsEntry[];
   constructorPoints: Record<string, number>;
   results: RoundResult[];
+  /** A sprint already run and paid for, waiting for the main race of its round. */
+  sprint?: { round: number; result: SprintResult };
 }
 
 export interface SeasonState {
@@ -144,6 +164,73 @@ export function circuitFor(world: CareerWorld, season: SeasonState, tier: TierId
 // ===========================================================================
 
 /**
+ * Whether a round has a sprint.
+ *
+ * Formula 2 and 3 run one every weekend. Formula 1 runs six in twenty-four, and
+ * which circuits get them changes every year, so it is not a list here: it is
+ * the same share by rule, the second round and every fourth one after it.
+ */
+export const hasSprint = (tier: TierId, round: number): boolean => tier !== 'F1' || round % 4 === 1;
+
+/** The sprint grid, from the order of qualifying: the first few back to front, in the junior series. */
+export function sprintGrid(tier: TierId, qualifying: readonly string[]): string[] {
+  const n = Math.min(TIER_CAR[tier].sprintReversed, qualifying.length);
+  return [...qualifying.slice(0, n).reverse(), ...qualifying.slice(n)];
+}
+
+/** A grid with one driver moved back for a penalty. The cars behind each gain a place. */
+export function dropBack(grid: readonly string[], id: string, places: number): string[] {
+  const at = grid.indexOf(id);
+  if (at < 0 || places <= 0) return [...grid];
+  const rest = grid.filter((x) => x !== id);
+  rest.splice(Math.min(at + places, rest.length), 0, id);
+  return rest;
+}
+
+/** What a driver scored in one race. */
+function pointsIn(
+  tier: TierId, race: Pick<RoundResult, 'order' | 'retired' | 'disqualified' | 'fastestLapDriverId'>,
+  id: string, table: readonly number[],
+): number {
+  const at = race.order.indexOf(id);
+  if (at < 0 || race.retired.includes(id) || race.disqualified?.includes(id)) return 0;
+  // Formula 2 and 3 still give a point for the fastest lap, inside the top ten.
+  // Formula 1 stopped after 2024.
+  const quickest = TIER_CAR[tier].fastestLapPoint && race.fastestLapDriverId === id && at < 10 ? 1 : 0;
+  return (table[at] ?? 0) + quickest;
+}
+
+export const sprintPoints = (tier: TierId, sprint: SprintResult, id: string): number =>
+  pointsIn(tier, sprint, id, TIER_CAR[tier].sprintPoints);
+
+/** What a driver took from a whole weekend. */
+export const roundPoints = (tier: TierId, r: RoundResult, id: string): number =>
+  pointsIn(tier, r, id, TIER_CAR[tier].points) + (r.sprint ? sprintPoints(tier, r.sprint, id) : 0);
+
+/** The most one driver can still score, which decides when a title is won. */
+export function mostStillToScore(world: CareerWorld, season: SeasonState, tier: TierId): number {
+  const car = TIER_CAR[tier];
+  const lap = car.fastestLapPoint ? 1 : 0;
+  let sum = 0;
+  for (let r = season.tiers[tier].round; r < world.tiers[tier].calendar.length; r++) {
+    sum += car.points[0] + lap;
+    if (hasSprint(tier, r) && season.tiers[tier].sprint?.round !== r) sum += car.sprintPoints[0] + lap;
+  }
+  return sum;
+}
+
+/** Pays the points of a sprint, and holds the result for the round it belongs to. */
+export function recordSprint(season: SeasonState, tier: TierId, result: SprintResult): void {
+  const ts = season.tiers[tier];
+  for (const entry of ts.standings) {
+    const pts = sprintPoints(tier, result, entry.driverId);
+    entry.points += pts;
+    ts.constructorPoints[entry.teamId] = (ts.constructorPoints[entry.teamId] ?? 0) + pts;
+  }
+  ts.sprint = { round: ts.round, result };
+}
+
+/**
  * Folds a round into the championship.
  *
  * The same function whichever way the result was produced — driven or simulated
@@ -157,7 +244,11 @@ export function recordRound(
   season: SeasonState, tier: TierId, result: RoundResult,
 ): void {
   const ts = season.tiers[tier];
-  const points = TIER_CAR[tier].points;
+  // A sprint the player drove was paid for on its own day.
+  if (ts.sprint?.round === ts.round) result.sprint = ts.sprint.result;
+  else if (result.sprint) recordSprint(season, tier, result.sprint);
+  delete ts.sprint;
+
   const retired = new Set(result.retired);
   const excluded = new Set(result.disqualified ?? []);
 
@@ -173,24 +264,21 @@ export function recordRound(
     if (excluded.has(id)) continue;
 
     const dnf = retired.has(id);
+    // Pole was won on Saturday and stays won, whatever happened on Sunday.
+    if (id === result.poleDriverId) entry.poles++;
     if (dnf) {
       entry.dnfs++;
+      if (id === result.fastestLapDriverId) entry.fastestLaps++;
       continue;
     }
 
     const pos = i + 1;
-    const pts = i < points.length ? points[i] : 0;
+    const pts = pointsIn(tier, result, id, TIER_CAR[tier].points);
+    if (id === result.fastestLapDriverId) entry.fastestLaps++;
     entry.points += pts;
     if (pos < entry.bestFinish) entry.bestFinish = pos;
     if (pos === 1) entry.wins++;
     if (pos <= 3) entry.podiums++;
-    if (id === result.poleDriverId) entry.poles++;
-    if (id === result.fastestLapDriverId) {
-      entry.fastestLaps++;
-      // A point for the fastest lap, only inside the top ten — the current rule.
-      if (TIER_CAR[tier].fastestLapPoint && pos <= 10) entry.points += 1;
-    }
-
     ts.constructorPoints[entry.teamId] = (ts.constructorPoints[entry.teamId] ?? 0) + pts;
   }
 
@@ -214,6 +302,47 @@ export function sortedStandings(ts: TierSeason): StandingsEntry[] {
     || a.driverId.localeCompare(b.driverId));
 }
 
+/**
+ * The grid when there is no qualifying: championship order, and before the
+ * first race, the quickest cars and drivers first.
+ */
+export function championshipGrid(world: CareerWorld, season: SeasonState, tier: TierId): string[] {
+  const ts = season.tiers[tier];
+  const seats = raceSeats(world, tier);
+  const place = new Map(sortedStandings(ts).map((e, i) => [e.driverId, i]));
+  const pace = (d: (typeof seats)[number]): number => {
+    const team = findTeam(world, d.teamId);
+    return team ? racePaceS(performanceOf(team), d, {}) : -99;
+  };
+  return seats.map((d) => ({ id: d.id, at: ts.round > 0 ? place.get(d.id) ?? 99 : 0, pace: pace(d) }))
+    .sort((a, b) => a.at - b.at || b.pace - a.pace)
+    .map((x) => x.id);
+}
+
+export interface ConstructorEntry {
+  teamId: string; points: number; wins: number; podiums: number; bestFinish: number;
+}
+
+/**
+ * The constructors' championship, in order. The same countback as the drivers':
+ * points, then wins, then podiums, then the best finish either car has had.
+ */
+export function sortedConstructors(ts: TierSeason): ConstructorEntry[] {
+  const table = new Map<string, ConstructorEntry>();
+  for (const [teamId, points] of Object.entries(ts.constructorPoints)) {
+    table.set(teamId, { teamId, points, wins: 0, podiums: 0, bestFinish: 99 });
+  }
+  for (const e of ts.standings) {
+    const t = table.get(e.teamId);
+    if (!t) continue;
+    t.wins += e.wins;
+    t.podiums += e.podiums;
+    t.bestFinish = Math.min(t.bestFinish, e.bestFinish);
+  }
+  return [...table.values()].sort((a, b) =>
+    b.points - a.points || b.wins - a.wins || b.podiums - a.podiums || a.bestFinish - b.bestFinish);
+}
+
 export function positionOf(ts: TierSeason, driverId: string): number {
   return sortedStandings(ts).findIndex((e) => e.driverId === driverId) + 1;
 }
@@ -223,68 +352,160 @@ export function positionOf(ts: TierSeason, driverId: string): number {
 // ===========================================================================
 
 /**
+ * How much starting at the front is worth, first place against last, in seconds
+ * a lap. Most where nobody can pass.
+ */
+function gridWorthS(circuitId: string): number {
+  const dirtyAir = getCircuit(circuitId).dirtyAirSensitivity;
+  return 0.25 + 0.75 * dirtyAir * dirtyAir;
+}
+
+/**
+ * First to last at the flag, in the same seconds a lap. About the spread of a
+ * whole field's pace, so a part-run race is worth what has been driven of it.
+ */
+const GAPS_BY_THE_FLAG_S = 5;
+
+/**
  * Resolves a round on paper.
  *
- * Used for the two championships the player is not in, and for any round they
- * choose to skip. It reads `performanceOf` — the same record the physics turns
- * into a spec — so a car that is fast in a driven race is fast here too, and the
- * two cannot drift apart as the career changes the cars.
+ * The one paper simulator: the two championships the player is not in, the rest
+ * of a season, and any round the player chooses to skip. Car and driver are in
+ * seconds a lap, on numbers fitted to what the race engine does with the same
+ * cars (see `CarPace.ts`), so a skipped race and a driven one agree about who is
+ * quick.
  *
- * The weighting between car and driver is the one real results show: the car
- * matters more, but not so much more that a great driver in a poor car never
- * beats a poor driver in a good one.
+ * It is a weekend, not only a race. Qualifying is decided first and sets the
+ * grid, and the grid is part of the race: pole goes to whoever was fastest on
+ * Saturday, not to whoever won.
  */
 export function simulateRound(
-  world: CareerWorld, season: SeasonState, tier: TierId, rng: Rng,
-  opts: { wet?: boolean } = {},
+  world: CareerWorld, season: SeasonState, tier: TierId, rng: Rng, opts: PaperRace = {},
 ): RoundResult {
   const ts = season.tiers[tier];
   const circuitId = circuitFor(world, season, tier);
-  const wet = opts.wet ?? rng.chance(0.16);
-  const seats = raceSeats(world, tier);
+  const wet = opts.wet ?? rng.chance(getCircuit(circuitId).rainChance);
+  const runners = enter(world, tier, circuitId, wet, rng, opts.readyS);
 
-  interface Runner { id: string; teamId: string; score: number; quali: number }
+  // A grid from a qualifying that was really driven is used as it stands.
+  const given = new Map((opts.grid ?? []).map((id, i) => [id, i]));
+  const grid = runners.slice().sort((a, b) =>
+    (given.get(a.id) ?? 99) - (given.get(b.id) ?? 99) || b.quali - a.quali);
+  const byId = new Map(grid.map((r) => [r.id, r]));
+  const starts = opts.drop ? dropBack(grid.map((r) => r.id), opts.drop.id, opts.drop.places) : grid.map((r) => r.id);
+  const race = runOnPaper(world, circuitId, starts.map((id) => byId.get(id)!), rng, opts.from);
+
+  const result: RoundResult = {
+    round: ts.round,
+    circuitId,
+    ...race,
+    poleDriverId: grid[0]?.id ?? '',
+    grid: starts,
+    wetRace: wet,
+    driven: false,
+  };
+  if (hasSprint(tier, ts.round) && ts.sprint?.round !== ts.round) {
+    result.sprint = sprintOnPaper(world, tier, circuitId, grid, rng);
+  }
+  return result;
+}
+
+/** Works out the sprint of the next round, from the order of its qualifying. */
+export function simulateSprint(
+  world: CareerWorld, season: SeasonState, tier: TierId, rng: Rng, opts: PaperRace & { grid: readonly string[] },
+): SprintResult {
+  const circuitId = circuitFor(world, season, tier);
+  const wet = opts.wet ?? rng.chance(getCircuit(circuitId).rainChance);
+  const runners = enter(world, tier, circuitId, wet, rng, opts.readyS);
+  const at = (id: string): number => { const i = opts.grid.indexOf(id); return i < 0 ? 99 : i; };
+  return sprintOnPaper(world, tier, circuitId, runners.sort((a, b) => at(a.id) - at(b.id)), rng, opts.from);
+}
+
+export interface PaperRace {
+  wet?: boolean;
+  /** Who starts where, when that is known. The order of qualifying, for a sprint. */
+  grid?: readonly string[];
+  readyS?: { id: string; s: number };
+  /** Places somebody loses on the grid of the main race. */
+  drop?: { id: string; places: number };
+  /** A race already part run: who was where, who was out, and how much was left, 0 to 1. */
+  from?: { order: readonly string[]; out: readonly string[]; left: number };
+}
+
+const mistakes = (consistency: number, wet: boolean): number => (1 - consistency) * (wet ? 0.075 : 0.030);
+
+/** Of the times a driver stops on paper, how many are the car and not a mistake. 0 to 1. */
+export function breakdownShare(world: CareerWorld, driverId: string, wet: boolean): number {
+  const d = findDriver(world, driverId);
+  const team = d && findTeam(world, d.teamId);
+  if (!d || !team) return 0;
+  const car = performanceOf(team).failureRate;
+  return car / (car + mistakes(d.consistency, wet));
+}
+
+interface Runner { id: string; pace: number; quali: number; score: number; failure: number }
+
+function enter(
+  world: CareerWorld, tier: TierId, circuitId: string, wet: boolean, rng: Rng, readyS: PaperRace['readyS'],
+): Runner[] {
   const runners: Runner[] = [];
-
-  for (const d of seats) {
+  for (const d of raceSeats(world, tier)) {
     const team = findTeam(world, d.teamId);
     if (!team) continue;
     const p = performanceOf(team);
-
-    // A car's overall pace: the three multipliers that decide lap time, less a
-    // penalty for drag, which is a cost rather than a benefit.
-    const carPace = (p.powerMult + p.downforceMult + p.mechanicalGripMult) / 3
-      - (p.dragMult - 1) * 0.15;
-
-    const driverPace = wet
-      ? d.wetSkill * 0.7 + d.skill * 0.3
-      : d.skill;
-
-    const base = carPace * 0.60 + driverPace * 0.36 + d.tyreManagement * 0.04;
-
-    // Qualifying is a single lap: less tyre management, more raw pace, and a
-    // smaller random component than a race distance has.
-    const quali = carPace * 0.62 + d.skill * 0.38 + rng.gaussian(0, 0.020);
-
-    // Consistency narrows the race-day spread. An inconsistent driver is not
-    // slower on average, they are less predictable — which over a season costs
-    // them, because the downside is a retirement and the upside is only a place.
-    const spread = 0.040 * (1.4 - d.consistency * 0.6);
-    runners.push({ id: d.id, teamId: d.teamId, score: base + rng.gaussian(0, spread), quali });
+    // A driver who spent a day in the simulator is that much quicker here.
+    const ready = readyS?.id === d.id ? readyS.s : 0;
+    const pace = racePaceS(p, d, { circuitId, wet }) + ready;
+    // Consistency narrows the spread. An inconsistent driver is not slower on
+    // average, only harder to predict.
+    const steady = 1.4 - d.consistency * 0.6;
+    // The team's own failure rate, and mistakes, which the rain brings out.
+    const errorRate = mistakes(d.consistency, wet);
+    runners.push({
+      id: d.id, pace,
+      quali: racePaceS(p, d, { circuitId }) + ready + rng.gaussian(0, QUALIFYING_LUCK_S * steady),
+      score: 0, failure: p.failureRate + errorRate,
+    });
   }
+  return runners;
+}
 
-  // Retirements: the team's own failure rate, plus a driver-error term that
-  // rises in the wet and falls with consistency.
+/** Half the distance or less, so half the chances for something to break. */
+const SPRINT_FAILURES = 0.5;
+
+function sprintOnPaper(
+  world: CareerWorld, tier: TierId, circuitId: string, qualified: readonly Runner[], rng: Rng, from?: PaperRace['from'],
+): SprintResult {
+  const byId = new Map(qualified.map((r) => [r.id, r]));
+  const grid = sprintGrid(tier, qualified.map((r) => r.id));
+  const start = grid.map((id) => ({ ...byId.get(id)!, failure: byId.get(id)!.failure * SPRINT_FAILURES }));
+  return { ...runOnPaper(world, circuitId, start, rng, from), grid, driven: false };
+}
+
+/** One race: the cars in the order they start, and out comes the order they finish. */
+function runOnPaper(
+  world: CareerWorld, circuitId: string, grid: readonly Runner[], rng: Rng, from?: PaperRace['from'],
+): Pick<RoundResult, 'order' | 'retired' | 'fastestLapDriverId'> {
+  const worth = gridWorthS(circuitId);
+  const last = Math.max(1, grid.length - 1);
+  const left = from ? clamp(from.left, 0, 1) : 1;
   const finishers: Runner[] = [];
   const retirements: Runner[] = [];
-  for (const r of runners) {
-    const team = findTeam(world, r.teamId);
-    const mech = team ? performanceOf(team).failureRate : 0.04;
-    const driver = findDriver(world, r.id);
-    const errorRate = driver
-      ? (1 - driver.consistency) * (wet ? 0.075 : 0.030)
-      : 0.03;
-    if (rng.chance(mech + errorRate)) retirements.push(r);
+  for (const [i, r] of grid.entries()) {
+    const d = findDriver(world, r.id);
+    const steady = 1.4 - (d?.consistency ?? 0.7) * 0.6;
+    const luck = rng.gaussian(0, RACE_LUCK_S * steady);
+    const outAt = from ? from.out.indexOf(r.id) : -1;
+    if (outAt >= 0) {
+      r.score = -1000 - outAt;
+      retirements.push(r);
+      continue;
+    }
+    const at = from ? from.order.indexOf(r.id) : i;
+    // The gaps grow as the race goes on, so with little of it left the order holds.
+    r.score = (r.pace + luck) * left
+      + (worth + GAPS_BY_THE_FLAG_S * (1 - left)) * (0.5 - (at < 0 ? last : at) / last);
+    if (rng.chance(r.failure * left)) retirements.push(r);
     else finishers.push(r);
   }
 
@@ -293,26 +514,14 @@ export function simulateRound(
   // running, which is what a real classification does.
   retirements.sort((a, b) => b.score - a.score);
 
-  const order = [...finishers.map((r) => r.id), ...retirements.map((r) => r.id)];
-
-  const byQuali = runners.slice().sort((a, b) => b.quali - a.quali);
-  const pole = byQuali.length > 0 ? byQuali[0].id : '';
-
   // The fastest lap is usually set by one of the quick cars, and often by
   // someone on a free stop late in the race — so it is drawn from the top few
   // finishers rather than always being the winner.
   const flPool = finishers.slice(0, Math.min(6, finishers.length));
-  const fastest = flPool.length > 0 ? flPool[rng.int(0, flPool.length)].id : pole;
-
   return {
-    round: ts.round,
-    circuitId,
-    order,
+    order: [...finishers, ...retirements].map((r) => r.id),
     retired: retirements.map((r) => r.id),
-    poleDriverId: pole,
-    fastestLapDriverId: fastest,
-    wetRace: wet,
-    driven: false,
+    fastestLapDriverId: flPool.length > 0 ? flPool[rng.int(0, flPool.length)].id : grid[0]?.id ?? '',
   };
 }
 
@@ -426,7 +635,7 @@ const ROOKIE_LAST = [
   'Brandt', 'Ferrante', 'Okafor', 'Lindholm', 'Duarte', 'Novikov', 'Kaur',
   'Marchand', 'Bergström', 'Oyelaran', 'Castellanos', 'Vermeulen', 'Ishikawa',
   'Molnár', 'Rasmussen', 'Sørheim', 'Delacroix', 'Ravenna', 'Halstead',
-  'Pinheiro', 'Aaltonen', 'Steiner', 'Варга', 'Quirós', 'Whitlock',
+  'Pinheiro', 'Aaltonen', 'Steiner', 'Varga', 'Quirós', 'Whitlock',
 ];
 const ROOKIE_NATIONS = [
   'Italy', 'France', 'United Kingdom', 'Spain', 'Germany', 'Netherlands',
@@ -458,6 +667,9 @@ export function generateRookie(
   // is what makes a future champion appear in a career the player is already
   // halfway through, which is the point of generating them at all.
   const centre = tier === 'F2' ? 0.72 : 0.66;
+  const taken = new Set(world.tiers[tier].drivers.filter((d) => !d.retired).map((d) => d.raceNumber));
+  let raceNumber = 40 + (index % 55);
+  while (taken.has(raceNumber)) raceNumber = raceNumber >= 99 ? 2 : raceNumber + 1;
   const talent = clamp01(rng.gaussian(centre, 0.055) + (rng.chance(0.08) ? 0.09 : 0));
 
   return {
@@ -468,7 +680,7 @@ export function generateRookie(
     // Codes can collide with a real driver's; the timing tower shows the team
     // colour beside it, and real championships have collisions too.
     code: last.slice(0, 3).toUpperCase().padEnd(3, 'X'),
-    raceNumber: 40 + (index % 55),
+    raceNumber,
     nationality: rng.pick(ROOKIE_NATIONS),
     teamId,
     skill: talent,
@@ -521,9 +733,8 @@ export function runOffSeason(
     if (table.length > 0) {
       report.champions.push({ tier, driverId: table[0].driverId, teamId: table[0].teamId });
     }
-    const teams = Object.entries(season.tiers[tier].constructorPoints)
-      .sort((a, b) => b[1] - a[1]);
-    if (teams.length > 0) report.constructorChampions.push({ tier, teamId: teams[0][0] });
+    const teams = sortedConstructors(season.tiers[tier]);
+    if (teams.length > 0) report.constructorChampions.push({ tier, teamId: teams[0].teamId });
   }
 
   // --- 2. Promotions, bottom up -----------------------------------------
@@ -538,6 +749,8 @@ export function runOffSeason(
       const driverId = table[i].driverId;
       const driver = findDriver(world, driverId);
       if (!driver || driver.retired) continue;
+      // The player has already chosen a seat, or chosen to stay.
+      if (driverId === opts.playerDriverId) continue;
       promoted.add(driverId);
       // The seat is chosen after the tier above has emptied, so it is recorded
       // here and placed in step 4 with everybody else.

@@ -255,6 +255,18 @@ const REFLECT_FRAG = /* glsl */`
 const BEAMS = 6;
 
 /**
+ * Stands in for the sun's shadow maps when there are none, which is every night
+ * race with the shadows off. With nothing bound the card refuses the whole draw,
+ * and the floodlight beams it also carries never appeared.
+ */
+function noShadowMap(): THREE.DepthTexture {
+  const t = new THREE.DepthTexture(1, 1);
+  t.compareFunction = THREE.LessEqualCompare;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
  * Light seen in the air. Three parts: the sun's own light walked through its
  * shadow maps, so a tree or a stand leaves a dark lane in the haze; floodlight
  * beams at night; and the glow streaming past whatever is in front of the sun.
@@ -361,6 +373,143 @@ const SHAFT_FRAG = /* glsl */`
 const shader = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({ vertexShader: FX_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
 
+
+/** Where things touch, or nearly. Half the size, and averaged by whoever reads it. */
+const CONTACT_FRAG = /* glsl */`
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D tDepth;
+  uniform float uNear, uFar;
+  uniform vec2 uTan;
+  /** The full picture, in pixels. */
+  uniform vec2 uFull;
+  ${FX_DEPTH}
+
+  /**
+   * Screen-space ambient occlusion from depth alone.
+   *
+   * The naive version of this — "count how many neighbours are nearer than I
+   * am" — does not work, and it is worth saying why, because it is the
+   * version everybody writes first and it is what the first attempt here did.
+   * A flat panel seen at a grazing angle has an enormous depth gradient
+   * across it: at 30 degrees, neighbours half a metre away in screen space
+   * are a quarter of a metre nearer the camera. The naive test calls that
+   * occlusion, so every flank of the car acquires a grey wash that swims
+   * about as the camera moves, and the actual creases are lost inside it.
+   *
+   * The fix is to measure depth against the LOCAL SURFACE PLANE rather than
+   * against the centre depth. Two derivatives give the plane's slope in
+   * screen space for free — no normal buffer, no second geometry pass — and
+   * the test becomes "is this neighbour in front of the plane I am lying on?"
+   * A flat panel then reports exactly zero occlusion at any angle, and only
+   * genuine geometry sticking out above the surface darkens anything.
+   *
+   * The far rejection is the other essential term: a neighbour several metres
+   * nearer is a different object, not a crease, and counting it draws a dark
+   * halo around every car against the sky.
+   */
+  float contact(vec2 uv, vec2 at, float centre) {
+    // The plane fit is done in INVERSE depth, and that is not a detail.
+    //
+    // For a planar surface under a perspective projection, 1/z is an exactly
+    // linear function of screen position; z itself is not. Fitting a plane to
+    // z and extrapolating it a few hundred pixels — which is what a
+    // half-metre radius amounts to in the near field — therefore misses by a
+    // margin that grows with the offset, and the miss is read as occlusion.
+    // Since the screen radius shrinks with distance, that error shrinks too,
+    // so the road picked up a wash of false occlusion nearby which faded out
+    // further away: a perfectly straight horizontal band across the middle of
+    // every chase and onboard shot. In 1/z the fit is exact at any angle and
+    // any distance, and a flat road reports zero.
+    float invC = 1.0 / centre;
+    // To the pixel of the full picture, which is what the depth was drawn at.
+    float didx = dFdx(invC) / dFdx(at.x);
+    float didy = dFdy(invC) / dFdy(at.y);
+    // Derivatives explode across a silhouette. Clamp to a slope no real
+    // surface plausibly has, so a pixel on the edge of the car predicts a
+    // sane plane instead of a wall.
+    //
+    // The limit is a CONSTANT in inverse-depth space, and that matters. For a
+    // plane, d(1/z) per pixel is the same number everywhere on it — that is
+    // the property this whole approach rests on — so a limit that scales with
+    // 1/z inevitably drops below the road's own constant gradient at some
+    // depth, starts clamping, and produces false occlusion from there to the
+    // horizon. The boundary lands at one particular depth, which draws a
+    // perfectly straight horizontal line across the image: the same seam the
+    // linear-depth fit produced, moved rather than removed. A fixed limit has
+    // no such crossover, and it still rejects silhouettes easily, because a
+    // silhouette jumps 1/z by two orders of magnitude more than this in a
+    // single pixel.
+    const float LIM = 0.02;
+    didx = clamp(didx, -LIM, LIM);
+    didy = clamp(didy, -LIM, LIM);
+
+    // Twelve taps on a spiral, turned a quarter from each pixel to the next in a block of
+    // four. The four are averaged when this is read, so it is forty-eight, and what is left
+    // is smooth. Read one by one, which it used to be, it was a grid of dots on everything.
+    const int TAPS = 12;
+    vec2 pix = floor(gl_FragCoord.xy);
+    float ord = mod(pix.x, 2.0) + 2.0 * mod(pix.y, 2.0);
+    float rot = ord * 1.5707963;
+    float ca = cos(rot), sa = sin(rot);
+
+    // World radius to screen radius. Beyond this depth the footprint is
+    // sub-pixel and the taps just read the centre back, so it is faded out.
+    float rUv = 0.5 * 0.5 / uTan.y / max(centre, 0.35);
+    float occ = 0.0;
+
+    for (int i = 0; i < TAPS; i++) {
+      float fi = float(i);
+      float a = fi * 2.399963;                 // golden angle
+      float r = sqrt((fi + 0.5) / float(TAPS)); // uniform disc coverage
+      vec2 o = vec2(cos(a), sin(a)) * r;
+      o = vec2(o.x * ca - o.y * sa, o.x * sa + o.y * ca) * rUv;
+      o.x *= uTan.y / uTan.x;
+
+      // Where the local plane says this neighbour should be.
+      // Whole pixels: the depth read is one pixel's, and on ground seen edge-on
+      // half a row is a metre, which drew dotted rows across every flat surface.
+      vec2 dp = floor(o * uFull + 0.5);
+      float predictedInv = invC + didx * dp.x + didy * dp.y;
+      float predicted = 1.0 / max(predictedInv, 1e-4);
+
+      float d = fxDepth(uv + dp / uFull);
+      float diff = predicted - d;
+      // Ramp in from 30mm, so shading noise and depth precision do not
+      // register, and out again past 0.9m, beyond which it is another object.
+      //
+      // 30mm rather than 15mm, and this is a measured change. Twelve taps is
+      // a coarse estimator: the per-pixel variance in the result is large, and
+      // the 2x2 rotation below turns that variance into a fixed fine pattern
+      // rather than removing it. On a surface that should report exactly zero
+      // — a flat road — the estimate still wanders, because the road is a
+      // tessellated sweep and the plane fit is only exact WITHIN a triangle,
+      // not across an edge. With the ramp opening at 15mm those sub-centimetre
+      // facet steps cleared it, and the asphalt picked up a fine crawling
+      // texture worth about 0.7 of a display level. Nothing that is genuinely
+      // a crevice is under 30mm deep.
+      occ += smoothstep(0.030, 0.15, diff) * (1.0 - smoothstep(0.35, 0.9, diff));
+    }
+
+    occ /= float(TAPS);
+    // Fade the whole effect out with distance: at 65m a half-metre radius is
+    // a couple of pixels and all it contributes is noise. It used to run to
+    // 90m, which is well past the range at which the footprint stops
+    // resolving, so the last forty metres of every straight was paying for
+    // noise and getting no occlusion.
+    occ *= 1.0 - smoothstep(30.0, 65.0, centre);
+    return clamp(occ, 0.0, 1.0);
+  }
+
+
+  void main() {
+    // The middle of this pixel is a corner between four of the full picture. Take one.
+    vec2 at = floor(vUv * uFull + 0.25) + 0.5;
+    vec2 uv = at / uFull;
+    float z = fxDepth(uv);
+    gl_FragColor = vec4(z > 65.0 ? 0.0 : contact(uv, at, z), 0.0, 0.0, 1.0);
+  }
+`;
 export class SceneFxPass extends Pass {
   /** Puffs live here instead of in the main scene while this pass exists. */
   readonly smokeScene = new THREE.Scene();
@@ -378,6 +527,9 @@ export class SceneFxPass extends Pass {
   readonly smoke = new THREE.WebGLRenderTarget(1, 1, this.rt);
   readonly mirror = new THREE.WebGLRenderTarget(1, 1, this.rt);
   readonly shafts = new THREE.WebGLRenderTarget(1, 1, this.rt);
+  readonly contact = new THREE.WebGLRenderTarget(1, 1, {
+    format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+  });
   /** What was actually drawn this frame, for the grade to read or skip. */
   mirrorOn = false;
   shaftsOn = false;
@@ -397,11 +549,15 @@ export class SceneFxPass extends Pass {
     uNear: this.smokeUniforms.uNear, uFar: this.smokeUniforms.uFar, uTan: this.smokeUniforms.uTan,
     uWorld: this.mirrorMat.uniforms.uWorld, uSunColor: this.smokeUniforms.uSunColor,
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: 0 }, uSunAir: { value: 0 },
-    uMap1: { value: null }, uMap2: { value: null },
+    uMap1: { value: noShadowMap() }, uMap2: { value: noShadowMap() },
     uMat1: { value: new THREE.Matrix4() }, uMat2: { value: new THREE.Matrix4() },
     uBeam: { value: Array.from({ length: BEAMS }, () => new THREE.Vector4()) },
     uAim: { value: Array.from({ length: BEAMS }, () => new THREE.Vector3()) },
     uBeams: { value: 0 },
+  });
+  private readonly contactMat = shader(CONTACT_FRAG, {
+    tDepth: { value: null }, uFull: { value: new THREE.Vector2(1, 1) },
+    uNear: this.smokeUniforms.uNear, uFar: this.smokeUniforms.uFar, uTan: this.smokeUniforms.uTan,
   });
   private frame: FxFrame | null = null;
   private readonly v = new THREE.Vector3();
@@ -412,13 +568,15 @@ export class SceneFxPass extends Pass {
     this.smokeUniforms.tDepth.value = depth;
     this.mirrorMat.uniforms.tDepth.value = depth;
     this.shaftMat.uniforms.tDepth.value = depth;
+    this.contactMat.uniforms.tDepth.value = depth;
     this.setSize(width, height);
   }
 
   override setSize(w: number, h: number): void {
     const d = (t: THREE.WebGLRenderTarget, k: number): void =>
       t.setSize(Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k)));
-    d(this.smoke, 2); d(this.mirror, 2); d(this.shafts, 4);
+    d(this.smoke, 2); d(this.contact, 2); d(this.mirror, 2); d(this.shafts, 4);
+    this.contactMat.uniforms.uFull.value.set(w, h);
     this.smokeUniforms.uRes.value.set(this.smoke.width, this.smoke.height);
   }
 
@@ -504,6 +662,10 @@ export class SceneFxPass extends Pass {
     r.clear(true, false, false);
     r.render(this.smokeScene, this.frame.camera);
 
+    this.quad.material = this.contactMat;
+    r.setRenderTarget(this.contact);
+    this.quad.render(r);
+
     if (this.mirrorOn) {
       this.mirrorMat.uniforms.tDiffuse.value = read.texture;
       this.quad.material = this.mirrorMat;
@@ -521,8 +683,8 @@ export class SceneFxPass extends Pass {
   }
 
   override dispose(): void {
-    this.smoke.dispose(); this.mirror.dispose(); this.shafts.dispose();
-    this.mirrorMat.dispose(); this.shaftMat.dispose(); this.quad.dispose();
+    this.smoke.dispose(); this.contact.dispose(); this.mirror.dispose(); this.shafts.dispose();
+    this.mirrorMat.dispose(); this.shaftMat.dispose(); this.contactMat.dispose(); this.quad.dispose();
     this.smokeUniforms.uNoise.value.dispose();
   }
 }

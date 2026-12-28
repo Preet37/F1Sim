@@ -149,10 +149,10 @@ function patternFor(family: HelmetFamilyId, stripe: string, trim: string): strin
         + `<path d="M 28 78 C 44 22 132 4 182 82" fill="none" stroke="${stripe}" stroke-width="27"/>`;
 
     case 'quarters':
-      // A diagonal split. The lower-front quarter takes the second colour, so
-      // the chin bar is the loud part and the crown stays quiet.
-      return `<path d="M -10 250 L -10 100 C 60 126 142 134 210 112 L 210 250 Z" fill="${stripe}"/>`
-        + `<path d="M -10 100 C 60 126 142 134 210 112" fill="none" stroke="${trim}" stroke-width="5"/>`;
+      // A diagonal split: the second colour over the crown and down the back,
+      // the first left on the chin. The painted portrait does the same.
+      return `<path d="M -10 -10 L 220 -10 L 220 250 L 146 250 L 92 104 L -10 84 Z" fill="${stripe}"/>`
+        + `<path d="M 146 250 L 92 104" fill="none" stroke="${trim}" stroke-width="6"/>`;
 
     case 'chevron': {
       // Arrowheads over the temple, pointing forward. Three, tightening as
@@ -176,26 +176,20 @@ function patternFor(family: HelmetFamilyId, stripe: string, trim: string): strin
         + `<path d="M 32 70 C 84 58 148 68 188 96" fill="none" stroke="${trim}" stroke-width="4"/>`;
 
     case 'starburst': {
-      // Rays off a point at the crown. Six, unevenly spread — an even fan
-      // reads as a pie chart.
+      // Rays off a point above the crown, stopping before the visor.
       let out = '';
-      const cx = 100, cy = 26;
-      for (const a of [92, 118, 144, 168, 194, 226]) {
-        const r = (a * Math.PI) / 180;
-        const x = cx + Math.cos(r) * 220, y = cy + Math.sin(r) * 220;
-        out += `<path d="M ${cx} ${cy} L ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" `
-          + `stroke="${stripe}" stroke-width="16"/>`;
+      for (const x of [26, 66, 108, 152, 196]) {
+        out += `<path d="M 100 -34 L ${x} 66" fill="none" stroke="${stripe}" stroke-width="15"/>`;
       }
-      out += `<circle cx="${cx}" cy="${cy}" r="14" fill="${trim}"/>`;
       return out;
     }
 
     case 'bands': {
       // Three stripes low on the shell, following the jaw.
       let out = '';
-      for (const [i, y] of [0, 13, 26].entries()) {
+      for (const y of [0, 14, 28]) {
         out += `<path d="M 22 ${96 + y} C 70 ${124 + y} 144 ${130 + y} 190 ${106 + y}" `
-          + `fill="none" stroke="${i === 1 ? trim : stripe}" stroke-width="9"/>`;
+          + `fill="none" stroke="${stripe}" stroke-width="8"/>`;
       }
       return out;
     }
@@ -392,86 +386,4 @@ export function nationPlateSvg(nationality: string): SVGSVGElement {
 /** Every family, at chip size, for the designer to pick from. */
 export function helmetSwatches(): { id: HelmetFamilyId; name: string; note: string }[] {
   return HELMET_FAMILIES.map((f) => ({ id: f.id, name: f.name, note: f.note }));
-}
-
-// ===========================================================================
-// The card
-// ===========================================================================
-
-export interface DriverCardSpec {
-  helmet: HelmetDesign;
-  firstName: string;
-  lastName: string;
-  code: string;
-  nationality: string;
-  raceNumber: number;
-  /** Team name and colours, for the suit and the strip under the name. */
-  teamName: string;
-  colour: number;
-  accent: number;
-  /** One line under the team. The championship, the round, the contract. */
-  note?: string;
-}
-
-/**
- * The player, as a card.
- *
- * The unit that carries a person from screen to screen: the hub, the podium,
- * the winner's panel on a results board. Deliberately the same three registers
- * as the rest of the interface — the surname heavy and wide, the code and the
- * number in the figure face, the team in prose — so a driver reads as one more
- * thing on a timing monitor rather than as an avatar bolted onto it.
- */
-export function driverCard(parent: HTMLElement, spec: DriverCardSpec): HTMLElement {
-  const card = document.createElement('div');
-  card.className = 'dcard';
-  card.style.setProperty('--team', hex(spec.colour));
-  card.style.setProperty('--me', hex(spec.helmet.base));
-
-  const art = document.createElement('div');
-  art.className = 'dcard-art';
-  art.appendChild(driverPortraitSvg(spec.helmet, {
-    suit: spec.colour, accent: spec.accent, uid: 'card-' + spec.code,
-  }));
-  card.appendChild(art);
-
-  const text = document.createElement('div');
-  text.className = 'dcard-text';
-  const code = document.createElement('div');
-  code.className = 'dcard-code';
-  code.textContent = spec.code;
-  text.appendChild(code);
-
-  const name = document.createElement('div');
-  name.className = 'dcard-name';
-  const given = document.createElement('i');
-  given.textContent = spec.firstName;
-  const family = document.createElement('b');
-  family.textContent = spec.lastName.toUpperCase();
-  name.append(given, family);
-  text.appendChild(name);
-
-  const foot = document.createElement('div');
-  foot.className = 'dcard-foot';
-  foot.appendChild(nationPlateSvg(spec.nationality));
-  const team = document.createElement('span');
-  team.className = 'dcard-team';
-  team.textContent = spec.teamName;
-  foot.appendChild(team);
-  const num = document.createElement('span');
-  num.className = 'dcard-num';
-  num.textContent = String(spec.raceNumber);
-  foot.appendChild(num);
-  text.appendChild(foot);
-
-  if (spec.note) {
-    const note = document.createElement('div');
-    note.className = 'dcard-note';
-    note.textContent = spec.note;
-    text.appendChild(note);
-  }
-
-  card.appendChild(text);
-  parent.appendChild(card);
-  return card;
 }

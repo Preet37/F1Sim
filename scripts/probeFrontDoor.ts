@@ -10,7 +10,7 @@ import { defaultHelmet, driverCode } from '../src/career/Identity';
  *
  *   "imagine this is a game. rn its on a local host, but imagine if I logged
  *    into the website for the first time, what would i see? rn it seems that i
- *    am logging in with Preet Karia somehow, but in the future how would we do
+ *    am logging in with my own name somehow, but in the future how would we do
  *    that... do I need to logout someway or some form?"
  *
  * They were right and the answer was worse than they thought: there was no
@@ -202,6 +202,26 @@ console.log('\nSwitching driver, and deleting one');
   store.remove(a.id);
   check(store.active === null, 'deleting the last driver leaves nobody playing');
   check(store.isFirstRun, 'and the browser is back to a first run');
+}
+
+// ===========================================================================
+// 4b. Who is under the helmet
+// ===========================================================================
+
+console.log('\nThe face under the helmet');
+
+{
+  const saves = new SaveManager(), driver = new MemoryDriver();
+  wipeSaves(saves);
+  const face = { id: 'f', hair: 'curls', hairColour: 'grey' };
+  const store = new ProfileStore({ saves, driver });
+  const chosen = store.create({ ...ID, face }), covered = store.create({ ...SECOND, face: null }), unasked = store.create(ID);
+  const later = new ProfileStore({ saves, driver });
+  check(JSON.stringify(later.get(chosen.id)?.face) === JSON.stringify(face), 'a chosen face is there after a reload');
+  check(later.get(covered.id)?.face === null, 'so is the choice to keep the helmet on');
+  check(later.get(unasked.id)?.face === undefined, 'and somebody who was never asked can still be asked');
+  later.update(unasked.id, { face });
+  check(new ProfileStore({ saves, driver }).get(unasked.id)?.face?.id === 'f', 'an answer given later is kept too');
 }
 
 // ===========================================================================

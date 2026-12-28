@@ -1,8 +1,16 @@
 import { TIER_ORDER, type TierId } from '../data/roster';
 import { TIER_CAR, findDriver, findTeam, type CareerWorld } from './World';
-import { sortedStandings, type OffSeasonReport, type RoundResult, type SeasonState } from './Season';
+import {
+  sortedStandings, sprintPoints, type OffSeasonReport, type RoundResult, type SeasonState, type SprintResult,
+} from './Season';
 import type { CareerState } from './CareerState';
 import { AMBITION, DEPARTMENT_NAME, type DepartmentId } from './MyTeam';
+import { atCircuit } from './PressRoom';
+import { REPORTERS, writtenBy } from './Reporters';
+import { loudest, saidThisSeason, type SaidKind } from './Said';
+import { aimToday } from './story/aim';
+import { ordinal } from './story/facts';
+import { isStoryPerson, STORY_CAST } from './story/people';
 
 /**
  * THE NEWSROOM.
@@ -64,9 +72,12 @@ export type StoryKind =
   | 'transfer'    // somebody moved
   | 'departure'   // somebody left the sport
   | 'rival'       // a story about a team that is not yours
+  | 'quote'       // what the player said to a reporter, word for word
   | 'warning';    // something the player has to act on
 
 export interface Story {
+  /** Who wrote it, for a piece somebody would sign. */
+  by?: string;
   kind: StoryKind;
   weight: StoryWeight;
   /** The line itself. One sentence, in the register of a timing screen. */
@@ -77,6 +88,87 @@ export interface Story {
   about: { driverIds?: string[]; teamIds?: string[] };
   /** True when it is about the player or their team. */
   mine: boolean;
+}
+
+/**
+ * What the player did or said in a conversation that made the papers.
+ *
+ * Kept with the round it happened in, so it is news until the next race and
+ * then it is not. Latest first, and never more than two at once.
+ */
+export function storyNews(state: CareerState, round: number): Story[] {
+  const quote = quoteNews(state, round);
+  const said: Story[] = (state.narrative.news ?? [])
+    .filter((h) => h.year === state.season.year && h.round === round && h.tier === state.tier)
+    .slice(-2).reverse()
+    .map((h) => ({
+      kind: 'transfer', weight: 'story', mine: true,
+      headline: h.headline, ...(h.detail ? { detail: h.detail } : {}),
+      about: { driverIds: [state.playerDriverId], teamIds: [state.teamId] },
+    }));
+  const aim = aimNews(state);
+  return [...(quote ? [quote] : []), ...said, ...(aim ? [aim] : [])];
+}
+
+/** What a paper makes of each sort of remark. The words between the marks are always the player's own. */
+const PAPER: Record<SaidKind, (who: string, q: string) => string> = {
+  blame: (who, q) => `"${inner(q)}" ${who} on the team`,
+  crew: (who, q) => `"${inner(q)}" ${who} thanks the crew`,
+  own: (who, q) => `"${inner(q)}" ${who} takes the blame`,
+  mock: (who, q) => `"${inner(q)}" ${who} starts something`,
+  kind: (who, q) => `"${inner(q)}" Kind words from ${who}`,
+  promise: (who, q) => `"${inner(q)}" ${who} makes a promise`,
+  boast: (who, q) => `"${inner(q)}" ${who} is not shy`,
+  joke: (who, q) => `"${inner(q)}" ${who} makes the room laugh`,
+  plain: (who, q) => `${who}: "${inner(q)}"`,
+};
+
+/** A quotation inside a quotation, as a paper sets it. */
+export const inner = (t: string): string => t.replace(/"/g, '\'');
+
+/**
+ * The one thing the player said on Sunday that everybody repeats on Monday.
+ *
+ * A hot answer is the front page, whoever won. A warm or a quiet one is a small
+ * item. An answer that names another driver stays in the room: with quotation
+ * marks round it, somebody would read it as that driver's.
+ */
+function quoteNews(state: CareerState, round: number): Story | null {
+  const field = state.world.tiers[state.tier].drivers.filter((d) => d.id !== state.playerDriverId).map((d) => d.lastName);
+  const named = (t: string): boolean => field.some((n) => t.includes(n));
+  const best = loudest(saidThisSeason(state).filter((q) => q.round === round && !named(q.text)));
+  if (!best) return null;
+  const who = state.player.lastName;
+  const day = best.pos > 0 ? `${who} had just finished ${ordinal(best.pos)}` : `${who} had just failed to finish`;
+  const where = atCircuit(best.circuit);
+  return {
+    kind: 'quote', mine: true, weight: best.tone === 'hot' ? 'lead' : best.tone === 'sharp' ? 'story' : 'brief',
+    headline: PAPER[best.kind](who, best.text),
+    detail: named(best.question) ? `Said to reporters ${where}. ${day}.` : `Asked ${where}: "${inner(best.question)}" ${day}.`,
+    by: `${REPORTERS[writtenBy(best.tone)].name}, ${REPORTERS[writtenBy(best.tone)].outlet}`,
+    about: { driverIds: [state.playerDriverId], teamIds: [state.teamId] },
+  };
+}
+
+const pointsWord = (n: number): string => n + (n === 1 ? ' point' : ' points');
+
+/** What the player said this season was for, and how it stands. It stays up until the last race. */
+function aimNews(state: CareerState): Story | null {
+  const today = aimToday(state);
+  const by = today?.aim.by ?? '';
+  if (!today || !isStoryPerson(by)) return null;
+  const { aim, met, safe, now, left } = today;
+  const who = STORY_CAST[by].name.split(' ')[0];
+  const togo = left === 0 ? '' : left === 1 ? ', with one race left' : `, with ${left} races left`;
+  const stop = (line: string): string => (line + '.').replace(/\.\.$/, '.');
+  return {
+    kind: 'championship', weight: 'story', mine: true,
+    headline: safe ? `Done: you told ${who} that you would ${aim.text}`
+      : met ? `On course: you told ${who} that you would ${aim.text}`
+      : `You told ${who} that you would ${aim.text}`,
+    detail: stop(now.charAt(0).toUpperCase() + now.slice(1) + togo),
+    about: { driverIds: [state.playerDriverId, ...(aim.driverId ? [aim.driverId] : [])] },
+  };
 }
 
 // ===========================================================================
@@ -173,6 +265,8 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
     }
   }
 
+  if (result.sprint) out.push(...sprintStory(state, result.sprint));
+
   // Your team-mate, which is the comparison every driver is actually judged on.
   if (state.team) {
     const mateId = state.team.teammateDriverId;
@@ -231,7 +325,7 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
       headline: up
         ? `Up to P${now} in the championship`
         : `Down to P${now} in the championship`,
-      detail: `${table[now - 1]?.points ?? 0} points`
+      detail: pointsWord(table[now - 1]?.points ?? 0)
         + (tier !== 'F1'
           ? now <= 2
             ? '. The top two go up at the end of the season.'
@@ -245,6 +339,24 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
   out.push(...rivalStories(world, state.season, tier, state.playerDriverId, state.teamId));
 
   return out;
+}
+
+/** How the player's sprint went: the story of its own day, and one line under the main race. */
+export function sprintStory(state: CareerState, sprint: SprintResult, weight: Story['weight'] = 'brief'): Story[] {
+  const me = state.playerDriverId;
+  const at = sprint.order.indexOf(me);
+  if (at < 0) return [];
+  const gone = sprint.retired.includes(me) || (sprint.disqualified ?? []).includes(me);
+  const pts = sprintPoints(state.tier, sprint, me);
+  const first = findDriver(state.world, sprint.order[0]);
+  const won = at === 0 && !gone;
+  return [{
+    kind: 'result', weight, mine: true,
+    headline: gone ? 'You did not finish the sprint' : won ? 'You won the sprint' : `P${at + 1} in the sprint`,
+    detail: (won || !first ? '' : `${first.firstName} ${first.lastName} won it. `)
+      + (pts ? `${pts} ${pts === 1 ? 'point' : 'points'} for the championship.` : 'No points from that one.'),
+    about: { driverIds: won ? [me] : [me, sprint.order[0]] },
+  }];
 }
 
 /**
@@ -300,8 +412,8 @@ function rivalStories(
     if (aheadTeam) {
       out.push({
         kind: 'rival', weight: 'brief', mine: false,
-        headline: `${aheadTeam.name} are the team directly ahead of you`,
-        detail: `${ahead[1]} constructors' points against your ${cons[myIndex][1]}.`,
+        headline: ahead[1] === cons[myIndex][1] ? `Level with ${aheadTeam.name}` : `${aheadTeam.name} are the team directly ahead of you`,
+        detail: ahead[1] === cons[myIndex][1] ? `Both teams have ${pointsWord(ahead[1])}.` : `${ahead[1]} constructors' points against your ${cons[myIndex][1]}.`,
         about: { teamIds: [aheadTeam.id] },
       });
     }
@@ -485,14 +597,31 @@ export interface Decision {
  */
 export function openDecisions(state: CareerState, roundsLeft: number): Decision[] {
   const out: Decision[] = [];
+  const over = roundsLeft === 0;
 
-  if (state.prepSlotsLeft > 0) {
+  if (over) {
+    // Said instead of the things there is no longer a race for.
+    const at = sortedStandings(state.season.tiers[state.tier])
+      .findIndex((e) => e.driverId === state.playerDriverId) + 1;
     out.push({
-      label: `Spend ${state.prepSlotsLeft} preparation `
-        + (state.prepSlotsLeft === 1 ? 'slot' : 'slots'),
-      why: 'Training moves a driver attribute the simulation reads. A factory '
-        + 'visit raises department morale, which cuts what the next upgrade costs '
-        + 'and how often it fails.',
+      label: `The season is over. You finished P${at}`,
+      why: state.team ? 'End the season for the prize money, and to get next year\u2019s car ready.'
+        : state.tier === 'F1' ? 'End the season to see who wants you next year.'
+          : at <= 2 ? 'That is enough to go up. End the season to choose your team.'
+            : at <= 5 ? 'Only the top two are certain to go up, but a team there might still call. End the season to find out.'
+              : 'Only the top two are certain to go up. End the season to see who wants you.',
+      urgency: 'now',
+      screen: 'hub',
+    });
+  }
+
+  if (!over && state.prepSlotsLeft > 0) {
+    out.push({
+      label: state.prepSlotsLeft === 1 ? 'You have a free day before the race'
+        : `You have ${state.prepSlotsLeft} free days before the race`,
+      why: state.team
+        ? 'Train, or visit the factory: happy people build cheaper parts and get fewer of them wrong.'
+        : 'Train, and keep what you learn. Or spend a day in the simulator, with your team or at home.',
       urgency: 'now',
       screen: 'prep',
     });
@@ -508,7 +637,8 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
           ? 'The whole factory is idle'
           : `${idle.map((d) => DEPARTMENT_NAME[d]).join(' and ')} `
             + (idle.length === 1 ? 'is' : 'are') + ' idle',
-        why: 'Nothing is being built for the car. A project started now delivers '
+        why: over ? 'Nothing is being built for next year\u2019s car.'
+          : 'Nothing is being built for the car. A project started now delivers '
           + 'before the end of the season; one started much later does not.',
         urgency: roundsLeft > 3 ? 'now' : 'soon',
         screen: 'hq',
@@ -553,9 +683,10 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
     // constructors' points, so an expired contract is a championship problem
     // and not an administrative one.
     const mate = state.world.tiers.F1.drivers.find((d) => d.id === t.teammateDriverId);
-    if (mate && !mate.retired && mate.contractYears <= 0) {
+    if (mate && !mate.retired && (mate.contractYears <= 0 || (mate.contractYears === 1 && roundsLeft <= 5))) {
       out.push({
-        label: `${mate.firstName} ${mate.lastName} is out of contract`,
+        label: `${mate.firstName} ${mate.lastName} `
+          + (mate.contractYears <= 0 ? 'is out of contract' : 'has a contract that ends this season'),
         why: 'The second car scores constructors\u2019 points, and prize money is paid '
           + 'on where the team finishes rather than where you do. Re-sign them or '
           + 'find somebody quicker.',
@@ -565,11 +696,11 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
     }
   }
 
-  if (state.tier !== 'F1' && !state.team) {
+  if (!over && state.tier !== 'F1' && !state.team) {
     out.push({
       label: 'Finish in the top two to go up',
-      why: 'That is the whole rule. Third is not a promotion, and four seasons in '
-        + 'the same championship without one costs you the seat.',
+      why: 'The top two are certain of a seat in the championship above. Finish third '
+        + 'to fifth and a team there might still call.',
       urgency: 'idle',
       screen: 'hub',
     });

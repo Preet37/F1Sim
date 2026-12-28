@@ -17,7 +17,7 @@ import { button, el, optBlock, optChoice, optSlider, optSwitch } from './fronten
  * The weekend length had no home either; it was reachable only from inside the
  * session-select screen, so nobody knew the game had it.
  *
- * Eight tabs make eight subjects. Every setting the game holds is under
+ * Nine tabs make nine subjects. Every setting the game holds is under
  * exactly one of them, and there is now nothing in `GameSettings` that has no
  * screen.
  *
@@ -37,11 +37,11 @@ import { button, el, optBlock, optChoice, optSlider, optSwitch } from './fronten
 
 export type SettingsTabId =
   | 'opposition' | 'driving' | 'controls' | 'camera'
-  | 'audio' | 'video' | 'weekend' | 'device';
+  | 'comfort' | 'audio' | 'video' | 'weekend' | 'device';
 
 export interface SettingsTab {
   id: SettingsTabId;
-  /** As it reads on the rail. Short: eight of these have to fit on a phone. */
+  /** As it reads on the rail. Short: nine of these have to fit on a phone. */
   label: string;
   /** The heading inside the panel. */
   title: string;
@@ -84,6 +84,8 @@ export function buildSettingsScreen(root: HTMLElement, spec: SettingsScreenSpec)
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', on ? 'true' : 'false');
     el('span', '', b, t.label);
+    // On a phone the tabs are a strip, and the open one may be off the end of it.
+    if (on) requestAnimationFrame(() => { rail.scrollLeft = b.offsetLeft - rail.offsetLeft - (rail.clientWidth - b.offsetWidth) / 2; });
   }
 
   const panel = el('div', 'set-panel', root);

@@ -147,7 +147,7 @@ async function main(): Promise<void> {
     }
     await wait(300);
     await shot('05-driver-made');
-    await clickText(page, '.btn', 'Start driving');
+    await clickText(page, '.btn', 'Continue');
     await page.waitForSelector('.mm', { timeout: 20000 });
     await wait(1600);
     await shot('06-menu');

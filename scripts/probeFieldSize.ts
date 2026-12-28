@@ -15,7 +15,9 @@
  * the control: whatever it does, the larger fields have to do too.
  *
  *   1. EVERY CAR STARTS. Nobody is left out of the grid, nobody overlaps.
- *   2. EVERY CAR GETS A PIT BOX, and no two cars share one.
+ *   2. EVERY CAR GETS A PIT BOX, and no two cars share one. At every circuit
+ *      the box is in the working lane, where the garages are: the twelfth team,
+ *      which is the player's own, used to be given one in the pit entry.
  *   3. THE RACE COMPLETES with a plausible number of finishers and no car
  *      stuck, teleported or lapping impossibly fast.
  *   4. CLASSIFICATION IS COMPLETE — every starter is classified exactly once.
@@ -26,10 +28,11 @@
  * Run: npm run probe:fieldsize
  */
 
-import { getCircuit } from '../src/data/tracks/circuits';
+import { CIRCUITS, getCircuit } from '../src/data/tracks/circuits';
 import { PHYSICS_DT } from '../src/core/SimClock';
 import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
-import { pitLaneGeometry } from '../src/track/PitGeometry';
+import { pitLaneGeometry, PIT_GARAGE_SPACING_M } from '../src/track/PitGeometry';
+import { TrackSpline } from '../src/track/TrackSpline';
 import { clearGrid } from '../src/data/teams';
 import { createWorld, installWorld, raceSeats, toDriver } from '../src/career/World';
 import type { Driver } from '../src/data/teams';
@@ -63,6 +66,18 @@ installWorld(world);
 function fieldOf(n: number): Driver[] {
   const pool = [...raceSeats(world, 'F1'), ...raceSeats(world, 'F2')];
   return pool.slice(0, n).map(toDriver);
+}
+
+for (const def of CIRCUITS) {
+  const geom = pitLaneGeometry(def, new TrackSpline(def).length);
+  const half = PIT_GARAGE_SPACING_M / 2 - 0.1;
+  const outside: number[] = [];
+  for (let slot = 0; slot < Math.max(...SIZES); slot++) {
+    const u = geom.u(geom.boxS(slot));
+    if (u - half < geom.workingStartU || u + half > geom.workingEndU) outside.push(slot);
+  }
+  check(outside.length === 0,
+    `${def.id}: the pit boxes of cars ${outside.join(', ')} are not in front of the garages`);
 }
 
 for (const circuitId of CIRCUITS_UNDER_TEST) {

@@ -23,6 +23,7 @@
     grid-template-areas:
       'view side'
       'transport side';
+    grid-template-rows: auto 1fr;
     align-items: start;
   }
   .cc-view { grid-area: view; }
@@ -43,10 +44,13 @@
   position: relative;
   aspect-ratio: 16 / 10;
   min-height: 240px;
+  /* The buttons that run the stop have to be on the screen with it. */
+  max-height: calc(100vh - 385px);
+  width: 100%;
   border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
-  background: #0a0e14;
+  background: #181e27;
 }
 
 .pitstage-canvas {
@@ -65,7 +69,7 @@
   gap: 12px;
   padding: 7px 12px;
   border-radius: 8px;
-  background: rgba(6, 8, 11, 0.78);
+  background: rgba(20, 25, 31, 0.78);
   border: 1px solid var(--line);
   backdrop-filter: blur(6px);
 }
@@ -98,14 +102,12 @@
 .cc-lamp.on {
   background: var(--sig-green);
   opacity: 1;
-  box-shadow: 0 0 8px rgba(0, 217, 95, 0.7);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sig-green) 70%, transparent);
 }
 
 .cc-phase {
-  font-size: 11px;
-  letter-spacing: 0.14em;
+  font-size: 13.5px;
   color: var(--ink-2);
-  text-transform: uppercase;
 }
 
 /* --- transport ---------------------------------------------------------- */
@@ -128,8 +130,7 @@
 
 .cc-btn {
   font: inherit;
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  font-size: 13px;
   padding: 6px 11px;
   border-radius: 6px;
   border: 1px solid var(--line-2);
@@ -138,7 +139,7 @@
   cursor: pointer;
 }
 
-.cc-btn:hover { color: var(--ink); border-color: rgba(150, 180, 214, 0.4); }
+.cc-btn:hover { color: var(--ink); border-color: rgba(214, 224, 236, 0.4); }
 .cc-btn.on { color: var(--carbon-0); background: var(--sig-yellow); border-color: var(--sig-yellow); }
 .cc-play { min-width: 74px; }
 .cc-again { margin-left: auto; }
@@ -155,22 +156,20 @@
 
 .cc-h {
   margin: 0 0 4px;
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 14px;
   color: var(--ink);
 }
 
 .cc-note {
   margin: 0 0 14px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--ink-3);
 }
 
 .cc-row {
   display: grid;
-  grid-template-columns: 2.4rem 1fr 4rem;
+  grid-template-columns: 5.4rem 1fr 4rem;
   grid-template-areas: 'corner track time' '. problem problem';
   align-items: center;
   gap: 4px 9px;
@@ -179,8 +178,7 @@
 
 .cc-corner {
   grid-area: corner;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 
@@ -207,7 +205,7 @@
   grid-area: time;
   text-align: right;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
@@ -216,7 +214,7 @@
 
 .cc-problem {
   grid-area: problem;
-  font-size: 11px;
+  font-size: 13.5px;
   line-height: 1.45;
   color: var(--sig-yellow);
 }
@@ -227,7 +225,7 @@
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink);
   min-height: 1.2em;
 }
@@ -269,15 +267,13 @@
 }
 
 .cc-role-name {
-  font-size: 12px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink);
 }
 
 .cc-role-note {
   margin: 0;
-  font-size: 11px;
+  font-size: 13.5px;
   line-height: 1.45;
   color: var(--ink-3);
 }

@@ -1,3 +1,5 @@
+import { SAID_KEPT, isSaid } from './Said';
+import { isFeed, isMyPost } from './Feed';
 import { SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, type CareerState } from './CareerState';
 import { defaultDepartments, emptyLedger, type Ledger } from './MyTeam';
 import {
@@ -45,10 +47,10 @@ export type LoadResult = { ok: true; state: CareerState; migratedFrom?: number }
 /** Top-level keys this build knows about. Anything else is preserved. */
 const KNOWN_KEYS = new Set<string>([
   'saveVersion', 'saveMinor', 'createdAt', 'seed', 'mode',
-  'player', 'playerDriverId', 'tier', 'teamId', 'contractYears',
+  'player', 'playerDriverId', 'tier', 'teamId', 'contractYears', 'salaryUsd',
   'seasonsInTier', 'endedReason',
   'world', 'season', 'history', 'narrative', 'team', 'prepSlotsLeft',
-  'weekendInProgress', 'ratings',
+  'weekendInProgress', 'ratings', 'tables', 'headToHead',
   'unknown',
 ]);
 
@@ -257,6 +259,22 @@ function backfill(state: CareerState): void {
   n.rivalries ??= [];
   n.flags ??= {};
   n.firedEvents ??= [];
+  n.trust ??= 50;
+  // Added later, and all of them optional. Anything that is not what it should be is
+  // dropped: a screen has something to say about a missing one and not about a number.
+  for (const key of ['origin', 'drivingStyle', 'temperament'] as const) {
+    if (n[key] !== undefined && typeof n[key] !== 'string') delete n[key];
+  }
+  if (n.said !== undefined) n.said = Array.isArray(n.said) ? n.said.filter(isSaid).slice(-SAID_KEPT) : [];
+  if (n.quiet !== undefined && (typeof n.quiet !== 'object' || n.quiet === null || !Number.isFinite(n.quiet.races))) delete n.quiet;
+  if (n.onRadio !== undefined && (typeof n.onRadio !== 'object' || n.onRadio === null || typeof n.onRadio.text !== 'string')) delete n.onRadio;
+  if (n.aired !== undefined && !Array.isArray(n.aired?.ids)) delete n.aired;
+  if (n.feed !== undefined && !isFeed(n.feed)) delete n.feed;
+  if (n.mine !== undefined && !isMyPost(n.mine)) delete n.mine;
+  if (n.watched !== undefined && !(Array.isArray(n.watched?.stops) && n.watched.stops.every(Number.isFinite) && Number.isFinite(n.watched.hits))) delete n.watched;
+  if (state.tables !== undefined && !Array.isArray(state.tables)) delete state.tables;
+  if (state.headToHead !== undefined
+    && (typeof state.headToHead !== 'object' || state.headToHead === null)) delete state.headToHead;
 
   // THE MY TEAM BLOCK. `state.team ??= null` above only guarantees the block
   // exists or does not; it says nothing about what is inside it, and everything
@@ -347,6 +365,10 @@ function backfillRatings(state: CareerState): void {
   if (r.record.starts === 0 && seasons > 0) {
     r.record.starts = seasons * 20;
   }
+
+  if (r.milestones !== undefined && !Array.isArray(r.milestones)) delete r.milestones;
+  if (r.bestResults !== undefined && !Array.isArray(r.bestResults)) delete r.bestResults;
+  if (r.extraStarts !== undefined && typeof r.extraStarts !== 'number') delete r.extraStarts;
 
   r.recognition ??= { academyChoice: false, meetings: 0 };
   r.recognition.academyChoice ??= false;

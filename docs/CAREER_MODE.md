@@ -671,8 +671,9 @@ beat you, whether the car failed. Each answer carries typed consequences:
 { "type": "pressure",   "value": -6 }
 ```
 
-Authored as data (`src/career/press.json`) in the same style as the existing
-`events.json`, so adding a storyline is a content edit. Praising the chassis team
+Authored as data (`src/career/PressRoom.ts`) in the same style as the
+conversations in `src/career/story/*.ts`, so adding a storyline is a content
+edit. Praising the chassis team
 after a good result raises their morale, which cuts the cost of their next
 upgrade. Blaming the powertrain team on camera drops theirs, which is felt six
 rounds later when a concept project fails quality control and the money is gone.
@@ -1078,7 +1079,7 @@ tied to fan rating, but nobody signs anything.
 | `src/career/CareerState.ts` | The save's shape. |
 | `src/career/SaveCodec.ts` | Encode, decode, the migration ladder, the unknown-key bag. |
 | `src/career/Career.ts` | The orchestrator: world plus season plus player. |
-| `src/career/Events.ts` | The existing narrative events, rewritten against the new state. `events.json` is unchanged. |
+| `src/career/Events.ts` | Which conversation comes next, and what an answer does. The conversations themselves are data, in `src/career/story/*.ts`. |
 | `src/main.ts` | Hub, standings, grid, both result paths, plus two new screens: the off-season report and the end of a career. |
 | `scripts/probeSeason.ts` | 100 career-years, 300 championships. |
 | `scripts/probeTiers.ts` | Lap times for every tier at every circuit. |

@@ -8,6 +8,7 @@ import {
   AUTO_VERDICT_S, AutoTierPolicy, tierNoticeFor,
   type AutoTierMove, type QualityTier,
 } from '../src/render/QualityTiers';
+import { ResolutionScaler } from '../src/render/ResolutionScaler';
 
 /**
  * DOES THE PICTURE COME BACK? Issue #73.
@@ -355,6 +356,60 @@ console.log('\n4. What a retry costs, and what the player can override');
   check(AUTO_DEMOTE_MS === 24 && AUTO_PROMOTE_MS === 16.9 && AUTO_PROMOTE_AFTER_S === 8,
     'the measured thresholds are untouched by this work',
     `demote>${AUTO_DEMOTE_MS}ms promote<${AUTO_PROMOTE_MS}ms after ${AUTO_PROMOTE_AFTER_S}s`);
+}
+
+// ===========================================================================
+// 4b. A SLOW DISPLAY IS NOT A SLOW MACHINE. WLD-8.
+// ===========================================================================
+
+console.log('\n4b. The resolution scaler, on machines and on displays');
+
+/**
+ * A machine, and the screen it draws on. `pixelMs` is what the picture costs at
+ * full size and follows its area; `fixedMs` does not. Frames are shown on the
+ * display's own beat, which is what makes the two look alike from inside.
+ */
+function drive(m: { pixelMs: number; fixedMs: number; workMs: number; displayMs: number }, seconds: number,
+  scaler = new ResolutionScaler()): { scaler: ResolutionScaler; lowest: number; moves: number } {
+  let t = 0, lowest = 1, moves = 0;
+  while (t < seconds) {
+    const busy = Math.max(m.workMs, m.fixedMs + m.pixelMs * scaler.scale ** 2);
+    const dt = (Math.max(1, Math.ceil(busy / m.displayMs - 1e-6)) * m.displayMs) / 1000;
+    if (scaler.update(dt, m.workMs)) moves++;
+    lowest = Math.min(lowest, scaler.scale);
+    t += dt;
+  }
+  return { scaler, lowest, moves };
+}
+
+{
+  const HZ60 = 1000 / 60;
+  const fine = drive({ pixelMs: 8, fixedMs: 3, workMs: 6, displayMs: HZ60 }, 60);
+  check(fine.scaler.scale === 1 && fine.moves === 0, 'a machine holding 60 is left alone');
+
+  const thirty = drive({ pixelMs: 6, fixedMs: 3, workMs: 7, displayMs: 1000 / 30 }, 20);
+  check(thirty.scaler.scale === 1, 'a display that shows 30 gets its pixels back', `scale ${thirty.scaler.scale}`);
+  check(Math.abs(thirty.scaler.capMs - 1000 / 30) < 0.5, 'and is known for what it is', `${thirty.scaler.capMs.toFixed(1)}ms`);
+  check(thirty.scaler.tierCost < AUTO_DEMOTE_MS && thirty.scaler.tierCost > AUTO_PROMOTE_MS,
+    'which is neither trouble nor comfort for the tier');
+  const longer = drive({ pixelMs: 6, fixedMs: 3, workMs: 7, displayMs: 1000 / 30 }, 280, thirty.scaler);
+  check(longer.moves <= 8, 'and it is not tested over and over', `${longer.moves} changes in the next 280s`);
+
+  const fifty = drive({ pixelMs: 6, fixedMs: 3, workMs: 7, displayMs: 20.05 }, 30);
+  check(fifty.scaler.scale === 1, 'a 50Hz panel gets its pixels back', `scale ${fifty.scaler.scale}`);
+
+  const pixels = drive({ pixelMs: 26, fixedMs: 4, workMs: 6, displayMs: HZ60 }, 40);
+  check(pixels.scaler.scale < 0.75 && pixels.scaler.capMs === 0,
+    'a machine that is short of pixels still gives them up', `scale ${pixels.scaler.scale.toFixed(2)}`);
+  check(pixels.scaler.cost < 21, 'and gets its frames back for them', `${pixels.scaler.cost.toFixed(1)}ms`);
+
+  const busy = drive({ pixelMs: 5, fixedMs: 3, workMs: 30, displayMs: HZ60 }, 20);
+  check(busy.scaler.scale === 1 && busy.scaler.spent && busy.scaler.tierCost > AUTO_DEMOTE_MS,
+    'a processor that is too slow keeps its pixels and asks for a lower tier');
+
+  // Plugged in: the same display goes back to sixty.
+  const back = drive({ pixelMs: 6, fixedMs: 3, workMs: 7, displayMs: HZ60 }, 10, drive({ pixelMs: 6, fixedMs: 3, workMs: 7, displayMs: 1000 / 30 }, 20).scaler);
+  check(back.scaler.capMs === 0 && back.scaler.scale === 1, 'a display that speeds up again is noticed');
 }
 
 // ===========================================================================

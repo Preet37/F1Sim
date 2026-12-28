@@ -73,6 +73,8 @@ import { dirname, resolve } from 'node:path';
 
 import { PHYSICS_DT } from '../src/core/SimClock';
 import { InputController } from '../src/input/InputController';
+import { KEYBOARD, padControls } from '../src/input/controls';
+import { autoProfileFor } from '../src/input/GamepadProfile';
 import {
   VehiclePhysics,
   type EnvironmentState,
@@ -238,6 +240,7 @@ function drive(
       t.peakRearSlipDeg = Math.max(t.peakRearSlipDeg, r.physics.rearTires.slipAngle * RAD);
       t.peakYawRate = Math.max(t.peakYawRate, Math.abs(r.physics.yawRate));
     }
+    r.input.followGearbox(r.physics.gear, r.physics.gearServed);
   }
   t.endGear = r.physics.gear;
   t.endKph = r.physics.speedKph;
@@ -361,11 +364,30 @@ section('3. THE WAY BACK IS A CONTROL, AND IT IS WRITTEN DOWN');
     `'${manualAgain}' then '${r.input.gearMode}'`);
 
   const hud = readFileSync(resolve(REPO, 'src/ui/Hud.ts'), 'utf8');
-  const from = hud.indexOf('help-title');
-  const help = from >= 0 ? hud.slice(from, hud.indexOf('Toggle this help') + 40) : '';
+  // The list itself moved to one file that the overlay and the settings page
+  // both print, so the overlay has to print it and it has to name them.
+  // It prints the list for whatever is in the player's hands: every place that
+  // opens it has to hand that list over, and the keyboard's is what is left when
+  // there is neither a pad nor a touch screen.
+  const app = readFileSync(resolve(REPO, 'src/main.ts'), 'utf8');
+  const opened = app.match(/hud\.setHelpVisible\((?!false)[^\n]*/g) ?? [];
+  const printed = /setHelpVisible\(v: boolean, list: ControlList = KEYBOARD\)/.test(hud)
+    && /help-title[\s\S]{0,120}list\.map/.test(hud)
+    && opened.length > 0 && opened.every((c) => c.includes('this.controlList()'))
+    && /controlList\(\): ControlList \{[\s\S]{0,400}: KEYBOARD;/.test(app);
+  const names = KEYBOARD.map(([k]) => k);
   ok('the controls overlay names the gearbox controls',
-    /1&ndash;8|1&#8211;8|1 &ndash; 8/.test(help) && /class="k">G</.test(help),
+    printed && names.includes('G') && names.includes('1 to 8'),
     'the help grid must list both the number keys and the auto/manual toggle');
+  const pad = padControls(autoProfileFor({
+    id: 'Xbox Wireless Controller', index: 0, connected: true, mapping: 'standard',
+    axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  }));
+  const onPad = pad.map(([, does]) => does);
+  ok('and so does the one a gamepad player is shown',
+    onPad.includes('Gears: automatic or manual') && onPad.includes('Gear down, gear up')
+      && pad.every(([button]) => button.length > 0 && !/^\d|raw|Not set/.test(button)),
+    pad.map(([button, does]) => button + ' = ' + does).join(' | '));
   ok('the HUD reports which mode the gearbox is in',
     /gearMode/.test(hud),
     'Hud must read InputController.gearMode so AUTO/MANUAL is on screen');
@@ -425,6 +447,34 @@ section('5. MANUAL MODE STILL MEANS MANUAL');
   ok('a second manual selection is honoured', inSixth === 6, `gear ${inSixth}`);
   ok('nothing overrides the driver below the limiter',
     held.endGear === 6, `gear ${held.endGear}, expected 6`);
+}
+
+// ---------------------------------------------------------------------------
+section('5b. A GEAR PICKED BY HAND IS BORROWED, NOT TAKEN, UNLESS IT WAS ASKED FOR');
+// ---------------------------------------------------------------------------
+//
+// A player reaching for the pit keys hit a gear key and drove the next lap in
+// eighth at 150 km/h. One press must not cost more than a few seconds.
+{
+  const r = rig(150);
+  key(r, 'keydown', '8'); key(r, 'keyup', '8');
+  const soon = drive(r, 2.0);
+  const later = drive(r, 4.0);
+  ok('a number key holds its gear for a couple of seconds', soon.endGear === 8, `gear ${soon.endGear}`);
+  ok('and then the car changes gear again', r.input.gearMode === 'auto' && later.endGear < 8,
+    `${r.input.gearMode}, gear ${later.endGear} at ${later.endKph.toFixed(0)} km/h`);
+
+  const own = rig(150);
+  drive(own, 0.5);
+  const before = own.physics.gear;
+  key(own, 'keydown', 'g'); key(own, 'keyup', 'g');
+  drive(own, 0.3);
+  ok('G keeps the gear the car was in', own.physics.gear === before, `${before} -> ${own.physics.gear}`);
+  drive(own, 6.0);
+  ok('and stays manual until it is pressed again', own.input.gearMode === 'manual' && own.input.ownGears, own.input.gearMode);
+  key(own, 'keydown', 'g'); key(own, 'keyup', 'g');
+  drive(own, 0.3);
+  ok('which gives the automatic back', own.input.gearMode === 'auto' && !own.input.ownGears, own.input.gearMode);
 }
 
 // ---------------------------------------------------------------------------
@@ -531,6 +581,31 @@ section('8. THE PADDLES: ONE GEAR AT A TIME, AND THE HUD SAYS SO');
   ok('and one gear back up', up1 === before, `${down1} -> ${up1}`);
   ok('a paddle puts the car in manual, visibly',
     r.input.gearMode === 'manual', `gearMode '${r.input.gearMode}'`);
+}
+
+// ---------------------------------------------------------------------------
+section('8b. A NUMBER KEY MEANS THE SAME THING AT EVERY FRAME RATE');
+// ---------------------------------------------------------------------------
+{
+  for (const fps of [20, 24, 30, 45, 60, 90, 120, 144]) {
+    const r = rig(150);
+    drive(r, 1.0, { fps });
+    const from = r.physics.gear;
+    const want = from + 1;
+    key(r, 'keydown', String(want));
+    key(r, 'keyup', String(want));
+    drive(r, 0.5, { fps });
+    const held = r.physics.gear;
+    // Two quick presses, the second while the first change is still going through.
+    key(r, 'keydown', String(want + 1));
+    key(r, 'keyup', String(want + 1));
+    drive(r, 1 / fps, { fps });
+    key(r, 'keydown', String(want));
+    key(r, 'keyup', String(want));
+    drive(r, 0.5, { fps });
+    ok(`${fps} fps: ${from} -> ${want}, then up and back down in quick succession`,
+      held === want && r.physics.gear === want, `held ${held}, ended in ${r.physics.gear}`);
+  }
 }
 
 // ---------------------------------------------------------------------------

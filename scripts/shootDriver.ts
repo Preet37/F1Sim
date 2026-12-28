@@ -129,7 +129,7 @@ async function main(): Promise<void> {
       return true;
     };
 
-    if (await clickText(page, 'Start driving')) await sleep(900);
+    if (await clickText(page, 'Continue')) await sleep(900);
     // NAMED STEPS. The front page says `Start Career` on a first run and
     // `New Career` once a driver exists, and `?fresh=1` guarantees the first
     // of those — but both are tried rather than assumed, because a blind

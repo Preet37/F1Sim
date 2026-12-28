@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { buildCarbonTexture } from './Livery';
-import { creased, limb, loft, section, setPanelUV, tube } from './Loft';
+import { creased, loft, section, setPanelUV, tube } from './Loft';
 import { gloveNomexMap } from './DetailMaps';
+import type { ErsMode } from '../physics/VehiclePhysics';
+import { BATTERY_MODES, LIMITER_SHARE, type WheelAlert, type WheelData } from '../race/WheelData';
 
 /**
  * Everything a driver actually sees from inside the car.
@@ -47,7 +49,7 @@ export const EYE_Z = -0.62;
  * carry it. It used to be 7.8, which put the horizon at 30 — see EYE_Y for what
  * that does to the picture and why the eye had to move with it.
  */
-export const EYE_PITCH = 0.053;
+export const EYE_PITCH = 0.049;
 
 /**
  * The DRIVER'S OWN EYE, car-local. A different camera from `EYE_*` above.
@@ -83,8 +85,8 @@ export const DRIVER_EYE_PITCH = 0.0346;
 export const WHEEL_X = 0;
 export const WHEEL_Y = 0.635;
 export const WHEEL_Z = 0.860;
-/** Rake of the wheel: the top is tipped back toward the driver. */
-export const WHEEL_TILT = -0.45;
+/** Rake of the wheel: its face looks up the column at the driver's eye. */
+export const WHEEL_TILT = 0.26;
 
 /** Where the hands grip the rim, in wheel-local x. */
 export const GRIP_X = 0.122;
@@ -174,7 +176,7 @@ export function mirrorPaneBasis(side: 1 | -1): {
   quaternion: THREE.Quaternion;
   normal: THREE.Vector3;
 } {
-  const position = new THREE.Vector3(side * MIRROR_X, MIRROR_Y, MIRROR_GLASS_Z - 0.003);
+  const position = new THREE.Vector3(side * MIRROR_X, MIRROR_Y, MIRROR_GLASS_Z + 0.002);
   const toEye = new THREE.Vector3(
     AIM_EYE_X - side * MIRROR_X,
     AIM_EYE_Y - MIRROR_Y,
@@ -186,15 +188,67 @@ export function mirrorPaneBasis(side: 1 | -1): {
     MIRROR_TARGET_Z - MIRROR_GLASS_Z,
   ).normalize();
   const normal = toEye.add(toRoad).normalize();
-  // See the long note at the call site in `buildCockpit`: the roll about the
-  // normal has to be STATED, because the shortest rotation onto a normal that
-  // points back at the driver stands the pane on end.
-  const quaternion = new THREE.Quaternion().setFromRotationMatrix(
-    new THREE.Matrix4().lookAt(
-      position, position.clone().sub(normal), new THREE.Vector3(0, 1, 0),
-    ),
-  );
+  // The glass lies flat in the housing, square to the car. The angle a mirror is
+  // set to is in `normal`, which is what the picture in it is worked out from.
+  const quaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   return { position, quaternion, normal };
+}
+
+/** A point on the glass's outline, -0.5..0.5 each way, `i` of `n` round it. */
+function mirrorOutline(i: number, n: number): [number, number] {
+  const a = (i / n) * Math.PI * 2;
+  const round = (t: number): number => Math.sign(t) * Math.abs(t) ** 0.5 * 0.5;
+  return [round(Math.cos(a)), round(Math.sin(a))];
+}
+
+/**
+ * The frame round the glass. The housing's back curves away from its rim, so
+ * without a frame standing up to the glass its outer edge hangs in the air.
+ */
+function mirrorFrameGeometry(): THREE.BufferGeometry {
+  const n = 40;
+  const pos: number[] = [];
+  const index: number[] = [];
+  // How far beyond the glass, and how far proud of it (+z is out of the pane).
+  for (const [grow, z] of [[0, -0.001], [0.0012, 0.004], [0.0045, 0.004], [0.0060, 0.001], [0.0060, -0.034]]) {
+    for (let i = 0; i < n; i++) {
+      const [x, y] = mirrorOutline(i, n);
+      pos.push(x * (PANE_W + grow * 2), y * (PANE_H + grow * 2), z);
+    }
+  }
+  for (let r = 0; r < 4; r++) {
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      index.push(r * n + i, (r + 1) * n + i, (r + 1) * n + j, r * n + i, (r + 1) * n + j, r * n + j);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The glass: a rounded pane that follows the housing's own opening. */
+function mirrorGlassGeometry(): THREE.BufferGeometry {
+  const n = 40;
+  const pos = [0, 0, 0];
+  const uv = [0.5, 0.5];
+  const nor = [0, 0, 1];
+  const index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const [x, y] = mirrorOutline(i, n);
+    pos.push(x * PANE_W, y * PANE_H, 0);
+    uv.push(x + 0.5, y + 0.5);
+    nor.push(0, 0, 1);
+    index.push(0, i + 1, ((i + 1) % n) + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
 }
 
 /** The four corners of one pane, car-local, anticlockwise from bottom left. */
@@ -218,6 +272,8 @@ export interface CockpitState {
   rpmFraction: number;
   drsOpen: boolean;
   ersPercent: number;
+  /** The rest of the wheel's screen. Left out where there is no race to read it from. */
+  data?: WheelData;
 }
 
 /**
@@ -228,7 +284,7 @@ export interface CockpitState {
  * a naive implementation does, makes the driver look like they are steering with
  * their fingertips.
  */
-export const RACK_RATIO = 3;
+export const RACK_RATIO = 5.5;
 
 export interface CockpitVisual {
   root: THREE.Group;
@@ -282,8 +338,8 @@ export interface CockpitVisual {
  * `MIRROR_FOV`, which came DOWN to hold the same lens. Two of them in half-float
  * come to 441KB, seven kilobytes less than the pair they replace.
  */
-const MIRROR_W = 300;
-const MIRROR_H = 92;
+const MIRROR_W = 288;
+const MIRROR_H = 96;
 
 /**
  * Reflective area of one pane, metres.
@@ -314,8 +370,8 @@ const MIRROR_H = 92;
  * moulded into the pod. 46mm leaves 12.5mm of daylight. Reflective area goes
  * from 2400mm2 to 6900mm2, which is 2.9x, and the aspect ratio is unchanged.
  */
-export const PANE_W = 0.152;
-export const PANE_H = 0.046;
+export const PANE_W = 0.1780;
+export const PANE_H = 0.062;
 
 /**
  * How many frames apart two consecutive mirror renders are.
@@ -370,7 +426,7 @@ export { MIRROR_STRIDE_HIGH, MIRROR_STRIDE_LOW };
  * pane twice as wide, which is what magnification means. A car twenty-five
  * metres back is now about 2.1 times the on-glass size it was.
  */
-const MIRROR_FOV = 28;
+const MIRROR_FOV = 30;
 
 /**
  * How far a mirror can see, metres.
@@ -784,9 +840,50 @@ export function buildHandParts(d: HandDetail): HandPart[] {
   return out;
 }
 
+/**
+ * A length of sleeve from `a` to `b`: a tapering limb with loose cloth on it.
+ * The creases run round the arm, more of them where it bends, and none of them
+ * goes all the way round.
+ */
+function sleeve(a: readonly number[], b: readonly number[], r0: number, r1: number, seed: number): THREE.BufferGeometry {
+  const from = new THREE.Vector3().fromArray(a);
+  const axis = new THREE.Vector3().fromArray(b).sub(from);
+  const len = axis.length();
+  const g = new THREE.CylinderGeometry(1, 1, 1, 28, 42, true);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + 0.5;
+    const u = Math.atan2(p.getZ(i), p.getX(i));
+    const bend = 0.35 + 0.65 * t * t;
+    const wave = Math.sin(t * 34 + 1.7 * Math.sin(u + seed) + 0.9 * Math.sin(2 * u - 1 + t * 5));
+    const some = 0.5 + 0.5 * Math.sin(u * 1.0 + t * 7 + seed * 2);
+    const soft = 0.022 * Math.sin(t * 9 + 2 * u + seed) + 0.018 * Math.sin(3 * u + t * 13);
+    const r = (r0 + (r1 - r0) * t) * (1.04 + soft + 0.045 * bend * some * (Math.abs(wave) ** 0.7 * 1.6 - 0.8));
+    p.setXYZ(i, Math.cos(u) * r, t * len, Math.sin(u) * r);
+  }
+  g.computeVertexNormals();
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize()));
+  g.translate(from.x, from.y, from.z);
+  return g;
+}
+
 // ===========================================================================
 // The wheel's own dash display
 // ===========================================================================
+
+const MODE_COLOUR: Record<ErsMode, string> = {
+  harvest: '#3ddc84', balanced: '#ffffff', push: '#ffb13d', overtake: '#ff5a4a',
+};
+const ALERTS: Record<WheelAlert, { word: string; colour: string; ink: string }> = {
+  'red-flag': { word: 'RED FLAG', colour: '#e0261c', ink: '#ffffff' },
+  chequered: { word: 'FINISHED', colour: '#f2f4f7', ink: '#0b0e13' },
+  'pit-limiter': { word: 'PIT LIMITER', colour: '#2f7dff', ink: '#ffffff' },
+  'safety-car': { word: 'SAFETY CAR', colour: '#ffb400', ink: '#0b0e13' },
+  'virtual-safety-car': { word: 'VIRTUAL SAFETY CAR', colour: '#ffb400', ink: '#0b0e13' },
+  'double-yellow': { word: 'DOUBLE YELLOW', colour: '#ffd400', ink: '#0b0e13' },
+  yellow: { word: 'YELLOW FLAG', colour: '#ffd400', ink: '#0b0e13' },
+  'blue-flag': { word: 'BLUE FLAG', colour: '#1f63e0', ink: '#ffffff' },
+};
 
 /**
  * The little screen in the middle of the wheel.
@@ -800,11 +897,12 @@ class WheelDash {
   readonly texture: THREE.CanvasTexture;
   private readonly ctx: CanvasRenderingContext2D;
   private lastKey = '';
+  private flash = false;
 
   constructor() {
     const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 176;
+    canvas.width = 640;
+    canvas.height = 393;
     this.ctx = canvas.getContext('2d')!;
     this.texture = new THREE.CanvasTexture(canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -817,8 +915,14 @@ class WheelDash {
 
   update(s: CockpitState): void {
     const lit = Math.round(clamp01((s.rpmFraction - 0.45) / 0.55) * 15);
+    const d = s.data;
+    // The lights flash on the limiter, as they do on the screen.
+    this.flash = !!d?.onLimiter && Math.floor(performance.now() / 70) % 2 === 0;
     const key = s.gearLabel + '|' + Math.round(s.speedKph) + '|' + lit + '|' +
-      (s.drsOpen ? '1' : '0') + '|' + Math.round(s.ersPercent * 10);
+      (s.drsOpen ? '1' : '0') + '|' + Math.round(s.ersPercent * 50) + '|' + (this.flash ? '1' : '0')
+      + (d ? `|${d.ersMode}|${d.position}|${d.lap}|${d.totalLaps}|${d.tyreFront}|${d.tyreRear}|${d.alert}|`
+        + `${d.lapDeltaS === null ? '' : d.lapDeltaS.toFixed(1)}|${d.fuelSpareLaps === null ? '' : d.fuelSpareLaps.toFixed(1)}|`
+        + `${(d.brakeBias * 100).toFixed(1)}` : '');
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.draw(s);
@@ -827,54 +931,93 @@ class WheelDash {
 
   private draw(s: CockpitState): void {
     const c = this.ctx;
-    const W = 320, H = 176;
-
-    c.fillStyle = '#05070b';
+    const W = 640, H = 393;
+    const face = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+    const text = (t: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'center'): void => {
+      c.font = `700 ${size}px ${face}`;
+      c.fillStyle = colour;
+      c.textAlign = align;
+      c.textBaseline = 'middle';
+      c.fillText(t, x, y);
+    };
+    c.fillStyle = '#04060a';
     c.fillRect(0, 0, W, H);
 
-    // Shift lights across the top: green, amber, red, flashing at the limiter.
-    const frac = s.rpmFraction;
-    const lit = Math.round(clamp01((frac - 0.45) / 0.55) * 15);
-    const limiter = frac > 0.985;
+    // Shift lights across the top: green, red, blue, all white at the limiter.
+    const lit = Math.round(clamp01((s.rpmFraction - 0.45) / 0.55) * 15);
+    const limiter = s.rpmFraction > LIMITER_SHARE;
     for (let i = 0; i < 15; i++) {
-      const on = limiter ? true : i < lit;
-      const band = i < 7 ? '#2ee36a' : i < 12 ? '#ffb02e' : '#ff3b3b';
-      c.fillStyle = on ? (limiter ? '#ffffff' : band) : '#161a21';
-      const x = 12 + i * 19.6;
-      c.fillRect(x, 10, 15, 13);
+      c.fillStyle = limiter ? (this.flash ? '#1b2028' : '#ffffff') : i < lit ? (i < 5 ? '#2ee36a' : i < 10 ? '#ff3b3b' : '#4f7dff') : '#1b2028';
+      c.beginPath();
+      c.arc(32 + i * 41.2, 30, 13, 0, Math.PI * 2);
+      c.fill();
     }
 
-    // Gear, centre and enormous — the one thing read in peripheral vision.
-    c.fillStyle = '#ffffff';
-    c.font = '700 92px "Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(s.gearLabel, W * 0.5, 96);
+    // Gear, centre and enormous: the one thing read in peripheral vision.
+    c.strokeStyle = '#2a313c';
+    c.lineWidth = 3;
+    c.strokeRect(224, 66, 192, 218);
+    text(s.gearLabel, W / 2, 180, 212, '#ffffff');
 
-    // Speed on the left, ERS store on the right.
-    c.font = '700 34px "Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.textAlign = 'left';
-    c.fillStyle = '#dfe6f2';
-    c.fillText(String(Math.round(s.speedKph)), 12, 92);
-    c.font = '700 15px "Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.fillStyle = '#7d879a';
-    c.fillText('KMH', 12, 116);
+    const d = s.data;
+    if (!d) {
+      text(String(Math.round(s.speedKph)), 112, 136, 88, '#ffffff');
+      text('KM/H', 112, 200, 30, '#8b96a8');
+      text(Math.round(s.ersPercent * 100) + '%', W - 112, 136, 76, '#ffd83d');
+      text('BATTERY', W - 112, 200, 30, '#8b96a8');
+      c.fillStyle = '#1b2028';
+      c.fillRect(W - 202, 236, 180, 26);
+      c.fillStyle = '#ffd83d';
+      c.fillRect(W - 202, 236, 180 * clamp01(s.ersPercent), 26);
+      c.fillStyle = s.drsOpen ? '#3ddc84' : '#12161d';
+      c.fillRect(18, 306, W - 36, 68);
+      text('DRS', W / 2, 342, 46, s.drsOpen ? '#06210f' : '#4a5565');
+      return;
+    }
 
-    c.textAlign = 'right';
-    c.font = '700 30px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    // Left: speed, and the lap against the driver's best.
+    text(String(Math.round(s.speedKph)), 112, 104, 78, '#ffffff');
+    const delta = d.lapDeltaS;
+    text(delta === null ? '--.-' : (delta > 0 ? '+' : delta < 0 ? '\u2212' : '') + Math.abs(delta).toFixed(1),
+      112, 192, 60, delta === null ? '#4a5565' : delta > 0 ? '#ffd83d' : '#3ddc84');
+    text('BEST LAP', 112, 238, 27, '#8b96a8');
+    // The four tyres, blue when cold and red when hot.
+    for (const [x, heat] of [[62, d.tyreFront], [118, d.tyreRear]] as const) {
+      c.fillStyle = heat === 'hot' ? '#ff5a4a' : heat === 'cold' ? '#4f9dff' : '#3ddc84';
+      c.fillRect(x, 262, 44, 11);
+      c.fillRect(x, 278, 44, 11);
+    }
+
+    // Right: the battery, what it is being used for, and the brakes.
+    text(Math.round(s.ersPercent * 100) + '%', W - 112, 104, 70, '#ffd83d');
+    c.fillStyle = '#1b2028';
+    c.fillRect(W - 202, 146, 180, 16);
     c.fillStyle = '#ffd83d';
-    c.fillText(Math.round(s.ersPercent * 100) + '%', W - 12, 92);
-    c.font = '700 15px "Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.fillStyle = '#7d879a';
-    c.fillText('ERS', W - 12, 116);
+    c.fillRect(W - 202, 146, 180 * clamp01(s.ersPercent), 16);
+    const mode = BATTERY_MODES[d.ersMode].toUpperCase();
+    text(mode, W - 112, 198, mode.length > 8 ? 31 : mode.length > 6 ? 35 : 42, MODE_COLOUR[d.ersMode]);
+    text('BRAKES ' + (d.brakeBias * 100).toFixed(1), W - 112, 246, 30, '#c3ccd9');
+    if (d.fuelSpareLaps !== null) {
+      text('FUEL ' + (d.fuelSpareLaps >= 0 ? '+' : '\u2212') + Math.abs(d.fuelSpareLaps).toFixed(1), W - 112, 280, 30,
+        d.fuelSpareLaps < 0 ? '#ff7a6b' : '#c3ccd9');
+    }
 
-    // DRS bar along the bottom.
-    c.fillStyle = s.drsOpen ? '#3ddc84' : '#141821';
-    c.fillRect(12, 138, W - 24, 26);
-    c.fillStyle = s.drsOpen ? '#06210f' : '#3c4655';
-    c.font = '800 17px "Helvetica Neue", Helvetica, Arial, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('D R S', W * 0.5, 152);
+    // Along the bottom: what the driver must know now, or place, DRS and lap.
+    const alert = d.alert ? ALERTS[d.alert] : null;
+    if (alert) {
+      c.fillStyle = alert.colour;
+      c.fillRect(0, 300, W, H - 300);
+      c.lineWidth = 12;
+      c.strokeStyle = alert.colour;
+      c.strokeRect(224, 66, 192, 218);
+      text(alert.word, W / 2, 348, alert.word.length > 13 ? 52 : 62, alert.ink);
+      return;
+    }
+    text('P' + d.position, 112, 344, 66, '#ffffff');
+    c.fillStyle = s.drsOpen ? '#3ddc84' : '#12161d';
+    c.fillRect(224, 308, 192, 70);
+    text('DRS', W / 2, 344, 50, s.drsOpen ? '#06210f' : '#4a5565');
+    text(d.totalLaps > 0 ? `${d.lap}/${d.totalLaps}` : 'L' + d.lap, W - 112, 344, 56, '#ffffff');
   }
 
   dispose(): void {
@@ -938,6 +1081,9 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
     // this: it darkens the diffuse result, not the specular lobe.
     metalness: 1, roughness: 1, envMapIntensity: 0.45,
   }));
+  const faceplate = mat(new THREE.MeshStandardMaterial({
+    color: 0x2b2f35, metalness: 0.0, roughness: 0.55, envMapIntensity: 0.6,
+  }));
   const rubberGrip = mat(new THREE.MeshStandardMaterial({
     color: 0x0a0b0e, metalness: 0.0, roughness: 0.88, envMapIntensity: 0.4,
   }));
@@ -973,7 +1119,7 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
   const suit = mat(new THREE.MeshStandardMaterial({
     color: suitColour, metalness: 0.0, roughness: 0.80, envMapIntensity: 0.55,
     normalMap: gloveNormal,
-    normalScale: new THREE.Vector2(0.6, 0.6),
+    normalScale: new THREE.Vector2(0.14, 0.14),
   }));
   // The cuff is the same cloth in the team's colour, so it takes the same map.
   const cuffAccent = mat(new THREE.MeshStandardMaterial({
@@ -1015,52 +1161,17 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
   // It is laid a couple of millimetres proud of the shell's pane so it wins the
   // depth test without z-fighting.
   const mirrorPanes: THREE.Mesh[] = [];
+  const mirrorFrame = mat(new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.5, metalness: 0 }));
+  const mirrorNormals = ([-1, 1] as const).map((side) => mirrorPaneBasis(side).normal);
   for (const side of [-1, 1] as const) {
-    // The glass angle is SOLVED, not dialled in: see MIRROR_TARGET_*. A
-    // hand-set yaw was right for an eye point inside the helmet and is wrong
-    // for one up on the roll hoop 0.42m higher and 0.65m further back, and
-    // pointing the pane at the eye instead — the obvious repair — makes it a
-    // retroreflector. Bisecting keeps working wherever the eye goes next.
-    const glass = new THREE.PlaneGeometry(PANE_W, PANE_H);
-    const g = add(glass, mirrorGlass);
-
-    // "THE MIRRORS DON'T WORK."
-    //
-    // They did not, and the reason was three lines above this one and had
-    // nothing to do with the feed. The pane was oriented with
-    //
-    //     quaternion.setFromUnitVectors(new Vector3(0, 0, 1), normal)
-    //
-    // which gives the SHORTEST rotation carrying the plane's +z onto the
-    // normal — and the shortest rotation says nothing at all about the roll
-    // ABOUT that normal, which is the one degree of freedom that decides which
-    // way up the picture is. A mirror's normal points back at the driver, so it
-    // is very nearly antiparallel to a plane's default +z, and the shortest
-    // rotation onto it is very nearly a half turn about a horizontal axis. Half
-    // turns about horizontal axes stand things on end. Measured on the real
-    // constants, both panes came out 78.6 degrees out of roll: the 112mm axis
-    // ran within eleven degrees of VERTICAL and the 42mm axis ran across.
-    //
-    // So the pane was a 42mm-wide, 112mm-tall portrait sliver, displaying a
-    // 2.67:1 landscape feed turned on its side and stretched to fit, standing
-    // 37mm out of the top and bottom of a housing 37mm tall. Photographed on
-    // the low tier at Bahrain with a car ten metres behind, what reaches the
-    // player is a ten-pixel-wide vertical smear of colour beside a black lump.
-    // That is indistinguishable from a mirror that is not running, which is why
-    // the previous pass — which correctly fixed the feed's schedule and tier,
-    // and proved the feed with photographs of the RENDER TARGET — closed the
-    // report without the player seeing any difference.
-    //
-    // The fix is to stop asking for "a" rotation and state the whole basis. The
-    // pane's own +x is laid along the horizontal perpendicular to the normal,
-    // its +y follows, and its +z is the normal — so the picture is level, the
-    // 74mm axis is the wide one, and the roll cannot drift when the eye or the
-    // aim point moves. See `mirrorPaneBasis`, which is where that now lives so
-    // the probe can measure exactly the pane the mesh is built from.
+    const g = add(mirrorGlassGeometry(), mirrorGlass);
     const basis = mirrorPaneBasis(side);
     g.position.copy(basis.position);
     g.quaternion.copy(basis.quaternion);
     mirrorPanes.push(g);
+    const frame = add(mirrorFrameGeometry(), mirrorFrame);
+    frame.position.copy(basis.position);
+    frame.quaternion.copy(basis.quaternion);
   }
 
   // --- Steering wheel -----------------------------------------------------
@@ -1078,50 +1189,39 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
 
   {
     // A modern F1 wheel is a squared-off frame, not a circle: two vertical
-    // grips, a broad centre column carrying the display, and flat top and
-    // bottom bars. Two rounded-rect holes cut in a rounded-rect outline give
-    // exactly that silhouette in one extrusion.
+    // grips, and between them a broad body carrying the display and its switches.
     const shape = new THREE.Shape();
     roundedRect(shape, -WHEEL_HALF_W, -WHEEL_HALF_H, WHEEL_HALF_W * 2, WHEEL_HALF_H * 2, 0.042);
-    const holeL = new THREE.Path();
-    roundedRect(holeL, -0.107, -0.055, 0.067, 0.110, 0.025);
-    const holeR = new THREE.Path();
-    roundedRect(holeR, 0.040, -0.055, 0.067, 0.110, 0.025);
-    shape.holes.push(holeL, holeR);
-
+    for (const x of [-0.106, 0.070]) {
+      const hole = new THREE.Path();
+      roundedRect(hole, x, -0.055, 0.036, 0.104, 0.016);
+      shape.holes.push(hole);
+    }
     const rim = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.03,
+      depth: 0.024,
       bevelEnabled: true,
       bevelSize: 0.006,
       bevelThickness: 0.006,
       bevelSegments: 4,
       curveSegments: SEG.rimCurve,
     });
-    rim.translate(0, 0, -0.015);
-    // ExtrudeGeometry is non-indexed and normals it. Every rounded corner of
-    // the outline and of the two cut-outs therefore came out as a fan of flat
-    // facets: the wheel had a visibly polygonal edge from twenty inches away,
-    // and adding curve segments alone would only have made it a finer polygon.
-    // Angle-based smoothing averages across the corner radii and leaves the
-    // 90-degree meeting of the face and the edge hard, which is exactly what a
-    // smoothing group is for.
+    rim.translate(0, 0, -0.012);
+    // Smoothed across the corner radii, hard where a face meets an edge.
     add(creased(rim, 32), carbon, wheelSpin);
 
-    // Rubber grips over the two uprights, with an accent flash at the top of
-    // each — the same trick a real team uses to mark the straight-ahead point.
+    // The faceplate: satin black, standing off the frame, everything mounted on it.
+    const plate = roundedBlock(0.132, 0.172, 0.012, 0.012);
+    plate.translate(0, -0.002, -0.020);
+    add(plate, faceplate, wheelSpin);
+
+    // Rubber grips over the two uprights, with a flash of the team's colour.
     for (const side of [-1, 1] as const) {
       const grip = new THREE.CylinderGeometry(0.022, 0.022, 0.112, SEG.round);
       grip.translate(side * GRIP_X, -0.004, 0);
       add(grip, rubberGrip, wheelSpin);
-      const flash = roundedBlock(0.046, 0.013, 0.046, 0.005);
+      const flash = roundedBlock(0.046, 0.010, 0.044, 0.004);
       flash.translate(side * GRIP_X, 0.059, 0);
       add(flash, accent, wheelSpin);
-    }
-    // Straight-ahead marker at 12 o'clock.
-    {
-      const mark = roundedBlock(0.021, 0.012, 0.032, 0.004);
-      mark.translate(0, 0.093, -0.012);
-      add(mark, accent, wheelSpin);
     }
 
     // Shift paddles, on the far side of the rim from the driver.
@@ -1132,21 +1232,45 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
       p.rotation.y = side * 0.22;
     }
 
-    // The display, facing the driver (-z in wheel space).
-    // Sits proud of the rim's bevelled face, or the extrusion swallows it.
-    const dashPlane = new THREE.PlaneGeometry(0.078, 0.044);
+    // The display, in a bezel, with the shift lights along its top edge.
+    const bezel = roundedBlock(0.122, 0.078, 0.006, 0.006);
+    bezel.translate(0, 0.034, -0.0275);
+    add(bezel, rubberGrip, wheelSpin);
+    const dashPlane = new THREE.PlaneGeometry(0.114, 0.070);
     dashPlane.rotateY(Math.PI);
-    dashPlane.translate(0, 0.019, -0.026);
+    dashPlane.translate(0, 0.034, -0.0312);
     const dashMat = mat(new THREE.MeshBasicMaterial({ map: dash.texture, toneMapped: false }));
     add(dashPlane, dashMat, wheelSpin);
 
-    // A row of rotary switches under the screen, because a bare panel looks
-    // like a placeholder and these cost four triangles each.
-    for (let i = 0; i < 3; i++) {
-      const knob = new THREE.CylinderGeometry(0.011, 0.013, 0.014, SEG.round);
-      knob.rotateX(Math.PI / 2);
-      knob.translate(-0.029 + i * 0.029, -0.053, -0.021);
-      add(knob, rubberGrip, wheelSpin);
+    // Push buttons: a dark collar and a coloured cap. The colours are how a
+    // driver finds one, so they are bright and no two neighbours match.
+    const caps = [0xe5342b, 0xf2c12e, 0x2f8fe8, 0x35b558, 0xf07c22, 0xe9ecef, 0x9a4fd0, 0x23b9b4]
+      .map((c) => mat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, emissive: c, emissiveIntensity: 0.10 })));
+    const disc = (r0: number, r1: number, h: number, x: number, y: number, z: number, m: THREE.Material): void => {
+      const g = new THREE.CylinderGeometry(r1, r0, h, SEG.round);
+      g.rotateX(-Math.PI / 2);
+      g.translate(x, y, z - h / 2);
+      add(g, m, wheelSpin);
+    };
+    const buttons: [number, number][] = [
+      [0.052, -0.018], [-0.052, -0.018], [0.052, -0.040], [-0.052, -0.040],
+      [0.090, 0.079], [-0.090, 0.079], [0.090, -0.079], [-0.090, -0.079],
+    ];
+    buttons.forEach(([x, y], i) => {
+      const z = Math.abs(x) > 0.07 ? -0.017 : -0.025;
+      disc(0.0098, 0.0092, 0.004, x, y, z, rubberGrip);
+      disc(0.0072, 0.0066, 0.008, x, y, z, caps[i]);
+    });
+    // Rotary switches, each with the white line that shows where it is set.
+    const pointer = caps[5];
+    for (const [x, y, turn, r] of [[0, -0.030, 0.5, 0.0145], [0.028, -0.062, -0.7, 0.0125], [-0.028, -0.062, 0.2, 0.0125]] as const) {
+      disc(r + 0.004, r + 0.0035, 0.003, x, y, -0.025, accent);
+      disc(r, r * 0.86, 0.013, x, y, -0.025, rubberGrip);
+      const tick = roundedBlock(0.0022, r * 0.9, 0.0012, 0.0005);
+      tick.translate(0, r * 0.42, 0);
+      tick.rotateZ(turn);
+      tick.translate(x, y, -0.0385);
+      add(tick, pointer, wheelSpin);
     }
   }
 
@@ -1217,14 +1341,14 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
       elbow.position.copy(localElbow);
       hand.add(elbow);
 
-      add(limb([0, 0, 0], localElbow.toArray(), FOREARM_R[1], FOREARM_R[0], seg), suit, hand);
+      add(sleeve([0, 0, 0], localElbow.toArray(), FOREARM_R[1], FOREARM_R[0], side), suit, hand);
 
       // The upper arm: a unit-length taper along +z, so aiming it is a lookAt
       // and lengthening it is one scale.
       const bone = new THREE.Object3D();
       bone.position.set(side * ARM_SHOULDER[0], ARM_SHOULDER[1], ARM_SHOULDER[2]);
       root.add(bone);
-      add(limb([0, 0, 0], [0, 0, 1], UPPER_ARM_R[0], UPPER_ARM_R[1], seg), suit, bone);
+      add(sleeve([0, 0, 0], [0, 0, 1], UPPER_ARM_R[0], UPPER_ARM_R[1], side), suit, bone);
       // Shoulder and elbow, so the two segments do not meet in a visible mitre.
       const cap = new THREE.SphereGeometry(UPPER_ARM_R[0], seg, 8);
       cap.translate(side * ARM_SHOULDER[0], ARM_SHOULDER[1], ARM_SHOULDER[2]);
@@ -1269,7 +1393,7 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
   // the cockpit pay nothing.
   const mirrorTargets: THREE.WebGLRenderTarget[] = [];
   const mirrorCams: THREE.PerspectiveCamera[] = [];
-  let mirrorFrame = 0;
+  let mirrorTick = 0;
   const mDir = new THREE.Vector3();
   const mNormal = new THREE.Vector3();
   const mPos = new THREE.Vector3();
@@ -1316,15 +1440,13 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
       // Skipped frames still leave the last feed on the pane, so a mirror that
       // is only redrawn every third frame shows a slightly stale car rather
       // than an empty one.
-      const tick = mirrorFrame++;
+      const tick = mirrorTick++;
       if (stride > 1 && tick % stride !== 0) return;
       const i = Math.floor(tick / Math.max(1, stride)) % mirrorPanes.length;
       const pane = mirrorPanes[i];
       pane.updateWorldMatrix(true, false);
       pane.getWorldPosition(mPos);
-      // The pane's local +z was aimed at the eye when it was built, so its world
-      // +z axis IS the mirror's normal — no separate bookkeeping to drift.
-      pane.getWorldDirection(mNormal);
+      mNormal.copy(mirrorNormals[i]).transformDirection(root.matrixWorld);
 
       // Reflect the eye's line of sight about the mirror plane. A car mirror is
       // not a portal: what it shows is where a ray from your eye goes after it

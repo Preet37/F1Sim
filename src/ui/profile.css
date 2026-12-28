@@ -1,0 +1,176 @@
+/* ======================================================================
+   Pages about a person. Soft cards, big type, team colour as light rather
+   than as a line. Every colour comes from the tokens on `.screen`.
+   ====================================================================== */
+
+.pf { --card: #20262f; --card-2: #2a313c; flex: none; display: flex; flex-direction: column; gap: 20px; padding-bottom: 24px; font-family: var(--font-ui); }
+.pf h2, .pf p, .pf dl, .pf dd, .pf ol { margin: 0; padding: 0; }
+.pf p { text-wrap: pretty; }
+.pf-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.pf-cols.wide-left { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.pf-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+.pf-card { padding: 22px 24px 24px; border-radius: 14px; background: var(--card); min-width: 0; }
+.pf-card-head { margin-bottom: 16px; }
+.pf-card-title { font-size: 19px; font-weight: 700; line-height: 1.25; color: var(--ink); letter-spacing: 0; text-transform: none; }
+.pf-card-note { margin-top: 4px !important; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.pf-text { font-size: 16px; line-height: 1.6; color: var(--ink-2); max-width: 68ch; }
+.pf-text + .pf-text { margin-top: 12px; }
+.pf-small { font-size: 14px; line-height: 1.45; color: var(--ink-3); }
+.pf-empty { font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* --- Who this is --- */
+.pf-hero { position: relative; display: grid; grid-template-columns: clamp(200px, 25vw, 340px) minmax(0, 1fr); border-radius: 18px; overflow: hidden;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--team) 52%, var(--card)) 0%, var(--card) 58%); }
+.pf-hero-art { position: relative; min-height: 320px; overflow: hidden; }
+.pf-hero-pic { position: absolute; inset: 14px 0 0; -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent); mask-image: linear-gradient(90deg, #000 84%, transparent); }
+.pf-hero-number { position: absolute; right: 26px; top: 10px; font-size: 104px; font-weight: 800; line-height: 1; letter-spacing: -.04em;
+  color: rgba(255, 255, 255, .1); user-select: none; pointer-events: none; }
+.pf-hero-text { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 28px 32px; min-width: 0; }
+.pf-hero-text > .pf-meter { max-width: 620px; }
+.pf-hero-line { font-size: 22px; font-weight: 600; line-height: 1.4; color: var(--ink); max-width: 44ch; }
+.pf-id { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 16px; color: var(--ink-2); }
+.pf-id b { color: var(--ink); font-weight: 700; }
+.pf-id .natplate { width: 42px; border-radius: 5px; }
+.pf-id-item { display: inline-flex; align-items: center; gap: 9px; }
+.pf-swatch { width: 14px; height: 14px; border-radius: 50%; background: var(--team); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .22); }
+
+/* --- Numbers --- */
+.pf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; }
+.pf-tile { padding: 12px 14px; border-radius: 12px; background: rgba(242, 246, 251, .07); min-width: 0; }
+.pf-tile-value { font-size: 27px; font-weight: 700; line-height: 1.15; color: var(--ink); font-variant-numeric: proportional-nums; white-space: nowrap; }
+.pf-tile-label { font-size: 14px; color: var(--ink-2); }
+.pf-tile.best .pf-tile-value { color: #ffd884; }
+
+.pf-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 22px 28px; }
+.pf-meter-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.pf-meter-label { font-size: 16px; font-weight: 700; color: var(--ink); }
+.pf-meter-word { font-size: 15px; font-weight: 600; color: var(--ink-2); }
+.pf-meter-track { height: 10px; border-radius: 99px; background: var(--carbon-3); overflow: hidden; }
+.pf-meter-track i { display: block; height: 100%; border-radius: 99px; background: var(--ink-2); }
+.pf-meter.good .pf-meter-track i { background: #3fbf7a; }
+.pf-meter.mid .pf-meter-track i { background: #e0b04a; }
+.pf-meter.bad .pf-meter-track i { background: #e8604f; }
+.pf-meter-text { margin-top: 8px !important; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+
+.pf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pf-chip { padding: 6px 13px; border-radius: 99px; font-size: 15px; font-weight: 600; color: var(--ink); background: rgba(242, 246, 251, .1); }
+.pf-chip.good { color: #7fe0a4; }
+.pf-chip.bad { color: #ff9a8f; }
+
+.pf-facts { display: flex; flex-direction: column; gap: 11px; }
+.pf-fact { display: flex; justify-content: space-between; gap: 18px; font-size: 16px; line-height: 1.35; }
+.pf-fact dt { color: var(--ink-2); }
+.pf-fact dd { color: var(--ink); font-weight: 600; text-align: right; }
+
+/* Targets come from story.css, drawn there for a bare page. */
+.pf-card .goal { background: var(--card-2); }
+
+/* --- Tabs --- */
+.pf-tabs { display: flex; gap: 4px; padding: 5px; border-radius: 14px; background: var(--card); overflow-x: auto; scrollbar-width: none; max-width: 100%; width: fit-content; position: relative; flex: none; }
+.pf-tabs::-webkit-scrollbar { display: none; }
+.pf-tab { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2);
+  font: 600 16px/1 var(--font-ui); cursor: pointer; white-space: nowrap; }
+.pf-tab:hover { color: var(--ink); background: var(--carbon-2); }
+.pf-tab.on { color: var(--ink); background: var(--carbon-3); }
+.pf button:focus-visible, .pf-tab:focus-visible, .pf .pf-mark:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.pf .btn:focus-visible { outline-offset: 2px; }
+
+/* --- What happened --- */
+.pf-time { list-style: none; position: relative; display: flex; flex-direction: column; gap: 18px; }
+.pf-time-row { position: relative; padding-left: 28px; }
+.pf-time-row::before { content: ''; position: absolute; left: 2px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-3); }
+.pf-time-row.strong::before { background: #ffd884; }
+.pf-time-row:not(:last-child)::after { content: ''; position: absolute; left: 7px; top: 24px; bottom: -16px; width: 2px; border-radius: 2px; background: var(--carbon-3); }
+.pf-time-when { font-size: 14px; color: var(--ink-3); }
+.pf-time-text { font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+.pf-time-note { font-size: 15px; line-height: 1.4; color: var(--ink-2); }
+
+/* --- You and them --- */
+.pf-h2h { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 10px; }
+.pf-h2h-side.them { text-align: right; }
+.pf-h2h-n { font-size: 38px; font-weight: 800; line-height: 1.05; color: var(--ink); font-variant-numeric: proportional-nums; }
+.pf-h2h-name { font-size: 15px; color: var(--ink-2); }
+.pf-h2h-bar { display: flex; gap: 2px; height: 12px; margin-bottom: 10px; }
+.pf-h2h-bar i { flex: 1 1 0; border-radius: 99px; background: var(--ink-3); }
+.pf-h2h-bar i.me { background: #e9eef4; }
+.pf-h2h-bar i.them { background: var(--ink-3); opacity: .75; }
+
+/* --- Ratings --- */
+.pf-ratings { display: flex; flex-direction: column; gap: 18px; }
+.pf-ratings.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px 32px; }
+.pf-rating { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; row-gap: 7px; align-items: baseline; }
+.pf-rating-name { font-size: 16px; font-weight: 700; color: var(--ink); }
+.pf-rating-value { font-size: 20px; font-weight: 700; color: var(--ink); }
+.pf-rating-track { grid-column: 1 / -1; position: relative; height: 10px; border-radius: 99px; background: var(--carbon-3); }
+.pf-rating-track i { display: block; height: 100%; border-radius: 99px; background: #c9d3de; }
+.pf-rating-track b, .pf-key-mark { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; border-radius: 3px; background: #ff6a5c; box-shadow: 0 0 0 2px var(--card); }
+.pf-key { display: flex; align-items: center; gap: 10px; margin-top: 16px !important; }
+.pf-key-mark { position: static; flex: none; margin: 0; }
+.pf-rating-text { grid-column: 1 / -1; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+
+/* --- Seasons --- */
+.pf-table-wrap { overflow-x: auto; margin: 0 -10px; }
+.pf-table { width: 100%; border-collapse: collapse; font-size: 16px; color: var(--ink); }
+.pf-table th { padding: 6px 10px 10px; text-align: left; font-size: 14px; font-weight: 600; color: var(--ink-3); white-space: nowrap; letter-spacing: 0; text-transform: none; }
+.pf-table td { padding: 11px 10px; line-height: 1.3; }
+.pf-table .num { text-align: right; white-space: nowrap; }
+.pf-table tbody tr:nth-child(odd) td { background: rgba(242, 246, 251, .035); }
+.pf-table td:first-child { border-radius: 9px 0 0 9px; font-weight: 700; }
+.pf-table td:last-child { border-radius: 0 9px 9px 0; }
+.pf-table tr.won td { color: #ffd884; }
+
+/* --- Season form --- */
+.pf-form { position: relative; width: 100%; }
+.pf-form svg { display: block; }
+.pf-grid { stroke: var(--carbon-3); stroke-width: 1; }
+.pf-tick { fill: var(--ink-3); font: 500 13px var(--font-ui); }
+.pf-label { fill: var(--ink); font: 700 15px var(--font-ui); paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
+.pf-line { fill: none; stroke: #3d8fe0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pf-dot { fill: #3d8fe0; stroke: var(--card); stroke-width: 2; }
+.pf-dot.quiet { opacity: 0; }
+.pf-mark:hover .quiet, .pf-mark:focus .quiet { opacity: 1; }
+.pf-rule { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.pf-rule-label { fill: var(--ink-2); font: 600 14px var(--font-ui); paint-order: stroke; stroke: var(--card); stroke-width: 5px; }
+.pf-out { fill: none; stroke: var(--ink-3); stroke-width: 2.5; stroke-linecap: round; }
+.pf-hit { fill: transparent; }
+.pf-mark { outline: none; cursor: default; }
+.pf-mark:hover .pf-dot, .pf-mark:focus .pf-dot { r: 7px; fill: #7db8f0; }
+.pf-mark:hover .pf-out, .pf-mark:focus .pf-out { stroke: var(--ink); }
+.pf-tip { position: absolute; transform: translate(-50%, calc(-100% - 14px)); padding: 9px 13px; border-radius: 10px; background: var(--carbon-0);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .5); pointer-events: none; display: flex; flex-direction: column; white-space: nowrap; font-size: 14px; color: var(--ink-2); z-index: 3; }
+.pf-tip.under { transform: translate(-50%, 16px); }
+.pf-tip[hidden] { display: none; }
+.pf-tip b { font-size: 16px; color: var(--ink); }
+
+/* --- Strong and weak points --- */
+.pf-points { display: flex; flex-direction: column; gap: 14px; }
+.pf-point { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 10px; }
+.pf-point-mark { grid-row: span 2; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 800; line-height: 1; background: rgba(63, 191, 122, .2); color: #7fe0a4; }
+.pf-point.weak .pf-point-mark { background: rgba(232, 96, 79, .2); color: #ff9a8f; }
+.pf-point-name { font-size: 16px; font-weight: 700; color: var(--ink); }
+.pf-point-text { font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+
+@media (max-width: 980px) {
+  .pf-cols, .pf-cols.wide-left { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .pf, .pf-stack, .pf-cols { gap: 14px; }
+  .pf-card { padding: 18px 16px 20px; }
+  .pf-hero { grid-template-columns: minmax(0, 1fr); background: linear-gradient(180deg, color-mix(in srgb, var(--team) 54%, var(--card)) 0, var(--card) 250px); }
+  .pf-hero-art { min-height: 220px; }
+  .pf-hero-number { font-size: 58px; right: 16px; top: 12px; }
+  .pf-hero-text { padding: 18px 16px 20px; }
+  .pf-hero-line { font-size: 19px; }
+  .pf-table .wide { display: none; }
+  .pf-table { font-size: 15px; }
+  .pf-table th, .pf-table td { padding-left: 7px; padding-right: 7px; }
+  .pf-table td:first-child, .pf-table th:first-child { padding-left: 10px; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .pf-hero { grid-template-columns: 200px minmax(0, 1fr); }
+  .pf-hero-art { min-height: 220px; }
+  .pf-hero-text { padding: 16px 20px; gap: 12px; }
+  .pf-hero-line { font-size: 18px; }
+}

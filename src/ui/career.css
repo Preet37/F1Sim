@@ -1,24 +1,4 @@
-/*
- * CAREER — the driver, the signing, and the podium.
- *
- * A SEPARATE STYLESHEET, AND WHY. `styles.css` is five and a half thousand
- * lines and belongs to the HUD work happening in parallel. Everything here is
- * new surface — a portrait, a create sequence, a podium — so it lives in its
- * own file, imported by the modules that need it, exactly as `setup.css` and
- * `controller.css` already do. Nothing below overrides an existing selector.
- *
- * It inherits the house style rather than inventing one: the hall and its
- * carbon surfaces, the one warm key light, the five signal colours with fixed
- * meanings, Archivo wide for names and the system monospace for every figure.
- * All of those are custom properties declared on `:root` in `styles.css` and
- * are used here, never redefined.
- *
- * THE ONE THING THIS FILE ADDS TO THE PALETTE is `--me`: the player's own
- * helmet colour. It is the only colour in this game chosen by the person
- * playing it, and it is confined to the screens that are about them — the
- * signing, the hub's nameplate, the podium. It is never used to mean anything;
- * the five signals keep their monopoly on meaning. It is used to mean YOU.
- */
+/* Making a driver, the driver card, and the opening titles. Tokens come from `.screen` in styles.css. */
 
 /* ==========================================================================
    The portrait
@@ -43,398 +23,205 @@
 .natplate { display: block; height: auto; }
 .natplate-code {
   font-family: var(--font-data);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   fill: #fff;
-  letter-spacing: 0.08em;
 }
 
 /* ==========================================================================
-   THE DRIVER CARD
+   Making a driver
    ==========================================================================
 
-   The unit that carries a person from screen to screen. A portrait standing in
-   its own pool of light, the name in the broadcast register, and the country,
-   the team and the number along the bottom. */
+   The driver on the left, the choices on the right. On a desktop the driver
+   stays in view while they are being made; on a phone they stand on top.
 
-.dcard {
-  display: grid;
-  grid-template-columns: 116px minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--team, var(--ink-3));
-  border-radius: 8px;
-  background:
-    radial-gradient(64% 120% at 12% 0%,
-      rgba(var(--key), 0.10), transparent 62%),
-    linear-gradient(180deg, var(--carbon-2), var(--carbon-1));
-  box-shadow: var(--plate-lift-hi);
-  padding: 12px 16px 12px 12px;
-}
-.dcard-art {
-  position: relative;
-  align-self: end;
-  margin-bottom: -12px;
-}
-.dcard-art .portrait { display: block; width: 100%; height: auto; }
-.dcard-text { min-width: 0; }
-.dcard-code {
-  font-family: var(--font-data);
-  font-size: 11px;
-  letter-spacing: 0.32em;
-  color: color-mix(in srgb, var(--me, var(--ink-2)) 45%, white);
-}
-.dcard-name {
-  font-family: var(--font-display);
-  font-stretch: 118%;
-  line-height: 1.04;
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-}
-.dcard-name i { display: block; font-style: normal; font-weight: 400; font-size: 15px; color: var(--ink-2); }
-.dcard-name b { display: block; font-weight: 800; font-size: 27px; text-transform: uppercase; }
-.dcard-foot {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 9px;
-  padding-top: 9px;
-  border-top: 1px solid var(--line);
-}
-.dcard-foot .natplate { width: 27px; flex: none; }
-.dcard-team {
-  font-size: 12.5px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dcard-num {
-  margin-left: auto;
-  font-family: var(--font-data);
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1;
-  transform: skewX(var(--lean));
-}
-.dcard-note { font-size: 12px; color: var(--ink-3); margin-top: 6px; }
-
-@media (max-width: 560px) {
-  .dcard { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
-  .dcard-name b { font-size: 22px; }
-}
-
-/* ==========================================================================
-   THE SIGNING — the new-career screen
-   ==========================================================================
-
-   Two columns: the driver you are making, and the controls that make them.
-   The driver column is sticky on a desktop, so the thing being designed never
-   scrolls off while you are designing it, and stacks on top on a phone.
-
-   `--me` and `--me-2` are set on the root of this screen by `CareerCreate.ts`
-   from the player's own shell and pattern colours. They are the only place in
-   the game a colour means "you". */
+   `--me` is the player's own helmet colour, set by `CareerCreate.ts`. It is the
+   one colour in the game that means "you". */
 
 .signing {
+  --card: #20262f;
+  --card-2: #2a313c;
+  /* This is the scrolling page body itself, and would squeeze the portrait to fit. */
+  grid-auto-rows: max-content;
   display: grid;
-  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
+  font-family: var(--font-ui);
 }
 
-/* --- The driver --------------------------------------------------------- */
+.sg-showcase { position: sticky; top: 0; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--me, #4a5666) 34%, var(--card-2, var(--carbon-2))), var(--card, var(--carbon-1)) 62%); }
+.sg-plinth { padding-top: 14px; }
+.sg-portrait { height: clamp(180px, 34vh, 340px); overflow: hidden; }
+.signing .sg-portrait > .portrait { width: 100%; height: 100%; overflow: hidden; }
+.sg-idcard { padding: 18px 20px 22px; background: var(--card); }
+.sg-code { display: inline-block; font-size: 15px; font-weight: 700; color: var(--ink-2); }
+.sg-name { line-height: 1.12; overflow-wrap: anywhere; }
+.sg-name i { display: block; font-style: normal; font-size: 18px; color: var(--ink-2); }
+.sg-name b { display: block; font-weight: 700; font-size: 29px; }
+.sg-below { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.sg-nat { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sg-nat .natplate { width: 42px; flex: none; }
+.sg-natname { font-size: 15px; color: var(--ink-2); }
+.sg-num { margin-left: auto; font-weight: 800; font-size: 28px; line-height: 1; color: var(--ink); }
+.sg-story { margin-top: 14px; }
+.sg-story p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.sg-story p + p { margin-top: 8px; }
 
-.sg-showcase { position: sticky; top: 4px; }
+/* --- A question --- */
+.sg-panel { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.sg-sheet { padding: 22px 24px 24px; border-radius: 14px; background: var(--card, var(--carbon-1)); }
+.sg-sheet-title { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; color: var(--ink); letter-spacing: 0; text-transform: none; }
+.sg-sheet-note { margin: 4px 0 0; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.sg-sheet-note + *, .sg-sheet-title + * { margin-top: 16px; }
+.sg-sheet-title + .sg-sheet-note { margin-top: 4px; }
 
-/* The plinth: the car-launch pool of light this whole interface is set in,
-   with a person standing in it instead of a car. */
-.sg-plinth {
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 10px 0;
-  background:
-    radial-gradient(120% 78% at 50% 4%,
-      rgba(var(--key), 0.13), rgba(var(--key), 0.02) 42%, transparent 70%),
-    linear-gradient(180deg, var(--carbon-2), var(--carbon-0));
-  box-shadow: var(--plate-lift-hi);
-  overflow: hidden;
+.sg-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 12px; }
+/* Five answers go three and two. */
+@media (min-width: 1000px) {
+  .sg-answers.five { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .sg-answers.five > * { grid-column: span 2; }
+  .sg-answers.five > :nth-child(n + 4) { grid-column: span 3; }
 }
-/* The floor the light pools on. One ellipse, in the player's own colour, at
-   an opacity where it is atmosphere rather than a spotlight gel. */
-.sg-plinth::after {
-  content: '';
-  position: absolute;
-  left: 8%; right: 8%; bottom: -14%;
-  height: 34%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--me, #4a5666), transparent 76%);
-  opacity: 0.30;
-  pointer-events: none;
-}
-.sg-portrait { position: relative; }
-.sg-portrait .portrait { display: block; width: 100%; height: auto; }
+.sg-answer { display: flex; flex-direction: column; gap: 6px; padding: 15px 16px 16px; border: 0; border-radius: 12px; background: var(--card-2, var(--carbon-2));
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background .14s ease; }
+.sg-answer:hover { background: var(--carbon-3); }
+.sg-answer.on { background: #e9eef4; color: #14181f; }
+.sg-answer-name { font-size: 17px; font-weight: 700; line-height: 1.25; }
+.sg-answer-text { font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.sg-answer.on .sg-answer-text { color: #3b4552; }
+.sg-answer-does { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-weight: 600; color: var(--ink-3); }
+.sg-answer-does .good { color: #7fe0a4; }
+.sg-answer-does .bad { color: #ff9a8f; }
+.sg-answer.on .sg-answer-does { color: #56616f; }
+.sg-answer.on .sg-answer-does .good { color: #12703d; }
+.sg-answer.on .sg-answer-does .bad { color: #a62b1e; }
 
-/* --- The name plate ----------------------------------------------------- */
-
-.sg-idcard { padding: 14px 4px 0; }
-.sg-code {
-  font-family: var(--font-data);
-  font-size: 12px;
-  letter-spacing: 0.34em;
-  color: color-mix(in srgb, var(--me, var(--ink-2)) 45%, white);
-  text-shadow: 0 0 18px color-mix(in srgb, var(--me, #fff) 45%, transparent);
-}
-.sg-name {
-  font-family: var(--font-display);
-  font-stretch: 118%;
-  line-height: 1.02;
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-.sg-name i { display: block; font-style: normal; font-weight: 400; font-size: 17px; color: var(--ink-2); }
-.sg-name b { display: block; font-weight: 800; font-size: 30px; text-transform: uppercase; letter-spacing: 0.005em; }
-.sg-below {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-}
-.sg-nat { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sg-nat .natplate { width: 30px; flex: none; }
-.sg-natname {
-  font-size: 12px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sg-num {
-  margin-left: auto;
-  font-family: var(--font-data);
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 1;
-  color: var(--ink);
-  transform: skewX(var(--lean));
-}
-
-/* --- The controls ------------------------------------------------------- */
-
-.sg-panel { min-width: 0; }
+/* `TeamCreate` and the paint shop use these headings on a bare page. */
 .sg-section { margin: 26px 0 12px; }
 .sg-section:first-child { margin-top: 0; }
-.sg-section-title {
-  font-family: var(--font-display);
-  font-stretch: 118%;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 14px;
-  border-top: 1px solid var(--line-2);
-  padding-top: 10px;
-}
-.sg-section-note { font-size: 12.5px; color: var(--ink-3); margin-top: 3px; }
+.sg-section-title { font-family: var(--font-ui); font-weight: 700; font-size: 19px; color: var(--ink); }
+.sg-section-note { font-size: 15px; line-height: 1.45; color: var(--ink-2); margin-top: 3px; }
 
-.sg-fields { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
-.sg-field { flex: 1 1 190px; min-width: 0; }
-.sg-field label {
-  display: block;
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  margin-bottom: 5px;
-}
+.sg-fields { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
+.sg-sheet .sg-fields:last-child { margin-bottom: 0; }
+.sg-field { flex: 1 1 200px; min-width: 0; }
+.sg-field label { display: block; font-size: 15px; color: var(--ink-2); margin-bottom: 6px; }
 .sg-field input,
 .sg-field select {
   width: 100%;
+  min-height: 48px;
   box-sizing: border-box;
-  background: var(--carbon-1);
-  border: 1px solid var(--line-2);
-  border-radius: 5px;
+  background: var(--carbon-3);
+  border: 0;
+  border-radius: 10px;
   color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: 15px;
-  padding: 9px 10px;
+  font: 600 17px var(--font-ui);
+  padding: 0 14px;
   appearance: none;
 }
 .sg-field select {
   /* One chevron, drawn rather than downloaded. */
   background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
     linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
-  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
-  background-size: 5px 5px, 5px 5px;
+  background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%;
+  background-size: 6px 6px, 6px 6px;
   background-repeat: no-repeat;
-  padding-right: 30px;
-}
-.sg-field input:focus-visible,
-.sg-field select:focus-visible {
-  outline: 2px solid var(--sig-white);
-  outline-offset: 1px;
-  border-color: transparent;
+  padding-right: 36px;
 }
 
-/* --- The pattern families ----------------------------------------------- */
-
-.sg-families {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 8px;
-}
-.sg-family {
-  background: var(--carbon-1);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 4px 5px;
-  cursor: pointer;
-  display: block;
-  color: var(--ink-2);
-  transition: border-color 120ms ease, background 120ms ease;
-}
-.sg-family:hover { border-color: var(--line-2); background: var(--carbon-2); }
-.sg-family.on {
-  border-color: var(--me, var(--sig-white));
-  background: var(--carbon-3);
-  color: var(--ink);
-  box-shadow: 0 0 0 1px var(--me, var(--sig-white)) inset;
-}
-.sg-family:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 1px; }
+/* --- The helmet --- */
+.sg-families { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+.sg-family { padding: 10px 8px 9px; border: 0; border-radius: 12px; background: var(--card-2, var(--carbon-2)); color: var(--ink-2); font: inherit; cursor: pointer; display: block; transition: background .14s ease; }
+.sg-family:hover { background: var(--carbon-3); }
+.sg-family.on { background: #e9eef4; color: #14181f; }
 .sg-family-art { display: block; }
 .sg-family-art .portrait { width: 100%; height: auto; }
-.sg-family-name {
-  display: block;
-  font-family: var(--font-data);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sg-note { font-size: 12.5px; color: var(--ink-3); margin: 8px 0 4px; min-height: 1.2em; }
+.sg-family-name { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; text-align: center; }
+.sg-note { font-size: 15px; color: var(--ink-2); margin: 10px 0 4px; min-height: 1.2em; }
 
-/* --- The paint ---------------------------------------------------------- */
+.sg-paints { margin-top: 14px; }
+.sg-paintrow { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.sg-paintlabel { flex: none; width: 66px; font-size: 15px; color: var(--ink-2); }
+.sg-pigments { display: flex; flex-wrap: wrap; gap: 8px; }
+.sg-pigment { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--pig); box-shadow: inset 0 0 0 1.5px rgba(242, 246, 251, .2); cursor: pointer; }
+.sg-pigment.on { box-shadow: 0 0 0 3px var(--card, var(--carbon-1)), 0 0 0 6px #e9eef4; }
+.sg-visors { display: flex; gap: 8px; flex-wrap: wrap; }
+.sg-visor { min-height: 40px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--visor); box-shadow: inset 0 0 0 1.5px rgba(242, 246, 251, .2); color: #fff; font: 600 15px var(--font-ui); text-shadow: 0 1px 2px rgba(0, 0, 0, .7); cursor: pointer; }
+.sg-visor.on { box-shadow: 0 0 0 3px var(--card, var(--carbon-1)), 0 0 0 6px #e9eef4; }
+.sg-dice { min-height: 44px; margin-top: 4px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--carbon-3); color: var(--ink); font: 600 15px var(--font-ui); cursor: pointer; }
+.sg-dice:hover { background: var(--card-2, var(--carbon-2)); }
 
-.sg-paints { margin-top: 10px; }
-.sg-paintrow { display: flex; align-items: center; gap: 12px; margin-bottom: 9px; }
-.sg-paintlabel {
-  flex: none;
-  width: 62px;
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.sg-pigments { display: flex; flex-wrap: wrap; gap: 5px; }
-.sg-pigment {
-  width: 25px;
-  height: 25px;
-  border-radius: 4px;
-  border: 1px solid rgba(6, 8, 11, 0.7);
-  background: var(--pig);
-  cursor: pointer;
-  padding: 0;
-}
-.sg-pigment.on { box-shadow: 0 0 0 2px var(--carbon-0), 0 0 0 4px var(--sig-white); }
-.sg-pigment:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 3px; }
+.sg-field input:focus-visible, .sg-field select:focus-visible, .sg-answer:focus-visible, .sg-family:focus-visible,
+.sg-pigment:focus-visible, .sg-visor:focus-visible, .sg-dice:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-.sg-visors { display: flex; gap: 6px; flex-wrap: wrap; }
-.sg-visor {
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-  background: var(--visor);
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  padding: 6px 10px;
-  cursor: pointer;
-}
-.sg-visor.on { color: var(--ink); box-shadow: 0 0 0 1px var(--sig-white) inset; }
-.sg-visor:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 1px; }
+/* --- The face --- */
+.fp-faces { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; }
+.fp-face { position: relative; padding: 0; border: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #32373f; cursor: pointer; }
+.fp-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fp-face:hover { filter: brightness(1.14); }
+.fp-face.on { box-shadow: 0 0 0 3px var(--card, var(--carbon-1)), 0 0 0 6px #e9eef4; }
+.fp-lid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; background: var(--card-2, var(--carbon-2)); color: var(--ink); }
+.fp-lidart { flex: 1; min-height: 0; width: 100%; display: flex; justify-content: center; }
+.fp-lidart svg { height: 100%; width: auto; max-width: 100%; }
+.fp-lidname { font: 600 14px/1.2 var(--font-ui); }
+.fp-hair { margin-top: 18px; }
+.fp-hair .sg-paintrow:last-child { margin-bottom: 0; }
+.fp-cuts { display: flex; gap: 8px; flex-wrap: wrap; }
+.fp-cut { min-height: 40px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--card-2, var(--carbon-2)); color: var(--ink); font: 600 15px var(--font-ui); cursor: pointer; }
+.fp-cut:hover { background: var(--carbon-3); }
+.fp-cut.on { background: #e9eef4; color: #14181f; }
+.fp-face:focus-visible, .fp-cut:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-.sg-dice {
-  margin-top: 6px;
-  background: none;
-  border: 1px dashed var(--line-2);
-  border-radius: 5px;
-  color: var(--ink-2);
-  font-family: var(--font-ui);
-  font-size: 12.5px;
-  padding: 7px 12px;
-  cursor: pointer;
-}
-.sg-dice:hover { color: var(--ink); border-color: var(--ink-3); }
-.sg-dice:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 1px; }
+/* The driver as they are now: a person, with the helmet beside them. */
+.sg-portrait { position: relative; }
+.fv-drawn, .fv-live { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fv-drawn > .portrait { width: 100%; height: 100%; }
+.fv-live, .fv-lid { display: none; }
+.has-face > .fv-drawn { display: none; }
+.has-face > .fv-live { display: block; }
+.has-face > .fv-lid { display: block; position: absolute; right: 14px; bottom: 12px; width: 26%; max-width: 84px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); }
+.fv-lid svg { display: block; width: 100%; height: auto; }
 
-/* --- The seat ----------------------------------------------------------- */
+/* --- The seat --- */
+.sg-seat { background: linear-gradient(100deg, color-mix(in srgb, var(--team, var(--carbon-3)) 44%, var(--card, var(--carbon-1))), var(--card, var(--carbon-1)) 62%); }
+.sg-seat-head { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; }
+.sg-seat-team { font-size: 22px; font-weight: 700; color: var(--ink); }
+.sg-seat-tier { font-size: 15px; color: var(--ink-2); }
+.sg-seat-line { margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: var(--ink-2); max-width: 64ch; }
 
-.sg-seat {
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--team, var(--ink-3));
-  border-radius: 6px;
-  background: var(--carbon-1);
-  box-shadow: var(--plate-lift);
-  padding: 14px 16px;
-}
-.sg-seat-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.sg-seat-team {
-  font-family: var(--font-display);
-  font-stretch: 118%;
-  font-weight: 800;
-  text-transform: uppercase;
-  font-size: 18px;
-  letter-spacing: 0.02em;
-}
-.sg-seat-tier {
-  font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.sg-seat-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  margin: 12px 0 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.sg-fact-label {
-  font-family: var(--font-data);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.sg-fact-value { font-size: 14px; color: var(--ink); margin-top: 2px; }
-.sg-seat-line { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
-
-@media (max-width: 780px) {
-  .signing { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .sg-showcase {
-    position: static;
-    display: grid;
-    grid-template-columns: 150px minmax(0, 1fr);
-    gap: 14px;
-    align-items: center;
-  }
-  .sg-idcard { padding-top: 0; }
+@media (max-width: 900px) {
+  .signing { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .sg-panel { gap: 14px; }
+  .sg-showcase { position: static; display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; }
+  .sg-plinth { padding-top: 10px; align-self: end; }
+  .sg-portrait { height: 150px; }
+  .sg-idcard { padding: 16px; background: none; }
   .sg-name b { font-size: 24px; }
+  /* The story is on the cards already, and here it would push the first question off the screen. */
+  .sg-story { display: none; }
+  .sg-sheet { padding: 18px 16px 20px; }
+}
+/* Eight designs: one row or two full ones, never seven and one. */
+@media (max-width: 1100px) { .sg-families { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Nine to choose from: one row, five and four, or three of three. */
+@media (max-width: 1100px) { .fp-faces { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .fp-faces { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 480px) {
+  .sg-families { gap: 8px; }
+  .sg-family { padding: 8px 4px; }
+  .sg-family-name { font-size: 13px; }
+  .sg-paintrow { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .sg-answer-does { flex-direction: row; flex-wrap: wrap; gap: 2px 12px; padding-top: 0; }
+  /* Thirteen paragraphs is a long way to scroll: only the chosen answer keeps its text. */
+  .sg-answer:not(.on) .sg-answer-text { display: none; }
+  .sg-answer { padding: 13px 14px; gap: 4px; }
+  .sg-answers { gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sg-family { transition: none; }
+  .sg-family, .sg-answer { transition: none; }
 }
 
 /* ==========================================================================
@@ -514,16 +301,12 @@
 .intro-card .intro-sub {
   margin: 14px auto 0;
   font-family: var(--font-data);
-  font-size: clamp(9px, 1.1vw, 12px);
-  letter-spacing: 0.34em;
-  text-transform: uppercase;
+  font-size: clamp(12px, 1.1vw, 13px);
   max-width: none;
 }
 .intro-title {
   font-family: var(--font-display);
-  font-stretch: 122%;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 0.98;
   font-size: clamp(30px, 6.4vw, 74px);
@@ -532,7 +315,7 @@
 }
 .intro-sub {
   margin-top: 10px;
-  font-size: clamp(13px, 1.6vw, 18px);
+  font-size: clamp(14px, 1.6vw, 18px);
   color: var(--ink-2);
   max-width: 46ch;
 }
@@ -570,12 +353,10 @@
   gap: 9px;
   min-height: 44px;
   font-family: var(--font-data);
-  font-size: 11px;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
   color: var(--ink);
-  background: rgba(6, 9, 13, 0.9);
+  background: rgba(20, 26, 33, 0.9);
   border: 1px solid rgba(242, 246, 251, 0.42);
   border-radius: 999px;
   padding: 10px 18px;
@@ -583,15 +364,14 @@
   backdrop-filter: blur(6px);
   box-shadow: 0 6px 26px -6px rgba(0, 0, 0, 0.95);
 }
-.intro-skip:hover { border-color: var(--sig-white); background: rgba(12, 17, 23, 0.95); }
+.intro-skip:hover { border-color: var(--sig-white); background: rgba(25, 32, 42, 0.95); }
 .intro-skip:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 3px; }
 .intro-skip svg { width: 13px; height: 13px; }
 /* What to press, for anybody not using the pointer. Hidden where there is no
    keyboard to press it on. */
 .intro-skip kbd {
   font: inherit;
-  font-size: 9px;
-  letter-spacing: 0.12em;
+  font-size: 13px;
   color: var(--ink-3);
   border: 1px solid var(--line-2);
   border-radius: 3px;
@@ -605,7 +385,7 @@
   position: absolute;
   left: 0; right: 0; bottom: 0;
   height: 2px;
-  background: rgba(150, 180, 214, 0.14);
+  background: rgba(214, 224, 236, 0.14);
 }
 .intro-bar span {
   display: block;
@@ -613,6 +393,34 @@
   width: 0;
   background: var(--ink-2);
 }
+
+/* The film: the picture, and before it one line that asks for a press. */
+.film { background: #000; }
+.film::before { display: none; }
+.film-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 500ms ease; }
+.film.is-on .film-picture { opacity: 1; }
+.film-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 900ms ease; }
+.film.has-still .film-still { opacity: 1; animation: film-still 24s ease-out both; }
+.film.is-on .film-still { opacity: 0; transition-duration: 400ms; }
+@keyframes film-still { from { transform: scale(1.06); } }
+/* With a picture the name moves to the foot of it, and the picture darkens only there. */
+.film.has-still .film-gate {
+  align-items: flex-start; justify-content: flex-end; gap: 14px; text-align: left;
+  padding: clamp(24px, 5vw, 72px) max(clamp(24px, 5vw, 72px), env(safe-area-inset-left));
+  background: linear-gradient(to top, rgba(3, 6, 11, 0.86), rgba(3, 6, 11, 0.34) 34%, transparent 58%);
+}
+.film.has-still .film-name { font-size: clamp(56px, 9vw, 128px); }
+.film.has-still .film-ask { color: var(--ink); }
+.film-gate {
+  position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  width: 100%; border: 0; background: none; color: var(--ink); cursor: pointer;
+}
+.film-gate:focus-visible { outline: none; }
+.film-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(56px, 12vw, 148px); line-height: 0.95; }
+.film-name i { font-style: normal; margin-left: 0.06em; color: transparent; -webkit-text-stroke: 2px rgba(242, 246, 251, 0.62); }
+.film-ask { font-size: clamp(16px, 1.6vw, 20px); color: var(--ink-2); animation: film-ask 2.4s ease-in-out infinite; }
+@keyframes film-ask { 50% { opacity: 0.35; } }
+.film.is-on .film-gate, .film:not(.is-on) .intro-skip, .film:not(.is-on) .intro-bar { display: none; }
 
 .intro-still .intro-title, .intro-still .intro-sub { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -629,89 +437,45 @@
    because that is what a podium IS — the whole point of the object is that the
    heights are unequal and legible from the back of a grandstand. */
 
-.podium {
-  display: grid;
-  /* Second, first, third: the real order on a real podium, and the reason the
-     winner is in the middle rather than on the left. */
-  grid-template-columns: 1fr 1.24fr 1fr;
-  gap: 10px;
-  align-items: end;
-  margin: 14px 0 22px;
-  /* Bounded, and centred. A podium that grows with the viewport turns into
-     three enormous heads on a desktop — which is exactly what the first
-     version did — and the object is meant to be seen whole. */
-  max-width: 560px;
+.pod-stage {
+  position: relative; overflow: hidden; border-radius: var(--card-r); margin: 14px 0 20px; padding: 10px 16px 0;
+  background:
+    radial-gradient(26% 90% at 22% 0%, rgba(255, 255, 255, 0.16), transparent),
+    radial-gradient(26% 90% at 78% 0%, rgba(255, 255, 255, 0.16), transparent),
+    radial-gradient(60% 80% at 50% 70%, color-mix(in srgb, var(--team) 55%, transparent), transparent),
+    linear-gradient(180deg, #333d4a, #171b22);
 }
-.pod-step { min-width: 0; text-align: center; }
-/* The portrait is CROPPED to its own step. The bust is drawn running out of
-   its frame on purpose, and without the crop the shoulders of second place lie
-   across the winner. */
-.pod-art {
-  position: relative;
-  width: 100%;
-  max-width: 132px;
-  margin: 0 auto;
-  overflow: hidden;
+.pod-confetti { position: absolute; inset: 0; }
+.pod-confetti i { position: absolute; top: 0; width: 7px; height: 12px; border-radius: 1px; opacity: 0; animation: pod-fall 3s cubic-bezier(0.3, 0.2, 0.5, 1) forwards; }
+@keyframes pod-fall {
+  0% { opacity: 1; top: -4%; transform: none; }
+  100% { opacity: 0.85; top: var(--fall); transform: translateX(var(--drift)) rotate(var(--spin)); }
 }
-.pod-step.p1 .pod-art { max-width: 168px; }
-.pod-art .portrait { display: block; width: 100%; height: auto; }
-/* The player's own step, lit. `--me` is their helmet's shell colour. */
-.pod-step.me .pod-art::after {
-  content: '';
-  position: absolute;
-  inset: -6% -10% 6%;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--me, #fff), transparent 74%);
-  opacity: 0.22;
-  z-index: -1;
+@media (prefers-reduced-motion: reduce) { .pod-confetti { display: none; } }
+.podium { position: relative; display: grid; grid-template-columns: 1fr 1.16fr 1fr; gap: 12px; align-items: end; margin: 0 auto; max-width: min(860px, 86vh); width: 100%; }
+.pod-step { min-width: 0; text-align: center; position: relative; }
+.pod-art { position: relative; aspect-ratio: 8 / 9; margin-bottom: -4px; }
+/* The player's own step, lit in the colour of their helmet. */
+.pod-step.me .pod-art::before {
+  content: ''; position: absolute; inset: 2% -4% 0; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--me, #fff), transparent 84%); opacity: 0.35;
 }
-.pod-block {
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--team, var(--ink-3));
-  border-radius: 4px 4px 0 0;
-  background: linear-gradient(180deg, var(--carbon-2), var(--carbon-1));
-  box-shadow: var(--plate-lift);
-  padding: 10px 8px 12px;
-}
-/* MIN-height, not height. The steps must differ — that is what a podium is —
-   but a block shorter than the name standing on it spills its own caption out
-   of the bottom, which is what the first version did to third place. */
-.pod-step.p1 .pod-block { min-height: 148px; }
-.pod-step.p2 .pod-block { min-height: 122px; }
+.pod-art canvas { position: relative; }
+.pod-block { position: relative; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, #e8ecf1, #aeb7c2); color: #12151b; padding: 12px 10px 14px; border-top: 6px solid var(--team, var(--ink-3)); }
+.pod-step.p1 .pod-block { min-height: 158px; }
+.pod-step.p2 .pod-block { min-height: 126px; }
 .pod-step.p3 .pod-block { min-height: 104px; }
-.pod-pos {
-  font-family: var(--font-data);
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--ink-3);
-  transform: skewX(var(--lean));
-}
-.pod-step.p1 .pod-pos { color: var(--sig-white); font-size: 34px; }
-.pod-name {
-  font-family: var(--font-display);
-  font-stretch: 116%;
-  font-weight: 800;
-  text-transform: uppercase;
-  font-size: 15px;
-  margin-top: 7px;
-  overflow-wrap: anywhere;
-}
-.pod-step.p1 .pod-name { font-size: 19px; }
-.pod-team { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
-.pod-gap {
-  font-family: var(--font-data);
-  font-size: 11px;
-  color: var(--ink-2);
-  margin-top: 5px;
-}
+.pod-pos { font-size: 34px; font-weight: 800; line-height: 1; color: #12151b; }
+.pod-step.p1 .pod-pos { font-size: 46px; }
+.pod-name { font-weight: 700; font-size: 17px; margin-top: 6px; overflow-wrap: anywhere; }
+.pod-step.p1 .pod-name { font-size: 21px; }
+.pod-team { font-size: 13px; color: #3c4652; margin-top: 2px; }
+.pod-gap { font-size: 13.5px; color: #3c4652; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 /* The anthem line: what this result was, in one sentence. */
 .pod-verdict {
   font-family: var(--font-display);
-  font-stretch: 118%;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-weight: 700;
   font-size: clamp(20px, 3.4vw, 34px);
   line-height: 1.04;
   margin: 2px 0 6px;
@@ -719,14 +483,16 @@
 }
 .pod-verdict.win { color: var(--sig-purple); }
 .pod-verdict.podium { color: var(--sig-green); }
-.pod-line { font-size: 13px; color: var(--ink-2); max-width: 62ch; }
+.pod-line { font-size: 14px; color: var(--ink-2); max-width: 62ch; }
 
 @media (max-width: 480px) {
-  .pod-step.p1 .pod-block { min-height: 118px; }
-  .pod-step.p2 .pod-block { min-height: 100px; }
-  .pod-step.p3 .pod-block { min-height: 88px; }
-  .pod-name { font-size: 12px; }
-  .pod-step.p1 .pod-name { font-size: 14px; }
+  .podium { gap: 6px; }
+  .pod-step.p1 .pod-block { min-height: 124px; }
+  .pod-step.p2 .pod-block { min-height: 104px; }
+  .pod-step.p3 .pod-block { min-height: 90px; }
+  .pod-block { padding: 8px 5px 10px; }
+  .pod-name { font-size: 13px; }
+  .pod-step.p1 .pod-name { font-size: 15px; }
 }
 
 /* ==========================================================================
@@ -743,18 +509,13 @@
 .audit-head { margin-bottom: 26px; }
 .audit-title {
   font-family: var(--font-display);
-  font-stretch: 120%;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
   font-size: 26px;
 }
-.audit-sub { color: var(--ink-2); font-size: 13px; margin-top: 4px; }
+.audit-sub { color: var(--ink-2); font-size: 14px; margin-top: 4px; }
 .audit-label {
   font-family: var(--font-data);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 13.5px;
   color: var(--ink-3);
   margin: 30px 0 10px;
   border-top: 1px solid var(--line);
@@ -763,7 +524,7 @@
 .audit-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-end; }
 .audit-row.tight { gap: 10px; }
 .audit-cell {
-  background: var(--carbon-1);
+  background: var(--card, var(--carbon-1));
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 10px;
@@ -772,11 +533,46 @@
 }
 .audit-cap {
   font-family: var(--font-data);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-2);
   margin-top: 8px;
   text-align: center;
 }
 .audit-pigment { width: 56px; height: 34px; border-radius: 3px; }
+
+/* ==========================================================================
+   The drivers on this device
+   ========================================================================== */
+
+.who-note { margin: 0 0 20px; max-width: 74ch; font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.who-note b { color: var(--ink); }
+.who-rack { --card: #20262f; --card-2: #2a313c; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 20px; align-items: start; font-family: var(--font-ui); }
+.who-card { border-radius: 18px; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--card-me) 36%, var(--card)), var(--card) 210px); }
+.who-top { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: end; gap: 14px; padding: 14px 20px 0 0; }
+.who-art { height: 178px; }
+.who-id { padding-bottom: 20px; }
+.who-now { display: inline-block; margin-bottom: 8px; padding: 4px 12px; border-radius: 99px; background: rgba(242, 246, 251, .16); font-size: 14px; font-weight: 600; color: var(--ink); }
+.who-name { margin: 0; font-size: 23px; font-weight: 700; line-height: 1.15; color: var(--ink); overflow-wrap: anywhere; }
+.who-nat { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 15px; line-height: 1.3; color: var(--ink-2); }
+.who-nat .natplate { flex: none; width: 42px; }
+.who-stats { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 0 10px; padding: 16px 20px; background: var(--card-2); }
+.who-stats div { display: flex; flex-direction: column; font-size: 14px; color: var(--ink-2); }
+.who-stats b { font-size: 21px; line-height: 1.2; color: var(--ink); }
+.who-stats .none b { color: var(--ink-3); font-weight: 600; }
+.who-careers { display: flex; flex-direction: column; gap: 6px; padding: 16px 20px 0; }
+.who-career { display: flex; align-items: baseline; gap: 12px; min-height: 46px; padding: 12px 16px; border: 0; border-radius: 10px; background: var(--card-2); color: var(--ink-2); font: 15px var(--font-ui); text-align: left; cursor: pointer; }
+.who-career:hover { background: var(--carbon-3); }
+.who-career b { font-size: 16px; color: var(--ink); }
+.who-career .end { margin-left: auto; }
+.who-actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 18px 20px 20px; }
+.who-new { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 178px; padding: 24px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink-2); font: 15px/1.45 var(--font-ui); text-align: center; cursor: pointer; }
+.who-new:hover { background: var(--card-2); }
+.who-new b { font-size: 20px; color: var(--ink); }
+.who-new.drv-new span { max-width: 30ch; font-size: 15px; color: var(--ink-2); }
+.who-actions .btn { min-height: 46px; padding: 0 17px; font-size: 16px; }
+.who-career:focus-visible, .who-new:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .who-rack { grid-template-columns: minmax(0, 1fr); }
+  .who-top { grid-template-columns: 120px minmax(0, 1fr); }
+  .who-stats, .who-careers, .who-actions { padding-left: 16px; padding-right: 16px; }
+}

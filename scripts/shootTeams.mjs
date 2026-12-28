@@ -1,7 +1,7 @@
 /**
  * Every team's car, on the grid, in the real renderer.
  *
- *   node scripts/shootTeams.mjs --out DIR [--url http://127.0.0.1:5173] [--circuit silverstone]
+ *   node scripts/shootTeams.mjs --out DIR [--url http://127.0.0.1:5190] [--circuit silverstone]
  */
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -15,7 +15,7 @@ const browser = await puppeteer.launch({ executablePath, headless: true, protoco
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'],
   defaultViewport: { width: 960, height: 540 } });
 const page = await browser.newPage();
-await page.goto(`${arg('url', 'http://127.0.0.1:5173')}/?circuit=${arg('circuit', 'silverstone')}&session=race&laps=3&quality=high`);
+await page.goto(`${arg('url', 'http://127.0.0.1:5190')}/?circuit=${arg('circuit', 'silverstone')}&session=race&laps=3&quality=high`);
 await page.waitForFunction(() => window.__game?.screen === 'racing', { timeout: 180_000 });
 const teams = await page.evaluate(() => {
   const g = window.__game;

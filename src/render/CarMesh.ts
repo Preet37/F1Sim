@@ -6,7 +6,7 @@ import {
   buildLivery, disposeLiveryCache, suitColour, panelDetailMap,
 } from './Livery';
 import { clamp01 } from '../core/MathUtils';
-import { carBucket, carPieces, type Bucket, type CarLevel } from './CarModel';
+import { carBucket, carPieces, emptySeat, type Bucket, type CarLevel } from './CarModel';
 import {
   BODY_PART_IDS as DAMAGE_BODY_PART_IDS, type BodyPartId as DamageBodyPartId,
 } from '../race/DamageModel';
@@ -39,6 +39,12 @@ patchLightingChunks();
 
 export interface CarVisual {
   root: THREE.Group;
+  /**
+   * What stays on the road while the body moves on its springs: the four wheels
+   * and the shadow. A child of the root, turned back by the renderer by exactly
+   * the lean the root was given.
+   */
+  planted: THREE.Group;
   /** The bodywork's paint, for the renderer to hand reflections to. */
   paint: THREE.MeshPhysicalMaterial;
   /**
@@ -130,8 +136,14 @@ export interface CarVisual {
    * Chooses a geometry tier for this car from its distance to the camera.
    *
    * Every level is the SHARED cached geometry, so a swap is one pointer per mesh.
+   * An `intact` car, with every part on it and its wheels straight, is drawn in
+   * one piece once it is far enough away.
    */
-  updateDetail(distance: number): void;
+  updateDetail(distance: number, intact?: boolean): void;
+  /** Whether its own parts cast its shadow, or `CarShadows` does it for the field. */
+  setCasts(on: boolean): void;
+  /** Drawn plainly for a moment, for its reflection in another car's paint. */
+  setMirrored(on: boolean): void;
   /**
    * Shows or hides the cockpit interior.
    *
@@ -193,6 +205,8 @@ export interface CarOptions {
    * dash is a live canvas texture per car.
    */
   withCockpit?: boolean;
+  /** Nobody in it: the driver is standing beside it. For a parked car, which is always near. */
+  empty?: boolean;
   /** Compound to fit at build time. Changed later via `setCompound`. */
   compound?: CompoundId;
   /** Which rear-wing actuation this team runs. See `ACTUATION`. */
@@ -874,9 +888,12 @@ function liftDiffuser(g: THREE.BufferGeometry): void {
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i);
-    if (y >= 0.16) continue;
-    const back = Math.min(1, Math.max(0, (-1.6 - p.getZ(i)) / 0.4));
-    if (back > 0) p.setY(i, y + (0.16 - y) * 0.9 * back);
+    const z = p.getZ(i);
+    // Seven centimetres under the floor above them, which is still climbing at the tail.
+    const under = 0.16 + Math.max(0, -2.05 - z) * 0.4;
+    if (y >= under) continue;
+    const back = Math.min(1, Math.max(0, (-1.6 - z) / 0.4));
+    if (back > 0) p.setY(i, y + (under - y) * 0.9 * back);
   }
 }
 
@@ -894,6 +911,14 @@ function mirrorX(source: THREE.BufferGeometry): THREE.BufferGeometry {
     idx.setX(i + 1, a);
   }
   return g;
+}
+
+/** The same points with fewer triangles between them. */
+function without(g: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) out.setAttribute(name, a);
+  out.setIndex(index);
+  return out;
 }
 
 function geometryFor(level: CarLevel): CachedGeometry {
@@ -939,6 +964,67 @@ function geometryFor(level: CarLevel): CachedGeometry {
   };
   geometryCache.set(level, built);
   return built;
+}
+
+/**
+ * The car in one piece, standing straight: for when it is too far away to see
+ * that it is made of twenty-four.
+ */
+interface WholeCar { body: THREE.BufferGeometry; wheels: THREE.BufferGeometry; bands: THREE.BufferGeometry }
+const wholeCache = new Map<CarLevel, WholeCar>();
+
+function wholeCar(level: CarLevel): WholeCar {
+  const hit = wholeCache.get(level);
+  if (hit) return hit;
+  const g = geometryFor(level);
+  const join = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry => {
+    const some = parts.filter((q) => q.getAttribute('position').count > 0);
+    const out = mergeGeometries(some, false);
+    if (!out) throw new Error(`the car's parts do not join at ${level}`);
+    for (const q of parts) if (!shared.has(q)) q.dispose();
+    return out;
+  };
+  const shared = new Set<THREE.BufferGeometry>([g.shell, g.onboardHidden, g.flap, ...Object.values(g.bodyParts)]);
+  const at = (key: MeshKey, side: 1 | -1, z: number, rear: boolean, turn: boolean): THREE.BufferGeometry => {
+    const c = g[key].clone();
+    if (turn && side < 0) c.rotateY(Math.PI);
+    const h = hubAt(side, z, rear);
+    return c.translate(h.x, h.y, h.z);
+  };
+  const built: WholeCar = {
+    body: join([
+      g.shell, g.onboardHidden, g.flap, ...Object.values(g.bodyParts),
+      g.frontFlap.clone().translate(0, FRONT_FLAP_PIVOT_Y, FRONT_FLAP_PIVOT_Z),
+      ...HUBS.map(([side, z, rear]) => at(rear ? (side < 0 ? 'rearUprightL' : 'rearUprightR')
+        : (side < 0 ? 'frontUprightL' : 'frontUprightR'), side, z, rear, false)),
+    ]),
+    wheels: join(HUBS.map(([side, z, rear]) => at(rear ? 'rearWheel' : 'frontWheel', side, z, rear, true))),
+    bands: join(HUBS.map(([side, z, rear]) => at(rear ? 'rearBand' : 'frontBand', side, z, rear, false))),
+  };
+  wholeCache.set(level, built);
+  return built;
+}
+
+/** Everything about the car that stops the light, as one shape. The caller owns it. */
+export function carSilhouette(level: CarLevel): THREE.BufferGeometry {
+  const { body, wheels } = wholeCar(level);
+  // Plain numbers, one index each: the body is packed small and the wheels are not.
+  const bare = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+    const from = g.getAttribute('position');
+    const at = new Float32Array(from.count * 3);
+    for (let i = 0; i < from.count; i++) {
+      at[i * 3] = from.getX(i);
+      at[i * 3 + 1] = from.getY(i);
+      at[i * 3 + 2] = from.getZ(i);
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    out.setIndex(g.index ? Array.from(g.index.array) : Array.from(at.subarray(0, from.count), (_, i) => i));
+    return out;
+  };
+  const out = mergeGeometries([bare(body), bare(wheels)], false);
+  if (!out) throw new Error('no silhouette');
+  return out;
 }
 
 /** One named piece of the car, before it is a bucket. */
@@ -1378,10 +1464,11 @@ export function buildCar(
   root.add(onboardHidden);
 
   // Meshes whose geometry the distance LOD swaps, and which one each wears.
-  const swappable: { mesh: THREE.Mesh; key: MeshKey }[] = [
-    { mesh: shell, key: 'shell' },
-    { mesh: onboardHidden, key: 'onboardHidden' },
-  ];
+  const swappable: { mesh: THREE.Mesh; key: MeshKey }[] = [];
+  if (opts.empty) {
+    shell.geometry = without(geo.shell, emptySeat(lod[0][0], 'core'));
+    onboardHidden.geometry = without(geo.onboardHidden, emptySeat(lod[0][0], 'onboardHidden'));
+  } else swappable.push({ mesh: shell, key: 'shell' }, { mesh: onboardHidden, key: 'onboardHidden' });
 
   // What a lost sidepod uncovers. Drawn only once one has gone.
   const bare = new THREE.Mesh(geo.bare, shellMat);
@@ -1410,7 +1497,9 @@ export function buildCar(
   // to decide whether any of it was visible.
   shadow.position.y = 0.026;
   shadow.renderOrder = -1;
-  root.add(shadow);
+  const planted = new THREE.Group();
+  root.add(planted);
+  planted.add(shadow);
 
   // The rear flap, on this team's axis. See `ACTUATION` for why the axis is a
   // per-team quantity in 2026 and was not one under the DRS rules.
@@ -1513,6 +1602,7 @@ export function buildCar(
       opacity: 0.85,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
     const disc = new THREE.Mesh(geo.disc, discMat);
     const inboard = -((rear ? REAR_TYRE_W : FRONT_TYRE_W) * 0.5 - 0.020);
@@ -1523,7 +1613,7 @@ export function buildCar(
     steer.add(disc);
     brakeGlow.push(disc);
 
-    root.add(steer);
+    planted.add(steer);
     return { steer, spin };
   };
 
@@ -1531,6 +1621,47 @@ export function buildCar(
   const fr = makeWheel(FRONT_HUB_X, FRONT_AXLE_Z, false);
   const rl = makeWheel(-REAR_HUB_X, REAR_AXLE_Z, true);
   const rr = makeWheel(REAR_HUB_X, REAR_AXLE_Z, true);
+
+  // The same car in three draws, for when it is far away and all there.
+  const farBody = new THREE.Mesh(geo.shell, shellMat);
+  const farWheels = new THREE.Mesh(geo.frontWheel, wheelMat);
+  const farBands = new THREE.Mesh(geo.frontBand, sidewallMaterial(fittedCompound));
+  farBody.visible = farWheels.visible = farBands.visible = false;
+  const parts: THREE.Object3D[] = [
+    shell, onboardHidden, flapPivot, frontFlapPivot, fl.steer, fr.steer, rl.steer, rr.steer,
+    ...BODY_PART_IDS.map((id) => bodyParts[id].mesh),
+  ];
+  root.add(farBody);
+  planted.add(farWheels, farBands);
+  wheels.push(farWheels);
+  bands.push(farBands);
+  const casters: THREE.Object3D[] = [];
+  root.traverse((o) => { if (o.castShadow) casters.push(o); });
+  let casts = true;
+  /** The level it is being drawn at in one piece, or null when it is in parts. */
+  let joined: CarLevel | null = null;
+  let before: CarLevel | null = null;
+  let canJoin = false;
+  const join = (level: CarLevel | null): void => {
+    if (level === joined) return;
+    if (level) {
+      const w = wholeCar(level);
+      farBody.geometry = w.body;
+      farWheels.geometry = w.wheels;
+      farBands.geometry = w.bands;
+    }
+    if (!level !== !joined) {
+      farBody.visible = farWheels.visible = farBands.visible = !!level;
+      for (const o of parts) o.visible = !level;
+      if (!level) {
+        // It may have lost something since.
+        for (const id of BODY_PART_IDS) bodyParts[id].mesh.visible = bodyParts[id].attached;
+        flapPivot.visible = bodyParts.rearWing.attached;
+        frontFlapPivot.visible = bodyParts.frontWing.attached;
+      }
+    }
+    joined = level;
+  };
 
   // --- Rear lights ---------------------------------------------------------
   //
@@ -1581,20 +1712,38 @@ export function buildCar(
 
   return {
     paint: shellMat as THREE.MeshPhysicalMaterial,
-    updateDetail(distance: number): void {
+    updateDetail(distance: number, intact = false): void {
       let want = step;
       while (want < lod.length - 1 && distance > lod[want][1] * LOD_HYSTERESIS) want++;
       while (want > 0 && distance < lod[want - 1][1] / LOD_HYSTERESIS) want--;
+      const level = lod[want][0];
+      canJoin = intact;
+      join(intact && (level === 'l2' || level === 'l3') ? level : null);
+      if (joined) onboardHidden.visible = false;
       if (want === step) return;
       step = want;
-      const set = geometryFor(lod[want][0]);
+      const set = geometryFor(level);
       for (const s of swappable) s.mesh.geometry = set[s.key];
       for (const id of BODY_PART_IDS) bodyParts[id].mesh.geometry = set.bodyParts[id];
       // The heat ring and the lamps' housings are under a pixel by now.
-      const near = lod[want][0] !== 'l3';
+      const near = level !== 'l3';
       for (const d of brakeGlow) d.visible = near;
     },
+    setMirrored(on: boolean): void {
+      if (on) {
+        before = joined;
+        if (canJoin) join('l3');
+      } else {
+        join(before);
+      }
+    },
+    setCasts(on: boolean): void {
+      if (on === casts) return;
+      casts = on;
+      for (const o of casters) o.castShadow = on;
+    },
     root,
+    planted,
     frontLeftSteer: fl.steer,
     frontRightSteer: fr.steer,
     rearLeftSteer: rl.steer,
@@ -1682,6 +1831,8 @@ export function buildCar(
 }
 
 export function disposeCarGeometryCache(): void {
+  for (const w of wholeCache.values()) for (const g of Object.values(w) as THREE.BufferGeometry[]) g.dispose();
+  wholeCache.clear();
   for (const set of geometryCache.values()) {
     const { bodyParts, ...meshes } = set;
     for (const g of [...Object.values(meshes), ...Object.values(bodyParts)]) g.dispose();

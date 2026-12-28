@@ -11,7 +11,7 @@
  * its own rasteriser: each animation frame advances exactly 1/FPS seconds, and
  * frames nobody photographs are simulated but not drawn.
  *
- *   node scripts/play.mjs --url http://localhost:5173 --circuit monza --laps 3
+ *   node scripts/play.mjs --url http://localhost:5190 --circuit monza --laps 3
  *     --driver clumsy|novice|steady|sharp|idle   --input keyboard|gamepad|touch
  *     --wet 0.8  --seed 7  --fps 60  --shots 20  --out look-out/run  --assists default|off|on
  *     --max 900 (sim seconds)  --session race|practice|qualifying  --query "quality=high"
@@ -23,7 +23,7 @@ const arg = (k, d) => {
   const i = process.argv.indexOf('--' + k);
   return i < 0 ? d : process.argv[i + 1];
 };
-const URL_ = arg('url', 'http://localhost:5173');
+const URL_ = arg('url', 'http://localhost:5190');
 const circuit = arg('circuit', 'monza');
 const laps = Number(arg('laps', 2));
 const session = arg('session', 'race');

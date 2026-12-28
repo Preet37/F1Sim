@@ -5,7 +5,7 @@ import {
   EYE_PITCH, EYE_X, EYE_Y, EYE_Z,
 } from './CockpitMesh';
 import { bankedCarGroundY, roadPoseUnderCar } from './TrackMesh';
-import { newSurfacePose } from './CarAttitude';
+import { corneringPitch, corneringRoll, newSurfacePose } from './CarAttitude';
 import { nominalBarrierOffset, OBSTACLE_HEIGHT_M } from '../track/WorldObstacles';
 import type { CarEntry } from '../race/CarEntry';
 import type { TrackSpline } from '../track/TrackSpline';
@@ -41,6 +41,14 @@ export type CameraMode =
  * high enough that the camera can never end up underneath the track.
  */
 const MIN_CAMERA_HEIGHT_M = 0.35;
+
+/** A camera bolted to the car: where, car-local, and how far it looks down. */
+interface Eye { x: number; y: number; z: number; pitch: number }
+const HOOP_EYE: Eye = { x: EYE_X, y: EYE_Y, z: EYE_Z, pitch: EYE_PITCH };
+/** Just over the T-camera pod, which `car_shape.py` puts at z = -0.035, y = 1.052. */
+const POD_EYE: Eye = { x: 0, y: 1.155, z: -0.03, pitch: 0.150 };
+/** Looking back: above the engine cover, over the top of the rear wing. */
+const BACK_EYE = { behind: 1.1, up: 1.42, fov: 46 };
 
 /**
  * Near plane, per mode.
@@ -101,7 +109,7 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
   // the second button did nothing. A slightly longer lens on the closer camera
   // is also what makes it the tighter, more enclosed of the pair.
   cockpit: { base: 38, gain: 5 },
-  'onboard-t': { base: 43, gain: 6 },
+  'onboard-t': { base: 67, gain: 5 },
   // The one lens in this file that is deliberately WIDE, and the one where wide
   // is not a mistake.
   //
@@ -167,8 +175,8 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
 const DRIVER_HEAD = {
   /** Fraction of the road's heading change the head takes up. */
   lookGain: 0.34,
-  /** Hard cap on that, radians. 14 degrees. */
-  lookMax: 0.245,
+  /** Hard cap on that, radians. 13 degrees: any more and one mirror fills a corner. */
+  lookMax: 0.225,
   /** How fast the head turns toward where it wants to look, per second. */
   lookRate: 2.4,
   /** Extra roll per g of lateral load, radians. */
@@ -217,6 +225,10 @@ const SOLID_CLEARANCE_M = 0.45;
 const SOLID_RELEASE_RATE = 2.2;
 /** Closest to the car the camera may ever be dragged, as a fraction of the way. */
 const SOLID_MAX_PULL = 0.9;
+/** How far above a bank beside the road a camera stands. */
+const GROUND_CLEARANCE_M = 0.6;
+/** How much higher a following camera stands when it has been drawn all the way in. */
+const SOLID_LIFT_M = 1.5;
 
 export const CAMERA_MODES: readonly CameraMode[] = [
   'chase', 'driver', 'cockpit', 'onboard-t', 'bumper', 'tv', 'drone', 'trackside',
@@ -286,9 +298,62 @@ function exitDistance(
   return Number.isFinite(t) && t > 0 ? t : 0;
 }
 
+/**
+ * How far along a ray an oriented box begins, or Infinity if the ray misses it
+ * or starts inside it.
+ */
+function entryDistance(
+  o: { x: number; z: number; cos: number; sin: number; halfX: number; halfZ: number },
+  x: number, z: number, dx: number, dz: number,
+): number {
+  const rx = x - o.x;
+  const rz = z - o.z;
+  const pu = rx * o.cos - rz * o.sin, pv = rx * o.sin + rz * o.cos;
+  const du = dx * o.cos - dz * o.sin, dv = dx * o.sin + dz * o.cos;
+  let near = 0, far = Infinity;
+  for (let axis = 0; axis < 2; axis++) {
+    const p = axis === 0 ? pu : pv, d = axis === 0 ? du : dv, h = axis === 0 ? o.halfX : o.halfZ;
+    if (Math.abs(d) < 1e-6) {
+      if (Math.abs(p) >= h) return Infinity;
+      continue;
+    }
+    const a = (-Math.sign(d) * h - p) / d, b = (Math.sign(d) * h - p) / d;
+    near = Math.max(near, a);
+    far = Math.min(far, b);
+  }
+  return near > 0 && near <= far ? near : Infinity;
+}
+
+/**
+ * A picture somebody else is composing: the finish, or a player with a camera.
+ * Fills in where the eye is and what it looks at, and says which lens, whether
+ * walls stop it, and a number that changes when the picture is a new one.
+ */
+export type CameraShot = (eye: THREE.Vector3, look: THREE.Vector3, carY: number) =>
+  { fov: number; solid: boolean; cut: number };
+
+/** Of the usual size. The chase camera's car then ends where the pedals begin. */
+const UPRIGHT_ZOOM = 0.78;
+
 export class CameraDirector {
   readonly camera: THREE.PerspectiveCamera;
   mode: CameraMode = 'chase';
+
+  /** When set, frames the picture instead of the mode. */
+  shot: CameraShot | null = null;
+  private shotCut = -1;
+  /** Held by the driver: straight back over the rear wing, from any camera. */
+  lookBack = false;
+  private lookedBack = false;
+
+  /** The height of the drawn ground, set by whoever drew it. */
+  groundAt: ((x: number, z: number) => number) | null = null;
+
+  /** How much of the shake the player wants, and how much wider a lens. */
+  shakeScale = 1;
+  lensOffset = 0;
+  /** Thumbs on the glass. Held upright, the car then stands above them and not under them. */
+  thumbs = false;
 
   /** Vertical shake amplitude, driven by kerbs and lock-ups. */
   private shake = 0;
@@ -386,6 +451,12 @@ export class CameraDirector {
     return this.mode;
   }
 
+  /** The next picture has nothing to do with the last one. */
+  jump(): void {
+    this.initialised = false;
+    this.solidPull = 0;
+  }
+
   setMode(mode: CameraMode): void {
     if (this.mode === mode) return;
     this.mode = mode;
@@ -446,8 +517,8 @@ export class CameraDirector {
     const surf = roadPoseUnderCar(
       track, car.renderS, car.renderLateral, heading, this.surfacePose,
     );
-    this.leanRoll = damp(this.leanRoll, clamp(-p.lateralG * 0.016, -0.06, 0.06), 8, dt);
-    this.leanPitch = damp(this.leanPitch, clamp(p.longitudinalG * 0.012, -0.05, 0.05), 8, dt);
+    this.leanRoll = damp(this.leanRoll, corneringRoll(p.lateralG), 8, dt);
+    this.leanPitch = damp(this.leanPitch, corneringPitch(p.longitudinalG), 8, dt);
     this.rigRoll = surf.roll + this.leanRoll;
     this.rigPitch = surf.pitch + this.leanPitch;
 
@@ -639,48 +710,10 @@ export class CameraDirector {
       }
 
       case 'onboard-t': {
-        // The broadcast T-cam: the pod on top of the roll hoop, looking forward
-        // over the driver's head.
-        //
-        // IT USED TO BE 0.40m BEHIND THE CAR'S CENTRE, WHICH IS IN FRONT OF THE
-        // DRIVER, and that is the whole of the "two thick black tubes sweep
-        // across the lower half of the frame in a wide shallow X" report.
-        // `probe:framing` measured it on all eleven circuits and got the same
-        // answer everywhere: the crown of the halo at 82 per cent of frame
-        // height, the driver's helmet at 145 per cent — off the bottom
-        // entirely — and the wheel at 103. A hoop whose crown is at 82 per cent
-        // and whose rails leave through the bottom edge is not a hoop in the
-        // picture at all; it is two diagonals lying in the bottom fifth of it,
-        // with nothing above them and nothing below, which is exactly what a
-        // pair of black pipes laid over the shot looks like.
-        //
-        // The cause is that a camera close in FRONT of the hoop sees it in
-        // extreme perspective: the crown is only 1.15m away and 0.33m below, so
-        // it subtends 16 degrees of depression and pins itself to the bottom of
-        // the frame however wide the lens is. Standing back behind the hoop
-        // instead — 0.80m back and 1.10m up, on the roll hoop where a T-cam
-        // actually lives — halves the depression and the hoop rises into the
-        // frame as an arc. Measured: crown 66 per cent, helmet crown 86, wheel
-        // rim 79, mirrors at 69 per cent of frame width, horizon 42. Every one
-        // of those is within a few points of the reference onboards, and the
-        // helmet now subtends 23 per cent of frame width against the
-        // reference's 21.
-        this.desired.set(
-          car.renderX - sinH * 0.80,
-          carY + 1.10,
-          car.renderZ - cosH * 0.80,
-        );
-        // Aim on the road twenty metres up, which is 3.4 degrees of nose-down
-        // and puts the horizon at 42 per cent of frame height. Not further: the
-        // aim point and the eye TOGETHER set the pitch, and a distant aim
-        // flattens it until the shot is all sky and the hoop drops back out of
-        // the bottom of the frame.
-        this.lookTarget.set(
-          car.renderX + sinH * 20,
-          carY - 0.10,
-          car.renderZ + cosH * 20,
-        );
-        this.applySmoothed(dt, 60, 20, this.anchor);
+        // The broadcast T-cam: on the pod itself, on top of the airbox, looking
+        // down over the helmet. Bolted to the car like the cockpit camera. From
+        // any further back the airbox stands between the lens and the driver.
+        this.updateCockpit(dt, car, track, carY, POD_EYE);
         break;
       }
 
@@ -840,10 +873,19 @@ export class CameraDirector {
       fovRate = 9;
     } else {
       const f = FOV[this.mode];
-      targetFov = f.base + clamp01(this.smoothSpeed / 95) * f.gain;
+      targetFov = f.base + clamp01(this.smoothSpeed / 95) * f.gain + this.lensOffset;
     }
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = damp(this.camera.fov, targetFov, fovRate, dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    // An upright screen is narrower than the car at the usual distance, and the
+    // pedals would be on its wheels. From behind and above, the picture is wider.
+    const zoom = this.thumbs && this.camera.aspect < 0.8 && !this.shot
+      && (this.mode === 'chase' || this.mode === 'tv' || this.mode === 'drone') ? UPRIGHT_ZOOM : 1;
+    if (this.camera.zoom !== zoom) {
+      this.camera.zoom = zoom;
       this.camera.updateProjectionMatrix();
     }
 
@@ -851,13 +893,40 @@ export class CameraDirector {
     // Driven by the physics' own vibration output, so it fires on kerbs and
     // lock-ups rather than being sprinkled on for effect.
     const targetShake = p.vibration
-      * (isOnboardMode(this.mode) || this.mode === 'bumper' ? 0.09 : 0.035);
+      * (isOnboardMode(this.mode) || this.mode === 'bumper' ? 0.018 : 0.007) * this.shakeScale;
     this.shake = damp(this.shake, targetShake, 12, dt);
     if (this.shake > 0.0005) {
       this.shakePhase += dt * 55;
       this.camera.position.y += Math.sin(this.shakePhase) * this.shake;
       this.camera.position.x += Math.sin(this.shakePhase * 1.7) * this.shake * 0.5;
     }
+
+    let solid = !isOnboardMode(this.mode);
+    if (this.shot) {
+      const was = this.shotCut;
+      const { fov, solid: stops, cut } = this.shot(this.camera.position, this.smoothedLook, carY);
+      if (cut !== was) { this.shotCut = cut; this.solidPull = 0; }
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(this.smoothedLook);
+      if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+      solid = stops;
+    } else if (this.shotCut !== -1) {
+      // Back to the car, from wherever the picture was.
+      this.shotCut = -1;
+      this.initialised = false;
+      this.solidPull = 0;
+    } else if (this.lookBack) {
+      this.camera.position.set(car.renderX - sinH * BACK_EYE.behind, carY + BACK_EYE.up, car.renderZ - cosH * BACK_EYE.behind);
+      this.smoothedLook.set(car.renderX - sinH * 40, carY + 0.2, car.renderZ - cosH * 40);
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(this.smoothedLook);
+      if (this.camera.fov !== BACK_EYE.fov) { this.camera.fov = BACK_EYE.fov; this.camera.updateProjectionMatrix(); }
+      solid = false;
+    } else if (this.lookedBack) {
+      this.initialised = false;
+      this.solidPull = 0;
+    }
+    this.lookedBack = this.lookBack;
 
     // Never let the camera drop below the road.
     //
@@ -884,9 +953,14 @@ export class CameraDirector {
     // chase camera going under the road — and stops lifting an onboard eye.
     const roadY = bankedCarGroundY(track, car.renderS, car.renderLateral);
     const minY = roadY + MIN_CAMERA_HEIGHT_M;
-    if (this.camera.position.y < minY) this.camera.position.y = minY;
+    if (!this.shot && this.camera.position.y < minY) this.camera.position.y = minY;
+    // Nor inside the bank beside it, which can stand higher than the road does.
+    if (this.groundAt && (this.shot || !isOnboardMode(this.mode))) {
+      const bank = this.groundAt(this.camera.position.x, this.camera.position.z) + GROUND_CLEARANCE_M;
+      if (this.camera.position.y < bank) this.camera.position.y = bank;
+    }
 
-    if (world) this.keepOutOfSolids(dt, world, car.renderX, car.renderZ, roadY);
+    if (world) this.keepOutOfSolids(dt, world, car.renderX, car.renderZ, roadY, solid);
   }
 
   /**
@@ -915,14 +989,14 @@ export class CameraDirector {
    * for a building there is no height that helps.
    */
   private keepOutOfSolids(
-    dt: number, world: WorldModel, carX: number, carZ: number, roadY: number,
+    dt: number, world: WorldModel, carX: number, carZ: number, roadY: number, solid: boolean,
   ): void {
     const field = world.obstacles;
     const cam = this.camera.position;
     // An onboard camera is bolted to the car. It is inside the car, the car is
     // never inside anything solid, and moving it "toward the car" is a no-op
     // that would only risk perturbing a rig which must not be perturbed.
-    const target = !isOnboardMode(this.mode) && !field.isEmpty;
+    const target = solid && !field.isEmpty;
 
     let want = 0;
     if (target) {
@@ -962,6 +1036,20 @@ export class CameraDirector {
           if (travelled >= span) break;
         }
         if (travelled > 0) want = Math.min(SOLID_MAX_PULL, travelled / span);
+
+        // A following camera also stays on the car's side of a wall. A car
+        // turned round against the barrier has its camera out in the crowd,
+        // looking back through the fence, and the fence is drawn four metres
+        // high whatever the height of the wall it stands on. From the car
+        // outwards, so what is found is the first wall and not the last.
+        if (this.shot || this.mode === 'chase' || this.mode === 'tv') {
+          field.query((carX + cam.x) / 2, (carZ + cam.z) / 2, span / 2 + SOLID_CLEARANCE_M, this.solidHits);
+          let reach = span;
+          for (const i of this.solidHits) {
+            reach = Math.min(reach, entryDistance(field.obstacles[i], carX, carZ, -dirX, -dirZ) - SOLID_CLEARANCE_M);
+          }
+          if (reach < span) want = Math.max(want, Math.min(SOLID_MAX_PULL, 1 - reach / span));
+        }
       }
     }
 
@@ -971,6 +1059,8 @@ export class CameraDirector {
 
     cam.x += (carX - cam.x) * this.solidPull;
     cam.z += (carZ - cam.z) * this.solidPull;
+    // Close to, a following camera looks down on the car or it sees only wing.
+    if (this.mode === 'chase' || this.mode === 'tv') cam.y += this.solidPull * SOLID_LIFT_M;
     // The aim has not changed, but the eye has, so it has to be re-resolved.
     // The cockpit builds its orientation from Euler angles and is excluded
     // above, so `smoothedLook` is always the right target here.
@@ -1118,7 +1208,7 @@ export class CameraDirector {
     // carrying the car's own furniture across the frame with it: from the
     // roll-hoop pod a head turn slides the halo, the rim and the mirrors bodily
     // sideways, and from inside the driver's own skull it does what turning
-    // your head does. Fourteen degrees, damped at 2.4 per second so it leads
+    // your head does. Thirteen degrees, damped at 2.4 per second so it leads
     // the car into the corner instead of snapping to it.
     const lookAheadM = clamp(25 + p.speedMs * 1.1, 30, 120);
     const aheadHeading = track.headingAt(car.renderS + lookAheadM);
@@ -1157,7 +1247,7 @@ export class CameraDirector {
    * chicane and rolls the horizon; composing yaw, pitch and roll keeps the
    * horizon level except for the deliberate chassis roll.
    */
-  private updateCockpit(dt: number, car: CarEntry, track: TrackSpline, carY: number): void {
+  private updateCockpit(dt: number, car: CarEntry, track: TrackSpline, carY: number, from: Eye = HOOP_EYE): void {
     const p = car.physics;
 
     // Chassis attitude — matching what the renderer applies to the car body, so
@@ -1176,7 +1266,7 @@ export class CameraDirector {
     // shift. That is the "swim" that made the rim and the halo look like they
     // were floating rather than bolted down; the rotation angles were already
     // right, it was the position that was wrong.
-    this.eye.set(EYE_X, EYE_Y, EYE_Z);
+    this.eye.set(from.x, from.y, from.z);
     this.carEuler.set(this.rigPitch, car.renderHeading, this.rigRoll, 'YXZ');
     this.eye.applyEuler(this.carEuler);
     this.camera.position.set(
@@ -1208,7 +1298,7 @@ export class CameraDirector {
     // roll hoop and the wheel, the halo and the mirrors are bolted to the same
     // tub, so nothing car-local may move in this frame when the road pitches.
     this.aimFromCar(
-      car.renderHeading, this.rigPitch, this.rigRoll, this.headYaw, EYE_PITCH,
+      car.renderHeading, this.rigPitch, this.rigRoll, from === POD_EYE ? 0 : this.headYaw, from.pitch,
     );
     this.initialised = false;
   }

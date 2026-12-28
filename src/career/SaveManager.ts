@@ -6,9 +6,14 @@ import {
 import {
   DEFAULT_GAMEPAD_SETTINGS, normaliseGamepadSettings, type GamepadSettings,
 } from '../input/GamepadProfile';
-import { aidPreset, DEFAULT_AID_PRESET, type AidPresetId } from '../physics/DriverAids';
+import {
+  aidPreset, DEFAULT_AID_PRESET, normaliseAidOverrides, type AidOverrides, type AidPresetId,
+} from '../physics/DriverAids';
+import { DEFAULT_VOICES, type VoiceSettings } from '../audio/voiceSettings';
 import { DEFAULT_STEERING_FEEL, steeringFeel } from '../input/SteeringFeel';
-import { DEFAULT_WEEKEND_OPTIONS, type WeekendOptions } from '../race/WeekendFormat';
+import type { TouchSteering } from '../input/TouchPads';
+import type { WeekendOptions } from '../race/WeekendFormat';
+import { CAREER_WEEKEND } from './Weekend';
 import {
   DEFAULT_GRAPHICS, normaliseGraphics, normaliseTier,
   type GraphicsSettings, type QualityTier,
@@ -33,6 +38,8 @@ import {
  */
 
 const STORAGE_PREFIX = 'f1sim.career.';
+/** Two earlier copies of each career, newest first. */
+const BACKUP_SUFFIXES = ['.backup1', '.backup2'] as const;
 const INDEX_KEY = 'f1sim.saves';
 const SETTINGS_KEY = 'f1sim.settings';
 /**
@@ -40,6 +47,9 @@ const SETTINGS_KEY = 'f1sim.settings';
  * See `src/career/SaveCodec.ts` for what a version actually means here.
  */
 export { SAVE_VERSION as CURRENT_SAVE_VERSION } from './CareerState';
+
+/** A load that came from a backup says so, because the player has lost a little. */
+export type CareerLoad = LoadResult & { recovered?: true };
 
 export interface SaveSlotInfo {
   id: string;
@@ -56,6 +66,8 @@ export interface GameSettings {
   speedSensitiveSteering: boolean;
   /** Which set of driving aids the car runs. See `physics/DriverAids`. */
   aids: AidPresetId;
+  /** Single aids the player has set differently from that preset. */
+  aidOverrides: AidOverrides;
   /**
    * Which keyboard steering feel is in use — a `SteeringFeelId`.
    *
@@ -65,7 +77,12 @@ export interface GameSettings {
    * See `src/input/SteeringFeel.ts` and issue #46.
    */
   steeringFeel: string;
-  tiltSteering: boolean;
+  /**
+   * How a touchscreen steers. Null until the player has been asked, and played as
+   * turning the phone. Files from before hold `tiltSteering`, which was off because
+   * it came that way and not because anybody chose it, so it is not read.
+   */
+  touchSteering: TouchSteering | null;
   /**
    * The render tier, or `auto` to let the device be measured.
    *
@@ -84,8 +101,12 @@ export interface GameSettings {
    * See `src/render/QualityTiers.ts`.
    */
   graphics: GraphicsSettings;
+  /** The player changes gear, not the car. */
+  manualGears: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
+  /** Your best lap driving along with you, in practice and qualifying. */
+  ghostCar: boolean;
   /**
    * How hard the AI field is to race against.
    *
@@ -124,22 +145,23 @@ export interface GameSettings {
    * finishes — see `Main.playIntro`.
    */
   introSeen: boolean;
+  /** Which opening film was last shown here. A new film is shown once to everybody. */
+  filmSeen: string;
+  /** Who the player is in a quick race: a driver id from `data/teams`, picked in the paddock. Empty is themselves. */
+  quickDriver: string;
+  /** The list of keys has been shown once. It is on H after that. */
+  helpSeen: boolean;
+  /** How big everything drawn over the race is. 1 is the designed size, 0 follows the screen. */
+  hudScale: number;
   /**
-   * Speak the team radio out loud, using the browser's speech synthesiser.
+   * Who talks during a session. See `src/commentary/RaceVoices.ts`.
    *
-   * OFF BY DEFAULT, and that is a judgement rather than caution. Every other
-   * sound in this game is synthesised from the simulation and can be made as
-   * good as the effort put into it; this one is whatever voice the player's
-   * operating system happens to ship, and it cannot be processed — synthesised
-   * speech cannot be routed into WebAudio on any current browser, so the band
-   * limiting, the saturation and the limiter shape the squelch and the noise
-   * bed around the voice but never the voice itself. See `src/audio/RadioChain`.
-   *
-   * The result is good on macOS and Windows, where the system voices are
-   * decent, and merely acceptable on a phone. A bad voice is worse than no
-   * voice, so it is offered rather than imposed.
+   * Everything is on except the words along the bottom. There used to be a
+   * `teamRadioVoice` here, off by default, for a browser reading the radio out like a
+   * train station. Files that still have it are left as they are: these are people, and
+   * a "no" to the machine was not a "no" to them.
    */
-  teamRadioVoice: boolean;
+  voices: VoiceSettings;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -147,22 +169,29 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cameraMode: 'chase',
   speedSensitiveSteering: true,
   aids: DEFAULT_AID_PRESET,
+  aidOverrides: {},
   steeringFeel: DEFAULT_STEERING_FEEL,
-  tiltSteering: false,
+  touchSteering: null,
   // AUTO, and it stays auto. A first run must not be made worse for anybody:
   // auto now starts a phone at `medium` rather than pinning it at `low`, and
   // measures from there.
   quality: 'auto',
   graphics: { ...DEFAULT_GRAPHICS },
+  manualGears: false,
   racingLine: true,
+  ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,
-  teamRadioVoice: false,
+  filmSeen: '',
+  quickDriver: '',
+  helpSeen: false,
+  hudScale: 0,
+  voices: { ...DEFAULT_VOICES },
   // Copied rather than shared: DEFAULT_SETTINGS is spread into a live settings
   // object, and a shared `profiles` map would let one career's controller
   // configuration leak into the defaults every other one starts from.
   gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
-  weekend: { ...DEFAULT_WEEKEND_OPTIONS },
+  weekend: { ...CAREER_WEEKEND },
 };
 
 /** True when localStorage is usable. Probed once. */
@@ -218,7 +247,14 @@ function removeRaw(key: string): void {
   }
 }
 
+/** Where in the championship a career is. A backup is kept for each new place. */
+const placeOf = (state: CareerState): string =>
+  (state.season?.year ?? 0) + '/' + (state.season?.tiers?.[state.tier]?.round ?? 0);
+
 export class SaveManager {
+  /** Where each career was at its last save, so most saves skip reading it back. */
+  private readonly lastPlace = new Map<string, string>();
+
   /** True when saves are only in memory and will be lost on reload. */
   get isEphemeral(): boolean {
     return !hasStorage();
@@ -241,7 +277,17 @@ export class SaveManager {
 
   /** Writes a career and updates the index. Returns false if only in memory. */
   save(id: string, state: CareerState): boolean {
-    const ok = writeRaw(STORAGE_PREFIX + id, encode(state));
+    // Storage that was refused earlier may have been allowed since.
+    if (storageAvailable === false) storageAvailable = null;
+    this.keepBackup(id, state);
+    const text = encode(state);
+    let ok = writeRaw(STORAGE_PREFIX + id, text);
+    // The career itself matters more than its copies: give up the oldest first.
+    for (const suffix of [...BACKUP_SUFFIXES].reverse()) {
+      if (ok || !hasStorage()) break;
+      removeRaw(STORAGE_PREFIX + id + suffix);
+      ok = writeRaw(STORAGE_PREFIX + id, text);
+    }
 
     const info: SaveSlotInfo = {
       id,
@@ -260,15 +306,50 @@ export class SaveManager {
   }
 
   /**
+   * Keeps the last save of the round that has just been left.
+   *
+   * Only when the round changes: a copy per save would hold the same ten
+   * minutes twice. And only when that save opens, so damage never replaces a
+   * good backup.
+   */
+  private keepBackup(id: string, state: CareerState): void {
+    const place = placeOf(state);
+    if (this.lastPlace.get(id) === place) return;
+    this.lastPlace.set(id, place);
+    const key = STORAGE_PREFIX + id;
+    const last = readRaw(key);
+    const was = decode(last);
+    if (!last || !was.ok || placeOf(was.state) === place) return;
+    const older = readRaw(key + BACKUP_SUFFIXES[0]);
+    if (older) writeRaw(key + BACKUP_SUFFIXES[1], older);
+    writeRaw(key + BACKUP_SUFFIXES[0], last);
+  }
+
+  /**
    * Loads a career, with the reason attached when it cannot be loaded.
+   *
+   * A damaged save falls back to its newest backup that opens. One from a newer
+   * build does not: it is whole, and an older copy would throw progress away.
    *
    * The reason matters. "This save was written by a newer build" and "this file
    * is not a save at all" want completely different things said to the player,
    * and the previous version of this returned `null` for both — so the only
    * message the game could show was the unhelpful one.
    */
-  loadResult(id: string): LoadResult {
-    return decode(readRaw(STORAGE_PREFIX + id));
+  loadResult(id: string): CareerLoad {
+    const main = decode(readRaw(STORAGE_PREFIX + id));
+    if (main.ok || main.reason === 'from-the-future') return main;
+    const copy = this.loadBackup(id);
+    return copy ? { ok: true, state: copy, recovered: true } : main;
+  }
+
+  /** The newest backup that opens, or null. */
+  loadBackup(id: string): CareerState | null {
+    for (const suffix of BACKUP_SUFFIXES) {
+      const copy = decode(readRaw(STORAGE_PREFIX + id + suffix));
+      if (copy.ok) return copy.state;
+    }
+    return null;
   }
 
   /** Loads a career, or null. The convenience form, for callers with nothing to say. */
@@ -278,7 +359,9 @@ export class SaveManager {
   }
 
   deleteSave(id: string): void {
+    this.lastPlace.delete(id);
     removeRaw(STORAGE_PREFIX + id);
+    for (const suffix of BACKUP_SUFFIXES) removeRaw(STORAGE_PREFIX + id + suffix);
     this.writeIndex(this.listSaves().filter((s) => s.id !== id));
   }
 
@@ -293,8 +376,10 @@ export class SaveManager {
     if (!raw) {
       return {
         ...DEFAULT_SETTINGS,
+        aidOverrides: {},
         gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
         graphics: { ...DEFAULT_GRAPHICS },
+        voices: { ...DEFAULT_VOICES },
       };
     }
     try {
@@ -314,7 +399,9 @@ export class SaveManager {
       // see what their car is doing. Coerced to a real id here so the screen,
       // the save and the controller all agree.
       merged.steeringFeel = steeringFeel(parsed.steeringFeel).id;
+      merged.touchSteering = parsed.touchSteering === 'turn' || parsed.touchSteering === 'stick' ? parsed.touchSteering : null;
       merged.aids = aidPreset(parsed.aids).id;
+      merged.aidOverrides = normaliseAidOverrides(merged.aids, parsed.aidOverrides);
       // The controller configuration is nested, so the shallow merge above
       // would hand back whatever shape happened to be on disk — including a
       // profile from an older build with a missing field, or a hand-edited one
@@ -325,7 +412,8 @@ export class SaveManager {
       // existed has no `weekend` key at all, and one written by a build with
       // fewer fields in it would leave the new ones undefined — which reaches
       // `raceLapsFor` as NaN and produces a race of NaN laps.
-      merged.weekend = { ...DEFAULT_WEEKEND_OPTIONS, ...(parsed.weekend ?? {}) };
+      merged.weekend = { ...CAREER_WEEKEND, ...(parsed.weekend ?? {}) };
+      merged.voices = { ...DEFAULT_VOICES, ...(parsed.voices ?? {}) };
       // And again for graphics, for the same reason and one more: this one
       // reaches `setPixelRatio`. A `resolution` of `null` or `NaN` from a save
       // written by hand or by a build that stored it differently produces a
@@ -341,8 +429,9 @@ export class SaveManager {
       return {
         ...DEFAULT_SETTINGS,
         gamepad: { ...DEFAULT_GAMEPAD_SETTINGS, profiles: {} },
-        weekend: { ...DEFAULT_WEEKEND_OPTIONS },
+        weekend: { ...CAREER_WEEKEND },
         graphics: { ...DEFAULT_GRAPHICS },
+        voices: { ...DEFAULT_VOICES },
       };
     }
   }
@@ -356,9 +445,8 @@ export class SaveManager {
     return JSON.stringify(JSON.parse(encode(state)), null, 2);
   }
 
-  /** Imports a career from JSON text. */
-  importSave(text: string): CareerState | null {
-    const r = decode(text);
-    return r.ok ? r.state : null;
+  /** Reads a career from a file's text, with the reason when it is not one. */
+  importSave(text: string): LoadResult {
+    return decode(text);
   }
 }

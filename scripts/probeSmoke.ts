@@ -141,7 +141,7 @@ const RECORD_SETTLE_MS = Number(process.env.SMOKE_RECORD_MS ?? 700);
  * Everything else on the front end is followed.
  */
 const NO_FOLLOW = [
-  /^Confirm — to the grid$/,
+  /^Go to the grid$/,
   /^To the Garage$/,
   /^Watch /,
   /^Skip /,
@@ -287,9 +287,10 @@ interface Route { name: string; path: string[]; screen: string; expect?: string 
 /** Label on the rail, and the heading the panel prints when it is open. */
 const SETTINGS_TABS: [string, string][] = [
   ['Opposition', 'Opposition'],
-  ['Driving', 'Driving and assists'],
+  ['Driving help', 'Driving help'],
   ['Controls', 'Controls'],
-  ['Camera', 'Camera'],
+  ['View', 'View'],
+  ['Comfort', 'Comfort'],
   ['Audio', 'Audio'],
   ['Video', 'Video'],
   ['Weekend', 'Race weekend'],
@@ -317,10 +318,12 @@ const REQUIRED: Route[] = [
   { name: 'My Team create', path: ['My Team'], screen: 'career-create' },
   { name: 'Team create', path: ['My Team', 'Next: the team'], screen: 'team-create' },
   { name: 'Paddock', path: ['Paddock'], screen: 'paddock' },
+  { name: 'A driver on the grid', path: ['Paddock', 'Profile'], screen: 'grid-driver' },
   { name: 'Quick Race — session select', path: ['Quick Race'], screen: 'session-select' },
   { name: 'Car setup', path: ['Quick Race', 'Car Setup'], screen: 'setup' },
   { name: 'Briefing (Grand Prix)', path: ['Quick Race', 'Grand Prix'], screen: 'briefing' },
-  { name: 'Strategy', path: ['Quick Race', 'Grand Prix', 'Race Strategy'], screen: 'strategy' },
+  // A Quick weekend is one stint and has no plan to make, so this asks for a longer one.
+  { name: 'Strategy', path: ['Quick Race', 'Medium', 'Grand Prix', 'Tyre plan'], screen: 'strategy' },
   { name: 'Continue — career hub', path: ['Continue'], screen: 'career-hub' },
   { name: 'Standings', path: ['Continue', 'Standings'], screen: 'standings' },
   // All four report the screen id `team-hq`, so `expect` is what proves the
@@ -345,8 +348,8 @@ const REQUIRED: Route[] = [
   //
   // Nine routes for three screen ids, and the reason there are nine is the
   // reason there are eight settings routes: `driver-details` is ONE shell id
-  // carrying six sub-tabs, and a required route that only checked the id would
-  // pass with all six collapsed onto Contracts. `expect` is the sub-tab's own
+  // carrying seven tabs, and a required route that only checked the id would
+  // pass with all of them collapsed onto the first. `expect` is the sub-tab's own
   // heading, which `showDriverDetails` puts in `.page-title`.
   //
   // Every one of these is a view onto `src/career/DriverRatings.ts`. They are
@@ -357,9 +360,12 @@ const REQUIRED: Route[] = [
   // Team signing board. There is one market now, at its own screen id, doing
   // both jobs — see the note where `TeamHQ.driverMarket` was.
   { name: 'Driver market', path: ['Continue', 'Driver Market'], screen: 'driver-market' },
+  // It opens on the player's own page, which is headed with their name.
+  { name: 'Driver details', path: ['Continue', 'Driver Details'], screen: 'driver-details' },
+  { name: 'People', path: ['Continue', 'People'], screen: 'people', expect: 'People' },
   {
-    name: 'Driver details — Contracts', path: ['Continue', 'Driver Details'],
-    screen: 'driver-details', expect: 'Contracts',
+    name: 'Driver details — Contract', path: ['Continue', 'Driver Details', 'Contract'],
+    screen: 'driver-details', expect: 'Contract',
   },
   {
     name: 'Driver details — Accolades', path: ['Continue', 'Driver Details', 'Accolades'],
@@ -375,14 +381,14 @@ const REQUIRED: Route[] = [
     screen: 'driver-details', expect: 'Recognition',
   },
   {
-    name: 'Driver details — Ratings graph',
-    path: ['Continue', 'Driver Details', 'Driver Ratings Graph'],
-    screen: 'driver-details', expect: 'Driver Ratings Graph',
+    name: 'Driver details — Progress',
+    path: ['Continue', 'Driver Details', 'Progress'],
+    screen: 'driver-details', expect: 'Progress',
   },
   {
     name: 'Driver details — Comparison',
-    path: ['Continue', 'Driver Details', 'Driver Rating Comparison'],
-    screen: 'driver-details', expect: 'Driver Rating Comparison',
+    path: ['Continue', 'Driver Details', 'Compare'],
+    screen: 'driver-details', expect: 'Compare',
   },
   { name: 'Ratings reveal', path: ['Continue', 'Driver Details', 'Ratings'], screen: 'ratings' },
 
@@ -417,8 +423,8 @@ const REQUIRED: Route[] = [
   { name: 'Opening titles', path: ['Opening titles'], screen: 'intro' },
   { name: 'Podium', path: ['Continue', 'Simulate Race'], screen: 'podium' },
   {
-    name: 'Press conference', path: ['Continue', 'Simulate Race', 'Press conference'],
-    screen: 'presser', expect: 'Press conference',
+    name: 'Press conference', path: ['Continue', 'Simulate Race', 'Talk to the press'],
+    screen: 'presser',
   },
   { name: 'Garage', path: ['Paddock', 'Into the garage'], screen: 'garage' },
 ];
@@ -734,7 +740,7 @@ async function main(): Promise<void> {
   const firstRunKey = identify(firstRun);
   let repaints = 0;
   for (const b of firstRun.buttons) {
-    if (b.label === 'Start driving') continue;
+    if (b.label === 'Continue') continue;
     if (!await click(b.label)) continue;
     repaints++;
     check(identify(await snap()) === firstRunKey,
@@ -749,22 +755,30 @@ async function main(): Promise<void> {
     + [...new Set(errors)].slice(0, 3).join(' | '));
   errors = [];
 
-  check(await click('Start driving'), '"Start driving" is not on the first-run screen');
+  check(await click('Continue'), '"Continue" is not on the first-run screen');
   let s = await snap();
   check(s.screen === 'menu',
-    `"Start driving" should land on the main menu, landed on "${s.screen}"`);
+    `"Continue" should land on the main menu, landed on "${s.screen}"`);
 
   // A career, so `Continue` exists — and a My Team career, because `Team HQ`
   // is conditional on one and is otherwise a screen no walk can ever open.
   const seeds: [string, string[]][] = [
-    ['career', ['Start Career', 'Take the seat']],
-    ['My Team career', ['My Team', 'Next: the team', 'Enter the championship']],
+    ['career', ['Start Career', 'Take the seat', 'Quick']],
+    ['My Team career', ['My Team', 'Next: the team', 'Next: colours', 'Next: engine',
+      'Next: teammate', 'Next: check', 'Enter the championship', 'Quick']],
   ];
   for (const [name, steps] of seeds) {
     for (const step of steps) {
       check(await click(step), `seeding a ${name}: "${step}" was not on the screen`);
     }
     s = await snap();
+    // Somebody may be waiting at the gate. Any answer leads on to the hub.
+    if (s.screen === 'event') {
+      const answer = s.buttons.find((b) => b.label.length > 0);
+      check(!!answer && await click(answer.label), `the opening conversation of a ${name} has no answer`);
+      check(await click('Continue'), `the opening conversation of a ${name} has no way on`);
+      s = await snap();
+    }
     check(s.screen === 'career-hub',
       `seeding a ${name} should land on the career hub, landed on "${s.screen}"`);
     // Back to the front page for the next one. This is the one place the walk

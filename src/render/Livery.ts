@@ -1186,7 +1186,9 @@ function paintCar(
     top.text(1.68, 0, sponsor(2), { heightM: 0.028, colour: noseInk, weight: 700, maxM: 0.24, turn: up });
     top.text(2.72, 0, sponsor(0), { heightM: 0.024, colour: c.ink, weight: 700, maxM: 0.14, turn: up });
     both((s) => {
-      top.text(2.62, 0.54 * s, sponsor(0), { heightM: 0.085, colour: c.ink, weight: 900, maxM: 0.62, turn: up });
+      // On the second element of the front wing, which sweeps back towards the tips:
+      // ahead of the brackets, and clear of the flap behind, which would cut the letters.
+      top.text(2.768, 0.54 * s, sponsor(0), { heightM: 0.066, colour: c.ink, weight: 900, maxM: 0.58, turn: up + 0.15 * s });
       top.text(0.30, 0.35 * s, sponsor(1), { heightM: 0.044, colour: c.ink, weight: 800, maxM: 0.24, turn: up });
     });
     if (d.mark >= 0 && !brand.badge) top.mark(1.32, 0, d.mark, 0.16, css(shade(spec.colour, light ? -0.55 : 0.18)), c.accent);

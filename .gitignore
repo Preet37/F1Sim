@@ -41,15 +41,28 @@ cockpit-out-low/
 /reference
 /node_modules
 
-# Fetched CC0/OFL assets. The skies and scans the game loads are committed;
+# Fetched CC0/OFL assets. The skies, scans, pictures and fonts the game loads are committed;
 # regenerate the rest with `npx tsx scripts/fetchAssets.ts`
 public/assets/*
 !public/assets/LICENSES.md
-!public/assets/hdri/
-public/assets/hdri/night/
-public/assets/hdri/sunset/
 !public/assets/materials/
-public/assets/materials/carbon/
+public/assets/materials/*/
+public/assets/materials/manifest.json
+!public/assets/materials/packed/
+!public/assets/people/
+!public/assets/places/
+!public/assets/fonts/
+!public/assets/sky/
+!public/assets/story/
+public/assets/story/*
+!public/assets/story/people/
+!public/assets/story/sets/
+!public/assets/story/cards/
+!public/assets/world/
+!public/assets/voice/
+!public/assets/film/
+# Finished recordings, kept so that only changed lines are made again.
+tools/voice/.cache/
 
 # THIRD-PARTY ARTWORK. Issue #36.
 #

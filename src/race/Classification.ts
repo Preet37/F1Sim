@@ -320,6 +320,11 @@ export function rankSegment<T extends QualifyingCar>(runners: readonly T[]): T[]
   });
 }
 
+/** Qualifying that is one session and knocks nobody out, as in F2 and F3. */
+export function isOnlySession(config: { qualifyingPhase?: number; advancing?: number }): boolean {
+  return config.qualifyingPhase === 1 && config.advancing === undefined;
+}
+
 /**
  * Where the cut falls, and what sits below it.
  *

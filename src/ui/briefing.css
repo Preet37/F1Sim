@@ -21,49 +21,41 @@
 
 .decision {
   display: grid;
-  grid-template-columns: 3px minmax(0, 1fr) auto;
-  gap: 0 12px;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 0 14px;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: linear-gradient(180deg, var(--carbon-2), var(--carbon-1));
-  box-shadow: var(--plate-lift);
-  overflow: hidden;
+  padding: 4px 6px 4px 18px;
+  border-radius: var(--card-r, 10px);
+  background: var(--carbon-1);
 }
-/* The urgency rail down the leading edge. Green is deliberately not used here:
+/* How soon: a dot in front of the line. Green is deliberately not used here:
    nothing in this list is good news, it is all work. */
-.decision::before { content: ''; display: block; align-self: stretch; background: var(--ink-3); }
+.decision::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
 .decision.now::before { background: var(--sig-red); }
 .decision.soon::before { background: var(--sig-yellow); }
 .decision-text { padding: 11px 0; min-width: 0; }
 .decision-label {
-  font-family: var(--font-display);
-  font-stretch: 116%;
-  font-weight: 800;
-  text-transform: uppercase;
-  font-size: 13.5px;
-  letter-spacing: 0.02em;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 16px;
 }
-.decision-why { font-size: 12.5px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
+.decision-why { font-size: 14px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
 .decision-go {
   margin-right: 12px;
-  background: var(--carbon-3, #171c24);
-  border: 1px solid var(--line-2);
-  border-radius: 5px;
+  background: var(--carbon-3, #232a35);
+  border: 0;
+  border-radius: 8px;
   color: var(--ink);
-  font-family: var(--font-data);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  padding: 8px 12px;
+  font: 600 14px var(--font-ui);
+  padding: 10px 16px;
   cursor: pointer;
   white-space: nowrap;
 }
-.decision-go:hover { border-color: var(--ink-3); }
+.decision-go:hover { filter: brightness(1.18); }
 .decision-go:focus-visible { outline: 2px solid var(--sig-white); outline-offset: 1px; }
 
 .decisions-clear {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--ink-3);
   border: 1px dashed var(--line-2);
   border-radius: 6px;
@@ -75,51 +67,36 @@
    THE NEWS
    ========================================================================== */
 
-.news {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--carbon-1);
-  overflow: hidden;
-  margin-bottom: 16px;
-}
-.newsitem {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 12px;
-  padding: 10px 14px 11px;
-  border-top: 1px solid var(--line);
-}
-.newsitem:first-child { border-top: 0; }
-/* The player's own stories are lit and everybody else's are not. That single
-   distinction is what stops a feed of twelve lines reading as wallpaper. */
-.newsitem.mine { background: rgba(120, 220, 160, 0.045); }
-.newsitem-kind {
-  font-family: var(--font-data);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  padding-top: 3px;
-  white-space: nowrap;
-}
-.newsitem.k-warning .newsitem-kind { color: var(--sig-red); }
-.newsitem.k-factory .newsitem-kind { color: var(--sig-purple, #b18cf0); }
+.news { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr); gap: 10px; margin-bottom: 18px; }
+.newsitem { display: flex; flex-direction: column; padding: 16px 18px; border-radius: var(--card-r, 10px); background: var(--carbon-1); min-width: 0; }
+/* The first story is the front page. */
+.newsitem:first-child { grid-row: span 2; justify-content: flex-end; min-height: 190px; padding: 22px 24px;
+  background: radial-gradient(120% 130% at 0% 0%, color-mix(in srgb, var(--team, #55606e) 34%, transparent), transparent 62%), var(--carbon-2); }
+.newsitem-kind { font-size: 13px; font-weight: 600; color: var(--ink-3); margin-bottom: 6px; }
+.newsitem.k-warning .newsitem-kind { color: #ff8a80; }
 .newsitem.k-transfer .newsitem-kind,
-.newsitem.k-departure .newsitem-kind { color: var(--sig-yellow); }
-.newsitem-body { min-width: 0; }
-.newsitem-head {
-  font-family: var(--font-display);
-  font-stretch: 114%;
-  font-weight: 700;
-  font-size: 14px;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
+.newsitem.k-departure .newsitem-kind { color: #f0c64a; }
+.newsitem-head { font-family: var(--font-ui); font-weight: 700; font-size: 16px; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+.newsitem:first-child .newsitem-head { font-size: clamp(22px, 2.3vw, 32px); line-height: 1.15; }
+.newsitem-detail { font-size: 14px; color: var(--ink-2); margin-top: 5px; line-height: 1.45; }
+.newsitem-by { font-size: 13px; color: var(--ink-3); margin-top: 6px; }
+.newsitem.k-quote .newsitem-kind { color: #8fc7ff; }
+.newsitem:first-child .newsitem-detail { font-size: 16px; margin-top: 8px; }
+/* Beside the front page there is room for four. Fewer fill it, and a sixth does not start a row of its own. */
+@media (min-width: 901px) {
+  .newsitem:nth-child(n + 6) { display: none; }
+  .newsitem:only-child { grid-column: 1 / -1; }
+  .newsitem:nth-child(2):last-child { grid-row: span 2; }
+  .newsitem:nth-child(4):last-child { grid-column: span 2; }
+  .newsitem:nth-child(2):nth-last-child(-n + 2), .newsitem:nth-child(3):last-child { grid-column: span 2; }
 }
-.newsitem.lead .newsitem-head { font-size: 19px; font-weight: 800; text-transform: uppercase; }
-.newsitem-detail { font-size: 12.5px; color: var(--ink-2); margin-top: 3px; line-height: 1.45; }
 
+@media (max-width: 900px) {
+  .news { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .newsitem:first-child { grid-row: auto; grid-column: 1 / -1; min-height: 140px; }
+}
 @media (max-width: 560px) {
-  .newsitem { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .decision { grid-template-columns: 3px minmax(0, 1fr); }
-  .decision-go { grid-column: 2; margin: 0 12px 11px 0; justify-self: start; }
+  .news { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .decision { padding-right: 12px; }
+  .decision-go { margin-right: 0; }
 }

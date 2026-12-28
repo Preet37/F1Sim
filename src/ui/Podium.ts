@@ -1,8 +1,6 @@
 import './career.css';
 import './people/people.css';
-import { driverPortraitSvg } from './DriverPortrait';
-import { figureSvg } from './people/Figure';
-import { lookFor, type PersonLook } from './people/Look';
+import { driverPicture } from './people/Portrait';
 import { hex, helmetForDriver, type HelmetDesign } from '../career/Identity';
 
 /**
@@ -39,10 +37,9 @@ export interface PodiumEntry {
   /** "+4.281", "+1 LAP", or empty for the winner. */
   gap: string;
   isPlayer: boolean;
+  raceNumber?: number;
   /** The player's designed helmet. Omitted for the AI, which derives one. */
   helmet?: HelmetDesign;
-  /** Overrides the generated face. Rarely needed. */
-  look?: PersonLook;
 }
 
 export interface PodiumSpec {
@@ -70,9 +67,14 @@ export function buildPodium(parent: HTMLElement, spec: PodiumSpec): HTMLElement 
   line.textContent = v.line;
   wrap.appendChild(line);
 
+  const stage = document.createElement('div');
+  stage.className = 'pod-stage';
+  stage.style.setProperty('--team', hex(spec.top3[0]?.colour ?? 0x2b3440));
+  wrap.appendChild(stage);
+  confetti(stage, spec.top3[0]);
   const pod = document.createElement('div');
   pod.className = 'podium';
-  wrap.appendChild(pod);
+  stage.appendChild(pod);
 
   // Second, first, third — the arrangement of the real object.
   for (const [slot, pos] of [1, 0, 2].entries()) {
@@ -95,44 +97,12 @@ export function buildPodium(parent: HTMLElement, spec: PodiumSpec): HTMLElement 
     const helmet = e.helmet ?? helmetForDriver(e.driverId);
     step.style.setProperty('--me', hex(helmet.base));
 
-    // THE HELMET COMES OFF ON THE PODIUM.
-    //
-    // This step used to carry the helmet-and-shoulders bust from
-    // `DriverPortrait.ts`, and it was the one screen where that drawing was
-    // saying the wrong thing. A driver in a car is a helmet — that argument is
-    // made in `career/Identity.ts` and it is right. A driver on the top step is
-    // a person holding a trophy with their helmet in the other hand, and the
-    // first thing that happens up there, before the anthem, is that the helmet
-    // comes off. So this is a figure: race suit in the team's colours, both
-    // arms up, the trophy held in one hand, the winner's champagne in the
-    // other, and the helmet tucked at their side so the design the player made
-    // is still on the screen.
-    //
-    // BOTH ARMS, AND LEGS. `reference/target/82.png` is the specification and
-    // it is a full-body shot: the winner has both hands above his head and you
-    // can see him standing on the step. What this drew until #22 was a torso
-    // cropped at the waist with ONE constant-width stroke going up to a trophy
-    // and no hand on the end of it — the user's "forget about the lego people"
-    // in a different register.
     const art = document.createElement('div');
     art.className = 'pod-art';
-    const fig = figureSvg(e.look ?? lookFor(e.driverId, 'driver'), {
-      uid: 'pod-' + pos,
-      suit: hex(e.colour),
-      accent: hex(e.accent),
-      team: hex(e.colour),
-      pose: 'raised',
-      trophy: (['gold', 'silver', 'bronze'] as const)[pos] ?? 'bronze',
-      champagne: pos === 0,
-    });
-    fig.setAttribute('class', 'person-figure pod-figure');
-    art.appendChild(fig);
-
-    // The helmet, at the hip, at a size that reads as an object being carried
-    // rather than as a second portrait.
-    const lid = driverPortraitSvg(helmet, { bust: false, uid: 'podh-' + pos });
-    lid.setAttribute('class', 'pod-helmet');
-    art.appendChild(lid);
+    art.appendChild(driverPicture(helmet, {
+      suit: e.colour, accent: e.accent, number: e.raceNumber, pose: 'raised',
+      alt: e.firstName + ' ' + e.lastName + ', lifting the trophy',
+    }));
     step.appendChild(art);
 
     const block = document.createElement('div');
@@ -140,12 +110,31 @@ export function buildPodium(parent: HTMLElement, spec: PodiumSpec): HTMLElement 
     step.appendChild(block);
 
     add(block, 'pod-pos', String(pos + 1));
-    add(block, 'pod-name', e.lastName.toUpperCase());
+    add(block, 'pod-name', e.isPlayer ? 'You' : e.lastName);
     add(block, 'pod-team', e.teamName);
     if (e.gap) add(block, 'pod-gap', e.gap);
   }
 
   return wrap;
+}
+
+/** Paper in the winner's colours. Falls once and settles; none of it for people who asked for less motion. */
+function confetti(stage: HTMLElement, winner: PodiumEntry | undefined): void {
+  if (!winner) return;
+  const sky = document.createElement('div');
+  sky.className = 'pod-confetti';
+  sky.setAttribute('aria-hidden', 'true');
+  const colours = [hex(winner.colour), hex(winner.accent), '#ffffff', '#f2c14e'];
+  for (let i = 0; i < 70; i++) {
+    const bit = document.createElement('i');
+    const r = (n: number): number => (Math.sin(i * 127.1 + n * 311.7) * 43758.5453) % 1;
+    const u = (n: number): number => Math.abs(r(n));
+    bit.style.cssText = `left:${(u(1) * 100).toFixed(1)}%;background:${colours[i % colours.length]};`
+      + `--fall:${(35 + u(2) * 62).toFixed(0)}%;--spin:${(r(3) * 720).toFixed(0)}deg;--drift:${(r(4) * 60).toFixed(0)}px;`
+      + `animation-delay:${(u(5) * 1.6).toFixed(2)}s;animation-duration:${(2.6 + u(6) * 2.4).toFixed(2)}s`;
+    sky.appendChild(bit);
+  }
+  stage.appendChild(sky);
 }
 
 /**
@@ -192,7 +181,7 @@ function verdictFor(spec: PodiumSpec): { title: string; line: string; cls: strin
   }
   return {
     title: 'Out at ' + spec.circuitName,
-    line: 'No classification. ' + winnerName + ' won it.',
+    line: 'You did not finish. ' + winnerName + ' won it.',
     cls: '',
   };
 }

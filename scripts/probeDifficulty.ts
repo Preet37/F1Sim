@@ -1,7 +1,7 @@
 import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
 import { getCircuit } from '../src/data/tracks/circuits';
 import { PHYSICS_DT } from '../src/core/SimClock';
-import { AI_DIFFICULTIES, type AIDifficultyId } from '../src/ai/AIVehicleController';
+import { AI_DIFFICULTIES, difficultyFor, type AILevelName } from '../src/ai/AIVehicleController';
 
 /**
  * Does the difficulty setting actually change anything?
@@ -20,7 +20,7 @@ import { AI_DIFFICULTIES, type AIDifficultyId } from '../src/ai/AIVehicleControl
 const CIRCUITS_TO_RUN = ['bahrain', 'monza', 'silverstone'];
 const SESSION_SECONDS = 420;
 const STEPS_PER_SECOND = Math.round(1 / PHYSICS_DT);
-const LEVELS: AIDifficultyId[] = ['easy', 'medium', 'hard'];
+const LEVELS: AILevelName[] = ['easy', 'medium', 'hard'];
 
 /** Smallest gap between adjacent levels that a driver would actually notice. */
 const MIN_STEP_PCT = 0.4;
@@ -78,6 +78,19 @@ for (const row of rows) {
     );
   }
   console.log('');
+}
+
+// The slider between the names: harder never means slower, and the names sit on it.
+for (let v = 5; v <= 100; v += 5) {
+  const a = difficultyFor(v - 5), b = difficultyFor(v);
+  if (b.paceScale <= a.paceScale || b.errorScale >= a.errorScale) {
+    console.log(`FAIL level ${v} is not harder than level ${v - 5}`);
+    failures++;
+  }
+}
+if (difficultyFor(50).paceScale !== AI_DIFFICULTIES.medium.paceScale) {
+  console.log('FAIL 50 on the slider is not Medium');
+  failures++;
 }
 
 console.log('SETTINGS');

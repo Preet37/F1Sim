@@ -4,100 +4,83 @@ import { applySetup, specForTeam, baselineSetupFor, type CarSetup, type VehicleS
 import { DRY_COMPOUNDS, WET_COMPOUNDS, getCompound, type CompoundId } from '../data/tires';
 import type { Team } from '../data/teams';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
+import { button, el } from './frontendKit';
 
 /**
- * The car setup sheet.
+ * The car setup page.
  *
- * Every control here writes into a `CarSetup`, which `applySetup` turns into the
- * actual `VehicleSpec` the physics integrates. There is no cosmetic slider on
- * this screen and no hidden "setup rating" — move the wing and the drag
- * coefficient changes, and the estimated top speed in the bar pinned to the top
- * of the page changes with it, because both are computed from the same spec the
- * car will be built from. That is why the derived readout is here, and why it
- * is pinned: it is the proof the setup reached the car, and proof you have to
- * scroll to find is proof nobody sees.
+ * Every control writes into a `CarSetup`, which `applySetup` turns into the
+ * `VehicleSpec` the physics runs. The figures at the top are worked out from
+ * that same spec, so they move because the car changed, and they stay in view
+ * because a figure you have to scroll to find is one nobody sees change.
  *
- * Every control on the sheet moves at least one number in that bar. That is a
- * design constraint, not a coincidence — a slider whose effect the receipt
- * cannot show is a slider the player has no way to reason about.
- *
- * Each parameter carries its trade-off in one line, because a setup screen
- * without them is a screen of numbers nobody can act on. The trade-offs are not
- * flavour text either — they describe what the model will actually do.
+ * Every control moves at least one of those figures. A slider that changes
+ * nothing on the page is a slider nobody can learn from.
  */
 
-/** One adjustable parameter, and how it reads. */
+/** One adjustable part of the car, and how it reads. */
 interface Param {
   key: keyof CarSetup;
   name: string;
   min: number;
   max: number;
   step: number;
-  /** Labels for the two ends of the travel. */
-  lowLabel: string;
-  highLabel: string;
-  /** The real value, in real units. */
+  /** The two ends of the travel. */
+  low: string;
+  high: string;
   format: (v: number) => string;
-  /** The one line that tells the player what they are giving up. */
-  trade: string;
+  /** What you get and what you give up. */
+  what: string;
 }
+
+const split = (front: string, back: string) => (v: number): string =>
+  (Math.abs(v) < 0.05 ? 'Middle' : Math.round(Math.abs(v) * 100) + '% ' + (v > 0 ? front : back));
 
 const PARAMS: Param[] = [
   {
-    key: 'downforceLevel',
-    name: 'Wing level',
-    min: 0, max: 1, step: 0.05,
-    lowLabel: 'Monza skinny', highLabel: 'Monaco maximum',
+    key: 'downforceLevel', name: 'Wings', min: 0, max: 1, step: 0.05,
+    low: 'Small', high: 'Big',
     format: (v) => (v * 100).toFixed(0) + '%',
-    trade: 'More wing means more downforce and more grip through every corner — but downforce ' +
-      'costs drag, and drag costs top speed on the straights. Trim it out at Monza; wind it on at Monaco.',
+    what: 'Big wings push the car on to the road, so it grips in corners. They also slow it down on the straights.',
   },
   {
-    key: 'aeroBalance',
-    name: 'Aero balance',
-    min: -1, max: 1, step: 0.1,
-    lowLabel: 'Rearward · stable', highLabel: 'Forward · pointy',
-    format: (v) => (v === 0 ? 'neutral' : (v > 0 ? 'front +' : 'rear +') + Math.abs(v * 100).toFixed(0) + '%'),
-    trade: 'Shifting downforce forward gives the front axle more load, so the car turns in harder — ' +
-      'at the cost of a rear that has less and will step out under power. Only bites at speed.',
-  },
-  {
-    key: 'suspensionBalance',
-    name: 'Anti-roll bars',
-    min: -1, max: 1, step: 0.1,
-    lowLabel: 'Stiff rear', highLabel: 'Stiff front',
-    format: (v) => (v === 0 ? 'balanced' : (v > 0 ? 'front +' : 'rear +') + Math.abs(v * 100).toFixed(0) + '%'),
-    trade: 'The mechanical version of aero balance, and it works at every speed rather than only at high ' +
-      'ones. A stiffer axle transfers more load and therefore loses more grip — so a stiff FRONT bar ' +
-      'means understeer, a stiff rear bar means a car that rotates and can snap.',
-  },
-  {
-    key: 'diffLock',
-    name: 'Differential lock',
-    min: 0, max: 1, step: 0.05,
-    lowLabel: 'Open', highLabel: 'Locked',
+    key: 'gearing', name: 'Gears', min: 0, max: 1, step: 0.05,
+    low: 'Short', high: 'Long',
     format: (v) => (v * 100).toFixed(0) + '%',
-    trade: 'A locked diff ties the rear wheels together, which resists rotation: stability and traction ' +
-      'on corner exit, understeer and scrub on the way in. Unlock it for a slow, tight circuit.',
+    what: 'Short gears pull harder out of slow corners. Long gears keep pulling to the end of a long straight.',
   },
   {
-    key: 'brakeBias',
-    name: 'Brake bias',
-    min: 0.5, max: 0.68, step: 0.01,
-    lowLabel: 'Rearward', highLabel: 'Forward',
+    key: 'aeroBalance', name: 'Wing balance', min: -1, max: 1, step: 0.1,
+    low: 'Grip at the back', high: 'Grip at the front',
+    format: split('front', 'back'),
+    what: 'Works at high speed. More at the front and the car turns in harder, but the back can slide.',
+  },
+  {
+    key: 'suspensionBalance', name: 'Anti-roll bars', min: -1, max: 1, step: 0.1,
+    low: 'Stiff back', high: 'Stiff front',
+    format: split('front', 'back'),
+    what: 'Works at every speed. A stiff back helps the car turn and makes it easier to spin. A stiff front is safer and slower to turn.',
+  },
+  {
+    key: 'diffLock', name: 'Differential', min: 0, max: 1, step: 0.05,
+    low: 'Open', high: 'Locked',
+    format: (v) => (v * 100).toFixed(0) + '%',
+    what: 'Ties the two back wheels together. Locked is steady when you put the power down. Open turns more easily in slow corners.',
+  },
+  {
+    key: 'brakeBias', name: 'Brake balance', min: 0.5, max: 0.68, step: 0.01,
+    low: 'More at the back', high: 'More at the front',
     format: (v) => (v * 100).toFixed(0) + '% front',
-    trade: 'Forward bias is stable under braking but locks the fronts first, and a locked front means ' +
-      'going straight on. Move it rearward for turn-in on the brakes, and risk locking a rear and spinning.',
+    what: 'Too much at the front and the front wheels lock, so you go straight on. Too much at the back and you spin.',
   },
-  {
-    key: 'gearing',
-    name: 'Gear ratios',
-    min: 0, max: 1, step: 0.05,
-    lowLabel: 'Short · acceleration', highLabel: 'Long · top speed',
-    format: (v) => (v < 0.34 ? 'short' : v > 0.66 ? 'long' : 'medium') + ' (' + (v * 100).toFixed(0) + ')',
-    trade: 'Short gears accelerate harder out of slow corners but hit the limiter early on a long straight. ' +
-      'Long gears reach a higher top speed and feel lazy off a hairpin.',
-  },
+];
+
+/** Changes from the engineers' setup, for somebody who does not want six sliders. */
+const QUICK: { name: string; note: string; change: Partial<Record<keyof CarSetup, number>> }[] = [
+  { name: 'The engineers\' setup', note: 'Made for this circuit', change: {} },
+  { name: 'Faster on the straights', note: 'Less grip in corners', change: { downforceLevel: -0.2, gearing: 0.15 } },
+  { name: 'More grip in corners', note: 'Slower on the straights', change: { downforceLevel: 0.2, gearing: -0.1 } },
+  { name: 'Harder to spin', note: 'Slower to turn', change: { aeroBalance: -0.4, suspensionBalance: 0.4, diffLock: 0.2 } },
 ];
 
 export interface SetupScreenOptions {
@@ -158,11 +141,6 @@ function topSpeedMs(spec: VehicleSpec): number {
   return Math.min(dragLimitedMs(spec), topGearSpeedKph(spec) / 3.6);
 }
 
-/** Which limit is binding, for the caption under the top-speed number. */
-function topSpeedLimiter(spec: VehicleSpec): string {
-  return dragLimitedMs(spec) <= topGearSpeedKph(spec) / 3.6 ? 'drag limited' : 'on the limiter';
-}
-
 /** Steady-state lateral g at a given speed, from downforce and weight. */
 function lateralG(spec: VehicleSpec, speedMs: number, massKg: number): number {
   const load = massKg * 9.81 + spec.clBase * speedMs * speedMs;
@@ -205,15 +183,9 @@ function brakingLimit(spec: VehicleSpec, speedMs: number, massKg: number): { g: 
 
   // Report the grip limit, not the smaller of that and what the calipers can
   // physically apply. Clamping to the pedal would flatten the readout across
-  // most of the bias range and put the slider straight back where it started —
-  // apparently doing nothing. The pedal ceiling is worth saying, so it goes in
-  // the caption instead.
+  // most of the bias range and leave the slider apparently doing nothing.
   const limit = Math.min(aFront, aRear);
-  const aPad = spec.maxBrakeForceN / massKg;
-  const axle =
-    aPad < limit ? 'pedal runs out at ' + (aPad / g).toFixed(2) + 'g'
-    : aFront < aRear ? 'fronts lock first' : 'rears lock first';
-  return { g: limit / g, axle };
+  return { g: limit / g, axle: aFront < aRear ? 'The front wheels lock first' : 'The back wheels lock first' };
 }
 
 /**
@@ -237,257 +209,183 @@ function balanceIndex(spec: VehicleSpec, speedMs: number, massKg: number): numbe
   return (aeroTerm * 0.6 + mechTerm * 0.4) * 100;
 }
 
-function balanceWord(idx: number): string {
-  if (idx > 2.5) return 'loose · rotates';
-  if (idx > 0.7) return 'pointy';
-  if (idx < -2.5) return 'strong understeer';
-  if (idx < -0.7) return 'stable · pushes';
-  return 'neutral';
+/** How much more willing to turn than the engineers' car this one is. */
+function sharpness(spec: VehicleSpec, ref: VehicleSpec, massKg: number): number {
+  return balanceIndex(spec, 200 / 3.6, massKg) - balanceIndex(ref, 200 / 3.6, massKg);
 }
 
 /**
- * Formats a value against the engineers' baseline, and says whether the change
- * is a gain or a cost. `better` is the direction that helps: top speed wants to
- * go up, drag wants to go down.
- */
-function fmtDelta(now: number, ref: number, unit: string, better: 'up' | 'down'): [string, string] {
-  const d = now - ref;
-  if (Math.abs(d) < Math.abs(ref) * 0.002) return ['baseline', 'flat'];
-  // Enough decimals that a coefficient of 0.83 and a top speed of 340 both read
-  // as a real number rather than as "+0.0".
-  const dp = Math.abs(ref) >= 50 ? 0 : Math.abs(ref) >= 2 ? 2 : 3;
-  const gain = better === 'up' ? d > 0 : d < 0;
-  return [(d > 0 ? '+' : '') + d.toFixed(dp) + unit + ' vs baseline', gain ? 'gain' : 'cost'];
-}
-
-/**
- * Builds the setup sheet into `parent`.
+ * Builds the page into `parent`.
  *
- * The readouts update in place as the sliders move rather than the screen being
- * rebuilt — rebuilding would destroy the slider the player is currently
- * dragging, which on a touchscreen means the control fights back.
+ * The figures update in place. Rebuilding the page would destroy the slider
+ * somebody has their finger on.
  */
 export function buildSetupScreen(parent: HTMLElement, opts: SetupScreenOptions): void {
-  const el = (tag: string, cls: string, p: HTMLElement, text = ''): HTMLElement => {
-    const d = document.createElement(tag);
-    if (cls) d.className = cls;
-    if (text) d.textContent = text;
-    p.appendChild(d);
-    return d;
-  };
-
+  const page = el('div', 'su', parent);
   const setup = opts.setup;
   let compound = opts.compound;
   const teamSpec = specForTeam(opts.team.performance);
-  // The circuit's own recommendation, so every delta is measured against the
-  // setup the engineers would have handed you.
-  const refSpec = applySetup(teamSpec, baselineSetupFor(opts.track.downforceDemand, setup.fuelLoadL));
+  const base = baselineSetupFor(opts.track.downforceDemand, setup.fuelLoadL);
+  const ref = applySetup(teamSpec, base);
   const mass = teamSpec.dryMassKg + setup.fuelLoadL * teamSpec.fuelDensity;
 
   /** Everything that has to be redrawn when a value changes. */
   const refresh: (() => void)[] = [];
-  const changed = () => {
+  const changed = (): void => {
+    const now = applySetup(teamSpec, setup);
+    for (const f of figures) f(now);
     for (const fn of refresh) fn();
     opts.onChange(setup, compound);
   };
 
-  // --- Derived readout -----------------------------------------------------
-  //
-  // This is the receipt, and it is built FIRST and pinned to the top of the
-  // scroller on purpose. It used to live at the bottom of the page, below six
-  // sliders and three tyre cards — about 690px down a 945px document. Every
-  // number in it did update, but on any real screen you could not see it while
-  // your hand was on a slider, so the honest player experience was moving a
-  // control and watching nothing happen. A readout you have to scroll away from
-  // the control to read is a readout that does not exist.
-  //
-  // Every number is computed from the spec `applySetup` produced, so if the
-  // setup did not reach the car these would not move.
-  const receipt = el('div', 'setup-receipt', parent);
-  const rhead = el('div', 'setup-receipt-head', receipt);
-  el('span', '', rhead, 'What this setup gives you');
-  el('span', 'setup-receipt-live', rhead, 'updates as you move a control');
-  const derived = el('div', 'setup-derived', receipt);
-
-  /**
-   * One readout cell. It remembers what it last showed so a value that actually
-   * moved can flash — with eight numbers on screen, a silent re-render of two
-   * of them is easy to miss.
-   */
-  const cell = (label: string, read: () => [string, string, string]) => {
-    const d = el('div', 'setup-derived-cell', derived);
-    el('div', 'setup-derived-label', d, label);
-    const value = el('div', 'setup-derived-value', d);
-    const delta = el('div', 'setup-derived-delta', d);
+  // --- What the car will do ---
+  const bar = el('div', 'su-now', page);
+  const figures: ((now: VehicleSpec) => void)[] = [];
+  const figure = (label: string, read: (now: VehicleSpec) => [value: string, note: string, tone: string]): HTMLElement => {
+    const cell = el('div', 'su-fig', bar);
+    el('div', 'su-fig-label', cell, label);
+    const value = el('div', 'su-fig-value', cell);
+    const note = el('div', 'su-fig-note', cell);
     let last = '';
-    refresh.push(() => {
-      const [v, dText, dClass] = read();
-      if (v !== last) {
-        if (last !== '') {
-          d.classList.remove('bump');
-          // Forcing layout restarts the animation; without it a second change
-          // inside the animation's own duration would not replay it.
-          void d.offsetWidth;
-          d.classList.add('bump');
-        }
-        last = v;
+    figures.push((now) => {
+      const [v, n, tone] = read(now);
+      if (last && v + n !== last) {
+        cell.classList.remove('bump');
+        void cell.offsetWidth; // Restarts the flash when the last one is still running.
+        cell.classList.add('bump');
       }
+      last = v + n;
       value.textContent = v;
-      delta.textContent = dText;
-      delta.className = 'setup-derived-delta ' + dClass;
+      note.textContent = n;
+      cell.dataset.tone = tone;
     });
+    return cell;
+  };
+  const than = 'than the engineers\' setup';
+  const share = (now: number, was: number): [string, string, string] => {
+    const d = Math.round((now / was - 1) * 100);
+    return d === 0 ? ['Standard', 'as the engineers set it', ''] : [Math.abs(d) + '% ' + (d > 0 ? 'more' : 'less'), than, d > 0 ? 'good' : 'bad'];
   };
 
-  const live = () => applySetup(teamSpec, setup);
-
-  cell('Top speed', () => {
-    const spec = live();
-    const v = topSpeedMs(spec) * 3.6;
-    const [t, c] = fmtDelta(v, topSpeedMs(refSpec) * 3.6, ' km/h', 'up');
-    return [v.toFixed(0) + ' km/h', topSpeedLimiter(spec) + ' · ' + t, c];
+  figure('Top speed', (now) => {
+    const v = topSpeedMs(now) * 3.6, d = Math.round(v) - Math.round(topSpeedMs(ref) * 3.6);
+    return [v.toFixed(0) + ' km/h', d === 0 ? 'as the engineers set it' : `${Math.abs(d)} km/h ${d > 0 ? 'faster' : 'slower'}`, d > 0 ? 'good' : d < 0 ? 'bad' : ''];
   });
-  cell('Cornering at 250', () => {
-    const g = lateralG(live(), 250 / 3.6, mass);
-    const [t, c] = fmtDelta(g, lateralG(refSpec, 250 / 3.6, mass), 'g', 'up');
-    return [g.toFixed(2) + ' g', t, c];
+  figure('Grip in fast corners', (now) => share(lateralG(now, 250 / 3.6, mass), lateralG(ref, 250 / 3.6, mass)));
+  figure('Braking', (now) => {
+    const b = brakingLimit(now, 250 / 3.6, mass);
+    const [v, , tone] = share(b.g, brakingLimit(ref, 250 / 3.6, mass).g);
+    return [v, b.axle, tone];
   });
-  cell('Braking limit', () => {
-    const b = brakingLimit(live(), 250 / 3.6, mass);
-    const [, c] = fmtDelta(b.g, brakingLimit(refSpec, 250 / 3.6, mass).g, 'g', 'up');
-    return [b.g.toFixed(2) + ' g', b.axle, c];
+  const turn = figure('Turning', (now) => {
+    const d = sharpness(now, ref, mass);
+    return d > 0.7 ? ['Sharper', 'turns harder, slides sooner', ''] : d < -0.7 ? ['Calmer', 'harder to spin, slower to turn', ''] : ['Balanced', 'as the engineers set it', ''];
   });
-  cell('Balance', () => {
-    const i = balanceIndex(live(), 200 / 3.6, mass);
-    return [(i > 0 ? '+' : '') + i.toFixed(1), balanceWord(i), 'flat'];
-  });
-  cell('Downforce coeff.', () => {
-    const [t, c] = fmtDelta(live().clBase, refSpec.clBase, '', 'up');
-    return [live().clBase.toFixed(2), t, c];
-  });
-  cell('Drag coeff.', () => {
-    const [t, c] = fmtDelta(live().cdBase, refSpec.cdBase, '', 'down');
-    return [live().cdBase.toFixed(3), t, c];
-  });
-  cell('Limiter in 8th', () => {
-    const v = topGearSpeedKph(live());
-    const [t, c] = fmtDelta(v, topGearSpeedKph(refSpec), ' km/h', 'up');
-    return [v.toFixed(0) + ' km/h', t, c];
-  });
-  cell('Tyre', () => {
-    const c = getCompound(compound);
-    return [c.name, 'grip x' + c.peakGrip.toFixed(2) + ' · wear x' + c.wearRate.toFixed(2), 'flat'];
+  const scale = el('div', 'su-scale', turn);
+  scale.setAttribute('aria-hidden', 'true');
+  const dot = el('i', '', scale);
+  figures.push((now) => { dot.style.left = 50 + 46 * Math.max(-1, Math.min(1, sharpness(now, ref, mass) / 14)) + '%'; });
+  figure('Top gear is good for', (now) => {
+    const v = topGearSpeedKph(now), held = v < dragLimitedMs(now) * 3.6;
+    return [v.toFixed(0) + ' km/h', held ? 'this is holding you back' : 'more than you will reach', held ? 'bad' : ''];
   });
 
-  // --- Sliders -------------------------------------------------------------
-  el('div', 'section-title', parent, 'Chassis and aero');
-  const list = el('div', 'setup-list', parent);
-
-  for (const p of PARAMS) {
-    const item = el('div', 'setup-item', list);
-    const head = el('div', 'setup-head', item);
-    el('div', 'setup-name', head, p.name);
-    const readout = el('div', 'setup-value', head, p.format(setup[p.key] as number));
-
-    const row = el('div', 'setup-slider-row', item);
-
-    const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.className = 'setup-slider';
-    slider.min = String(p.min);
-    slider.max = String(p.max);
-    slider.step = String(p.step);
-    slider.value = String(setup[p.key]);
-    slider.setAttribute('aria-label', p.name);
-
-    // Floating-point steps accumulate error over enough nudges (0.05 twenty
-    // times is not 1.0), so every write is snapped back to the grid.
-    const set = (v: number) => {
-      const clamped = Math.min(p.max, Math.max(p.min, v));
-      (setup[p.key] as number) = Math.round(clamped / p.step) * p.step;
-      slider.value = String(setup[p.key]);
-      changed();
-    };
-
-    const stepper = (label: string, dir: number) => {
-      const b = document.createElement('button');
-      b.className = 'setup-step';
-      b.textContent = label;
-      b.setAttribute('aria-label', p.name + (dir > 0 ? ' up' : ' down'));
-      b.addEventListener('click', () => set((setup[p.key] as number) + dir * p.step));
-      row.appendChild(b);
-    };
-
-    stepper('−', -1);
-    slider.addEventListener('input', () => {
-      (setup[p.key] as number) = Number(slider.value);
+  // --- One press ---
+  el('h2', 'su-title', page, 'Quick choices');
+  const quick = el('div', 'su-quick', page);
+  const same = (want: CarSetup): boolean => PARAMS.every((p) => Math.abs((setup[p.key] as number) - (want[p.key] as number)) < p.step / 2);
+  for (const q of QUICK) {
+    const want: CarSetup = { ...base };
+    for (const p of PARAMS) {
+      const v = Math.max(p.min, Math.min(p.max, (base[p.key] as number) + (q.change[p.key] ?? 0)));
+      (want[p.key] as number) = v;
+    }
+    const b = button('su-pick', quick, () => {
+      for (const p of PARAMS) (setup[p.key] as number) = want[p.key] as number;
       changed();
     });
-    row.appendChild(slider);
-    stepper('+', 1);
-
-    const ends = el('div', 'setup-ends', item);
-    el('span', '', ends, p.lowLabel);
-    el('span', '', ends, p.highLabel);
-
-    el('div', 'setup-trade', item, p.trade);
-
-    refresh.push(() => { readout.textContent = p.format(setup[p.key] as number); });
+    // At Monaco the wings are already as big as they go.
+    const wing = q.change.downforceLevel;
+    const full = wing !== undefined && Math.abs(want.downforceLevel - base.downforceLevel) < 0.01;
+    b.disabled = full;
+    el('span', 'su-pick-name', b, q.name);
+    el('span', 'su-pick-note', b, full ? 'The wings are already at their limit here' : q.note);
+    if (!full) refresh.push(() => { b.classList.toggle('on', same(want)); b.setAttribute('aria-pressed', String(same(want))); });
   }
 
-  // --- Tyres ---------------------------------------------------------------
-  el('div', 'section-title', parent, 'Starting tyre compound');
-  if (opts.compoundLocked) {
-    const c = getCompound(compound);
-    const card = el('div', 'card selected', el('div', 'card-grid', parent));
-    const name = el('div', 'card-name', card);
-    const dot = document.createElement('span');
-    dot.className = 'setup-tyre-dot';
-    dot.style.background = '#' + c.colour.toString(16).padStart(6, '0');
-    name.appendChild(dot);
-    name.appendChild(document.createTextNode(c.name));
-    el('div', 'card-meta', card,
-      'grip x' + c.peakGrip.toFixed(2) + ' · wear x' + c.wearRate.toFixed(2) +
-      ' · window ' + c.optimalTempMinC + '-' + c.optimalTempMaxC + '°C');
-    el('div', 'card-stat', card,
-      'The first stint of your race strategy. Change it on the Race Strategy page.');
-  } else {
-    const tyres = el('div', 'card-grid', parent);
-    const offered = opts.offerWets ? [...DRY_COMPOUNDS, ...WET_COMPOUNDS] : DRY_COMPOUNDS;
+  // --- Every part ---
+  el('h2', 'su-title', page, 'Or set each part yourself');
+  const list = el('div', 'su-list', page);
+  for (const p of PARAMS) {
+    const item = el('div', 'su-item', list);
+    const top = el('div', 'su-item-top', item);
+    el('div', 'su-item-name', top, p.name);
+    const value = el('div', 'su-item-value', top);
 
-    for (const id of offered) {
-      const c = getCompound(id);
-      const card = el('div', 'card', tyres);
-      const name = el('div', 'card-name', card);
-      const dot = document.createElement('span');
-      dot.className = 'setup-tyre-dot';
-      dot.style.background = '#' + c.colour.toString(16).padStart(6, '0');
-      name.appendChild(dot);
-      name.appendChild(document.createTextNode(c.name));
-      el('div', 'card-meta', card,
-        'grip x' + c.peakGrip.toFixed(2) + ' · wear x' + c.wearRate.toFixed(2) +
-        ' · window ' + c.optimalTempMinC + '-' + c.optimalTempMaxC + '°C');
-      el('div', 'card-stat', card,
-        c.isWetWeather
-          ? 'Only on a wet track — overheats and destroys itself on a dry one'
-          : c.wearRate > 1.2 ? 'Fastest, but the shortest stint'
-          : c.wearRate < 0.8 ? 'Slowest, but it will run and run'
-          : 'The compromise: quick enough, and it lasts');
-      card.addEventListener('click', () => { compound = id; changed(); });
-      refresh.push(() => card.classList.toggle('selected', compound === id));
+    const row = el('div', 'su-row', item);
+    // Many small steps do not add up to a round number, so each lands on the grid.
+    const set = (v: number): void => {
+      (setup[p.key] as number) = Math.round(Math.min(p.max, Math.max(p.min, v)) / p.step) * p.step;
+      changed();
+    };
+    const step = (text: string, dir: 1 | -1): void => {
+      const b = button('su-step', row, () => set((setup[p.key] as number) + dir * p.step));
+      b.textContent = text;
+      b.setAttribute('aria-label', p.name + (dir > 0 ? ' up' : ' down'));
+    };
+    step('−', -1);
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'su-slider';
+    slider.min = String(p.min); slider.max = String(p.max); slider.step = String(p.step);
+    slider.setAttribute('aria-label', p.name);
+    slider.addEventListener('input', () => { (setup[p.key] as number) = Number(slider.value); changed(); });
+    row.appendChild(slider);
+    step('+', 1);
+
+    const ends = el('div', 'su-ends', item);
+    el('span', '', ends, p.low);
+    el('span', '', ends, p.high);
+    el('p', 'su-what', item, p.what);
+
+    refresh.push(() => {
+      const v = setup[p.key] as number;
+      value.textContent = p.format(v);
+      slider.value = String(v);
+      slider.style.setProperty('--at', (100 * (v - p.min)) / (p.max - p.min) + '%');
+    });
+  }
+
+  // --- Tyres ---
+  el('h2', 'su-title', page, opts.compoundLocked ? 'Tyres you start on' : 'Tyres');
+  const tyres = el('div', 'su-tyres', page);
+  const offered = opts.compoundLocked ? [compound] : opts.offerWets ? [...DRY_COMPOUNDS, ...WET_COMPOUNDS] : [...DRY_COMPOUNDS];
+  for (const id of offered) {
+    const c = getCompound(id);
+    const t = opts.compoundLocked ? el('div', 'su-tyre', tyres) : button('su-tyre', tyres, () => { compound = id; changed(); });
+    const ring = el('span', 'su-ring', t, c.code);
+    ring.style.setProperty('--compound', '#' + c.colour.toString(16).padStart(6, '0'));
+    const words = el('span', 'su-tyre-text', t);
+    el('span', 'su-pick-name', words, c.name);
+    el('span', 'su-pick-note', words, opts.compoundLocked ? 'Set by your tyre plan. Change it there.' : TYRE_NOTE[id] ?? '');
+    if (t instanceof HTMLButtonElement) {
+      refresh.push(() => { t.classList.toggle('on', compound === id); t.setAttribute('aria-pressed', String(compound === id)); });
     }
   }
 
-  const advice = el('div', 'setup-trade', parent);
-  advice.style.marginTop = '10px';
-  advice.textContent =
-    opts.track.name + ' wants about ' + (opts.track.downforceDemand * 100).toFixed(0) +
-    '% wing — that is what the engineers set as the baseline every delta in the bar at the top of ' +
-    'this page is measured against. Going lower buys straight-line speed and costs you in the ' +
-    'corners; going higher does the reverse.';
-
-  // Paint every readout once, so the page is correct before anything is touched.
+  // Draw everything once, so the page is right before anything is touched.
+  const now = applySetup(teamSpec, setup);
+  for (const f of figures) f(now);
   for (const fn of refresh) fn();
 }
+
+export const TYRE_NOTE: Partial<Record<CompoundId, string>> = {
+  soft: 'Fastest, and worn out first',
+  medium: 'Quick enough, and it lasts',
+  hard: 'Slowest, and it keeps going',
+  intermediate: 'For a damp road',
+  wet: 'For standing water',
+};
 
 /** The setup the engineers would hand you for a circuit. */
 export function defaultSetupFor(track: TrackDefinition, fuelL = 100): CarSetup {
@@ -495,35 +393,31 @@ export function defaultSetupFor(track: TrackDefinition, fuelL = 100): CarSetup {
 }
 
 /**
- * A one-line description of what a setup does to the car, for the garage card
- * on the session-select and career screens.
- *
- * It runs the same `applySetup` the sheet and the car do, so the numbers a
- * player sees before they ever open the setup page are the numbers they will
- * drive. That is the whole point of putting it on the way in: the setup stops
- * being a menu you might find and becomes a visible property of your car.
+ * What a setup does to the car, in two sentences, for the card on the way in.
+ * Worked out from the same spec as the page and the car.
  */
 export function setupSummary(
   team: Team,
   track: TrackDefinition,
   setup: CarSetup,
-  compound: CompoundId,
 ): { headline: string; detail: string; modified: boolean } {
-  const spec = applySetup(specForTeam(team.performance), setup);
+  const own = specForTeam(team.performance);
+  const spec = applySetup(own, setup);
   const base = baselineSetupFor(track.downforceDemand, setup.fuelLoadL);
   const mass = spec.dryMassKg + setup.fuelLoadL * spec.fuelDensity;
   const modified = (Object.keys(base) as (keyof CarSetup)[])
     .some((k) => Math.abs(setup[k] - base[k]) > 1e-6);
 
+  const wing = setup.downforceLevel;
+  const turn = sharpness(spec, applySetup(own, base), mass);
   return {
-    headline:
-      (setup.downforceLevel * 100).toFixed(0) + '% wing · ' +
-      (topSpeedMs(spec) * 3.6).toFixed(0) + ' km/h · ' +
-      lateralG(spec, 250 / 3.6, mass).toFixed(2) + 'g at 250',
+    headline: (modified ? 'Your own setup' : 'Set up by your engineers') + ' for ' + track.name,
     detail:
-      getCompound(compound).name + ' tyres · brakes ' + (setup.brakeBias * 100).toFixed(0) +
-      '% front (' + brakingLimit(spec, 250 / 3.6, mass).axle + ') · ' +
-      balanceWord(balanceIndex(spec, 200 / 3.6, mass)),
+      'Tops out at ' + (topSpeedMs(spec) * 3.6).toFixed(0) + ' km/h. ' +
+      (wing < 0.35 ? 'Small wings: fast on the straights, less grip in corners. '
+        : wing > 0.65 ? 'Big wings: strong grip in corners, slower on the straights. '
+          : 'Medium wings: good in corners and good on the straights. ') +
+      (turn > 0.7 ? 'It turns in hard and the back can slide.' : turn < -0.7 ? 'It is calm and hard to spin.' : ''),
     modified,
   };
 }

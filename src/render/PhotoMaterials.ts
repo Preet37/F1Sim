@@ -57,20 +57,20 @@ import * as THREE from 'three';
  * every track material on load would recompile the scene mid-session.
  *
  * So the whole set is resolved once, during the loading screen, before any
- * track material exists. Sixteen JPEGs at 2K is about 40MB decoded, which
- * sounds alarming and is not: they are shared by reference across every
- * surface in the game, there are five of them rather than one per object, and
- * the loading screen already spends longer than this solving the racing line.
+ * track material exists: three pictures to a surface, 3.5MB for all of them and
+ * 0.7MB of half-size ones for a phone. `tools/materials/encode.py` makes them.
+ *
+ * The loading screen does not wait for ever. A set that has not arrived by the
+ * time the race is built is simply not there yet, that race runs on the
+ * generated surfaces, and the next one finds it.
  */
 
 /** One material set: whatever maps arrived, and nothing that did not. */
 export interface PhotoSet {
   color: THREE.Texture;
   normal: THREE.Texture | null;
-  roughness: THREE.Texture | null;
-  ao: THREE.Texture | null;
-  /** Scanned displacement, for parallax. */
-  height: THREE.Texture | null;
+  /** Scanned occlusion in red, roughness in green and height in blue. */
+  pack: THREE.Texture | null;
   /**
    * 1 / the photograph's mean linear colour.
    *
@@ -92,7 +92,7 @@ export interface PhotoSet {
   invMean: THREE.Vector3;
 }
 
-type Manifest = Record<string, Record<string, string>>;
+type Packed = Record<string, { mean: [number, number, number] }>;
 
 const LOADED = new Map<string, PhotoSet>();
 /**
@@ -100,87 +100,93 @@ const LOADED = new Map<string, PhotoSet>();
  * past it.
  *
  * A plain `let preloaded = true` flag would be set on entry and returned from
- * on the second call while the first was still fetching 40MB — which is
+ * on the second call while the first was still fetching — which is
  * precisely the case that matters, because the boot path starts this load and
  * the session path needs it FINISHED before it compiles a track material. The
  * promise is the thing to cache, not the fact that somebody started it.
  */
 let inFlight: Promise<void> | null = null;
-
-/**
- * The mean linear colour of an image, via a 1x1 downsample.
- *
- * `drawImage` into a one-pixel canvas is a box filter over the whole image
- * performed by the GPU, which is both exact enough and free. The read-back is
- * sRGB-encoded because that is what a JPEG is and what a canvas holds, so it is
- * decoded to linear here — averaging in sRGB and calling the result a mean
- * linear colour is off by several percent and biased dark, which would show up
- * as every textured surface being slightly too bright.
- *
- * Returns null if the image cannot be read, in which case the caller falls back
- * to a neutral mean and the surface is merely mis-normalised rather than
- * missing.
- */
-function meanLinearColour(image: TexImageSource): THREE.Vector3 | null {
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(image as CanvasImageSource, 0, 0, 1, 1);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    const toLinear = (v: number): number => {
-      const c = v / 255;
-      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-    };
-    return new THREE.Vector3(toLinear(r), toLinear(g), toLinear(b));
-  } catch {
-    return null;
-  }
-}
+/** Whether those are the half-size pictures. */
+let loadedSmall = false;
 
 function baseUrl(): string {
   return (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 }
 
+/** How much of the download has arrived, for the loading screen. */
+export interface PhotoProgress { loaded: number; total: number }
+const progress: PhotoProgress = { loaded: 0, total: 0 };
+export function photoProgress(): Readonly<PhotoProgress> {
+  return progress;
+}
+
+/** Bytes as they come, so that a slow line shows as slow and not as stuck. */
+export async function download(url: string, type = 'image/'): Promise<Blob | null> {
+  try {
+    const res = await fetch(url);
+    // A development server answers a missing file with a page of HTML.
+    const sent = res.headers.get('content-type') ?? '';
+    if (!res.ok || (type === 'image/' ? !sent.startsWith(type) : sent.startsWith('text/html'))) return null;
+    const size = Number(res.headers.get('content-length')) || 0;
+    progress.total += size;
+    if (!res.body) { progress.loaded += size; return await res.blob(); }
+    const reader = res.body.getReader();
+    const parts: BlobPart[] = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value as BlobPart);
+      progress.loaded += value.byteLength;
+    }
+    return new Blob(parts, { type: 'image/webp' });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Loads one texture, or resolves null.
  *
- * `RepeatWrapping` on both axes because every one of these is projected from
- * world XZ over hundreds of metres and clamping would smear one edge texel
- * across the entire circuit.
+ * Decoded off the main thread and already the right way up, because a picture
+ * decoded as it is uploaded is a dropped frame. `RepeatWrapping` on both axes
+ * because every one of these is projected from world XZ over hundreds of metres
+ * and clamping would smear one edge texel across the entire circuit.
  */
-function loadTexture(
-  loader: THREE.TextureLoader,
-  url: string,
-  srgb: boolean,
-  anisotropy: number,
-): Promise<THREE.Texture | null> {
-  return new Promise((resolve) => {
-    loader.load(
-      url,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        // Colour maps carry sRGB-encoded photographs; normal, roughness and AO
-        // carry linear DATA and decoding them as colour is the classic way to
-        // get a normal map that points slightly the wrong direction everywhere.
-        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-        // The whole point of these is to survive being viewed at a grazing
-        // angle down a straight, which is precisely where isotropic filtering
-        // turns a road into grey mush.
-        tex.anisotropy = anisotropy;
-        tex.generateMipmaps = true;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        resolve(tex);
-      },
-      undefined,
-      // Optional asset. See the guarantee above.
-      () => resolve(null),
-    );
-  });
+export async function loadTexture(url: string, srgb: boolean, anisotropy: number): Promise<THREE.Texture | null> {
+  const blob = await download(url);
+  if (!blob) return null;
+  let tex: THREE.Texture;
+  try {
+    tex = new THREE.Texture(await createImageBitmap(blob, {
+      imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none',
+    }));
+    tex.flipY = false;
+  } catch {
+    // An older browser that cannot turn a bitmap over.
+    const local = URL.createObjectURL(blob);
+    try {
+      tex = await new THREE.TextureLoader().loadAsync(local);
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(local);
+    }
+  }
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  // Photographs are sRGB; normals and the packed maps are linear DATA, and
+  // decoding them as colour is the classic way to get a normal map that points
+  // slightly the wrong direction everywhere.
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  // The whole point of these is to survive being viewed at a grazing angle down
+  // a straight, which is precisely where isotropic filtering turns a road into
+  // grey mush.
+  tex.anisotropy = anisotropy;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /**
@@ -192,52 +198,44 @@ function loadTexture(
  *
  * @param anisotropy `renderer.capabilities.getMaxAnisotropy()`. Passed in
  *   rather than read here so this module does not need a renderer.
+ * @param small half-size pictures, for a device on the low tier.
  */
-export function preloadPhotoMaterials(anisotropy = 4): Promise<void> {
-  inFlight ??= load(anisotropy);
+export function preloadPhotoMaterials(anisotropy = 4, small = false): Promise<void> {
+  if (inFlight && loadedSmall !== small) {
+    // The player has changed the picture quality since these were fetched.
+    inFlight = inFlight.then(() => { dropAll(); return load(anisotropy, small); });
+  }
+  loadedSmall = small;
+  inFlight ??= load(anisotropy, small);
   return inFlight;
 }
 
-async function load(anisotropy: number): Promise<void> {
-  let manifest: Manifest;
+async function load(anisotropy: number, small: boolean): Promise<void> {
+  const root = `${baseUrl()}assets/materials/`;
+  let packed: Packed;
   try {
-    const res = await fetch(`${baseUrl()}assets/materials/manifest.json`);
+    const res = await fetch(`${root}packed.json`);
     if (!res.ok) return; // no assets on this machine. Normal.
-    manifest = (await res.json()) as Manifest;
+    packed = (await res.json()) as Packed;
   } catch {
     return;
   }
-
-  const loader = new THREE.TextureLoader();
-  const dir = `${baseUrl()}assets/materials/`;
-
-  await Promise.all(
-    Object.entries(manifest).map(async ([id, maps]) => {
-      if (!maps.color) return;
-      const [color, normal, roughness, ao, height] = await Promise.all([
-        loadTexture(loader, dir + maps.color, true, anisotropy),
-        maps.normal ? loadTexture(loader, dir + maps.normal, false, anisotropy) : null,
-        maps.roughness ? loadTexture(loader, dir + maps.roughness, false, anisotropy) : null,
-        maps.ao ? loadTexture(loader, dir + maps.ao, false, anisotropy) : null,
-        maps.height ? loadTexture(loader, dir + maps.height, false, anisotropy) : null,
-      ]);
-      // Colour is the one map that is not optional. A set whose photograph
-      // failed to decode contributes nothing and must not be registered, or
-      // `SurfaceDetail` compiles a fetch against a texture that is not there.
-      if (!color) return;
-
-      // Guarded against a black or unreadable photograph: a zero mean would
-      // divide the surface by nothing and blow it out to white, which is a far
-      // worse failure than simply not normalising.
-      const mean = color.image ? meanLinearColour(color.image as TexImageSource) : null;
-      const invMean = new THREE.Vector3(1, 1, 1);
-      if (mean && mean.x > 1e-4 && mean.y > 1e-4 && mean.z > 1e-4) {
-        invMean.set(1 / mean.x, 1 / mean.y, 1 / mean.z);
-      }
-
-      LOADED.set(id, { color, normal, roughness, ao, height, invMean });
-    }),
-  );
+  const dir = `${root}packed/${small ? 'small/' : ''}`;
+  await Promise.all(Object.entries(packed).map(async ([id, { mean }]) => {
+    const [color, normal, pack] = await Promise.all([
+      loadTexture(`${dir}${id}-color.webp`, true, anisotropy),
+      loadTexture(`${dir}${id}-normal.webp`, false, anisotropy),
+      loadTexture(`${dir}${id}-pack.webp`, false, anisotropy),
+    ]);
+    // Colour is the one map that is not optional. A set whose photograph
+    // failed to decode contributes nothing and must not be registered, or
+    // `SurfaceDetail` compiles a fetch against a texture that is not there.
+    if (!color) return;
+    // Guarded against a black photograph, which would divide the surface by
+    // nothing and blow it out to white.
+    const over = (v: number): number => (v > 1e-4 ? 1 / v : 1);
+    LOADED.set(id, { color, normal, pack, invMean: new THREE.Vector3(over(mean[0]), over(mean[1]), over(mean[2])) });
+  }));
 }
 
 /**
@@ -255,15 +253,18 @@ export function photoSetCount(): number {
   return LOADED.size;
 }
 
-/** Testing seam: forget everything, so a probe can run the load twice. */
-export function resetPhotoMaterials(): void {
+function dropAll(): void {
   for (const set of LOADED.values()) {
     set.color.dispose();
     set.normal?.dispose();
-    set.roughness?.dispose();
-    set.ao?.dispose();
-    set.height?.dispose();
+    set.pack?.dispose();
   }
   LOADED.clear();
+  progress.loaded = progress.total = 0;
+}
+
+/** Testing seam: forget everything, so a probe can run the load twice. */
+export function resetPhotoMaterials(): void {
+  dropAll();
   inFlight = null;
 }

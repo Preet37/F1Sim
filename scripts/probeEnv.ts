@@ -1,3 +1,4 @@
+import { lookOf } from '../src/data/tracks/looks';
 import { existsSync } from 'node:fs';
 import { build, preview, type PreviewServer } from 'vite';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
@@ -39,7 +40,8 @@ const CASES: { circuit: string; expectHdri: string; expectMasts: 'some' | 'none'
   // generated probe here is what stops that decision being undone by accident.
   { circuit: 'bahrain', expectHdri: 'generated', expectMasts: 'some' },
   // Day, and the frame `reference/target/76.png` specifies.
-  { circuit: 'zandvoort', expectHdri: 'hdri:partly_cloudy', expectMasts: 'none' },
+  // Each circuit has its own sky now, so the name comes from where it is chosen.
+  { circuit: 'zandvoort', expectHdri: `hdri:${lookOf('zandvoort').sky}`, expectMasts: 'none' },
   // A street circuit at night: the masts are expected to be FEW or none,
   // because a 36m tower does not fit beside a road with buildings on it, and
   // the probe records which rather than asserting a number it made up.

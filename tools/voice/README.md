@@ -1,0 +1,119 @@
+# Voices
+
+Everybody who talks in the game is recorded here, by a speech model that runs on an ordinary
+computer. Nobody listens to the lines one by one and nobody edits sound: the words are in the
+game's own source, and this turns them into files.
+
+## Setting it up
+
+    python3 -m venv ve && ve/bin/pip install -r tools/voice/requirements.txt
+
+Then download the model and its voices, the two files named under Voices in `LICENSES.md`, and keep
+them outside the repository.
+
+## Recording
+
+    ve/bin/python tools/voice/record.py --model model.onnx --voices voices.bin
+    npm run probe:voice -- --files
+
+This makes only what has changed since the last time, writes `public/assets/voice/*.bin`, and tells
+the game about them in `src/audio/packs.ts`. A line counts as changed when its words, its voice, its
+delivery or the way they are pronounced did. `recorded.json` remembers what is in the packs, so this
+works in a fresh clone too, without recording everything again.
+
+| | |
+|---|---|
+| `--only radio,at-*` | some packs, by name |
+| `--share 0/2` and `--share 1/2`, with `--no-pack` | half the work each, for two at once. Then `--pack-only` |
+| `--loose out/` | every line as an mp3 of its own as well, to listen to |
+| `--threads 4` | how much of the computer to use |
+
+The voice itself is kept in `.cache/raw`, so making the files smaller or bigger (`kbps` in `cast.ts`)
+takes minutes and not hours.
+
+A line that has been changed and not been recorded again is not played with the old words. The game
+picks another one, or shows it as text.
+
+## Where the words are
+
+| What | Where |
+|---|---|
+| Engineer and driver | `src/audio/script/radio.ts` |
+| The two commentators | `src/commentary/script/race.ts`, and what the player told the press in `told.ts` |
+| Names, numbers, corners, parts | `src/audio/names.ts`, `src/audio/said.ts` |
+| The story | `src/story/script/` |
+| Conversations in a career | `src/career/story/`, who has which voice in `src/audio/career.ts` |
+| Who sounds like what | `src/audio/cast.ts` |
+| Words that need help | `say.txt`: a word and its sounds |
+
+`lines.ts` collects all of them. **To add a source**, call `add({ pack, voice, style, parts })` in it
+once for each line. `parts` is the whole sentence; a part with a `clip` name is kept, a part without
+one is only spoken so that the others are in the middle of a sentence. `clipOf(voice, style, text)`
+makes the name, and the game finds the recording with the same call.
+
+**A scene of a career** is found by itself: write it, record `--only talk-*`, and it is spoken. It is
+spoken from beginning to end or not at all, so a text or a reply with a `{word}` in it stays silent.
+Say "your rival" and put the word in `facts`. Somebody new also needs a line in `VOICES` and one in
+`FILES`, in `src/audio/career.ts`.
+
+**To add a voice**, add it to `CAST` in `src/audio/cast.ts`: a mix of the model's reference voices, an
+accent, and one entry for each way it can speak. Every mix in there is different, so no two people
+sound the same.
+
+## A list of your own
+
+For lines that are not in the game yet, or to try something out:
+
+    [
+      { "id": "hello", "voice": "owen", "style": "warm", "text": "Good morning. Sit down." },
+      { "id": "hurry", "voice": "ruth", "style": "hard", "speed": 1.1, "text": "The bank rings at nine." }
+    ]
+
+    ve/bin/python tools/voice/record.py --model ... --voices ... --list mine.json --pack test --out /tmp/voices --loose /tmp/voices/mp3
+
+`speed` is a factor on the style's own. Voices and styles are the ones in `cast.ts`.
+
+## How a sentence with a name in it is made
+
+"Gap to {who}, {gap}." is spoken once with a stand-in name and cut at the holes. Every name is spoken
+inside a sentence of its own and cut out of that, once for the middle of a sentence and once for the
+end, calm and excited. So both sides of every join come from somebody in the middle of saying
+something. The model says how long every sound lasts, which is where the cuts, the times of the words
+and the shapes of the mouth come from.
+
+## In the game
+
+```ts
+const bank = audio.voices;                                  // src/audio/VoiceBank.ts
+await bank.load('radio');                                   // once; false when there is no file
+const take = await bank.prepare([{ clip, text, pause: 0 }]); // decodes it, ahead of time
+const playing = bank.play(take, chain.voice, atSeconds);     // RadioChain, BroadcastChain or RoomChain
+bank.getLevel();                                            // how loud whoever is talking is now, 0 to 1
+await bank.envelope(clip);                                  // the same for a whole clip, 60 a second
+```
+
+A scene uses `StoryVoices` in `src/audio/Speak.ts`, which finds a line by who says it and the words:
+
+```ts
+const voices = new StoryVoices(audio.voices);
+audio.host(voices);
+voices.you = 'f';                    // which of the two drivers
+await voices.ready('eight');         // fetches a chapter, by its id
+const line = await voices.speak(l);  // null when there is no recording
+const heard = line.play({ radio: false });
+line.mouthAt(heard.at());            // { open, wide, round, closed, teeth }, 0 to 1
+```
+
+A conversation of a career is asked for as a whole, by its scene, who is speaking and who is on the
+screen. The answer is a `speak` for `ScenePlayer` that says all of it or nothing:
+
+```ts
+const speak = voices.talk(moment.event.id, moment.speaker.id, actorOf(moment));
+```
+
+## The file
+
+`F1VX`, the length of the table (uint32, little end first), the table as JSON, then mp3 after mp3.
+`clips[id] = [offset, bytes, ms, pre, words, mouth]`: `pre` is where the first loud sample is in
+milliseconds, `words` when each word after the first starts in hundredths of a second, and `mouth` a
+letter for a shape and a base-36 digit for how many fortieths of a second it lasts.

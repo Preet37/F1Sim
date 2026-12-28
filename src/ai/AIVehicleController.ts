@@ -73,6 +73,8 @@ export interface Neighbour {
   speedMs: number;
   /** Closing rate, m/s. Positive means we are catching them. */
   closingMs: number;
+  /** Broken, or crawling with nothing in front of it. */
+  limping: boolean;
 }
 
 /** Spatial picture the race sim hands the AI each decision tick. */
@@ -151,6 +153,8 @@ export interface AIPerception {
   yellowLevel: 0 | 1 | 2;
   /** True when the car is being lapped and must yield. */
   blueFlag: boolean;
+  /** Where to stop a car that has broken, metres left of the centreline. 0 for none. */
+  pullOverLat: number;
   /** Safety car or VSC in force — hold position and respect the delta. */
   neutralised: boolean;
   /** Speed cap the neutralisation imposes, m/s. 0 when not applicable. */
@@ -219,6 +223,8 @@ export interface AIPerception {
    * limiter the length of the lane and drove out the far end.
    */
   pitBoxAheadM: number;
+  /** Where across the pit lane this car belongs: the fast lane, or over by its box. */
+  pitLaneLat: number;
   /** 0 dry .. 1 standing water, AT THIS CAR'S POSITION. */
   wetness: number;
   /**
@@ -258,12 +264,12 @@ export function createPerception(): AIPerception {
     blendRemainingM: 0,
     ahead: null, behind: null, alongsideLeft: null, alongsideRight: null,
     hazard: null, blockage: null, roomLeftM: Infinity, roomRightM: Infinity,
-    localYellow: false, yellowLevel: 0, blueFlag: false, neutralised: false,
+    localYellow: false, yellowLevel: 0, blueFlag: false, pullOverLat: 0, neutralised: false,
     neutralisedTargetMs: 0, neutralisedScale: 0, neutralisedCatchUpMult: 1,
     queueGapM: 0, queueAheadM: -1, safetyCarAheadM: -1, safetyCarSpeedMs: 0,
     queueAheadSpeedMs: 0, mustUnlap: false,
     holdRacingLine: false, holdUntilLine: false,
-    pitThisLap: false, pitBoxAheadM: -1, wetness: 0, lineAvoidance: 0,
+    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, wetness: 0, lineAvoidance: 0,
     fuelPaceScale: 1,
   };
 }
@@ -319,10 +325,13 @@ export function corneringSpeedLimitMs(
 }
 
 export function createNeighbour(): Neighbour {
-  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0 };
+  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false };
 }
 
-export type AIDifficultyId = 'easy' | 'medium' | 'hard';
+/** The levels with a name. */
+export type AILevelName = 'easy' | 'medium' | 'hard';
+/** How hard the field is: a named level, or a number from 0 to 100. */
+export type AIDifficultyId = AILevelName | number;
 
 /**
  * How hard the field is to race against.
@@ -342,7 +351,7 @@ export type AIDifficultyId = 'easy' | 'medium' | 'hard';
  * harness measures.
  */
 export interface AIDifficulty {
-  id: AIDifficultyId;
+  id: AILevelName | 'beginner' | 'elite';
   label: string;
   /** Description for the settings screen. */
   blurb: string;
@@ -358,7 +367,7 @@ export interface AIDifficulty {
   errorScale: number;
 }
 
-export const AI_DIFFICULTIES: Record<AIDifficultyId, AIDifficulty> = {
+export const AI_DIFFICULTIES: Record<AILevelName, AIDifficulty> = {
   easy: {
     id: 'easy', label: 'Easy',
     blurb: 'Brakes early, holds the line, rarely fights back',
@@ -379,6 +388,57 @@ export const AI_DIFFICULTIES: Record<AIDifficultyId, AIDifficulty> = {
   },
 };
 
+/** The two ends of the slider. Below Easy for a first race, above Hard for a last one. */
+const BEGINNER: AIDifficulty = {
+  id: 'beginner', label: 'Beginner',
+  blurb: 'Slow, polite, and easy to pass',
+  paceScale: 0.9, commitmentScale: 0.9, brakingScale: 0.88,
+  aggressionScale: 0.3, errorScale: 2.4,
+};
+const ELITE: AIDifficulty = {
+  id: 'elite', label: 'Elite',
+  blurb: 'Nothing left on the table and almost no mistakes',
+  paceScale: 1.008, commitmentScale: 1.006, brakingScale: 1.02,
+  aggressionScale: 1.2, errorScale: 0.5,
+};
+
+/** The marks on the 0 to 100 slider. In between is in between. */
+export const AI_LEVEL_MARKS: readonly { at: number; level: AIDifficulty }[] = [
+  { at: 0, level: BEGINNER },
+  { at: 25, level: AI_DIFFICULTIES.easy },
+  { at: 50, level: AI_DIFFICULTIES.medium },
+  { at: 75, level: AI_DIFFICULTIES.hard },
+  { at: 100, level: ELITE },
+];
+
+/** Where a setting sits on the slider. */
+export function aiLevelOf(id: AIDifficultyId): number {
+  if (typeof id === 'number') return clamp(id, 0, 100);
+  return AI_LEVEL_MARKS.find((m) => m.level.id === id)?.at ?? 50;
+}
+
+/** The nearest named mark, for the label beside the number. */
+export function aiLevelMark(id: AIDifficultyId): AIDifficulty {
+  return AI_LEVEL_MARKS[Math.round(aiLevelOf(id) / 25)].level;
+}
+
+/** What a setting asks of the drivers. */
+export function difficultyFor(id: AIDifficultyId): AIDifficulty {
+  if (typeof id === 'string') return AI_DIFFICULTIES[id];
+  const at = aiLevelOf(id);
+  const i = Math.min(Math.floor(at / 25), AI_LEVEL_MARKS.length - 2);
+  const a = AI_LEVEL_MARKS[i].level, b = AI_LEVEL_MARKS[i + 1].level;
+  const t = (at - AI_LEVEL_MARKS[i].at) / 25;
+  return {
+    ...aiLevelMark(id),
+    paceScale: lerp(a.paceScale, b.paceScale, t),
+    commitmentScale: lerp(a.commitmentScale, b.commitmentScale, t),
+    brakingScale: lerp(a.brakingScale, b.brakingScale, t),
+    aggressionScale: lerp(a.aggressionScale, b.aggressionScale, t),
+    errorScale: lerp(a.errorScale, b.errorScale, t),
+  };
+}
+
 /** What a new player gets. */
 export const DEFAULT_AI_DIFFICULTY: AIDifficultyId = 'medium';
 
@@ -394,12 +454,14 @@ export const DEFAULT_AI_DIFFICULTY: AIDifficultyId = 'medium';
  */
 export const CALIBRATION_DIFFICULTY: AIDifficultyId = 'hard';
 
-/** Coerces anything stored in a save into a valid difficulty id. */
+/** Coerces anything stored in a save into a valid difficulty. */
 export function toDifficultyId(value: unknown): AIDifficultyId {
-  if (typeof value === 'string' && value in AI_DIFFICULTIES) return value as AIDifficultyId;
-  // Older saves stored a bare number, 0..1. Map it onto the nearest level so a
+  if (typeof value === 'string' && value in AI_DIFFICULTIES) return value as AILevelName;
+  // The slider moves in fives, so anything between nought and one is the bare
+  // share that much older saves stored. Map it onto the nearest level so a
   // career in progress keeps roughly the opposition it was being played at.
-  if (typeof value === 'number') {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (value === 0 || value > 1) return clamp(value, 0, 100);
     if (value < 0.75) return 'easy';
     if (value < 0.92) return 'medium';
     return 'hard';
@@ -425,10 +487,19 @@ interface DriverProfile {
   tyreAbuse: number;
 }
 
+/**
+ * A junior grid drives one car and a second and a half covers it. Carried on in
+ * a straight line the scale put three seconds a lap between the best and the
+ * worst Formula 3 driver, and a race was a procession by the third lap.
+ */
+const JUNIOR_KNEE = 0.75;
+const JUNIOR_SLOPE = 0.4;
+
 function profileFor(d: Driver, wetness: number, diff: AIDifficulty): DriverProfile {
   // Wet conditions shift the weighting from raw pace toward wet skill, which is
   // why the order shuffles in the rain rather than staying fixed.
-  const effSkill = lerp(d.skill, d.wetSkill, clamp01(wetness));
+  const raw = lerp(d.skill, d.wetSkill, clamp01(wetness));
+  const effSkill = raw < JUNIOR_KNEE ? JUNIOR_KNEE - (JUNIOR_KNEE - raw) * JUNIOR_SLOPE : raw;
   // Difficulty scales the driver's attributes, so the SPREAD between a good
   // driver and a poor one survives at every level — an easy field is still led
   // by the quick drivers, it is just slower and messier as a whole.
@@ -439,7 +510,8 @@ function profileFor(d: Driver, wetness: number, diff: AIDifficulty): DriverProfi
     // essentially on it. Across a 90s lap that is a spread of about 2.2s.
     paceFactor: lerp(0.968, 1.0, (effSkill - 0.75) / 0.25) * diff.paceScale,
     brakingConfidence: lerp(0.9, 1.02, (effSkill - 0.75) / 0.25) * diff.brakingScale,
-    overtakeThresholdS: lerp(1.15, 0.55, aggression),
+    // A brave driver has a go from further back.
+    overtakeThresholdS: lerp(0.7, 1.15, aggression),
     followDistanceS: lerp(0.9, 0.35, aggression),
     errorScale: lerp(0.028, 0.004, d.consistency) * diff.errorScale,
     defenceCommitment: lerp(0.45, 1.0, racecraft),
@@ -562,6 +634,9 @@ const PIT_BOX_HOLD_S = 3;
 const YELLOW_LIFT_SINGLE = 0.88;
 const YELLOW_LIFT_DOUBLE = 0.62;
 
+/** How far out a car starts across to the pit side of the road, metres. */
+const PIT_CROSS_M = 260;
+
 /**
  * How close a car may get to the one in front while overtaking is forbidden,
  * metres.
@@ -610,6 +685,31 @@ const CRAWL_MS = 2.5;
 
 /** How often the FSM re-evaluates its state, in seconds. */
 const DECISION_INTERVAL = 0.1;
+
+/** This far to the side of a stopped car, centre to centre, it can be driven past. */
+const BLOCKAGE_PAST_M = 2.35;
+/** Pace past a stopped car with only that much room, m/s. */
+const BLOCKAGE_PASS_MS = 24;
+/** Straight, in seconds, that is worth starting a move on. */
+const PASS_STRAIGHT_S = 2.2;
+/** The share of the brakes a car ahead has to need before anybody brakes for it. */
+const CAR_BRAKE_SHARE = 0.55;
+/** Closer than half of this there is no waiting, and past one and a half all of it, seconds. */
+const CAR_NEAR_S = 0.5;
+/** A car doing this much of what its piece of road allows is racing, not in trouble. */
+const USUAL_PACE_SHARE = 0.6;
+/** Closing speed at which the car ahead is simply in the way, m/s. */
+const QUICK_CLOSING_MS = 8;
+/** How many seconds of that closing speed out a driver starts to move over. */
+const QUICK_LOOK_S = 3;
+/** Closing speed past which defending is only getting in the way, m/s. */
+const HOPELESS_CLOSING_MS = 14;
+/** Room given to a car in trouble, centre to centre, metres. */
+const LIMPING_CLEARANCE_M = 3;
+/** Gap a driver tucks up to in the tow before a move, seconds. */
+const TOW_GAP_S = 0.3;
+/** Straight a lapped car wants before it moves off the line, seconds. */
+const BLUE_YIELD_STRAIGHT_S = 1.8;
 /** How often the proximity scan runs while committed to a move. */
 const CLOSE_QUARTERS_INTERVAL = 1 / 120;
 
@@ -618,6 +718,10 @@ const CLOSE_QUARTERS_INTERVAL = 1 / 120;
  * 300 km/h, and it is the most expensive thing twenty cars do.
  */
 const PLAN_INTERVAL = 1 / 40;
+/** Seconds of pushing at something solid before a driver selects reverse. */
+const WEDGED_S = 2;
+/** Closer than this to a stopped car, the nose cannot be turned past it. */
+const PINNED_GAP_M = 7;
 /** Share of a full stop that has to be needed before the brakes go on. */
 const BRAKE_TRIGGER_SHARE = 0.90;
 /** Share of the closed-form braking the car really delivers. See `diagAids`. */
@@ -627,6 +731,8 @@ const CORNER_CAP: CarCapability = {
   mu: 1, cl: 1, cd: 1, massKg: 1, maxBrakeForceN: 1, maxSpeedMs: 100,
 };
 
+/** How long a missed braking point is felt for, s. */
+const MISS_LASTS_S = 2.4;
 /** Clear air this driver keeps to a car alongside, bodywork to bodywork, m. */
 const LANE_ROOM_M = 0.9;
 /** How far ahead a driver reads two cars drifting together, s. */
@@ -644,8 +750,12 @@ export class AIVehicleController {
   private readonly rng: Rng;
 
   state: AIState = 'LINE_FOLLOWER';
+  /** On the brakes for the car in front. */
+  private brakingForCar = false;
   /** True once the car is close enough to its box to be stopping at it. */
   private boxCommitted = false;
+  /** Coming in from a racing line on the far side of the road, and moving over for it. */
+  private pitCrossing = false;
   /** Seconds spent on the brake past the box while committed to the stop. */
   private boxOvershootS = 0;
   /** Seconds spent in the current state. */
@@ -686,6 +796,10 @@ export class AIVehicleController {
   private stallTimer = 0;
   /** Seconds left of a deliberate reversing manoeuvre. */
   private reverseTimer = 0;
+  /** Seconds of throttle with nothing to show for it, nose against something. */
+  private wedgedS = 0;
+  /** False on the grid, where standing still is the idea. */
+  private underWay = false;
 
   /**
    * FIA regulations allow one change of direction to defend a position. This
@@ -737,6 +851,11 @@ export class AIVehicleController {
   private launchLateral = 0;
   private slipCommand = 0;
   private planTimer = 0;
+  /** How many times this driver has missed a braking point. */
+  mistakes = 0;
+  /** A missed braking point being paid for: seconds left, and metres late. */
+  private missS = 0;
+  private missLateM = 0;
   private plannedDecel = 0;
   private brakingForCorner = false;
 
@@ -753,7 +872,7 @@ export class AIVehicleController {
   private readonly runoffCaution: number;
 
   /** How hard this driver is to race against. */
-  private difficulty: AIDifficulty = AI_DIFFICULTIES[CALIBRATION_DIFFICULTY];
+  private difficulty: AIDifficulty = difficultyFor(CALIBRATION_DIFFICULTY);
   private lastWetness = 0;
 
   constructor(driver: Driver, track: TrackSpline, seed: number, difficulty?: AIDifficultyId) {
@@ -761,14 +880,14 @@ export class AIVehicleController {
     this.track = track;
     this.runoffCaution = track.def.scenery === 'street' ? 0.96 : 1.0;
     this.rng = new Rng(seed);
-    if (difficulty) this.difficulty = AI_DIFFICULTIES[difficulty];
+    if (difficulty !== undefined) this.difficulty = difficultyFor(difficulty);
     this.profile = profileFor(driver, 0, this.difficulty);
     this.errorPhase = this.rng.range(0, 100);
   }
 
   /** Changes the difficulty mid-session. Used by the settings screen. */
   setDifficulty(id: AIDifficultyId): void {
-    this.difficulty = AI_DIFFICULTIES[id];
+    this.difficulty = difficultyFor(id);
     this.profile = profileFor(this.driver, this.lastWetness, this.difficulty);
   }
 
@@ -827,6 +946,13 @@ export class AIVehicleController {
     car.slipSteerBlend = 0;
     if (this.launchS > 0 && car.speedMs >= 1) this.launchS -= dt;
     if (this.shakenTimer > 0) this.shakenTimer -= dt;
+    if (car.speedMs > 15) this.underWay = true;
+    const pushing = this.underWay && car.speedMs < 0.8 && this.controls.throttle > 0.05
+      && !this.controls.reverse && this.state !== 'RECOVER' && perception.pitLaneLat === 0;
+    // Nose to tail behind something stopped, with no road left to turn in.
+    const pinned = this.state === 'AVOID' && car.speedMs < 0.8 && perception.blockage !== null
+      && perception.blockage.gapM < PINNED_GAP_M && perception.pitLaneLat === 0;
+    this.wedgedS = pushing || pinned ? this.wedgedS + dt : 0;
 
     const closeQuarters =
       perception.alongsideLeft !== null ||
@@ -879,6 +1005,13 @@ export class AIVehicleController {
       return;
     }
 
+    // --- No power. Get it off the road, and out of everybody's way.
+    if (p.pullOverLat !== 0) {
+      this.setState('LINE_FOLLOWER');
+      this.targetLateral = p.pullOverLat;
+      return;
+    }
+
     // --- Inside the pit lane, nothing else applies -------------------------
     // This has to come BEFORE the off-track test, because a car in the pit lane
     // is by definition a long way outside the track's half-width and the test
@@ -899,11 +1032,16 @@ export class AIVehicleController {
     // It is also, from the outside, exactly what the pit lane looked like:
     // one car crawling, everyone else queued behind it.
     if ((this.state === 'PIT_APPROACH' || this.state === 'PIT_EXIT') && this.isInPitLane(s)) {
-      this.targetLateral = track.def.pitLane.lateralOffsetM;
+      this.targetLateral = p.pitLaneLat || track.def.pitLane.lateralOffsetM;
       return;
     }
 
-    if (offTrack || spun) {
+    // Against a wreck, or another car, with the throttle on: back out of it.
+    const wedged = this.wedgedS > WEDGED_S;
+    if (wedged) this.reverseTimer = 1.1;
+    // See it through: a tenth of a second of reverse gains nothing.
+    if (this.state === 'RECOVER' && this.reverseTimer > 0 && !offTrack && !spun) return;
+    if (offTrack || spun || wedged) {
       this.shakenTimer = 6;
       this.setState('RECOVER');
       this.targetLateral = clamp(this.lineAtNode(track.indexAt(s)), -halfWidth * 0.5, halfWidth * 0.5);
@@ -929,7 +1067,7 @@ export class AIVehicleController {
       // the circuit while still in the pit lane's distance range, arrived at
       // racing-line lateral doing 80 km/h, and were collected by the field.
       if (this.isInPitLane(s)) {
-        this.targetLateral = track.def.pitLane.lateralOffsetM;
+        this.targetLateral = p.pitLaneLat || track.def.pitLane.lateralOffsetM;
       }
       // NOT moved across to the pit-entry side on the approach, though a real
       // driver does. Tried, and it costs more than it saves: the pit side of
@@ -941,7 +1079,14 @@ export class AIVehicleController {
       // has to be SAID, every tick. Leaving `targetLateral` at whatever it last
       // was pins the car to one absolute offset while the racing line moves
       // across the road under it, which put cars on the grass on their in-lap.
-      else this.targetLateral = this.lineAtNode(track.indexAt(s));
+      else {
+        // Only as far over as the entry asks for, and only for the last stretch.
+        const pitSide = Math.sign(track.def.pitLane.lateralOffsetM || 1);
+        const line = this.lineAtNode(track.indexAt(s));
+        const near = loopDelta(s, track.def.pitLane.entryS, track.length) < PIT_CROSS_M;
+        this.pitCrossing = this.state === 'PIT_APPROACH' && near && line * pitSide < -0.25 * halfWidth;
+        this.targetLateral = this.pitCrossing ? pitSide * -0.25 * halfWidth : line;
+      }
       return;
     }
     if (p.pitThisLap) {
@@ -965,6 +1110,7 @@ export class AIVehicleController {
         Math.max(v * v - vAtLine * vAtLine, 0) / (2 * PIT_ENTRY_DECEL_MS2) + PIT_ENTRY_SETTLE_M;
       if (toEntry > 0 && toEntry < PIT_ENTRY_SCAN_M && toEntry > roomNeeded * 1.08) {
         this.setState('PIT_APPROACH');
+        this.pitCrossing = false;
         return;
       }
     }
@@ -1047,8 +1193,10 @@ export class AIVehicleController {
       // ...but never into a side somebody else is already using. Taking the
       // wider side regardless is how two cars avoiding the same obstacle end up
       // avoiding it into each other.
-      if (this.avoidSide > 0 && !freeLeft && freeRight) this.avoidSide = -1;
-      else if (this.avoidSide < 0 && !freeRight && freeLeft) this.avoidSide = 1;
+      // Nor across to a side with a wall where the road would have to be: better
+      // to wait for the cars on the open one.
+      if (this.avoidSide > 0 && !freeLeft && freeRight && halfWidth + block.lateral > BLOCKAGE_CLEARANCE_M) this.avoidSide = -1;
+      else if (this.avoidSide < 0 && !freeRight && freeLeft && halfWidth - block.lateral > BLOCKAGE_CLEARANCE_M) this.avoidSide = 1;
 
       // Clear of its bodywork by a margin, measured from where IT is rather
       // than from the centreline, and held inside the white line so that going
@@ -1093,23 +1241,27 @@ export class AIVehicleController {
       return;
     }
 
-    // --- Blue flag: yield. A lapped car must let the leader past, and doing so
-    // means getting decisively off the racing line, not just lifting.
+    const lineOffset = this.lineAtNode(track.indexAt(s));
+    const straightS = this.straightLeftS(s, car.speedMs);
+
+    // --- Blue flag: yield, on a straight. Off the line in a corner is where
+    // the marbles are and where the car lapping you does not expect you, so
+    // into and through one a lapped car keeps to its line and gives way after.
     if (p.blueFlag) {
       this.setState('FOLLOW');
-      const lineOffset = this.lineAtNode(track.indexAt(s));
-      // Move to the opposite side of the track from the racing line.
-      this.targetLateral = clamp(-Math.sign(lineOffset || 1) * halfWidth * 0.72, -halfWidth, halfWidth);
+      this.targetLateral = straightS > BLUE_YIELD_STRAIGHT_S
+        ? -Math.sign(lineOffset || 1) * halfWidth * 0.72
+        : straightS > 0.8 ? lineOffset + this.pathBias : lineOffset;
       return;
     }
 
-    const lineOffset = this.lineAtNode(track.indexAt(s));
     const inPassingZone = track.inPassingZone(s);
+    // Anywhere with a straight long enough to do something on.
+    const onRun = inPassingZone || track.inDrsZone(s) || straightS > PASS_STRAIGHT_S;
 
-    // Reset the one-defensive-move allowance when we leave a passing zone —
-    // effectively, at the next braking zone, which is what the rule means.
-    if (this.lastPassingZone && !inPassingZone) this.defensiveMoveUsed = false;
-    this.lastPassingZone = inPassingZone;
+    // One defensive move a straight, so the next corner gives it back.
+    if (this.lastPassingZone && !onRun && straightS < 0.4) this.defensiveMoveUsed = false;
+    this.lastPassingZone = onRun || (this.lastPassingZone && straightS >= 0.4);
 
     const ahead = p.ahead;
     const behind = p.behind;
@@ -1146,9 +1298,11 @@ export class AIVehicleController {
     const underAttack =
       behind !== null &&
       behind.gapS < 0.45 &&
-      behind.closingMs > 0.6;
+      behind.closingMs > 0.6 &&
+      // Not against a car in another league. That only costs both of them time.
+      behind.closingMs < HOPELESS_CLOSING_MS;
 
-    if (underAttack && inPassingZone && !p.localYellow) {
+    if (underAttack && onRun && !p.localYellow) {
       this.setState('DEFEND');
       // Take the inside line for the corner ahead, denying the attacker the
       // apex. Which side is "inside" depends on which way the next corner goes.
@@ -1164,8 +1318,10 @@ export class AIVehicleController {
         defensive = Math.sign(behind.lateral || 1) * halfWidth * 0.4 * prof.defenceCommitment;
       }
 
-      // One change of direction only. If the move is already made, hold it.
-      if (this.defensiveMoveUsed || this.straightLeftS(s, car.speedMs) < 1.6) {
+      // One change of direction only. If the move is already made, hold it. And
+      // none at all once they are half alongside: that road is theirs.
+      const alongside = behind.gapM < 6.5 && Math.abs(behind.lateral - lateral) > 1.4;
+      if (this.defensiveMoveUsed || alongside || straightS < 1.6) {
         this.targetLateral = lineOffset + this.pathBias;
       } else {
         if (Math.abs(defensive - lineOffset) > halfWidth * 0.18) this.defensiveMoveUsed = true;
@@ -1177,9 +1333,14 @@ export class AIVehicleController {
     // --- OVERTAKE. Requires a real opportunity: close enough, actually
     // catching, and somewhere a pass is physically possible.
     if (ahead !== null) {
-      const withinRange = ahead.gapS < prof.overtakeThresholdS;
+      // A car in trouble, or one being caught hand over fist, is passed wherever
+      // there is road to do it on. Queueing behind it is how one damaged car
+      // used to hold up the whole field for a lap.
+      const quick = ahead.limping || ahead.closingMs > QUICK_CLOSING_MS;
+      const withinRange = ahead.gapS < prof.overtakeThresholdS ||
+        (quick && ahead.gapM < Math.max(ahead.closingMs * QUICK_LOOK_S, 15));
       const catching = ahead.closingMs > 0.4;
-      const canPass = inPassingZone || track.inDrsZone(s);
+      const canPass = onRun || quick;
 
       // A pass needs somewhere to put the car. Both tests below are about the
       // TARMAC — how much road is left on each side of the car being passed —
@@ -1193,7 +1354,10 @@ export class AIVehicleController {
       // through; still tucked in behind, they wait for the next one.
       const committed = this.state === 'OVERTAKE' && this.overtakeTargetIndex === ahead.index;
       const clearOf = Math.abs(lateral - ahead.lateral) > 1.9;
-      const roomToFinish = this.straightLeftS(s, car.speedMs) > (committed ? 0.9 : 2.2);
+      // How long a move takes depends on how much quicker you are.
+      const needS = quick
+        ? clamp((ahead.gapM + 10) / Math.max(ahead.closingMs, 1), 0.9, 2.2) : 2.2;
+      const roomToFinish = straightS > (committed ? 0.9 : needS) || ahead.limping;
 
       if (withinRange && (catching || committed) && canPass && !p.localYellow &&
           (freeLeft || freeRight) && (roomToFinish || clearOf)) {
@@ -1221,6 +1385,12 @@ export class AIVehicleController {
         if (this.overtakeSide > 0 && !freeLeft) this.overtakeSide = -1;
         else if (this.overtakeSide < 0 && !freeRight) this.overtakeSide = 1;
 
+        if (ahead.limping) {
+          // Round it by a car's width and a bit, whatever the road is doing.
+          this.targetLateral = clamp(ahead.lateral + this.overtakeSide * LIMPING_CLEARANCE_M,
+            -halfWidth * 0.88, halfWidth * 0.88);
+          return;
+        }
         // Offset far enough to be clearly alongside, not just nudging.
         const offset = this.overtakeSide * Math.min(halfWidth * 0.68, Math.abs(lineOffset) + 3.4);
         this.targetLateral = clamp(offset, -halfWidth * 0.85, halfWidth * 0.85);
@@ -1814,7 +1984,10 @@ export class AIVehicleController {
     // that actually keeps this car out of the back of that one, it is
     // corridor-filtered, and it is not going anywhere.
     if (p.ahead !== null && this.state !== 'OVERTAKE') {
-      const desiredGapM = Math.max(6, prof.followDistanceS * speed);
+      // With a straight in hand a driver tucks up into the tow for a run at it.
+      const run = !p.localYellow && !p.blueFlag && this.straightLeftS(s, speed) > PASS_STRAIGHT_S;
+      const desiredGapM = Math.max(6, (run ? Math.min(prof.followDistanceS, TOW_GAP_S)
+        : prof.followDistanceS) * speed);
       if (p.ahead.gapM < desiredGapM) {
         // Metres a second, not a share of the speed. A share compounds: twenty
         // cars each asking for 78 per cent of the car in front is a target of
@@ -1824,8 +1997,14 @@ export class AIVehicleController {
         const deficit = 1 - clamp01(p.ahead.gapM / Math.max(desiredGapM, 1));
         const inFront = clamp01((HAZARD_CORRIDOR_M + 0.6 - Math.abs(p.ahead.lateral - lateral)) / 0.8);
         if (inFront > 0 && !isAlongside(p.ahead.gapM, p.ahead.lateral - lateral)) {
+          // Its speed when it was where we are: it is already braking for the
+          // corner we have yet to reach, and slowing as soon as it does opens the
+          // gap by a car's length at every corner, for every car in the queue.
+          const here = track.targetSpeed[track.indexAt(s)];
+          const there = track.targetSpeed[track.indexAt(s + p.ahead.gapM)];
+          const then = p.ahead.speedMs * clamp(here / Math.max(there, 1), 1, 2);
           targetSpeed = Math.min(targetSpeed,
-            p.ahead.speedMs - deficit * inFront * Math.min(FOLLOW_OPEN_MS, p.ahead.speedMs * 0.22)
+            then - deficit * inFront * Math.min(FOLLOW_OPEN_MS, p.ahead.speedMs * 0.22)
             + (1 - inFront) * 20);
         }
       }
@@ -1901,6 +2080,15 @@ export class AIVehicleController {
      * The braking-zone error above is real and still unfixed. Whatever fixes it
      * has to not bunch the field to do it.
      */
+    // Going round a stopped car: once this one is a body's width to the side of
+    // it, it is passed, not followed, however much road that leaves.
+    const goingRound = hz !== null && this.state === 'AVOID' && p.blockage !== null &&
+      hz.index === p.blockage.index;
+    if (hz !== null && goingRound && Math.abs(hz.lateral - lateral) > BLOCKAGE_PAST_M) {
+      hz = null;
+      targetSpeed = Math.min(targetSpeed, BLOCKAGE_PASS_MS);
+    }
+    let creeping = false;
     if (hz !== null) {
       const standoff = inLane ? PIT_STANDOFF_M : TRAFFIC_STANDOFF_M;
       // The pit lane gets a measured deceleration rather than the computed one.
@@ -1935,12 +2123,13 @@ export class AIVehicleController {
       // this car is committed to going round, and only while the side it has
       // chosen is actually free — if somebody is there, there is nothing to
       // creep into and the car waits like anyone else.
-      const goingRound = this.state === 'AVOID' && p.blockage !== null &&
-        hz.index === p.blockage.index;
       const sideFree = this.avoidSide > 0
         ? p.roomLeftM > RACING_ROOM_M + 1.0 : p.roomRightM > RACING_ROOM_M + 1.0;
       if (goingRound && sideFree && hz.gapM > CONTACT_GAP_M) {
         targetSpeed = Math.max(targetSpeed, BLOCKAGE_CRAWL_MS);
+        // ...and the pedal has to know. The braking demand below is worked out
+        // from the gap alone and was holding the car still at its own floor.
+        creeping = speed <= BLOCKAGE_CRAWL_MS * 1.2;
       }
     }
 
@@ -1968,7 +2157,15 @@ export class AIVehicleController {
     // Scan far enough to cover the car's whole stopping distance. Deriving the
     // window from the current corner gives zero on a straight, which is how the
     // AI came to look 40m ahead while needing 99m to slow for a chicane.
-    const horizon = clamp((speed * speed) / (2 * Math.max(decelAvail, 4)) * 1.3 + 45, 60, 700);
+    //
+    // At the speed the stop averages, not the speed it starts from. On worn or wet
+    // tyres nearly all the braking is downforce and it is gone halfway through, so
+    // counting on it to the end put the car in the wall at the first corner.
+    const mid2 = speed * speed * 0.36;
+    const decelMid = (Math.min(spec.maxBrakeForceN,
+      spec.baseMu * tireGrip * (mass * 9.81 + spec.clBase * mid2) * BRAKING_GRIP_SHARE)
+      + spec.cdBase * mid2) / mass;
+    const horizon = clamp((speed * speed) / (2 * Math.max(decelMid, 4)) * 1.3 + 45, 60, 700);
 
     // A confident driver treats the corner as being where it actually is; a
     // cautious one behaves as though it were slightly closer.
@@ -1989,6 +2186,11 @@ export class AIVehicleController {
     // the car has, and from then on for exactly what it needs. Braking for the
     // demand itself, at whatever fraction it happened to be, meant lifting two
     // hundred metres early for every corner on the calendar.
+    if (this.missS > 0) {
+      this.missS -= dt;
+      // By now the driver knows. What is left is making what they can of the corner.
+      if (this.missS < MISS_LASTS_S * 0.5) this.missLateM = 0;
+    }
     this.planTimer -= dt;
     if (this.planTimer <= 0) {
       this.planTimer = PLAN_INTERVAL;
@@ -2007,12 +2209,21 @@ export class AIVehicleController {
     // rather than merely slow it. `reach` is deliberately not applied — a
     // driver's confidence is about how late they dare brake for a corner, and
     // nobody is confident about the back of another car.
-    if (hz !== null) {
+    if (hz !== null && !creeping) {
       const a = requiredDecelMs2(
         speed, hz.gapM, hz.speedMs, inLane ? PIT_STANDOFF_M : TRAFFIC_STANDOFF_M,
       );
-      if (a > aReq) aReq = a;
-    }
+      // And like a corner it counts for nothing until most of the brakes are
+      // needed for it. A car two hundred metres up the road and slowing for the
+      // next corner had the one behind off the throttle on the straight, and the
+      // one behind that sooner still: with three seconds of clear road a car
+      // lost seven tenths at a single corner. One that is slower than its corner
+      // asks for is another matter, and so is one right in front.
+      const usual = !inLane && hz.speedMs > this.speedTargetAt(car, s + hz.gapM, p) * USUAL_PACE_SHARE;
+      const patience = usual ? decelMid * CAR_BRAKE_SHARE * clamp01(hz.gapM / speed / CAR_NEAR_S - 0.5) : 0;
+      this.brakingForCar = a > (this.brakingForCar ? patience * 0.4 : patience);
+      if (this.brakingForCar && a > aReq) aReq = a;
+    } else this.brakingForCar = false;
 
     // --- Pedals ------------------------------------------------------------
     // Brake force needed once drag has done its share. Negative means coasting
@@ -2119,7 +2330,10 @@ export class AIVehicleController {
         c.throttle = 0;
         c.brake = 1;
       } else {
-        const pedal = brakeFor(speed, 0, p.pitBoxAheadM, PIT_BOX_DECEL_MS2);
+        // Under the locking point. Stabbing at it locked all four on worn tyres,
+        // each stab left them with less grip, and the car slid past its own crew.
+        const pedal = Math.min(brakeFor(speed, 0, p.pitBoxAheadM, PIT_BOX_DECEL_MS2),
+          car.brakeLimitFraction * 0.95);
         if (pedal > c.brake) { c.brake = pedal; c.throttle = 0; }
       }
     } else if (this.boxCommitted) {
@@ -2135,27 +2349,18 @@ export class AIVehicleController {
       else this.boxCommitted = false;
     }
 
-    // Mistakes: occasionally a driver genuinely gets it wrong. Rare, brief, and
-    // scaled by consistency, so the low-consistency drivers are the ones who
-    // throw it away — which is what makes them feel different to race against.
-    // At the old rate the least consistent driver threw in a mistake every
-    // fifteen seconds, which is not a mistake, it is a disability. Once per
-    // couple of laps is what "occasionally" means. The magnitude is speed-scaled
-    // for the same reason the wander is.
-    if (this.rng.next() < prof.errorScale * dt * 0.35) {
-      c.brake = Math.min(1, c.brake + 0.2);
-      const bite = 0.3 * clamp(22 / speed, 0.1, 1);
-      car.slipSteerRad += this.rng.range(-bite, bite) * 0.06;
-    }
+    // Late on the brakes, and standing on them: the fronts lock and the car slides on.
+    if (this.missS > MISS_LASTS_S * 0.45 && c.brake > 0.3) c.brake = Math.min(1, c.brake * 1.35);
 
-    // --- DRS ---------------------------------------------------------------
     c.drsRequested = car.drsAvailable && c.brake < 0.02 && speed > 25;
 
     // --- ERS ---------------------------------------------------------------
     c.ersMode = this.chooseErsMode(car, s, p);
 
-    // Blue-flag or neutralised cars lift decisively rather than defending.
-    if (p.blueFlag && p.ahead === null) {
+    // Being lapped: once off the line and with the road to do it on, lift and
+    // let it be over. Never in a corner, where the car behind would arrive.
+    if (p.blueFlag && Math.abs(lateral - this.lineAtNode(track.indexAt(s))) > 2 &&
+        this.straightLeftS(s, speed) > 0.8) {
       c.throttle *= 0.62;
     }
   }
@@ -2195,12 +2400,30 @@ export class AIVehicleController {
     let commitment = AI_TUNING.commitmentScale * prof.paceFactor * (1 + this.formNoise);
     commitment *= this.runoffCaution;
     if (this.shakenTimer > 0) commitment *= 0.95;
+    // On tyres that are finished the car stops answering, and a driver nurses it.
+    if (balance < 0.5) commitment *= lerp(0.84, 1, clamp01((balance - 0.25) / 0.25));
     commitment *= this.difficulty.commitmentScale;
     if (p.wetness > 0.02) {
       commitment *= lerp(1, lerp(0.93, 0.98, this.driver.wetSkill), clamp01(p.wetness));
     }
     v *= commitment;
     return v;
+  }
+
+  /**
+   * Does this driver get this braking point wrong?
+   *
+   * Once in every handful of laps for a steady one, more for a scrappy one, and a
+   * good deal more with somebody in the mirrors. Asked once a corner, and never
+   * where the cost would be somebody else's race.
+   */
+  private missesBraking(speed: number, p: AIPerception): boolean {
+    if (speed < 40 || p.neutralised || p.yellowLevel > 0 || p.pitThisLap || p.blueFlag) return false;
+    if (p.alongsideLeft || p.alongsideRight || (p.ahead !== null && p.ahead.gapM < 30)) return false;
+    let odds = this.profile.errorScale * 0.9;
+    if (p.behind !== null && p.behind.gapS < 0.8) odds *= 2.5;
+    if (p.wetness > 0.1) odds *= 1.6;
+    return this.rng.next() < odds;
   }
 
   /**
@@ -2223,7 +2446,9 @@ export class AIVehicleController {
     // tyres spend one budget on both. `lost` is how much of it the turning took.
     // The share is measured: in full it costs seven per cent of a lap, at 0.35 one,
     // and either keeps a wet field out of the barrier at La Source.
-    const wet = 0.35 * clamp01(p.wetness / 0.3);
+    // Finished tyres are the same story on a dry road.
+    const grip = Math.min(car.frontTires.grip, car.rearTires.grip);
+    const wet = Math.max(0.35 * clamp01(p.wetness / 0.3), 0.7 * clamp01((0.6 - grip) / 0.3));
     const was = this.brakingForCorner ? this.plannedDecel : 0;
     let lost = 0;
     let dLast = 0;
@@ -2237,14 +2462,20 @@ export class AIVehicleController {
       }
       if (vAhead >= speed) continue;
       const a = (speed * speed - vAhead * vAhead)
-        / (2 * Math.max(d - lead - lost, d * 0.4, 3) * reach);
+        / (2 * Math.max(d - lead - lost + this.missLateM, d * 0.4, 3) * reach);
       const have = this.track.brakingDecelForCar((speed + vAhead) * 0.5, cap) * BRAKING_YIELD;
       const u = a / have;
       if (u > share) { share = u; decel = a; }
     }
     this.plannedDecel = decel;
     if (this.brakingForCorner) this.brakingForCorner = share > 0.30;
-    else this.brakingForCorner = share > BRAKE_TRIGGER_SHARE;
+    else if (share > BRAKE_TRIGGER_SHARE) {
+      if (this.missS <= 0 && this.missesBraking(speed, p)) {
+        this.mistakes++;
+        this.missS = MISS_LASTS_S;
+        this.missLateM = this.rng.range(3, 7) * (this.runoffCaution < 1 ? 0.6 : 1);
+      } else this.brakingForCorner = true;
+    }
   }
 
   /**
@@ -2265,8 +2496,8 @@ export class AIVehicleController {
 
     // --- The path: the racing line plus however far off it we want to be -----
     const lineNow = this.lineAt(s);
-    const free = this.state === 'LINE_FOLLOWER' ||
-      (!inLane && (this.state === 'PIT_APPROACH' || this.state === 'PIT_EXIT'));
+    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0) ||
+      (!inLane && ((this.state === 'PIT_APPROACH' && !this.pitCrossing) || this.state === 'PIT_EXIT'));
     const wantBias = free ? 0 : this.smoothedLateral - lineNow;
     if (inLane) {
       this.pathBias = wantBias;
@@ -2306,7 +2537,7 @@ export class AIVehicleController {
       }
       path = limited;
       const edge = halfWidth - 1.05;
-      if (this.state !== 'PIT_APPROACH') path = clamp(path, -edge, edge);
+      if (this.state !== 'PIT_APPROACH' && p.pullOverLat === 0) path = clamp(path, -edge, edge);
     }
 
     // --- Lateral error, as an acceleration -----------------------------------
@@ -2383,10 +2614,13 @@ export class AIVehicleController {
     if (p.neutralised || this.controls.pitLimiter) return 'harvest';
     if (car.ersChargePercent < 0.12) return 'harvest';
 
-    const attacking = this.state === 'OVERTAKE';
+    const attacking = this.state === 'OVERTAKE' && !(p.ahead?.limping ?? false);
     const defending = this.state === 'DEFEND';
     if (attacking) return 'overtake';
     if (defending) return car.ersChargePercent > 0.4 ? 'push' : 'balanced';
+    // Close behind with a straight to come is what a full battery is saved for.
+    if (p.ahead !== null && p.ahead.gapS < 1 && car.ersChargePercent > 0.35
+      && this.straightLeftS(s, Math.max(car.speedMs, 20)) > PASS_STRAIGHT_S) return 'push';
 
     // Deploy on the exit of a corner onto a straight, which is where energy
     // converts most efficiently into lap time.

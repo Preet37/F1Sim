@@ -1,0 +1,332 @@
+import * as THREE from 'three';
+import {
+  CREW_BUILD_STOCK, CREW_DETAIL_LOW, crewColours, makeCrewJoints, poseCrew, writeCrewMatrices,
+  type CrewBuild, type CrewDetail, type CrewJoints, type Posture,
+} from './CrewFigure';
+
+/**
+ * The person inside the overalls: a real human body in a race suit, bent at the
+ * ten parts `CrewFigure` poses.
+ *
+ * Built by `tools/people/crew.py`, twice: `crew`, in helmet and gloves, and
+ * `staff`, bare-headed in a cap and headset. Each comes with its panels in
+ * `-kit.webp` (red is the team's colour, green the accent, blue the pale trim,
+ * black the gloves and boots; on bare skin it is the skin itself) and the folds
+ * of the cloth in `-folds.webp`.
+ *
+ * Two ways of drawing it. `buildCrewRig` bends a whole crew on the GPU, in one
+ * draw. `standingCrew` bends people once and merges them, for the ones who only
+ * ever stand there.
+ */
+
+type Range = [at: number, count: number];
+interface Lod {
+  verts: number;
+  position: Range; normal: Range; uv: Range; slot: Range; share: Range; kit: Range; index: Range;
+}
+interface Header {
+  rest: Record<'hip' | 'neck', number[]> & Record<'knee' | 'ankle' | 'shoulder' | 'elbow' | 'hand', [number[], number[]]>;
+  lods: [Lod, Lod];
+}
+
+async function load(url: URL): Promise<Uint8Array> {
+  if (url.protocol === 'file:') {
+    const fs = 'node:fs';
+    const { readFileSync } = await import(/* @vite-ignore */ fs) as { readFileSync(u: URL): Uint8Array };
+    return readFileSync(url);
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`crew: ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    } catch (err) {
+      if (attempt === 3) throw err;
+      await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+    }
+  }
+}
+
+export type Figure = 'crew' | 'staff';
+
+function unpack(raw: Uint8Array) {
+  // Copied so that it starts on a boundary the typed arrays can be laid over.
+  const file = raw.slice();
+  const jsonBytes = new DataView(file.buffer).getUint32(0, true);
+  const header = JSON.parse(new TextDecoder().decode(file.subarray(4, 4 + jsonBytes))) as Header;
+  const at = 4 + jsonBytes;
+  const lods = header.lods.map((l) => ({
+    verts: l.verts,
+    position: new Float32Array(file.buffer, at + l.position[0], l.position[1]),
+    normal: new Int8Array(file.buffer, at + l.normal[0], l.normal[1]),
+    uv: new Uint16Array(file.buffer, at + l.uv[0], l.uv[1]),
+    slot: new Uint8Array(file.buffer, at + l.slot[0], l.slot[1]),
+    share: new Uint8Array(file.buffer, at + l.share[0], l.share[1]),
+    kit: new Uint8Array(file.buffer, at + l.kit[0], l.kit[1]),
+    index: new Uint16Array(file.buffer, at + l.index[0], l.index[1]),
+  }));
+  return { lods, unrest: unrestOf(header) };
+}
+
+const [crew, staff] = await Promise.all([
+  load(new URL('./crew/crew.bin', import.meta.url)), load(new URL('./crew/staff.bin', import.meta.url)),
+]);
+const bodies = { crew: unpack(crew), staff: unpack(staff) };
+const lodFor = (d: CrewDetail, who: Figure = 'crew') => bodies[who].lods[d === CREW_DETAIL_LOW ? 1 : 0];
+
+/** How each part lay when the body was built, undone. */
+function unrestOf(header: Header): THREE.Matrix4[] {
+  const r = header.rest;
+  const v = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+  const pair = (a: [number[], number[]]): [THREE.Vector3, THREE.Vector3] => [v(a[0]), v(a[1])];
+  const shoulder = pair(r.shoulder);
+  const hip = v(r.hip);
+  // The rig puts the shoulders a fixed step beyond the chest, along the spine.
+  const chest = hip.clone().lerp(shoulder[0].clone().add(shoulder[1]).multiplyScalar(0.5), 0.40 / 0.515);
+  const joints: CrewJoints = {
+    hip, chest, shoulder,
+    knee: pair(r.knee), ankle: pair(r.ankle), elbow: pair(r.elbow), hand: pair(r.hand),
+  };
+  const mats = Array.from({ length: 10 }, () => new THREE.Matrix4());
+  writeCrewMatrices(joints, mats, CREW_BUILD_STOCK);
+  // The trunk is as wide as this body's own shoulders, so the arms stay in them.
+  mats[4].scale(new THREE.Vector3(Math.abs(shoulder[1].x) / 0.21, 1, 1));
+  return mats.map((m) => m.invert());
+}
+
+const _p = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _nr = new THREE.Vector3();
+
+/** One person, bent on the CPU. Positions and normals only. */
+export function bendCrew(posture: Posture, build: CrewBuild, detail: CrewDetail, who: Figure = 'crew'): { position: Float32Array; normal: Float32Array } {
+  const l = lodFor(detail, who);
+  const mats = Array.from({ length: 10 }, () => new THREE.Matrix4());
+  writeCrewMatrices(poseCrew(posture, makeCrewJoints(), build), mats, build);
+  mats.forEach((m, i) => m.multiply(bodies[who].unrest[i]));
+  const position = new Float32Array(l.verts * 3);
+  const normal = new Float32Array(l.verts * 3);
+  for (let i = 0; i < l.verts; i++) {
+    _p.set(0, 0, 0); _n.set(0, 0, 0);
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += l.share[i * 4 + k];
+    for (let k = 0; k < 4; k++) {
+      const w = l.share[i * 4 + k] / sum;
+      if (w === 0) continue;
+      const m = mats[l.slot[i * 4 + k]];
+      _p.addScaledVector(_s.fromArray(l.position, i * 3).applyMatrix4(m), w);
+      _n.addScaledVector(_nr.set(l.normal[i * 3], l.normal[i * 3 + 1], l.normal[i * 3 + 2]).transformDirection(m), w);
+    }
+    _p.toArray(position, i * 3);
+    _n.normalize().toArray(normal, i * 3);
+  }
+  return { position, normal };
+}
+
+/** What each vertex of a person is coloured in, for anything that cannot read the texture. */
+export function crewVertexColours(team: THREE.ColorRepresentation, build: CrewBuild, detail: CrewDetail): Float32Array {
+  const l = lodFor(detail);
+  const c = crewColours(team, build);
+  const out = new Float32Array(l.verts * 3);
+  for (let i = 0; i < l.verts; i++) {
+    const main = l.slot[i * 4] === 5 ? c.helmet : c.team;
+    for (const [k, ch] of (['r', 'g', 'b'] as const).entries()) out[i * 3 + k] = crewShade(detail, i, main[ch], c.accent[ch]);
+  }
+  return out;
+}
+
+/** One channel of a vertex's colour, mixed as the shader mixes it. */
+export function crewShade(detail: CrewDetail, vertex: number, main: number, accent: number): number {
+  const k = lodFor(detail).kit;
+  return (main * k[vertex * 4] + accent * k[vertex * 4 + 1] + PALE * k[vertex * 4 + 2]) / 255 + DARK;
+}
+
+/** Triangles of one person, as vertex numbers. */
+export const crewIndex = (detail: CrewDetail): Uint16Array => lodFor(detail).index;
+
+const PALE = 0.62;
+const DARK = 0.013;
+
+const SKIN = [[1, 1, 1], [0.8, 0.66, 0.56], [0.5, 0.36, 0.29], [0.94, 0.84, 0.74]] as const;
+
+/** Everybody who never moves, as one geometry. */
+export interface Standing { posture: Posture; build: CrewBuild; team: number; at: THREE.Matrix4; detail: CrewDetail }
+
+export function standingCrew(people: readonly Standing[], who: Figure = 'crew'): THREE.BufferGeometry {
+  let verts = 0;
+  let count = 0;
+  for (const p of people) { const l = lodFor(p.detail, who); verts += l.verts; count += l.index.length; }
+  const position = new Float32Array(verts * 3);
+  const normal = new Float32Array(verts * 3);
+  const uv = new Uint16Array(verts * 2);
+  const main = new Uint8Array(verts * 3);
+  const accent = new Uint8Array(verts * 3);
+  const bare = new Uint8Array(verts);
+  const index = new Uint32Array(count);
+  let v = 0;
+  let q = 0;
+  for (const [n, p] of people.entries()) {
+    const l = lodFor(p.detail, who);
+    const g = bendCrew(p.posture, p.build, p.detail, who);
+    const c = crewColours(p.team, p.build);
+    for (let i = 0; i < l.verts; i++) {
+      _p.fromArray(g.position, i * 3).applyMatrix4(p.at).toArray(position, (v + i) * 3);
+      _n.fromArray(g.normal, i * 3).transformDirection(p.at).toArray(normal, (v + i) * 3);
+      const k = who === 'crew' && l.slot[i * 4] === 5 ? c.helmet : c.team;
+      const skin = bare[v + i] = l.kit[i * 4 + 3];
+      if (skin) main.set(SKIN[(n * 7 + 3) % 5 % 4].map((x) => x * 255), (v + i) * 3);
+      else main.set([k.r * 255, k.g * 255, k.b * 255], (v + i) * 3);
+      accent.set([c.accent.r * 255, c.accent.g * 255, c.accent.b * 255], (v + i) * 3);
+    }
+    uv.set(l.uv, v * 2);
+    for (let i = 0; i < l.index.length; i++) index[q + i] = l.index[i] + v;
+    v += l.verts;
+    q += l.index.length;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true));
+  geo.setAttribute('aMain', new THREE.BufferAttribute(main, 3, true));
+  geo.setAttribute('aAccent', new THREE.BufferAttribute(accent, 3, true));
+  geo.setAttribute('aBare', new THREE.BufferAttribute(bare, 1, true));
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  return geo;
+}
+
+// --- The cloth ------------------------------------------------------------
+
+const BEND = /* glsl */`
+  attribute vec4 aSlot;
+  attribute vec4 aShare;
+  attribute float aWho;
+  uniform highp sampler2D uRig;
+  mat4 partAt(float slot) {
+    int x = int(slot + 0.5) * 4, y = int(aWho + 0.5);
+    return mat4(texelFetch(uRig, ivec2(x, y), 0), texelFetch(uRig, ivec2(x + 1, y), 0),
+                texelFetch(uRig, ivec2(x + 2, y), 0), texelFetch(uRig, ivec2(x + 3, y), 0));
+  }
+  mat4 bent() {
+    return (partAt(aSlot.x) * aShare.x + partAt(aSlot.y) * aShare.y
+          + partAt(aSlot.z) * aShare.z + partAt(aSlot.w) * aShare.w) / dot(aShare, vec4(1.0));
+  }`;
+
+/** The suit itself. `rig` when the figure is bent on the GPU. */
+export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 });
+  if (typeof document !== 'undefined') {
+    const read = (url: URL): THREE.Texture => {
+      const t = new THREE.TextureLoader().load(url.href);
+      t.flipY = false;
+      t.anisotropy = 4;
+      return t;
+    };
+    m.map = read(who === 'crew' ? new URL('./crew/crew-kit.webp', import.meta.url) : new URL('./crew/staff-kit.webp', import.meta.url));
+    m.normalMap = read(who === 'crew' ? new URL('./crew/crew-folds.webp', import.meta.url) : new URL('./crew/staff-folds.webp', import.meta.url));
+    m.normalScale.set(1.2, -1.2);
+  }
+  m.onBeforeCompile = (s) => {
+    if (rig) s.uniforms.uRig = { value: rig };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 aMain;
+        attribute vec3 aAccent;
+        varying vec3 vMain;
+        varying vec3 vAccent;
+        ${rig ? BEND : 'attribute float aBare;\nvarying float vBare;'}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vMain = aMain;
+        vAccent = aAccent;
+        ${rig ? '' : 'vBare = aBare;'}
+        ${rig ? 'mat4 bend = bent();\nobjectNormal = normalize(mat3(bend) * objectNormal);' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${rig ? 'transformed = (bend * vec4(transformed, 1.0)).xyz;' : ''}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vMain;
+varying vec3 vAccent;
+${rig ? '' : 'varying float vBare;'}`)
+      .replace('#include <map_fragment>', `
+        vec3 kit = vec3(1.0, 0.0, 0.0);
+        #ifdef USE_MAP
+          kit = texture2D(map, vMapUv).rgb;
+        #endif
+        diffuseColor.rgb = vMain * kit.r + vAccent * kit.g + vec3(${PALE}) * kit.b + vec3(${DARK});
+        ${rig ? '' : 'if (vBare > 0.5) diffuseColor.rgb = pow(kit, vec3(2.2)) * vMain;'}`);
+  };
+  m.customProgramCacheKey = () => (rig ? 'crew-bent' : 'crew-standing');
+  return m;
+}
+
+/** A crew bent on the GPU, one draw for all of them. */
+export interface CrewRig {
+  mesh: THREE.Mesh;
+  /** Ten matrices for person `i`, in the frame the mesh sits in. */
+  pose(i: number, mats: readonly THREE.Matrix4[]): void;
+  dress(i: number, team: THREE.ColorRepresentation, build: CrewBuild): void;
+  /** Call once after posing everybody. */
+  done(): void;
+  dispose(): void;
+}
+
+export function buildCrewRig(n: number, detail: CrewDetail): CrewRig {
+  const l = lodFor(detail);
+  const data = new Float32Array(n * 10 * 4 * 4);
+  const rig = new THREE.DataTexture(data, 40, n, THREE.RGBAFormat, THREE.FloatType);
+  rig.needsUpdate = true;
+
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.instanceCount = n;
+  geo.setAttribute('position', new THREE.BufferAttribute(l.position, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(l.normal, 3, true));
+  geo.setAttribute('uv', new THREE.BufferAttribute(l.uv, 2, true));
+  geo.setAttribute('aSlot', new THREE.BufferAttribute(l.slot, 4));
+  geo.setAttribute('aShare', new THREE.BufferAttribute(l.share, 4, true));
+  geo.setAttribute('aWho', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1));
+  const colours = { aMain: new Float32Array(n * 3), aLid: new Float32Array(n * 3), aAccent: new Float32Array(n * 3) };
+  for (const [k, a] of Object.entries(colours)) geo.setAttribute(k, new THREE.InstancedBufferAttribute(a, 3));
+  geo.setIndex(new THREE.BufferAttribute(l.index, 1));
+
+  const material = crewMaterial(rig);
+  const base = material.onBeforeCompile;
+  material.onBeforeCompile = (s, r) => {
+    base.call(material, s, r);
+    s.vertexShader = s.vertexShader
+      .replace('attribute vec3 aAccent;', 'attribute vec3 aAccent;\nattribute vec3 aLid;')
+      .replace('vMain = aMain;', 'vMain = aSlot.x > 4.5 && aSlot.x < 5.5 ? aLid : aMain;');
+  };
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.onBeforeCompile = (s) => {
+    s.uniforms.uRig = { value: rig };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\n${BEND}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (bent() * vec4(transformed, 1.0)).xyz;');
+  };
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.customDepthMaterial = depth;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  // They move every frame and are only drawn when a stop is on.
+  mesh.frustumCulled = false;
+
+  const m = new THREE.Matrix4();
+  return {
+    mesh,
+    pose(i, mats): void {
+      for (let k = 0; k < 10; k++) m.multiplyMatrices(mats[k], bodies.crew.unrest[k]).toArray(data, (i * 10 + k) * 16);
+    },
+    dress(i, team, build): void {
+      const c = crewColours(team, build);
+      c.team.toArray(colours.aMain, i * 3);
+      c.helmet.toArray(colours.aLid, i * 3);
+      c.accent.toArray(colours.aAccent, i * 3);
+      for (const k of Object.keys(colours)) geo.getAttribute(k).needsUpdate = true;
+    },
+    done(): void { rig.needsUpdate = true; },
+    dispose(): void {
+      geo.dispose(); rig.dispose(); depth.dispose();
+      material.map?.dispose(); material.normalMap?.dispose(); material.dispose();
+    },
+  };
+}

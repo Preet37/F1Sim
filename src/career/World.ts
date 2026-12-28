@@ -65,6 +65,10 @@ export interface TierCar {
   points: readonly number[];
   /** Point for the fastest lap, inside the top ten. */
   fastestLapPoint: boolean;
+  /** Points in the shorter race of a sprint weekend. */
+  sprintPoints: readonly number[];
+  /** How many of the first qualifiers start the sprint in reverse. None in Formula 1. */
+  sprintReversed: number;
 }
 
 /**
@@ -108,6 +112,7 @@ export const TIER_CAR: Record<TierId, TierCar> = {
     // 605kg of 798.
     massMult: 0.758,
     points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: true,
+    sprintPoints: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1], sprintReversed: 12,
   },
   F2: {
     name: 'FIA Formula 2 Championship', shortName: 'Formula 2',
@@ -116,12 +121,14 @@ export const TIER_CAR: Record<TierId, TierCar> = {
     // 795kg of 798. A Formula 2 car is not a light car.
     massMult: 0.996,
     points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: true,
+    sprintPoints: [10, 8, 6, 5, 4, 3, 2, 1], sprintReversed: 10,
   },
   F1: {
     name: 'FIA Formula One World Championship', shortName: 'Formula 1',
     powerMult: 1, ersMult: 1, downforceMult: 1, dragMult: 1, mechanicalGripMult: 1,
     massMult: 1,
-    points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: true,
+    points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1], fastestLapPoint: false,
+    sprintPoints: [8, 7, 6, 5, 4, 3, 2, 1], sprintReversed: 0,
   },
 };
 
@@ -209,18 +216,20 @@ export interface TeamUpgrades {
  * WHY THERE HAS TO BE A CEILING. Upgrades accumulate and nothing else in this
  * model takes them away within a season, so an uncapped term is a career that
  * ends with a car three seconds a lap faster than the grid — which is not a
- * reward, it is the end of the game. These are the widths of the real thing:
- * 16% of downforce is roughly the gap between the best and worst car on a
- * modern grid, and it takes several seasons of maximum spend to reach.
+ * reward, it is the end of the game.
+ *
+ * EVERY CEILING IS WORTH ABOUT THE SAME LAP TIME, 1.4 seconds on an average
+ * circuit (see `CarPace.ts`). One per cent of grip is worth more than three of
+ * downforce, so equal percentages would make the chassis the only answer.
  *
  * `probe:myteam` develops fifty upgrades and asserts the multipliers are still
  * inside a sane envelope afterwards, which is what these numbers are for.
  */
 export const UPGRADE_LIMIT: TeamUpgrades = {
-  aero: 0.16,
+  aero: 0.18,
   aeroEfficiency: 0.10,
-  chassis: 0.12,
-  powertrain: 0.09,
+  chassis: 0.054,
+  powertrain: 0.088,
   pitCrew: 0.60,
 };
 
@@ -416,11 +425,11 @@ export function performanceOf(team: WorldTeam): TeamPerformance {
   if (up) {
     base.downforceMult *= 1 + up.aero;
     // Downforce is not free. A wing that makes more load makes more drag, and
-    // the ratio here — about half a per cent of drag per per cent of load — is
-    // the one a real development curve shows. Efficiency work buys it back.
-    base.dragMult *= 1 + up.aero * 0.55 - up.aeroEfficiency;
+    // the ratio here is what is left after a team has cleaned the new part up.
+    // Efficiency work buys the rest back.
+    base.dragMult *= 1 + up.aero * 0.30 - up.aeroEfficiency;
     base.mechanicalGripMult *= 1 + up.chassis;
-    base.tireWearMult *= 1 - up.chassis * 0.8;
+    base.tireWearMult *= 1 - up.chassis * 1.8;
     base.powerMult *= 1 + up.powertrain;
     base.ersMult *= 1 + up.powertrain;
     // A floor rather than a subtraction to zero: no car ever finishes every
@@ -536,6 +545,8 @@ export function transfer(
   driver.teamId = toTeamId;
   driver.tier = toTier;
   driver.reserve = false;
+  const taken = new Set(world.tiers[toTier].drivers.filter((d) => !d.retired).map((d) => d.raceNumber));
+  while (taken.has(driver.raceNumber)) driver.raceNumber = driver.raceNumber >= 99 ? 2 : driver.raceNumber + 1;
   world.tiers[toTier].drivers.push(driver);
 }
 

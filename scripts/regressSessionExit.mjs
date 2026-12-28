@@ -257,7 +257,7 @@ const paused = await waitUntil((s) => s.paused && s.overlayShown, WAIT_MS);
 check(paused.paused, 'the simulation is paused');
 check(paused.overlayShown, 'a pause menu is on screen, so the game does not look hung');
 check(paused.buttons.includes('Resume'), 'the pause menu offers Resume');
-check(paused.buttons.some((b) => /abandon|quit|exit/i.test(b)), 'the pause menu offers a way out');
+check(paused.buttons.some((b) => /abandon|quit|exit|leave/i.test(b)), 'the pause menu offers a way out');
 
 // STANDING STILL IS ONLY MEANINGFUL IF THE PAGE IS STILL DRAWING.
 //
@@ -303,7 +303,7 @@ check(resumed.simTime > t2, `time is moving again (${t2} -> ${resumed.simTime})`
 console.log('\nABANDONING RETURNS TO THE MENUS AND CLEANS UP');
 await page.keyboard.press('Escape');
 await waitUntil((s) => s.paused && s.overlayShown, WAIT_MS);
-await clickPauseButton('abandon|quit|exit', 'clicking the way out');
+await clickPauseButton('abandon|quit|exit|leave', 'clicking the way out');
 const quit = await waitUntil((s) => s.screen !== 'racing' && !s.hasEngine, WAIT_MS);
 check(quit.screen !== 'racing', `the player is off the track (screen "${quit.screen}")`);
 check(!quit.hasEngine, 'the session engine has been released');
@@ -380,6 +380,49 @@ const after = await gpuCounts();
 console.log(`  GPU resources at menu: before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
 check(after.geometries <= before.geometries && after.textures <= before.textures,
   'abandoning and re-entering a session does not leak geometries or textures');
+
+console.log('\nA RACE LEFT TO END BY ITSELF IS FINISHED ONCE');
+
+// The race is run to the flag and the shots after it are left to play out, with
+// no key pressed. The frame they ended on used to finish the session twice, so
+// a career scored the race twice and lost the round after it.
+await page.evaluate(() => {
+  const g = window.__game;
+  const show = g.showResults;
+  window.__resultsShown = 0;
+  g.showResults = function (...a) { window.__resultsShown++; return show.apply(this, a); };
+  g.weekend = [g.sessionConfig('race', 'Grand Prix', 'monza', 0, 2)];
+  g.weekendIndex = 0;
+  (g.launchSession ?? g.beginSession).call(g, 'monza');
+});
+await waitUntil((s) => s.screen === 'racing' && s.hasEngine, WAIT_MS);
+await page.evaluate(() => {
+  const e = window.__game.engine;
+  for (let i = 0; i < 120 * 900 && !e.over; i++) { e.playerControls.throttle = 1; e.playerControls.brake = 0; e.step(); }
+});
+// Nine seconds of shots is minutes at a software rasteriser's frame rate, so
+// all but the end of them is wound on.
+await page.waitForFunction(() => window.__game.finish, null, { timeout: 120_000 });
+await page.evaluate(() => { window.__game.finish.t = 8.5; });
+const scored = await page.waitForFunction(() => window.__game.screen === 'results', null, { timeout: 120_000 })
+  .then(() => true, () => false);
+check(scored, 'the shots after the flag run out into the results');
+await page.waitForTimeout(1500);
+const shown = await page.evaluate(() => window.__resultsShown);
+check(shown === 1, `and the session is finished once (${shown})`);
+
+console.log('\nA QUICK RACE IS NOT A ROUND OF THE CAREER');
+
+// The menu kept the last career open, so a quick race opened from it had the
+// career's name on it, no choice of driver, and scored as its next round.
+await page.evaluate(() => {
+  const g = window.__game;
+  g.showMenu();
+  g.career = { tier: 'F1', sprintToCome: false, round: 1, state: { season: { rounds: [] } } };
+});
+await page.getByRole('button', { name: /^Quick Race/ }).first().click();
+await page.waitForFunction(() => window.__game.screen === 'session-select', null, { timeout: 30_000 });
+check(await page.evaluate(() => window.__game.career === null), 'the menu puts the career down first');
 
 check(pageErrors.length === 0, `no uncaught page errors (${pageErrors.slice(0, 3).join(' | ')})`);
 

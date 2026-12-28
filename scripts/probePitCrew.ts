@@ -53,11 +53,11 @@ import {
   WHEEL_CORNERS, makePitStopProgress, pitStopProgress, resolvePitStop,
 } from '../src/race/PitStopChoreography';
 import {
-  CREW_BUILD_STOCK, CREW_DETAIL_HIGH, POSTURES, crewBuild, mergeCrewFigure,
+  CREW_BUILD_STOCK, CREW_DETAIL_HIGH, POSTURES, crewBuild,
   type CrewBuild, type Posture, type PostureName,
 } from '../src/render/CrewFigure';
 import {
-  drawCrewFigure, figureSignature, fromGeometry, measureFigure,
+  drawCrewFigure, drawnStanding, figureSignature, measureFigure,
 } from './lib/crewGeom';
 
 const failures: string[] = [];
@@ -1196,9 +1196,7 @@ function crewAnatomy(): void {
   for (let i = 0; i < n; i += 4) {
     const b = buildFor(i);
     const inst = measureFigure(drawCrewFigure(ready, b, CREW_DETAIL_HIGH, TEAM_COLOUR));
-    const merged = mergeCrewFigure(ready, TEAM_COLOUR, CREW_DETAIL_HIGH, b);
-    const stat = measureFigure(fromGeometry(merged));
-    merged.dispose();
+    const stat = measureFigure(drawnStanding(ready, TEAM_COLOUR, CREW_DETAIL_HIGH, b));
     worstDelta = Math.max(
       worstDelta,
       Math.abs(inst.heightM - stat.heightM),

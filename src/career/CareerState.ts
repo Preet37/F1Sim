@@ -1,4 +1,8 @@
+import type { OnRadio, Quiet, Said } from './Said';
+import type { Feed, MyPost } from './Feed';
+import type { Watched } from './RaceNotes';
 import { clamp, clamp01 } from '../core/MathUtils';
+import type { DriverFace } from '../story/people/driver';
 import { coerceHelmet, type HelmetDesign } from './Identity';
 import type { TierId } from '../data/roster';
 import type { CareerWorld, WorldDriver } from './World';
@@ -7,6 +11,9 @@ import type {
 } from './MyTeam';
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
+import type { EngineLog } from './Engines';
+import type { JobId } from './PracticeJobs';
+import type { SeasonTables } from './DriverRecords';
 
 /**
  * Everything a career is, in one serialisable object.
@@ -62,7 +69,7 @@ export const SAVE_VERSION = 2;
  *    `SaveCodec.backfill` says so by seeding `starts` from the seasons already
  *    in `history` rather than pretending to know how many podiums there were.
  */
-export const SAVE_MINOR = 6;
+export const SAVE_MINOR = 7;
 
 /** The player, as a driver. Mirrors `WorldDriver` because they are one. */
 export interface PlayerProfile {
@@ -82,6 +89,8 @@ export interface PlayerProfile {
    * its own rather than everybody's being the same one.
    */
   helmet?: HelmetDesign;
+  /** The face under it, copied from the driver's profile when the career is opened. Null keeps the helmet on. */
+  face?: DriverFace | null;
 
   skill: number;
   aggression: number;
@@ -129,6 +138,114 @@ export interface NarrativeState {
   flags: Record<string, boolean>;
   /** Event ids already fired, so `onceEver` works. */
   firedEvents: string[];
+  /** How far the team is behind the player, 0..100. Decides whether they renew. */
+  trust?: number;
+  /** Press questions already asked, oldest first. */
+  askedInPress?: string[];
+  /** The round the last conversation happened in. */
+  lastEventAt?: string;
+  /** A team that has promised the player a seat for next season. */
+  preContract?: string;
+  /** Who the player was before this. Ids from `Background.ts`; absent on older careers. */
+  origin?: string;
+  drivingStyle?: string;
+  temperament?: string;
+
+  // The story's memory. Every field is optional and is created the first time
+  // something is written to it, so a career from before it loads unchanged.
+
+  /** How people feel about the player, 0..100, by character id. 50 when missing. */
+  bonds?: Record<string, number>;
+  /** Every answer given: the scene, then which answer and when. */
+  answers?: Record<string, [choice: number, clock: number]>;
+  /** Where each story has got to. */
+  arcs?: Record<string, ArcState>;
+  /** What the player and somebody else went through together, oldest first. */
+  moments?: StoryMemory[];
+  /** Names a story has settled on: a team, somebody who has left. */
+  cast?: Record<string, string>;
+  /** Headlines the story made, latest last. */
+  news?: StoryHeadline[];
+  /** A seat promised in the championship the player is in. */
+  seatPromise?: string;
+  /** The team promised more money for next season, and has to offer it. */
+  payRise?: boolean;
+  /** The seasons whose first and last scenes have been seen. */
+  openedYear?: number;
+  closedYear?: number;
+  /** When somebody last wanted a word, and when a long story last moved. */
+  lastTalkAt?: number;
+  /** A race is over and nobody has had their word about it yet. The page may be closed before they do. */
+  owed?: boolean;
+  lastArcAt?: number;
+  /** Who it was, so the same person does not do all the talking. */
+  lastVoice?: string;
+  /** What the player said they would do this season, and who they said it to. */
+  aim?: SeasonAim;
+
+  // The media. See `Said.ts` and `Feed.ts`.
+
+  /** The last things the player said to the press, oldest first. */
+  said?: Said[];
+  /** Races in a row without a word to anybody. */
+  quiet?: Quiet;
+  /** Something the player said to the pit wall this season. */
+  onRadio?: OnRadio;
+  /** Lines the media has used this season, so that none comes twice. */
+  aired?: { year: number; ids: string[] };
+  /** What is on the phone since the last race. */
+  feed?: Feed;
+  /** The player's own post before a race. */
+  mine?: MyPost;
+  /** What was seen of the last race that the player drove. */
+  watched?: Watched & { at: string };
+}
+
+/** One thing said out loud early in a season, and looked at again after the last race. */
+export interface SeasonAim {
+  year: number;
+  kind: 'title' | 'win' | 'podium' | 'points' | 'count' | 'better' | 'mate' | 'rival';
+  /** Wins, or races in the points. For `better`, the place that has to be beaten. */
+  target: number;
+  /** For `mate` and `rival`: who has to be behind at the end. */
+  driverId?: string;
+  name?: string;
+  /** As it was said: "win a race". */
+  text: string;
+  /** Which of the made-up people was told, and before which race. */
+  by: string;
+  round: number;
+  /** What it was before it was changed half way. */
+  was?: string;
+}
+
+/** Where a story is. It is always at exactly one scene. */
+export interface ArcState {
+  /** The last scene played, and what the player said to it. */
+  last: string;
+  choice: number;
+  /** When, on the career's own clock. */
+  at: number;
+  /** The year it began. */
+  began: number;
+  scenes: number;
+  /** What the player did, in a line, for the next scene to remind them of. */
+  note?: string;
+  /** The rival or teammate it is about, for when they are not on the grid any more. */
+  name?: string;
+  done?: boolean;
+}
+
+export interface StoryMemory {
+  /** Who the player was talking to. */
+  who: string;
+  year: number; round: number; text: string;
+  /** The rival or the teammate it was about, who does not do any of the talking. */
+  about?: string;
+}
+
+export interface StoryHeadline {
+  year: number; round: number; tier: string; headline: string; detail?: string;
 }
 
 /**
@@ -171,6 +288,8 @@ export interface MyTeamState {
 
   powerUnitId: string;
   powerUnitYearsLeft: number;
+  /** Engines used this season. Missing in careers from before they were counted. */
+  engines?: EngineLog;
   /** The second car. A real driver record in this save's world. */
   teammateDriverId: string;
 
@@ -185,6 +304,10 @@ export interface MyTeamState {
   developmentBanRounds: number;
   /** Constructors' points deducted this season by a cap penalty. */
   pointsDeducted: number;
+  /** Seasons in a row the board has had to cover the team's debts. */
+  bailouts?: number;
+  /** Where the team finished last season's constructors' championship. */
+  lastPosition?: number;
 }
 
 /**
@@ -204,6 +327,25 @@ export interface MyTeamState {
  * every migration would then have to know about it. It round-trips through JSON
  * unchanged, which is the only property the save needs from it.
  */
+/**
+ * How a session stood when it was last written down, once a lap.
+ *
+ * Without it, closing the page in the middle of a bad race was a free second go.
+ */
+export interface SessionUnderWay {
+  /** Which session of the queue. */
+  index: number;
+  /** Laps the player had finished, and how many the race has. Both 0 in qualifying. */
+  lap: number;
+  laps: number;
+  /** Drivers still going, first to last. */
+  order: string[];
+  out: string[];
+  wet: boolean;
+  /** The player's engine is what stopped them. */
+  engineBroke?: boolean;
+}
+
 export interface WeekendProgress {
   circuitId: string;
   /** The round it belongs to. A stale weekend from an earlier round is ignored. */
@@ -217,6 +359,14 @@ export interface WeekendProgress {
   qualifyingSurvivors: string[];
   /** Barred from the rest of qualifying under Art. B4.3.2. */
   qualifyingBarred: string[];
+  /** The car setup, which is locked once qualifying has started. */
+  setup?: unknown;
+  /** Sessions started again this weekend. A career allows two. */
+  restarts?: number;
+  /** A session that was started and has not been finished. */
+  running?: SessionUnderWay;
+  /** The engineer's jobs finished in practice. Each one helps for this weekend. */
+  jobs?: JobId[];
 }
 
 export interface CareerState {
@@ -234,6 +384,8 @@ export interface CareerState {
   tier: TierId;
   teamId: string;
   contractYears: number;
+  /** What the player is paid a year. Set when a contract is signed. */
+  salaryUsd?: number;
   /** Consecutive seasons in this tier without promotion. Drives the drop rule. */
   seasonsInTier: number;
   /** Set when the career has ended, with the reason. */
@@ -242,6 +394,10 @@ export interface CareerState {
   world: CareerWorld;
   season: SeasonState;
   history: SeasonSummary[];
+  /** Every finished championship table, so any driver has a record. See `DriverRecords.ts`. */
+  tables?: SeasonTables[];
+  /** Races against the player in finished seasons: [player ahead, other ahead]. */
+  headToHead?: Record<string, [number, number]>;
   narrative: NarrativeState;
   team: MyTeamState | null;
 
@@ -313,7 +469,7 @@ export function playerAsWorldDriver(state: CareerState): WorldDriver {
     experience: p.experience,
     age: p.age,
     contractYears: state.contractYears,
-    salaryUsd: 500_000,
+    salaryUsd: state.salaryUsd ?? 250_000,
     reserve: false,
   };
 }

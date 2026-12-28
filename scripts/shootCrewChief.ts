@@ -126,10 +126,10 @@ async function main(): Promise<void> {
   // walk of this game from a fresh profile has to get past it first, and it is
   // one button.
   const firstRun = await page.evaluate(
-    `(document.body.textContent || '').includes('Start driving')`) as boolean;
+    `(document.body.textContent || '').includes('Continue')`) as boolean;
   if (firstRun) {
     console.log('  first run: taking the default helmet');
-    await clickText(page, 'Start driving');
+    await clickText(page, 'Continue');
     await new Promise((r) => setTimeout(r, 1500));
   }
 
@@ -150,7 +150,7 @@ async function main(): Promise<void> {
   // Let the stop run so the bars have something in them, then park it.
   await new Promise((r) => setTimeout(r, 3500));
 
-  const cameras = ['Three-quarter', 'Overhead', 'Driver’s view', 'Left front'];
+  const cameras = ['Behind', 'Overhead', 'Driver’s view', 'Left front'];
   for (const cam of cameras) {
     await clickText(page, cam);
     // Replay from the top at quarter speed and catch it mid-stop, which is the

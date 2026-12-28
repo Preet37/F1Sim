@@ -223,7 +223,7 @@ const RAIL_CLEARANCE = TOWER_RAIL_FLOOR_PX;
 
 for (const [name, w, h] of VIEWPORTS) {
   const fit = towerFit(w, h);
-  const rowH = fit.compact ? 17 : 20;
+  const rowH = fit.rowPx;
   // Header, flag band, column rule, the fastest-lap strip along the foot, the
   // panel's padding, and the 5px break under the pinned leader. Compact drops
   // the circuit name and the column rule, which is where the difference between
@@ -309,6 +309,7 @@ const ADVICES = [
   'TYRES GONE',
   'SECOND COMPOUND REQUIRED',
   'TYRES WORN — PIT WINDOW OPEN',
+  'SAFETY CAR — CHEAP STOP',
 ];
 
 for (const advice of ADVICES) {
@@ -318,13 +319,13 @@ for (const advice of ADVICES) {
   check(call.line !== call.line.toUpperCase(),
     `"${advice}" is still being shouted: ${call.line}`);
   check(/[.!?]$/.test(call.line), `"${advice}" is not punctuated as a sentence`);
-  check(call.chip === 'PRESS PIT', `"${advice}" does not say which control acts on it`);
+  check(call.chip === 'PRESS L', `"${advice}" does not say which control acts on it`);
 
   // The live cue beside it is an instrument rather than a person, so capitals
   // are right — but it may not say the same word three times, which is what
   // `DAMAGE — PIT FOR REPAIRS — PRESS PIT` did.
   const cue = pitCueText(advice);
-  check(cue.endsWith('· PRESS PIT'), `the cue for "${advice}" does not name the control`);
+  check(cue.endsWith('· PRESS L'), `the cue for "${advice}" does not name the control`);
   check(cue.split(/\s+/).length <= 7, `the cue "${cue}" is too long to read at speed`);
   const pits = cue.toLowerCase().match(/\bpit\b/g) ?? [];
   check(pits.length <= 1, `the cue "${cue}" says "pit" ${pits.length} times`);

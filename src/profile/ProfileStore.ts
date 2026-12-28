@@ -2,6 +2,7 @@ import { coerceHelmet, defaultHelmet, driverCode, type HelmetDesign } from '../c
 import type { CareerState } from '../career/CareerState';
 import { SaveManager, type SaveSlotInfo } from '../career/SaveManager';
 import { sortedStandings } from '../career/Season';
+import type { DriverFace } from '../story/people/driver';
 
 /**
  * WHO IS PLAYING — the one module that answers it.
@@ -10,15 +11,11 @@ import { sortedStandings } from '../career/Season';
  * THE PROBLEM THIS EXISTS FOR
  * ---------------------------------------------------------------------------
  *
- * The game greeted its player by name and had no idea who they were. "Preet
- * Karia" was a string typed into a career-creation form eighteen months of
- * play ago, written into a career save, and read back out onto the front page —
- * so the front page looked like a signed-in account and was nothing of the
- * kind. There was no way to be somebody else, no way to have two runs at the
- * ladder, and nothing to sign out of. The player's question was exactly right:
- *
- *   "rn it seems that i am logging in with Preet Karia somehow, but in the
- *    future how would we do that... do I need to logout someway or some form?"
+ * The game greeted its player by name and had no idea who they were. The name
+ * was typed into a career-creation form, written into a career save, and read
+ * back out onto the front page, so the front page looked like a signed-in
+ * account and was nothing of the kind. There was no way to be somebody else and
+ * no way to have two runs at the ladder.
  *
  * ---------------------------------------------------------------------------
  * THE MODEL
@@ -105,6 +102,8 @@ export interface DriverProfile {
   nationality: string;
   raceNumber: number;
   helmet: HelmetDesign;
+  /** Who is under it. Null is a helmet that stays on; missing is somebody who was never asked. */
+  face?: DriverFace | null;
   createdAt: string;
   lastPlayedAt: string;
   /**
@@ -254,7 +253,7 @@ export class ProfileStore {
    */
   create(id: {
     firstName: string; lastName: string; nationality: string;
-    raceNumber: number; helmet?: HelmetDesign;
+    raceNumber: number; helmet?: HelmetDesign; face?: DriverFace | null;
   }): DriverProfile {
     const stamp = this.now().toISOString();
     const seed = (Math.random() * 0x7fffffff) | 0;
@@ -267,6 +266,7 @@ export class ProfileStore {
       nationality: id.nationality,
       raceNumber: id.raceNumber,
       helmet: id.helmet ? { ...id.helmet } : defaultHelmet(seed),
+      ...(id.face === undefined ? {} : { face: id.face && { ...id.face } }),
       createdAt: stamp,
       lastPlayedAt: stamp,
       // A driver made on a machine that has already watched the titles does not
@@ -396,6 +396,25 @@ export class ProfileStore {
   /** The career bytes, with the reason attached when they will not load. */
   loadCareer(careerId: string): ReturnType<SaveManager['loadResult']> {
     return this.saves.loadResult(careerId);
+  }
+
+  /** The newest earlier copy of a career, for one that opens and then breaks. */
+  loadBackup(careerId: string): CareerState | null {
+    return this.saves.loadBackup(careerId);
+  }
+
+  /** A career as the text of a file, or null when it will not open. */
+  exportCareer(careerId: string): string | null {
+    const r = this.saves.loadResult(careerId);
+    return r.ok ? this.saves.exportSave(r.state) : null;
+  }
+
+  /**
+   * Reads a career out of a file. It is not stored here: the caller opens it
+   * first, so a file that only looks like a career never becomes a save.
+   */
+  readCareerFile(text: string): ReturnType<SaveManager['importSave']> {
+    return this.saves.importSave(text);
   }
 
   /** Everything the active driver has done, summed over their careers. */
@@ -544,6 +563,13 @@ function summarise(id: string, state: CareerState, savedAt: string): CareerSumma
   };
 }
 
+/** A face that cannot be read is a helmet. One that no longer exists is settled where it is drawn. */
+function coerceFace(raw: unknown): DriverFace | null {
+  const f = raw as Partial<DriverFace> | null;
+  return f && typeof f.id === 'string' && typeof f.hair === 'string' && typeof f.hairColour === 'string'
+    ? { id: f.id, hair: f.hair, hairColour: f.hairColour } : null;
+}
+
 /** Normalises whatever came back off disk into a profile that can be drawn. */
 function coerceProfile(raw: Partial<DriverProfile>, i: number): DriverProfile {
   const lastName = typeof raw.lastName === 'string' && raw.lastName ? raw.lastName : 'Carter';
@@ -556,6 +582,7 @@ function coerceProfile(raw: Partial<DriverProfile>, i: number): DriverProfile {
     nationality: typeof raw.nationality === 'string' ? raw.nationality : 'United Kingdom',
     raceNumber: Number.isFinite(raw.raceNumber) ? Number(raw.raceNumber) : 47,
     helmet: coerceHelmet(raw.helmet, i * 7919 + 13),
+    ...(raw.face === undefined ? {} : { face: coerceFace(raw.face) }),
     createdAt: stamp,
     lastPlayedAt: typeof raw.lastPlayedAt === 'string' ? raw.lastPlayedAt : stamp,
     introSeen: raw.introSeen === true,

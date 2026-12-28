@@ -1,172 +1,152 @@
-import './briefing.css';
 import './myteam.css';
-import type { Career } from '../career/Career';
-import { DEPARTMENT_IDS, DEPARTMENT_NAME } from '../career/MyTeam';
+import { btn, card, el, meter, secs } from './teamKit';
+import { trainingGain, type Career } from '../career/Career';
+import {
+  AMBITION, commercialIncomeAnnualUsd, projectCostUsd, DEPARTMENT_IDS, DEPARTMENT_NAME,
+} from '../career/MyTeam';
+import { SECONDS_PER_SKILL } from '../career/CarPace';
+import { driverWear, simulatorGainS, wetGrip } from '../career/OnTrack';
+import { getCircuit } from '../data/tracks/circuits';
 
 /**
- * WHAT YOU DO BETWEEN RACES.
+ * The free days between two races.
  *
- * ---------------------------------------------------------------------------
- * WHY THIS SCREEN EXISTS AT ALL
- * ---------------------------------------------------------------------------
- *
- * `Career.spendPrepSlot` has existed, fully implemented and documented, and was
- * REACHABLE FROM NOWHERE. Every one of its five branches moves something the
- * simulation reads — a driver attribute the AI's own model uses, a department
- * morale that decides what an upgrade costs and whether it passes quality
- * control, a fan rating that decides commercial income — and none of it could be
- * touched by anybody playing the game. It is the clearest possible example of
- * the thing this whole career mode keeps being accused of: a system that is
- * built, correct, and invisible.
- *
- * ---------------------------------------------------------------------------
- * EVERY OPTION STATES ITS CONSEQUENCE, AND THE CONSEQUENCE IS THE REAL ONE
- * ---------------------------------------------------------------------------
- *
- * Not "improves your driving" — "+0.4 to +1.6 on the attribute, permanently, and
- * it is the same number the AI drivers are rated on". A management decision the
- * player cannot price is not a decision, and this game's whole claim is that its
- * numbers are the numbers the car uses. Where a slot's effect depends on the
- * career being My Team, the option says so rather than being quietly inert.
+ * Two kinds of thing are on offer: getting better, and looking after the people
+ * around you. Every card says what it gives in numbers, and those numbers come
+ * from the code that applies them.
  */
 
 export interface PreparationOptions {
   career: Career;
-  /** Called after a slot is spent, so the caller can save and repaint. */
+  /** Called after a day is spent, so the caller can save. */
   onChange: () => void;
 }
 
-const TRAINABLE: { key: 'skill' | 'consistency' | 'tyreManagement' | 'wetSkill' | 'racecraft'; name: string; why: string }[] = [
-  { key: 'skill', name: 'Raw pace', why: 'The single biggest term in a lap time, for you and for every AI driver.' },
-  { key: 'consistency', name: 'Consistency', why: 'Fewer mistakes. Pressure is subtracted from it, so it is also your buffer.' },
-  { key: 'tyreManagement', name: 'Tyre management', why: 'Longer stints, which is what makes a one-stop possible.' },
-  { key: 'wetSkill', name: 'Wet weather', why: 'Used in place of most of your pace when it rains.' },
-  { key: 'racecraft', name: 'Racecraft', why: 'Overtaking, defending, and the first lap.' },
+type Skill = 'skill' | 'consistency' | 'tyreManagement' | 'wetSkill' | 'racecraft';
+
+/**
+ * What each rating really does, and it is not the same for all of them: two
+ * change the car in your hands, three only count when you let a session run
+ * without you. Saying so is the point of the sentence.
+ */
+const SKILLS: readonly { key: Skill; name: string; what: (now: number) => string }[] = [
+  {
+    key: 'tyreManagement', name: 'Looking after tyres',
+    what: (v) => 'Your tyres last ' + percent(1 / driverWear(v) - 1, 'longer', 'less')
+      + ' than the usual driver’s. This works when you drive.',
+  },
+  {
+    key: 'wetSkill', name: 'Rain',
+    what: (v) => 'On a wet road your car has ' + percent(wetGrip(v, 1) - 1, 'more grip', 'less grip')
+      + ' than usual. This works when you drive.',
+  },
+  {
+    key: 'skill', name: 'Speed',
+    what: (v) => 'Counts in sessions you skip. The next day is worth '
+      + secs(trainingGain(v) * SECONDS_PER_SKILL) + ' a lap there. When you drive, the speed is yours.',
+  },
+  {
+    key: 'consistency', name: 'Few mistakes',
+    what: () => 'Counts in sessions you skip: fewer crashes and steadier results.',
+  },
+  {
+    key: 'racecraft', name: 'Overtaking',
+    what: () => 'Counts in sessions you skip: better at passing and at holding a place.',
+  },
 ];
+
+const percent = (share: number, more: string, less: string): string => {
+  const n = Math.abs(share * 100);
+  return (n < 0.95 ? n.toFixed(1) : String(Math.round(n))) + '% ' + (share >= 0 ? more : less);
+};
 
 export function buildPreparation(
   root: HTMLElement, opts: PreparationOptions,
 ): { refresh(): void } {
   const { career } = opts;
-
-  const host = document.createElement('div');
-  root.appendChild(host);
+  const host = el('div', 'tm tm-prep', root);
 
   const paint = (): void => {
+    const at = [...host.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
     host.innerHTML = '';
     const left = career.state.prepSlotsLeft;
+    const t = career.myTeam;
+    const nextId = career.seasonComplete ? null : career.currentCircuitId;
+    const where = nextId ? getCircuit(nextId).name : 'next season';
 
-    if (left <= 0) {
-      el('div', 'decisions-clear', host,
-        'No preparation left before the next round. More arrive after the race — '
-        + 'two normally, three when the calendar leaves a longer gap.');
-      return;
+    const top = el('div', 'tm-days', host);
+    const pips = el('div', 'tm-pips', top);
+    for (let i = 0; i < Math.max(3, left); i++) el('i', i < left ? 'on' : '', pips);
+    el('b', '', top, left === 0 ? 'No free days left before ' + where
+      : left + (left === 1 ? ' free day' : ' free days') + ' before ' + where);
+    if (left === 0) el('span', '', top, 'You get more after the race.');
+
+    const spend = (kind: Parameters<Career['spendPrepSlot']>[0], skill?: Skill): void => {
+      if (career.spendPrepSlot(kind, skill)) { opts.onChange(); paint(); }
+    };
+
+    const cols = el('div', 'tm-two', host);
+
+    // --- Get better --------------------------------------------------------
+    const train = card(cols, 'Train', '', 'Lasts for your whole career');
+    for (const s of SKILLS) {
+      const now = career.state.player[s.key];
+      const r = el('div', 'tm-skill', train);
+      const words = el('div', 'tm-goal-text', r);
+      const head = el('div', 'tm-line-top', words);
+      el('b', '', head, s.name);
+      el('span', '', head, (now * 100).toFixed(0) + ' of 100');
+      meter(words, now);
+      el('div', 'tm-line-note', words, s.what(now));
+      const b = btn(r, 'Train +' + (trainingGain(now) * 100).toFixed(1), 'btn', () => spend('train', s.key),
+        'Train ' + s.name.toLowerCase() + ', plus ' + (trainingGain(now) * 100).toFixed(1));
+      b.disabled = left === 0;
     }
 
-    const list = el('div', 'decisions', host);
+    // --- Everything else ---------------------------------------------------
+    const day = card(cols, 'Spend a day on something else');
+    const option = (
+      name: string, what: string, label: string, kind: Parameters<Career['spendPrepSlot']>[0], done = '',
+    ): void => {
+      const r = el('div', 'tm-skill', day);
+      const words = el('div', 'tm-goal-text', r);
+      el('b', '', words, name);
+      el('div', 'tm-line-note', words, what);
+      const b = btn(r, done || label, 'btn', () => spend(kind), name + ': ' + label);
+      b.disabled = left === 0 || done !== '';
+    };
 
-    // --- Training ----------------------------------------------------------
-    //
-    // The one slot with a target, so it is presented as five decisions rather
-    // than one: which attribute is the whole of the choice.
-    for (const t of TRAINABLE) {
-      const now = career.state.player[t.key];
-      row(list, {
-        label: 'Train — ' + t.name,
-        why: t.why + ` Currently ${(now * 100).toFixed(0)}. A week is worth about `
-          + `+${((0.004 + (1 - now) * 0.012) * 100).toFixed(1)}, permanently; the closer `
-          + 'to the ceiling you are, the less it buys.',
-        urgency: 'idle',
-        action: 'Train',
-        onClick: () => { career.spendPrepSlot('train', t.key); opts.onChange(); },
-      });
+    if (nextId) {
+      option('Simulator', 'Learn ' + where + ' before you get there. Your car is about '
+        + secs(simulatorGainS(nextId)) + ' a lap quicker there, for that one weekend.',
+      'Book it', 'simulator', career.simulatorReady ? 'Done' : '');
     }
+    if (t) {
+      const mood = t.departments.aero.morale;
+      const cost = (m: number): number => projectCostUsd(AMBITION.development, 'aero', m, false);
+      const saves = 1 - cost(Math.min(100, mood + 5)) / cost(mood);
+      option('Factory visit', 'Everybody there works harder: upgrades cost about '
+        + Math.max(1, Math.round(saves * 100)) + '% less and fail less often. Mood now: '
+        + DEPARTMENT_IDS.map((d) => DEPARTMENT_NAME[d] + ' ' + Math.round(t.departments[d].morale)).join(', ')
+        + '.', 'Go in', 'factory');
+      const fans = career.state.narrative.fanRating;
+      const more = commercialIncomeAnnualUsd(Math.min(100, fans + 4)) - commercialIncomeAnnualUsd(fans);
+      option('Interviews', 'More fans, which is worth about $' + (more / 1e6).toFixed(1)
+        + 'M a season from sponsors. The factory misses you a little.', 'Do them', 'media');
+      option('Meet a sponsor', '$0.75M in the bank today.', 'Meet them', 'sponsor');
+    } else {
+      option('Factory visit', 'Your team trusts you a little more. They decide on your next contract.', 'Go in', 'factory');
+      option('Interviews', 'More fans, and the bigger teams hear about you.', 'Do them', 'media');
+    }
+    option('A day off', 'Takes some pressure off. Pressure makes you less steady. Pressure now: '
+      + Math.round(career.state.narrative.pressure) + ' of 100.', 'Rest', 'rest');
 
-    // --- The rest ----------------------------------------------------------
-    row(list, {
-      label: 'Simulator',
-      why: 'The next weekend starts from a tuned set-up for that circuit instead of '
-        + 'the generic baseline.',
-      urgency: 'idle',
-      action: 'Book it',
-      onClick: () => { career.spendPrepSlot('simulator'); opts.onChange(); },
-    });
-
-    const morale = moraleLine(career);
-    row(list, {
-      label: 'Media day',
-      why: '+4 fan rating, and every department loses 2 morale because you were not '
-        + 'at the factory. '
-        + (career.myTeam
-          ? 'Fan rating is your commercial income, so this is money — and morale is '
-            + 'what the next upgrade costs. ' + morale
-          : 'Fan rating decides which sponsors will talk to you.'),
-      urgency: 'idle',
-      action: 'Do the round',
-      onClick: () => { career.spendPrepSlot('media'); opts.onChange(); },
-    });
-
-    row(list, {
-      label: 'Factory visit',
-      why: '+5 morale in every department. '
-        + (career.myTeam
-          ? 'A proud department charges less for a project and fails quality control '
-            + 'less often — at 100 morale a part is three quarters of list price. ' + morale
-          : 'Only meaningful once you run your own team.'),
-      urgency: 'idle',
-      action: 'Go in',
-      onClick: () => { career.spendPrepSlot('factory'); opts.onChange(); },
-    });
-
-    row(list, {
-      label: 'Sponsor day',
-      why: career.myTeam
-        ? '+$0.75M, straight into the bank and outside the cost cap.'
-        : 'Only meaningful once you run your own team — there is no bank to pay into.',
-      urgency: 'idle',
-      action: 'Take the money',
-      onClick: () => { career.spendPrepSlot('sponsor'); opts.onChange(); },
-    });
+    if (at >= 0) {
+      const all = host.querySelectorAll('button');
+      [...all].slice(at).concat([...all]).find((b) => !b.disabled)?.focus({ preventScroll: true });
+    }
   };
 
   paint();
   return { refresh: paint };
-}
-
-/** Where the factory's morale actually is, so the two options above are priced. */
-function moraleLine(career: Career): string {
-  const t = career.myTeam;
-  if (!t) return '';
-  return 'Now: ' + DEPARTMENT_IDS
-    .map((d) => DEPARTMENT_NAME[d] + ' ' + Math.round(t.departments[d].morale))
-    .join(', ') + '.';
-}
-
-interface RowSpec {
-  label: string;
-  why: string;
-  urgency: 'now' | 'soon' | 'idle';
-  action: string;
-  onClick: () => void;
-}
-
-function row(parent: HTMLElement, spec: RowSpec): void {
-  const r = el('div', 'decision ' + spec.urgency, parent);
-  const text = el('div', 'decision-text', r);
-  el('div', 'decision-label', text, spec.label);
-  el('div', 'decision-why', text, spec.why);
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'decision-go';
-  b.textContent = spec.action;
-  b.addEventListener('click', spec.onClick);
-  r.appendChild(b);
-}
-
-function el(tag: string, cls: string, parent: HTMLElement, text = ''): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text) e.textContent = text;
-  parent.appendChild(e);
-  return e;
 }
