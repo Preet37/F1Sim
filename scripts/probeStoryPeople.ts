@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BUILT, DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, figureOf, HAIR_COLOURS, hasActor, loadActor, type DriverFace, type Person } from '../src/story/people';
 import { SHAPES } from '../src/story/people/moods';
 import { LIMITS } from '../src/story/people/person';
+import { blinking, eyeOf } from './lib/eyelids';
 import type { Act, CastId, Mood, Prop } from '../src/story/types';
 
 /**
@@ -58,6 +59,23 @@ for (const id of BUILT) {
   }
 }
 ok(together <= MOST.cast, 'the cast of the story is small enough together', `${(together / 1024).toFixed(2)} MB`); console.log(`  the story's own cast: ${(together / 1024).toFixed(2)} MB`);
+
+section('Eyelids');
+/** What may show of an eye that is wrong, in pixels of a quarter of a millimetre: some ball beyond the lid, and share of a shut lid that is lit like something else or is not smooth. */
+const LIDS = { through: 4, bent: 0.03, rough: 0.05, least: 1400 };
+for (const id of [...[...BUILT].filter((i) => i !== 'you'), ...DRIVER_FACES.map((f) => 'you-' + f)]) {
+  const f = await figureOf(id), eyes = [eyeOf(f, 0), eyeOf(f, 1)]; let bad = '';
+  for (const mood of ['plain', 'worried', 'hard', 'sad', 'tired', 'laugh'] as const) for (const yaw of [-0.7, 0, 0.7]) eyes.forEach((eye, side) => {
+    let last = Infinity;
+    for (const shut of [0, 0.25, 0.5, 0.75, 1]) {
+      const s = eye(blinking(mood, shut), yaw), wrong: string[] = [];
+      if (s.through > LIDS.through) wrong.push(`the eye comes through the lid (${s.through})`); if (s.into > 0) wrong.push(`the lid is ${(s.into * 1e3).toFixed(2)} mm in the eye`); if (s.hole > 0) wrong.push(`there is a hole (${s.hole})`); if (s.ball > last) wrong.push('the eye opens again');
+      if (shut === 1) { if (s.ball > 0) wrong.push(`the eye shows (${s.ball})`); if (s.lid < LIDS.least) wrong.push(`there is hardly a lid (${s.lid})`); if (s.bent > LIDS.bent) wrong.push(`the lid is lit from the wrong side (${s.bent.toFixed(3)})`); if (s.rough > LIDS.rough) wrong.push(`the lid is crumpled (${s.rough.toFixed(3)})`); }
+      last = s.ball; if (wrong.length > 0 && !bad) bad = `${mood}, ${side ? 'right' : 'left'} eye from ${yaw}, ${shut} shut: ${wrong.join(', ')}`;
+    }
+  });
+  ok(!bad, `${id}'s lids slide over the eye and shut it`, bad);
+}
 
 section('Flat portraits');
 /** Width and height of a WebP, from its first bytes. */

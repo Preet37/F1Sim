@@ -57,10 +57,15 @@ export const PAPERS: readonly Paper[] = [
     day: 'Silverstone. Monday',
     photo: 'one', caption: 'Ruth Kestrel, who owns the team. She had been waiting for a cup of tea.',
     pages: [
-      { out: true, headline: 'Reserve borrows car. Crane returns it.', pieces: [
+      { has: 'one-out', headline: 'Reserve borrows car. Crane returns it.', pieces: [
         'Niall O\'Shea fell off a bicycle in the car park, forty minutes before the race. He was doing about four miles an hour.',
         'Kestrel gave his seat to their reserve, who had never started a race and was making the tea.',
         'Number nineteen started last and did not get to the end. A man with a crane brought back the car. He is not down to drive in Austria.' ] },
+      // Late is not the same as broken: there was no crane.
+      { out: true, headline: 'Reserve brings the car back late', pieces: [
+        'Niall O\'Shea fell off a bicycle in the car park, forty minutes before the race. He was doing about four miles an hour.',
+        'Kestrel gave his seat to their reserve, who had never started a race and was making the tea.',
+        'Number nineteen started last, and did not make it home before the race was over. Nobody had told the kettle.' ] },
       { place: [1, 16], headline: 'Reserve puts down the tea and gains {gained} places', pieces: [
         'Niall O\'Shea fell off a bicycle in the car park, forty minutes before the race. He was doing about four miles an hour.',
         'Kestrel gave his seat to their reserve, who had never started a race and was making the tea.',
@@ -164,10 +169,10 @@ export const PAPERS: readonly Paper[] = [
         NINTH,
         'Number nineteen was seventh at Monza with four laps left, and finished {place}. Kestrel have a cabinet for trophies. It is full of printer paper.',
         JOBS ] },
-      { has: 'five-good', headline: 'Kestrel pass a Rosso at Monza, and may not get another go', pieces: [
+      { has: 'five-good', headline: 'Kestrel in the top five at Monza, and they may not get another go', pieces: [
         NINTH,
-        [{ has: 'five-beat-rory', text: 'Number nineteen was seventh at Monza with four laps left, and finished {place}, in front of a Rosso and in front of Rory Whitfield.' },
-          { text: 'Number nineteen was seventh at Monza with four laps left, and finished {place}. One of the cars on the way was a Rosso. At Monza, people notice.' }],
+        [{ has: 'five-beat-rory', text: 'Number nineteen was seventh at Monza with four laps left, and finished {place}, in front of Rory Whitfield. At Monza, people notice.' },
+          { text: 'Number nineteen was seventh at Monza with four laps left, and finished {place}. At Monza, people notice.' }],
         JOBS ] },
       { headline: 'Sixty-one jobs, and three races left', pieces: [
         NINTH,

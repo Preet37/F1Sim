@@ -59,7 +59,7 @@ export const FIVE: Chapter = {
       { act: 'show', who: 'ruth', prop: 'trophy', shot: 'insert', only: { has: 'five-podium' } },
       { who: 'ruth', text: 'My father built a cabinet for these. We keep the printer paper in it.', shot: 'close', mood: 'warm', only: { has: 'five-podium' } },
       { who: 'ruth', text: 'I shall have to find somewhere else for the paper.', shot: 'over', mood: 'proud', wait: 0.7, only: { has: 'five-podium' } },
-      { who: 'ruth', text: 'You drove past a Rosso. My father would have rung everybody he knew.', shot: 'close', mood: 'proud', only: { has: 'five-good', not: 'five-podium' } },
+      { who: 'ruth', text: 'You are in the top five at Monza. My father would have rung everybody he knew.', shot: 'close', mood: 'proud', only: { has: 'five-good', not: 'five-podium' } },
       { who: 'ruth', text: 'It was a good try. I am rather tired of good tries.', shot: 'close', mood: 'tired', only: { not: 'five-good' } },
       { act: 'leave', who: 'ruth', shot: 'wide' },
       { act: 'enter', who: 'hanne', shot: 'wide' },

@@ -478,7 +478,7 @@ let printed = 0;
   const ends = (i: number, place: number | null): string[][] => {
     const p = place ?? 99, out = place === null;
     switch (i) {
-      case 0: return [out ? ['one-out'] : p <= 16 ? ['one-good', 'one-ok'] : ['one-ok']];
+      case 0: if (out) return [['one-out'], []]; return [p <= 16 ? ['one-good', 'one-ok'] : ['one-ok']];
       case 1: { const pts = p <= 10 ? ['two-points'] : []; return out ? [[]] : [['held-ivan', ...pts], ['passed-ivan', ...pts], pts]; }
       case 2: return out ? [['three-lost']] : [['three-held'], ['three-lost']];
       case 3: { const g = p <= 8 ? ['four-good'] : []; return [g, [...g, 'four-early']]; }

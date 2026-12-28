@@ -51,10 +51,10 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
   const wear = figure.header.team ? await teamCloth(own ? 'you-open' : id, plain, wearM, figure.header.team, look) : plain;
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
-  const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0001); }) };
-  const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone());
+  const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0003); }) };
+  const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone()), shut = new THREE.Vector2();
   const make: Record<string, () => THREE.Material> = {
-    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls }; return m; },
+    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut } }; return m; },
     eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, ...(own ? { tone: own.skin } : {}) }),
@@ -67,7 +67,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
     object.add(s);
   }
   return new Person(id as CastId, figure, {
-    object, morphs, lap, gaze, lids, lidsAtRest,
+    object, morphs, lap, gaze, lids, lidsAtRest, shut,
     props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },

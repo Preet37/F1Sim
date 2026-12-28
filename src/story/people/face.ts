@@ -5,6 +5,19 @@ import { MOST, SHAPES, TEMPERS, type Shape, type Temper } from './moods';
 
 const VISEMES: readonly Viseme[] = ['open', 'wide', 'round', 'closed', 'teeth'];
 
+/**
+ * Where the lids are, for a mood and a gaze that have them down by `left` and `right`, and a blink that is `shut`.
+ * Smile, squint and lid all close the same gap; together they may not close it more than once. In a blink the squint
+ * gives way, and the lids go a little further than they were built to: brows that are up hold them open.
+ */
+export function lids(n: Record<Shape, number>, left: number, right: number, shut: number): void {
+  const more = 0.10 + 0.05 * clamp(n.browSad, 0, 1), most = lerp(1.02, 1.15, shut), smile = lerp(0.30, 0.22, shut);
+  const down = (lid: number): number => { const b = clamp(lid, 0, 1), d = b + (1 - b) * shut; return d + more * ease(0.85, 0.98, d); };
+  n.blinkL = down(left); n.blinkR = down(right); n.stare = clamp(n.stare, 0, 1) * (1 - shut);
+  n.squint = Math.max(0, Math.min(n.squint * (1 - 0.95 * shut), 0.92 - Math.max(n.blinkL, n.blinkR) - 0.30 * Math.max(n.smileL, n.smileR)));
+  n.blinkL = Math.min(n.blinkL, most - smile * n.smileL - 0.8 * n.squint); n.blinkR = Math.min(n.blinkR, most - smile * n.smileR - 0.8 * n.squint);
+}
+
 /** Everything above the collar that is not the direction it points in. */
 export class Face {
   /** What the shapes are at now. */
@@ -64,10 +77,7 @@ export class Face {
     this.blinks = this.blinks.filter((b) => t - b < 0.4);
     for (const b of this.blinks) { const u = t - b; if (u > 0) shut = Math.max(shut, ease(0, 0.075, u) * (1 - ease(0.10, 0.29, u))); }
     const lid = T.lids + clamp(down * 0.95, -0.12, 0.62) + 0.03 * a[0];
-    n.blinkL = clamp(Math.max(lid, 0) + (1 - Math.max(lid, 0)) * shut, 0, 1); n.blinkR = clamp(Math.max(lid + 0.015, 0) + (1 - Math.max(lid, 0)) * shut * 0.985, 0, 1); n.stare = clamp(n.stare + Math.max(0, -lid) * 1.2, 0, 1) * (1 - shut); 
-    // Smile, squint and lid all close the same gap; together they may not close it more than once.
-    const gap = 0.92 - Math.max(n.blinkL, n.blinkR) - 0.30 * Math.max(n.smileL, n.smileR); n.squint = Math.max(0, Math.min(n.squint * (1 - 0.6 * shut), gap));
-    for (const [b, s] of [['blinkL', 'smileL'], ['blinkR', 'smileR']] as const) n[b] = Math.min(n[b], 1.02 - 0.30 * n[s] - 0.8 * n.squint);
+    n.stare += Math.max(0, -lid) * 1.2; lids(n, lid, lid + 0.015, shut);
     for (const s of SHAPES) n[s] = clamp(n[s], 0, MOST[s] ?? 1);
   }
 

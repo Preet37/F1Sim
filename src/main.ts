@@ -47,7 +47,7 @@ import { TIER_CAR, findDriver, findTeam } from './career/World';
 import { REAL_ROSTER, type TierId } from './data/roster';
 import { sortedStandings, type RoundResult } from './career/Season';
 import type { StoryMoment } from './career/Events';
-import { pressQuestions } from './career/PressRoom';
+import { pressQuestions, pressWaits } from './career/PressRoom';
 import type { SeatOffer } from './career/Goals';
 import { buildCareerOver, buildSeasonEnd } from './ui/SeasonEnd';
 import { money, buildStory, PLACE_NAME, placeOf, buildGoals, buildGoalResults, buildOffers, buildRival } from './ui/CareerStory';
@@ -6778,13 +6778,12 @@ class Game {
       this.notes = null;
       this.forgetWeekend();
       this.saveCareer();
-      // The press room is OFFERED rather than imposed. A driven race already
-      // ends on the classification with the rostrum at the head of it, and a
-      // mandatory screen between the flag and the paddock every single round
-      // is the kind of thing players learn to click through without reading.
+      // The reporters come when they have a reason to, and are offered when they do not. The
+      // same screen after every single round is one that players learn not to read.
       this.showResults(
         () => this.afterRace(result),
         () => this.showPresser(result, () => this.afterRace(result)),
+        pressWaits(this.career, result),
       );
       return;
     }
@@ -6812,8 +6811,9 @@ class Game {
    * @param presser opens the post-race press conference, when there is a
    * career round for the room to be about. Omitted for practice, qualifying
    * and every quick race, none of which the press turn up to.
+   * @param waits they are standing in the way, so talking to them is the way on.
    */
-  private showResults(onContinue: () => void, presser?: () => void): void {
+  private showResults(onContinue: () => void, presser?: () => void, waits = false): void {
     const engine = this.engine;
     if (!engine) { onContinue(); return; }
 
@@ -6825,7 +6825,7 @@ class Game {
         first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
         number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
         face: c === player && (this.career || player.driver.id === 'you') ? this.profiles.active?.face : null,
-      })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser));
+      })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser, waits));
       return;
     }
     this.setScreen('results');
@@ -7112,19 +7112,12 @@ class Game {
       }
     }
 
-    if (presser) {
-      this.button('Press conference', actions, () => {
-        this.renderer.unloadSession();
-        this.engine = null;
-        presser();
-      }, 'btn ghost');
-    }
-    this.spacer(actions);
-    this.button('Continue', actions, () => {
+    const go = (where: () => void) => (): void => {
       this.renderer.unloadSession();
       this.engine = null;
-      onContinue();
-    }, 'btn primary');
+      where();
+    };
+    this.pressButtons(actions, presser && go(presser), go(onContinue), waits);
   }
 
   /**
@@ -7371,10 +7364,16 @@ class Game {
       tierName: TIER_CAR[s.tier].shortName,
     });
 
-    this.button('Press conference', actions,
-      () => this.showPresser(result, onContinue), 'btn ghost');
+    this.pressButtons(actions, () => this.showPresser(result, onContinue), onContinue, pressWaits(career, result));
+  }
+
+  /** The way on after a race. When the reporters are waiting it leads past them, and there is another way out. */
+  private pressButtons(actions: HTMLElement, press: (() => void) | undefined, on: () => void, waits: boolean): void {
+    if (press && waits) this.button('Walk past the press', actions, on, 'btn ghost');
+    else if (press) this.button('Talk to the press', actions, press, 'btn ghost');
     this.spacer(actions);
-    this.button('Continue', actions, onContinue, 'btn primary');
+    if (press && waits) this.button('Talk to the press', actions, press, 'btn primary');
+    else this.button('Continue', actions, on, 'btn primary');
   }
 
   /**
@@ -7430,6 +7429,7 @@ class Game {
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
         sound: this.audio.room,
+        speak: this.people().rail(),
       });
       return true;
     } catch (err) {

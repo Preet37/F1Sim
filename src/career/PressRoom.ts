@@ -437,4 +437,20 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
   }));
 }
 
+/** Races without a word before somebody stands in the way. */
+const PATIENT_FOR = 2;
+
+/**
+ * The reporters have a reason to come to the player, and not the other way round: a first race,
+ * a place on the podium, a race that ended early, or a few weeks without a word. On any other
+ * day the door is open, and nobody has to go through it.
+ */
+export function pressWaits(career: Career, result: RoundResult): boolean {
+  const { narrative: n, playerDriverId: me, endedReason } = career.state;
+  if (endedReason) return false;
+  const pos = result.order.indexOf(me) + 1;
+  const gone = result.retired.includes(me) || (result.disqualified ?? []).includes(me);
+  return gone || (pos > 0 && pos <= 3) || !n.said?.length || (n.quiet?.races ?? 0) >= PATIENT_FOR;
+}
+
 const ordinalCount = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);

@@ -549,12 +549,12 @@ class ScenePlay {
     const { speak } = this.options;
     if (speak) this.voices.set(said, speak(said).catch(() => null));
     const led = this.options.answered?.(answers.indexOf(picked));
+    if (speak) for (const l of led?.lines ?? []) this.voices.set(l, speak(l).catch(() => null));
     if (line) {
       await this.land(led?.notes ?? []);
       if (!this.skipping) await this.play(led?.lines ?? []);
       return;
     }
-    if (speak) for (const l of led?.lines ?? []) this.voices.set(l, speak(l).catch(() => null));
     await this.say(said);
     await this.play(led ? led.lines : picked.then);
     if (!led?.notes.length) return;
