@@ -763,6 +763,21 @@ export class RaceEngine {
     reverse: false,
   };
 
+  /**
+   * Whether a brake held on a stopped car may back the player's car up.
+   *
+   * Not while anything else has the car: the lights, the garage, the crew, the pit
+   * aid at the wheel, the marshals, or an engine that has let go.
+   */
+  get playerMayReverse(): boolean {
+    const car = this.playerCar;
+    if (!car || !this.started || this.over) return false;
+    if (car.retired || car.disqualified || car.finished || car.sittingOut) return false;
+    if (car.releaseTimer > 0 || car.inPitBox || !car.pulledAwayFromBox) return false;
+    if (car.inPitLane && this.playerAids.pit) return false;
+    return car.staged === null && car.failing === null && this.rescueS < 0;
+  }
+
   private timingAccumulator = 0;
   /** Broadphase scratch for the static-obstacle pass. Reused, never reallocated. */
   private readonly obstacleHits: number[] = [];
@@ -3720,6 +3735,7 @@ export class RaceEngine {
     c.steer = clamp(off * 3, -0.6, 0.6);
     car.physics.slipSteerBlend = 0;
     c.gearRequest = 0;
+    c.reverse = false;
   }
 
   /**

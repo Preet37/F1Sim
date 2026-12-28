@@ -11,6 +11,7 @@ import {
 } from '../physics/DriverAids';
 import { DEFAULT_VOICES, type VoiceSettings } from '../audio/voiceSettings';
 import { DEFAULT_STEERING_FEEL, steeringFeel } from '../input/SteeringFeel';
+import type { TouchSteering } from '../input/TouchPads';
 import type { WeekendOptions } from '../race/WeekendFormat';
 import { CAREER_WEEKEND } from './Weekend';
 import {
@@ -76,7 +77,12 @@ export interface GameSettings {
    * See `src/input/SteeringFeel.ts` and issue #46.
    */
   steeringFeel: string;
-  tiltSteering: boolean;
+  /**
+   * How a touchscreen steers. Null until the player has been asked, and played as
+   * turning the phone. Files from before hold `tiltSteering`, which was off because
+   * it came that way and not because anybody chose it, so it is not read.
+   */
+  touchSteering: TouchSteering | null;
   /**
    * The render tier, or `auto` to let the device be measured.
    *
@@ -163,7 +169,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   aids: DEFAULT_AID_PRESET,
   aidOverrides: {},
   steeringFeel: DEFAULT_STEERING_FEEL,
-  tiltSteering: false,
+  touchSteering: null,
   // AUTO, and it stays auto. A first run must not be made worse for anybody:
   // auto now starts a phone at `medium` rather than pinning it at `low`, and
   // measures from there.
@@ -390,6 +396,7 @@ export class SaveManager {
       // see what their car is doing. Coerced to a real id here so the screen,
       // the save and the controller all agree.
       merged.steeringFeel = steeringFeel(parsed.steeringFeel).id;
+      merged.touchSteering = parsed.touchSteering === 'turn' || parsed.touchSteering === 'stick' ? parsed.touchSteering : null;
       merged.aids = aidPreset(parsed.aids).id;
       merged.aidOverrides = normaliseAidOverrides(merged.aids, parsed.aidOverrides);
       // The controller configuration is nested, so the shallow merge above

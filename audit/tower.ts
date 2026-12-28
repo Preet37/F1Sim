@@ -262,7 +262,6 @@ const input = {
   joystickOffset: { x: 0, y: 0, radius: 60 },
   throttleHeld: false,
   brakeHeld: false,
-  reverseTouchHeld: false,
 } as never;
 
 let engine: RaceEngine | null = null;

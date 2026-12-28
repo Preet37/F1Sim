@@ -2256,9 +2256,10 @@ canvas#view {
   border: 2px solid rgba(255, 255, 255, 0.55);
 }
 
+/* The pedals have no place or size here. `TouchPads.ts` works out where they go and
+   `Hud.placePads` writes it, so what is drawn is what answers. */
 .touch-pad {
   position: absolute;
-  bottom: calc(24px + var(--safe-b));
   border-radius: 12px;
   border: 1.5px solid rgba(255, 255, 255, 0.17);
   background: rgba(255, 255, 255, 0.06);
@@ -2270,22 +2271,22 @@ canvas#view {
   letter-spacing: 0.1em;
   color: rgba(255, 255, 255, 0.6);
 }
-.touch-throttle {
-  right: calc(18px + var(--safe-r));
-  width: 22vw; max-width: 150px; height: 34vh; max-height: 210px;
-}
 .touch-pad.touch-throttle.active { background: rgba(61, 220, 132, 0.3); border-color: var(--good); color: #fff; }
-.touch-brake {
-  right: calc(48px + var(--safe-r) + 22vw);
-  width: 16vw; max-width: 110px; height: 26vh; max-height: 160px;
-}
 .touch-pad.touch-brake.active { background: rgba(255, 77, 79, 0.3); border-color: var(--bad); color: #fff; }
-.touch-reverse {
-  right: calc(18px + var(--safe-r));
-  bottom: calc(64px + var(--safe-b) + 34vh);
-  width: 22vw; max-width: 150px; height: 46px;
+
+/* Where the stick waits for a thumb. It starts wherever the thumb lands, so this
+   only says which side of the screen that is. */
+.touch-rest {
+  position: absolute; display: none; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, 0.34);
+  background: rgba(15, 18, 24, 0.22);
+  font-size: 13px; font-weight: 700; color: rgba(255, 255, 255, 0.8); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
-.touch-reverse.active { background: rgba(255, 176, 46, 0.32); border-color: var(--warn); color: #fff; }
+/* Measured, never seen: how much of each edge a notch or a home bar has. */
+.touch-safe {
+  position: absolute; visibility: hidden; width: 0; height: 0;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
 
 /* --- Start gantry ---------------------------------------------------------
    Five columns of two bulbs, centred above the horizon. Positioned high in the
@@ -6154,12 +6155,6 @@ table.standings tr.me td.who { font-weight: 700; }
 .touch-drs.active { background: var(--good); border-color: var(--good); color: #08130c; }
 .touch-battery.ers-push, .touch-battery.ers-overtake { color: #ffd23a; border-color: rgba(255, 210, 58, .6); }
 
-/* Over the road, and only while the car is standing still. */
-.touch-reverse {
-  right: 50%; bottom: calc(42vh + var(--safe-b));
-  width: 130px; max-width: none; transform: translateX(50%);
-  background: rgba(15, 18, 24, .8); color: #fff; letter-spacing: 0; font-size: 14px;
-}
 .touch-throttle, .touch-brake { letter-spacing: 0; font-size: 14px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); background: rgba(15, 18, 24, .34); border-color: rgba(255, 255, 255, .4); }
 
 @media (max-height: 470px), (max-width: 620px) {
@@ -6196,7 +6191,6 @@ table.standings tr.me td.who { font-weight: 700; }
   /* Below the running order, not across the names in it. */
   .hud-startlights { top: calc(352px + var(--safe-t)); }
   .hud-help { width: max-content; }
-  .touch-reverse { left: calc(80px + var(--safe-l)); right: auto; bottom: calc(126px + var(--safe-b)); width: 96px; transform: none; }
   .hud.is-touch .hud-damage { left: calc(10px + var(--safe-l)); right: auto; bottom: calc(116px + var(--safe-b)); }
 }
 

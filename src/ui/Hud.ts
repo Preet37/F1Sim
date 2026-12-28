@@ -8,6 +8,7 @@ import { BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type 
 import type { CarEntry } from '../race/CarEntry';
 import type { OfferAbout } from '../race/StrategyWatch';
 import type { InputController } from '../input/InputController';
+import type { PadRect } from '../input/TouchPads';
 import { bandOf, COMPONENT_NAMES, type ComponentId } from '../race/DamageModel';
 import type {
   FlagSignal, RaceControlMessage, RaceNotice, TeamNote,
@@ -363,7 +364,8 @@ export class Hud {
   private joystickKnob!: HTMLElement;
   private throttlePad!: HTMLElement;
   private brakePad!: HTMLElement;
-  private reversePad!: HTMLElement;
+  private stickRest!: HTMLElement;
+  private safeRuler!: HTMLElement;
 
   /**
    * The last race-control bulletin relayed.
@@ -397,7 +399,6 @@ export class Hud {
   onMenuPressed: (() => void) | null = null;
   /** The two on-screen buttons a phone has for DRS and the battery. */
   onDrsHeld: ((held: boolean) => void) | null = null;
-  onReverseHeld: ((held: boolean) => void) | null = null;
   onBatteryPressed: (() => void) | null = null;
 
   constructor(parent: HTMLElement, radio?: TeamRadio) {
@@ -429,7 +430,6 @@ export class Hud {
       }
     };
     hold(this.drsPad, (held) => this.onDrsHeld?.(held));
-    hold(this.reversePad, (held) => this.onReverseHeld?.(held));
     wire(this.radioYes, () => this.answerRadio(true));
     wire(this.radioNo, () => this.answerRadio(false));
   }
@@ -756,11 +756,12 @@ export class Hud {
     // --- Touch overlay ----------------------------------------------------
     this.touchOverlay = this.el('hud-touch', this.root);
     this.touchOverlay.style.display = 'none';
+    this.safeRuler = this.el('touch-safe', this.touchOverlay);
+    this.stickRest = this.el('touch-rest', this.touchOverlay, 'Steer');
     this.joystick = this.el('touch-joystick', this.touchOverlay);
     this.joystickKnob = this.el('touch-knob', this.joystick);
     this.brakePad = this.el('touch-pad touch-brake', this.touchOverlay, 'Brake');
     this.throttlePad = this.el('touch-pad touch-throttle', this.touchOverlay, 'Throttle');
-    this.reversePad = this.el('touch-pad touch-reverse', this.touchOverlay, 'Reverse');
     this.drsPad = this.el('touch-pad touch-drs', this.touchOverlay, 'DRS');
     this.batteryPad = this.el('touch-pad touch-battery', this.touchOverlay, 'Battery');
   }
@@ -1408,7 +1409,7 @@ export class Hud {
     if (SHOW_STATS) setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
 
     // --- Touch overlay ----------------------------------------------------
-    this.updateTouch(input, player, engine);
+    this.updateTouch(input, player);
   }
 
   /**
@@ -3046,11 +3047,49 @@ export class Hud {
     setStyle(this.radioCard, 'display', 'none');
   }
 
-  /** When the car was last moving, or held where it stands for a good reason: the lights, the crew. */
-  private touchMovedAt = 0;
+  /** The screen the notch and the home bar were last measured on. */
+  private safeFor = '';
 
-  private updateTouch(input: InputController, player: CarEntry, engine: RaceEngine): void {
+  /**
+   * Draws the pedals and the resting stick where `input.pads` says they are, which
+   * is also where a thumb is tested, and tells the style sheet how much of the two
+   * bottom corners they take. The panels round them are placed from that.
+   */
+  private placePads(input: InputController): void {
+    const w = window.innerWidth, h = window.innerHeight;
+    const size = w + 'x' + h + '@' + (window.screen?.orientation?.angle ?? 0);
+    if (size !== this.safeFor) {
+      this.safeFor = size;
+      const s = getComputedStyle(this.safeRuler);
+      const px = (v: string): number => parseFloat(v) || 0;
+      input.touchSafe = { l: px(s.paddingLeft), r: px(s.paddingRight), t: px(s.paddingTop), b: px(s.paddingBottom) };
+    }
+    const pads = input.pads;
+    const at = (v: number): string => (v / this.scale).toFixed(1) + 'px';
+    const place = (el: HTMLElement, r: PadRect): void => {
+      setStyle(el, 'left', at(r.x)); setStyle(el, 'top', at(r.y));
+      setStyle(el, 'width', at(r.w)); setStyle(el, 'height', at(r.h));
+    };
+    place(this.brakePad, pads.brake);
+    place(this.throttlePad, pads.throttle);
+    setStyle(this.stickRest, 'display', pads.stick && !input.joystickActive ? 'flex' : 'none');
+    if (pads.stick) place(this.stickRest, pads.stick);
+    const left = pads.stick ?? pads.brake;
+    const right = pads.stick ? pads.brake : pads.throttle;
+    const steer = pads.stick ? 'stick' : 'turn';
+    const key = [size, this.scale, steer].join();
+    if (key === this.padsFor) return;
+    this.padsFor = key;
+    this.root.dataset.steer = steer;
+    this.root.style.setProperty('--pad-l', at(left.x + left.w));
+    this.root.style.setProperty('--pad-r', at(w - right.x));
+    this.root.style.setProperty('--pad-top', at(h - pads.throttle.y));
+  }
+  private padsFor = '';
+
+  private updateTouch(input: InputController, player: CarEntry): void {
     this.root.classList.toggle('is-touch', input.showTouchOverlay);
+    if (input.showTouchOverlay) this.placePads(input);
     // Pedals for a car that is out of the race only hide the race.
     if (!input.showTouchOverlay || player.retired || player.disqualified) {
       setStyle(this.touchOverlay, 'display', 'none');
@@ -3060,12 +3099,12 @@ export class Hud {
 
     if (input.joystickActive) {
       setStyle(this.joystick, 'display', 'block');
-      setStyle(this.joystick, 'left', input.joystickCentreX + 'px');
-      setStyle(this.joystick, 'top', input.joystickCentreY + 'px');
+      setStyle(this.joystick, 'left', input.joystickCentreX / this.scale + 'px');
+      setStyle(this.joystick, 'top', input.joystickCentreY / this.scale + 'px');
       const o = input.joystickOffset;
       const clampedX = Math.max(-o.radius, Math.min(o.radius, o.x));
-      setStyle(this.joystickKnob, 'transform', 'translate(' + clampedX + 'px, 0)');
-      setStyle(this.joystick, 'width', o.radius * 2 + 'px');
+      setStyle(this.joystickKnob, 'transform', 'translate(' + clampedX / this.scale + 'px, 0)');
+      setStyle(this.joystick, 'width', o.radius * 2 / this.scale + 'px');
     } else {
       setStyle(this.joystick, 'display', 'none');
     }
@@ -3075,12 +3114,6 @@ export class Hud {
     setClass(this.drsPad, 'touch-pad touch-drs' + (player.physics.drsOpen || input.drsHeld ? ' active' : ''));
     setText(this.batteryPad, 'Battery\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
-    // Offered once the car has stood still for a moment, or while it is already going
-    // backwards. It is over the road, so not on the grid, where it hid the car in front.
-    if (player.physics.speedMs >= 3 || !engine.started || player.inPitBox || engine.time < this.touchMovedAt) this.touchMovedAt = engine.time;
-    setStyle(this.reversePad, 'display',
-      engine.time - this.touchMovedAt > 1.5 || input.reverseTouchHeld ? 'flex' : 'none');
-    setClass(this.reversePad, 'touch-pad touch-reverse' + (input.reverseTouchHeld ? ' active' : ''));
   }
 
   /** Shows the current camera mode on the button. */

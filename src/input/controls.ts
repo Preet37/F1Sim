@@ -35,7 +35,7 @@ export function padControls(p: GamepadProfile): ControlList {
   const b = (...actions: ButtonAction[]): string => actions.map((a) => describeButton(p.buttons[a], p)).join(' · ');
   return ([
     [describeAxis(p.axes.throttle, p), 'Accelerate'],
-    [describeAxis(p.axes.brake, p), 'Brake'],
+    [describeAxis(p.axes.brake, p), 'Brake. Hold it once stopped to reverse'],
     [describeAxis(p.axes.steer, p), 'Steer'],
     [b('reverse'), 'Reverse, when stopped'],
     [b('drs'), 'DRS, when it is available'],
@@ -56,9 +56,11 @@ export function padControls(p: GamepadProfile): ControlList {
 /** And for a phone, where most of it is written on the buttons. */
 export function touchControls(tilt: boolean): ControlList {
   return [
-    ['Throttle', 'Accelerate'],
-    ['Brake', 'Brake'],
-    [tilt ? 'Tilt the phone' : 'Left thumb', tilt ? 'Steer' : 'Slide it, anywhere on the left, to steer'],
+    tilt ? ['Turn the phone', 'Steer, like a steering wheel. Level is straight ahead']
+      : ['Left thumb', 'Slide it, anywhere on the left, to steer'],
+    ['Throttle', tilt ? 'Accelerate, under your right thumb' : 'Accelerate, in the right corner'],
+    ['Brake', tilt ? 'Brake, under your left thumb' : 'Brake, beside the throttle'],
+    ['Brake (hold)', 'Reverse, once the car has stopped'],
     ['DRS', 'Opens the rear wing when it lights up'],
     ['Battery', 'How hard the electric motor pushes'],
     ['Pit', 'Come in for tyres'],
