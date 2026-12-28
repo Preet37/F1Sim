@@ -5,6 +5,7 @@ import { BUILT, DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, figureOf, 
 import { SHAPES } from '../src/story/people/moods';
 import { LIMITS } from '../src/story/people/person';
 import { blinking, eyeOf } from './lib/eyelids';
+import { drawLine, lipLines, lipScore, type LipScore } from './lib/lips';
 import type { Act, CastId, Mood, Prop } from '../src/story/types';
 
 /**
@@ -126,6 +127,22 @@ for (const id of ['you', 'owen', 'ruth']) {
     way.copy(was).invert().multiply(now); was.copy(now);
   }
   ok(most < 0.3, `${id}: the head does not twitch`, `${most.toFixed(2)} degrees in one frame`); console.log(`  ${id}: ${most.toFixed(2)} degrees where the talk starts or stops, ${else_.toFixed(2)} at most in any other frame`);
+}
+
+section('Lips');
+{
+  // Once every syllable opened the same small bit, exactly on time, and it looked like chewing.
+  const lines = lipLines(), all = lipScore(lines, (l) => drawLine(l)), slow = lipScore(lines, (l) => drawLine(l, undefined, 30)), of = (who: string): number => lipScore(lines.filter((l) => l.who === who), (l) => drawLine(l, 'plain')).strong;
+  const say = (n: string, s: LipScore): void => console.log(`  ${n.padEnd(12)}a stressed word opens ${s.strong.toFixed(2)}, a weak one ${s.weak.toFixed(2)}; louder is wider ${s.goesWith.toFixed(2)}; lips shut on ${(100 * s.shut).toFixed(0)} % of M, B and P; EE ${s.wide.toFixed(2)}, OO ${s.round.toFixed(2)}; shut ${(1000 * s.after).toFixed(0)} ms after the end`);
+  say('all moods', all); say('30 a second', slow);
+  ok(all.strong > 0.45 && all.strong < 0.72, 'a stressed word opens the mouth', all.strong.toFixed(2)); ok(all.weak < 0.14, 'a weak one hardly does', all.weak.toFixed(2)); ok(all.goesWith > 0.65, 'a louder syllable is a bigger one', all.goesWith.toFixed(2));
+  for (const [n, s] of [['', all], [', at 30 pictures a second', slow]] as const) ok(s.shut >= 0.95, 'lips meet on an M, a B and a P' + n, `${(100 * s.shut).toFixed(0)} %`);
+  ok(all.wide > 0.55 && all.round > 0.55, 'an EE and an OO have a shape of their own', `${all.wide.toFixed(2)} ${all.round.toFixed(2)}`); ok(all.after < 0.1, 'the mouth shuts when the words end', `${(1000 * all.after).toFixed(0)} ms`); ok(all.jump < 0.34, 'the jaw does not jump', all.jump.toFixed(2));
+  for (const m of MOODS) {
+    const s = lipScore(lines, (l) => drawLine(l, m)); if (m === 'quiet' || m === 'shout') say(m, s);
+    ok(s.shut >= 0.95, `lips meet whatever they feel: ${m}`, `${(100 * s.shut).toFixed(0)} %`); ok(s.goesWith > 0.6, `and the words can be seen: ${m}`, s.goesWith.toFixed(2)); ok(s.strong > 0.36 && s.strong < 0.92, `no gaping and no mumbling: ${m}`, s.strong.toFixed(2));
+  }
+  ok(of('ruth') < of('owen') - 0.04 && of('rory') > of('owen') + 0.04, 'Ruth hardly opens her mouth, and Rory does', `${of('ruth').toFixed(2)} ${of('owen').toFixed(2)} ${of('rory').toFixed(2)}`);
 }
 
 section('A minute each');
