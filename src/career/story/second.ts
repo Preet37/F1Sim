@@ -101,7 +101,8 @@ const SUNDAY: CareerEvent[] = [
       { when: { flag: 'walt-came' }, text: 'I came the once before, but I was at the back, and there was a tall man. This time they had a stool for me. Next to the car!' },
       { when: {}, text: 'I am in your garage! I have only ever seen it on the television, and on the television it is about as big as a shoe.' },
     ],
-    text: 'Nobody told me that it was LOUD. I could feel it in the hip. They gave me a pass with my face on it, and one of your mechanics let me hold a wheel nut. P{pos}! I saw you go past, and I shouted, and then you had gone. How do you all stand it? I have not sat down since the start, and I am not supposed to be standing up.',
+    facts: ['pos'],
+    text: 'Nobody told me that it was LOUD. I could feel it in the hip. They gave me a pass with my face on it, and one of your mechanics let me hold a wheel nut. I saw you go past, and I shouted, and then you had gone. How do you all stand it? I have not sat down since the start, and I am not supposed to be standing up.',
     choices: [
       { text: 'Keep the wheel nut, Walt.', hint: 'He was going to ask',
         effects: { bond: 8, pressure: -8 }, memory: 'Walt came and stood in your garage for a whole race. He went home with a wheel nut.',
@@ -121,11 +122,12 @@ const NUMBER: CareerEvent[] = [
   {
     id: 'number-ask', arc: 'number', title: 'What he does on Fridays', speaker: 'engineer', phase: 'pre',
     when: { minSeason: 2, minBond: 62, minLeft: 2 },
+    facts: ['expected'],
     text: 'I am going to tell you something, and you are not going to make it into a thing. Every Friday night I write down where we will finish. I write which lap we will stop on, and how old the tyres will be. Then I fold it up, and I open it on Sunday night. I have done that since my first race. It has never all been right. It was once, until a seagull sat on the brake duct.',
     choices: [
       { text: 'What have you written for this one?', hint: 'He tells you, and then it does not count',
         effects: { bond: 4, racecraft: 0.004 }, memory: 'Every Friday Owen writes down where you will finish. You asked him what it said.',
-        reply: '{expected}. Now you know, so it does not count. I start again at the race after this one. Do not ask me then.' },
+        reply: 'There. That is the number. Now you know, so it does not count. I start again at the race after this one. Do not ask me then.' },
       { text: 'Do not tell me. Show me the one that is right.', hint: 'You both wait for it',
         effects: { bond: 8, consistency: 0.005 }, memory: 'Every Friday Owen writes down where you will finish. You asked to see it only when it was right.',
         reply: 'That is the correct answer. I did not know that there was one.' },
@@ -137,7 +139,8 @@ const NUMBER: CareerEvent[] = [
   {
     id: 'number-near', arc: 'number', title: 'One car', speaker: 'engineer', phase: 'post', weight: 6,
     when: { after: { 'number-ask': true }, delay: 1, nearTarget: true },
-    text: 'I have opened it. It said {expected}. You were P{pos}. The stop was on the lap. The tyres were right to the lap. One car. I have been standing here looking at one car for twenty minutes, and the driver of it has gone home.',
+    facts: ['expected', 'pos'],
+    text: 'I have opened it. I was one place out. The stop was on the lap. The tyres were right to the lap. One car. I have been standing here looking at one car for twenty minutes, and the driver of it has gone home.',
     choices: [
       { text: 'Which car?', hint: 'You study it together',
         effects: { racecraft: 0.007, bond: 4 }, memory: 'The number that Owen wrote down on the Friday was wrong by one car.',
@@ -150,7 +153,8 @@ const NUMBER: CareerEvent[] = [
   {
     id: 'number-right', arc: 'number', title: 'He has shut the door', speaker: 'engineer', phase: 'post', place: 'garage', weight: 60,
     when: { after: { 'number-ask': true, 'number-near': true }, delay: 1, onTarget: true },
-    text: 'Read this. I have not touched it since Friday. {expected}. That is where you finished. Now read the next line, that is the lap we stopped on. Now the one under it, that is how old the tyres were at the flag. Now look at the last line. It says that you will ask me if I have eaten. All of it is right. All of it. I do not know what I am meant to do now.',
+    facts: ['expected', 'pos'],
+    text: 'Read this. I have not touched it since Friday. The top line is where you finished. Now read the next line, that is the lap we stopped on. Now the one under it, that is how old the tyres were at the flag. Now look at the last line. It says that you will ask me if I have eaten. All of it is right. All of it. I do not know what I am meant to do now.',
     choices: [
       { text: 'Have you eaten?', hint: 'It was on the list',
         effects: { bond: 14, pressure: -9, consistency: 0.006 }, memory: 'Everything that Owen had written on the Friday was true on the Sunday. Even the last line.',
@@ -160,7 +164,7 @@ const NUMBER: CareerEvent[] = [
         reply: 'There was one on the pit wall this morning. I looked at it, and it looked at me, and it left.' },
       { text: 'Nobody else is ever going to understand this, are they?', hint: 'There are two of you',
         effects: { bond: 13, trust: 4 }, memory: 'Everything that Owen had written on the Friday was true on the Sunday. The two of you did not tell anybody.',
-        reply: 'No. They will write that we were P{pos}. That is all right. Two is enough.' },
+        reply: 'No. They will write down where we finished. That is all right. Two is enough.' },
     ],
   },
   {
@@ -222,7 +226,8 @@ const NOISE: CareerEvent[] = [
   {
     id: 'noise-heard', arc: 'noise', title: 'Beatriz', speaker: 'mechanic', phase: 'post', weight: 30,
     when: { after: { 'noise-ask': true }, delay: 1, finished: true },
-    text: 'She came. Beatriz. She stood by the left rear. When the engines started she put her hands over her ears. When the lights went out she took them down again. She did not put them back. P{pos}, I told her. She asked me if that is good. I said that I would ask you.',
+    facts: ['pos'],
+    text: 'She came. Beatriz. She stood by the left rear. When the engines started she put her hands over her ears. When the lights went out she took them down again. She did not put them back. I told her where you finished. She asked me if that is good. I said that I would ask you.',
     choices: [
       { text: 'Tell her it was everything we had.', hint: 'He likes that answer',
         effects: { trust: 3, bond: 8 }, memory: 'Beatriz came to a race. She took her hands off her ears, and did not put them back.',

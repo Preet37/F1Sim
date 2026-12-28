@@ -92,6 +92,8 @@ export interface Scene {
   caption: string;
   /** Who is there when it opens. The driver always is. */
   there: CastId[];
+  /** Names and numbers that are not said out loud, on the screen until you answer. */
+  slips?: { label: string; value: string }[];
   beats: Beat[];
 }
 

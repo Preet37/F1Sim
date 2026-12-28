@@ -64,6 +64,10 @@ export function buildStory(
   const talk = el('div', 'story-talk', scene);
   // What was said last time, so a story picked up races later still makes sense.
   if (moment.recap) el('p', 'story-before', talk, 'Before: ' + moment.recap);
+  if (moment.slips.length > 0) {
+    const slips = el('dl', 'story-slips', talk);
+    for (const s of moment.slips) { const d = el('div', '', slips); el('dt', '', d, s.label); el('dd', '', d, s.value); }
+  }
   el('div', 'story-line them', talk, moment.text);
   const choices = el('div', 'story-choices', talk);
   el('div', 'story-ask', choices, 'What do you say?');

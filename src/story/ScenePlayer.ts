@@ -78,6 +78,7 @@ class ScenePlay {
   private readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private readonly caption: HTMLElement;
+  private slips: HTMLElement | null = null;
   private readonly words: HTMLElement;
   private readonly next: HTMLButtonElement;
   private readonly skip: HTMLButtonElement;
@@ -115,6 +116,10 @@ class ScenePlay {
     el('div', 'scene-bar is-top', this.root);
     const foot = el('div', 'scene-bar is-foot', this.root);
     this.caption = el('div', 'scene-caption', this.root, scene.caption);
+    if (scene.slips?.length) {
+      this.slips = el('dl', 'scene-slips', this.root);
+      for (const s of scene.slips) { const d = el('div', '', this.slips); el('dt', '', d, s.label); el('dd', '', d, s.value); }
+    }
     el('div', 'scene-loading', this.root, 'Loading');
     this.words = el('div', 'scene-words', this.root);
     this.words.setAttribute('aria-live', 'polite');
@@ -374,6 +379,7 @@ class ScenePlay {
     }
     await this.wait(2.2);
     this.caption.classList.add('is-gone');
+    this.slips?.classList.add('is-on');
     await this.play(this.scene.beats);
     this.words.replaceChildren();
     this.skipping = false;
@@ -521,6 +527,7 @@ class ScenePlay {
     // A second Escape was for the question, not for what is said back.
     this.skipping = false;
     this.root.classList.remove('is-asking');
+    this.slips?.classList.remove('is-on');
     list.remove();
     this.next.focus({ preventScroll: true });
     for (const f of picked.sets ?? []) { this.flags.add(f); this.given.push(f); }

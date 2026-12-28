@@ -260,9 +260,11 @@ export interface CareerEvent {
   keep?: 'bigteam';
   when: When;
   /** An owner is the team principal, so somebody else has to bring them this. */
-  asOwner?: { speaker?: SpeakerId; text?: string };
+  asOwner?: { speaker?: SpeakerId; text?: string; facts?: string[] };
   /** The first of these that is true is said before `text`. */
-  recall?: { when: When; text: string }[];
+  recall?: { when: When; text: string; facts?: string[] }[];
+  /** Words this is about without saying them. They are on the screen instead: see `sheet.ts`. */
+  facts?: string[];
   text: string;
   choices: EventChoice[];
 }
