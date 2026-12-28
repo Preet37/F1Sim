@@ -99,7 +99,7 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     // It is dark up a sleeve. A crease turned over by a bent knee is not the inside, whichever way its triangles face.
     if (!o.skin) {
       f = f.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ?', '( gl_FrontFacing || dot( vNormal, vViewPosition ) > 0.0 ) ?'));
-      f = f.replace('#include <opaque_fragment>', 'if ( faceDirection < 0.0 ) outgoingLight *= 0.3;\n#include <opaque_fragment>');
+      f = f.replace('#include <opaque_fragment>', 'if ( faceDirection < 0.0 ) outgoingLight = outgoingLight * 0.4 + vec3( 0.006, 0.007, 0.009 );\n#include <opaque_fragment>');
     }
     // And where a shadow ends on skin, it ends in red.
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? bleed( $1 ) : vec3( 1.0 );'));

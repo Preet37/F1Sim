@@ -85,7 +85,7 @@ def ribbons(spec, part, style, seed=2):
     """The hair of one head. `extra`: brightness, share of light strands, unused, how deep it lies."""
     r = np.random.RandomState(seed); S = Scalp(spec, part); parts = []; k = smooth(.45, .95, S.mask); near = smooth(-.05, -.03, S.local(part.p)[:, 2]) * .5 + .5; grow = k * (1 + style.get('edge', 1.) * near * smooth(1., .7, k) * smooth(.05, .4, k))
     for layer in style['layers']:
-        n = layer['count']; pos, m = S.roots(r, n, grow); comb, length, lift = style['comb'](S.local(pos), r, layer); far = lone(pos); ok = (length > .002) & (far < 1.9 * np.median(far)) & (m > (.94 if layer is style['layers'][0] else .72)); pos, comb, length, lift = (z[ok] for z in (pos, comb, length, lift)); n = len(pos); steps = layer.get('steps', 3)
+        n = layer['count']; pos, m = S.roots(r, n, grow); comb, length, lift = style['comb'](S.local(pos), r, layer); far = lone(pos); ok = (length > .002) & (far < style.get('lone', 1.9) * np.median(far)) & (m > (.94 if layer is style['layers'][0] else .72)); pos, comb, length, lift = (z[ok] for z in (pos, comb, length, lift)); n = len(pos); steps = layer.get('steps', 3)
         layer = {**layer, 'rand': (style.get('wave', 0.) * r.uniform(.5, 1.4, n), r.uniform(0, 6.28, n), r.uniform(.6, 1., n), r.normal(size=(n, 3)) * layer.get('mess', .10))}
         if 'cut' in style:                                          # let it all hang, then go round with the scissors
             line = S.local(S.lay(r, pos, comb, np.full(n, .32), lift, layer, style, 16)[0]); under = line[..., 1] < style['cut'](line[0], line); first = np.where(under.any(0), under.argmax(0), 16); length = np.minimum(length, .32 * ((first - .5).clip(.6) / 16) ** style.get('root', 1.) * r.uniform(.93, 1.03, n))
