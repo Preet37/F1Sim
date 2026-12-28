@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { buildPitCrew, PIT_JACK_LIFT_M, type CrewFrame, type PitCrewScene } from './PitCrew';
+import { buildPitCrew, type CrewFrame, type PitCrewScene } from './PitCrew';
+import { carOnJacks, makeOnJacks } from './CarOnJacks';
+import { gantryGeometry } from './PitKit';
+import { structureMaterial } from './ChamferKit';
 import { buildCar, type CarVisual } from './CarMesh';
 import {
-  makePitStopProgress, pitStopProgress, resolvePitStop,
+  makePitStopProgress, pitStopProgress, resolvePitStop, RELEASE_REACTION_S,
   type PitStopRequest, type PitStopResult,
 } from '../race/PitStopChoreography';
 import { Rng } from '../core/MathUtils';
@@ -76,7 +79,7 @@ const PAD_D = 72;
  * and a crew member standing 8cm higher than his neighbour for reasons the
  * viewer cannot see is noise.
  */
-const APRON_FROM = 999;
+
 
 export interface PitStopStageOptions {
   colour: number;
@@ -111,6 +114,7 @@ export class PitStopStage {
   private readonly carGroup = new THREE.Group();
   private readonly frame: CrewFrame;
   private readonly progress = makePitStopProgress();
+  private readonly onJacks = makeOnJacks();
   private readonly disposables: { dispose(): void }[] = [];
 
   private result: PitStopResult;
@@ -133,7 +137,7 @@ export class PitStopStage {
   private static readonly TAIL_S = 1.6;
 
   /** Seconds of empty box before the work starts, so the set-up is visible. */
-  private static readonly LEAD_S = 0.8;
+  private static readonly LEAD_S = 1.6;
 
   constructor(opts: PitStopStageOptions) {
     this.opts = opts;
@@ -184,24 +188,31 @@ export class PitStopStage {
 
     this.result = this.resolve();
 
+    const steel = structureMaterial({ roughness: 0.5, metalness: 0.3 });
+    const gantry = new THREE.Mesh(gantryGeometry(5.5, opts.accent), steel);
+    gantry.castShadow = true;
+    this.scene.add(gantry);
+    this.disposables.push(steel, gantry.geometry);
+
     this.frame = {
       box: new THREE.Matrix4(),
-      heading: 0,
-      // +1: the crew's local +x is the car's left, and on this pad the "garage
-      // side" is that side. Which one it is does not matter on a flat pad with
-      // no garages — what matters is that it is CONSISTENT, because the
-      // stations are mirrored through it and an inconsistent sign puts the
-      // left-front crew on the right-front wheel.
+      // The garage side of this pad is the car's left. There is no garage, but
+      // everybody is placed by it.
       outward: 1,
-      apronFrom: APRON_FROM,
-      carMag: 0,
+      result: this.result,
       progress: this.progress,
-      corners: this.result.corners,
       elapsedS: 0,
-      noseChange: this.result.noseChange,
+      wallS: 0,
       working: true,
+      toGoM: 0,
+      toStopS: 0,
+      settled: 1,
+      visual: this.car,
+      worn: 'medium',
+      fresh: 'hard',
       teamId: opts.teamId,
       teamColour: opts.colour,
+      teamAccent: opts.accent,
     };
   }
 
@@ -465,8 +476,7 @@ export class PitStopStage {
   /** Resolves a NEW stop and starts it from the top. */
   again(): void {
     this.result = this.resolve();
-    this.frame.corners = this.result.corners;
-    this.frame.noseChange = this.result.noseChange;
+    this.frame.result = this.result;
     this.t = 0;
     this.playing = true;
   }
@@ -503,31 +513,33 @@ export class PitStopStage {
       }
     }
 
-    // The stop's own clock starts after the lead-in, and is clamped at the end
-    // so the crew hold their finished positions through the tail rather than
-    // resetting to `ready` the frame the light goes green.
-    const stopT = Math.max(0, Math.min(this.result.stationaryS, this.t - PitStopStage.LEAD_S));
-    pitStopProgress(this.result, stopT, this.progress);
-
-    this.frame.progress = this.progress;
-    this.frame.elapsedS = stopT;
-    // Before the lead-in is over the crew are set and waiting, which is what
-    // `working: false` means to `poseFrom` — everybody in position, nobody
-    // touching the car. It is also what a real crew looks like for the six
-    // seconds before their car arrives.
-    this.frame.working = this.t >= PitStopStage.LEAD_S;
-    this.frame.box.identity();
-
-    // The car rides the jacks. `PIT_JACK_LIFT_M` is shared with the crew for
-    // exactly this reason: their hands and the car's floor have to agree about
-    // how far off the ground it is, and two constants would drift.
-    this.carGroup.position.y = this.progress.jack * PIT_JACK_LIFT_M;
-    this.carGroup.rotation.y = Math.PI;
-
-    this.crew.poseFrom(this.frame);
+    this.pose();
     this.renderer.render(this.scene, this.camera);
     this.onTick?.(this.view());
   };
+
+  /** The car rolls in, is worked on, and drives away again. */
+  private pose(): void {
+    const { result: r, frame, progress, car, crew } = this, t = this.t - PitStopStage.LEAD_S;
+    const stopT = Math.max(0, Math.min(r.stationaryS, t)), gone = Math.max(0, t - r.stationaryS);
+    pitStopProgress(r, stopT, progress);
+    frame.elapsedS = stopT;
+    frame.wallS = this.t;
+    frame.working = t >= 0 && gone <= 0;
+    // Braking evenly to a stop on the marks, and off again with the wheels turning.
+    const toGo = t < 0 ? 3.2 * t * t : 0, away = 3.4 * gone * gone;
+    frame.toGoM = toGo; frame.toStopS = Math.max(0, -t);
+    frame.goneS = gone > 0 ? gone : undefined;
+    carOnJacks(progress.jackFront, progress.jackRear, stopT + gone - (r.stationaryS - r.heldS - RELEASE_REACTION_S), this.onJacks);
+    this.carGroup.position.set(0, this.onJacks.lift, away - toGo);
+    this.carGroup.rotation.x = this.onJacks.pitch + (t < 0 ? 0.012 : 0.012 * Math.exp(-9 * stopT) * Math.cos(16 * stopT)) - Math.min(0.012, gone * 0.05);
+    car.planted.position.y = -this.onJacks.droop;
+    car.setCompound(gone > 0 ? frame.fresh : frame.worn);
+    const turn = (away - toGo) / car.tyreRadiusM;
+    for (const w of [car.frontLeftSpin, car.frontRightSpin, car.rearLeftSpin, car.rearRightSpin]) w.rotation.x = turn;
+    this.carGroup.updateMatrixWorld(true);
+    crew.poseFrom(frame);
+  }
 
   dispose(): void {
     if (this.disposed) return;

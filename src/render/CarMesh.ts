@@ -1092,6 +1092,8 @@ export function frontCornerForProbe(quality: CarTier, side: 1 | -1, steerRad: nu
   ];
 }
 
+/** Just clear of the road it is on. */
+export const CONTACT_SHADOW_Y = 0.026;
 let shadowTexture: THREE.CanvasTexture | null = null;
 
 /**
@@ -1497,7 +1499,7 @@ export function buildCar(
   // Above the road surface, not below it. Y_ROAD is 0.02 in TrackMesh, so the
   // old 0.012 put the whole thing inside the tarmac and left it to z-fighting
   // to decide whether any of it was visible.
-  shadow.position.y = 0.026;
+  shadow.position.y = CONTACT_SHADOW_Y;
   shadow.renderOrder = -1;
   const planted = new THREE.Group();
   root.add(planted);
@@ -1831,6 +1833,18 @@ export function buildCar(
     },
   };
 }
+
+/** A wheel off the car: the same one, so that nothing changes as it comes off or goes on. Shared; do not dispose. */
+export function looseWheel(rear: boolean, quality: CarTier): { wheel: THREE.BufferGeometry; band: THREE.BufferGeometry; px: number } {
+  const g = geometryFor(quality === 'high' ? 'l0' : 'l2');
+  return { wheel: rear ? g.rearWheel : g.frontWheel, band: rear ? g.rearBand : g.frontBand, px: WHEEL_PX[quality] };
+}
+
+/** Where the wheels are on the car, metres: out from the middle, and along. */
+export const WHEEL_AT = {
+  frontX: FRONT_HUB_X, rearX: REAR_HUB_X, frontZ: FRONT_AXLE_Z, rearZ: REAR_AXLE_Z,
+  frontW: FRONT_TYRE_W, rearW: REAR_TYRE_W,
+} as const;
 
 export function disposeCarGeometryCache(): void {
   for (const w of wholeCache.values()) for (const g of Object.values(w) as THREE.BufferGeometry[]) g.dispose();

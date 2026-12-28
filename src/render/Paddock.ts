@@ -16,9 +16,11 @@ import { lookOf } from '../data/tracks/looks';
 import { buildPlinths, standFloor } from './Terraces';
 import { TEAMS, type Team } from '../data/teams';
 import { getCompound } from '../data/tires';
+import { gantryGeometry } from './PitKit';
 import {
   isPaddockGround,
   pitLaneGeometry,
+  PIT_APRON_HEIGHT_M,
   PIT_BAY_PITCH_M,
   PIT_GARAGE_COUNT,
   PIT_GARAGE_DEPTH_M,
@@ -96,6 +98,8 @@ const BAYS = PIT_GARAGE_COUNT / 2;
 const BAY_DEPTH = PIT_GARAGE_DEPTH_M;
 /** Height of the garage opening's soffit, metres. */
 const BAY_CLEAR = 4.4;
+/** The garage floor, a coat of paint above the apron. */
+const FLOOR_TOP = PIT_APRON_HEIGHT_M + 0.004;
 /** Ground-floor height of the pit building, metres. */
 const FLOOR_H = 5.3;
 
@@ -592,7 +596,7 @@ export function buildPaddock(
       bay.add(g, c, x, y, z);
       g.dispose();
     };
-    box(BAY_PITCH, 0.14, 3.4, APRON, 0, 0.05, -1.6);
+    box(BAY_PITCH, 0.14, 3.4, APRON, 0, PIT_APRON_HEIGHT_M - 0.07, -1.6);
     for (const x of [-half + 0.55, half - 0.55]) {
       box(1.1, FLOOR_H, BAY_DEPTH + 0.6, CONCRETE_DARK, x, FLOOR_H * 0.5, BAY_DEPTH * 0.5);
     }
@@ -626,27 +630,20 @@ export function buildPaddock(
     const z0 = 0;                      // garage opening, on the frontage line
     const z1 = z0 + BAY_DEPTH;         // back wall
 
-    // The concrete apron in front of the boxes, standing a few centimetres
-    // proud of the working lane, which is what the step at a garage mouth
-    // actually is.
-    const apron = chamferBox(BAY_PITCH, 0.14, 3.4, 0.04);
-    bay.add(apron, APRON, 0, 0.05, -1.6);
+    // The concrete apron in front of the boxes, level with the lane, with a
+    // painted edge in the team's colour. A real pit lane is coloured: the run of
+    // different liveries down one wall is most of what says Grand Prix.
+    const apron = chamferBox(BAY_PITCH, 0.14, 3.4, 0.012);
+    bay.add(apron, APRON, 0, PIT_APRON_HEIGHT_M - 0.07, -1.6);
     apron.dispose();
-    // A painted stripe in the team's colour along the apron's front edge, and
-    // the pier faces picked out in the accent.
-    //
-    // Ten identical grey concrete boxes in a row is what made the pit lane read
-    // as an industrial estate. A real pit lane is COLOURED — every team paints
-    // its bay, and the run of ten different liveries down one wall is most of
-    // what says Grand Prix rather than warehouse.
-    const kerb = chamferBox(BAY_PITCH, 0.15, 0.34, 0.03);
-    bay.add(kerb, colour.getHex(), 0, 0.055, -3.16);
-    kerb.dispose();
+    const edge = chamferBox(BAY_PITCH, 0.02, 0.26, 0.004);
+    bay.add(edge, colour.getHex(), 0, PIT_APRON_HEIGHT_M - 0.004, -3.14);
+    edge.dispose();
 
     // Garage floor: pale epoxy, and it reads as *lit* because everything else
     // around it is dark.
     const floor = chamferBox(BAY_PITCH - 2.2, 0.12, BAY_DEPTH, 0.03);
-    bay.add(floor, FLOOR, 0, 0.06, (z0 + z1) * 0.5);
+    bay.add(floor, FLOOR, 0, FLOOR_TOP - 0.06, (z0 + z1) * 0.5);
     floor.dispose();
 
     // Dividing piers between bays, with the team's accent down the front face
@@ -745,8 +742,8 @@ export function buildPaddock(
       stand.dispose();
     }
 
-    toolCabinet(bay, accent, -half + 6.9, 0.12, z1 - 0.6);
-    toolCabinet(bay, colour, half - 3.4, 0.12, z1 - 0.6);
+    toolCabinet(bay, accent, -half + 6.9, FLOOR_TOP, z1 - 0.6);
+    toolCabinet(bay, colour, half - 3.4, FLOOR_TOP, z1 - 0.6);
 
     // Tyre stacks at the back of the box, the compound bands showing.
     //
@@ -760,22 +757,36 @@ export function buildPaddock(
       tyreStack(
         bay,
         -half + 3.0 + t * 1.05,
-        0.12,
+        FLOOR_TOP,
         z1 - 2.6,
         low ? 2 : 3,
         bands[t % bands.length],
       );
     }
 
+    // --- Over each of its two boxes ------------------------------------------
+    // The gantry the guns hang from, with the light at the end of it.
+    for (const slot of low ? [] : [k * 2, k * 2 + 1]) {
+      const at = pit.boxS(slot), i = track.indexAt(at), lat = dir * (pit.divider + pit.garageFace) / 2;
+      const [nx, nz, tx, tz] = [track.nx[i], track.nz[i], track.tx[i], track.tz[i]];
+      const side = tz * nx * dir - tx * nz * dir >= 0 ? 1 : -1;
+      const g = gantryGeometry(2.6, accent.getHex(), side);
+      g.applyMatrix4(new THREE.Matrix4().set(
+        tz, 0, tx, track.px[i] + nx * lat, 0, 1, 0, track.elevation[i] + PIT_APRON_HEIGHT_M, -tx, 0, tz, track.pz[i] + nz * lat, 0, 0, 0, 1,
+      ));
+      solid.addPrepared(g);
+    }
+
     // --- Kit out on the apron ----------------------------------------------
     //
-    // Trolleys at the ends of the bay and NOTHING between them. The two pit
+    // Trolleys at the ends of the bay, back from the mouth where a front wing is
+    // carried in and out, and NOTHING between them. The two pit
     // boxes sit at x = ±5.5 with a car in each, and a jack and a wheel gun used
     // to be parked permanently on the paint between them at every one of the
     // ten garages — twenty jacks lying in the road with nobody near them, all
     // race. The jacks and the guns belong to the crew, and the crew are in
     // `PitCrew.ts` now, so they arrive when the car does and leave with it.
-    for (const [cx, cz] of [[-9.6, z0 + 0.5], [9.6, z0 + 0.5]]) toolCabinet(bay, colour, cx, 0.12, cz);
+    for (const [cx, cz] of [[-9.6, z0 + 4.6], [9.6, z0 + 4.6]]) toolCabinet(bay, colour, cx, FLOOR_TOP, cz);
 
     // --- Who is actually standing here -------------------------------------
     //
@@ -806,7 +817,7 @@ export function buildPaddock(
         // runs back into the building — so the half turn is what has a mechanic
         // looking out of the box rather than at the back wall.
         .makeRotationY(Math.PI + heading + (r1 - 0.5) * 0.4)
-        .setPosition(sx + (r1 - 0.5) * 0.6, 0.12, sz);
+        .setPosition(sx + (r1 - 0.5) * 0.6, FLOOR_TOP, sz);
       people.push(person(team.colour, pose, k * 7 + c, fm.premultiply(m), CREW_DETAIL_LOW));
     }
 
@@ -920,7 +931,7 @@ export function buildPaddock(
       if (e < 0) foot.reverse();
       solid.addRaw(prism(foot, y0, y1), c);
     };
-    wedge(-3.3, -0.3, 0, 0.12, APRON);
+    wedge(-3.3, -0.3, 0, PIT_APRON_HEIGHT_M, APRON);
     wedge(-0.3, BAY_DEPTH + 0.3, 0, FLOOR_H, CONCRETE_DARK);
     wedge(-1.05, BAY_DEPTH + 0.3, FLOOR_H, FLOOR_H + 4.4, CONCRETE);
   }

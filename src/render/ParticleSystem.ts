@@ -587,6 +587,14 @@ export class ParticleSystem {
     }
   }
 
+  /** A thin wisp off a hot brake on a car that is standing still. */
+  emitBrakeSmoke(x: number, y: number, z: number): void {
+    if (Math.random() > this.density) return;
+    const grey = 0.52 + Math.random() * 0.12, j = (): number => Math.random() - 0.5;
+    this.soft.spawn(x + j() * 0.10, y, z + j() * 0.16, j() * 0.16, 0.55 + Math.random() * 0.35, j() * 0.16, this.time,
+      0.7 + Math.random() * 0.6, 0.07, 0.42 + Math.random() * 0.25, grey, grey, grey, 0.1, 0.8, 0.15);
+  }
+
   /** Dust and grass thrown up by a car that has run wide. */
   emitDust(
     x: number, y: number, z: number,

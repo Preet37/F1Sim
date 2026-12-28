@@ -451,6 +451,30 @@ export class EffectsDirector {
       }
     }
 
+    // --- In the pits --------------------------------------------------------
+    if (car.inPitLane && lod > 0.3) {
+      if (car.inPitBox) {
+        // Hot brakes with no air going through them, and then with no wheels over them.
+        fx.smokeBudget += 9 * dt;
+        while (fx.smokeBudget >= 1) {
+          fx.smokeBudget -= 1;
+          const k = Math.floor(Math.random() * 4), along = k > 1 ? -rear : front, side = k & 1 ? 1 : -1;
+          this.particles.emitBrakeSmoke(x + fwdX * along + rightX * halfTrack * 0.86 * side, y + spec.tireRadiusM * 1.1, z + fwdZ * along + rightZ * halfTrack * 0.86 * side);
+        }
+      } else if (car.servicedThisVisit && speed > 0.15 && speed < 11 && car.appliedControls.throttle > 0.3) {
+        // Away on new tyres over a floor that is polished by them.
+        const hard = clamp01(1.15 - speed / 11) * (1 - localWet * 0.8);
+        fx.smokeBudget += hard * 46 * lod * dt;
+        const n = Math.min(3, Math.floor(fx.smokeBudget));
+        fx.smokeBudget -= n;
+        for (let j = 0; j < n; j++) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.particles.emitTyreSmoke(x - fwdX * (rear + 0.3) + rightX * halfTrack * side, y, z - fwdZ * (rear + 0.3) + rightZ * halfTrack * side, vx, vz, 0.25 + hard * 0.35, 1);
+        }
+        tel.smoke += n;
+      }
+    }
+
     // --- Off-track dust -----------------------------------------------------
     if (!onTrack && speed > 4) {
       const surface = p.surface === 'grass' ? 'grass' : p.surface === 'gravel' ? 'gravel' : 'runoff';

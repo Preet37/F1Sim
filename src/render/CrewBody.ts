@@ -6,13 +6,14 @@ import {
 
 /**
  * The person inside the overalls: a real human body in a race suit, bent at the
- * ten parts `CrewFigure` poses.
+ * ten parts `CrewFigure` poses or the fifteen `CrewPose` solves.
  *
  * Built by `tools/people/crew.py`, twice: `crew`, in helmet and gloves, and
  * `staff`, bare-headed in a cap and headset. Each comes with its panels in
  * `-kit.webp` (red is the team's colour, green the accent, blue the pale trim,
  * black the gloves and boots; on bare skin it is the skin itself) and the folds
- * of the cloth in `-folds.webp`.
+ * of the cloth in `-folds.webp`. The crew's kit also says how it shines (alpha),
+ * and their folds how deep they are (blue).
  *
  * Two ways of drawing it. `buildCrewRig` bends a whole crew on the GPU, in one
  * draw. `standingCrew` bends people once and merges them, for the ones who only
@@ -23,9 +24,13 @@ type Range = [at: number, count: number];
 interface Lod {
   verts: number;
   position: Range; normal: Range; uv: Range; slot: Range; share: Range; kit: Range; index: Range;
+  /** Where each point goes when the hands close, and how it is then lit. */
+  shut?: Range; shutNormal?: Range;
 }
+type Pair = [number[], number[]];
 interface Header {
-  rest: Record<'hip' | 'neck', number[]> & Record<'knee' | 'ankle' | 'shoulder' | 'elbow' | 'hand', [number[], number[]]>;
+  rest: Record<'hip' | 'neck', number[]> & Record<'knee' | 'ankle' | 'shoulder' | 'elbow' | 'hand', Pair>
+    & Partial<Record<'waist' | 'head', number[]> & Record<'leg' | 'index' | 'middle' | 'little' | 'toe', Pair>>;
   lods: [Lod, Lod];
 }
 
@@ -64,8 +69,10 @@ function unpack(raw: Uint8Array) {
     share: new Uint8Array(file.buffer, at + l.share[0], l.share[1]),
     kit: new Uint8Array(file.buffer, at + l.kit[0], l.kit[1]),
     index: new Uint16Array(file.buffer, at + l.index[0], l.index[1]),
+    shut: l.shut ? new Int16Array(file.buffer, at + l.shut[0], l.shut[1]) : null,
+    shutNormal: l.shutNormal ? new Int8Array(file.buffer, at + l.shutNormal[0], l.shutNormal[1]) : null,
   }));
-  return { lods, unrest: unrestOf(header) };
+  return { lods, unrest: unrestOf(header), rest: header.rest };
 }
 
 const [crew, staff] = await Promise.all([
@@ -73,6 +80,21 @@ const [crew, staff] = await Promise.all([
 ]);
 const bodies = { crew: unpack(crew), staff: unpack(staff) };
 const lodFor = (d: CrewDetail, who: Figure = 'crew') => bodies[who].lods[d === CREW_DETAIL_LOW ? 1 : 0];
+
+const restOf = (k: 'hip' | 'neck' | 'waist' | 'head'): THREE.Vector3 => new THREE.Vector3().fromArray(bodies.crew.rest[k]!);
+const pairOf = (k: 'knee' | 'ankle' | 'shoulder' | 'elbow' | 'hand' | 'leg' | 'index' | 'middle' | 'little' | 'toe'): [THREE.Vector3, THREE.Vector3] =>
+  bodies.crew.rest[k]!.map((a) => new THREE.Vector3().fromArray(a)) as [THREE.Vector3, THREE.Vector3];
+
+/** The joints of the crew's body as it was built, right before left: what `CrewPose` measures from. */
+export const CREW_REST = {
+  hip: restOf('hip'), waist: restOf('waist'), neck: restOf('neck'), head: restOf('head'),
+  leg: pairOf('leg'), knee: pairOf('knee'), ankle: pairOf('ankle'), toe: pairOf('toe'),
+  shoulder: pairOf('shoulder'), elbow: pairOf('elbow'), hand: pairOf('hand'),
+  index: pairOf('index'), middle: pairOf('middle'), little: pairOf('little'),
+};
+
+/** Hands, feet and hips go with the forearms, the shins and the trunk for whoever is posed in ten parts. */
+const FOLLOWS = [8, 9, 2, 3, 4];
 
 /** How each part lay when the body was built, undone. */
 function unrestOf(header: Header): THREE.Matrix4[] {
@@ -105,6 +127,7 @@ export function bendCrew(posture: Posture, build: CrewBuild, detail: CrewDetail,
   const mats = Array.from({ length: 10 }, () => new THREE.Matrix4());
   writeCrewMatrices(poseCrew(posture, makeCrewJoints(), build), mats, build);
   mats.forEach((m, i) => m.multiply(bodies[who].unrest[i]));
+  for (const k of FOLLOWS) mats.push(mats[k]);
   const position = new Float32Array(l.verts * 3);
   const normal = new Float32Array(l.verts * 3);
   for (let i = 0; i < l.verts; i++) {
@@ -214,7 +237,8 @@ const BEND = /* glsl */`
 
 /** The suit itself. `rig` when the figure is bent on the GPU. */
 export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 });
+  const helmeted = who === 'crew';
   if (typeof document !== 'undefined') {
     const read = (url: URL): THREE.Texture => {
       const t = new THREE.TextureLoader().load(url.href);
@@ -246,40 +270,70 @@ export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): T
       .replace('#include <common>', `#include <common>
 varying vec3 vMain;
 varying vec3 vAccent;
+float shine = 0.0;
 ${rig ? '' : 'varying float vBare;'}`)
       .replace('#include <map_fragment>', `
         vec3 kit = vec3(1.0, 0.0, 0.0);
         #ifdef USE_MAP
-          kit = texture2D(map, vMapUv).rgb;
+          vec4 kitAt = texture2D(map, vMapUv);
+          kit = kitAt.rgb;
+          ${helmeted ? 'shine = clamp(kitAt.a * 2.0 - 1.0, 0.0, 1.0);' : ''}
         #endif
         diffuseColor.rgb = vMain * kit.r + vAccent * kit.g + vec3(${PALE}) * kit.b + vec3(${DARK});
-        ${rig ? '' : 'if (vBare > 0.5) diffuseColor.rgb = pow(kit, vec3(2.2)) * vMain;'}`);
+        ${rig ? '' : 'if (vBare > 0.5) diffuseColor.rgb = pow(kit, vec3(2.2)) * vMain;'}
+        #if defined(USE_NORMALMAP_TANGENTSPACE) && ${helmeted ? 1 : 0}
+          // How deep in a fold it is: the third channel, since a normal needs only two.
+          diffuseColor.rgb *= mix(0.32, 1.0, texture2D(normalMap, vNormalMapUv).b);
+        #endif`);
+    if (!helmeted) return;
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.10, shine);')
+      .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0, 0.0);
+          mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy)));
+          mapN.xy *= normalScale;
+          normal = normalize(tbn * mapN);
+        #endif`);
   };
-  m.customProgramCacheKey = () => (rig ? 'crew-bent' : 'crew-standing');
+  m.customProgramCacheKey = () => (rig ? 'crew-bent' : helmeted ? 'crew-standing' : 'staff-standing');
   return m;
 }
 
 /** A crew bent on the GPU, one draw for all of them. */
 export interface CrewRig {
   mesh: THREE.Mesh;
-  /** Ten matrices for person `i`, in the frame the mesh sits in. */
-  pose(i: number, mats: readonly THREE.Matrix4[]): void;
-  dress(i: number, team: THREE.ColorRepresentation, build: CrewBuild): void;
+  /** The matrices `solveCrew` made for person `i`, in the frame the mesh sits in, and how shut each hand is. */
+  pose(i: number, mats: readonly THREE.Matrix4[], right: number, left: number): void;
+  dress(i: number, team: THREE.ColorRepresentation, accent: THREE.ColorRepresentation, lid: THREE.ColorRepresentation): void;
   /** Call once after posing everybody. */
   done(): void;
   dispose(): void;
 }
 
+const BONES = 15;
+/** Four texels a matrix, and one for the two hands. */
+const ROW = BONES * 4 + 1;
+
+const GRIP = /* glsl */`
+  attribute vec3 aShut;
+  attribute vec3 aShutNormal;
+  float shutAt() {
+    vec4 g = texelFetch(uRig, ivec2(${BONES * 4}, int(aWho + 0.5)), 0);
+    return aSlot.x > 10.5 && aSlot.x < 11.5 ? g.y : aSlot.x > 9.5 && aSlot.x < 10.5 ? g.x : 0.0;
+  }`;
+
 export function buildCrewRig(n: number, detail: CrewDetail): CrewRig {
   const l = lodFor(detail);
-  const data = new Float32Array(n * 10 * 4 * 4);
-  const rig = new THREE.DataTexture(data, 40, n, THREE.RGBAFormat, THREE.FloatType);
+  const data = new Float32Array(n * ROW * 4);
+  const rig = new THREE.DataTexture(data, ROW, n, THREE.RGBAFormat, THREE.FloatType);
   rig.needsUpdate = true;
 
   const geo = new THREE.InstancedBufferGeometry();
   geo.instanceCount = n;
   geo.setAttribute('position', new THREE.BufferAttribute(l.position, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(l.normal, 3, true));
+  geo.setAttribute('aShut', new THREE.BufferAttribute(l.shut!, 3, true));
+  geo.setAttribute('aShutNormal', new THREE.BufferAttribute(l.shutNormal!, 3, true));
   geo.setAttribute('uv', new THREE.BufferAttribute(l.uv, 2, true));
   geo.setAttribute('aSlot', new THREE.BufferAttribute(l.slot, 4));
   geo.setAttribute('aShare', new THREE.BufferAttribute(l.share, 4, true));
@@ -293,15 +347,18 @@ export function buildCrewRig(n: number, detail: CrewDetail): CrewRig {
   material.onBeforeCompile = (s, r) => {
     base.call(material, s, r);
     s.vertexShader = s.vertexShader
-      .replace('attribute vec3 aAccent;', 'attribute vec3 aAccent;\nattribute vec3 aLid;')
-      .replace('vMain = aMain;', 'vMain = aSlot.x > 4.5 && aSlot.x < 5.5 ? aLid : aMain;');
+      .replace('attribute vec3 aAccent;', `attribute vec3 aAccent;\nattribute vec3 aLid;`)
+      .replace('mat4 bent() {', `${GRIP}\nmat4 bent() {`)
+      .replace('vMain = aMain;', 'vMain = aSlot.x > 4.5 && aSlot.x < 5.5 ? aLid : aMain;')
+      .replace('objectNormal = normalize(mat3(bend) * objectNormal);', 'objectNormal = normalize(mat3(bend) * mix(objectNormal, aShutNormal, shutAt()));')
+      .replace('transformed = (bend * vec4(transformed, 1.0)).xyz;', 'transformed = (bend * vec4(transformed + aShut * (0.15 * shutAt()), 1.0)).xyz;');
   };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   depth.onBeforeCompile = (s) => {
     s.uniforms.uRig = { value: rig };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${BEND}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (bent() * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', `#include <common>\n${BEND}\n${GRIP}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (bent() * vec4(transformed + aShut * (0.15 * shutAt()), 1.0)).xyz;');
   };
   const mesh = new THREE.Mesh(geo, material);
   mesh.customDepthMaterial = depth;
@@ -310,17 +367,19 @@ export function buildCrewRig(n: number, detail: CrewDetail): CrewRig {
   // They move every frame and are only drawn when a stop is on.
   mesh.frustumCulled = false;
 
-  const m = new THREE.Matrix4();
+  const c = new THREE.Color();
   return {
     mesh,
-    pose(i, mats): void {
-      for (let k = 0; k < 10; k++) m.multiplyMatrices(mats[k], bodies.crew.unrest[k]).toArray(data, (i * 10 + k) * 16);
+    pose(i, mats, right, left): void {
+      const at = i * ROW * 4;
+      for (let k = 0; k < BONES; k++) mats[k].toArray(data, at + k * 16);
+      data[at + BONES * 16] = right;
+      data[at + BONES * 16 + 1] = left;
     },
-    dress(i, team, build): void {
-      const c = crewColours(team, build);
-      c.team.toArray(colours.aMain, i * 3);
-      c.helmet.toArray(colours.aLid, i * 3);
-      c.accent.toArray(colours.aAccent, i * 3);
+    dress(i, team, accent, lid): void {
+      c.set(team).toArray(colours.aMain, i * 3);
+      c.set(lid).toArray(colours.aLid, i * 3);
+      c.set(accent).toArray(colours.aAccent, i * 3);
       for (const k of Object.keys(colours)) geo.getAttribute(k).needsUpdate = true;
     },
     done(): void { rig.needsUpdate = true; },

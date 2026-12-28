@@ -6,6 +6,7 @@ import {
 } from './CockpitMesh';
 import { bankedCarGroundY, roadPoseUnderCar } from './TrackMesh';
 import { corneringPitch, corneringRoll, newSurfacePose } from './CarAttitude';
+import { makeOnJacks, type CarOnJacks } from './CarOnJacks';
 import { nominalBarrierOffset, OBSTACLE_HEIGHT_M } from '../track/WorldObstacles';
 import type { CarEntry } from '../race/CarEntry';
 import type { TrackSpline } from '../track/TrackSpline';
@@ -346,6 +347,9 @@ export class CameraDirector {
   lookBack = false;
   private lookedBack = false;
 
+  /** How the followed car stands on its jacks: an eye inside it goes up with it. */
+  onJacks: CarOnJacks = makeOnJacks();
+  private boxRise = 0;
   /** The height of the drawn ground, set by whoever drew it. */
   groundAt: ((x: number, z: number) => number) | null = null;
 
@@ -520,7 +524,7 @@ export class CameraDirector {
     this.leanRoll = damp(this.leanRoll, corneringRoll(p.lateralG), 8, dt);
     this.leanPitch = damp(this.leanPitch, corneringPitch(p.longitudinalG), 8, dt);
     this.rigRoll = surf.roll + this.leanRoll;
-    this.rigPitch = surf.pitch + this.leanPitch;
+    this.rigPitch = surf.pitch + this.leanPitch + this.onJacks.pitch;
 
     // The car's own origin, which is the DRAWN road surface and not the bare
     // elevation the simulation carries — see `carGroundY`. Every camera below
@@ -646,11 +650,12 @@ export class CameraDirector {
         //    rear wing, the road runs away underneath rather than out in front,
         //    and the car sits ON the picture instead of in the middle of it.
         const fast = clamp01(this.smoothSpeed / 90);
-        let dist = lerp(6.5, 7.7, fast);
-        // Low enough to read the back of the rear wing, high enough to see the
-        // road over it. Below about 1.8 the wing and the rear tyres hide the
-        // next corner.
-        const height = lerp(1.95, 2.20, fast);
+        let dist = lerp(7.0, 8.2, fast);
+        // High enough to see the road over the rear wing. Lower than this the
+        // wing and the rear tyres hide the next corner.
+        // In the box a little higher again, over the head of whoever is on the rear jack.
+        this.boxRise = damp(this.boxRise, car.inPitBox ? 1 : 0, 3, dt);
+        const height = lerp(2.30, 2.55, fast) + 0.42 * this.boxRise;
 
         // Longitudinal g closes and opens the gap.
         //
@@ -701,12 +706,12 @@ export class CameraDirector {
       }
 
       case 'driver': {
-        this.updateDriverEye(dt, car, track, carY);
+        this.updateDriverEye(dt, car, track, carY + this.onJacks.lift);
         break;
       }
 
       case 'cockpit': {
-        this.updateCockpit(dt, car, track, carY);
+        this.updateCockpit(dt, car, track, carY + this.onJacks.lift);
         break;
       }
 
@@ -714,7 +719,7 @@ export class CameraDirector {
         // The broadcast T-cam: on the pod itself, on top of the airbox, looking
         // down over the helmet. Bolted to the car like the cockpit camera. From
         // any further back the airbox stands between the lens and the driver.
-        this.updateCockpit(dt, car, track, carY, POD_EYE);
+        this.updateCockpit(dt, car, track, carY + this.onJacks.lift, POD_EYE);
         break;
       }
 
