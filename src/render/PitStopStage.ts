@@ -137,7 +137,7 @@ export class PitStopStage {
   private static readonly TAIL_S = 1.6;
 
   /** Seconds of empty box before the work starts, so the set-up is visible. */
-  private static readonly LEAD_S = 1.6;
+  static readonly LEAD_S = 1.6;
 
   constructor(opts: PitStopStageOptions) {
     this.opts = opts;
