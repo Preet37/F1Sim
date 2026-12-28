@@ -153,13 +153,24 @@ function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; gro
   return { meshes };
 }
 
+/** A place's own file, opened: its shape, and where people stand in it. All that a check needs, and it needs no screen. */
+export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'marks' | 'third'> & { head: Head; meshes: ReturnType<typeof build>['meshes'] } {
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, new DataView(raw).getUint32(0, true)))) as Head;
+  const { meshes } = build(head, raw), m = head.marks;
+  return {
+    head, meshes,
+    solid: meshes.filter((q) => q.group.kind !== 'glow').map((q) => q.mesh),
+    marks: { driver: markOf(m.driver), a: markOf(m.a), b: markOf(m.b), door: markOf(m.door) },
+    third: markOf(THIRD[id]),
+  };
+}
+
 /** Fetches a place and one of its lights. The other lights are fetched when they are asked for. */
 export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRenderer, team?: TeamLook): Promise<Place> {
   const raw = await bytes(`${base()}${id}.bin`);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, new DataView(raw).getUint32(0, true)))) as Head;
+  const { head, meshes, solid, marks, third } = openPlace(id, raw);
   const lamps = head.lights[light];
   if (!lamps) throw new Error(`${id} has no ${light}`);
-  const { meshes } = build(head, raw);
   const has = (k: Group['kind']): boolean => meshes.some((m) => m.group.kind === k);
   const tiles = [...new Set(meshes.flatMap((m) => (m.group.tile ? [m.group.tile.tex] : [])))];
   const outside = id === 'garage' || id === 'paddock' || id === 'shed' || id === 'office' || id === 'podium';
@@ -202,12 +213,8 @@ export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRe
   if (at !== lights.length) console.warn(`${id}: ${lights.length} bytes of light for ${at}`);
 
   const textures = [lm, sky, propD, propN, propA, sign, ...tileMaps];
-  const m = head.marks;
   return {
-    id, object: root, sky, lamps, around: around.texture,
-    solid: meshes.filter((q) => q.group.kind !== 'glow').map((q) => q.mesh),
-    marks: { driver: markOf(m.driver), a: markOf(m.a), b: markOf(m.b), door: markOf(m.door) },
-    third: markOf(THIRD[id]),
+    id, object: root, sky, lamps, around: around.texture, solid, marks, third,
     light: () => {}, update: () => {},
     dispose: () => {
       for (const q of meshes) q.mesh.geometry.dispose();

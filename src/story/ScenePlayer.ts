@@ -53,6 +53,8 @@ export interface SceneOptions {
   arrange?: (place: Place, scene: THREE.Scene) => void;
   /** What an answer leads to, when only the game knows. */
   answered?: (index: number) => { lines: Line[]; notes: readonly { label: string; good: boolean }[] };
+  /** What draws it. A check plays a scene without a screen, and puts its own here. */
+  screen?: { stage: (canvas: HTMLCanvasElement, low: boolean) => Stage; place: typeof loadPlace };
 }
 
 /** One scene, from the first frame to the last. Rejects, having shown nothing, when it cannot be drawn. */
@@ -150,7 +152,8 @@ class ScenePlay {
 
   async load(): Promise<void> {
     const { scene } = this;
-    const stage = this.stage = new Stage(this.canvas, this.options.low?.() ?? false);
+    const { screen } = this.options, low = this.options.low?.() ?? false;
+    const stage = this.stage = screen ? screen.stage(this.canvas, low) : new Stage(this.canvas, low);
     stage.resize();
     const cast = new Set<CastId>(['you', ...scene.there]);
     const lines: Line[] = [];
@@ -163,7 +166,7 @@ class ScenePlay {
     read(scene.beats);
 
     const [place, ...actors] = await Promise.all([
-      loadPlace(scene.set, scene.light, stage.renderer, this.options.team),
+      (screen?.place ?? loadPlace)(scene.set, scene.light, stage.renderer, this.options.team),
       ...[...cast].map(async (id) => [id, await this.cast(id)] as const),
     ]);
     if (this.gone) { place.dispose(); return; }
