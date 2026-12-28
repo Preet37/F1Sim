@@ -32,7 +32,7 @@ export function dyeOf(colour: string, hair?: string): Dye { const d = DYES[colou
 /** The hair each of them has in their picture: a good place to start. */
 export const DRIVER_LOOKS: Record<string, Omit<DriverFace, 'id'>> = {
   a: { hair: 'messy', hairColour: 'copper' }, b: { hair: 'curls', hairColour: 'black' }, c: { hair: 'tied', hairColour: 'black' }, d: { hair: 'tied', hairColour: 'darkbrown' },
-  e: { hair: 'messy', hairColour: 'blond' }, f: { hair: 'crop', hairColour: 'black' }, g: { hair: 'messy', hairColour: 'black' }, h: { hair: 'crop', hairColour: 'darkbrown' },
+  e: { hair: 'messy', hairColour: 'brown' }, f: { hair: 'crop', hairColour: 'black' }, g: { hair: 'messy', hairColour: 'black' }, h: { hair: 'crop', hairColour: 'darkbrown' },
 };
 
 /** A small picture of a face, for choosing one, 256 by 256. */
