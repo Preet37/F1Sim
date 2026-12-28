@@ -13,7 +13,9 @@ import { plainScenes } from './plainScene';
 import {
   answered, finished, keepStory, loadStory, newSave, newStory, raced, rewind, turnPage, unlocked, type StoryFile,
 } from './saveStory';
-import { settleNeed } from './season';
+import { settleNeed, settleTable } from './season';
+import { bridgeTo } from './bridge';
+import { layBridge } from './bridgeView';
 import { StoryRun } from './StoryRun';
 import type { Chapter } from './types';
 
@@ -74,6 +76,8 @@ export class StoryMode {
   private run: StoryRun | null = null;
   /** Counts up whenever the player goes somewhere else, so that an old scene cannot carry on. */
   private turn = 0;
+  /** Takes away the card in front of a chapter. */
+  private lift: () => void = () => undefined;
 
   constructor(private readonly host: StoryHost, private readonly parts: StoryParts = {}) {
     this.file = loadStory() ?? newStory();
@@ -106,7 +110,7 @@ export class StoryMode {
     if (save.chapter === 0 || save.stage === 'done' || !was) { this.open(); return; }
     this.leave();
     this.host.enter();
-    void this.paper(save.chapter - 1, was, true).then((read) => { if (read) this.open(); });
+    void this.paper(save.chapter - 1, was, true).then((read) => { if (read) void this.play(); });
   }
 
   /** The front page after a chapter. Resolves when it has been read, or false when the player has gone somewhere else. */
@@ -117,6 +121,8 @@ export class StoryMode {
         title: last ? 'Last time' : CHAPTERS[chapter].title, where: 'Story', sub: '', back: () => { resolve(false); this.host.menu(); },
       });
       layPaper(body, frontPage(chapter, save));
+      const list = button('btn ghost', actions, () => { resolve(false); this.open(); });
+      list.textContent = 'All chapters';
       el('div', 'actionbar-spacer', actions);
       const go = button('btn primary', actions, () => resolve(turn === this.turn));
       go.textContent = 'Continue';
@@ -220,9 +226,15 @@ export class StoryMode {
     const { save } = now;
     const chapter = CHAPTERS[save.chapter];
     if (chapter.moment.goal.kind === 'need') settleNeed(save);
+    if (save.stage === 'before') settleTable(save);
 
     if (save.stage === 'before') {
-      const flags = await this.scene(chapter, 'before', save);
+      // The room is built behind the card, so that nobody waits for it twice.
+      const card = layBridge(this.host.app, bridgeTo(save));
+      this.lift = card.close;
+      const scene = this.scene(chapter, 'before', save, card.read);
+      card.focus();
+      const flags = await scene;
       if (gone()) return;
       answered(now, flags);
       save.stage = 'moment';
@@ -258,18 +270,20 @@ export class StoryMode {
       this.keep();
       this.trial = null;
     }
+    const on = !trial && now.save.stage !== 'done';
     this.testing = false;
     this.keep();
-    this.open();
+    // Straight on. The list is one press away, on the paper.
+    if (on) await this.play(); else this.open();
   }
 
-  private scene(chapter: Chapter, which: 'before' | 'after', save: StorySave): ReturnType<PlayScene> {
+  private scene(chapter: Chapter, which: 'before' | 'after', save: StorySave, hold?: Promise<void>): ReturnType<PlayScene> {
     const { playScene, speak } = this.parts;
     const plain = plainScenes(this.host.app, speak);
     // Whatever goes wrong with a picture, the words are still there.
-    return (playScene ?? plain)(chapter, which, save).catch((e: unknown) => {
+    return (playScene ?? plain)(chapter, which, save, hold).catch((e: unknown) => {
       console.error(e);
-      return plain(chapter, which, save);
+      return plain(chapter, which, save, hold);
     });
   }
 
@@ -306,6 +320,7 @@ export class StoryMode {
   /** The player has gone somewhere else. What was finished is kept. */
   leave(): void {
     this.turn++;
+    this.lift();
     this.trial = null;
     this.testing = false;
     this.endRun();

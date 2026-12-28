@@ -2,7 +2,7 @@ import { GAP_AT_START } from './index';
 import type { StorySave } from './contracts';
 
 /**
- * The sum on Ruth's kitchen table: Kestrel against the team in eighth.
+ * The sum on Ruth's kitchen table: Kestrel against Lumen, the team in eighth.
  *
  * Kestrel's points come from how the player drives, and from Ivan while he is
  * racing. The other team is not simulated. It scores what a team down there
@@ -54,6 +54,12 @@ export const needOf = (save: StorySave): NeedPlace => needPlace(save.gap);
 export function settleNeed(save: StorySave): void {
   save.flags = save.flags.filter((f) => !NEED_PLACES.some((p) => f === 'need-' + p));
   save.flags.push('need-' + needOf(save));
+}
+
+/** Who is in eighth is known at the start of a chapter, for the people who talk about it in the scene. */
+export function settleTable(save: StorySave): void {
+  save.flags = save.flags.filter((f) => f !== 'eighth-now');
+  if (save.gap < 0) save.flags.push('eighth-now');
 }
 
 export const ORDINALS: Record<NeedPlace, string> = { 4: '4th', 5: '5th', 6: '6th', 8: '8th' };

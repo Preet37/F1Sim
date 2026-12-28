@@ -56,23 +56,24 @@ export interface SceneOptions {
 }
 
 /** One scene, from the first frame to the last. Rejects, having shown nothing, when it cannot be drawn. */
-export async function playStaged(app: HTMLElement, scene: Scene, flags: readonly Flag[], options: SceneOptions = {}): Promise<Flag[]> {
+export async function playStaged(app: HTMLElement, scene: Scene, flags: readonly Flag[], options: SceneOptions = {}, hold?: Promise<void>): Promise<Flag[]> {
   const play = new ScenePlay(app, scene, new Set(flags), options);
   if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) (window as unknown as { __scene: unknown }).__scene = play;
   try {
     await play.load();
+    await hold;
     return await play.run();
   } finally { play.dispose(); }
 }
 
 export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): PlayScene {
   const plain = plainScenes(app, options.speak);
-  return async (chapter, which, save) => {
+  return async (chapter, which, save, hold) => {
     try {
-      return await playStaged(app, chapter[which], save.flags, options);
+      return await playStaged(app, chapter[which], save.flags, options, hold);
     } catch (err) {
       console.warn(`The scene ${chapter[which].id} cannot be staged`, err);
-      return plain(chapter, which, save);
+      return plain(chapter, which, save, hold);
     }
   };
 }
@@ -93,6 +94,7 @@ class ScenePlay {
   private score: Score | null = null;
   private readonly people = new Map<CastId, Person>();
   private readonly given: Flag[] = [];
+  private readonly met = new Set<CastId>();
   private readonly voices = new Map<Line, Promise<Spoken | null>>();
 
   private frame = 0;
@@ -383,7 +385,8 @@ class ScenePlay {
       this.score = new Score(sound.ctx, sound.out);
       void this.score.ready();
     }
-    await this.wait(this.scene.brisk ? 1.2 : 2.2);
+    // Long enough to be read, whatever it says.
+    await this.wait(this.scene.brisk ? 1.2 : Math.max(2.2, 1 + this.scene.caption.split(' ').length * 0.24));
     this.caption.classList.add('is-gone');
     this.slips?.classList.add('is-on');
     await this.play(this.scene.beats);
@@ -452,7 +455,11 @@ class ScenePlay {
   private write(l: Line): void {
     this.words.replaceChildren();
     this.words.classList.toggle('is-you', l.who === 'you');
-    el('span', 'scene-who', this.words, l.who === 'you' ? 'You' : this.options.name?.(l.who) ?? CAST[l.who].name.split(' ')[0]);
+    const known = this.options.name?.(l.who), first = !known && l.who !== 'you' && !this.met.has(l.who);
+    // The first time in a scene somebody has a whole name, and a reason to be there.
+    this.met.add(l.who);
+    const who = el('span', 'scene-who' + (first ? ' is-new' : ''), this.words, l.who === 'you' ? 'You' : known ?? (first ? CAST[l.who].name : CAST[l.who].name.split(' ')[0]));
+    if (first) el('span', 'scene-role', who, CAST[l.who].role);
     el('span', 'scene-line', this.words, l.text);
   }
 

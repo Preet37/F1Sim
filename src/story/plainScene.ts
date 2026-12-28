@@ -16,7 +16,7 @@ import type { Answer, Beat, Flag, Line } from './types';
  */
 
 export function plainScenes(app: HTMLElement, speak?: Speak): PlayScene {
-  return (chapter, which, save) => new Promise((resolve) => {
+  return (chapter, which, save, hold) => new Promise((resolve) => {
     const scene = chapter[which];
     const flags = new Set<Flag>(save.flags);
     const given: Flag[] = [];
@@ -51,11 +51,14 @@ export function plainScenes(app: HTMLElement, speak?: Speak): PlayScene {
     window.addEventListener('keydown', key, true);
     root.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button')) go(); });
 
+    const met = new Set<string>();
+    const inside = (role: string): string => (role.startsWith('Rory') ? role : role.charAt(0).toLowerCase() + role.slice(1));
     let last: Line | null = null;
     const write = (l: Line): void => {
       talk.replaceChildren();
       talk.classList.toggle('is-you', l.who === 'you');
-      el('div', 'plain-who', talk, CAST[l.who].name);
+      el('div', 'plain-who', talk, CAST[l.who].name + (met.has(l.who) || l.who === 'you' ? '' : ', ' + inside(CAST[l.who].role)));
+      met.add(l.who);
       el('div', 'plain-line', talk, l.text);
     };
     const line = async (l: Line): Promise<void> => {
@@ -99,7 +102,7 @@ export function plainScenes(app: HTMLElement, speak?: Speak): PlayScene {
     };
 
     next.focus({ preventScroll: true });
-    void play(scene.beats).then(() => {
+    void (hold ?? Promise.resolve()).then(() => play(scene.beats)).then(() => {
       window.removeEventListener('keydown', key, true);
       root.remove();
       resolve(given);

@@ -80,4 +80,4 @@ export interface MomentResult { place: number | null; goal: boolean; extra: bool
 /** Drives one moment in the race engine: `src/story/MomentDirector.ts`. */
 export type RunMoment = (moment: Moment, save: StorySave) => Promise<MomentResult>;
 /** Plays one scene and says which flags the answers set: `src/story/ScenePlayer.ts`. */
-export type PlayScene = (chapter: Chapter, which: 'before' | 'after', save: StorySave) => Promise<Flag[]>;
+export type PlayScene = (chapter: Chapter, which: 'before' | 'after', save: StorySave, /** Everything is made ready, and nobody moves until this is over. */ hold?: Promise<void>) => Promise<Flag[]>;

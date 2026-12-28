@@ -8,11 +8,15 @@ export const SIX: Chapter = {
     beats: [
       { who: 'ruth', text: 'It is true.', shot: 'wide', mood: 'quiet' },
       { who: 'ruth', text: 'I told you on Wednesday, and you all came anyway. I have not got the words for that, so I bought some doughnuts.', shot: 'close', mood: 'warm', only: { has: 'gave-ruth-time' } },
-      { who: 'ruth', text: 'I should have told you myself. I was going to tell you when I had fixed it, and I have not fixed it.', shot: 'close', mood: 'sad', only: { not: 'gave-ruth-time' } },
+      { who: 'ruth', text: 'I should have told you myself. I was going to tell you when I had fixed it, and I have not fixed it.', shot: 'close', mood: 'sad', only: { not: ['gave-ruth-time', 'eighth-now'] } },
+      { who: 'ruth', text: 'I should have told you myself. We are eighth this morning. We have to be eighth at the end, and I did not want to promise that.', shot: 'close', mood: 'sad', only: { has: 'eighth-now', not: 'gave-ruth-time' } },
       { who: 'ruth', text: 'If anybody would like to go home, I will drive you to the airport. I will not think less of you. That is all.', shot: 'over', mood: 'quiet' },
       { who: 'owen', text: 'Has anybody seen the ten millimetre socket?', shot: 'wide', mood: 'plain', wait: 1.8 },
       { act: 'leave', who: 'ruth', shot: 'wide' },
-      { who: 'owen', text: 'You wrote nineteen letters. Three wrote back.', shot: 'over', mood: 'quiet', wait: 0.6 },
+      { who: 'owen', text: 'How long have you known?', shot: 'over', mood: 'quiet', wait: 0.6 },
+      { who: 'you', text: 'Since Silverstone. Ruth asked me not to say.', shot: 'you', mood: 'quiet' },
+      { who: 'owen', text: 'Five races. I would have kept it as well.', shot: 'close', mood: 'warm', wait: 0.7 },
+      { who: 'owen', text: 'Then I had better tell you mine. You wrote nineteen letters. Three wrote back.', shot: 'over', mood: 'quiet', wait: 0.8 },
       { who: 'you', text: 'That is right.', shot: 'you' },
       { who: 'owen', text: 'One of them spelled your name wrong.', shot: 'close', mood: 'quiet' },
       { who: 'you', text: 'How do you know that?', shot: 'you', mood: 'quiet', wait: 1.0 },
@@ -21,6 +25,8 @@ export const SIX: Chapter = {
       { who: 'owen', text: 'Oh, no.', shot: 'close', mood: 'worried' },
       { who: 'you', text: 'Walt framed it.', shot: 'you', mood: 'amused' },
       { who: 'owen', text: 'Oh, no.', shot: 'close', mood: 'sad', wait: 0.3 },
+      { who: 'you', text: 'We never could read the name at the bottom.', shot: 'you', mood: 'warm' },
+      { who: 'owen', text: 'I had my coat on.', shot: 'close', mood: 'quiet', wait: 0.5 },
       { ask: [
         { say: 'It was the only one signed by hand.', sets: ['owen-hand'], then: [
           { who: 'owen', text: 'I wanted it to look as if somebody had read it.', shot: 'close', mood: 'quiet' },
@@ -56,7 +62,7 @@ export const SIX: Chapter = {
         { who: 'you', text: 'You got it wrong.', mood: 'amused' },
         { who: 'owen', text: 'I got it right the first time. Then I changed it.', mood: 'laugh', wait: 0.5 } ] },
       { cue: { at: 'passedBy', car: 'NOV' }, lines: [{ who: 'owen', text: 'Let him go. He is not our race. The flag is our race.', mood: 'quiet' }] },
-      { cue: { at: 'within', car: 'SAN', gapS: 1.2 }, lines: [{ who: 'owen', text: 'Santos is close. Make the car wide. You know how to be a bus.', mood: 'warm' }] },
+      { cue: { at: 'within', car: 'SAN', gapS: 1.2 }, lines: [{ who: 'owen', text: 'Santos is close, and that is the Lumen. That is the one we have to beat. Make the car wide.', mood: 'warm' }] },
       { cue: { at: 'lastLap' }, lines: [{ who: 'owen', text: 'Last lap. Do not say anything nice to it. It will hear you.', mood: 'worried' }] },
       { cue: { at: 'flag' }, only: { has: 'six-good' }, lines: [{ who: 'owen', text: 'Park it. Park it anywhere. That was the best drive that nobody will ever talk about.', mood: 'proud' }] },
       { cue: { at: 'flag' }, only: { not: 'six-good' }, lines: [{ who: 'owen', text: 'You could not have done any more with that. Nobody could.', mood: 'warm' }] },
@@ -74,6 +80,7 @@ export const SIX: Chapter = {
       { who: 'owen', text: 'If we go under, I am going to teach physics. Year nine. In Swansea.', shot: 'close', mood: 'tired', wait: 0.8 },
       { who: 'you', text: 'Would you be any good?', shot: 'you' },
       { who: 'owen', text: 'I would be terrible. I would keep asking them to box.', shot: 'close', mood: 'amused' },
+      { who: 'owen', text: 'Ivan rang. Mila saw your hand at Monza. She has told her whole class that she knows you.', shot: 'close', mood: 'warm', only: { not: 'five-out' } },
       { who: 'owen', text: 'You should take that Albion seat, you know. I would.', shot: 'over', mood: 'quiet', wait: 0.7, only: { has: 'told-owen' } },
       { who: 'owen', text: 'Whoever nobody was, with the shoes. If it is a good seat, take it.', shot: 'over', mood: 'quiet', wait: 0.7, only: { has: 'lied-owen' } },
       { ask: [
@@ -81,6 +88,7 @@ export const SIX: Chapter = {
         { say: 'I might.', sets: ['might-go'], then: [{ who: 'owen', text: 'Good. Do not tell me when. I will only be nice about it.', shot: 'close', mood: 'sad' }] },
         { say: 'Two races, Owen. Ask me then.', sets: ['ask-later'], then: [{ who: 'owen', text: 'Two races. Right. I will put it on the board.', shot: 'close', mood: 'dry' }] },
       ] },
+      { who: 'owen', text: 'Walt rang as well. He wants you to come by on Tuesday. He would not say what about, and he always says what about.', shot: 'over', mood: 'worried', wait: 0.7 },
     ],
   },
 };

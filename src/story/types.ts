@@ -32,11 +32,12 @@ export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'troph
 /**
  * Something remembered: an answer, or how a race went.
  *
- * Four kinds are never written in the script. The race director sets
+ * Five kinds are never written in the script. The race director sets
  * `passed-<CODE>` while the player is ahead of a car it started behind,
  * `lost-<CODE>` while a car that started behind the player is not behind any
  * more, the goal's flags before the `flag` cue is read, and `need-<place>` for
- * the place the last race asks for.
+ * the place the last race asks for. `eighth-now` is set while the team is
+ * ahead of Lumen at the start of a chapter.
  */
 export type Flag = string;
 

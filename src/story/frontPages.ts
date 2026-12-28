@@ -19,10 +19,12 @@ interface Only { has?: Flag | Flag[]; not?: Flag | Flag[]; /** From this place t
 interface Piece extends Only { text: string }
 export interface Page extends Only { headline: string; pieces: [Slot, Slot, Slot] }
 type Slot = string | readonly Piece[];
-export interface Paper { day: string; photo: string; caption: string; pages: readonly Page[] }
+/** `aside` is another story on the same page, whatever happened on the track. */
+export interface Paper { day: string; photo: string; caption: string; aside?: Aside; pages: readonly Page[] }
+interface Aside { headline: string; text: string }
 
 /** What is on the page in front of the player. */
-export interface FrontPage { day: string; headline: string; pieces: string[]; photo: string; caption: string; foot: string }
+export interface FrontPage { day: string; headline: string; pieces: string[]; photo: string; caption: string; aside?: Aside; foot: string }
 
 export const PAPER_NAME = 'The Long Run';
 
@@ -40,7 +42,6 @@ const IVAN = 'Ivan Petrov hit the wall in the rain and broke his collarbone. He 
 const JOBS: Slot = [
   { has: 'gave-ruth-time', text: 'We knew this on Sunday. Number nineteen asked us to let Ruth Kestrel tell her people first, so we waited until Wednesday night.' },
   { has: 'print-it', text: 'On Sunday we told number nineteen what we were going to write. "Then print it," said number nineteen. Here it is.' },
-  { has: 'asked-source', text: 'On Sunday we told number nineteen what we were going to write, and number nineteen asked who had told us. We do not say who.' },
   { text: 'We asked Ruth Kestrel if it was true. It is true.' },
 ];
 const NINTH = 'If Kestrel finish the season ninth, the team will close. Sixty-one people work there.';
@@ -111,6 +112,7 @@ export const PAPERS: readonly Paper[] = [
   {
     day: 'Monaco. Monday',
     photo: 'three', caption: 'Rory Whitfield, on Thursday. He says that he meant it nicely.',
+    aside: { headline: 'The man with the mug', text: 'When number nineteen was eleven, nineteen letters went out, to every racing team in the book. Walt Hargreaves, who runs the kart track, paid for the stamps. Three teams answered. All of them said no. Kestrel say that the number on the car is not about that. It was the last one in the box.' },
     pages: [
       { out: true, headline: 'Five laps too many in Monaco', pieces: [
         'Number nineteen was eighth with five laps left, on tyres that were forty laps old. Rory Whitfield was right behind, on new ones.',
@@ -233,7 +235,7 @@ export const PAPERS: readonly Paper[] = [
       { has: ['saved', 'left'], headline: 'There is a Kestrel next year. Nineteen is moving on.', pieces: [
         'Number nineteen finished {place} in Jeddah, and Kestrel finished the season eighth. Ruth Kestrel did the sum four times.',
         'Then all sixty-one of them went to a kart track, charged two thousand people at the gate, and made enough to buy the land. There will be no warehouses.',
-        'Number nineteen is leaving. Owen Calder says that he will write. He has been told to check the name.' ] },
+        'Number nineteen is leaving, and Rory Whitfield has the seat. Owen Calder says that he will write. He has been told to check the name.' ] },
       { has: 'saved', headline: 'There is a Kestrel next year', pieces: [
         'Number nineteen finished {place} in Jeddah, and Kestrel finished the season eighth. Ruth Kestrel did the sum four times.',
         'Then all sixty-one of them went to a kart track, charged two thousand people at the gate, and made enough to buy the land. There will be no warehouses.',
@@ -268,10 +270,10 @@ function standing(chapter: number, save: StorySave): string {
   if (chapter === PAPERS.length - 1) {
     return save.flags.includes('saved') ? 'The final table: Kestrel are eighth.' : 'The final table: Kestrel are ninth. All sixty-one of them have work.';
   }
-  const where = gap > 0 ? `Kestrel are ninth, ${points(gap)} behind eighth.`
-    : gap === 0 ? 'Kestrel are level on points with the team in eighth.' : `Kestrel are eighth, by ${points(-gap)}.`;
+  const where = gap > 0 ? `Kestrel are ninth, ${points(gap)} behind Lumen.`
+    : gap === 0 ? 'Kestrel are level on points with Lumen, in eighth.' : `Kestrel are eighth, ${points(-gap)} ahead of Lumen.`;
   const left = PAPERS.length - 1 - chapter;
-  return left > 1 ? `${where} There are ${count(left)} races left.` : `${where} There is one race left, and they need ${PLACES[needOf(save)]} or better.`;
+  return left > 1 ? `${where} There are ${count(left)} races left.` : `${where} There is one race left. ${PLACES[needOf(save)].replace(/^./, (c) => c.toUpperCase())} or better in it ${gap < 0 ? 'keeps' : 'puts'} them there.`;
 }
 
 /** The page for a chapter that is over. */
@@ -289,6 +291,6 @@ export function frontPage(chapter: number, save: StorySave): FrontPage {
   const say = (s: Slot): string => fill(typeof s === 'string' ? s : (s.find((p) => fits(p, save, place)) ?? s[s.length - 1]).text);
   return {
     day: paper.day, headline: big(fill(page.headline)), pieces: page.pieces.map(say),
-    photo: 'assets/story/cards/' + paper.photo + '.webp', caption: paper.caption, foot: standing(chapter, save),
+    photo: 'assets/story/cards/' + paper.photo + '.webp', caption: paper.caption, aside: paper.aside, foot: standing(chapter, save),
   };
 }
