@@ -347,12 +347,12 @@ class ScenePlay {
   private go(): void { const f = this.goOn; this.goOn = null; f?.(); }
   private jump(): void { this.skipping = true; this.go(); }
 
-  /** Until the time is up, or the player has had enough. */
-  private wait(seconds: number): Promise<void> {
+  /** Until the time is up, or the player has had enough. True when it was the player. */
+  private wait(seconds: number): Promise<boolean> {
     return new Promise((r) => {
-      const w = { until: this.clock + seconds, done: () => { this.goOn = null; r(); } };
+      const w = { until: this.clock + seconds, done: () => { this.goOn = null; r(false); } };
       this.waits.push(w);
-      this.goOn = () => { this.waits = this.waits.filter((q) => q !== w); r(); };
+      this.goOn = () => { this.waits = this.waits.filter((q) => q !== w); r(true); };
     });
   }
 
@@ -444,7 +444,7 @@ class ScenePlay {
     const p = this.people.get(a.who);
     if (!p) return;
     this.words.replaceChildren();
-    let secs = a.secs ?? 0;
+    let secs = a.secs ?? 0, walk = 0;
     if (a.act === 'enter') {
       const m = this.free() ?? this.place.marks.b, d = this.place.marks.door, to = this.spot(m);
       const from = new THREE.Vector3(d.x, 0, d.z);
@@ -455,14 +455,14 @@ class ScenePlay {
       p.actor.object.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
       p.actor.object.visible = true;
       p.actor.update(0);
-      const walk = p.actor.walkTo(to, m.facing);
+      walk = p.actor.walkTo(to, m.facing);
       if (m.sit) secs = walk; else secs ||= Math.max(1.2, walk - 0.7);
       this.listener = a.who;
       this.face(a.who);
       this.show(a.shot ?? 'wide', a.who, null);
     } else if (a.act === 'leave') {
       const d = this.place.marks.door, to = new THREE.Vector3(d.x, 0, d.z);
-      const walk = p.actor.walkTo(to, Math.atan2(to.x - p.actor.object.position.x, to.z - p.actor.object.position.z));
+      walk = p.actor.walkTo(to, Math.atan2(to.x - p.actor.object.position.x, to.z - p.actor.object.position.z));
       p.mark = null; p.here = false; p.leaves = this.clock + walk;
       p.actor.look(null);
       if (this.listener === a.who) this.listener = [...this.people.values()].find((q) => q.here && q.id !== 'you')?.id ?? null;
@@ -480,7 +480,11 @@ class ScenePlay {
         void this.wait2(long * 0.62).then(() => { if (!this.gone) this.people.get('you')?.actor.hold(prop); });
       }
     }
-    if (!this.skipping) await this.wait(secs);
+    if (!this.skipping && !await this.wait(secs)) return;
+    // Pressed on in the middle of it. The next picture is a cut, so they are where they were going:
+    // still on the way, they would walk through it, or stand right in front of the camera.
+    if (a.act === 'leave') { p.actor.object.visible = false; p.leaves = Infinity; }
+    for (let t = 0; t < walk; t += 0.05) p.actor.update(0.05);
   }
 
   /** A wait the player cannot cut short. */
