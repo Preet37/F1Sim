@@ -7,7 +7,7 @@ import type { HelmetDesign } from '../career/Identity';
 import { button, el } from '../ui/frontendKit';
 import { CAST } from './cast';
 import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
-import { loadActor, type DriverFace } from './people';
+import { loadActor, releasePictures, type DriverFace } from './people';
 import { allowed, plainScenes } from './plainScene';
 import { Air } from './scene/Air';
 import { Room } from './scene/Room';
@@ -512,6 +512,8 @@ class ScenePlay {
     });
     this.offAsk();
     this.offAsk = () => {};
+    // A second Escape was for the question, not for what is said back.
+    this.skipping = false;
     this.root.classList.remove('is-asking');
     list.remove();
     this.next.focus({ preventScroll: true });
@@ -546,6 +548,7 @@ class ScenePlay {
     this.air?.stop();
     this.score?.stop();
     this.stage?.dispose();
+    releasePictures();
     this.root.remove();
   }
 }

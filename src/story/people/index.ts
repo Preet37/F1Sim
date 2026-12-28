@@ -15,6 +15,7 @@ export type { PersonOptions } from './person';
 export type { TeamLook } from './team';
 export { DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, HAIR_COLOURS, type DriverFace } from './driver';
 export { Person } from './person';
+export { releasePictures } from './figure';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
 export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas']);
@@ -68,6 +69,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest,
     props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
-    dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); },
+    // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
+    dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
   }, body, options);
 }

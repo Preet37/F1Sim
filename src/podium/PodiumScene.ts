@@ -5,7 +5,7 @@ import type { HelmetDesign } from '../career/Identity';
 import { crowdMaterial, scattered, Wardrobe, type Spectator } from '../render/Crowd';
 import { wantCrowd } from '../render/WorldAssets';
 import type { Actor } from '../story/contracts';
-import { loadActor, type DriverFace } from '../story/people';
+import { loadActor, releasePictures, type DriverFace } from '../story/people';
 import { Air } from '../story/scene/Air';
 import type { Framing } from '../story/scene/Shots';
 import { Stage } from '../story/scene/Stage';
@@ -269,6 +269,7 @@ class Ceremony {
     for (const a of this.actors) a.dispose();
     for (const b of this.bits) b.dispose();
     this.stage?.dispose();
+    releasePictures();
     this.root.remove();
   }
 }

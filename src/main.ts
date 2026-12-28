@@ -5507,7 +5507,7 @@ class Game {
     menu: () => { this.story.leave(); this.showMenu(); },
   }, {
     playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
-      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, face: () => this.profiles.active?.face, speak: this.speakStory,
+      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, face: () => this.profiles.active?.face, speak: this.speakStory, sound: this.audio.room,
     }),
     speak: this.speakStory,
   });
@@ -7194,7 +7194,7 @@ class Game {
     this.screenRoot.replaceChildren();
     void playPodium(document.getElementById('app') as HTMLElement, {
       top, place: circuit.name, sub: this.career ? TIER_CAR[this.career.tier].shortName + ' · Podium' : 'Podium',
-      light: circuit.ambience === 'night' ? 'night' : wet ? 'grey' : 'day', low: this.renderer.menuQuality === 'low',
+      light: circuit.ambience === 'night' ? 'night' : wet ? 'grey' : 'day', low: this.renderer.menuQuality === 'low', sound: this.audio.room,
     }).catch((err) => console.warn('The podium cannot be staged', err)).then(page);
   }
 
@@ -7461,6 +7461,7 @@ class Game {
         team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
+        sound: this.audio.room,
       });
       return true;
     } catch (err) {

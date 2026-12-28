@@ -217,6 +217,17 @@ export class AudioEngine {
     if (this.ctx) story.attach(this.ctx, this.master, this.radioBus, (depth, tau) => this.setDuck('radio', depth, tau));
   }
 
+  /**
+   * Where a scene puts the sound of its room and its music. Null until there is any sound.
+   *
+   * The quiet behind the menus stops: the scene brings its own. The next screen puts it back.
+   */
+  readonly room = (): { ctx: BaseAudioContext; out: AudioNode } | null => {
+    if (!this.ctx) return null;
+    this.menu?.set(false);
+    return { ctx: this.ctx, out: this.master };
+  };
+
   /** The player's engine and everybody else's. See `EngineSound`. */
   private engines: EngineSound | null = null;
 
