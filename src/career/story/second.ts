@@ -6,7 +6,7 @@ import type { CareerEvent } from './types';
  * The first stories are about what the people around the player do for a living.
  * These come later, when they know each other, and each one is about the thing
  * that person said they wanted, or were afraid of, on their own page: Walt who
- * cannot say when something is wrong, Inés and her one perfect weekend, Nuno's
+ * cannot say when something is wrong, Owen and his one perfect weekend, Nuno's
  * daughter, Hanne who does not know how to stop, and Dominic outside a door.
  */
 
@@ -119,18 +119,18 @@ const SUNDAY: CareerEvent[] = [
 // --- One perfect weekend ------------------------------------------------------------------
 const NUMBER: CareerEvent[] = [
   {
-    id: 'number-ask', arc: 'number', title: 'What she does on Fridays', speaker: 'engineer', phase: 'pre',
+    id: 'number-ask', arc: 'number', title: 'What he does on Fridays', speaker: 'engineer', phase: 'pre',
     when: { minSeason: 2, minBond: 62, minLeft: 2 },
     text: 'I am going to tell you something, and you are not going to make it into a thing. Every Friday night I write down where we will finish. I write which lap we will stop on, and how old the tyres will be. Then I fold it up, and I open it on Sunday night. I have done that since my first race. It has never all been right. It was once, until a seagull sat on the brake duct.',
     choices: [
-      { text: 'What have you written for this one?', hint: 'She tells you, and then it does not count',
-        effects: { bond: 4, racecraft: 0.004 }, memory: 'Every Friday Inés writes down where you will finish. You asked her what it said.',
+      { text: 'What have you written for this one?', hint: 'He tells you, and then it does not count',
+        effects: { bond: 4, racecraft: 0.004 }, memory: 'Every Friday Owen writes down where you will finish. You asked him what it said.',
         reply: '{expected}. Now you know, so it does not count. I start again at the race after this one. Do not ask me then.' },
       { text: 'Do not tell me. Show me the one that is right.', hint: 'You both wait for it',
-        effects: { bond: 8, consistency: 0.005 }, memory: 'Every Friday Inés writes down where you will finish. You asked to see it only when it was right.',
+        effects: { bond: 8, consistency: 0.005 }, memory: 'Every Friday Owen writes down where you will finish. You asked to see it only when it was right.',
         reply: 'That is the correct answer. I did not know that there was one.' },
       { text: 'Write down one place better.', hint: 'You put something on yourself',
-        effects: { skill: 0.005, pressure: 4, bond: 3 }, memory: 'Every Friday Inés writes down where you will finish. You told her to write one place better.',
+        effects: { skill: 0.005, pressure: 4, bond: 3 }, memory: 'Every Friday Owen writes down where you will finish. You told him to write one place better.',
         reply: 'Then it is a wish, and I do not do those. I will write it on the back, very small.' },
     ],
   },
@@ -140,26 +140,26 @@ const NUMBER: CareerEvent[] = [
     text: 'I have opened it. It said {expected}. You were P{pos}. The stop was on the lap. The tyres were right to the lap. One car. I have been standing here looking at one car for twenty minutes, and the driver of it has gone home.',
     choices: [
       { text: 'Which car?', hint: 'You study it together',
-        effects: { racecraft: 0.007, bond: 4 }, memory: 'The number that Inés wrote down on the Friday was wrong by one car.',
+        effects: { racecraft: 0.007, bond: 4 }, memory: 'The number that Owen wrote down on the Friday was wrong by one car.',
         reply: 'I will not say it in the garage. It is on the screen. That one. With the dirty front wing.' },
-      { text: 'It would have been too easy.', hint: 'She does not think so',
-        effects: { pressure: -5, bond: 5 }, memory: 'The number that Inés wrote down on the Friday was wrong by one place, and you were both still thinking about it on Tuesday.',
+      { text: 'It would have been too easy.', hint: 'He does not think so',
+        effects: { pressure: -5, bond: 5 }, memory: 'The number that Owen wrote down on the Friday was wrong by one place, and you were both still thinking about it on Tuesday.',
         reply: 'Easy. I was up until two. All right. It was a little bit funny. Do not tell anybody.' },
     ],
   },
   {
-    id: 'number-right', arc: 'number', title: 'She has shut the door', speaker: 'engineer', phase: 'post', place: 'garage', weight: 60,
+    id: 'number-right', arc: 'number', title: 'He has shut the door', speaker: 'engineer', phase: 'post', place: 'garage', weight: 60,
     when: { after: { 'number-ask': true, 'number-near': true }, delay: 1, onTarget: true },
     text: 'Read this. I have not touched it since Friday. {expected}. That is where you finished. Now read the next line, that is the lap we stopped on. Now the one under it, that is how old the tyres were at the flag. Now look at the last line. It says that you will ask me if I have eaten. All of it is right. All of it. I do not know what I am meant to do now.',
     choices: [
       { text: 'Have you eaten?', hint: 'It was on the list',
-        effects: { bond: 14, pressure: -9, consistency: 0.006 }, memory: 'Everything that Inés had written on the Friday was true on the Sunday. Even the last line.',
+        effects: { bond: 14, pressure: -9, consistency: 0.006 }, memory: 'Everything that Owen had written on the Friday was true on the Sunday. Even the last line.',
         reply: 'No.' },
-      { text: 'Write "seagull" at the bottom, and cross it out.', hint: 'She has waited a long time for this one',
-        effects: { bond: 12, pressure: -6, tyreManagement: 0.006 }, memory: 'Everything that Inés had written on the Friday was true on the Sunday. There was no seagull.',
+      { text: 'Write "seagull" at the bottom, and cross it out.', hint: 'He has waited a long time for this one',
+        effects: { bond: 12, pressure: -6, tyreManagement: 0.006 }, memory: 'Everything that Owen had written on the Friday was true on the Sunday. There was no seagull.',
         reply: 'There was one on the pit wall this morning. I looked at it, and it looked at me, and it left.' },
       { text: 'Nobody else is ever going to understand this, are they?', hint: 'There are two of you',
-        effects: { bond: 13, trust: 4 }, memory: 'Everything that Inés had written on the Friday was true on the Sunday. The two of you did not tell anybody.',
+        effects: { bond: 13, trust: 4 }, memory: 'Everything that Owen had written on the Friday was true on the Sunday. The two of you did not tell anybody.',
         reply: 'No. They will write that we were P{pos}. That is all right. Two is enough.' },
     ],
   },
@@ -168,14 +168,14 @@ const NUMBER: CareerEvent[] = [
     when: { after: { 'number-ask': true, 'number-near': true }, delay: 14, minLeft: 1 },
     text: 'I counted the pieces of paper. I have written a number every Friday since I told you about it, and I have opened every one on the Sunday, and I have not had one that was all right. So I checked my sums. The sums are good. I know what the car will do to a tenth of a second. I know the tyres to the lap. The part that I get wrong is you. I have left it out of the number for years, because I did not know what to write.',
     choices: [
-      { text: 'Is that a complaint?', hint: 'She has to think about it',
-        effects: { bond: 11, pressure: -5 }, memory: 'Inés never got the number right. The part of it that she always got wrong was you.',
+      { text: 'Is that a complaint?', hint: 'He has to think about it',
+        effects: { bond: 11, pressure: -5 }, memory: 'Owen never got the number right. The part of it that he always got wrong was you.',
         reply: 'No. I have been cross about it for so long that I thought it was. No. I think it is the reason I still open them.' },
-      { text: 'Then stop writing it down.', hint: 'She will sleep on Fridays',
-        effects: { bond: 7, consistency: 0.006, pressure: -4 }, memory: 'Inés never got the number right. You told her that she could stop writing it down.',
+      { text: 'Then stop writing it down.', hint: 'He will sleep on Fridays',
+        effects: { bond: 7, consistency: 0.006, pressure: -4 }, memory: 'Owen never got the number right. You told him that he could stop writing it down.',
         reply: 'I tried that last Friday. I lay there and I knew what it was anyway. I will write it down. But I will stop minding.' },
-      { text: 'Tell me what you had me down for. All of them.', hint: 'You learn what she sees',
-        effects: { bond: 9, racecraft: 0.008 }, memory: 'Inés never got the number right. You went through all of them together, one Sunday at a time.',
+      { text: 'Tell me what you had me down for. All of them.', hint: 'You learn what he sees',
+        effects: { bond: 9, racecraft: 0.008 }, memory: 'Owen never got the number right. You went through all of them together, one Sunday at a time.',
         reply: 'All right. Sit down. This is the wet one. I had you four places away from where you were. I still do not know how you did that, and I have the data.' },
     ],
   },
@@ -189,13 +189,13 @@ const NUMBER: CareerEvent[] = [
     text: 'I have not written a number for two weeks. I got what I wanted, and now it is in a drawer, and I sleep very well, and I do not like it. So I have been thinking about what comes after. I would like to teach somebody to do this. I would like to do it before I am too old to be told that I am wrong.',
     choices: [
       { text: 'Give him a whole practice on the radio.', hint: 'You lose a little time, and he gains a lot',
-        effects: { prep: -1, bond: 6 }, others: { standin: 14 }, memory: 'Inés wanted to teach somebody her job. You gave Joss a whole practice session on the radio.',
+        effects: { prep: -1, bond: 6 }, others: { standin: 14 }, memory: 'Owen wanted to teach somebody his job. You gave Joss a whole practice session on the radio.',
         reply: 'I am going to stand behind him with my hands in my pockets. It will be the hardest thing that I do this year.' },
       { text: 'Teach him to write the number.', hint: 'Then there will be three of you',
-        effects: { bond: 8, consistency: 0.005 }, others: { standin: 8 }, memory: 'Inés wanted to teach somebody her job. You told her to start with the piece of paper.',
+        effects: { bond: 8, consistency: 0.005 }, others: { standin: 8 }, memory: 'Owen wanted to teach somebody his job. You told him to start with the piece of paper.',
         reply: 'He has already started. He showed me. It was in a folder. He had us two places too high, because he likes you.' },
       { text: 'Are you planning to leave?', hint: 'You had to ask',
-        effects: { bond: 5, pressure: -4 }, others: { standin: 6 }, memory: 'Inés wanted to teach somebody her job. You asked her if she was planning to leave.',
+        effects: { bond: 5, pressure: -4 }, others: { standin: 6 }, memory: 'Owen wanted to teach somebody his job. You asked him if he was planning to leave.',
         reply: 'No. I checked. I went and looked at every other garage in the pit lane, and I did not like the chairs.' },
     ],
   },

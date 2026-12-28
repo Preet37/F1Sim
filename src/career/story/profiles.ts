@@ -34,28 +34,28 @@ const heard = (id: string) => (n: NarrativeState): boolean => n.answers?.[id] !=
 
 export const PROFILES: Record<StoryPerson, Profile> = {
   engineer: {
-    age: 31, from: 'Vigo, Spain',
+    age: 37, from: 'Swansea, Wales',
     line: 'Reads your driving the way other people read faces.',
     traits: ['Exact', 'Dry', 'Loyal'],
     bio: [
-      { text: 'Inés grew up over a workshop where her mother mended the engines of fishing boats. From the age of nine it was her job to write down what was wrong with each one. She still has the notebook. The spelling is terrible, and she was nearly always right.' },
-      { text: 'On the radio she uses short sentences and she never raises her voice. People who know her listen for the gap before she speaks. A long gap is bad news. A very long gap means that she is trying not to laugh.' },
-      { at: 60, text: 'She started out timing races for other people. She was paid to write down lap times, and next to them she began to put small notes about why. One team read the notes before they read the times, and they gave her a headset.' },
-      { at: 72, text: 'She cannot leave a mistake alone. If she makes a late call on a Sunday she will still be turning it over on Wednesday, and she will not tell you. She will only be a little shorter than usual. The way to fix it is to ask her.' },
-      { at: 84, text: 'There is one race that she does not talk about. It was before you. She told a driver that there was time for one more lap, and there was not. Nobody was hurt. She has kept the sheet of paper from that day. It is in the drawer with the spare pens, so that she sees it every time she needs one.' },
-      { when: heard('ines-back'), text: 'She left once, for a bigger team and a desk with a window. She came back after a winter. If anybody asks her why, she says that it was the coffee.' },
-      { when: heard('ines-together'), text: 'She left once, for a bigger team, and then you signed for the same one. She had already moved the chairs.' },
-      { when: (n) => !!n.arcs?.ines?.done && !heard('ines-goes')(n), text: 'A bigger team once offered her more money and a desk with a window. She turned it down to stay on your radio. She has mentioned it exactly twice.' },
+      { text: 'Owen grew up over a workshop where his mother mended the engines of fishing boats. From the age of nine it was his job to write down what was wrong with each one. He still has the notebook. The spelling is terrible, and he was nearly always right.' },
+      { text: 'On the radio he uses short sentences and he never raises his voice. People who know his listen for the gap before he speaks. A long gap is bad news. A very long gap means that he is trying not to laugh.' },
+      { at: 60, text: 'He started out timing races for other people. He was paid to write down lap times, and next to them he began to put small notes about why. One team read the notes before they read the times, and they gave him a headset.' },
+      { at: 72, text: 'He cannot leave a mistake alone. If he makes a late call on a Sunday he will still be turning it over on Wednesday, and he will not tell you. He will only be a little shorter than usual. The way to fix it is to ask him.' },
+      { at: 84, text: 'There is one race that he does not talk about. It was before you. He told a driver that there was time for one more lap, and there was not. Nobody was hurt. He has kept the sheet of paper from that day. It is in the drawer with the spare pens, so that he sees it every time he needs one.' },
+      { when: heard('ines-back'), text: 'He left once, for a bigger team and a desk with a window. He came back after a winter. If anybody asks his why, he says that it was the coffee.' },
+      { when: heard('ines-together'), text: 'He left once, for a bigger team, and then you signed for the same one. He had already moved the chairs.' },
+      { when: (n) => !!n.arcs?.ines?.done && !heard('ines-goes')(n), text: 'A bigger team once offered him more money and a desk with a window. He turned it down to stay on your radio. He has mentioned it exactly twice.' },
     ],
     moods: [
-      [85, 'She would follow you to any garage in the world, and would complain about the coffee in all of them.'],
-      [70, 'She trusts you. She has started telling you things before she has checked them twice.'],
-      [55, 'You work well together, and she has begun to make jokes on the radio.'],
-      [40, 'She is polite, she is precise, and she is still working you out.'],
-      [20, 'She gives you the numbers, and nothing else.'],
-      [0, 'She speaks to you when the car needs her to.'],
+      [85, 'He would follow you to any garage in the world, and would complain about the coffee in all of them.'],
+      [70, 'He trusts you. He has started telling you things before he has checked them twice.'],
+      [55, 'You work well together, and he has begun to make jokes on the radio.'],
+      [40, 'He is polite, he is precise, and he is still working you out.'],
+      [20, 'He gives you the numbers, and nothing else.'],
+      [0, 'He speaks to you when the car needs him to.'],
     ],
-    away: { role: 'Used to be your race engineer', mood: 'She is working for somebody else at the moment. She still watches your onboard.' },
+    away: { role: 'Used to be your race engineer', mood: 'He is working for somebody else at the moment. He still watches your onboard.' },
   },
 
   mentor: {
@@ -133,7 +133,7 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     line: 'Knows your braking points by heart. They used to be written on his arm.',
     traits: ['Keen', 'Nervous', 'Better than he thinks'],
     bio: [
-      { text: 'Joss used to be the person who changed the batteries in the radios. He listened to every race through them, to make sure that they worked. That is how Inés found out that he knew all of her calls, and also the ones that she should have made.' },
+      { text: 'Joss used to be the person who changed the batteries in the radios. He listened to every race through them, to make sure that they worked. That is how Owen found out that Joss knew all of his calls, and also the ones that he should have made.' },
       { text: 'He says sorry before he says anything else. On the radio he is somebody different. The moment the lights go out his voice drops, and he sounds as if he has done this for twenty years. He has no idea that it happens.' },
       { at: 60, text: 'He rings his mother from the car park before every race. She drove a bus for thirty years, and she gives him advice about other people on the road. He writes it down. Some of it has ended up in your race plan. Nobody has noticed yet.' },
       { at: 75, text: 'A quicker team rang him once. They wanted "the young one who works for Calder". He said no. He told you about it months later, and he was still a bit pink. He had said to them that he has got a name.' },
@@ -232,7 +232,7 @@ export const FAR_PEOPLE: FarPerson[] = [
     traits: ['Purple ink', 'Does not give up', 'Asks why'],
     bio: [
       { text: 'Pia wrote to you care of Walt, because his was the only address that she could find. She had finished last in every kart race that she had ever been in. She was not asking for a signed photograph. She wanted to know what to do about it.' },
-      { when: heard('kid-visit'), text: 'She came to see your car, and she got underneath it. She asked Inés why the floor was not lower at the back. Inés had to go away and check.' },
+      { when: heard('kid-visit'), text: 'She came to see your car, and she got underneath it. She asked Owen why the floor was not lower at the back. Owen had to go away and check.' },
       { when: heard('kid-ninth'), text: 'She finished ninth out of ten, and the tenth one had lost a wheel. She did two more laps after the flag, because nobody had ever told her what you do when you are not last.' },
       { when: heard('kid-spanner'), text: 'She stopped racing and took the kart to pieces instead. When she had put it back together her cousin won in it. She wrote to ask you if that counts. It does.' },
     ],

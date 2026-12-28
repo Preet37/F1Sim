@@ -33,7 +33,7 @@ export const GARAGE: CareerEvent[] = [
     ],
   },
   {
-    id: 'slump-deny', arc: 'slump', title: 'She left the screen on', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    id: 'slump-deny', arc: 'slump', title: 'He left the screen on', speaker: 'engineer', anyEngineer: true, phase: 'pre',
     when: { after: { 'slump-trace': [2] }, delay: 1 },
     text: 'I came back from my coffee, and the screen had been moved. Somebody had been through every corner, one at a time, until two in the morning. It was not me. I am not going to say anything. I am going to put this list of corners here, and I am going to look out of the window.',
     choices: [

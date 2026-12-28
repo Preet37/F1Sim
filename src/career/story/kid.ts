@@ -85,8 +85,8 @@ export const KID: CareerEvent[] = [
     when: { after: { 'kid-wall': [2] }, delay: 3 },
     text: 'News from Pia. She has not gone back to racing. She has taken the kart apart instead. All of it, on the living room carpet. Then she put it back together, and her cousin drove it on Saturday, and it won. She has written to ask if it still counts when somebody else is driving.',
     choices: [
-      { text: 'Ask Inés if it counts.', hint: 'Inés has an opinion about that',
-        effects: { bond: 5, trust: 3 }, others: { engineer: 7 }, memory: 'Pia rebuilt her kart on the carpet and it won. Inés told her that it counts.',
+      { text: 'Ask Owen if it counts.', hint: 'Owen has an opinion about that',
+        effects: { bond: 5, trust: 3 }, others: { engineer: 7 }, memory: 'Pia rebuilt her kart on the carpet and it won. Owen told her that it counts.',
         reply: 'I did. She said "it counts more". Then she asked for the girl\'s address, and she would not tell me why.' },
       { text: 'Tell her there is a job here when she is old enough.', hint: 'You mean it',
         effects: { reputation: 2, fans: 4, bond: 6 }, memory: 'Pia rebuilt her kart on the carpet and it won. You offered her a job for when she is older.',

@@ -7,7 +7,7 @@ import type { SpeakerId } from './types';
  * in some careers and not in others.
  */
 export const STORY_CAST = {
-  engineer: { name: 'Inés Calder', role: 'Your race engineer', portrait: 'engineer' },
+  engineer: { name: 'Owen Calder', role: 'Your race engineer', portrait: 'engineer' },
   mentor: { name: 'Walt Hargreaves', role: 'Ran your first karting team', portrait: 'mentor' },
   manager: { name: 'Dominic Vale', role: 'Your manager', portrait: 'manager' },
   journalist: { name: 'Hanne Lund', role: 'Paddock reporter', portrait: 'journalist' },

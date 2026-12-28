@@ -687,7 +687,7 @@ export class CareerEventManager {
     // The old boss keeps the opinion they had on the last day.
     if (moved && !s.team) (n.bonds ??= {})['principal:' + before.teamId] = Math.round(before.trust);
     n.seatPromise = undefined;
-    // The team that wanted Inés is in the championship the player has just left.
+    // The team that wanted Owen is in the championship the player has just left.
     if (before.tier !== s.tier && n.arcs?.ines && !n.arcs.ines.done && !n.flags['ines-away']) n.flags['ines-upstairs'] = true;
   }
 }

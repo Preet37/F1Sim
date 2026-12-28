@@ -180,7 +180,7 @@ for (const ev of SCENES) {
 
 // A door that nothing opens. Flags are plain strings, so a typing mistake is silent.
 const SET = new Set(SCENES.flatMap((ev) => ev.choices.flatMap((c) => (c.flag ? [c.flag] : []))));
-// The one a winter sets: the player went up a championship while Inés had an offer.
+// The one a winter sets: the player went up a championship while Owen had an offer.
 SET.add('ines-upstairs');
 for (const ev of SCENES) {
   for (const w of [ev.when, ...(ev.recall ?? []).map((r) => r.when)] as When[]) {
@@ -446,7 +446,7 @@ function facts(career: Career, t: Truth): Record<string, string | undefined> {
     lastpos: last ? String(last.playerPosition) : undefined,
     lastpoints: last ? pts(last.playerPoints) : undefined,
     lastteam: team(last?.playerTeamId),
-    engineer: s.narrative.flags['ines-away'] ? 'Joss' : 'Inés',
+    engineer: s.narrative.flags['ines-away'] ? 'Joss' : 'Owen',
     expected: t.today ? 'P' + career.lastRace?.expected : undefined,
     aim: s.narrative.aim?.year === s.season.year ? s.narrative.aim.text : undefined,
   };
@@ -515,7 +515,7 @@ function inspect(career: Career, moment: StoryMoment, today: RoundResult | null,
   const flags = career.state.narrative.flags;
   if (flags['ines-away'] && !ev.fromAway) {
     check(moment.speaker.id !== 'engineer', 'somebody who has left', at);
-    check(ev.arc === 'ines' || !moment.text.includes('Inés'), 'talks about Inés as if she were here', at);
+    check(ev.arc === 'ines' || !moment.text.includes('Owen'), 'talks about Owen as if she were here', at);
   }
   if (flags['dom-away'] && !ev.fromAway) {
     check(moment.speaker.id !== 'manager', 'somebody who has left', at);

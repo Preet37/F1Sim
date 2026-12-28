@@ -227,7 +227,7 @@ export function storyFacts(career: Career, phase: Phase, race?: RoundResult): St
     first: s.player.firstName, last: s.player.lastName, age: String(s.player.age),
     team: team(s.teamId), f1team: team(f1team), bigteam: team(bigteam),
     boss: s.team ? '' : fullName(boss),
-    engineer: n.flags['ines-away'] ? 'Joss' : 'Inés',
+    engineer: n.flags['ines-away'] ? 'Joss' : 'Owen',
     teammate: mate?.lastName ?? '', oldmate: n.cast?.oldmate ?? '', rival: rd?.lastName ?? '',
     exrival: parted.rival?.name ?? '', exmate: parted.mate?.name ?? '',
     sprint: sprintAt > 0 ? String(sprintAt) : '',

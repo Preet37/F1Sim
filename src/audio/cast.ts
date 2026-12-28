@@ -137,12 +137,7 @@ export const CAST = {
   /** Every sentence is good news. */
   dominic: { mix: { hm_psi: 0.35, am_adam: 0.25, zm_yunyang: 0.4 }, ...SCENE, styles: moods(1.02, 1, 1.15) },
 
-  // --- In a career. Walt, Dominic and Hanne are the same people there.
-  /** Inés Calder, thirty-one, from Vigo. Short sentences, and she never raises her voice. */
-  ines: {
-    mix: { ef_dora: 0.55, bf_emma: 0.45 }, ...TALK, styles: moods(0.99, 0.97, 0.9),
-    sounds: [['ɹ', 'ɾ'], ['z', 's']],
-  },
+  // --- In a career. Owen, Walt, Dominic and Hanne are the same people there.
   /** Joss Pell, twenty-four, from Leeds. Says sorry before he says anything else. */
   joss: { mix: { am_echo: 0.5, bm_daniel: 0.5 }, ...TALK, throat: 1.05, styles: moods(1.13, 1.08, 1.15) },
   /** Nuno Sá, fifty-two, from Porto. Quiet, and up at five. */

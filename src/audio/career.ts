@@ -23,13 +23,13 @@ export interface TalkLine {
 /** Whose voice it is, by who is on the screen. Team principals are men and women. */
 const VOICES: Readonly<Record<string, string>> = {
   walt: 'walt', dominic: 'dominic', hanne: 'hanne',
-  engineer: 'ines', standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
+  engineer: 'owen', standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
   mclaren: 'boss-m', 'red-bull': 'boss-m', 'aston-martin': 'boss-m', 'racing-bulls': 'boss-m', alpine: 'boss-m', haas: 'boss-m',
   ferrari: 'boss-f', mercedes: 'boss-f', williams: 'boss-f', audi: 'boss-f', cadillac: 'boss-f',
 };
 /** How many files each voice is in. Changing one moves its scenes about, and they have to be packed again. */
 const FILES: Readonly<Record<string, number>> = {
-  ines: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, 'boss-m': 2, 'boss-f': 2,
+  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, 'boss-m': 2, 'boss-f': 2,
 };
 
 export const talkVoice = (actor: string): string | null => VOICES[actor] ?? null;

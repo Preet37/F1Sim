@@ -125,9 +125,9 @@ function known(n: NarrativeState, who: StoryPerson): boolean {
   return n.bonds?.[who] !== undefined || (n.moments ?? []).some((m) => m.who === who);
 }
 
-/** Their first name in somebody else's memory. "Inés" ends in a letter \b does not know. */
+/** Their first name in somebody else's memory. A career begun when the engineer was called Inés still has that name in it. */
 const NAMED: Record<StoryPerson, RegExp> = {
-  engineer: /Inés/, mentor: /\bWalt\b/, manager: /\bDominic\b/, journalist: /\bHanne\b/,
+  engineer: /\bOwen\b|Inés/, mentor: /\bWalt\b/, manager: /\bDominic\b/, journalist: /\bHanne\b/,
   standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/,
 };
 

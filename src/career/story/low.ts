@@ -239,7 +239,7 @@ export const LOW: CareerEvent[] = [
     text: 'This is the last one, and we are P{table}. There are twenty cameras here, and I have checked where they are going to point. None of them is going to point at us. That is rare. It means that we can use this race for something that we could never try if it mattered. I have three things written down. You choose.',
     choices: [
       { text: 'Let me start on the wrong tyres and see how long they last.', hint: 'You learn something about tyres',
-        effects: { tyreManagement: 0.014, bond: 5 }, memory: 'The last race of a hard year did not count for much, so you and Inés used it to learn about tyres.',
+        effects: { tyreManagement: 0.014, bond: 5 }, memory: 'The last race of a hard year did not count for much, so you and Owen used it to learn about tyres.',
         reply: 'Good. That was the one I had underlined.' },
       { text: 'Let me drive with the radio off.', hint: 'You learn something about yourself',
         effects: { racecraft: 0.010, skill: 0.004, bond: 3 }, memory: 'The last race of a hard year did not count for much. You drove it with the radio off.',

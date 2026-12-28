@@ -292,15 +292,15 @@ const BEFORE: CareerEvent[] = [
     ],
   },
   {
-    id: 'ines-kettle', title: 'She has made a list', speaker: 'engineer', phase: 'pre', weight: 16,
+    id: 'ines-kettle', title: 'He has made a list', speaker: 'engineer', phase: 'pre', weight: 16,
     when: { minBond: 60, minSeason: 2, minRound: 2 },
     text: 'I have made a list of the things you do before a race. You do not know that you do them. You tap the steering wheel twice. You look for a bird. You always say "right then" to nobody. When you do all three, you finish, on average, two places higher. I was not going to tell you, in case it stopped working.',
     choices: [
       { text: 'What sort of bird?', hint: 'Any bird',
-        effects: { pressure: -9, consistency: 0.006, bond: 7 }, memory: 'Inés made a list of the things you do before a race. You look for a bird.',
+        effects: { pressure: -9, consistency: 0.006, bond: 7 }, memory: 'Owen made a list of the things you do before a race. You look for a bird.',
         reply: 'Any bird. Once, you had to make do with a drone. You were tenth.' },
       { text: 'What do you do before a race?', hint: 'Nobody has ever noticed',
-        effects: { bond: 13, pressure: -5 }, memory: 'Inés made a list of the things you do before a race. You asked her what she does.',
+        effects: { bond: 13, pressure: -5 }, memory: 'Owen made a list of the things you do before a race. You asked him what he does.',
         reply: 'Me? I. Well. I say "come back" at the end of the formation lap. With the radio off. Every time. Do not make a face. It has always worked.' },
     ],
   },
