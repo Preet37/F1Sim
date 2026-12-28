@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Actor, Mouth } from '../contracts';
+import type { Actor, Mouth, Seat } from '../contracts';
 import type { HelmetDesign } from '../../career/Identity';
 import type { Act, CastId, Mood, Prop } from '../types';
 import { Body, mixArm, type Arm, type Pose } from './body';
@@ -12,7 +12,7 @@ import type { TeamLook } from './team';
 import type { DriverFace } from './driver';
 import type { PropModel } from './props';
 import { makeSling } from './sling';
-import { beside, chain, feetAfter, footAt, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
+import { beside, chain, feetAfter, footAt, through, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
 
 export interface PersonOptions {
   /** How high a chair is. */
@@ -83,10 +83,10 @@ export class Person implements Actor {
   private readonly walkMix = new Follow(); private readonly laugh = new Follow();
   private sling: boolean;
   private readonly pose: Pose;
-  private readonly seat: number;
+  seat: Seat;
 
   constructor(readonly id: CastId, figure: Figure, private readonly skin: Skin, body: Body, options: PersonOptions = {}) {
-    this.r = seeded(options.seed ?? id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = options.seat ?? 0.46; this.sling = options.sling ?? false;
+    this.r = seeded(options.seed ?? id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = { high: options.seat ?? 0.46, back: 0.30 }; this.sling = options.sling ?? false;
     this.jaw = figure.header.jaw * Math.PI / 180;
     this.drift = Array.from({ length: 10 }, () => new Drift(this.r));
     this.feet = [beside(this.place, 0), beside(this.place, 1)];
@@ -138,19 +138,31 @@ export class Person implements Actor {
     }
   }
 
-  walkTo(to: V, facing: number): number {
+  walkTo(to: V, facing: number, by?: readonly { x: number; z: number }[]): number {
     this.settle();
-    const up = this.low === 'stand' ? 0 : 1.0; this.low = 'stand';
-    const goal: Place = { x: to.x, z: to.z, yaw: facing }, far = Math.hypot(to.x - this.place.x, to.z - this.place.z), speed = (SPEED[this.face.feeling] ?? 1.28) * (this.id === 'walt' ? 0.76 : this.id === 'ruth' ? 0.92 : 1), tall = this.body.hipHeight / 0.92;
-    this.object.position.y = to.y; this.doing = null; this.gesture = null;
-    if (far < 0.45) return this.go(turnTrip(this.place, goal, this.feet, this.pace()), up);
-    const way = Math.atan2(to.x - this.place.x, to.z - this.place.z), first = wrap(way - this.place.yaw), last = wrap(facing - way);
-    const before = Math.abs(first) > 0.9, after = Math.abs(last) > 0.9;
-    const a: Place = before ? { ...this.place, yaw: this.place.yaw + first } : this.place, b: Place = after ? { ...goal, yaw: way } : goal;
-    const walk = (feet: [Place, Place]): Trip => walkTrip(a, b, feet, speed, tall);
-    let trip = before ? chain(turnTrip(this.place, a, this.feet, this.pace() * 1.15), walk) : walk(this.feet);
-    if (after) trip = chain(trip, (feet) => turnTrip(b, goal, feet, this.pace()));
+    const trip = this.way(to, facing, by), up = this.rising();
+    this.low = 'stand'; this.object.position.y = to.y; this.doing = null; this.gesture = null;
     return this.go(trip, up);
+  }
+  wouldWalk(to: V, facing: number, by?: readonly { x: number; z: number }[]): { seconds: number; at(t: number): Place } {
+    const trip = this.way(to, facing, by), up = this.rising();
+    return { seconds: trip.seconds + up, at: (t) => trip.body(clamp(t - up, 0, trip.seconds)) };
+  }
+  ahead(seconds: number): Place { return this.trip ? this.trip.body(clamp(this.t - this.tripAt + seconds, 0, this.trip.seconds)) : this.place; }
+  /** Seconds before somebody who sits has got up. */
+  private rising(): number { return this.low === 'stand' ? 0 : 1.0; }
+
+  /** The whole of a walk, and nothing done about it yet. */
+  private way(to: V, facing: number, by?: readonly { x: number; z: number }[]): Trip {
+    const from = this.place, goal: Place = { x: to.x, z: to.z, yaw: facing }, speed = (SPEED[this.face.feeling] ?? 1.28) * (this.id === 'walt' ? 0.76 : this.id === 'ruth' ? 0.92 : 1), tall = this.body.hipHeight / 0.92;
+    if (Math.hypot(to.x - from.x, to.z - from.z) < 0.45) return turnTrip(from, goal, this.feet, this.pace());
+    const track = through(by && by.length > 1 ? [from, ...by.slice(1, -1), goal] : [from, goal]), out = track.at(0).yaw, in_ = track.at(track.long).yaw, first = wrap(out - from.yaw), last = wrap(facing - in_);
+    const before = Math.abs(first) > 0.9, after = Math.abs(last) > 0.9;
+    const a: Place = before ? { ...from, yaw: from.yaw + first } : from, b: Place = after ? { ...goal, yaw: in_ } : goal;
+    const walk = (feet: [Place, Place]): Trip => walkTrip(a, b, feet, speed, tall, track);
+    let trip = before ? chain(turnTrip(from, a, this.feet, this.pace() * 1.15), walk) : walk(this.feet);
+    if (after) trip = chain(trip, (feet) => turnTrip(b, goal, feet, this.pace()));
+    return trip;
   }
 
   private pace(): number { return clamp(this.face.temper.pace, 0.75, 1.4); }
@@ -187,7 +199,9 @@ export class Person implements Actor {
     h.roll = -lean * 0.050 * over + this.sway(stride, w) * 1.2; h.yaw = lean * 0.05 - stride * 0.11; h.pitch = 0.02 * w;
     P.knees = 0.05 + 0.16 * sat + 0.12 * squat; for (const l of this.skin.lap) l.influences[l.at] = low;
     if (low > 0) {
-      const down = B.hipHeight - (this.seat + 0.085), deep = B.hipHeight - 0.40; h.y = -down * sat - deep * squat * (1 - sat); h.z += -0.30 * ease(0, 0.75, sat) - 0.16 * squat; h.pitch += -0.12 * sat + 0.10 * squat + 0.55 * Math.sin(Math.PI * sat) * 0.5;
+      const { high, back, feet } = this.seat, down = B.hipHeight - (high + 0.085), deep = B.hipHeight - 0.40; h.y = -down * sat - deep * squat * (1 - sat) + (feet ? 0.07 * Math.sin(Math.PI * sat) : 0); h.z += -back * ease(feet ? 0.2 : 0, feet ? 0.95 : 0.75, sat) - 0.16 * squat; h.pitch += -0.12 * sat + 0.10 * squat + 0.55 * Math.sin(Math.PI * sat) * 0.5;
+      // On a high stool the feet go up to the bar, and on a bed they hang.
+      if (feet && sat > 0.001) for (const f of this.foot) { const k = ease(0.05, 0.75, sat), by = (feet.ahead - back) * k; f.x += s * by; f.z += c * by; f.lift += feet.up * k; }
       if (squat > 0.001) { const f = this.foot[1], k = squat; f.x -= s * 0.24 * k; f.z -= c * 0.24 * k; f.tip = -0.75 * k; f.lift = B.ball * Math.sin(0.75 * k) - B.ankle * (1 - Math.cos(0.75 * k)); }
     } else h.y = 0;
     const most = B.reach(this.foot, this.place, { x: h.x, z: h.z, yaw: h.yaw, roll: h.roll }) - B.hipHeight;

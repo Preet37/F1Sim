@@ -239,3 +239,16 @@ body:has(.replay) .moment-count, body:has(.photo-mode) .moment-count { visibilit
   /* The car is yours: that first, and then what somebody has to say. */
   .hud.is-touch:has(~ .moment-count:not([hidden])) ~ .moment-words.is-racing { visibility: hidden; }
 }
+
+/* --- Before a chapter: how long it has been, and why the next scene is happening --- */
+.bridge { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center start; overflow-y: auto; background: #07090d; color: #f2f4f7; transition: opacity 0.6s ease;
+  padding: calc(24px + var(--safe-t, 0px)) max(8vw, calc(20px + var(--safe-r, 0px))) calc(24px + var(--safe-b, 0px)) max(8vw, calc(20px + var(--safe-l, 0px))); }
+.bridge.is-gone { opacity: 0; pointer-events: none; }
+.bridge-box { width: min(760px, 100%); }
+.bridge-n { font-size: 16px; color: #aab4c1; }
+.bridge-title { margin: 2px 0 clamp(16px, 4vh, 34px); font-size: clamp(32px, 4.6vw, 62px); font-weight: 700; line-height: 1.06; letter-spacing: -0.02em; }
+.bridge-when { margin-bottom: 8px; font-size: clamp(17px, 1.6vw, 21px); font-weight: 600; color: #9fd3f5; }
+.bridge p { margin: 0 0 12px; font-size: clamp(18px, 1.75vw, 25px); line-height: 1.42; text-wrap: pretty; }
+.bridge-stands { margin-top: clamp(14px, 3vh, 26px); padding-top: 12px; border-top: 1px solid rgba(214, 224, 236, 0.24); font-size: clamp(16px, 1.4vw, 19px); font-weight: 600; color: #ffd166; }
+.bridge .btn { margin-top: clamp(18px, 4vh, 36px); }
+@media (prefers-reduced-motion: reduce) { .bridge { transition: none; } }

@@ -32,6 +32,18 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
 };
 
+/** Whether a cut from one to the other would show the same picture again. */
+export const alike = (a: Framing, b: Framing): boolean => a.eye.distanceTo(b.eye) < 0.4 && a.aim.clone().sub(a.eye).angleTo(b.aim.clone().sub(b.eye)) < 0.3;
+
+/** Whether somebody who stands here can be seen in it, from their shoes to their hair, or is this close to it. */
+export function shows(f: Framing, x: number, z: number, wide = 1.78, edge = 0.3): boolean {
+  const look = f.aim.clone().sub(f.eye), far = look.length(), side = look.clone().cross(up).normalize(), over = side.clone().cross(look).normalize(), high = Math.tan((f.fov * Math.PI) / 360);
+  return [0.1, 0.9, 1.65].some((y) => {
+    const d = new THREE.Vector3(x, y, z).sub(f.eye), ahead = d.dot(look) / far;
+    return ahead > 0.1 && Math.abs(d.dot(side)) < ahead * high * wide + edge && Math.abs(d.dot(over)) < ahead * high;
+  });
+}
+
 const up = new THREE.Vector3(0, 1, 0);
 const fovOf = (lens: number): number => (2 * Math.atan(10.1 / lens) * 180) / Math.PI;
 
@@ -122,7 +134,16 @@ export class Shots {
   two(a: THREE.Vector3, b: THREE.Vector3, others: readonly THREE.Vector3[]): Framing {
     const mid = a.clone().add(b).multiplyScalar(0.5), far = a.distanceTo(b);
     const eye = this.pick(b, mid, [78, 66, 92, 54, -78, -62, 40].map((t) => t * this.side), [far * 0.9 + 1.3, far * 0.8 + 0.9, far * 0.7 + 0.6], -0.05, others);
-    return { eye, aim: mid.clone().add(new THREE.Vector3(0, -0.22, 0)), fov: 27, focus: a.clone().lerp(b, 0.4), stop: 2.8, creep: 0.2 };
+    const aim = mid.clone().add(new THREE.Vector3(0, -0.22, 0));
+    // One who stands and one who sits need more room than two who stand, and so do two in a corner.
+    return { eye, aim, fov: Math.min(44, Math.max(27, this.holds(eye, aim, [a, b]))), focus: a.clone().lerp(b, 0.4), stop: 2.8, creep: 0.2 };
+  }
+
+  /** The angle of view that has all of these heads in it, and some air round them. */
+  private holds(eye: THREE.Vector3, aim: THREE.Vector3, heads: readonly THREE.Vector3[]): number {
+    const look = aim.clone().sub(eye).normalize(), side = look.clone().cross(up).normalize(), over = side.clone().cross(look), v = new THREE.Vector3();
+    const most = Math.max(...heads.map((h) => { v.copy(h).sub(eye); const far = v.dot(look); return Math.max((Math.abs(v.dot(over)) + 0.24) / far, (Math.abs(v.dot(side)) + 0.3) / far / 1.7); }));
+    return (2 * Math.atan(most) * 180) / Math.PI;
   }
 
   /** A thing in somebody's hands. */

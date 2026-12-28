@@ -7,7 +7,8 @@ export const FOUR: Chapter = {
     there: ['walt'],
     beats: [
       { who: 'walt', text: 'They have given me a pass with my face on it. I have never had my face on anything.', shot: 'wide', mood: 'proud' },
-      { who: 'you', text: 'You came.', shot: 'you', mood: 'warm' },
+      { who: 'you', text: 'Walt. You came.', shot: 'you', mood: 'warm' },
+      { who: 'walt', text: 'I had to. I am in the paper. I am the man with the mug.', shot: 'close', mood: 'proud' },
       { who: 'walt', text: 'I brought biscuits. I did not know if they would have any.', shot: 'insert', prop: 'tin', mood: 'warm' },
       { who: 'walt', text: 'Is that the car? It is smaller than it is on the telly.', shot: 'over' },
       { who: 'walt', text: 'And who are all these people?', shot: 'wide' },
@@ -27,6 +28,9 @@ export const FOUR: Chapter = {
         { say: 'I am with the satellite.', sets: ['satellite'], then: [{ who: 'walt', text: 'That is all right. It has never met you, though.', shot: 'close', mood: 'warm' }] },
         { say: 'Can I have a biscuit?', sets: ['biscuit'], then: [{ who: 'walt', text: 'You can have two. You look thin.', shot: 'insert', prop: 'tin', mood: 'warm' }] },
       ] },
+      { who: 'owen', text: 'I read about your letters. How old were you?', shot: 'over', mood: 'plain', wait: 0.4 },
+      { who: 'you', text: 'Eleven.', shot: 'you' },
+      { who: 'owen', text: 'Eleven. Right. Go and get in the car.', shot: 'close', mood: 'quiet', wait: 0.8 },
     ],
   },
   moment: {
@@ -39,7 +43,7 @@ export const FOUR: Chapter = {
     goal: { kind: 'place', place: 8, label: 'Finish 8th or better' },
     extra: [{ kind: 'boxBefore', car: 'NOV', label: 'Change tyres before Novak does' }, { kind: 'finish', label: 'Finish the race' }],
     radio: [
-      { cue: { at: 'seconds', n: 8 }, lines: [{ who: 'owen', text: 'Ninth. Novak is just ahead. Ivan is three seconds behind you.' }] },
+      { cue: { at: 'seconds', n: 8 }, lines: [{ who: 'owen', text: 'Ninth. Novak is just ahead, and then Santos in the Lumen. Ivan is three seconds behind you.' }] },
       { cue: { at: 'seconds', n: 48 }, lines: [
         { who: 'owen', text: 'Ruth wants you to know that Walt is standing on the pit wall, pointing at a cloud.', mood: 'dry' },
         { who: 'you', text: 'Is it a good cloud?', mood: 'amused' },
@@ -49,6 +53,7 @@ export const FOUR: Chapter = {
         { who: 'owen', text: 'Radar still says dry. Walt says box. It is your call, Nineteen. Press for the pits if you want the intermediates.', mood: 'urgent' } ] },
       { cue: { at: 'box' }, lines: [{ who: 'owen', text: 'Copy, box. We are ready. If the knee is wrong, I never met him.', mood: 'dry' }] },
       { cue: { at: 'released' }, lines: [{ who: 'owen', text: 'Go, go. It is wet at the top of the hill. Gently.', mood: 'urgent' }] },
+      { cue: { at: 'seconds', n: 122 }, lines: [{ who: 'owen', text: 'Ruth says that you once told her you were very good in the rain. She would like to see it now, please.', mood: 'warm' }] },
       { cue: { at: 'script', id: 'crash' }, lines: [
         { who: 'owen', text: 'Yellow flags. Car in the wall at the top of the hill.', mood: 'urgent' },
         { who: 'owen', text: 'It is Ivan.', mood: 'quiet', wait: 1.4 },
@@ -60,8 +65,8 @@ export const FOUR: Chapter = {
         { who: 'owen', text: 'It is the best thing I have ever heard.', mood: 'warm' } ] },
       { cue: { at: 'offTrack' }, lines: [{ who: 'owen', text: 'Back on, back on. The paint is like ice.', mood: 'urgent' }] },
       { cue: { at: 'lastLap' }, lines: [{ who: 'owen', text: 'Last lap. Walt has stopped pointing. He is holding on to the wall with both hands.', mood: 'warm' }] },
-      { cue: { at: 'flag' }, only: { has: 'four-good' }, lines: [{ who: 'owen', text: 'That is points in the rain. I have written on the board, trust the knee.', mood: 'proud' }] },
-      { cue: { at: 'flag' }, only: { not: 'four-good' }, lines: [{ who: 'owen', text: 'That is the flag. Home, now. He is asking for you.', mood: 'warm' }] },
+      { cue: { at: 'flag' }, only: { has: 'four-good' }, lines: [{ who: 'owen', text: 'That is points in the rain. I have written on the board, trust the knee.', mood: 'proud' }, { who: 'owen', text: 'Now come home. Ivan is asking for you.', mood: 'warm' }] },
+      { cue: { at: 'flag' }, only: { not: 'four-good' }, lines: [{ who: 'owen', text: 'That is the flag. Come home, now. Ivan is asking for you.', mood: 'warm' }] },
     ],
     after: [{ flag: 'four-good', when: 'goal' }, { flag: 'four-early', when: 'extra0' }],
   },
@@ -73,6 +78,8 @@ export const FOUR: Chapter = {
       { who: 'walt', text: 'Have a biscuit.', shot: 'two', on: 'ivan', mood: 'warm' },
       { who: 'ivan', text: 'Who is this man? I like this man.', shot: 'close', mood: 'warm' },
       { who: 'ivan', text: 'Six weeks, they say. The season is five. So you are the number one driver. Congratulations. The parking space is by the bins.', shot: 'over', mood: 'tired', wait: 0.4 },
+      { who: 'ivan', text: 'In Austria you waited for me. Do not wait for anybody now.', shot: 'close', mood: 'hard', only: { has: 'held-ivan' } },
+      { who: 'ivan', text: 'In Austria you went past me. Good. Now do it to everybody else.', shot: 'close', mood: 'hard', only: { has: 'passed-ivan' } },
       { act: 'leave', who: 'walt', shot: 'wide' },
       { who: 'ivan', text: 'Mila rang. She wanted to know if trains ever come off.', shot: 'close', mood: 'quiet', wait: 0.8 },
       { who: 'you', text: 'What did you say?', shot: 'you', mood: 'quiet' },
@@ -84,7 +91,8 @@ export const FOUR: Chapter = {
         { say: 'Which hand?', sets: ['hand', 'hand-which'], then: [{ who: 'ivan', text: 'The left. The right one is for driving.', shot: 'close', mood: 'dry' }] },
         { say: 'You will do it yourself.', sets: ['hand'], then: [{ who: 'ivan', text: 'Yes. And until then, you. The left hand.', shot: 'close', mood: 'warm' }] },
       ] },
-      { who: 'ivan', text: 'Now go away. And leave the tin.', shot: 'wide', mood: 'amused', wait: 0.5 },
+      { who: 'ivan', text: 'One more thing. Whitfield is weak at the last corner. He has always been weak there. Nobody tells him, because it is useful.', shot: 'over', mood: 'dry' },
+      { who: 'ivan', text: 'Monza next. One car, and nobody to hide behind. Now go away. And leave the tin.', shot: 'wide', mood: 'amused', wait: 0.5 },
     ],
   },
 };

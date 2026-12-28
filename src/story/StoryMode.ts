@@ -13,7 +13,10 @@ import { plainScenes } from './plainScene';
 import {
   answered, finished, keepStory, loadStory, newSave, newStory, raced, rewind, turnPage, unlocked, type StoryFile,
 } from './saveStory';
-import { settleNeed } from './season';
+import { settleNeed, settleTable } from './season';
+import { bridgeTo } from './bridge';
+import { layBridge } from './bridgeView';
+import { layYou, type You } from './youView';
 import { StoryRun } from './StoryRun';
 import type { Chapter } from './types';
 
@@ -41,6 +44,10 @@ export interface StoryHost {
   difficulty: () => AIDifficultyId;
   /** The driver the player has made, when there is one. */
   name: () => MomentOptions['name'];
+  /** Drawing them, and their voice. */
+  you: Omit<You, 'name'>;
+  /** The page where a driver is made or changed. */
+  editDriver: (back: () => void) => void;
   paused: () => boolean;
   /** Stops the world, with the picture still up. */
   freeze: () => void;
@@ -74,6 +81,8 @@ export class StoryMode {
   private run: StoryRun | null = null;
   /** Counts up whenever the player goes somewhere else, so that an old scene cannot carry on. */
   private turn = 0;
+  /** Takes away the card in front of a chapter. */
+  private lift: () => void = () => undefined;
 
   constructor(private readonly host: StoryHost, private readonly parts: StoryParts = {}) {
     this.file = loadStory() ?? newStory();
@@ -106,7 +115,7 @@ export class StoryMode {
     if (save.chapter === 0 || save.stage === 'done' || !was) { this.open(); return; }
     this.leave();
     this.host.enter();
-    void this.paper(save.chapter - 1, was, true).then((read) => { if (read) this.open(); });
+    void this.paper(save.chapter - 1, was, true).then((read) => { if (read) void this.play(); });
   }
 
   /** The front page after a chapter. Resolves when it has been read, or false when the player has gone somewhere else. */
@@ -116,7 +125,9 @@ export class StoryMode {
       const { body, actions } = this.host.page({
         title: last ? 'Last time' : CHAPTERS[chapter].title, where: 'Story', sub: '', back: () => { resolve(false); this.host.menu(); },
       });
-      layPaper(body, frontPage(chapter, save));
+      layPaper(body, frontPage(chapter, save, this.host.name()));
+      const list = button('btn ghost', actions, () => { resolve(false); this.open(); });
+      list.textContent = 'All chapters';
       el('div', 'actionbar-spacer', actions);
       const go = button('btn primary', actions, () => resolve(turn === this.turn));
       go.textContent = 'Continue';
@@ -147,8 +158,21 @@ export class StoryMode {
     settings.textContent = 'Settings';
     el('div', 'actionbar-spacer', actions);
     if (over) return;
-    const go = button('btn primary', actions, () => void this.play());
+    const go = button('btn primary', actions, () => { if (fresh) this.whose(); else void this.play(); });
     go.textContent = fresh ? 'Start the story' : 'Continue';
+    go.focus({ preventScroll: true });
+  }
+
+  /** Before the first chapter: whose story it is. */
+  private whose(): void {
+    const { host } = this, name = host.name();
+    const { body, actions } = host.page({ title: 'This story is about you', where: 'Story', sub: '', back: () => this.open() });
+    layYou(body, { ...host.you, name: name ? { first: name.firstName, last: name.lastName } : null });
+    const edit = button('btn ghost', actions, () => host.editDriver(() => this.whose()));
+    edit.textContent = name ? 'Change driver' : 'Make your driver';
+    el('div', 'actionbar-spacer', actions);
+    const go = button('btn primary', actions, () => void this.play());
+    go.textContent = 'Start chapter one';
     go.focus({ preventScroll: true });
   }
 
@@ -157,7 +181,8 @@ export class StoryMode {
     const open = unlocked(file, i), done = finished(file, i);
     const here = open && !done;
     const card = button('story-chapter' + (done ? ' is-done' : here ? ' is-next' : ''), list, () => {
-      if (here) void this.play();
+      if (here && i === 0) this.whose();
+      else if (here) void this.play();
       else void this.replay(i);
     });
     card.disabled = !open;
@@ -220,9 +245,15 @@ export class StoryMode {
     const { save } = now;
     const chapter = CHAPTERS[save.chapter];
     if (chapter.moment.goal.kind === 'need') settleNeed(save);
+    if (save.stage === 'before') settleTable(save);
 
     if (save.stage === 'before') {
-      const flags = await this.scene(chapter, 'before', save);
+      // The room is built behind the card, so that nobody waits for it twice.
+      const card = layBridge(this.host.app, bridgeTo(save));
+      this.lift = card.close;
+      const scene = this.scene(chapter, 'before', save, card.read);
+      card.focus();
+      const flags = await scene;
       if (gone()) return;
       answered(now, flags);
       save.stage = 'moment';
@@ -258,18 +289,20 @@ export class StoryMode {
       this.keep();
       this.trial = null;
     }
+    const on = !trial && now.save.stage !== 'done';
     this.testing = false;
     this.keep();
-    this.open();
+    // Straight on. The list is one press away, on the paper.
+    if (on) await this.play(); else this.open();
   }
 
-  private scene(chapter: Chapter, which: 'before' | 'after', save: StorySave): ReturnType<PlayScene> {
+  private scene(chapter: Chapter, which: 'before' | 'after', save: StorySave, hold?: Promise<void>): ReturnType<PlayScene> {
     const { playScene, speak } = this.parts;
     const plain = plainScenes(this.host.app, speak);
     // Whatever goes wrong with a picture, the words are still there.
-    return (playScene ?? plain)(chapter, which, save).catch((e: unknown) => {
+    return (playScene ?? plain)(chapter, which, save, hold).catch((e: unknown) => {
       console.error(e);
-      return plain(chapter, which, save);
+      return plain(chapter, which, save, hold);
     });
   }
 
@@ -306,6 +339,7 @@ export class StoryMode {
   /** The player has gone somewhere else. What was finished is kept. */
   leave(): void {
     this.turn++;
+    this.lift();
     this.trial = null;
     this.testing = false;
     this.endRun();

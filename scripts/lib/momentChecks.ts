@@ -330,6 +330,11 @@ export function checkCues(m: Moment, report: Report): void {
     // Nobody talks for ever here: the words are over as soon as they are said.
     const { director: d } = run;
     const name = m.id + ': ' + Object.values(r.cue).join(' ');
+    // Some words are only for when that car has changed sides already.
+    for (const flag of [r.only?.has ?? []].flat()) {
+      const [, side, code] = /^(passed|lost)-([A-Z]{3})$/.exec(flag) ?? [];
+      if (code) swap(run, code, side === 'lost');
+    }
     if (!cause(run, m, r)) { d.dispose(); continue; }
     const wanted = d.said.filter((s) => s.cue === r.cue).length + (d as unknown as { waiting: { cue: RadioCue }[] }).waiting.filter((w) => w.cue === r).length;
     report(wanted === 1, name + ' is said ' + wanted + ' times');
