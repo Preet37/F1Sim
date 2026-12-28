@@ -1317,7 +1317,7 @@ class Game {
       figure: this.story.progress,
       description: 'A story in eight races',
       lead: !current,
-      onSelect: () => this.askFace(() => this.story.open()),
+      onSelect: () => this.askFace(() => this.story.enter()),
     };
     // Whoever has nothing yet is offered the story first.
     if (!current) tiles.push(story);
