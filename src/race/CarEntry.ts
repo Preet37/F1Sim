@@ -187,6 +187,8 @@ export class CarEntry {
   /** Remaining stationary time, seconds. */
   pitBoxTimer = 0;
   pitSpeedingFlagged = false;
+  /** Already punished for the line on this way out of the pits. */
+  pitExitLineCrossed = false;
   /** Lap on which the car most recently entered the pit lane. */
   lastPitLap = -1;
   /**

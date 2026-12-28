@@ -90,7 +90,7 @@ interface Row {
   tyre: HTMLElement;
   badges: HTMLElement;
   seen: {
-    pos: string; code: string; tyre: string; gap: string; time: string;
+    pos: string; code: string; tyre: string; stops: string; gap: string; time: string;
     markTeam: string; colour: string; badges: string; state: string;
   };
 }
@@ -948,7 +948,7 @@ export class Hud {
       this.rows.push({
         root, bar, pos, mark, code, time, gap, tyre, badges,
         seen: {
-          pos: '', code: '', tyre: '', gap: '', time: '',
+          pos: '', code: '', tyre: '', stops: '', gap: '', time: '',
           markTeam: '', colour: '', badges: '', state: '',
         },
       });
@@ -1680,6 +1680,9 @@ export class Hud {
         row.tyre.style.color = compoundInk(car.compound);
         seen.tyre = cells.tyre;
       }
+      // How often it has stopped, small beside the compound.
+      const stops = engine.config.kind === 'race' && car.pitStops > 0 ? String(car.pitStops) : '';
+      if (seen.stops !== stops) { row.tyre.dataset.stops = stops; seen.stops = stops; }
 
       const colour = '#' + car.team.colour.toString(16).padStart(6, '0');
       if (seen.colour !== colour) { row.bar.style.background = colour; seen.colour = colour; }

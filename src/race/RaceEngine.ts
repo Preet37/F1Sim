@@ -36,7 +36,7 @@ import {
 } from '../ai/TrafficAwareness';
 import { RECOVERY_CRANE_OFFROAD_M } from './Recovery';
 import {
-  pitLaneGeometry, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, type PitLaneGeometry,
+  pitLaneGeometry, PIT_EXIT_JOIN_M, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, type PitLaneGeometry,
 } from '../track/PitGeometry';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import { buildWorldModel, type Obstacle, type WorldModel } from '../track/WorldObstacles';
@@ -167,6 +167,8 @@ const GARAGE_RELEASE_GAP_S = 3.4;
  * before it takes the line. Roughly 250m is what a real circuit paints.
  */
 const PIT_EXIT_BLEND_M = 260;
+/** How far outside the solid line at the pit exit a car's middle keeps: half its width and a metre. */
+const PIT_LINE_CLEAR_M = 1.95;
 
 /**
  * How near its own box a car has to be for the crew to take it, metres.
@@ -2550,6 +2552,14 @@ export class RaceEngine {
       wi, this.track.wetLineOffset[wi],
     );
     p.blendRemainingM = car.blendRemainingM;
+    const leaving = !car.inPitLane && car.blendRemainingM > PIT_EXIT_BLEND_M - PIT_EXIT_MERGE_M;
+    const roadOut = (d: number): number => {
+      const at = wrapDistance(car.s + d, this.track.length);
+      return this.pitGeom.sign * this.pitExitLat(at, this.track.halfWidthAt(at));
+    };
+    p.pitExitLat = leaving ? roadOut(0) : 0;
+    p.pitExitSlope = leaving ? (roadOut(6) - roadOut(0)) / 6 : 0;
+    p.pitExitCapMs = leaving ? this.pitRoadCapMs(car, true) : Infinity;
     // The fuel instruction, from the same running average `fileTeamRadio` uses
     // to decide whether to say anything about it on the radio — so the number
     // the driver is given and the number the engineer talks about cannot
@@ -3531,12 +3541,12 @@ export class RaceEngine {
       ? this.pitWorkingLat : this.track.def.pitLane.lateralOffsetM;
   }
 
-  /** Magnitude of the line back onto the circuit: the middle of the exit road, then the edge of the track. */
+  /** Magnitude of the line back onto the circuit: along the solid line, a metre clear of it, then the edge of the track. */
   private pitExitLat(s: number, half: number): number {
     const u = this.pitGeom.u(s);
     const { inner, outer } = this.pitGeom.edgesAt(u, half);
-    const t = clamp((u - this.pitGeom.exitU - 25) / 90, 0, 1);
-    return (inner + outer) * 0.5 * (1 - t) + half * 0.6 * t;
+    const x = clamp((u - this.pitGeom.exitU - PIT_EXIT_JOIN_M) / 65, 0, 1), t = x * x * (3 - 2 * x);
+    return Math.min((inner + outer) * 0.5, inner + PIT_LINE_CLEAR_M) * (1 - t) + half * 0.6 * t;
   }
 
   /**

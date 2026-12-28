@@ -225,6 +225,10 @@ export interface AIPerception {
   pitBoxAheadM: number;
   /** Where across the pit lane this car belongs: the fast lane, or over by its box. */
   pitLaneLat: number;
+  /** On the road out of the pits: where across it to be, how much that moves for each metre, and how fast it can be driven. 0 anywhere else. */
+  pitExitLat: number;
+  pitExitSlope: number;
+  pitExitCapMs: number;
   /** 0 dry .. 1 standing water, AT THIS CAR'S POSITION. */
   wetness: number;
   /**
@@ -269,7 +273,7 @@ export function createPerception(): AIPerception {
     queueGapM: 0, queueAheadM: -1, safetyCarAheadM: -1, safetyCarSpeedMs: 0,
     queueAheadSpeedMs: 0, mustUnlap: false,
     holdRacingLine: false, holdUntilLine: false,
-    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, wetness: 0, lineAvoidance: 0,
+    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, pitExitLat: 0, pitExitSlope: 0, pitExitCapMs: Infinity, wetness: 0, lineAvoidance: 0,
     fuelPaceScale: 1,
   };
 }
@@ -998,6 +1002,13 @@ export class AIVehicleController {
     // Without this, cars leaving the garage merge onto the racing line at a
     // third of racing speed and are collected by the field — which in testing
     // retired five of the ten runners in Q3 before anyone set a lap.
+    // The road out is beyond the edge of the circuit, and is not off it: the
+    // solid line between the two is not to be crossed.
+    if (p.pitExitLat !== 0 && !spun) {
+      this.setState('LINE_FOLLOWER');
+      this.targetLateral = p.pitExitLat;
+      return;
+    }
     if (p.blendRemainingM > 0 && !offTrack && !spun) {
       this.setState('LINE_FOLLOWER');
       const pitSide = Math.sign(track.def.pitLane.lateralOffsetM || 1);
@@ -1808,6 +1819,7 @@ export class AIVehicleController {
     // It is 1 for almost every car in almost every race. When it is not, the
     // alternative is not a slow car, it is a stopped one: see `FuelPlan.ts`.
     targetSpeed *= p.fuelPaceScale;
+    targetSpeed = Math.min(targetSpeed, p.pitExitCapMs);
 
     // --- Yellow flags ------------------------------------------------------
     // Two different instructions, so two different lifts.
@@ -2496,7 +2508,7 @@ export class AIVehicleController {
 
     // --- The path: the racing line plus however far off it we want to be -----
     const lineNow = this.lineAt(s);
-    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0) ||
+    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0 && p.pitExitLat === 0) ||
       (!inLane && ((this.state === 'PIT_APPROACH' && !this.pitCrossing) || this.state === 'PIT_EXIT'));
     const wantBias = free ? 0 : this.smoothedLateral - lineNow;
     if (inLane) {
@@ -2522,6 +2534,13 @@ export class AIVehicleController {
       this.biasRate += clamp(want - this.biasRate, -grab, grab);
       this.pathBias += this.biasRate * dt;
     }
+    // The road out of the pits is a lane as well, and one that moves over.
+    const roadOut = !inLane && p.pitExitLat !== 0;
+    if (roadOut) {
+      this.smoothedLateral = p.pitExitLat;
+      this.pathBias = p.pitExitLat - lineNow;
+      this.biasRate = 0;
+    }
     let path = inLane ? this.smoothedLateral : lineNow + this.pathBias;
     if (!inLane) {
       // Somebody is alongside, on the side the line wants to go. Following it
@@ -2537,7 +2556,7 @@ export class AIVehicleController {
       }
       path = limited;
       const edge = halfWidth - 1.05;
-      if (this.state !== 'PIT_APPROACH' && p.pullOverLat === 0) path = clamp(path, -edge, edge);
+      if (this.state !== 'PIT_APPROACH' && p.pullOverLat === 0 && !roadOut) path = clamp(path, -edge, edge);
     }
 
     // --- Lateral error, as an acceleration -----------------------------------
@@ -2545,7 +2564,7 @@ export class AIVehicleController {
     const latRate = car.velocity.x * track.nx[n] + car.velocity.y * track.nz[n];
     const along = car.velocity.x * track.tx[n] + car.velocity.y * track.tz[n];
     const H = 6;
-    let pathRate = inLane ? 0 : along
+    let pathRate = inLane ? 0 : roadOut ? along * p.pitExitSlope : along
       * (this.pathAt(s + H) - this.pathAt(s - H)) / (2 * H) + this.biasRate;
     // The line may sweep across the road faster than a car beside us leaves room
     // for. Move over no quicker than the gap allows.

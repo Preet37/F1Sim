@@ -920,6 +920,16 @@ canvas#view {
   font-weight: 700;
   text-align: right;
   line-height: 1;
+  position: relative;
+}
+/* Stops made, at the letter's shoulder: it moves nothing. */
+.tower-tyre[data-stops]:not([data-stops=""])::before {
+  content: attr(data-stops);
+  position: absolute;
+  right: 1.25em;
+  top: -0.12em;
+  font-size: 0.72em;
+  color: var(--ink-3);
 }
 
 /* --- The status column -------------------------------------------------
