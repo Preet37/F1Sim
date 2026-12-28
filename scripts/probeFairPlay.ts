@@ -5,7 +5,7 @@
  *   2  Sitting on a blue flag is warned about first, and then costs five seconds.
  *   3  A stuck car is put back by the marshals, after a wait, and never on top of
  *      somebody. A car in a queue is not stuck.
- *   4  DRS opens in the zones on a lap alone in qualifying.
+ *   4  The wings open on every straight on a lap alone in qualifying.
  *   5  A lap of lifting and coasting ends with more battery than a flat-out one.
  *   6  Somebody still reading the controls when the lights go out keeps their race,
  *      even after a car behind has run into them.
@@ -143,23 +143,24 @@ console.log('\nA stuck car');
   check(teamNotes(e, me).includes('rescue'), 'behind a car that never moves again, somebody comes');
 }
 
-console.log('\nDRS alone in qualifying');
+console.log('\nWings alone in qualifying');
 {
   const e = session('monza', { kind: 'qualifying', laps: 0, durationS: 600, playerIndex: -1 });
   const car = e.cars[0];
   only(e, [car]);
-  const zones = e.track.def.drsZones.length;
+  // Every straight the FIA marks, 4 at Monza in 2026, where there were 2 DRS zones.
+  const zones = e.track.straightZones.length;
   const opened = new Set<number>();
   run(e, 400, () => {
-    if (car.lap >= 1 && !car.onOutLap && car.physics.drsOpen) opened.add(e.track.inDrsZone(car.s) ? zoneOf(e, car.s) : -1);
+    if (car.lap >= 1 && !car.onOutLap && car.physics.drsOpen) opened.add(zoneOf(e, car.s));
     return car.lap >= 3;
   });
   opened.delete(-1);
-  check(opened.size === zones, `opened in ${opened.size} of ${zones} zones`);
+  check(opened.size === zones, `opened on ${opened.size} of ${zones} straights`);
 }
 
 function zoneOf(e: RaceEngine, s: number): number {
-  return e.track.def.drsZones.findIndex((z) =>
+  return e.track.straightZones.findIndex((z) =>
     (z.startS <= z.endS ? s >= z.startS && s <= z.endS : s >= z.startS || s <= z.endS));
 }
 

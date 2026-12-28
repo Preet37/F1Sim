@@ -62,6 +62,8 @@ export interface VehicleSpec {
   drsDragReduction: number;
   /** Fractional downforce loss with the wings open. */
   drsDownforceLoss: number;
+  /** Seconds the wings take from shut to open and back. 0 is at once. */
+  wingTravelS: number;
 
   /**
    * Ride height at the plank under each axle with the car dry and at rest, m.
@@ -183,6 +185,7 @@ export const BASE_JUNIOR_SPEC: VehicleSpec = {
   cdBase: 0.82,
   drsDragReduction: 0.22,
   drsDownforceLoss: 0.16,
+  wingTravelS: 0,
 
   // Ride height and heave. These four numbers exist to answer one question —
   // when is the floor ON the road — because that is what makes sparks, and
@@ -381,6 +384,8 @@ export const BASE_F1_SPEC: VehicleSpec = {
   cdBase: 0.57,
   drsDragReduction: 0.31,
   drsDownforceLoss: 0.35,
+  // Art. C3.10.10 and C3.11.6: 400 ms from one position to the other.
+  wingTravelS: 0.4,
 };
 
 /**

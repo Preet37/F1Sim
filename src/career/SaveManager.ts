@@ -103,6 +103,8 @@ export interface GameSettings {
   graphics: GraphicsSettings;
   /** The player changes gear, not the car. */
   manualGears: boolean;
+  /** The player opens and shuts the wings of a 2026 car, not the car. */
+  manualWings: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
   /** Your best lap driving along with you, in practice and qualifying. */
@@ -178,6 +180,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quality: 'auto',
   graphics: { ...DEFAULT_GRAPHICS },
   manualGears: false,
+  manualWings: false,
   racingLine: true,
   ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,

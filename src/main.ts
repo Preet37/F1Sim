@@ -84,6 +84,7 @@ import { isEngineFailure } from './career/Engines';
 import { playerHelmet, type SessionUnderWay, type WeekendProgress } from './career/CareerState';
 import { DrivingSchool } from './ui/DrivingSchool';
 import { MenuNav, pressable } from './ui/MenuNav';
+import { straightsWithWings } from './track/StraightZones';
 import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
 import { playPodium, type PodiumGuest } from './podium/PodiumScene';
@@ -2737,7 +2738,9 @@ class Game {
     fact('Grand Prix', circuit.raceLaps + ' laps');
     fact('Corners', String(circuit.turns));
     fact('Direction', circuit.clockwise ? 'Clockwise' : 'Anti-clockwise');
-    fact('DRS zones', String(circuit.drsZones.length));
+    const straights = straightsWithWings(circuit.id);
+    if (this.career && this.career.tier !== 'F1') fact('DRS zones', String(circuit.drsZones.length));
+    else fact('Wings open', straights === 0 ? 'Nowhere' : 'On ' + straights + ' straights');
     fact('Downforce', circuit.downforceDemand >= 0.66 ? 'High'
       : circuit.downforceDemand >= 0.4 ? 'Medium' : 'Low');
     fact('Rain risk', Math.round(circuit.rainChance * 100) + '%');
@@ -3370,6 +3373,18 @@ class Game {
             onChange: (v) => {
               s.manualGears = v;
               this.input.setOwnGears(v);
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
+            name: 'Open the wings yourself',
+            note: s.manualWings
+              ? 'Hold the button on a straight, and let go before you brake. Open wings do not grip.'
+              : 'A Formula 1 car opens both wings on the straights and shuts them for the corner by itself.',
+            value: s.manualWings,
+            onChange: (v) => {
+              s.manualWings = v;
+              this.applyAids();
               save(); repaint();
             },
           });
@@ -5734,6 +5749,8 @@ class Game {
     // The steering aid already scales itself to what the tyres have at speed.
     this.input.config.speedSensitiveSteering =
       aids.steering === 0 && this.settings.speedSensitiveSteering;
+    this.input.wings = this.engine?.playerCar?.physics.spec.rules === 'junior' ? 'drs'
+      : this.settings.manualWings ? 'hand' : 'auto';
   }
 
   /**

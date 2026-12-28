@@ -1279,11 +1279,12 @@ export class Hud {
       setClass(this.leds[i], 'hud-led led-' + band + (on ? ' on' : ''));
     }
 
-    // --- DRS --------------------------------------------------------------
-    const drsClass = p.drsOpen ? 'hud-drs drs-open'
-      : p.drsAvailable ? 'hud-drs drs-armed' : 'hud-drs';
-    setClass(this.drsBadge, drsClass);
-    setText(this.drsBadge, p.drsOpen ? 'DRS open' : p.drsAvailable && this.drsKey ? 'DRS · ' + this.drsKey : 'DRS');
+    // --- Wings ------------------------------------------------------------
+    const mine = p.drsAvailable && input.wings !== 'auto';
+    const wingKey = mine && this.drsKey ? ' · ' + this.drsKey : '';
+    setClass(this.drsBadge, 'hud-drs' + (p.drsOpen ? ' drs-open' : mine ? ' drs-armed' : ''));
+    setText(this.drsBadge, input.wings === 'drs' ? (p.drsOpen ? 'DRS open' : 'DRS' + wingKey)
+      : p.drsOpen ? 'Wings\nopen' : mine ? 'Wings' + wingKey.replace(' · ', '\n') : 'Wings\nshut');
 
     // --- ERS --------------------------------------------------------------
     setStyle(this.ersFill, 'width', (p.ersChargePercent * 100).toFixed(1) + '%');

@@ -1,0 +1,133 @@
+/**
+ * The 2026 rules, driven: wings that open at both ends, Override, and a battery
+ * that a lap can empty.
+ *
+ *   1  Alone on the road, a Formula 1 car opens its wings on every straight the
+ *      FIA marked and nowhere else, and has them shut when it brakes.
+ *   2  Not on a wet road, and not before the first corner of a race.
+ *   3  A Formula 2 car still has a DRS flap, and only in the DRS zones.
+ *   4  A driver who works the wings and shuts them late needs more road to stop.
+ *
+ * Run: npm run probe:car2026
+ */
+
+import { getCircuit } from '../src/data/tracks/circuits';
+import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
+import type { CarEntry } from '../src/race/CarEntry';
+import { PHYSICS_DT } from '../src/core/SimClock';
+import { VehiclePhysics, type EnvironmentState, type VehicleControls } from '../src/physics/VehiclePhysics';
+import { BASE_F1_SPEC } from '../src/physics/VehicleSpec';
+import { createWorld, installWorld, raceSeats, toDriver } from '../src/career/World';
+
+const failures: string[] = [];
+const check = (ok: boolean, msg: string): void => {
+  console.log((ok ? '  ok    ' : '  WRONG ') + msg);
+  if (!ok) failures.push(msg);
+};
+
+const world = createWorld(20260801);
+installWorld(world);
+
+function session(id: string, over: Partial<SessionConfig> = {}, tier: 'F1' | 'F2' = 'F1'): RaceEngine {
+  return new RaceEngine(getCircuit(id), {
+    kind: 'qualifying', name: '2026', durationS: 600, laps: 0, playerIndex: -1,
+    standingStart: false, pitLaneStart: false, seed: 9, ...over,
+  } as SessionConfig, raceSeats(world, tier).slice(0, 4).map(toDriver));
+}
+
+function only(e: RaceEngine, keep: readonly CarEntry[]): void {
+  for (const c of e.cars) if (!keep.includes(c)) { c.eliminated = true; c.retired = true; c.cleared = true; }
+}
+
+function run(e: RaceEngine, seconds: number, each?: () => boolean | void): void {
+  for (let t = 0; t < seconds; t += PHYSICS_DT) { if (each?.() === true) return; e.step(); }
+}
+
+const within = (s: number, z: { startS: number; endS: number }): boolean =>
+  (z.startS <= z.endS ? s >= z.startS && s <= z.endS : s >= z.startS || s <= z.endS);
+
+console.log('Straights with the wings open');
+for (const [id, zones] of [['monza', 4], ['spa', 5], ['suzuka', 2], ['monaco', 0]] as const) {
+  const e = session(id);
+  const car = e.cars[0];
+  only(e, [car]);
+  const seen = new Set<number>();
+  let outside = 0, braking = 0, late = 0, worst = 0;
+  run(e, 400, () => {
+    const p = car.physics;
+    if (p.drsOpen) {
+      const z = e.track.straightZones.findIndex((zone) => within(car.s, zone));
+      if (z < 0) outside++; else seen.add(z);
+    }
+    braking = car.appliedControls.brake > 0.3 ? braking + PHYSICS_DT : 0;
+    late = braking > 0 && p.wingOpen > 0.05 ? braking : 0;
+    worst = Math.max(worst, late);
+    return car.lap >= 3;
+  });
+  check(e.track.straightZones.length === zones && seen.size === zones && outside === 0,
+    `${id}: open on ${seen.size} of ${zones} straights, and nowhere else`);
+  check(worst < 0.4, `${id}: shut ${worst.toFixed(2)} s into the braking at the latest`);
+}
+
+console.log('\nWhere they stay shut');
+{
+  const e = session('monza');
+  const car = e.cars[0];
+  only(e, [car]);
+  e.weather.forceRain(1, true);
+  let open = 0;
+  run(e, 120, () => { if (car.physics.drsOpen) open++; });
+  check(open === 0, `in heavy rain (${(e.weather.wetness * 100).toFixed(0)}% wet)`);
+
+  const r = session('monza', { kind: 'race', durationS: 0, laps: 10, standingStart: true });
+  const first = r.cars[0];
+  let early = -1;
+  run(r, 120, () => { if (first.physics.drsOpen) { early = first.totalDistance; return true; } return false; });
+  check(early > 500, `before the first corner of a race: first opened after ${early.toFixed(0)} m`);
+}
+
+console.log('\nFormula 2');
+{
+  const e = session('monza', {}, 'F2');
+  const car = e.cars[0];
+  only(e, [car]);
+  let inside = 0, outside = 0;
+  // Where it was when the flap was moved, a step ago.
+  let s = car.s;
+  run(e, 260, () => {
+    if (car.physics.drsOpen) { if (e.track.inDrsZone(s)) inside++; else outside++; }
+    s = car.s;
+    return car.lap >= 2;
+  });
+  check(inside > 0 && outside === 0, 'a DRS flap that opens in the DRS zones and nowhere else');
+}
+
+console.log('\nShut late, by hand');
+{
+  const env: EnvironmentState = {
+    trackTempC: 38, airTempC: 25, wetness: 0, surfaceGrip: 1, airDensityRatio: 1, abrasion: 1,
+  };
+  const stop = (lateS: number): number => {
+    const car = new VehiclePhysics({ ...BASE_F1_SPEC }, 'medium');
+    const c: VehicleControls = {
+      steer: 0, throttle: 1, brake: 0, drsRequested: true, wingsByHand: true, ersMode: 'balanced',
+      gearRequest: 0, pitLimiter: false, speedLimitMs: 0, reverse: false,
+    };
+    car.placeAt(0, 0, 0, 300 / 3.6);
+    car.drsAvailable = true;
+    for (let t = 0; t < 0.6; t += PHYSICS_DT) car.step(PHYSICS_DT, c, env);
+    c.throttle = 0;
+    const from = car.position.y;
+    for (let t = 0; t < 8 && car.speedKph > 100; t += PHYSICS_DT) {
+      c.drsRequested = t < lateS;
+      c.brake = Math.min(1, car.brakeLimitFraction);
+      car.step(PHYSICS_DT, c, env);
+    }
+    return car.position.y - from;
+  };
+  const inTime = stop(-1), late = stop(1);
+  check(late - inTime > 5, `from 300 to 100 km/h: ${inTime.toFixed(0)} m, or ${late.toFixed(0)} m with the wings a second late`);
+}
+
+console.log(failures.length ? `\n${failures.length} FAILED` : '\nALL OK');
+process.exit(failures.length ? 1 : 0);

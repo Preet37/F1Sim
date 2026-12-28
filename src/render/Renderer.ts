@@ -899,7 +899,8 @@ export class Renderer {
     // made later in the session cannot alter it — see `builtDetail`.
     this.builtDetail = this.features.detail;
 
-    this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world);
+    this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world,
+      engine.cars[0]?.physics.spec.rules === 'junior');
     this.scene.add(this.trackMeshes.root);
     this.director.groundAt = this.trackMeshes.groundAt;
     if (this.quality !== 'low') {

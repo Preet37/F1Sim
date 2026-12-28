@@ -23,7 +23,7 @@ import { classificationTier } from './Classification';
 import { DRIVERS, getTeam, type Driver } from '../data/teams';
 import { DRY_COMPOUNDS, getCompound, type CompoundId } from '../data/tires';
 import {
-  HALF_TRACK_M, WHEEL_FL, WHEEL_RL, type EnvironmentState, type VehicleControls,
+  HALF_TRACK_M, WET_WINGS, WHEEL_FL, WHEEL_RL, type EnvironmentState, type VehicleControls,
 } from '../physics/VehiclePhysics';
 import {
   DISC_OFFSETS_M, DISC_RADIUS_M, makeCarContactHit, resolveCarContact,
@@ -1675,7 +1675,7 @@ export class RaceEngine {
         this.applyCedeInstruction(car, car.appliedControls);
       }
       if (car.failing !== null) this.applyFailure(car, dt);
-      car.physics.drsAvailable = this.isDrsAllowed(car);
+      car.physics.drsAvailable = car.physics.spec.rules === 'f1' ? this.wingsAllowed(car) : this.isDrsAllowed(car);
       // Where the car is BEFORE it moves, for the swept test against the solid
       // world below. Recorded here rather than at the end of the previous step
       // so that a car which was teleported (placed on the grid, reset by a
@@ -2905,6 +2905,24 @@ export class RaceEngine {
         }
       }
     }
+  }
+
+  /** Where the straight that the race starts on ends, metres. */
+  private get firstCornerM(): number {
+    for (const z of this.track.straightZones) if (z.startS > z.endS) return z.endS;
+    return 0;
+  }
+
+  /**
+   * True where a 2026 car may have its wings open: on any straight the FIA has
+   * marked, every lap, whoever is in front. Not on a wet road, not under a
+   * safety car or past a yellow flag, and not before the first corner of a race.
+   */
+  private wingsAllowed(car: CarEntry): boolean {
+    if (car.inPitLane || !this.track.inStraightZone(car.s, car.appliedControls.wingsByHand)) return false;
+    if (this.config.kind === 'race' && car.totalDistance < this.firstCornerM) return false;
+    return this.weather.wetness < WET_WINGS && this.raceControl.neutralisation === 'none'
+      && this.raceControl.yellowLevelAt(car.s) === 0;
   }
 
   /** True when this car may open its wing right now. */
@@ -5468,6 +5486,7 @@ function copyControls(from: VehicleControls, to: VehicleControls): void {
   to.brake = from.brake;
   to.steer = from.steer;
   to.drsRequested = from.drsRequested;
+  to.wingsByHand = from.wingsByHand;
   to.ersMode = from.ersMode;
   to.gearRequest = from.gearRequest;
   to.pitLimiter = from.pitLimiter;

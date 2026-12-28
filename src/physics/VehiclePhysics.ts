@@ -52,8 +52,10 @@ export interface VehicleControls {
    * really does turn right.
    */
   steer: number;
-  /** Requests DRS. Only honoured if `drsAvailable` and in a zone. */
+  /** Asks for the wings open: DRS, or with `wingsByHand` both wings. Only honoured if `drsAvailable`. */
   drsRequested: boolean;
+  /** The driver works the wings of a 2026 car. Absent or false: they work by themselves. */
+  wingsByHand?: boolean;
   /** ERS deployment mode. */
   ersMode: ErsMode;
   /** Manual gear request, or 0 for automatic. */
@@ -106,9 +108,11 @@ const HYBRID_MODES: Record<ErsMode, { floor: number | null; drain: number }> = {
 };
 /** Share of the engine's spare power that charges the battery at part throttle. */
 const PART_THROTTLE_HARVEST_SHARE = 0.8;
-/** Water on the road, 0..1, from which the motor is held back, and how far. */
-const WET_WINGS = 0.25;
+/** Water on the road, 0..1, from which the wings stay shut and the motor is held back. */
+export const WET_WINGS = 0.25;
 const WET_ELECTRIC_W = 250_000;
+/** Cornering under which wings that work by themselves will open, g. */
+const WINGS_OPEN_BELOW_G = 2;
 /** Most a 2026 generator holds the car back off the throttle, N: about a quarter of a g. */
 const HYBRID_LIFT_FORCE_N = 1800;
 
@@ -562,9 +566,12 @@ export class VehiclePhysics {
   dirtyAirDownforceMult = 1;
   /** Drag multiplier from slipstreaming. Below 1.0 = tow on the straight. */
   slipstreamDragMult = 1;
-  /** True when the car is within 1s at a detection point and in a DRS zone. */
+  /** True where the wings may be open: a DRS zone earned, or a straight for a 2026 car. */
   drsAvailable = false;
+  /** Where the wings have been told to go: the DRS flap, or both wings of a 2026 car. */
   drsOpen = false;
+  /** Where they are, 0 shut .. 1 open. */
+  wingOpen = 0;
 
   /** What the middle of the car is over. Writing it puts all four wheels there. */
   get surface(): SurfaceType { return this.bodySurface; }
@@ -1069,6 +1076,32 @@ export class VehiclePhysics {
     this.rearTires.onLapComplete();
   }
 
+  /**
+   * Moves the wings. A DRS flap opens at once, for whoever holds the button. The
+   * two wings of a 2026 car take their time, which is what closing them late
+   * costs: the downforce comes back over the first metres of the braking.
+   */
+  private updateWings(dt: number, c: VehicleControls): void {
+    const spec = this.spec;
+    if (spec.rules !== 'f1' || c.wingsByHand) {
+      // By hand the wings do what the hand does. Only a DRS flap is let go by the
+      // brake: with both wings the driver finds out why they should have shut them.
+      this.drsOpen = c.drsRequested && this.drsAvailable
+        && (c.brake < 0.05 || spec.rules === 'f1');
+    } else {
+      // By themselves they wait until the car has stopped turning hard, and shut
+      // as soon as the driver lifts.
+      this.drsOpen = this.drsAvailable && c.brake < 0.05
+        && c.throttle > (this.drsOpen ? 0.2 : 0.6)
+        && (this.drsOpen || Math.abs(this.lateralG) < WINGS_OPEN_BELOW_G);
+    }
+    const target = this.drsOpen ? 1 : 0;
+    if (spec.wingTravelS <= 0) { this.wingOpen = target; return; }
+    const move = dt / spec.wingTravelS;
+    this.wingOpen = target > this.wingOpen
+      ? Math.min(target, this.wingOpen + move) : Math.max(target, this.wingOpen - move);
+  }
+
   /** Banks what the generator makes, as far as there is room for it. */
   private store(watts: number, roomW: number, dt: number): void {
     const w = Math.min(watts, roomW);
@@ -1126,9 +1159,9 @@ export class VehiclePhysics {
     // reaches a higher top speed.
     const q = speed * speed * env.airDensityRatio;
 
-    this.drsOpen = c.drsRequested && this.drsAvailable && c.brake < 0.05;
-    const drsDragMult = this.drsOpen ? 1 - spec.drsDragReduction : 1;
-    const drsDfMult = this.drsOpen ? 1 - spec.drsDownforceLoss : 1;
+    this.updateWings(dt, c);
+    const drsDragMult = 1 - spec.drsDragReduction * this.wingOpen;
+    const drsDfMult = 1 - spec.drsDownforceLoss * this.wingOpen;
 
     const downforceN = spec.clBase * q * drsDfMult * this.dirtyAirDownforceMult;
     const dragN = spec.cdBase * q * drsDragMult * this.slipstreamDragMult;

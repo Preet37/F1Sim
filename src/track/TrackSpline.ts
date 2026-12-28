@@ -1,5 +1,6 @@
 import { Vec2, clamp, clamp01, lerp, wrapDistance, loopDelta } from '../core/MathUtils';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
+import { findStraightZones, type StraightZone } from './StraightZones';
 
 /**
  * Closed-loop track geometry, sampled from a Catmull-Rom spline through the
@@ -299,6 +300,14 @@ export class TrackSpline {
   readonly isCurbLeft: Uint8Array;
   readonly isCurbRight: Uint8Array;
   readonly isDrsZone: Uint8Array;
+  /**
+   * Where a 2026 car may have its wings open (straight mode): 0 nowhere, 1 only
+   * while the driver works them by hand, 2 anywhere. The 1s are the last metres,
+   * where wings that work by themselves have to be shutting already.
+   */
+  readonly wingZone: Uint8Array;
+  /** The same as stretches of road. */
+  readonly straightZones: readonly StraightZone[];
   readonly sector: Uint8Array;
   /** 1 where overtaking is realistic (straights + heavy braking zones). */
   readonly isPassingZone: Uint8Array;
@@ -352,6 +361,7 @@ export class TrackSpline {
     this.isCurbLeft = new Uint8Array(count);
     this.isCurbRight = new Uint8Array(count);
     this.isDrsZone = new Uint8Array(count);
+    this.wingZone = new Uint8Array(count);
     this.sector = new Uint8Array(count);
     this.isPassingZone = new Uint8Array(count);
 
@@ -364,6 +374,11 @@ export class TrackSpline {
     this.applyMetadata();
     this.solveRacingLine();
     this.referenceLapTime = this.solveSpeedProfile(params);
+    this.straightZones = findStraightZones(this);
+    for (const zone of this.straightZones) {
+      this.forEachNodeInRange(zone.startS, zone.endS, (i) => { this.wingZone[i] = 1; });
+      this.forEachNodeInRange(zone.startS, zone.shutS, (i) => { this.wingZone[i] = 2; });
+    }
   }
 
   // =========================================================================
@@ -2063,6 +2078,11 @@ export class TrackSpline {
   /** True if a DRS zone covers `s`. */
   inDrsZone(s: number): boolean {
     return this.isDrsZone[this.indexAt(s)] === 1;
+  }
+
+  /** Whether a 2026 car may have its wings open at `s`. */
+  inStraightZone(s: number, byHand = false): boolean {
+    return this.wingZone[this.indexAt(s)] >= (byHand ? 1 : 2);
   }
 
   /** True where a pass is realistic — used to gate AI overtake/defend states. */

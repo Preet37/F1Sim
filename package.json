@@ -105,6 +105,7 @@
     "probe:kerbs": "tsx scripts/probeKerbs.ts",
     "probe:rideheight": "tsx scripts/probeRideHeight.ts",
     "probe:activeaero": "tsx scripts/probeActiveAero.ts",
+    "probe:car2026": "tsx scripts/probeCar2026.ts",
     "probe:banking": "tsx scripts/probeBanking.ts",
     "probe:shoulders": "tsx scripts/probeShoulders.ts",
     "probe:surfacesteps": "tsx scripts/probeSurfaceSteps.ts",

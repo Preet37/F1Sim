@@ -1136,6 +1136,8 @@ export function buildTrackMeshes(
   track: TrackSpline,
   quality: 'low' | 'high',
   world: WorldModel,
+  /** A Formula 2 or 3 race, which has other lines painted across the road. */
+  junior = false,
 ): TrackMeshes {
   const root = new THREE.Group();
   root.name = 'circuit';
@@ -2377,11 +2379,11 @@ export function buildTrackMeshes(
     const marks = new StripBuilder();
     crossBand(marks, 0, START_LINE_W_M, COLOUR.startLine);
     const teal = new THREE.Color(0x1fb6c9);
-    for (const zone of track.def.drsZones) {
-      for (const s of [zone.detectionS, zone.startS]) {
-        crossBand(marks, s, DRS_MARK_W_M, teal);
-      }
-    }
+    // Where the gap is measured, and where the wings may open: in a junior car's
+    // DRS zones, or on the straights of a 2026 car, which measures once a lap.
+    const { drsZones } = track.def;
+    for (const zone of junior ? drsZones : drsZones.slice(0, 1)) crossBand(marks, zone.detectionS, DRS_MARK_W_M, teal);
+    for (const zone of junior ? drsZones : track.straightZones) crossBand(marks, zone.startS, DRS_MARK_W_M, teal);
     addMesh(root, marks, false, geometries, materials, detail, SURFACES.paint, 2);
   }
 

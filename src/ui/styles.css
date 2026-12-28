@@ -1191,7 +1191,7 @@ canvas#view {
 .hud-led.led-a.on { background: #ffb02e; box-shadow: 0 0 7px rgba(255, 176, 46, 0.8); }
 .hud-led.led-r.on { background: #ff3b3b; box-shadow: 0 0 9px rgba(255, 59, 59, 0.9); }
 
-.hud-drs { flex: 0 0 auto; align-self: center; font-size: 12px; font-weight: 700; text-align: center; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #8f9aa8; white-space: nowrap;
+.hud-drs { flex: 0 0 auto; align-self: center; font-size: 12px; line-height: 1.15; font-weight: 700; text-align: center; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #8f9aa8; white-space: pre;
 }
 /* Three figures of speed and the key to press do not fit side by side at 12px. */
 .hud-drs.drs-armed { background: var(--warn); color: #1d1300; font-size: 11px; padding: 6px 5px; letter-spacing: -0.01em; }
