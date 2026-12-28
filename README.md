@@ -31,7 +31,7 @@ controls.
 | `↑` or `W` | Accelerate |
 | `↓`, `S` or `Space` | Brake. Keep holding it once you have stopped and the car reverses |
 | `←` `→` or `A` `D` | Steer |
-| `Shift` | DRS, when it is available |
+| hold `Shift` | Full power. Within a second of the car in front you have Override, and it is worth most then. In Formula 2 and 3 it is DRS |
 | `E`, hold `Q` | Battery: how hard it pushes, and full power |
 | `L` | Come into the pits, or wave it off |
 | `X`, `Y`, `N` | Ask your engineer how it is going; answer yes; answer no |
@@ -113,7 +113,7 @@ others race.
 ### Driving School
 
 An empty circuit and ten short lessons: getting out of the garage, braking, the battery,
-DRS, and a full pit stop.
+Override, and a full pit stop.
 
 ![The first lesson](docs/images/school.jpg)
 
