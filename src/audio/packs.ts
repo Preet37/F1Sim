@@ -65,6 +65,7 @@ export const PACKS: Readonly<Record<string, string>> = {
   'talk-owen-6': 'b17b8e2c',
   'talk-owen-7': 'dfabbaf6',
   'talk-owen-8': 'd6161d61',
+  'talk-rail': 'f844c528',
   'talk-walt-1': '508e0009',
   'talk-walt-2': '9b42a708',
   'talk-walt-3': '3959b24a',
