@@ -399,6 +399,18 @@
 .film::before { display: none; }
 .film-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 500ms ease; }
 .film.is-on .film-picture { opacity: 1; }
+.film-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 900ms ease; }
+.film.has-still .film-still { opacity: 1; animation: film-still 24s ease-out both; }
+.film.is-on .film-still { opacity: 0; transition-duration: 400ms; }
+@keyframes film-still { from { transform: scale(1.06); } }
+/* With a picture the name moves to the foot of it, and the picture darkens only there. */
+.film.has-still .film-gate {
+  align-items: flex-start; justify-content: flex-end; gap: 14px; text-align: left;
+  padding: clamp(24px, 5vw, 72px) max(clamp(24px, 5vw, 72px), env(safe-area-inset-left));
+  background: linear-gradient(to top, rgba(3, 6, 11, 0.86), rgba(3, 6, 11, 0.34) 34%, transparent 58%);
+}
+.film.has-still .film-name { font-size: clamp(56px, 9vw, 128px); }
+.film.has-still .film-ask { color: var(--ink); }
 .film-gate {
   position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
   width: 100%; border: 0; background: none; color: var(--ink); cursor: pointer;

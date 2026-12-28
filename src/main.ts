@@ -143,7 +143,9 @@ import { radio } from './audio/radioLines';
 /** Short, wide and forgiving, with one long straight to learn the brakes on. */
 const SCHOOL_CIRCUIT = 'redbullring';
 /** The film the game opens with, in `public/`. Empty: there is none, and the titles are drawn instead. */
-const OPENING_FILM: string = '';
+const OPENING_FILM: string = 'assets/film/opening.mp4';
+/** Another word here, and everybody sees the film once more. */
+const OPENING_FILM_CUT = 'grid-1';
 /** The seat a quick race gives the player when they race as themselves: the teal car from the film. */
 const QUICK_SEAT = 'j-lindqvist';
 
@@ -1213,7 +1215,7 @@ class Game {
       else this.showDriverCreate({ firstRun: true });
       return;
     }
-    if (allowIntro && !profile.introSeen) {
+    if (allowIntro && (!profile.introSeen || (OPENING_FILM && this.settings.filmSeen !== OPENING_FILM_CUT))) {
       this.playIntro(() => this.showMenu());
       return;
     }
@@ -1234,6 +1236,7 @@ class Game {
    */
   private playIntro(after: () => void, asked = false): void {
     this.settings.introSeen = true;
+    if (OPENING_FILM) this.settings.filmSeen = OPENING_FILM_CUT;
     this.saves.saveSettings(this.settings);
     const active = this.profiles.active;
     if (active) this.profiles.noteIntroSeen(active.id);
@@ -1254,6 +1257,7 @@ class Game {
       this.audio.setInMenus(false);
       this.intro = new OpeningFilm({
         host: document.getElementById('app') as HTMLElement, src: import.meta.env.BASE_URL + OPENING_FILM,
+        still: import.meta.env.BASE_URL + OPENING_FILM.replace(/\.\w+$/, '.webp'),
         volume: this.audio.silenced ? 0 : this.settings.masterVolume, asked,
         onDone: done, onFail: () => this.playTitles(done),
       });
@@ -1562,7 +1566,9 @@ class Game {
       if (recovered) lost();
     }
     this.profiles.touchCareer(careerId);
-    this.showCareerHub();
+    // The page was closed between the flag and whoever wanted a word about it.
+    const race = this.career?.unspoken;
+    if (race) this.afterRace(race); else this.showCareerHub();
   }
 
   // =======================================================================
@@ -7484,8 +7490,9 @@ class Game {
     this.ratingsShown = false;
 
     const moment = career.storyMoment('post', result);
-    if (moment) this.showStory(moment, () => this.showCareerHub());
-    else this.showCareerHub();
+    const home = (): void => { career.heardOut(); this.saveCareer(); this.showCareerHub(); };
+    if (moment) this.showStory(moment, home);
+    else home();
   }
 
   /** Whose voice is on the radio. The same man everywhere. */

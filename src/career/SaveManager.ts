@@ -145,6 +145,8 @@ export interface GameSettings {
    * finishes — see `Main.playIntro`.
    */
   introSeen: boolean;
+  /** Which opening film was last shown here. A new film is shown once to everybody. */
+  filmSeen: string;
   /** Who the player is in a quick race: a driver id from `data/teams`, picked in the paddock. Empty is themselves. */
   quickDriver: string;
   /** The list of keys has been shown once. It is on H after that. */
@@ -180,6 +182,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,
+  filmSeen: '',
   quickDriver: '',
   helpSeen: false,
   hudScale: 0,

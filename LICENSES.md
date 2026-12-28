@@ -256,6 +256,8 @@ No other image files are used by the game. Every other graphic in the game is ge
   `src/render/TyreTexture.ts`, `src/render/CarStage.ts`).
 - The car is our own shape, sculpted in code (`film/src/car_shape.py`) and packed
   into `src/render/car/car.bin` by `tools/car/`. No third-party model is in it.
+- The opening film (`public/assets/film/`) was drawn by the game itself, picture by picture. Its music is
+  written and played by our own code, without samples, and its voices are the game's own.
 - The engine, the tyres, the crowd and the noise of the radio are synthesised in code (`src/audio/`).
   The only recordings are the voices, listed below.
 

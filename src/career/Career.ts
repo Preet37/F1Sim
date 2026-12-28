@@ -604,6 +604,7 @@ export class Career {
       - (ran ? sprintPoints(this.state.tier, ran.result, this.state.playerDriverId) : 0);
 
     recordRound(this.state.season, this.state.tier, result);
+    this.state.narrative.owed = true;
     this.advanceOtherTiers();
     this.updateRivalries(result);
     // THE RATINGS MOVE HERE, and only here. See `applyRoundToRatings`.
@@ -2495,8 +2496,16 @@ export class Career {
   }
 
   answerStory(moment: StoryMoment, choice: number): { reply: string; notes: EffectNote[] } {
+    this.heardOut();
     return this.events.apply(this, moment, choice);
   }
+
+  /** The race that nobody has had their word about, if the page was closed too soon. */
+  get unspoken(): RoundResult | null {
+    return this.state.narrative.owed ? this.season.tiers[this.state.tier].results.at(-1) ?? null : null;
+  }
+
+  heardOut(): void { delete this.state.narrative.owed; }
 
   /** Puts this career's cars back on the grid after something changed one of them. */
   reinstall(): void { this.refreshGrid(); }

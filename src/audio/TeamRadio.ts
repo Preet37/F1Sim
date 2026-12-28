@@ -231,10 +231,11 @@ export class TeamRadio {
       expiresAt: now() + (opts.ttlMs ?? DEFAULT_TTL_MS),
       answers: opts.answers === true,
       take: parts && this.bank ? this.bank.prepare(parts) : null,
-      ready: !parts,
+      // With the sound off there is nothing to wait for.
+      ready: !parts || this.ctx?.state !== 'running',
       askedAt: now(),
     };
-    if (item.take) {
+    if (item.take && !item.ready) {
       void item.take.catch(() => null).then(() => { item.ready = true; this.pump(); });
       window.setTimeout(() => this.pump(), PATIENCE_MS);
     }

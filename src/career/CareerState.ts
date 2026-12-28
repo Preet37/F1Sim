@@ -175,6 +175,8 @@ export interface NarrativeState {
   closedYear?: number;
   /** When somebody last wanted a word, and when a long story last moved. */
   lastTalkAt?: number;
+  /** A race is over and nobody has had their word about it yet. The page may be closed before they do. */
+  owed?: boolean;
   lastArcAt?: number;
   /** Who it was, so the same person does not do all the talking. */
   lastVoice?: string;
