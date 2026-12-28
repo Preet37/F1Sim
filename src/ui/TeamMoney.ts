@@ -1,7 +1,7 @@
 import { card, el, meter, nth, races, usd } from './teamKit';
 import type { Career } from '../career/Career';
 import { outlook } from '../career/Advice';
-import { COST_CAP_USD, capSpent } from '../career/MyTeam';
+import { capSpent } from '../career/MyTeam';
 
 /** The team's money, in the order a person asks about it. */
 
@@ -51,14 +51,17 @@ export function paintMoney(host: HTMLElement, career: Career): void {
   }
 
   // --- The rule everybody races under --------------------------------------
-  const spent = capSpent(l);
-  const room = COST_CAP_USD - spent;
-  const limit = card(left1, 'The spending limit', '', usd(spent) + ' of ' + usd(COST_CAP_USD) + ' used');
-  meter(limit, spent / COST_CAP_USD, room < 0 ? 'bad' : room < 12_000_000 ? 'warn' : '');
-  el('p', 'tm-text', limit, room >= 0
-    ? 'You may spend another ' + usd(room) + ' this season on wages, buildings and upgrades. '
-      + 'Drivers and the engine do not count, so a rich team spends its extra money there.'
-    : 'You are ' + usd(-room) + ' over. There will be a fine and lost points at the end of the season.');
+  const spent = capSpent(l), cap = career.rules.capUsd;
+  const limit = card(left1, 'The spending limit', '', cap === null ? 'None' : usd(spent) + ' of ' + usd(cap) + ' used');
+  if (cap === null) el('p', 'tm-text', limit, 'You chose to race without one. You may spend everything you have.');
+  else {
+    const room = cap - spent;
+    meter(limit, spent / cap, room < 0 ? 'bad' : room < 12_000_000 ? 'warn' : '');
+    el('p', 'tm-text', limit, room >= 0
+      ? 'You may spend another ' + usd(room) + ' this season on wages, buildings and upgrades. '
+        + 'Drivers and the engine do not count, so a rich team spends its extra money there.'
+      : 'You are ' + usd(-room) + ' over. There will be a fine and lost points at the end of the season.');
+  }
 
   const goals = card(left1, 'Sponsor bonuses', '', 'Paid at the end of the season');
   for (const g of career.teamObjectives()) {

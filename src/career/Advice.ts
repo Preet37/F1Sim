@@ -1,7 +1,7 @@
 import type { Career } from './Career';
 import { lapGainS, type LapWorth } from './CarPace';
 import {
-  AMBITION_IDS, COST_CAP_USD, DEPARTMENT_IDS, commercialIncomePerRound, facilityUpkeepUsd, factoryAnnualCostUsd,
+  AMBITION_IDS, DEPARTMENT_IDS, commercialIncomePerRound, facilityUpkeepUsd, factoryAnnualCostUsd,
   prizeMoneyFor, type Ambition, type DepartmentId,
 } from './MyTeam';
 import { performanceOf, type TeamUpgrades } from './World';
@@ -29,7 +29,7 @@ export function outlook(career: Career): Outlook {
   const left = Math.max(0, n - career.round);
   const sponsorsLeftUsd = commercialIncomePerRound(career.state.narrative.fanRating, n) * left;
   const position = Math.max(1, career.constructorPosition);
-  const prizeUsd = prizeMoneyFor(position);
+  const prizeUsd = prizeMoneyFor(position, career.rules);
   const factory = factoryAnnualCostUsd(t.departments);
   // Whatever is being built will be open, and has to be heated, next year.
   const opening = (t.works?.length ?? 0) * facilityUpkeepUsd(1);
@@ -73,7 +73,7 @@ export function engineersPick(career: Career, only?: DepartmentId): EngineersPic
   if (!t || t.developmentBanRounds > 0) return null;
   const n = career.calendar.length;
   const o = outlook(career);
-  const spendable = Math.min(COST_CAP_USD - career.capCommittedUsd(), o.yearEndUsd - o.nextSeasonUsd);
+  const spendable = Math.min(career.capHeadroomUsd(), o.yearEndUsd - o.nextSeasonUsd);
   // What one department may spend in one round without running out.
   const perRound = Math.max(500_000, spendable / Math.max(1, n - career.round) / DEPARTMENT_IDS.length);
   let best: { score: number; pick: EngineersPick } | null = null;

@@ -1897,6 +1897,7 @@ class Game {
           },
           teammate: team.teammate,
           powerUnitId: team.powerUnitId,
+          rules: team.rules,
         });
         this.adoptCareer(career, 'career-' + Date.now().toString(36));
         this.saveCareer();

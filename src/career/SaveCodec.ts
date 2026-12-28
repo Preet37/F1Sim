@@ -2,6 +2,7 @@ import { SAID_KEPT, isSaid } from './Said';
 import { isFeed, isMyPost } from './Feed';
 import { SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, type CareerState } from './CareerState';
 import { HEADS } from './Heads';
+import { readRules } from './TeamRules';
 import { defaultDepartments, emptyLedger, type Ledger } from './MyTeam';
 import {
   RETAIN_GAP, emptyCareerRecord, emptyRatingsState, newContractGoal, ratingsFor,
@@ -288,6 +289,7 @@ function backfill(state: CareerState): void {
   const t = state.team;
   if (t) {
     t.cashUsd ??= 0;
+    t.rules = readRules(t.rules);
     t.ledger ??= emptyLedger();
     for (const line of Object.keys(emptyLedger()) as (keyof Ledger)[]) {
       t.ledger[line] ??= 0;

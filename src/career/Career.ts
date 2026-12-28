@@ -10,9 +10,9 @@ import {
   type CareerWorld, type TeamUpgrades, type WorldDriver, type WorldTeam,
 } from './World';
 import {
-  AMBITION, COST_CAP_USD, DEPARTMENT_IDS, MAX_FACILITY_LEVEL, MAX_STAFF,
+  AMBITION, DEPARTMENT_IDS, MAX_FACILITY_LEVEL, MAX_STAFF,
   MIN_STAFF, NEW_TEAM_CHASSIS, PIT_CREW_STEP_USD, STAFF_WAGE_USD,
-  STARTING_BUDGET_USD, applyUpgrade, breachPenaltyFor, capSpent,
+  applyUpgrade, breachPenaltyFor, capSpent,
   commercialIncomePerRound, defaultDepartments, emptyLedger, engineBreakFeeUsd,
   engineOffers, facilityWorkRounds, type BuildingWork, facilityUpgradeCostUsd, facilityUpkeepUsd, factoryAnnualCostUsd,
   generateFreeAgents, investInPitCrew, prizeMoneyFor, projectCostUsd,
@@ -24,6 +24,7 @@ import { averageLapWorth, lapGainS } from './CarPace';
 import {
   ENGINE_SHARE, GRID_DROP, enginesAllowed, fitEngine, gridDrop, newEngines, nextEngineRound, runEngine, type EngineLog,
 } from './Engines';
+import { REAL_SEASON, capOf, readRules, rulesOf, type TeamRules } from './TeamRules';
 import { NEWS_KEPT, type HeadNews } from './Heads';
 import { getCircuit } from '../data/tracks/circuits';
 import { gripGainS, SIMULATOR_GRIP } from './OnTrack';
@@ -340,7 +341,10 @@ export class Career {
     teammate: WorldDriver;
     /** Chosen from `engineOffers`. Must be one the team is allowed to have. */
     powerUnitId: string;
+    /** The money and the rules. Left out, it is a real season. */
+    rules?: Readonly<TeamRules>;
   }): Career {
+    const rules = readRules(opts.rules ?? REAL_SEASON);
     const seed = opts.seed ?? Math.floor(Date.now() % 2147483647);
     const world = createWorld(seed, REAL_ROSTER);
     const rng = new Rng(seed ^ 0x11f0a7d3);
@@ -367,7 +371,7 @@ export class Career {
       development: 0,
       developmentRate: 0.6,
       prefersExperience: 0.4,
-      budgetUsd: STARTING_BUDGET_USD,
+      budgetUsd: rules.budgetUsd,
       upgrades: emptyUpgrades(),
       isPlayerTeam: true,
     };
@@ -413,7 +417,8 @@ export class Career {
       liveryFamily: opts.team.liveryFamily,
       liveryFinish: opts.team.liveryFinish,
       liveryMark: opts.team.liveryMark,
-      cashUsd: STARTING_BUDGET_USD,
+      cashUsd: rules.budgetUsd,
+      rules,
       ledger: emptyLedger(),
       departments,
       projects: [],
@@ -1595,6 +1600,9 @@ export class Career {
 
   get myTeam(): MyTeamState | null { return this.state.team; }
 
+  /** What the team was founded with. A driver's career has the usual ones. */
+  get rules(): Readonly<TeamRules> { return rulesOf(this.state.team); }
+
   /** Where the player's team is in the constructors' championship. */
   get constructorPosition(): number {
     return sortedConstructors(this.state.season.tiers[this.state.tier])
@@ -1683,9 +1691,9 @@ export class Career {
     return t ? capSpent(t.ledger) : 0;
   }
 
-  /** How much of the cost cap is left to commit. Can be negative after a breach. */
+  /** How much of the cost cap is left to commit. Negative after a breach, endless without a cap. */
   capHeadroomUsd(): number {
-    return COST_CAP_USD - this.capCommittedUsd();
+    return capOf(this.rules) - this.capCommittedUsd();
   }
 
   /**
@@ -1710,7 +1718,7 @@ export class Career {
       return {
         ok: true, overCap: true,
         reason: `Takes you $${fmtM(over)}M past the cost cap. `
-          + breachPenaltyFor(this.capCommittedUsd() + costUsd).summary,
+          + breachPenaltyFor(this.capCommittedUsd() + costUsd, this.rules).summary,
       };
     }
     return { ok: true, overCap: false, reason: '' };
@@ -1803,9 +1811,9 @@ export class Career {
     const gain = projectGain(spec, dept, department, efficiency, team?.upgrades);
     return {
       costUsd: projectCostUsd(spec, department, dept.morale, efficiency),
-      rounds: projectRounds(spec, dept),
+      rounds: projectRounds(spec, dept, this.rules),
       gain,
-      qcFailure: qcFailureChance(spec, dept),
+      qcFailure: qcFailureChance(spec, dept, this.rules),
       lapS: this.lapGainOf(upgradeKey(department, efficiency), gain),
     };
   }
@@ -1867,7 +1875,7 @@ export class Career {
       costUsd: quote.costUsd,
       roundsLeft: quote.rounds,
       gain: quote.gain,
-      willFailQc: this.chance('quality', t.nextProjectId).chance(qcFailureChance(AMBITION[ambition], dept)),
+      willFailQc: this.chance('quality', t.nextProjectId).chance(qcFailureChance(AMBITION[ambition], dept, this.rules)),
       startedRound: this.round,
     };
     dept.smallSteps = ambition === 'refinement' ? (dept.smallSteps ?? 0) + 1 : 0;
@@ -2457,7 +2465,7 @@ export class Career {
     const ts = this.state.season.tiers.F1;
     const position = Math.max(1, this.constructorPosition);
 
-    const prize = prizeMoneyFor(position);
+    const prize = prizeMoneyFor(position, this.rules);
     t.cashUsd += prize;
     t.ledger.prizeUsd = prize;
 
@@ -2469,7 +2477,7 @@ export class Career {
     }
 
     const spent = capSpent(t.ledger);
-    const penalty = breachPenaltyFor(spent);
+    const penalty = breachPenaltyFor(spent, this.rules);
     if (penalty.severity !== 'none') {
       ts.constructorPoints[t.teamId] = Math.max(
         0, (ts.constructorPoints[t.teamId] ?? 0) - penalty.pointsDeducted);

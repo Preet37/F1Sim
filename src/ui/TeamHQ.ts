@@ -12,7 +12,7 @@ import { HEADS, TEO_SAYS, headToday, lineOf, teoIsHere, type HeadNews } from '..
 import { carLadder, engineersPick, outlook } from '../career/Advice';
 import type { Career } from '../career/Career';
 import { TYPICAL_LAP, averageLapWorth, lapGainS, lapWorth } from '../career/CarPace';
-import { AMBITION, COST_CAP_USD, DEPARTMENT_IDS, DEPARTMENT_NAME, engineBreakFeeUsd } from '../career/MyTeam';
+import { AMBITION, DEPARTMENT_IDS, DEPARTMENT_NAME, engineBreakFeeUsd } from '../career/MyTeam';
 import { ENGINE_RACES } from '../career/Engines';
 import { performanceOf } from '../career/World';
 import { playerHelmet } from '../career/CareerState';
@@ -373,12 +373,12 @@ function paintPurse(host: HTMLElement, career: Career, open: () => void): void {
   const next = el('div', 'tm-purse-main', row);
   el('div', 'tm-purse-value' + (spare < 0 ? ' bad' : ''), next, usd(spare));
   el('div', 'tm-line-note', next, 'once the season is paid out and next year’s bills are in');
-  const used = career.capCommittedUsd();
+  const used = career.capCommittedUsd(), cap = career.rules.capUsd;
   const lim = el('div', 'tm-purse-limit', c);
   const top = el('div', 'tm-line-top', lim);
   el('span', '', top, 'Spending limit');
-  el('b', '', top, usd(Math.max(0, COST_CAP_USD - used)) + ' left');
-  meter(lim, used / COST_CAP_USD, used > COST_CAP_USD ? 'bad' : '');
+  el('b', '', top, cap === null ? 'None' : usd(Math.max(0, cap - used)) + ' left');
+  if (cap !== null) meter(lim, used / cap, used > cap ? 'bad' : '');
   btn(c, 'Open the books', 'btn ghost tm-more', open);
 }
 

@@ -1,6 +1,11 @@
 import { Career } from '../src/career/Career';
 import { HEADS, HEAD_IDS, LOW_MOOD, NEWS_KEPT, SAYS, TEO_SAYS, headToday, lineOf, type Topic } from '../src/career/Heads';
-import { DEPARTMENT_IDS } from '../src/career/MyTeam';
+import { engineersPick } from '../src/career/Advice';
+import {
+  AMBITION, COST_CAP_USD, DEPARTMENT_IDS, PRIZE_MONEY_USD, STARTING_BUDGET_USD, breachPenaltyFor, defaultDepartments, engineOffers,
+  factoryAnnualCostUsd, prizeMoneyFor, projectRounds, qcFailureChance,
+} from '../src/career/MyTeam';
+import { BUDGET_MIN_USD, PRESETS, REAL_SEASON, readRules, type TeamRules } from '../src/career/TeamRules';
 import { decode, encode } from '../src/career/SaveCodec';
 import { seasonComplete } from '../src/career/Season';
 
@@ -9,6 +14,8 @@ import { seasonComplete } from '../src/career/Season';
  *
  *   HEADS   each has something to say in every situation, in words that can be recorded, and
  *           says the thing that is true today.
+ *   RULES   a career from before there was a choice goes on to the last dollar as it was, every
+ *           choice does what it says, and nobody goes broke for having picked one.
  *
  *   npm run probe:team
  */
@@ -18,14 +25,15 @@ const check = (ok: boolean, what: string, how = ''): void => {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${what}${how ? ' — ' + how : ''}`);
 };
 
-export function found(seed: number): Career {
+export function found(seed: number, rules?: Readonly<TeamRules>, cheap = false): Career {
+  const agents = Career.freeAgentsFor(seed);
   return Career.createMyTeam({
     firstName: 'Probe', lastName: 'Owner', nationality: 'United Kingdom', raceNumber: 47, seed,
     team: {
       name: 'Probe Racing', shortName: 'Probe', code: 'PRB', baseCountry: 'United Kingdom', colour: 0x0f4d35, accent: 0xe0a72c,
       trim: 0xe8e0d0, liveryFamily: 'halo', liveryFinish: 'satin', liveryMark: 3,
     },
-    teammate: Career.freeAgentsFor(seed)[2], powerUnitId: 'redbull-ford',
+    teammate: cheap ? agents.slice().sort((a, b) => a.salaryUsd - b.salaryUsd)[0] : agents[2], powerUnitId: 'redbull-ford', rules,
   });
 }
 const race = (c: Career): void => { c.recordPlayerRound(c.simulatePlayerRound()); };
@@ -81,6 +89,77 @@ console.log('\nHEADS');
     race(c);
   }
   check(c.myTeam!.word!.length <= NEWS_KEPT, 'nobody comes home to a queue', c.myTeam!.word!.length + ' waiting after a season');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\nRULES');
+{
+  check(REAL_SEASON.budgetUsd === 150_000_000 && REAL_SEASON.capUsd === 135_000_000 && STARTING_BUDGET_USD === 150_000_000 && COST_CAP_USD === 135_000_000,
+    'a real season has the numbers it always had');
+  // The same career twice: one is saved the way the last version did, without any rules.
+  const now = found(21), text = JSON.parse(encode(found(21).state)) as { saveMinor: number; team: Record<string, unknown> };
+  text.saveMinor = 7;
+  for (const k of ['rules', 'word', 'met', 'works']) delete text.team[k];
+  const r = decode(JSON.stringify(text));
+  if (!r.ok) throw new Error(r.reason);
+  const old = new Career(r.state);
+  for (const c of [now, old]) {
+    for (let s = 0; s < 2; s++) {
+      while (!seasonComplete(c.world, c.season, c.tier)) {
+        for (const d of DEPARTMENT_IDS) c.startProject(d, s ? 'development' : 'refinement');
+        race(c);
+      }
+      c.endSeason();
+    }
+  }
+  const sum = (c: Career): string => JSON.stringify([c.myTeam!.cashUsd, c.myTeam!.ledger, c.myTeam!.departments, c.myTeamRecord()!.upgrades, c.state.history]);
+  check(sum(now) === sum(old), 'a save from before the choice plays on exactly the same', '2 seasons, $' + (old.myTeam!.cashUsd / 1e6).toFixed(2) + 'M in the bank in both');
+  const odd = readRules({ budgetUsd: 'x', capUsd: 'no', speed: 'warp', preset: 3 });
+  check(odd.budgetUsd === REAL_SEASON.budgetUsd && odd.capUsd === REAL_SEASON.capUsd && odd.speed === 'normal', 'nonsense in a file becomes a normal season');
+}
+{
+  const pot = (rules: TeamRules): number => PRIZE_MONEY_USD.reduce((a, _, i) => a + prizeMoneyFor(i + 1, rules), 0);
+  const own = (part: Partial<TeamRules>): TeamRules => ({ ...REAL_SEASON, preset: 'own', ...part });
+  const pots = (['equal', 'normal', 'winners'] as const).map((prize) => pot(own({ prize })));
+  check(Math.max(...pots) - Math.min(...pots) < 1_500_000, 'the prize pot is the same size however it is shared', pots.map((p) => '$' + (p / 1e6).toFixed(1) + 'M').join(', '));
+  check(prizeMoneyFor(1, own({ prize: 'equal' })) === prizeMoneyFor(12, own({ prize: 'equal' })) && prizeMoneyFor(1, own({ prize: 'winners' })) > prizeMoneyFor(1), 'and it is shared the way it says');
+  const dept = defaultDepartments().aero, job = AMBITION.development;
+  const days = (['slow', 'normal', 'fast'] as const).map((speed) => projectRounds(job, dept, own({ speed })));
+  check(days[0] > days[1] && days[1] > days[2] && days[2] >= 1, 'a slow factory is slow and a fast one is fast', days.join(', ') + ' races');
+  const fail = (['relaxed', 'normal', 'strict'] as const).map((inspectors) => qcFailureChance(job, dept, own({ inspectors })));
+  const fine = (['relaxed', 'normal', 'strict'] as const).map((inspectors) => breachPenaltyFor(150e6, own({ inspectors })));
+  check(fail[0] < fail[1] && fail[1] < fail[2] && fine[0].fineUsd < fine[1].fineUsd && fine[1].pointsDeducted < fine[2].pointsDeducted, 'strict inspectors are strict',
+    fail.map((f) => (f * 100).toFixed(0) + '%').join(', ') + ' fail');
+
+  const free = found(22, own({ budgetUsd: 500e6, capUsd: null })), low = found(22, own({ budgetUsd: 500e6, capUsd: 90e6 }));
+  for (const c of [free, low]) for (let i = 0; i < 40; i++) c.upgradeFacility(DEPARTMENT_IDS[i % 3]), c.changeStaff(DEPARTMENT_IDS[i % 3], 10);
+  const spent = (c: Career): number => c.capCommittedUsd() / 1e6;
+  check(spent(low) <= 90 && spent(free) > 135, 'the limit is where it was put, or nowhere', `$${spent(low).toFixed(0)}M of $90M, and $${spent(free).toFixed(0)}M with none`);
+  check(breachPenaltyFor(900e6, free.rules).severity === 'none', 'without a limit there is no fine');
+}
+{
+  const f = factoryAnnualCostUsd(defaultDepartments()), engine = Math.min(...engineOffers('myteam', 2026, 25).filter((o) => o.available).map((o) => o.costUsd));
+  const pay = Math.max(...[1, 2, 3, 4, 5, 6].map((s) => Math.min(...Career.freeAgentsFor(s).map((d) => d.salaryUsd))));
+  const left = BUDGET_MIN_USD - f.staffUsd - f.facilityUsd - engine - pay;
+  check(left > 5_000_000, 'the smallest budget still pays for a team', '$' + (left / 1e6).toFixed(1) + 'M left for the car');
+  for (const p of Object.values(PRESETS)) {
+    const ends: string[] = [];
+    let ok = true;
+    for (const seed of [31, 32, 33]) {
+      const c = found(seed, p.rules, true);
+      for (let s = 0; s < 4 && !c.state.endedReason; s++) {
+        while (!seasonComplete(c.world, c.season, c.tier)) {
+          for (let i = 0; i < 3; i++) { const k = engineersPick(c); if (!k || !c.startProject(k.department, k.ambition, k.efficiency).ok) break; }
+          if (!Number.isFinite(c.myTeam!.cashUsd)) ok = false;
+          race(c);
+        }
+        const report = c.endSeason();
+        ends.push((report.team!.closingCashUsd / 1e6).toFixed(0));
+        if (report.team!.bailout) ok = false;
+      }
+    }
+    check(ok, p.name + ': a team that listens to its heads never goes broke', '$' + ends.join(', ') + 'M at the end of each season');
+  }
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nprobe:team OK');

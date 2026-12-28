@@ -74,7 +74,7 @@ function department(host: HTMLElement, career: Career, voices: FactoryVoices, id
     el('div', 'tm-line-note', box, 'Level ' + (dept.level + 1) + ' opens ' + (ready === 'next season' ? 'before next season' : 'before ' + ready) + ', in ' + races(work.roundsLeft) + '. Everybody works in the old part until then.');
   } else if (dept.level < MAX_FACILITY_LEVEL) {
     const cost = facilityUpgradeCostUsd(dept.level), more = facilityFactor(dept.level + 1) / facilityFactor(dept.level) - 1;
-    const facts = el('div', 'tm-facts', c), risk = (level: number): string => oneIn(qcFailureChance(AMBITION.development, { ...dept, level }));
+    const facts = el('div', 'tm-facts', c), risk = (level: number): string => oneIn(qcFailureChance(AMBITION.development, { ...dept, level }, career.rules));
     el('b', 'tm-next-level', facts, 'Level ' + (dept.level + 1) + ' gives you');
     fact(facts, 'Every upgrade', Math.round(more * 100) + '% bigger');
     fact(facts, 'A new part could fail', risk(dept.level + 1) + ', now ' + risk(dept.level));

@@ -1,5 +1,6 @@
 import { clamp, clamp01, Rng } from '../core/MathUtils';
 import { POWER_UNITS, type PowerUnit } from '../data/roster';
+import { REAL_SEASON, capOf, failFactor, penaltyFactor, sharePrize, timeFactor, type TeamRules } from './TeamRules';
 import { UPGRADE_LIMIT, emptyUpgrades, type TeamUpgrades, type WorldDriver, type WorldTeam } from './World';
 
 /**
@@ -32,8 +33,11 @@ import { UPGRADE_LIMIT, emptyUpgrades, type TeamUpgrades, type WorldDriver, type
 // Money
 // ===========================================================================
 
-/** What the player starts with. Enough for one good season or two thin ones. */
-export const STARTING_BUDGET_USD = 150_000_000;
+/**
+ * What a normal new team starts with. Enough for one good season or two thin ones.
+ * This and the cap are the "Real season" of `TeamRules.ts`; a team can be founded with others.
+ */
+export const STARTING_BUDGET_USD = REAL_SEASON.budgetUsd;
 
 /**
  * The cost cap, per season.
@@ -46,7 +50,7 @@ export const STARTING_BUDGET_USD = 150_000_000;
  * team-mate" a genuinely different decision from "run a concept aero project":
  * one of them competes for cash and the other competes for cap.
  */
-export const COST_CAP_USD = 135_000_000;
+export const COST_CAP_USD = REAL_SEASON.capUsd!;
 
 /** Under 5% over is a minor breach. Above it the penalties get serious. */
 export const MINOR_BREACH_FRACTION = 0.05;
@@ -65,9 +69,11 @@ export const PRIZE_MONEY_USD: readonly number[] = [
   32_000_000, 29_000_000, 27_000_000, 25_000_000, 23_000_000, 22_000_000,
 ];
 
-export function prizeMoneyFor(constructorPosition: number): number {
+const AVERAGE_PRIZE_USD = PRIZE_MONEY_USD.reduce((a, b) => a + b, 0) / PRIZE_MONEY_USD.length;
+
+export function prizeMoneyFor(constructorPosition: number, rules: Readonly<TeamRules> = REAL_SEASON): number {
   const i = clamp(Math.round(constructorPosition) - 1, 0, PRIZE_MONEY_USD.length - 1);
-  return PRIZE_MONEY_USD[i];
+  return sharePrize(PRIZE_MONEY_USD[i], AVERAGE_PRIZE_USD, rules);
 }
 
 /**
@@ -273,19 +279,19 @@ export function projectCostUsd(
  * player finds out six rounds after the conversation that caused it.
  */
 export function qcFailureChance(
-  spec: AmbitionSpec, dept: DepartmentState,
+  spec: AmbitionSpec, dept: DepartmentState, rules: Readonly<TeamRules> = REAL_SEASON,
 ): number {
   const moraleFactor = 1.6 - 0.8 * (clamp(dept.morale, 0, 100) / 100);
   const facilityFactor = 0.6 + 0.4 * clamp(dept.level, 1, MAX_FACILITY_LEVEL);
-  return clamp01(spec.qcFailure * moraleFactor / facilityFactor);
+  return clamp01(spec.qcFailure * moraleFactor / facilityFactor * failFactor(rules));
 }
 
 /** How long a project takes here. A better facility is a faster one. */
-export function projectRounds(spec: AmbitionSpec, dept: DepartmentState): number {
+export function projectRounds(spec: AmbitionSpec, dept: DepartmentState, rules: Readonly<TeamRules> = REAL_SEASON): number {
   // Level 3 is the reference; level 5 takes about a round off a big project and
   // level 1 adds one.
   const shift = Math.round((3 - clamp(dept.level, 1, MAX_FACILITY_LEVEL)) * spec.rounds * 0.14);
-  return Math.max(1, spec.rounds + shift);
+  return Math.max(1, Math.round((spec.rounds + shift) * timeFactor(rules)));
 }
 
 /**
@@ -598,9 +604,10 @@ export function ledgerExpenditure(l: Ledger): number {
 
 export type BreachSeverity = 'none' | 'minor' | 'major';
 
-export function breachSeverity(spentUsd: number): BreachSeverity {
-  if (spentUsd <= COST_CAP_USD) return 'none';
-  if (spentUsd <= COST_CAP_USD * (1 + MINOR_BREACH_FRACTION)) return 'minor';
+export function breachSeverity(spentUsd: number, rules: Readonly<TeamRules> = REAL_SEASON): BreachSeverity {
+  const cap = capOf(rules);
+  if (spentUsd <= cap) return 'none';
+  if (spentUsd <= cap * (1 + MINOR_BREACH_FRACTION)) return 'minor';
   return 'major';
 }
 
@@ -622,31 +629,32 @@ export interface BreachPenalty {
  * So it can be broken, deliberately, and it costs something the player will feel
  * in the championship they are trying to win.
  */
-export function breachPenaltyFor(spentUsd: number): BreachPenalty {
-  const severity = breachSeverity(spentUsd);
-  const over = Math.max(0, spentUsd - COST_CAP_USD);
+export function breachPenaltyFor(spentUsd: number, rules: Readonly<TeamRules> = REAL_SEASON): BreachPenalty {
+  const severity = breachSeverity(spentUsd, rules), k = penaltyFactor(rules);
+  const over = Math.max(0, spentUsd - capOf(rules));
   if (severity === 'none') {
     return {
       severity, pointsDeducted: 0, developmentBanRounds: 0, fineUsd: 0,
       summary: 'Within the cost cap.',
     };
   }
+  const fineUsd = Math.round(over * (severity === 'minor' ? 0.6 : 1.1) * k);
   if (severity === 'minor') {
-    const points = Math.min(20, 5 + Math.round(over / 1_500_000));
+    const points = Math.round(Math.min(20, 5 + Math.round(over / 1_500_000)) * k);
     return {
       severity, pointsDeducted: points, developmentBanRounds: 0,
-      fineUsd: Math.round(over * 0.6),
+      fineUsd,
       summary: `Minor breach: ${points} constructors' points and a `
-        + `$${(Math.round(over * 0.6) / 1e6).toFixed(1)}M fine.`,
+        + `$${(fineUsd / 1e6).toFixed(1)}M fine.`,
     };
   }
-  const points = Math.min(60, 20 + Math.round(over / 1_200_000));
+  const points = Math.round(Math.min(60, 20 + Math.round(over / 1_200_000)) * k);
   return {
     severity, pointsDeducted: points, developmentBanRounds: 3,
-    fineUsd: Math.round(over * 1.1),
+    fineUsd,
     summary: `Major breach: ${points} constructors' points, no development for the `
       + 'first three rounds of next season, and a '
-      + `$${(Math.round(over * 1.1) / 1e6).toFixed(1)}M fine.`,
+      + `$${(fineUsd / 1e6).toFixed(1)}M fine.`,
   };
 }
 

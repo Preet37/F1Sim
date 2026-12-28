@@ -13,6 +13,7 @@ import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
 import type { EngineLog } from './Engines';
 import type { HeadNews } from './Heads';
+import type { TeamRules } from './TeamRules';
 import type { JobId } from './PracticeJobs';
 import type { SeasonTables } from './DriverRecords';
 
@@ -69,8 +70,10 @@ export const SAVE_VERSION = 2;
  *    be reconstructed is the per-race lifetime counters the accolades read, and
  *    `SaveCodec.backfill` says so by seeding `starts` from the seasons already
  *    in `history` rather than pretending to know how many podiums there were.
+ * 8: `MyTeamState.rules`, the money and rules a team is founded with. A team from
+ *    before that is given the numbers that were constants, so nothing changes for it.
  */
-export const SAVE_MINOR = 7;
+export const SAVE_MINOR = 8;
 
 /** The player, as a driver. Mirrors `WorldDriver` because they are one. */
 export interface PlayerProfile {
@@ -277,6 +280,8 @@ export interface MyTeamState {
 
   /** Cash in the bank. Can go negative; the career says so plainly when it does. */
   cashUsd: number;
+  /** The money and the rules the team was founded with. Read it with `rulesOf`. */
+  rules?: TeamRules;
   /** This season's ledger, itemised. See `src/career/MyTeam.ts`. */
   ledger: Ledger;
 
