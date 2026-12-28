@@ -3997,8 +3997,11 @@ const MAX_TOWER_ROWS = 26;
  * on without the type breaking down. `towerRowPx` divides the budget by the
  * cars actually drawn and lands somewhere between them.
  */
-// 17 on a laptop as well. At 20 a 1280 x 720 window lost three cars, and its type stays at 12px.
-const TOWER_ROW_MIN_PX = { compact: 17, full: 17 };
+// 15 for a field of twenty-two on a laptop, where the leader used to be off the top of the
+// board. Twenty cars get 17, and the type stays at 12px in both.
+const TOWER_ROW_MIN_PX = { compact: 17, full: 15 };
+/** A row is no lower than this while the whole field still fits. */
+const TOWER_ROW_WANT_PX = 17;
 const TOWER_ROW_MAX_PX = { compact: 22, full: 30 };
 
 /**
@@ -4177,9 +4180,10 @@ export function towerFit(
 export function towerRowPx(
   budgetPx: number, shown: number, compact: boolean,
 ): number {
-  const min = compact ? TOWER_ROW_MIN_PX.compact : TOWER_ROW_MIN_PX.full;
+  const least = compact ? TOWER_ROW_MIN_PX.compact : TOWER_ROW_MIN_PX.full;
   const max = compact ? TOWER_ROW_MAX_PX.compact : TOWER_ROW_MAX_PX.full;
-  if (shown <= 0) return min;
+  if (shown <= 0) return least;
+  const min = Math.max(least, Math.min(TOWER_ROW_WANT_PX, Math.floor(budgetPx / shown)));
   const grow = budgetPx - TOWER_GROWTH_RESERVE_PX;
   return Math.max(min, Math.min(max, Math.floor(grow / shown)));
 }
