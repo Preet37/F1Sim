@@ -188,7 +188,7 @@ export function applyDriverAids(
       force = followRoad(car, road, s, asked, share, force);
       // It cannot turn as tightly as the road does, and more power only takes it wider.
       // Not when slow: there it is a car against a wall, and power is what gets it away.
-      if (!led) c.throttle *= 1 - 0.8 * clamp01((Math.abs(asked) - 1) / 0.35) * clamp01((car.speedMs - 20) / 10);
+      if (!led) c.throttle *= 1 - 0.8 * clamp01((Math.abs(asked) - 1) / 0.35) * clamp01((car.speedMs - 8) / 6);
     }
     if (aids.stability) force = catchSlide(car, force);
     const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
