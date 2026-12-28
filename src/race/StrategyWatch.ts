@@ -48,7 +48,12 @@ export interface StrategyContext {
 }
 
 /** Something to ask the driver. The wall puts it on the radio if the radio is free. */
-export interface StrategyOffer { message: string; question: string; reason: string }
+export interface StrategyOffer {
+  message: string; question: string; reason: string;
+  /** The same as facts, for whoever says it out loud. */
+  about: OfferAbout;
+}
+export interface OfferAbout { kind: 'cover' | 'undercut'; who: string; gapS: number }
 
 /** Laps left in the tyres on a car, or infinity while there is nothing to go by. */
 export function tyreLapsLeft(car: CarEntry): number {
@@ -119,6 +124,7 @@ export class StrategyWatch {
             message: `${c.driver.lastName} has stopped from ${gapS.toFixed(1)} behind you, and will be quick on new tyres.`,
             question: 'Box this lap to cover?',
             reason: `Your stop is still to come. ${car.targetPitLap > car.lap ? `The plan says lap ${car.targetPitLap}. ` : ''}Stopping now keeps you in front.`,
+            about: { kind: 'cover', who: c.driver.lastName, gapS },
           };
           this.lastSaid = timeS;
         } else say({ kind: 'rival-in', who: c.driver.lastName, ahead: places > 0, teammate: mate, owed: mine > 0, gapS, ...(early && places < 0 && !mate ? { plan: car.targetPitLap } : {}) });
@@ -170,6 +176,7 @@ export class StrategyWatch {
           question: 'Box this lap for the undercut?',
           reason: `You come out ${r.behind ? r.gapS.toFixed(1) + ' seconds behind ' + r.behind : 'in the lead'}, with clear road.`
             + (past.length === 0 ? '' : past.length === 1 ? ' The one car that goes past you still has to stop.' : ` All ${past.length} cars that go past you still have to stop.`),
+          about: { kind: 'undercut', who: front.driver.lastName, gapS: car.interval },
         };
         return { notes, offer };
       }

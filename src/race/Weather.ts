@@ -2,6 +2,7 @@ import { clamp, clamp01, damp, lerp, Rng, smoothstep } from '../core/MathUtils';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import type { CompoundId } from '../data/tires';
+import type { OfferAbout, StrategyOffer } from './StrategyWatch';
 import { getCompound } from '../data/tires';
 import {
   ALL_COMPOUNDS, crossoverCandidates, forecastCrossoverCase, interToWetWetness,
@@ -1113,6 +1114,8 @@ export interface RadioCall {
   expiresInS: number;
   /** Urgency, for whatever the HUD does with it. */
   priority: 'info' | 'advice' | 'urgent';
+  /** Who it is about, when it is about another car. */
+  about?: OfferAbout;
 }
 
 /** How the driver answered, for whoever is watching. */
@@ -1201,7 +1204,7 @@ export class PitWall {
    * going before them. False if the radio is taken or the driver has just been
    * asked something, and then it is not worth waiting with.
    */
-  propose(offer: { message: string; question: string; reason: string }, compound: CompoundId): boolean {
+  propose(offer: StrategyOffer, compound: CompoundId): boolean {
     if (this.call || this.cooldown > 0 || this.boxRequested) return false;
     this.call = {
       ...offer, id: this.nextId++, action: 'box', compound, confidence: 0.75, expiresInS: OFFER_WINDOW_S * 0.6, priority: 'advice',

@@ -1,0 +1,139 @@
+import type { Mood } from '../story/types';
+
+/**
+ * Who has a voice, and how each of them can say a thing.
+ *
+ * Every voice is invented: a weighted mix of the reference voices that come with the
+ * speech model, so nobody in the game sounds like a voice anybody else is using. Only
+ * `tools/voice` reads the numbers; the game plays what was recorded.
+ *
+ * A STYLE IS A DELIVERY, not a volume. `pitch` lifts the whole voice, `range` makes its
+ * melody swing further, `speed` is how fast the words come. A raised voice needs all
+ * three: turned up on its own, any one of them sounds like a tape at the wrong speed.
+ */
+export interface Style {
+  speed: number;
+  pitch: number;
+  range: number;
+  /** Louder or softer than the voice's normal level, dB. */
+  gain: number;
+}
+
+export interface VoiceSpec {
+  /** Reference voice name to weight. The weights add up to one. */
+  mix: Readonly<Record<string, number>>;
+  accent: 'en-gb' | 'en-us';
+  /** The size of the throat. Under 1 is a bigger person: every resonance is lower. */
+  throat?: number;
+  /** 0 to 1. The voice wavers and some air gets past it. */
+  age?: number;
+  /** Brighter or darker above 2 kHz, dB. */
+  tilt?: number;
+  /** An accent, as sounds said in place of others. Patterns, in IPA. */
+  sounds?: readonly (readonly [string, string])[];
+  styles: Readonly<Record<string, Style>>;
+  /** Kilobits a second, on average. */
+  kbps: number;
+  /** Samples a second, and where the recording stops, Hz. A radio needs very little. */
+  rate: 16000 | 24000;
+  low?: number;
+}
+
+const st = (speed: number, pitch: number, range: number, gain = 0): Style => ({ speed, pitch, range, gain });
+
+/** What a feeling does to a voice: times its speed, its pitch and its melody, and dB. */
+const MOODS: Readonly<Record<Mood, Style>> = {
+  plain: st(1, 1, 1),
+  dry: st(0.97, 0.98, 0.85),
+  warm: st(0.96, 1.02, 1.12, -0.5),
+  amused: st(1.02, 1.05, 1.25),
+  laugh: st(1.05, 1.1, 1.45, 0.5),
+  proud: st(0.96, 1.04, 1.25, 0.5),
+  worried: st(1.06, 1.06, 1.1),
+  sad: st(0.88, 0.95, 0.8, -1.5),
+  tired: st(0.9, 0.95, 0.8, -1),
+  hard: st(1, 0.98, 1.05, 1),
+  quiet: st(0.92, 0.97, 0.88, -2.5),
+  urgent: st(1.16, 1.1, 1.2, 1.5),
+  shout: st(1.14, 1.24, 1.45, 3),
+};
+
+/** Every mood, for somebody whose ordinary way of talking is this. */
+function moods(speed: number, pitch: number, range: number): Record<Mood, Style> {
+  return Object.fromEntries(Object.entries(MOODS).map(([k, m]) => [k,
+    st(speed * m.speed, pitch * m.pitch, range * m.range, m.gain)])) as Record<Mood, Style>;
+}
+
+/** Owen Calder. One man everywhere: low, calm, a little dry. */
+const OWEN = { bm_lewis: 0.6, bm_george: 0.4 };
+/** The two drivers the player can be. */
+const MAN = { am_puck: 0.55, am_liam: 0.45 };
+const WOMAN = { af_heart: 0.7, af_bella: 0.3 };
+
+/** Everything through a headset is recorded small, and clean: the game adds the radio. */
+export const HEADSET = { kbps: 15, rate: 16000, low: 4200 } as const;
+const RADIO = { accent: 'en-gb', ...HEADSET } as const;
+const BOOTH = { kbps: 22, rate: 24000 } as const;
+const SCENE = { accent: 'en-gb', kbps: 22, rate: 24000 } as const;
+
+const helmet = (up: number) => ({
+  flat: st(1.08, 0.97, 0.85),
+  dry: st(1.12, 0.98, 0.9),
+  calm: st(1.14, 1.02, 1),
+  sharp: st(1.24, up, 1.25, 1),
+  happy: st(1.18, up + 0.05, 1.4, 1),
+});
+
+export const CAST = {
+  // --- In a race
+  engineer: {
+    mix: OWEN, ...RADIO,
+    styles: {
+      calm: st(1.1, 1, 1),
+      dry: st(1.07, 0.97, 0.85),
+      warm: st(1.06, 1.02, 1.2),
+      firm: st(1.15, 1.04, 1.1, 0.5),
+      urgent: st(1.22, 1.12, 1.25, 1.5),
+      happy: st(1.14, 1.14, 1.4, 1),
+    },
+  },
+  'driver-m': { mix: MAN, ...RADIO, styles: helmet(1.14) },
+  'driver-f': { mix: WOMAN, ...RADIO, throat: 1.02, styles: helmet(1.11) },
+  /** Miles Renshaw, who calls the race. */
+  lead: {
+    mix: { bm_fable: 0.65, bm_daniel: 0.35 }, accent: 'en-gb', ...BOOTH,
+    styles: {
+      talk: st(1.12, 1.02, 1.1),
+      lively: st(1.18, 1.1, 1.2, 0.5),
+      excited: st(1.24, 1.22, 1.3, 1),
+      roar: st(1.27, 1.34, 1.45, 1.5),
+    },
+  },
+  /** Dex Calloway, who used to drive and explains why. */
+  colour: {
+    mix: { am_michael: 0.55, am_onyx: 0.45 }, accent: 'en-us', ...BOOTH,
+    styles: { talk: st(1.14, 1.02, 1.15), lively: st(1.18, 1.1, 1.3, 0.5) },
+  },
+
+  // --- In the story
+  owen: { mix: OWEN, ...SCENE, styles: moods(1.04, 1, 1.05) },
+  'you-m': { mix: MAN, ...SCENE, styles: moods(1.12, 1.03, 1.1) },
+  'you-f': { mix: WOMAN, ...SCENE, throat: 1.02, styles: moods(1.1, 1.03, 1.1) },
+  /** Sixty-one, exact, never in a hurry. */
+  ruth: { mix: { bf_isabella: 0.6, bf_alice: 0.4 }, ...SCENE, throat: 0.95, age: 0.25, styles: moods(0.98, 0.88, 0.95) },
+  /** A big slow man from Sofia. */
+  ivan: {
+    mix: { am_onyx: 0.5, im_nicola: 0.5 }, ...SCENE, throat: 0.92, styles: moods(0.94, 0.85, 0.85),
+    sounds: [['ɹ', 'ɾ'], ['ð', 'd'], ['ɪŋ', 'iŋk'], ['ɜː', 'ɛɾ']],
+  },
+  /** Twenty-four, and never had to ask twice. */
+  rory: { mix: { am_eric: 0.6, am_fenrir: 0.4 }, ...SCENE, throat: 1.04, styles: moods(1.1, 1.05, 1.15) },
+  /** Seventy-three. Warm, hoarse, takes his time. */
+  walt: { mix: { am_santa: 0.6, bm_george: 0.4 }, ...SCENE, throat: 0.98, age: 1, styles: moods(0.93, 1, 1.05) },
+  /** Level. She is writing it down already. */
+  hanne: { mix: { ff_siwis: 0.65, af_kore: 0.35 }, ...SCENE, styles: moods(1.04, 0.96, 0.8) },
+  /** Every sentence is good news. */
+  dominic: { mix: { hm_psi: 0.35, am_adam: 0.25, zm_yunyang: 0.4 }, ...SCENE, styles: moods(1.02, 1, 1.15) },
+} as const satisfies Record<string, VoiceSpec>;
+
+export type VoiceId = keyof typeof CAST;

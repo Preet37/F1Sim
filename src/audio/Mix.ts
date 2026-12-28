@@ -9,13 +9,14 @@ export interface MixLevels {
   track: number;
   crowd: number;
   radio: number;
+  commentary: number;
   /** Buttons and the menus. */
   menu: number;
 }
 
 export type MixChannel = keyof MixLevels;
 
-export const DEFAULT_MIX: Readonly<MixLevels> = { engine: 1, rivals: 1, track: 1, crowd: 1, radio: 1, menu: 1 };
+export const DEFAULT_MIX: Readonly<MixLevels> = { engine: 1, rivals: 1, track: 1, crowd: 1, radio: 1, commentary: 1, menu: 1 };
 
 /** In the order the settings screen shows them. */
 export const MIX_ROWS: readonly { id: MixChannel; name: string; note: string }[] = [
@@ -23,7 +24,8 @@ export const MIX_ROWS: readonly { id: MixChannel; name: string; note: string }[]
   { id: 'rivals', name: 'Other cars', note: 'Everyone near enough to hear.' },
   { id: 'track', name: 'Tyres, wind and rain', note: 'Also kerbs, gravel, contact and the pit stop.' },
   { id: 'crowd', name: 'Crowd', note: 'Loudest beside the grandstands.' },
-  { id: 'radio', name: 'Team radio', note: 'The voice, and the crackle around it.' },
+  { id: 'radio', name: 'Team radio', note: 'The voices, and the crackle around them.' },
+  { id: 'commentary', name: 'Commentary', note: 'The two people talking about the race.' },
   { id: 'menu', name: 'Menus', note: 'Clicks and button sounds.' },
 ];
 

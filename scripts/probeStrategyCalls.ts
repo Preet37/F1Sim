@@ -15,7 +15,7 @@ import type { TeamNote } from '../src/race/RaceControlManager';
 import { RaceEngine } from '../src/race/RaceEngine';
 import { ALL_COMPOUNDS, crossoverCandidates, crossoverCase, stintLife } from '../src/race/Strategy';
 import { netPosition, stopsOwed, StrategyWatch, type StrategyContext, type StrategyOffer } from '../src/race/StrategyWatch';
-import { teamLine } from '../src/ui/Hud';
+import { teamLine } from '../src/audio/radioLines';
 
 let failed = 0;
 const check = (ok: boolean, what: string): void => { if (!ok) failed++; console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${what}`); };

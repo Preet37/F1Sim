@@ -77,6 +77,7 @@
     "probe:hudstrip": "tsx scripts/probeHudStrip.ts",
     "probe:tower": "tsx scripts/probeTower.ts",
     "probe:radio": "tsx scripts/probeRadio.ts",
+    "probe:voice": "tsx scripts/probeVoice.ts",
     "probe:strategy": "tsx scripts/probeStrategy.ts",
     "probe:weather": "tsx scripts/probeWeather.ts",
     "probe:pitstop": "tsx scripts/probePitStop.ts",

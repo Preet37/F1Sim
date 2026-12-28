@@ -7,6 +7,7 @@ import type { DebrisField } from './DebrisField';
 import { Stewards, type StewardsNotice } from './Stewards';
 import { SafetyCar } from './SafetyCar';
 import type { Offence } from './DrivingStandards';
+import type { OfferAbout } from './StrategyWatch';
 
 /**
  * Race Control: flags, track limits, and penalties.
@@ -342,7 +343,7 @@ export type TeamNote =
    */
   | {
     kind: 'call'; message: string; reason: string; compound: string;
-    question: string | null; callId: number; urgent: boolean;
+    question: string | null; callId: number; urgent: boolean; about?: OfferAbout;
   }
   /** What the wall said back once the driver answered — or did not. */
   | { kind: 'reply'; outcome: 'yes' | 'no' | 'lapsed'; compound: string }

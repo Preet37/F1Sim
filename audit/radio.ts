@@ -2,7 +2,12 @@ import {
   RadioChain, BAND_LOW_HZ, BAND_HIGH_HZ, BAND_ORDER, CASCADE_EDGE_FACTOR,
   SQUELCH_OPEN_MS, SQUELCH_CLOSE_MS, SPEECH_LEAD_MS, BED_LEVEL,
 } from '../src/audio/RadioChain';
+import { CAST } from '../src/audio/cast';
+import type { Phrase, Said } from '../src/audio/phrases';
+import { fillIn } from '../src/audio/phrases';
+import { RADIO } from '../src/audio/script/radio';
 import { estimateSpeechMs, TeamRadio } from '../src/audio/TeamRadio';
+import { VoiceBank } from '../src/audio/VoiceBank';
 
 /**
  * Renders the REAL radio chain into an OfflineAudioContext so it can be
@@ -76,10 +81,9 @@ export interface TransmissionMeasurement {
 /**
  * A whole transmission with nothing said in it.
  *
- * The voice is not in this graph and cannot be — see the header of
- * `RadioChain` — so what gets rendered is the squelch at both ends and the bed
- * in between, which is precisely the part we are responsible for. `speechSec`
- * stands in for how long somebody would have been talking.
+ * What gets rendered is the squelch at both ends and the bed in between. `speechSec`
+ * stands in for how long somebody would have been talking. `measureOnAir` has the
+ * voice in it.
  */
 export async function measureTransmission(
   speechSec: number, quality = 1, dropoutAtSec: number | null = null,
@@ -124,92 +128,131 @@ export async function measureTransmission(
   };
 }
 
-/**
- * What this browser actually exposes.
- *
- * Asserted on every run, because the whole design rests on the answer being
- * "nothing". If a browser ever grows a way to route synthesised speech into
- * WebAudio, this is what notices — and the right response would be to rebuild
- * the chain around the voice rather than around it.
- */
-export function probeSpeechApi(): Record<string, unknown> {
-  const supported = typeof speechSynthesis !== 'undefined';
-  const utterKeys = supported ? Object.getOwnPropertyNames(SpeechSynthesisUtterance.prototype) : [];
-  const synthKeys = supported ? Object.getOwnPropertyNames(Object.getPrototypeOf(speechSynthesis)) : [];
-  const routing = [...utterKeys, ...synthKeys].filter(
-    (k) => /stream|audionode|output|destination|sink|capture|mediastream/i.test(k),
-  );
-  return {
-    supported,
-    utterKeys,
-    synthKeys,
-    routingHooks: routing,
-    hasBoundary: utterKeys.includes('onboundary'),
-    voiceCount: supported ? speechSynthesis.getVoices().length : 0,
+// --- The recordings -------------------------------------------------------------
+
+/** The game's own bank, with the engineer and the driver in it. */
+async function voices(ctx: BaseAudioContext): Promise<{ bank: VoiceBank; engineer: boolean; driver: boolean }> {
+  const bank = new VoiceBank();
+  bank.attach(ctx);
+  return { bank, engineer: await bank.load('radio'), driver: await bank.choose('driver-m') };
+}
+
+/** Lines that are one recording from end to end. */
+function wholeLines(voice: Phrase['voice']): Said[] {
+  const out = new Map<string, Said>();
+  for (const ways of RADIO.values()) {
+    for (const way of ways) {
+      for (const p of way.turns) {
+        const said = p.voice === voice && p.pieces.length === 1 ? fillIn(p, {}, () => true) : null;
+        if (said) out.set(said.parts[0].clip, said);
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** The line that is the closest to so many letters. */
+const lineOf = (lines: readonly Said[], letters: number): Said =>
+  [...lines].sort((a, b) => Math.abs(a.text.length - letters) - Math.abs(b.text.length - letters))[0];
+
+export interface VoiceSample { text: string; ms: number; estimateMs: number; pitchHz: number; peak: number }
+
+export interface VoiceReport {
+  engineer: boolean;
+  driver: boolean;
+  /** Every voice in the cast that the game calls the engineer. */
+  voices: string[];
+  samples: VoiceSample[];
+  missing: number;
+}
+
+/** Every whole line of the engineer's, decoded the way the game decodes it, and measured. */
+export async function measureVoices(): Promise<VoiceReport> {
+  const ctx = new OfflineAudioContext(1, SR, SR);
+  const { bank, engineer, driver } = await voices(ctx);
+  const out: VoiceReport = {
+    engineer, driver, voices: Object.keys(CAST).filter((v) => /engineer/.test(v)), samples: [], missing: 0,
   };
+  if (!engineer) return out;
+  for (const said of wholeLines('engineer')) {
+    const take = await bank.prepare(said.parts);
+    if (!take) { out.missing++; continue; }
+    const { buffer, start, seconds } = take.pieces[0].sound;
+    const x = buffer.getChannelData(0).subarray(Math.floor(start * buffer.sampleRate), Math.floor((start + seconds) * buffer.sampleRate));
+    out.samples.push({
+      text: said.text, ms: seconds * 1000, estimateMs: estimateSpeechMs(said.text),
+      pitchHz: pitchOf(x, buffer.sampleRate), peak: x.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+    });
+  }
+  return out;
 }
 
-/** Waits for `getVoices()` to populate, which on macOS Chrome takes seconds. */
-export function waitForVoices(timeoutMs = 6000): Promise<number> {
-  return new Promise((res) => {
-    const t0 = performance.now();
-    const tick = (): void => {
-      const n = speechSynthesis.getVoices().length;
-      if (n > 0 || performance.now() - t0 > timeoutMs) return res(n);
-      setTimeout(tick, 150);
-    };
-    tick();
-  });
+/** The middle of the pitches in a recording, by how well the sound lines up with itself a little later. */
+function pitchOf(x: Float32Array, rate: number): number {
+  const step = Math.max(1, Math.round(rate / 8000));
+  const hz = rate / step;
+  const y = new Float32Array(Math.floor(x.length / step));
+  for (let i = 0; i < y.length; i++) { let s = 0; for (let k = 0; k < step; k++) s += x[i * step + k]; y[i] = s / step; }
+  const size = Math.floor(hz * 0.045);
+  const found: number[] = [];
+  for (let at = 0; at + size * 2 < y.length; at += Math.floor(size * 0.6)) {
+    let power = 0;
+    for (let i = 0; i < size; i++) power += y[at + i] ** 2;
+    if (power / size < 0.0006) continue;
+    let best = 0, lag = 0;
+    for (let l = Math.floor(hz / 320); l <= Math.floor(hz / 62); l++) {
+      let a = 0, b = 0;
+      for (let i = 0; i < size; i++) { a += y[at + i] * y[at + i + l]; b += y[at + i + l] ** 2; }
+      const r = a / Math.sqrt(power * b + 1e-9);
+      // The first good one: twice as long fits as well, and is an octave too low.
+      if (r > best * 1.06) { best = r; lag = l; }
+    }
+    if (best > 0.72) found.push(hz / lag);
+  }
+  found.sort((a, b) => a - b);
+  return found[Math.floor(found.length / 2)] ?? 0;
 }
 
-export interface SpeechTiming {
-  ok: boolean;
-  reason: string;
-  onstartMs: number;
-  firstBoundaryMs: number;
-  lastBoundaryMs: number;
-  onendMs: number;
-  boundaryCount: number;
-  /** What `estimateSpeechMs` predicted, for comparison with the real thing. */
-  estimateMs: number;
-  /** Real audible span: first boundary to onend. */
-  measuredMs: number;
-}
+export interface OnAir { voiceDb: number; bedDb: number; lowDb: number; highDb: number; peak: number }
 
-/**
- * Speaks a real line and times it.
- *
- * This is the calibration behind the fallback typewriter clock, and the check
- * on the claim that `onstart` fires long before any sound.
- */
-export function measureSpeechTiming(text: string, rate: number): Promise<SpeechTiming> {
-  return new Promise((res) => {
-    const r: SpeechTiming = {
-      ok: false, reason: '', onstartMs: -1, firstBoundaryMs: -1, lastBoundaryMs: -1,
-      onendMs: -1, boundaryCount: 0, estimateMs: estimateSpeechMs(text, rate), measuredMs: -1,
-    };
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = rate;
-    const t0 = performance.now();
-    const at = (): number => Math.round(performance.now() - t0);
-    u.onstart = () => { r.onstartMs = at(); };
-    u.onboundary = (ev) => {
-      if (ev.name && ev.name !== 'word') return;
-      r.boundaryCount++;
-      if (r.firstBoundaryMs < 0) r.firstBoundaryMs = at();
-      r.lastBoundaryMs = at();
-    };
-    u.onend = () => {
-      r.onendMs = at();
-      r.measuredMs = r.firstBoundaryMs >= 0 ? r.onendMs - r.firstBoundaryMs : r.onendMs - r.onstartMs;
-      r.ok = true;
-      r.reason = 'end';
-      res(r);
-    };
-    u.onerror = (ev) => { r.reason = 'error:' + ev.error; res(r); };
-    setTimeout(() => { if (!r.ok) { r.reason = r.reason || 'timeout'; res(r); } }, 25000);
-    speechSynthesis.speak(u);
-  });
+/** One of his sentences through the real chain: how loud, and how much is left outside the band. */
+export async function measureOnAir(): Promise<OnAir | null> {
+  const seconds = 6;
+  const ctx = new OfflineAudioContext(1, SR * seconds, SR);
+  const { bank, engineer } = await voices(ctx);
+  if (!engineer) return null;
+  const take = await bank.prepare(lineOf(wholeLines('engineer'), 60).parts);
+  if (!take) return null;
+  const chain = new RadioChain(ctx, ctx.destination);
+  chain.open(0.1);
+  bank.play(take, chain.voice, 0.1 + SPEECH_LEAD_MS / 1000);
+  const end = 0.1 + SPEECH_LEAD_MS / 1000 + take.seconds;
+  // Long enough after the last word for the noise under him to be heard alone.
+  chain.close(end + 0.5);
+  const heard = await ctx.startRendering();
+  const x = heard.getChannelData(0);
+  const db = (from: number, to: number, y: Float32Array = x): number => {
+    let s = 0;
+    const a = Math.floor(from * SR), b = Math.floor(to * SR);
+    for (let i = a; i < b; i++) s += y[i] ** 2;
+    return 10 * Math.log10(s / (b - a) + 1e-14);
+  };
+  const only = async (type: BiquadFilterType, hz: number): Promise<number> => {
+    const c = new OfflineAudioContext(1, x.length, SR);
+    const src = c.createBufferSource();
+    src.buffer = heard;
+    let node: AudioNode = src;
+    for (let i = 0; i < 4; i++) { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = hz; node = node.connect(f); }
+    node.connect(c.destination);
+    src.start(0);
+    return db(0.1 + SPEECH_LEAD_MS / 1000, end, (await c.startRendering()).getChannelData(0));
+  };
+  const voiceDb = db(0.1 + SPEECH_LEAD_MS / 1000, end);
+  return {
+    voiceDb, bedDb: db(end + 0.15, end + 0.42),
+    lowDb: await only('lowpass', 130) - voiceDb, highDb: await only('highpass', 6500) - voiceDb,
+    peak: x.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+  };
 }
 
 export interface RadioEventRecord {
@@ -225,10 +268,9 @@ export interface RadioEventRecord {
    *
    * THE POINT OF THIS FIELD. Without it the only thing assertable about the
    * event stream is the ORDER, and the order is the same whether `speech` is
-   * emitted on the first `boundary` (correct) or on `onstart` (1.1 s early,
-   * and the exact fault `TeamRadio` exists to prevent) — because `onstart`
-   * precedes the first word too. With it, `speech` and the first real `word`
-   * can be required to land in the same task.
+   * emitted with the first word (correct) or with the click of the key (early,
+   * and the exact fault `TeamRadio` exists to prevent). With it, `speech` and the
+   * first real `word` can be required to land together.
    */
   atMs: number;
 }
@@ -243,7 +285,7 @@ export interface ExerciseResult {
   interrupterId: number | null;
   /** Phase 3: the ids `speakExchange` returned, in order. */
   exchangeIds: number[];
-  /** Whether the voice was actually available on this machine. */
+  /** Whether there were recordings to play. */
   spoken: boolean;
 }
 
@@ -272,20 +314,21 @@ export interface ExerciseResult {
  *      card, and which was likewise never exercised.
  */
 export async function exerciseRadio(): Promise<ExerciseResult> {
-  const { TeamRadio: TR } = await import('../src/audio/TeamRadio');
   const ctx = new AudioContext();
   await ctx.resume();
-  const radio = new TR();
+  const { bank, engineer, driver } = await voices(ctx);
+  const radio = new TeamRadio();
+  const wall = wholeLines('engineer'), seat = wholeLines('driver');
   const out: ExerciseResult = {
     events: [], spokenIds: [], droppedStale: false,
     interruptedId: null, interrupterId: null, exchangeIds: [],
-    spoken: TR.supported && speechSynthesis.getVoices().length > 0,
+    spoken: engineer && driver,
   };
+  const speak = (said: Said, o: Parameters<TeamRadio['speak']>[1]): number | null => radio.speak(said.text, { ...o, said });
 
   const t0 = performance.now();
-  radio.attach(ctx, ctx.destination, () => { /* ducking is measured elsewhere */ });
+  radio.attach(ctx, ctx.destination, () => { /* ducking is measured elsewhere */ }, bank);
   radio.setEnabled(true);
-  radio.setVolume(1);
 
   radio.addListener((ev) => {
     const base = {
@@ -314,11 +357,11 @@ export async function exerciseRadio(): Promise<ExerciseResult> {
     id !== null && out.events.some((e) => e.id === id && e.type === 'end');
 
   // --- 1. Queue, order and drop ---------------------------------------------
-  const a = radio.speak('Box box this lap.', { speaker: 'engineer' });
+  const a = speak(lineOf(wall, 40), { speaker: 'engineer' });
   // Queued behind `a` with a lifetime it cannot possibly survive: by the time
   // `a` has finished this is long dead and must be dropped unspoken.
-  const stale = radio.speak('Gap is now four tenths.', { speaker: 'engineer', ttlMs: 1 });
-  const b = radio.speak('Understood.', { speaker: 'driver' });
+  const stale = speak(lineOf(wall, 30), { speaker: 'engineer', ttlMs: 1 });
+  const b = speak(lineOf(seat, 12), { speaker: 'driver' });
   if (a !== null) out.spokenIds.push(a);
   if (b !== null) out.spokenIds.push(b);
 
@@ -334,35 +377,23 @@ export async function exerciseRadio(): Promise<ExerciseResult> {
   // --- 2. Interrupt ----------------------------------------------------------
   // Long enough that there is no chance of it finishing on its own before the
   // safety car call arrives.
-  const c = radio.speak(
-    'Target lap time is one minute thirty four point two, and we are looking at '
-    + 'the car behind for the next five laps.',
-    { speaker: 'engineer', priority: 0, ttlMs: 20000 },
-  );
+  const c = speak(lineOf(wall, 110), { speaker: 'engineer', priority: 0, ttlMs: 20000 });
   out.interruptedId = c;
   // Wait until it is genuinely mid-transmission — not merely queued — so that
   // what follows is an interrupt rather than a reordering of the queue.
   await until(() => out.events.some((e) => e.id === c && e.type === 'speech'), 12000);
-  const d = radio.speak('Safety car safety car.', {
-    speaker: 'control', priority: 5, ttlMs: 20000,
-  });
+  const d = speak(lineOf(wall, 24), { speaker: 'engineer', priority: 5, ttlMs: 20000 });
   out.interrupterId = d;
   await until(() => ended(d), 20000);
 
   // --- 3. A whole exchange ---------------------------------------------------
   //
-  // THE DRIVER'S TURN IS UNVOICED, exactly as `Hud.typeExchange` sends it:
-  //
-  //   "i just atp wouldn't say anything for the audio if its a conversation
-  //    because you don't need to be saying what the driver says ykwim?"
-  //
-  // It must still produce `open`, `word` and `end` and must still take about as
-  // long as saying it would — a card that flicks instantly through the reply
-  // reads as a bug — so the probe checks that turn two's words are all
-  // ESTIMATED while turn one's come from real boundaries.
+  // The second turn is one the player has switched off: "Your voice on the radio: Silent".
+  // It must still produce `open`, `word` and `end`, and still take about as long as saying
+  // it would, because a card that flicks instantly through the reply reads as a bug.
   out.exchangeIds = radio.speakExchange([
-    { speaker: 'engineer', text: 'Box box. Soft on the left.' },
-    { speaker: 'driver', text: 'Understood, box this lap.', voiced: false },
+    { speaker: 'engineer', text: lineOf(wall, 45).text, said: lineOf(wall, 45) },
+    { speaker: 'driver', text: lineOf(seat, 25).text, said: lineOf(seat, 25), voiced: false },
   ], { tag: 'exchange', ttlMs: 20000 });
   await until(
     () => out.exchangeIds.length > 0 && out.exchangeIds.every((id) => ended(id)),
@@ -375,27 +406,25 @@ export async function exerciseRadio(): Promise<ExerciseResult> {
 }
 
 /**
- * The same class with the voice switched OFF, which is the default state.
+ * The same class with the voice switched OFF, or with no recordings to play.
  *
  * This is the check that the event stream and the audio switch are two
  * different things. An earlier version returned `null` from `speak` when
  * disabled, so a HUD driven off this clock would have received no `open`, no
- * `word` and no `end`, and would have shown NO CARD AT ALL to the overwhelming
- * majority of players — which is not a subtle failure, and nothing tested it.
+ * `word` and no `end`, and would have shown NO CARD AT ALL, which is not a subtle
+ * failure, and nothing tested it.
  */
 export async function exerciseSilent(): Promise<ExerciseResult> {
-  const { TeamRadio: TR } = await import('../src/audio/TeamRadio');
   const ctx = new AudioContext();
   await ctx.resume();
-  const radio = new TR();
+  const radio = new TeamRadio();
   const out: ExerciseResult = {
     events: [], spokenIds: [], droppedStale: false,
     interruptedId: null, interrupterId: null, exchangeIds: [], spoken: false,
   };
   const t0 = performance.now();
   radio.attach(ctx, ctx.destination, () => { /* nothing to duck */ });
-  // NOT enabled. This is the shipped default.
-  radio.setVolume(1);
+  // NOT enabled.
   radio.addListener((ev) => {
     const base = {
       type: ev.type, id: ev.transmission.id, speaker: ev.transmission.speaker,
@@ -428,47 +457,6 @@ export async function exerciseSilent(): Promise<ExerciseResult> {
   return out;
 }
 
-/**
- * What the one-male-voice search found on this platform.
- *
- * Reported rather than assumed, because `SpeechSynthesisVoice` has no gender
- * field and the choice is therefore made from a hard-coded list of names — the
- * kind of thing that is right on the machine it was written on. See
- * `TeamRadio.voiceReport`.
- */
-export function voiceReport(): Record<string, unknown> {
-  const radio = new TeamRadio();
-  const ctx = new OfflineAudioContext(1, 128, SR);
-  radio.attach(ctx, ctx.destination, () => { /* no ducking in a probe */ });
-  const first = radio.voiceReport();
-  // RESOLVED ONCE AND STABLE. A race engineer who is a different man each time
-  // he keys up is a worse bug than any individual choice of man, and the
-  // resolution runs lazily on every transmission — so it is asked four times
-  // here and the probe requires four identical answers. Twice on this instance
-  // and twice on a fresh one, because the two failure modes are different: a
-  // cache that does not hold, and a choice that is not deterministic.
-  const again = radio.voiceReport();
-  const other = new TeamRadio();
-  const octx = new OfflineAudioContext(1, 128, SR);
-  other.attach(octx, octx.destination, () => { /* no ducking in a probe */ });
-  const fresh = other.voiceReport();
-  const fresh2 = other.voiceReport();
-  return {
-    ...first,
-    stable: first.name === again.name && first.name === fresh.name
-      && first.name === fresh2.name,
-    resolutions: [first.name, again.name, fresh.name, fresh2.name],
-  };
-}
-
-/** Which voice each speaker resolved to on this platform. */
-export function describeVoices(): Record<string, string> {
-  const radio = new TeamRadio();
-  const ctx = new OfflineAudioContext(1, 128, SR);
-  radio.attach(ctx, ctx.destination, () => { /* no ducking in a probe */ });
-  return radio.describeVoices();
-}
-
 export const CONSTANTS = {
   BAND_LOW_HZ, BAND_HIGH_HZ, BAND_ORDER, CASCADE_EDGE_FACTOR,
   SQUELCH_OPEN_MS, SQUELCH_CLOSE_MS, SPEECH_LEAD_MS, BED_LEVEL,
@@ -479,11 +467,8 @@ declare global {
     RADIO_PROBE: {
       measureResponse: typeof measureResponse;
       measureTransmission: typeof measureTransmission;
-      probeSpeechApi: typeof probeSpeechApi;
-      waitForVoices: typeof waitForVoices;
-      measureSpeechTiming: typeof measureSpeechTiming;
-      describeVoices: typeof describeVoices;
-      voiceReport: typeof voiceReport;
+      measureVoices: typeof measureVoices;
+      measureOnAir: typeof measureOnAir;
       exerciseRadio: typeof exerciseRadio;
       exerciseSilent: typeof exerciseSilent;
       CONSTANTS: typeof CONSTANTS;
@@ -492,7 +477,6 @@ declare global {
 }
 
 window.RADIO_PROBE = {
-  measureResponse, measureTransmission, probeSpeechApi, waitForVoices,
-  measureSpeechTiming, describeVoices, voiceReport, exerciseRadio, exerciseSilent,
+  measureResponse, measureTransmission, measureVoices, measureOnAir, exerciseRadio, exerciseSilent,
   CONSTANTS,
 };
