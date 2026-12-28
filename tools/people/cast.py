@@ -365,8 +365,8 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None, pi
             q.tris = int(q.tris * (.62 if small else 1.))
         for q in pieces:
             if q.hangs:
-                legs = [z.part for z in pieces if not z.hangs and z.part.w[:, [BONE['thighL'], BONE['thighR']]].sum(1).mean() > .3]; seat(q.part, legs, at); hem = q.part.p[arm_share(q.part) < .3, 1].min()
-                for z in legs:                                    # what it covers draws back, so that fewer triangles do not bring it through
+                legs = [z.part for z in pieces if not z.hangs and z.tris and z.part.w[:, [BONE['thighL'], BONE['thighR']]].sum(1).mean() > .3]; seat(q.part, legs, at); hem = q.part.p[arm_share(q.part) < .3, 1].min()
+                for z in legs:                                    # what it covers draws back, so that fewer triangles do not bring it through; a notebook in a pocket (tris 0) is thinner than that, and would turn inside out
                     z.p = z.p - z.n * (.014 * smooth(hem + .02, hem + .07, z.p[:, 1]))[:, None]
         tree = tree_of(*([(full.p, full.tri)] if full else []), *((q.part.p, q.part.tri) for q in pieces)); worn, colour, bumps_, team, prints = dress(pieces, tree, tmp, thin, 1024 if small else 1536); parts.append(worn)
         keep(colour, f'{out}/{who}-wear.webp', spec.get('wear_q', 78 if small else 84)); keep(bumps_, f'{out}/{who}-wear-n.webp', spec.get('wear_n_q', 80 if small else 76), small and (768, 768)); tinted = {}
