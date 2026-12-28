@@ -76,7 +76,7 @@ export class Stage {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.lens = new Lens(this.renderer, low ? 0 : 4);
+    this.lens = new Lens(this.renderer, low ? 2 : 4);
 
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);

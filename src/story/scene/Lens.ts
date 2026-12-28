@@ -4,7 +4,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 /**
  * The glass between a scene and the screen: focus, glow, grade and grain.
  *
- * The scene is drawn once, with four samples a pixel. Everything out of focus is
+ * The scene is drawn once, with four samples a pixel, or two on a slow computer. Everything out of focus is
  * worked out at half size, where it costs a quarter and is going to be blurred
  * anyway, and laid back over the sharp picture by how far out of focus it is.
  */
@@ -94,11 +94,24 @@ export class Lens {
     this.up.blendSrc = THREE.OneFactor; this.up.blendDst = THREE.OneFactor;
     this.up.transparent = true;
     this.print = quad(`uniform sampler2D tScene; uniform sampler2D tSoft; uniform sampler2D tGlow; uniform float uGlow; uniform float uTime; uniform float uFade; uniform float uShape;
-      uniform float uVignette; uniform float uWarmth; uniform float uContrast; uniform float uSaturation; uniform float uLift;${COC}
+      uniform float uVignette; uniform float uWarmth; uniform float uContrast; uniform float uSaturation; uniform float uLift; uniform vec2 uPx;${COC}
       void main() {
         vec4 sharp = texture2D( tScene, vUv ), soft = texture2D( tSoft, vUv );
-        float c = max( abs( coc( metres( vUv ) ) ), soft.a );
+        float own = abs( coc( metres( vUv ) ) ), c = max( own, soft.a );
         vec3 col = mix( min( sharp.rgb, vec3( 40.0 ) ), soft.rgb, smoothstep( 0.0009, 0.0026, c ) );
+        // The outermost pixel of somebody in focus is part them and part what is far behind, and its depth is that of what is behind.
+        // Blurred with the rest it would leave a stair, so how much of it is them is worked out from its colour.
+        if ( own > 0.0009 ) {
+          float least = own; vec2 at = vUv;
+          for ( int i = 0; i < 4; i ++ ) {
+            vec2 to = vUv + vec2( i < 2 ? float( i ) * 2.0 - 1.0 : 0.0, i < 2 ? 0.0 : float( i ) * 2.0 - 5.0 ) * uPx; float k = abs( coc( metres( to ) ) );
+            if ( k < least ) { least = k; at = to; }
+          }
+          if ( least < 0.0009 ) {
+            vec3 them = min( texture2D( tScene, at ).rgb, vec3( 40.0 ) ) - col;
+            col += them * clamp( dot( min( sharp.rgb, vec3( 40.0 ) ) - col, them ) / max( dot( them, them ), 1e-5 ), 0.0, 1.0 );
+          }
+        }
         col += texture2D( tGlow, vUv ).rgb * uGlow;
         vec2 p = ( vUv - 0.5 ) * vec2( uShape, 1.0 );
         col *= mix( 1.0, smoothstep( 1.25, 0.25, length( p ) ), uVignette );
@@ -116,7 +129,7 @@ export class Lens {
         gl_FragColor = vec4( g * uFade, 1.0 );
       }`, {
       tScene: scene, tSoft: { value: this.soft.texture }, tGlow: { value: this.glow[0].texture }, uGlow: { value: 0.16 }, uTime: { value: 0 }, uFade: { value: 1 }, uShape: { value: 1.78 },
-      uVignette: { value: 0.35 }, uWarmth: { value: 0 }, uContrast: { value: 0.3 }, uSaturation: { value: 1 }, uLift: { value: 0.01 }, tDepth, uClip, uFocus,
+      uVignette: { value: 0.35 }, uWarmth: { value: 0 }, uContrast: { value: 0.3 }, uSaturation: { value: 1 }, uLift: { value: 0.01 }, uPx: { value: new THREE.Vector2() }, tDepth, uClip, uFocus,
     }, true);
   }
 
@@ -131,7 +144,7 @@ export class Lens {
     this.half.setSize(hw, hh);
     this.soft.setSize(hw, hh);
     this.glow.forEach((g, i) => g.setSize(Math.max(2, hw >> (i + 1)), Math.max(2, hh >> (i + 1))));
-    (this.take.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h);
+    for (const m of [this.take, this.print]) (m.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h);
     this.spread.uniforms.uShape.value = h / w;
     this.print.uniforms.uShape.value = w / h;
   }
