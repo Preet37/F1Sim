@@ -33,6 +33,9 @@ export interface WheelData {
   totalLaps: number;
   tyreFront: TyreHeat;
   tyreRear: TyreHeat;
+  /** The same tyres in degrees. */
+  tyreFrontC: number;
+  tyreRearC: number;
   /** Share of the braking done by the front, 0..1. */
   brakeBias: number;
   /** Laps of fuel to spare, negative when short. Null until a lap has been measured. */
@@ -45,7 +48,7 @@ export interface WheelData {
 export function newWheelData(): WheelData {
   return {
     ersMode: 'balanced', lapDeltaS: null, position: 0, lap: 0, totalLaps: 0,
-    tyreFront: 'ideal', tyreRear: 'ideal', brakeBias: 0, fuelSpareLaps: null, alert: null, onLimiter: false,
+    tyreFront: 'ideal', tyreRear: 'ideal', tyreFrontC: 0, tyreRearC: 0, brakeBias: 0, fuelSpareLaps: null, alert: null, onLimiter: false,
   };
 }
 
@@ -101,6 +104,8 @@ export function readWheelData(engine: RaceEngine, car: CarEntry, ersMode: ErsMod
   out.lap = race ? Math.min(Math.max(car.lap, 1), out.totalLaps) : car.lap;
   out.tyreFront = tyreHeat(p.frontTires);
   out.tyreRear = tyreHeat(p.rearTires);
+  out.tyreFrontC = p.frontTires.tempC;
+  out.tyreRearC = p.rearTires.tempC;
   out.brakeBias = p.brakeBiasFront;
   out.fuelSpareLaps = fuelSpareLaps(engine, car);
   out.alert = alertFor(engine, car);
