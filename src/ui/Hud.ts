@@ -365,6 +365,9 @@ export class Hud {
   private throttlePad!: HTMLElement;
   private brakePad!: HTMLElement;
   private stickRest!: HTMLElement;
+  private wheelPanel!: HTMLElement;
+  private carPanel!: HTMLElement;
+  private gapsPanel!: HTMLElement;
   private safeRuler!: HTMLElement;
 
   /**
@@ -611,6 +614,7 @@ export class Hud {
     // vision, which is why it gets the largest, highest-contrast element rather
     // than the speed.
     const bottom = this.el('hud-panel hud-wheel', this.root);
+    this.wheelPanel = bottom;
 
     // Shift lights across the top edge. Green to amber to red, then flashing
     // at the limiter — you learn the position of the light you shift on, which
@@ -650,6 +654,7 @@ export class Hud {
 
     // --- Bottom left: tyres and fuel --------------------------------------
     const carPanel = this.el('hud-panel hud-carstate', this.root);
+    this.carPanel = carPanel;
     const tyreHeader = this.el('hud-tyreheader', carPanel);
     this.tyreCompound = this.el('hud-compound', tyreHeader, '');
     this.tyrePlan = this.el('hud-tyreplan', tyreHeader, '');
@@ -678,6 +683,7 @@ export class Hud {
 
     // --- Gaps -------------------------------------------------------------
     const gaps = this.el('hud-panel hud-gaps', this.root);
+    this.gapsPanel = gaps;
     for (const side of ['Ahead', 'Behind'] as const) {
       const cell = this.el('hud-gap', gaps);
       this.el('hud-gaplabel', cell, side);
@@ -1125,6 +1131,8 @@ export class Hud {
       : COMPONENT_NAMES[worst.id] + ' ' + Math.round(worst.health * 100) + '%';
     setText(this.damageSummary, text);
     setClass(this.damageSummary, 'hud-damagesummary dmg-text-' + band);
+    // On a phone the diagram has the map's place, and only while it has something to say.
+    this.root.classList.toggle('is-hurt', band === 'damaged' || band === 'critical');
   }
 
   /**
@@ -1559,7 +1567,7 @@ export class Hud {
     const standings = engine.standings;
     const fit = towerFit(
       window.innerWidth / this.scale, this.tall, this.mirrorFloorPx, this.towerChromePx,
-      this.pitSheetOpen);
+      this.pitSheetOpen, this.phoneFootPx);
     // THE TOWER GIVES WAY TO THE PIT SHEET on a short screen. 390 pixels of
     // height leaves the notice rail an 82-pixel band between the running order
     // and the tyre panel, and no arrangement of a tyre choice and a wing choice
@@ -3078,18 +3086,73 @@ export class Hud {
     const right = pads.stick ? pads.brake : pads.throttle;
     const steer = pads.stick ? 'stick' : 'turn';
     const key = [size, this.scale, steer].join();
-    if (key === this.padsFor) return;
-    this.padsFor = key;
-    this.root.dataset.steer = steer;
-    this.root.style.setProperty('--pad-l', at(left.x + left.w));
-    this.root.style.setProperty('--pad-r', at(w - right.x));
-    this.root.style.setProperty('--pad-top', at(h - pads.throttle.y));
+    if (key !== this.padsFor) {
+      this.padsFor = key;
+      this.root.dataset.steer = steer;
+      this.root.style.setProperty('--pad-l', at(left.x + left.w));
+      this.root.style.setProperty('--pad-r', at(w - right.x));
+      this.root.style.setProperty('--pad-top', at(h - pads.throttle.y));
+      this.padTopPx = (h - pads.throttle.y) / this.scale;
+      this.stripAt = 0;
+    }
+    this.placeStrip(input.touchSafe.t);
   }
   private padsFor = '';
+  /** From the bottom of the screen to the top of the pedals, in the HUD's own pixels. */
+  private padTopPx = 0;
+
+  /**
+   * How much of the height under the running order is spoken for on a phone, or 0
+   * where the usual rail is. Sideways it stands on the tyres and the left thumb's
+   * pad; upright it stops where the sky does, so the road and the car are clear.
+   */
+  private phoneFootPx = 0;
+  private stripAt = 0;
+
+  /**
+   * The messages on a phone hang in the strip of sky between the two columns, under
+   * whatever else is up there: the lights, race control, what the story wants. All
+   * of those have a height of their own, so it is measured, four times a second.
+   */
+  private placeStrip(safeTop: number): void {
+    const now = performance.now();
+    if (now - this.stripAt < 250) return;
+    this.stripAt = now;
+    const w = window.innerWidth / this.scale, h = this.tall;
+    const wide = h <= 470 && w > h, upright = w <= 620 && h > w;
+    if (!wide && !upright) { this.phoneFootPx = 0; return; }
+    const low = (...els: (Element | null | undefined)[]): number => {
+      let y = 0;
+      for (const el of els) {
+        const r = el?.getBoundingClientRect();
+        if (r && r.height > 0) y = Math.max(y, r.bottom / this.scale);
+      }
+      return Math.round(y);
+    };
+    if (wide) {
+      const tyres = this.carPanel.offsetHeight;
+      this.phoneFootPx = Math.max(this.mirrorFloorPx > h * 0.4 ? this.mirrorFloorPx + 6 : 0,
+        this.padTopPx + 6 + (tyres > 0 ? tyres + 6 : 0)) + safeTop;
+    } else {
+      this.phoneFootPx = h * PHONE_ROAD_SHARE + safeTop;
+      this.root.style.setProperty('--cols-bottom', low(this.tower, this.wheelPanel, this.gapsPanel) + 'px');
+    }
+    // On the page and not on the display: what the story says stands beside the display.
+    const app = this.root.parentElement ?? this.root;
+    const inSchool = app.classList.contains('in-school');
+    const above = low(this.startLights, this.controlStack, app.querySelector('.moment-goals'),
+      wide && inSchool ? null : app.querySelector('.school'));
+    app.style.setProperty('--strip-top', (above > 0 ? above + 6 : 0) + 'px');
+    const said = app.querySelector<HTMLElement>('.render-tier-notice');
+    const under = Math.max(above, low(app.querySelector('.moment-words.is-racing'),
+      said && said.style.opacity !== '0' ? said : null));
+    app.style.setProperty('--strip-rail', (under > 0 ? under + 6 : 0) + 'px');
+  }
 
   private updateTouch(input: InputController, player: CarEntry): void {
     this.root.classList.toggle('is-touch', input.showTouchOverlay);
     if (input.showTouchOverlay) this.placePads(input);
+    else this.phoneFootPx = 0;
     // Pedals for a car that is out of the race only hide the race.
     if (!input.showTouchOverlay || player.retired || player.disqualified) {
       setStyle(this.touchOverlay, 'display', 'none');
@@ -3111,8 +3174,11 @@ export class Hud {
 
     setClass(this.throttlePad, 'touch-pad touch-throttle' + (input.throttleHeld ? ' active' : ''));
     setClass(this.brakePad, 'touch-pad touch-brake' + (input.brakeHeld ? ' active' : ''));
-    setClass(this.drsPad, 'touch-pad touch-drs' + (player.physics.drsOpen || input.drsHeld ? ' active' : ''));
-    setText(this.batteryPad, 'Battery\n' + BATTERY_MODES[input.ersModeNow]);
+    // The two buttons say what the wheel's own lights and bar say on a bigger screen.
+    const p = player.physics;
+    setClass(this.drsPad, 'touch-pad touch-drs' + (p.drsOpen ? ' active' : p.drsAvailable ? ' armed' : ''));
+    setText(this.drsPad, p.drsOpen ? 'DRS\nopen' : p.drsAvailable ? 'DRS\nready' : 'DRS');
+    setText(this.batteryPad, 'Battery ' + Math.round(p.ersChargePercent * 100) + '%\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
   }
 
@@ -3612,6 +3678,12 @@ function placeHolds(player: CarEntry, ex: readonly RadioTurn[]): () => boolean {
 const RAIL_MASK_PX = 28;
 
 /**
+ * How much of an upright phone, from the bottom, is the road, the car and the
+ * thumbs. The running order and the two panels beside it stop above that.
+ */
+const PHONE_ROAD_SHARE = 0.72;
+
+/**
  * Slack subtracted from the rail's band before it is divided into cards.
  *
  * The gaps between the rail's children plus the top of the mask.
@@ -3903,7 +3975,7 @@ const TOWER_ROW_MAX_PX = { compact: 22, full: 30 };
  * screen — without standing up a browser to measure it.
  */
 export function towerFit(
-  w: number, h: number, floorPx = 0, chromePx = 0, sheetOpen = false,
+  w: number, h: number, floorPx = 0, chromePx = 0, sheetOpen = false, footPx = 0,
 ): { rows: number; compact: boolean; budgetPx: number; rowPx: number } {
   // Written the same way round as the media query that shrinks the row —
   // `@media (max-width: 900px), (max-height: 470px)`. If these two ever
@@ -3960,7 +4032,8 @@ export function towerFit(
   // is short of room. 130 keeps the model just above the measurement, which is
   // the asymmetry this comment is about. The compact figure was re-measured on
   // the same run and is unchanged at 83 against a model of 86.
-  const chrome = Math.max(chromePx, compact ? 86 : 130);
+  // On a touchscreen phone the strip for the fastest lap is left out: 86 less 23.
+  const chrome = Math.max(chromePx, footPx > 0 ? 63 : compact ? 86 : 130);
   // THE RAIL DOES NOT REACH THE BOTTOM OF THE SCREEN, and forgetting that is
   // how a taller running order lands on the radio card. `.hud-notices` stops
   // 86 pixels above the foot on a desktop, 196 in portrait and 80 on a
@@ -4006,12 +4079,14 @@ export function towerFit(
   // Not while a pit sheet is up: that is 250px the rail needs back.
   const railBase = portrait ? (floorPx > h * 0.4 && !sheetOpen ? 8 : floorPx > 0 ? 150 : 196)
     : h <= 470 ? (floorPx > 0 ? 6 : 94) : floorPx > 0 && w > 900 && !sheetOpen ? 8 : 86;
-  const takenBelow = floorPx + railBase;
+  // On a touchscreen phone nothing hangs under the running order but what is drawn
+  // there, and `Hud.phoneFootPx` knows how much that is: the messages have the sky.
+  const takenBelow = footPx > 0 ? footPx : floorPx + railBase;
   // The radio plate is the whole of the rail's floor, and there are viewports
   // where the stylesheet does not draw one: a landscape phone has an 82-pixel
   // band and `sizeRadioCard` declines it there. Reserving a plate's worth of
   // room for a plate that will never be raised costs that phone five rows.
-  const reserved = 10 + chrome + towerRailFloorPx(h, w, floorPx);
+  const reserved = 10 + chrome + (footPx > 0 ? 0 : towerRailFloorPx(h, w, floorPx));
   const budgetPx = Math.max(0, h - takenBelow - reserved);
   const fits = Math.floor(budgetPx / rowH);
   // THE FLOOR IS THE MIRRORS. In the three cameras that have the car's own
@@ -4023,7 +4098,7 @@ export function towerFit(
   // pixels is not a rail. The other sixteen cars can wait for a straight; the
   // car about to be alongside cannot.
   // Three from inside the helmet on a phone, where the glass is half way up.
-  const min = compact && floorPx > h * 0.4 ? 3 : floorPx > 0 ? 4 : compact ? 4 : 6;
+  const min = footPx > 0 || (compact && floorPx > h * 0.4) ? 3 : floorPx > 0 ? 4 : compact ? 4 : 6;
   // THE CEILING IS NOT A DESIGN DECISION ANY MORE. It was twenty on a desktop
   // and twelve on a phone, and twelve is what a portrait phone drew — half the
   // field, with 430 pixels of unused rail beneath it, measured. The size of

@@ -57,8 +57,8 @@ export function touchPads(steering: TouchSteering, w: number, h: number, safe: S
     };
   }
   // The left thumb has the stick, so both pedals are the right thumb's.
-  const go = upright ? between(w * 0.23, 72, 130) : between(w * 0.125, 72, 130);
-  const stop = upright ? between(w * 0.19, 62, 110) : between(w * 0.105, 62, 110);
+  const go = upright ? between(w * 0.23, 72, 130) : between(w * 0.1, 72, 110);
+  const stop = upright ? between(w * 0.19, 62, 110) : between(w * 0.094, 62, 100);
   const round = Math.min(tall, upright ? between(w * 0.3, 84, 150) : between(w * 0.14, 84, 150));
   return {
     brake: { x: right - go - GAP_PX - stop, y, w: stop, h: tall },

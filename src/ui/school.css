@@ -23,11 +23,15 @@
   .school.is-small { max-width: max(250px, calc(100vw - 500px)); padding: 6px 12px; }
   .is-small .school-title, .is-small .school-text { font-size: 14px; }
 }
-/* On a phone held sideways the battery button is where its right end was. */
-@media (max-height: 480px) and (orientation: landscape) {
-  .hud.is-touch ~ .school { left: auto; right: calc(354px + var(--safe-r, 0px)); transform: none; width: max(250px, min(344px, calc(100vw - 570px))); }
-  .hud.is-touch ~ .school.is-small { width: auto; max-width: max(250px, min(344px, calc(100vw - 570px))); }
-  .in-school .hud.is-touch ~ .school { width: min(344px, calc(100vw - 364px)); }
+/* On a phone held sideways it hangs in the sky between the two columns. In the
+   school there is no running order, so it has that corner and the road is clear. */
+@media (max-height: 470px) and (orientation: landscape) {
+  .hud.is-touch ~ .school, .hud.is-touch ~ .school.is-small { left: var(--strip-l); right: var(--strip-r); transform: none; width: auto; max-width: 360px; margin-inline: auto; padding: 7px 12px 9px; }
+  .hud.is-touch ~ .school .school-count { font-size: 12px; }
+  .hud.is-touch ~ .school .school-title { font-size: 15px; margin: 0 0 3px; }
+  .hud.is-touch ~ .school .school-text { font-size: 13px; line-height: 1.35; }
+  .in-school .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school.is-small { left: calc(10px + var(--safe-l, 0px)); right: auto; top: calc(6px + var(--safe-t, 0px)); margin: 0; width: min(300px, calc(50vw - 27vh - 14px - var(--safe-l, 0px))); box-sizing: border-box; }
+  .hud.is-touch ~ .school.is-small { flex-wrap: wrap; gap: 0 10px; }
 }
 /* On an upright phone the timing takes the top, and the buttons the right. */
 @media (max-width: 620px) and (orientation: portrait) {

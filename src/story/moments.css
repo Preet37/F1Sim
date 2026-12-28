@@ -155,6 +155,13 @@ body:has(.replay) .moment-count, body:has(.photo-mode) .moment-count { visibilit
   .moment-title .moment-name { font-size: 21px; }
   .moment-title .moment-text { margin-top: 2px; font-size: 14px; }
 }
+/* With thumbs on it the two columns have other widths, and only the race display
+   knows them: see "Held sideways" in styles.css. */
+@media (max-height: 470px) and (orientation: landscape) {
+  .hud.is-touch .moment-goals { left: var(--strip-l); right: var(--strip-r); max-width: 360px; margin-inline: auto; }
+  .hud.is-touch ~ :is(.moment-title, .moment-words.is-racing) { left: var(--strip-l); right: var(--strip-r); max-width: 360px; margin-inline: auto; }
+  .hud.is-touch ~ .moment-words.is-racing { top: max(var(--strip-top, 0px), calc(6px + var(--safe-t, 0px))); }
+}
 /* On an upright phone they have one line, between the running order and the
    radio: what to do, and a mark for each of the others. */
 @media (max-width: 620px) and (orientation: portrait), (max-width: 740px) and (max-height: 480px) {
