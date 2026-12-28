@@ -111,7 +111,7 @@ timing tower shows which cars are in the pits.
 In the pit lane you keep to the limit, stop on your marks, and a crew of people changes the
 wheels. A broken front wing can be changed too, which takes longer.
 
-![Two and a bit seconds in the pit box](docs/images/pit.jpg)
+![A crew changing the wheels](docs/images/pit.jpg)
 
 ### The other drivers
 

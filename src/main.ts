@@ -5437,7 +5437,8 @@ class Game {
       this.helpAfterTitle = !this.settings.helpSeen && !!run && run.config.standingStart === true;
       this.helpShownAt = performance.now();
       this.hud.setHelpVisible(this.helpVisible, this.controlList());
-      if (!this.settings.helpSeen && (!run || this.helpAfterTitle)) {
+      // A driving lesson shows its own keys, so the first race still has the card to come.
+      if (this.helpVisible || this.helpAfterTitle) {
         this.settings.helpSeen = true;
         this.saves.saveSettings(this.settings);
       }
@@ -5744,7 +5745,8 @@ class Game {
         : 'track clear';
 
     const totalLaps = engine.config.laps || engine.track.def.raceLaps;
-    const status = player
+    // Nobody is racing anybody in a lesson.
+    const status = player && !engine.config.school
       ? 'P' + player.position + ' of ' + engine.cars.length +
         (engine.config.kind === 'race'
           ? ' \u00b7 lap ' + currentLap(player, totalLaps) + ' of ' + totalLaps
