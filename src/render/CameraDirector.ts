@@ -221,8 +221,8 @@ export const CAMERA_MODES: readonly CameraMode[] = [
 /**
  * The modes whose camera is ON the car, looking out over the driver.
  *
- * Three of them are: the driver's eye sits behind the visor, the cockpit eye on
- * the front of the roll-hoop fairing and the T-cam on top of it. That makes
+ * Three of them are: the driver's eye sits behind the visor, the cockpit eye just
+ * over the helmet and the T-cam above and behind that. That makes
  * them the same case for three separate decisions that used to be written for
  * 'cockpit' alone, and the T-cam was wrong on all three — it drew the camera
  * pod it is itself mounted in, it had no cockpit interior so its mirrors were
@@ -1205,8 +1205,8 @@ export class CameraDirector {
     // anything the player does with their hands.
     //
     // More than the cockpit's six degrees, because this head is not
-    // carrying the car's own furniture across the frame with it: from the
-    // roll-hoop pod a head turn slides the halo, the rim and the mirrors bodily
+    // carrying the car's own furniture across the frame with it: from
+    // over the helmet a head turn slides the halo, the rim and the mirrors bodily
     // sideways, and from inside the driver's own skull it does what turning
     // your head does. Eleven degrees, damped at 2.4 per second so it leads
     // the car into the corner instead of snapping to it.
@@ -1291,11 +1291,11 @@ export class CameraDirector {
     const target = clamp(wrapAngle(aheadHeading - car.renderHeading) * 0.16, -0.10, 0.10);
     this.headYaw = damp(this.headYaw, target, 2.6, dt);
 
-    // Nose-down bias. See EYE_PITCH: it is the other half of the roll-hoop
+    // Nose-down bias. See EYE_PITCH: it is the other half of the
     // framing and belongs beside the eye point it goes with, not here.
     //
-    // Composed in the CAR's frame — see `aimFromCar`. This pod is bolted to the
-    // roll hoop and the wheel, the halo and the mirrors are bolted to the same
+    // Composed in the CAR's frame — see `aimFromCar`. The camera is bolted to the
+    // car and the wheel, the halo and the mirrors are bolted to the same
     // tub, so nothing car-local may move in this frame when the road pitches.
     this.aimFromCar(
       car.renderHeading, this.rigPitch, this.rigRoll, from === POD_EYE ? 0 : this.headYaw, from.pitch,

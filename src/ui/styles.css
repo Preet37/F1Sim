@@ -3086,9 +3086,9 @@ canvas#view {
    predicted clear. Capping the drawing's height instead leaves the panel its
    width, the title and the summary on one line each, and is exact.
 
-   ONLY in the driver's eye — the cockpit's band starts at 77 per cent of frame
-   height and the T-cam's at 76.5, where the full-size diagram finishes a hundred
-   pixels clear — and only at the viewport where the base rule's 84 applies at
+   ONLY in the driver's eye — the cockpit's band starts at 69 per cent of frame
+   height and the T-cam's at 72, where the full-size diagram finishes well
+   clear — and only at the viewport where the base rule's 84 applies at
    all, which is why this is behind a guard rather than in the block above. */
 @media (min-width: 621px) and (min-height: 471px) {
   .hud[data-camera='driver'] .hud-damagesvg { width: auto; height: 82px; }
