@@ -142,7 +142,9 @@ import { radio } from './audio/radioLines';
 /** Short, wide and forgiving, with one long straight to learn the brakes on. */
 const SCHOOL_CIRCUIT = 'redbullring';
 /** The film the game opens with, in `public/`. Empty: there is none, and the titles are drawn instead. */
-const OPENING_FILM: string = '';
+const OPENING_FILM: string = 'assets/film/opening.mp4';
+/** Another word here, and everybody sees the film once more. */
+const OPENING_FILM_CUT = 'grid-1';
 /** The seat a quick race gives the player when they race as themselves: the teal car from the film. */
 const QUICK_SEAT = 'j-lindqvist';
 
@@ -1212,7 +1214,7 @@ class Game {
       else this.showDriverCreate({ firstRun: true });
       return;
     }
-    if (allowIntro && !profile.introSeen) {
+    if (allowIntro && (!profile.introSeen || (OPENING_FILM && this.settings.filmSeen !== OPENING_FILM_CUT))) {
       this.playIntro(() => this.showMenu());
       return;
     }
@@ -1233,6 +1235,7 @@ class Game {
    */
   private playIntro(after: () => void, asked = false): void {
     this.settings.introSeen = true;
+    if (OPENING_FILM) this.settings.filmSeen = OPENING_FILM_CUT;
     this.saves.saveSettings(this.settings);
     const active = this.profiles.active;
     if (active) this.profiles.noteIntroSeen(active.id);

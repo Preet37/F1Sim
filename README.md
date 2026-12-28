@@ -7,6 +7,8 @@ own to run, and a story about a small team and the only seat left.
 There is nothing to install for the player and no account to make. Everything is kept on
 your own device.
 
+![The first thing you see: a short film of the grid at Silverstone](docs/images/opening.jpg)
+
 ![The start of a race at Silverstone](docs/images/start.jpg)
 
 ## Play it
