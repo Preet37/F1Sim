@@ -175,6 +175,12 @@ function morphNormals(g: THREE.BufferGeometry, moved: Float32Array[]): THREE.Buf
 
 const pictures = new Map<string, Promise<THREE.Texture>>();
 
+/**
+ * Lets a renderer that is going away be forgotten. Every one that showed these pictures left a note on them,
+ * and the note kept all of it. The pictures themselves stay for the next scene.
+ */
+export function releasePictures(): void { for (const p of pictures.values()) void p.then((t) => t.dispose(), () => {}); }
+
 /** A picture, shared by everybody who wears it. Blank in Node. */
 export function loadPicture(file: string, colour: boolean, tile = false): Promise<THREE.Texture> {
   if (inNode) return Promise.resolve(new THREE.Texture());

@@ -31,10 +31,11 @@ export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup
 /**
  * Something remembered: an answer, or how a race went.
  *
- * Three kinds are never written in the script. The race director sets
- * `passed-<CODE>` while the player is ahead of a car it started behind, the
- * goal's flags before the `flag` cue is read, and `need-<place>` for the place
- * the last race asks for.
+ * Four kinds are never written in the script. The race director sets
+ * `passed-<CODE>` while the player is ahead of a car it started behind,
+ * `lost-<CODE>` while a car that started behind the player is not behind any
+ * more, the goal's flags before the `flag` cue is read, and `need-<place>` for
+ * the place the last race asks for.
  */
 export type Flag = string;
 
@@ -143,8 +144,8 @@ export interface Moment {
   goal: Goal;
   extra: Goal[];
   radio: RadioCue[];
-  /** Flags for how it went, first match wins in each group. */
-  after: { flag: Flag; when: 'goal' | 'missed' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar'; car?: string }[];
+  /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. */
+  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar'; car?: string }[];
 }
 
 export interface Chapter {

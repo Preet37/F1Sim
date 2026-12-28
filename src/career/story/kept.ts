@@ -11,7 +11,7 @@ export const KEPT: CareerEvent[] = [
   // --- "I will be in front next time" --------------------------------------------------
   {
     id: 'mate-board-clean', title: 'A clean white square', speaker: 'principal', phase: 'post', chapter: true,
-    when: { mode: 'driver', after: { 'mate-ahead': [2] }, delay: 1, finished: true, teammateAhead: false },
+    when: { mode: 'driver', after: { 'mate-ahead': [2] }, delay: 1, unheard: ['mate-board-still'], finished: true, teammateAhead: false },
     text: 'You will have seen the whiteboard in my office. It said that you were going to be in front next time. I wrote it up so that I would not forget, and then everybody who came in read it, and I could see them counting. P{pos} today, and {teammate} is behind you. So I have wiped it. There is a clean white square there now, and people are already asking me what goes in it.',
     choices: [
       { text: 'The same again.', hint: 'You are not finished',
@@ -27,7 +27,7 @@ export const KEPT: CareerEvent[] = [
   },
   {
     id: 'mate-board-still', title: 'It is still on the board', speaker: 'principal', phase: 'post', chapter: true,
-    when: { mode: 'driver', after: { 'mate-ahead': [2] }, delay: 1, teammateAhead: true, minLeft: 1 },
+    when: { mode: 'driver', after: { 'mate-ahead': [2] }, delay: 1, unheard: ['mate-board-clean'], teammateAhead: true, minLeft: 1 },
     text: 'There is a line on the whiteboard in my office. It says that you are going to be in front next time. This was next time, and {teammate} was in front. I have not rubbed it out. I have written a small number two after it. I would like to know how many numbers I am going to need.',
     choices: [
       { text: 'None. I should not have said it.', hint: 'It takes some of the weight off',

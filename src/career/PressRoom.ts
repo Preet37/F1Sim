@@ -351,6 +351,12 @@ export interface PressQuestionText {
 }
 
 /** Two questions: one about the race, one about anything else. Three when there is a rivalry to ask about. */
+/** Somebody else's team has no morale you can move, but it does hear what you say about it. */
+function hired(effects: Effect[]): Effect[] {
+  const trusted = effects.some((e) => e.label === 'Trust');
+  return effects.flatMap((e) => (e.label !== 'Team morale' ? [e] : trusted ? [] : [{ ...e, label: 'Trust' }]));
+}
+
 export function pressQuestions(career: Career, result: RoundResult): PressQuestionText[] {
   const s = career.state;
   const f = facts(career, result);
@@ -389,6 +395,6 @@ export function pressQuestions(career: Career, result: RoundResult): PressQuesti
   const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '').replace(/\.\.(?!\.)/g, '.');
   return taken.map((q) => ({
     id: q.id, text: fill(q.text),
-    answers: q.answers.map(([tone, text, ...effects], i) => ({ id: q.id + '-' + i, tone, text: fill(text), effects })),
+    answers: q.answers.map(([tone, text, ...effects], i) => ({ id: q.id + '-' + i, tone, text: fill(text), effects: s.team ? effects : hired(effects) })),
   }));
 }

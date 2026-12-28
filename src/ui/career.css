@@ -156,6 +156,34 @@
 .sg-field input:focus-visible, .sg-field select:focus-visible, .sg-answer:focus-visible, .sg-family:focus-visible,
 .sg-pigment:focus-visible, .sg-visor:focus-visible, .sg-dice:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
+/* --- The face --- */
+.fp-faces { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; }
+.fp-face { position: relative; padding: 0; border: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: #32373f; cursor: pointer; }
+.fp-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fp-face:hover { filter: brightness(1.14); }
+.fp-face.on { box-shadow: 0 0 0 3px var(--card, var(--carbon-1)), 0 0 0 6px #e9eef4; }
+.fp-lid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; background: var(--card-2, var(--carbon-2)); color: var(--ink); }
+.fp-lidart { flex: 1; min-height: 0; width: 100%; display: flex; justify-content: center; }
+.fp-lidart svg { height: 100%; width: auto; max-width: 100%; }
+.fp-lidname { font: 600 14px/1.2 var(--font-ui); }
+.fp-hair { margin-top: 18px; }
+.fp-hair .sg-paintrow:last-child { margin-bottom: 0; }
+.fp-cuts { display: flex; gap: 8px; flex-wrap: wrap; }
+.fp-cut { min-height: 40px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--card-2, var(--carbon-2)); color: var(--ink); font: 600 15px var(--font-ui); cursor: pointer; }
+.fp-cut:hover { background: var(--carbon-3); }
+.fp-cut.on { background: #e9eef4; color: #14181f; }
+.fp-face:focus-visible, .fp-cut:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* The driver as they are now: a person, with the helmet beside them. */
+.sg-portrait { position: relative; }
+.fv-drawn, .fv-live { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fv-drawn > .portrait { width: 100%; height: 100%; }
+.fv-live, .fv-lid { display: none; }
+.has-face > .fv-drawn { display: none; }
+.has-face > .fv-live { display: block; }
+.has-face > .fv-lid { display: block; position: absolute; right: 14px; bottom: 12px; width: 26%; max-width: 84px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); }
+.fv-lid svg { display: block; width: 100%; height: auto; }
+
 /* --- The seat --- */
 .sg-seat { background: linear-gradient(100deg, color-mix(in srgb, var(--team, var(--carbon-3)) 44%, var(--card, var(--carbon-1))), var(--card, var(--carbon-1)) 62%); }
 .sg-seat-head { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; }
@@ -177,6 +205,9 @@
 }
 /* Eight designs: one row or two full ones, never seven and one. */
 @media (max-width: 1100px) { .sg-families { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Nine to choose from: one row, five and four, or three of three. */
+@media (max-width: 1100px) { .fp-faces { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .fp-faces { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 480px) {
   .sg-families { gap: 8px; }
   .sg-family { padding: 8px 4px; }

@@ -7,7 +7,7 @@ import type { HelmetDesign } from '../career/Identity';
 import { button, el } from '../ui/frontendKit';
 import { CAST } from './cast';
 import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
-import { loadActor } from './people';
+import { loadActor, releasePictures, type DriverFace } from './people';
 import { allowed, plainScenes } from './plainScene';
 import { Air } from './scene/Air';
 import { Room } from './scene/Room';
@@ -44,6 +44,8 @@ export interface SceneOptions {
   team?: TeamLook & { number: number };
   /** The helmet the player designed, if they did. */
   helmet?: () => HelmetDesign | undefined;
+  /** The face they chose. Without one they keep the helmet on. */
+  face?: () => DriverFace | null | undefined;
   /** For somebody who is not in the story's own cast. */
   name?: (id: string) => string | undefined;
   /** What an answer leads to, when only the game knows. */
@@ -201,8 +203,8 @@ class ScenePlay {
   }
 
   private async cast(id: CastId): Promise<Actor | null> {
-    const { team, helmet } = this.options;
-    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.() };
+    const { team, helmet, face } = this.options;
+    const seat = { seat: SEAT[this.scene.set] ?? 0.46, sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined };
     try {
       return await loadActor(id, seat);
     } catch (err) {
@@ -510,6 +512,8 @@ class ScenePlay {
     });
     this.offAsk();
     this.offAsk = () => {};
+    // A second Escape was for the question, not for what is said back.
+    this.skipping = false;
     this.root.classList.remove('is-asking');
     list.remove();
     this.next.focus({ preventScroll: true });
@@ -544,6 +548,7 @@ class ScenePlay {
     this.air?.stop();
     this.score?.stop();
     this.stage?.dispose();
+    releasePictures();
     this.root.remove();
   }
 }

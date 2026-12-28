@@ -39,7 +39,7 @@ def clear(tree, pts, gap):
     return pts
 
 
-def seat(coat, under, at, gap=.009):
+def seat(coat, under, at, gap=.011):
     """Gives a garment the shape `seat`. `under` is what it has to stay outside of."""
     S = in_a_chair(at); to = lambda q: np.einsum('vb,bij->vij', q.w, S); move = lambda q: np.einsum('vij,vj->vi', to(q), np.c_[q.p, np.ones(len(q.p))])[:, :3]
     A = to(coat)[:, :3, :3]; p = move(coat); start = p.copy(); low = [move(q) for q in under]; lap = np.concatenate([z[q.w[:, [BONE[b + s] for b in ('thigh', 'shin') for s in 'LR']].sum(1) > .5] for z, q in zip(low, under)]); hip = (S[BONE['hips']] @ np.r_[(at[BONE['thighL']] + at[BONE['thighR']]) / 2, 1])[2]; mine = arm_share(coat) < .3
@@ -58,10 +58,10 @@ def seat(coat, under, at, gap=.009):
         thighs = [BONE['thighL'], BONE['thighR']]; z = coat.p[:, 2] - (at[thighs[0], 2] + at[thighs[1], 2]) / 2; back = mine * smooth(.05, -.01, z); q = Part(coat.name, coat.p, coat.n, coat.uv, coat.tri, coat.w.copy()); q.w[:, BONE['hips']] += (coat.w[:, thighs] * back[:, None]).sum(1); q.w[:, thighs] *= 1 - back[:, None]; p = move(q)
     # Folds have no corners: the movement is spread over the cloth, and then nothing may show through.
     _, same = np.unique(np.round(coat.p, 5), axis=0, return_inverse=True); same = same.ravel(); n = same.max() + 1; e = same[np.concatenate([coat.tri[:, [0, 1]], coat.tri[:, [1, 2]], coat.tri[:, [2, 0]]])]; e = np.concatenate([e, e[:, ::-1]]); many = np.bincount(e[:, 0], minlength=n).clip(1)
-    first = np.zeros(n, int); first[same] = np.arange(len(same)); body = tree_of(*((z, q.tri) for z, q in zip(low, under))); near = mine & (coat.p[:, 1] < at[BONE['thighL'], 1] + .16)
+    first = np.zeros(n, int); first[same] = np.arange(len(same)); body = tree_of(*((z, q.tri) for z, q in zip(low, under))); near = mine & (coat.p[:, 1] < at[BONE['thighL'], 1] + .24)
     for again in range(3):
         d = (p - start)[first]
         for _ in range(4 if again < 2 else 0):
             d = .5 * d + .5 * np.stack([np.bincount(e[:, 0], d[e[:, 1], c], n) for c in range(3)], 1) / many[:, None]
-        p = start + d[same]; p[near] = clear(body, p[near], gap * .7)
+        p = start + d[same]; p[near] = clear(body, p[near], gap * (.7 if again < 2 else 1))
     shape = np.einsum('vij,vj->vi', np.linalg.inv(A), p - start); shape[~mine] = 0; coat.shapes = {'seat': shape}

@@ -1223,6 +1223,9 @@ export class Hud {
       this.lastSessionFlag = 'green';
       this.flagOwed = false;
       this.radioPitShown = false;
+      // Every race counts its questions from one.
+      this.questionShown = 0;
+      this.question = null;
       this.hideRadioCard(true);
       for (const c of this.alertCards.slice()) this.dismissAlert(c, true);
       for (const c of this.controlCards.slice()) this.dismissControl(c, true);

@@ -43,7 +43,7 @@ CAST = {
     'owen': dict(
         sex='male', race=CA, old=.36, ideal=0., muscle=.40, weight=.40, skin='middleage_caucasian_male', seed=3, wear='team', complexion=(.44, .262, .186),
         eyes='grey', eye_tone=.66, eye_sat=.55, brow='004', brow_rgb=(.045, .034, .027), brow_a=.85,
-        hair=dict(comb=cropped(top=.040, side=.021, back=.024, lift=.40, front=.30, across=.95), rgb=(.034, .024, .018), light=(.30, .285, .27), tone=two_tone(.07, .34), fall=.10, layers=layers(
+        hair=dict(comb=cropped(top=.040, side=.021, back=.024, lift=.40, front=.30, across=.95), rgb=(.034, .024, .018), light=(.30, .285, .27), tone=two_tone(.07, .34), fall=.10, lone=1.35, layers=layers(
             (620, .0085, 2, .0006, .50, .10, 1.), (640, .0075, 2, .0016, .78, .14, 1.), (300, .0062, 3, .0028, 1., .20, 1.1)), edging=dict(count=340)),
         hairline=-.009, hair_rgb=(.034, .026, .021), beard=.62, beard_rgb=(.06, .052, .047), scalp=.92, tired=.7, lines=.85, flush=.8,
         shape=face(head_rectangular=.35, head_oval=.35, nose_hump_incr=.45, nose_scale_vert_incr=.35, nose_point_down=.2, both_cheek_volume_decr=.5, both_cheek_bones_incr=.35, chin_height_incr=.15, both_eye_bag_incr=.35, mouth_scale_horiz_incr=.15,

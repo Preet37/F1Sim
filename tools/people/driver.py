@@ -4,8 +4,8 @@ Every face is moulded onto the same neck and the same skull, so any hair fits
 any of them. The colour of the hair is not in any file: `you-tint.webp` says
 where it grows, and the game dyes it (`src/story/people/driver.ts`).
 """
-from outfits import *
 from hair import *
+from outfits import *
 
 CA, AF, AS = {'caucasian': 1.}, {'african': 1.}, {'asian': 1.}
 FRAME = dict(race=CA, old=.10, ideal=.40, muscle=.46, weight=.42)

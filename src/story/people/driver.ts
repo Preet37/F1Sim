@@ -26,12 +26,13 @@ const DYES: Record<string, Dye> = {
   grey: { tone: [0.270, 0.270, 0.285], light: [0.620, 0.625, 0.650], gloss: 1.6, brow: 0.28 },
 };
 export const HAIR_COLOURS: readonly string[] = Object.keys(DYES);
-export const dyeOf = (colour: string): Dye => DYES[colour] ?? DYES.darkbrown;
+/** Curls turn away from the light again and again, so they have none of the long shine. */
+export function dyeOf(colour: string, hair?: string): Dye { const d = DYES[colour] ?? DYES.darkbrown; return hair === 'curls' ? { ...d, gloss: d.gloss * 0.25 } : d; }
 
 /** The hair each of them has in their picture: a good place to start. */
 export const DRIVER_LOOKS: Record<string, Omit<DriverFace, 'id'>> = {
   a: { hair: 'messy', hairColour: 'copper' }, b: { hair: 'curls', hairColour: 'black' }, c: { hair: 'tied', hairColour: 'black' }, d: { hair: 'tied', hairColour: 'darkbrown' },
-  e: { hair: 'messy', hairColour: 'blond' }, f: { hair: 'crop', hairColour: 'black' }, g: { hair: 'messy', hairColour: 'black' }, h: { hair: 'crop', hairColour: 'darkbrown' },
+  e: { hair: 'messy', hairColour: 'brown' }, f: { hair: 'crop', hairColour: 'black' }, g: { hair: 'messy', hairColour: 'black' }, h: { hair: 'crop', hairColour: 'darkbrown' },
 };
 
 /** A small picture of a face, for choosing one, 256 by 256. */

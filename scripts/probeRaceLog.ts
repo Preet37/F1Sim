@@ -223,6 +223,9 @@ function wearsBadge(car: CarEntry): boolean {
   return car.penaltySeconds > 0 || car.penalties.some((p) => !p.served);
 }
 
+/** `--wet`: the same races with rain from start to finish, held to the same limits. Issue #105. */
+const WET = process.argv.includes('--wet');
+
 function runRace(
   circuitId: string, tier: TierId, gridSlot: number, laps: number, seed: number,
   difficulty: AIDifficultyId,
@@ -249,6 +252,7 @@ function runRace(
     // they qualified in, with the traffic that slot sees.
     playerIndex: -1,
     standingStart: true, pitLaneStart: false, seed,
+    ...(WET ? { conditions: 'wet' as const } : {}),
   };
   const engine = new RaceEngine(def, config, field);
   const player = engine.cars[gridSlot];
@@ -418,7 +422,7 @@ const DISTANCES = (process.env.RACELOG_LAPS ?? 'quarter')
 const DIFFICULTY = (process.env.RACELOG_DIFFICULTY as AIDifficultyId) ?? DEFAULT_AI_DIFFICULTY;
 
 console.log('');
-console.log(`THE RACE THE PLAYER DRIVES — ${TIER}, grid slot P${GRID_SLOT + 1}, ` +
+console.log(`THE RACE THE PLAYER DRIVES${WET ? ' IN THE RAIN' : ''} — ${TIER}, grid slot P${GRID_SLOT + 1}, ` +
   `AI on ${DIFFICULTY}, ${CIRCUITS.length} circuits x ${SEEDS.length} seeds`);
 console.log('');
 
