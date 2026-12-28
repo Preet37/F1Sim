@@ -86,10 +86,10 @@ export interface Picture {
   dt: number;
 }
 
-export interface Way { flags?: Flag[]; /** Which answer, counted round. */ pick?: number; /** Presses on after this many seconds, all the time. */ hurry?: number; fps?: number; options?: SceneOptions }
+export interface Way { flags?: Flag[]; /** Which answer, counted round. */ pick?: number; /** Presses on after this many seconds, all the time. */ hurry?: number; /** Presses Skip once a second. */ skip?: boolean; fps?: number; options?: SceneOptions }
 
 const opened = new Map<SetId, ArrayBuffer>();
-function fileOf(id: SetId): ArrayBuffer {
+export function fileOf(id: SetId): ArrayBuffer {
   if (!opened.has(id)) {
     const raw = readFileSync(join(process.cwd(), 'public', 'assets', 'story', 'sets', id + '.bin')), plain = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
     opened.set(id, new Uint8Array(plain).buffer as ArrayBuffer);
@@ -124,9 +124,9 @@ export async function playThrough(scene: Scene, way: Way, seen: (p: Picture) => 
     screen: {
       stage: () => stage as unknown as Stage,
       place: async (id) => {
-        const { solid, marks, third } = sets.openPlace(id, fileOf(id)), object = new THREE.Group();
+        const { solid, marks, third, chair } = sets.openPlace(id, fileOf(id)), object = new THREE.Group();
         for (const m of solid) object.add(m);
-        return place = { id, object, solid, marks, third, sky: null, around: null, lamps: [], light() {}, update() {}, dispose() { for (const m of solid) m.geometry.dispose(); } };
+        return place = { id, object, solid, marks, third, chair, sky: null, around: null, lamps: [], light() {}, update() {}, dispose() { for (const m of solid) m.geometry.dispose(); } };
       },
     },
   }).then(() => { over = true; }, (err: unknown) => { over = true; failed = err; });
@@ -143,6 +143,7 @@ export async function playThrough(scene: Scene, way: Way, seen: (p: Picture) => 
     const answers = app.all('scene-answer');
     if (answers.length === 0) asked = time;
     else if (time - asked > (way.hurry ?? 1.5)) { answers[((way.pick ?? 0) + picks++) % answers.length].click(); asked = time; }
+    if (way.skip && time - pressed > 1) { pressed = time; app.all('scene-skip')[0]?.click(); }
     if (way.hurry && time - pressed > way.hurry) { pressed = time; app.all('scene-next')[0]?.click(); }
   }
   if (failed) throw failed;

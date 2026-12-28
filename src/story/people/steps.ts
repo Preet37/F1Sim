@@ -17,6 +17,19 @@ export interface Trip {
   start: [Place, Place];
 }
 
+/** A line on the floor: where it is after so many metres, and which way it goes there. */
+export interface Track { long: number; at(s: number): Place }
+
+/** A line through many points. Somebody looks a little ahead on it, so they turn before the corner and not in it. */
+export function through(points: readonly { x: number; z: number }[]): Track {
+  const far = [0]; for (let i = 1; i < points.length; i++) far.push(far[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
+  const long = far[far.length - 1], spot = (s: number): [number, number] => {
+    s = clamp(s, 0, long); let a = 0, b = far.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (far[m] <= s) a = m; else b = m; }
+    const u = far[b] > far[a] ? (s - far[a]) / (far[b] - far[a]) : 0; return [points[a].x + (points[b].x - points[a].x) * u, points[a].z + (points[b].z - points[a].z) * u];
+  };
+  return { long, at: (s) => { const [x, z] = spot(s), [x0, z0] = spot(Math.min(s, long) - 0.22), [x1, z1] = spot(Math.max(s, 0) + 0.32); return { x, z, yaw: Math.atan2(x1 - x0, z1 - z0) }; } };
+}
+
 /** How a foot is held: its place, how high the ankle has come, and how it is tipped. */
 export interface FootPose extends Place { lift: number; tip: number; down: boolean }
 
@@ -44,9 +57,8 @@ export function turnTrip(from: Place, to: Place, feet: [Place, Place], pace = 1)
   };
 }
 
-export function walkTrip(from: Place, to: Place, feet: [Place, Place], speed: number, tall: number): Trip {
-  const D = Math.hypot(to.x - from.x, to.z - from.z), way = Math.atan2(to.x - from.x, to.z - from.z);
-  const d0 = wrap(from.yaw - way), d1 = wrap(to.yaw - way);
+export function walkTrip(from: Place, to: Place, feet: [Place, Place], speed: number, tall: number, track: Track): Trip {
+  const D = track.long, d0 = wrap(from.yaw - track.at(0).yaw), d1 = wrap(to.yaw - track.at(D).yaw);
   const n = Math.max(1, Math.round(D / ((0.36 + 0.26 * speed) * tall))), L = D / n;
   // Speed up, hold, slow down. A table turns distance back into time.
   const up = 0.5, off = 0.62, v = Math.min(speed, D / ((up + off) / 2 + 0.05)), hold = Math.max(0, D / v - (up + off) / 2), T = up + hold + off;
@@ -58,8 +70,7 @@ export function walkTrip(from: Place, to: Place, feet: [Place, Place], speed: nu
     return D - v * off * ramp(clamp((T - t) / off, 0, 1));
   };
   const when = (s: number): number => { let a = 0, b = T; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (along(m) < s) a = m; else b = m; } return (a + b) / 2; };
-  const turn = Math.min(0.75, D / 2), heading = (s: number): number => way + d0 * (1 - ease(0, turn, s)) + d1 * ease(D - turn, D, s);
-  const at = (s: number): Place => ({ x: from.x + Math.sin(way) * s, z: from.z + Math.cos(way) * s, yaw: heading(s) });
+  const turn = Math.min(0.75, D / 2), at = (s: number): Place => { const p = track.at(s); p.yaw += d0 * (1 - ease(0, turn, s)) + d1 * ease(D - turn, D, s); return p; };
   const first: 0 | 1 = d0 > 0 ? 1 : 0, both = 0.13, swings: Swing[] = [];
   for (let k = 1; k <= n + 1; k++) {
     const foot = (k % 2 === 1 ? first : 1 - first) as 0 | 1, s = Math.min(k * L, D);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Mark, StorySet } from '../contracts';
+import type { Mark, Seat, StorySet } from '../contracts';
 import type { Light, SetId } from '../types';
 import { glowMaterial, flatMaterial, propMaterial, signMaterial, tileMaterial, type Lit } from './surfaces';
 
@@ -39,6 +39,8 @@ export interface Place extends StorySet {
   /** Everything a camera or a sunbeam can run into. */
   readonly solid: readonly THREE.Mesh[];
   readonly third: Mark;
+  /** Somebody who stands here is going to sit down: brings what there is to sit on. Null when there is nothing. */
+  chair(behind: Mark): Seat | null;
 }
 
 const RANGE = 8;
@@ -122,11 +124,37 @@ async function repaint(sheet: THREE.Texture, boards: readonly number[][], team: 
 const lightOf = (n: number): number => { const c = new THREE.Color(n); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
 const readable = (a: number, b: number): boolean => { const x = lightOf(a) + 0.05, y = lightOf(b) + 0.05; return Math.max(x, y) / Math.min(x, y) > 3; };
 
-const markOf = (m: number[]): Mark => ({ x: m[0], z: -m[1], facing: Math.PI - (m[2] * Math.PI) / 180, sit: !!m[3] });
+const markOf = (m: number[], sit?: Seat): Mark => ({ x: m[0], z: -m[1], facing: Math.PI - (m[2] * Math.PI) / 180, ...(sit && { sit }) });
+
+/** What there is to sit on where somebody sits: in the office a dining chair and a deep armchair, in the medical centre the bed. */
+const SEATS: Partial<Record<SetId, Partial<Record<'driver' | 'a', Seat>>>> = {
+  office: { driver: { high: 0.46, back: 0.30 }, a: { high: 0.45, back: 0.42 } },
+  medical: { a: { high: 0.69, back: 0.50, feet: { ahead: 0.45, up: 0.24 } } },
+};
+/** Marks that turned out to be in the desk, in the bed or with their back to the driver. `tools/story/sets.py` says the same. */
+const MARKS: Partial<Record<SetId, Record<string, number[]>>> = {
+  office: { a: [0, 1.83, 180], b: [1.35, 0.15, 231] },
+  medical: { a: [-1.75, 0.80, 175], b: [-0.15, 0.55, 230] },
+};
+
+/** Things that are not where the file has them: from this corner to that one, how far they go, and how much lower they are. */
+interface Loose { lo: [x: number, y: number, z: number]; hi: [x: number, y: number, z: number]; by: [x: number, z: number]; low?: number }
+/** Pushed back from the desk, so that somebody can sit down in it and get up again, and as low as their knees. */
+const ARMCHAIR: Loose = { lo: [-0.42, -0.01, -2.2], hi: [0.42, 1.0, -1.18], by: [0, -0.33], low: 0.86 };
+const STOOL = { x: -3.1, z: -1.2, r: 0.2, top: 0.90, bar: 0.27 };
+
+function shift(meshes: readonly { mesh: THREE.Mesh; group: Group }[], { lo, hi, by, low = 1 }: Loose): void {
+  for (const { mesh, group } of meshes) {
+    if (group.kind !== 'prop') continue;
+    const at = mesh.geometry.getAttribute('position'), p = at.array as Float32Array;
+    for (let i = 0; i < p.length; i += 3) if (p[i] > lo[0] && p[i] < hi[0] && p[i + 1] > lo[1] && p[i + 1] < hi[1] && p[i + 2] > lo[2] && p[i + 2] < hi[2]) { p[i] += by[0]; p[i + 1] *= low; p[i + 2] += by[1]; }
+    at.needsUpdate = true;
+  }
+}
 
 /** Somebody else who has to fit in, for the one scene with three people in it. */
 const THIRD: Record<SetId, number[]> = {
-  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 200], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180],
+  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 131], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180],
 };
 
 function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; group: Group }[] } {
@@ -154,21 +182,28 @@ function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; gro
 }
 
 /** A place's own file, opened: its shape, and where people stand in it. All that a check needs, and it needs no screen. */
-export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'marks' | 'third'> & { head: Head; meshes: ReturnType<typeof build>['meshes'] } {
+export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'marks' | 'third' | 'chair'> & { head: Head; meshes: ReturnType<typeof build>['meshes'] } {
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, new DataView(raw).getUint32(0, true)))) as Head;
-  const { meshes } = build(head, raw), m = head.marks;
+  const { meshes } = build(head, raw), m = { ...head.marks, ...MARKS[id] }, seat = SEATS[id];
+  if (id === 'office') shift(meshes, ARMCHAIR);
   return {
     head, meshes,
     solid: meshes.filter((q) => q.group.kind !== 'glow').map((q) => q.mesh),
-    marks: { driver: markOf(m.driver), a: markOf(m.a), b: markOf(m.b), door: markOf(m.door) },
+    marks: { driver: markOf(m.driver, seat?.driver), a: markOf(m.a, seat?.a), b: markOf(m.b), door: markOf(m.door) },
     third: markOf(THIRD[id]),
+    chair: ({ x, z, facing }) => {
+      if (id !== 'garage') return null;
+      const { r, top, bar } = STOOL, back = 0.32;
+      shift(meshes, { lo: [STOOL.x - r, -0.01, STOOL.z - r], hi: [STOOL.x + r, 1, STOOL.z + r], by: [x - Math.sin(facing) * back - STOOL.x, z - Math.cos(facing) * back - STOOL.z] });
+      return { high: top, back, feet: { ahead: 0.20, up: bar } };
+    },
   };
 }
 
 /** Fetches a place and one of its lights. The other lights are fetched when they are asked for. */
 export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRenderer, team?: TeamLook): Promise<Place> {
   const raw = await bytes(`${base()}${id}.bin`);
-  const { head, meshes, solid, marks, third } = openPlace(id, raw);
+  const { head, meshes, solid, marks, third, chair } = openPlace(id, raw);
   const lamps = head.lights[light];
   if (!lamps) throw new Error(`${id} has no ${light}`);
   const has = (k: Group['kind']): boolean => meshes.some((m) => m.group.kind === k);
@@ -214,7 +249,7 @@ export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRe
 
   const textures = [lm, sky, propD, propN, propA, sign, ...tileMaps];
   return {
-    id, object: root, sky, lamps, around: around.texture, solid, marks, third,
+    id, object: root, sky, lamps, around: around.texture, solid, marks, third, chair,
     light: () => {}, update: () => {},
     dispose: () => {
       for (const q of meshes) q.mesh.geometry.dispose();

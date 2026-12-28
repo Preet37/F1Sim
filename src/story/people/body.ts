@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp } from './motion';
+import { clamp, lerp, wrap } from './motion';
 import type { FootPose } from './steps';
 
 /**
@@ -153,7 +153,7 @@ export class Body {
   private leg(i: 0 | 1, foot: FootPose, move: { x: number; z: number; yaw: number }, knees: number): void {
     const s = i === 0 ? 'L' : 'R', side = i === 0 ? 1 : -1, r = this.legRest[i], B = this.at, th = B['thigh' + s];
     this.p[th].copy(this.off[th]).applyQuaternion(this.q[B.hips]).add(this.p[B.hips]);
-    const S = this.p[th], [l1, l2] = r.lengths, yaw = foot.yaw - move.yaw, c = Math.cos(move.yaw), sn = Math.sin(move.yaw), dx = foot.x - move.x, dz = foot.z - move.z;
+    const S = this.p[th], [l1, l2] = r.lengths, yaw = wrap(foot.yaw - move.yaw), c = Math.cos(move.yaw), sn = Math.sin(move.yaw), dx = foot.x - move.x, dz = foot.z - move.z;
     const T = v1.set(dx * c - dz * sn, this.ankle + foot.lift, dx * sn + dz * c), line = v2.copy(T).sub(S); let d = line.length(); line.divideScalar(d); d = clamp(d, 0.2, (l1 + l2) * 0.9995);
     const kneeYaw = yaw * 0.6 + knees * side; const pole = v3.set(Math.sin(kneeYaw), 0, Math.cos(kneeYaw)); pole.addScaledVector(line, -pole.dot(line)).normalize();
     const cos = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sin = Math.sqrt(1 - cos * cos), A = v4.copy(line).multiplyScalar(cos).addScaledVector(pole, sin).normalize(), hinge = v5.copy(line).cross(pole).normalize();
