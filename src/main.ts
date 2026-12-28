@@ -7532,7 +7532,7 @@ class Game {
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
         sound: this.audio.room,
-        speak: this.storyVoices.talk(moment.event.id, moment.speaker.id, actorOf(moment)),
+        speak: this.storyVoices?.talk(moment.event.id, moment.speaker.id, actorOf(moment)),
       });
       return true;
     } catch (err) {
