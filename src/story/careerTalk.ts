@@ -1,5 +1,7 @@
 import type { EffectNote, StoryMoment } from '../career/Events';
 import type { Place } from '../career/story/types';
+import { portraitFile } from '../ui/people/Portrait';
+import { MANNER, SAME, breaths } from './careerLines';
 import { playStaged, type SceneOptions } from './ScenePlayer';
 import type { CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
 
@@ -20,26 +22,11 @@ function lightFor(set: SetId, phase: StoryMoment['phase']): Light {
   return late ? 'dusk' : 'day';
 }
 
-/** The people who are in the story mode too. The rest go by the career's names for them. */
-const SAME: Partial<Record<string, CastId>> = { mentor: 'walt', manager: 'dominic', journalist: 'hanne' };
-/** How somebody talks when nothing says otherwise. */
-const MANNER: Partial<Record<string, Mood>> = { mentor: 'dry', backer: 'warm', mechanic: 'warm', manager: 'amused' };
-
 /** Who is on screen: the actor's id. */
 export function actorOf(moment: StoryMoment): string {
   const { id, portrait } = moment.speaker;
-  return SAME[id] ?? (id === 'principal' || id === 'f1principal' ? portrait : id);
-}
-
-/** As much as somebody says in one breath, and as fits under a picture. */
-export function breaths(text: string, most = 118): string[] {
-  const out: string[] = [];
-  for (const s of text.split(/(?<=[.!?…]["”']?)\s+(?=["“']?[A-ZÀ-Þ0-9$])/)) {
-    const last = out[out.length - 1];
-    if (last !== undefined && last.length + s.length < most) out[out.length - 1] = last + ' ' + s;
-    else out.push(s);
-  }
-  return out;
+  // Whoever runs a team is kept by the team, and drawn from a file with a name of its own.
+  return SAME[id] ?? (id === 'principal' || id === 'f1principal' ? portraitFile(portrait) : id);
 }
 
 /** The first line says where we are; after that it closes in, and looks away now and then. */
