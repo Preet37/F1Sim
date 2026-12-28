@@ -10,6 +10,7 @@ import { loopDelta } from '../../src/core/MathUtils';
 import { PHYSICS_DT } from '../../src/core/SimClock';
 import { getCircuit } from '../../src/data/tracks/circuits';
 import type { CarEntry } from '../../src/race/CarEntry';
+import type { TeamNote } from '../../src/race/RaceControlManager';
 import { RaceEngine, type SessionConfig } from '../../src/race/RaceEngine';
 import { Hud } from '../../src/ui/Hud';
 
@@ -43,6 +44,8 @@ export interface VoiceRace {
   lines: Line[];
   /** The result, to the last bit. */
   result: string;
+  /** What the engine told the player's pit wall, and when. */
+  notes: { at: number; note: TeamNote }[];
 }
 
 // --- A page that does nothing ------------------------------------------------------
@@ -294,6 +297,13 @@ export async function voiceRace(o: VoiceRaceOptions): Promise<VoiceRace> {
   booth.onLine = (said, seconds) => spoken(said.voice, said.text, seconds, said.id, said.parts.map((p) => p.clip));
   booth.onCut = () => cut(['lead', 'colour']);
 
+  const notes: VoiceRace['notes'] = [];
+  const { log } = engine.raceControl;
+  engine.raceControl.log = (...a) => {
+    if (a[4]?.team && a[3] === me.index) notes.push({ at: engine.time, note: a[4].team });
+    return log.apply(engine.raceControl, a);
+  };
+
   const talk = o.talk !== false;
   // The welcome is said while the circuit is being built, before there is a clock.
   zero = ms + 2000;
@@ -341,7 +351,7 @@ export async function voiceRace(o: VoiceRaceOptions): Promise<VoiceRace> {
   // Stopped before anybody could hear it.
   const heard = lines.filter((l) => l.cut === undefined || l.cut > 0.1);
   const result = engine.standings.map((c) => [c.driver.code, c.finishTime, c.totalDistance, c.bestLapTime, c.pitStops, c.retired].join(' ')).join('|');
-  return { engine, lines: heard, result };
+  return { engine, lines: heard, result, notes };
 }
 
 /** As somebody listening would write it down. */

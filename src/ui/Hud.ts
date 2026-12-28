@@ -327,6 +327,7 @@ export class Hud {
   /** The flag is out and the driver has not been told yet. */
   private flagOwed = false;
   private radioPitShown = false;
+  private calledInAt = 0;
   /** The ending phase already announced, so each step of it fires once. */
   private lastEndingPhase = 'none';
   /** True once the driver has been told they are under the delta this period. */
@@ -1798,7 +1799,7 @@ export class Hud {
           this.scratchedAt = engine.time;
         }
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
-        this.raiseCard(player, said.turns, said.tone, false);
+        this.raiseCard(player, said.turns, said.tone, false, false, noteHolds(m.team, engine, player, said.turns));
       } else {
         // Unstructured text has no declared precondition, so it gets the
         // blanket one: a retired driver is told nothing further about a race
@@ -1927,7 +1928,10 @@ export class Hud {
     // The other nineteen cars can wait; the stop cannot.
     this.root.classList.toggle('pit-open', open);
     if (open) {
+      // What was next in line is usually the call to come in, and it is still worth saying after.
+      const next = this.waitingCards[this.waitingCards.length - 1];
       this.hideRadioCard(true);
+      if (next) this.heldCard = { at: performance.now(), raise: next.raise };
       this.fitRail();
     } else if (this.heldCard) {
       const { at, raise } = this.heldCard;
@@ -2452,7 +2456,11 @@ export class Hud {
     }
     // The flag falls for the leader. A driver a lap from home has not finished anything,
     // and used to be told where they had come with a lap still to drive.
-    if (this.flagOwed && (engine.config.kind !== 'race' || player.finished || player.retired)) {
+    // With seconds still to be added, the place is not the place until everybody within
+    // them is home. Nobody is told that they won and then finds out that they did not.
+    const owing = player.finished && player.penaltySeconds > 0 && engine.time < player.finishTime + player.penaltySeconds + 0.5
+      && engine.cars.some((c) => c !== player && !c.finished && !c.retired && !c.disqualified);
+    if (this.flagOwed && !owing && (engine.config.kind !== 'race' || player.finished || player.retired)) {
       this.flagOwed = false;
       this.showRadioCard(player, { kind: 'chequered', position: player.position, session: engine.config.kind });
     }
@@ -2477,12 +2485,14 @@ export class Hud {
     // three laps of your own, and `planStrategies` has always known that —
     // this layer did not.
     const calledIn = engine.config.kind === 'race' && player.pitRequested && !player.inPitLane;
-    if (calledIn && !this.radioPitShown) {
+    // Once the tyres have been chosen, so that it names the right ones.
+    if (!calledIn) this.calledInAt = performance.now();
+    if (calledIn && !this.radioPitShown && !this.pitSheetOpen && performance.now() - this.calledInAt > 400) {
       this.radioPitShown = true;
       const totalLaps = engine.config.laps || engine.track.def.raceLaps;
       this.showRadioCard(player, {
         kind: 'pit',
-        compound: getCompound(player.compound).name,
+        compound: getCompound(engine.compoundForStint(player)).name,
         lapsLeft: Math.max(0, totalLaps - player.lap),
         // Why the stop is happening, read off the car at the moment the call is
         // made. The old card asserted "I've got nothing left on the rears"
@@ -2821,7 +2831,8 @@ export class Hud {
     const dwell = this.radioAsking ? Math.max(this.radioDwellMs, 20_000) : this.radioDwellMs;
     this.radioTimers.push(window.setTimeout(() => {
       this.radioCard.classList.add('leaving');
-      this.radioTimers.push(window.setTimeout(() => this.hideRadioCard(true), 440));
+      // Only this card. One that is waiting for the commentators still has its turn.
+      this.radioTimers.push(window.setTimeout(() => this.hideRadioCard(true, true), 440));
     }, dwell));
   }
 
@@ -3034,13 +3045,13 @@ export class Hud {
     }
   }
 
-  private hideRadioCard(now = false): void {
+  private hideRadioCard(now = false, keepWaiting = false): void {
     if (!now) { this.radioCard.classList.add('leaving'); return; }
     for (const t of this.radioTimers) window.clearTimeout(t);
     this.radioTimers.length = 0;
     this.radioRowOf.clear();
     this.radioPending.clear();
-    this.waitingCards.length = 0;
+    if (!keepWaiting) this.waitingCards.length = 0;
     this.radio.cancelAll();
     this.question = null;
     this.radioAsking = false;
@@ -3570,6 +3581,20 @@ function placeHolds(player: CarEntry, ex: readonly RadioTurn[]): () => boolean {
   const place = player.position;
   if (player.finished || !ex.some((t) => new RegExp(`\\bP${place}\\b`).test(t.line))) return () => true;
   return () => player.position === place;
+}
+
+/** What the wall says about the plan and the others. It is only talk, so it goes when the driver has a stop to make. */
+const TALK: ReadonlySet<TeamNote['kind']> = new Set<TeamNote['kind']>([
+  'rival-in', 'rival-out', 'stop-in', 'net', 'pace', 'mate', 'team-points', 'replan',
+]);
+
+/** Whether something from the wall is still so when there is room to say it. */
+function noteHolds(n: TeamNote, engine: RaceEngine, player: CarEntry, ex: readonly RadioTurn[]): () => boolean {
+  const place = placeHolds(player, ex);
+  if (!TALK.has(n.kind)) return place;
+  const mate = n.kind === 'mate' ? engine.cars.find((c) => c !== player && c.team === player.team) : undefined;
+  return () => place() && !player.inPitLane && (!player.pitRequested || (n.kind === 'rival-in' && n.teammate))
+    && (n.kind !== 'mate' || mate?.position === n.position);
 }
 
 /**

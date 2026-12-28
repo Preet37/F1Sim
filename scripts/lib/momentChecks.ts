@@ -344,9 +344,10 @@ export function checkCues(m: Moment, report: Report): void {
 }
 
 /** What was said in a race that was driven. */
-export function checkSaid(m: Moment, said: { at: string; atS: number; id?: string }[], report: Report): void {
+export function checkSaid(m: Moment, said: { at: string; atS: number; id?: string; n?: number }[], report: Report): void {
   const say = (ok: boolean, what: string): void => report(ok, m.id + ': ' + what);
-  const names = said.map((s) => s.at + (s.id ?? ''));
+  // Two lines for two moments of the same kind are two lines.
+  const names = said.map((s) => [s.at, s.id, s.n].filter((x) => x !== undefined).join(' '));
   say(new Set(names).size === names.length, 'something is said twice: ' + names.join(', '));
   say(said.every((s, i) => i === 0 || said[i - 1].atS <= s.atS), 'the radio is out of order');
   const at = (n: string): number => said.findIndex((s) => s.at === n);

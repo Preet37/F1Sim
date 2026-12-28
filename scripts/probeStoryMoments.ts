@@ -33,7 +33,7 @@ const STRATEGY = ['rival-in', 'rival-out', 'stop-in', 'net', 'pace', 'mate', 'te
 interface Job { moment: number; pair: number; run: number; gap?: number }
 export interface Row extends Job {
   place: number | null; goal: boolean; extra: boolean[]; flags: string[]; points: number;
-  seconds: number; cues: { at: string; atS: number; id?: string }[]; penalty: number; out: string; wall: string[];
+  seconds: number; cues: { at: string; atS: number; id?: string; n?: number }[]; penalty: number; out: string; wall: string[];
 }
 
 async function work(jobs: Job[]): Promise<void> {

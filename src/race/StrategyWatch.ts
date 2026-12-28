@@ -43,6 +43,8 @@ export interface StrategyContext {
   racing: boolean;
   /** What would go on at the next stop. */
   nextTyre: CompoundId;
+  /** The car has to come in whatever the plan says: rain, damage, a penalty, tyres that are gone. */
+  mustStop?: boolean;
   /** Points are given for this one in the usual way. */
   fullPoints: boolean;
 }
@@ -98,6 +100,8 @@ export class StrategyWatch {
     if (ctx.neutral) this.neutralSince = timeS;
     const settled = timeS - this.neutralSince > 12;
     const me = standings.indexOf(car), left = Math.max(0, ctx.totalLaps - car.lap), owed = (c: CarEntry): number => stopsOwed(c, ctx.totalLaps - c.lap, ctx.twoKinds);
+    // Nobody is told that their stops are done while there is one on the way.
+    const stopping = car.targetPitLap > 0 || car.pitRequested || ctx.mustStop === true;
     let offer: StrategyOffer | null = null;
     const say = (n: TeamNote): void => { notes.push(n); this.lastSaid = timeS; };
     const quiet = timeS - this.lastSaid < SPACING_S;
@@ -113,7 +117,7 @@ export class StrategyWatch {
         if (!ctx.racing || !settled || car.inPitLane || c.lap < 1 || c.pitTransitOnly || c.pitRequested && c.isPlayer || me < 0) continue;
         if (!(mate || (Math.abs(places) <= 2 && gapS < 9))) continue;
         this.told.add(c.index);
-        const mine = Math.max(owed(car), car.targetPitLap > 0 ? 1 : 0);
+        const mine = stopping ? 1 : owed(car);
         // Somebody close behind is stopping first, and on new tyres that is how a place is lost.
         // Answering it is only right when our own stop is nearly due: a car that comes in on lap
         // two has a problem or another plan, and following it throws ours away.
@@ -137,7 +141,7 @@ export class StrategyWatch {
       if (since !== undefined && timeS - since > SETTLED_S && !quiet && notes.length === 0) {
         this.out.delete(c.index);
         if (!ctx.racing || car.inPitLane || c.retired || timeS - since > 60) continue;
-        const mine = Math.max(owed(car), car.targetPitLap > 0 ? 1 : 0) > 0, delta = car.gapToLeader + (mine ? ctx.stopCostS : 0) - c.gapToLeader;
+        const mine = stopping || owed(car) > 0, delta = car.gapToLeader + (mine ? ctx.stopCostS : 0) - c.gapToLeader;
         if (Math.abs(delta) < 30) say({ kind: 'rival-out', who: c.driver.lastName, compound: getCompound(c.compound).name, deltaS: delta, owed: mine, teammate: c === ctx.mate });
       }
     }

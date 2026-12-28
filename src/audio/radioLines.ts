@@ -208,7 +208,11 @@ function told(note: TeamNote, ctx: TeamContext): Told[] {
   }
 }
 
-/** How the stop went, and then where it put them. */
+/**
+ * How the stop went, and then where it put them. In a race the place is said once the car
+ * is out on the road, by `RadioTalk`: from the box it is a guess, and when half the field
+ * stops in the same minute it is a bad one.
+ */
 function stopTold(note: Extract<TeamNote, { kind: 'stop' }>, ctx: TeamContext): Told[] {
   const out: Told[] = [];
   const t = note.seconds ?? 0;
@@ -217,7 +221,7 @@ function stopTold(note: Extract<TeamNote, { kind: 'stop' }>, ctx: TeamContext): 
     const slow = note.trouble !== undefined || t >= 3.6;
     out.push({ key: slow ? 'stop.slow' : t < 2.6 ? 'stop.great' : 'stop.good', fills: { drop: fill.dec(t) }, tone: 'go' });
   }
-  if (ctx.lapsLeft <= 0) return out.length ? out : [{ key: 'stop.plain', tone: 'go' }];
+  if (ctx.lapsLeft <= 0 || note.rejoin !== undefined) return out.length ? out : [{ key: 'stop.plain', tone: 'go' }];
   const fills: Fills = { pos: fill.pos(note.rejoin ?? ctx.position), laps: fill.n(ctx.lapsLeft) };
   out.push(ctx.rival
     ? { key: 'stop.rejoin.behind', fills: { ...fills, who: nameFill(ctx.rivalName ?? ctx.rival), gap: fill.dec(ctx.rivalGapS) }, tone: 'go' }
