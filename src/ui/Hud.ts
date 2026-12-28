@@ -1390,7 +1390,7 @@ export class Hud {
     if (SHOW_STATS) setText(this.diagnostics, Math.round(fps) + ' fps · ' + drawCalls + ' calls');
 
     // --- Touch overlay ----------------------------------------------------
-    this.updateTouch(input, player);
+    this.updateTouch(input, player, engine);
   }
 
   /**
@@ -2973,7 +2973,10 @@ export class Hud {
     setStyle(this.radioCard, 'display', 'none');
   }
 
-  private updateTouch(input: InputController, player: CarEntry): void {
+  /** When the car was last moving, or held where it stands for a good reason: the lights, the crew. */
+  private touchMovedAt = 0;
+
+  private updateTouch(input: InputController, player: CarEntry, engine: RaceEngine): void {
     this.root.classList.toggle('is-touch', input.showTouchOverlay);
     // Pedals for a car that is out of the race only hide the race.
     if (!input.showTouchOverlay || player.retired || player.disqualified) {
@@ -2999,9 +3002,11 @@ export class Hud {
     setClass(this.drsPad, 'touch-pad touch-drs' + (player.physics.drsOpen || input.drsHeld ? ' active' : ''));
     setText(this.batteryPad, 'Battery\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
-    // Offered once the car has stopped, or while it is already going backwards.
+    // Offered once the car has stood still for a moment, or while it is already going
+    // backwards. It is over the road, so not on the grid, where it hid the car in front.
+    if (player.physics.speedMs >= 3 || !engine.started || player.inPitBox || engine.time < this.touchMovedAt) this.touchMovedAt = engine.time;
     setStyle(this.reversePad, 'display',
-      player.physics.speedMs < 3 || input.reverseTouchHeld ? 'flex' : 'none');
+      engine.time - this.touchMovedAt > 1.5 || input.reverseTouchHeld ? 'flex' : 'none');
     setClass(this.reversePad, 'touch-pad touch-reverse' + (input.reverseTouchHeld ? ' active' : ''));
   }
 

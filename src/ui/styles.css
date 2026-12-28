@@ -2833,15 +2833,12 @@ canvas#view {
   .hud-tyretemp { width: 30px; font-size: 11px; }
   .hud-fuelrow { font-size: 11px; }
 
-  /* Clear of the weather bug and of the notice rail above it, both of which
-     reach x=270 on this screen. It used to sit at x=152 and overlap both — a
-     fault the eye forgives at 58px wide and the measurement in
-     `shoot:panels` does not. Its neighbours here are the camera buttons at
-     x=216, so it goes to the right of them, on the one strip of floor in the
-     bottom band that nothing else wants. */
+  /* Beside the map, as it is on an upright phone. It stood at x=440 before, right
+     of the buttons, which is clear of every other panel and squarely on top of
+     your own car in the chase view. */
   .hud-damage {
-    top: auto; right: auto;
-    left: calc(440px + var(--safe-l)); bottom: calc(6px + var(--safe-b));
+    top: auto; left: auto;
+    right: calc(124px + var(--safe-r)); bottom: calc(6px + var(--safe-b));
     width: 58px; padding: 4px 5px 5px;
   }
   .hud-damagetitle { font-size: 11px; }
