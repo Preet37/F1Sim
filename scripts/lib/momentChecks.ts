@@ -2,7 +2,7 @@ import { loopDelta } from '../../src/core/MathUtils';
 import type { CarEntry } from '../../src/race/CarEntry';
 import { NO_AIDS } from '../../src/physics/DriverAids';
 import { PHYSICS_DT } from '../../src/core/SimClock';
-import { CHAPTERS } from '../../src/story/index';
+import { CHAPTERS, SEASON_TWO } from '../../src/story/index';
 import type { StorySave } from '../../src/story/contracts';
 import { READY_S } from '../../src/story/MomentDirector';
 import { gapAfter, NEED_PLACES, needPlace, pointsFor, racePlaceFrom, RIVAL_POINTS, settleNeed } from '../../src/story/season';
@@ -40,9 +40,10 @@ export function checkStart(m: Moment, report: Report): void {
   const me = d.car;
   const say = (ok: boolean, what: string): void => report(ok, m.id + ': ' + what);
 
-  const size = CHAPTERS.findIndex((c) => c.moment === m) + 1 <= 4 ? 20 : 19;
+  const chapter = CHAPTERS.findIndex((c) => c.moment === m) + 1, second = chapter > SEASON_TWO;
+  const size = chapter <= 4 || second ? 20 : 19;
   say(cars.length === size, cars.length + ' cars, and there should be ' + size);
-  say(me.driver.raceNumber === 19 && me.team.id === cars.find((c) => c.driver.code === 'PET')?.team.id || size === 19,
+  say(me.driver.raceNumber === 19 && me.team.id === cars.find((c) => c.driver.code === (second ? 'WHI' : 'PET'))?.team.id || size === 19,
     'the player is not in the second Kestrel');
   say(new Set(cars.map((c) => c.driver.id)).size === cars.length, 'somebody is in the race twice');
   say(cars.every((c) => c.penaltySeconds === 0), 'a penalty is waiting');
@@ -79,6 +80,13 @@ export function checkStart(m: Moment, report: Report): void {
       say(!(Math.abs(loopDelta(a.s, b.s, track.length)) < CAR_M && Math.abs(a.lateral - b.lateral) < CAR_W),
         a.driver.code + ' and ' + b.driver.code + ' start in the same place');
     }
+  }
+
+  // A win gives the team back, so there cannot be one before there is a page that says so and a chance to use it.
+  if (second && chapter < 15) {
+    const first = Math.min(...cars.filter((c) => c !== me).map((c) => d.gapTo(c)));
+    say(first <= -38, 'the race could be won, ' + first.toFixed(0) + ' s behind');
+    say(cars.filter((c) => c.driver.code === 'WHI').every((c) => d.gapTo(c) - first > 34), 'the other Kestrel could win');
   }
 
   if (m.start !== 'rolling') return;
@@ -122,6 +130,8 @@ interface Ending {
   late?: true;
   /** This car is in the wall, not at the flag. */
   gone?: string;
+  /** This car wins, whatever else happens. */
+  first?: string;
 }
 
 const HOME = 1000;
@@ -136,12 +146,18 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
   const tick = (): void => { for (let i = 0; i < 8; i++) d.update(PHYSICS_DT); };
   tick();
   const rest = engine.cars.filter((c) => c !== me).sort((a, b) => b.totalDistance - a.totalDistance);
+  if (e.first) rest.unshift(...rest.splice(rest.findIndex((c) => c.driver.code === e.first), 1));
   const code = e.before ?? e.behind;
   let at = Math.min(rest.length, (e.place ?? 1) - 1);
   if (code) at = rest.findIndex((c) => c.driver.code === code) + (e.behind ? 1 : 0);
   const order = [...rest.slice(0, at), me, ...rest.slice(at)];
 
-  if (e.hit) engine.onContact?.(me, order[at === 0 ? 1 : at - 1], 0.6);
+  if (e.hit) {
+    // Into the back of somebody, who is therefore in front.
+    const them = order[at === 0 ? 1 : at - 1];
+    them.s = (me.s + 4) % engine.track.length;
+    engine.onContact?.(me, them, 0.6);
+  }
   if (e.wall) me.damage.hitsBy.solid++;
   const rivals = [m.goal, ...m.extra].flatMap((g) => (g.kind === 'boxBefore' ? [rest.find((c) => c.driver.code === g.car) as CarEntry] : []));
   if (e.boxed === 'late') for (const c of rivals) c.pitStops++;
@@ -187,9 +203,17 @@ function end(run: MomentRun, m: Moment, e: Ending): { place: number; order: CarE
   return { place: at + 1, order };
 }
 
+/** Where a car finishes among those that got home. */
+function placeIn(order: CarEntry[], code: string, e: Ending): number {
+  if (e.gone === code) return 99;
+  const home = order.filter((c) => c.driver.code !== e.gone && !((e.out || e.late) && c.driver.raceNumber === 19 && c === order.find((x) => x.isPlayer)));
+  return home.findIndex((c) => c.driver.code === code) + 1;
+}
+
 /** The same question the director answers, asked of the finished order by somebody else. */
 function expected(g: Goal, m: Moment, e: Ending, place: number, order: CarEntry[], need: number): boolean {
   const at = (c: string): number => order.findIndex((x) => x.driver.code === c) + 1;
+  if (g.kind === 'team') return (place === 1 && !e.out && !e.late) || placeIn(order, g.car, e) === 1;
   if (e.out || e.late) return g.kind === 'boxBefore' && e.boxed === 'first';
   switch (g.kind) {
     case 'finish': return true;
@@ -211,6 +235,7 @@ export function checkGoals(m: Moment, report: Report): void {
   for (const g of goals) {
     if (g.kind === 'place' || g.kind === 'gridPlace') endings.push({ name: 'P' + g.place, place: g.place }, { name: 'P' + (g.place + 1), place: g.place + 1 });
     if (g.kind === 'ahead' || g.kind === 'behind') endings.push({ name: 'just ahead of ' + g.car, before: g.car }, { name: 'just behind ' + g.car, behind: g.car });
+    if (g.kind === 'team') endings.push({ name: 'is second to ' + g.car, place: 2, first: g.car }, { name: 'is second to another', place: 2, first: 'PET' }, { name: 'is out and ' + g.car + ' wins', out: true, first: g.car }, { name: 'is out and another wins', out: true, first: 'PET' });
     if (g.kind === 'clean') endings.push({ name: 'hits somebody', place: 3, hit: true }, { name: 'hits a wall', place: 3, wall: true });
     if (g.kind === 'boxBefore') endings.push({ name: 'pits first', place: 9, boxed: 'first' }, { name: 'pits late', place: 5, boxed: 'late' });
     if (g.kind === 'need') for (const p of [...NEED_PLACES, 7, 9]) endings.push({ name: 'P' + p, place: p });
@@ -235,7 +260,7 @@ export function checkGoals(m: Moment, report: Report): void {
     });
     for (const a of m.after) {
       const at = order.findIndex((x) => x.driver.code === a.car) + 1;
-      const want = a.when === 'goal' ? got[0] : a.when === 'missed' ? !got[0] : a.when === 'out' ? !!e.out : a.when === 'extra0' ? got[1] : a.when === 'extra1' ? got[2] : a.when === 'carOut' ? a.car === e.gone
+      const want = a.when === 'goal' ? got[0] : a.when === 'missed' ? !got[0] : a.when === 'out' ? !!e.out : a.when === 'extra0' ? got[1] : a.when === 'extra1' ? got[2] : a.when === 'carOut' ? a.car === e.gone : a.when === 'carPlace' ? placeIn(order, a.car!, e) >= 1 && placeIn(order, a.car!, e) <= a.place!
         : home && a.car !== e.gone && (a.when === 'behindCar' ? place > at : place < at);
       report(r.flags.includes(a.flag) === want, who + ': the flag ' + a.flag + ' is ' + (want ? 'missing' : 'set'));
     }

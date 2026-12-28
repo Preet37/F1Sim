@@ -1,5 +1,5 @@
 import type { AnimationClip, Object3D, Vector3 } from 'three';
-import type { Act, CastId, Chapter, Flag, Light, Line, Mood, Moment, Prop, SetId } from './types';
+import type { Act, CastId, Chapter, Flag, Light, Line, Mood, Moment, Prop, SetId, Which } from './types';
 
 /**
  * How the parts of the story mode meet: people, places, voices, races.
@@ -81,7 +81,7 @@ export type Speak = (line: Line) => Promise<Spoken | null>;
 export interface StorySave {
   version: 1;
   chapter: number;
-  stage: 'before' | 'moment' | 'after' | 'done';
+  stage: 'before' | 'moment' | 'after' | 'coda' | 'done';
   flags: Flag[];
   /** Points for the team since the story began. */
   points: number;
@@ -97,4 +97,4 @@ export interface MomentResult { place: number | null; goal: boolean; extra: bool
 /** Drives one moment in the race engine: `src/story/MomentDirector.ts`. */
 export type RunMoment = (moment: Moment, save: StorySave) => Promise<MomentResult>;
 /** Plays one scene and says which flags the answers set: `src/story/ScenePlayer.ts`. */
-export type PlayScene = (chapter: Chapter, which: 'before' | 'after', save: StorySave, /** Everything is made ready, and nobody moves until this is over. */ hold?: Promise<void>) => Promise<Flag[]>;
+export type PlayScene = (chapter: Chapter, which: Which, save: StorySave, /** Everything is made ready, and nobody moves until this is over. */ hold?: Promise<void>) => Promise<Flag[]>;

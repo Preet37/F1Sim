@@ -1,5 +1,6 @@
 import type { StorySave } from './contracts';
-import { needOf, pointsFor, racePlaceFrom } from './season';
+import { SEASON_TWO } from './index';
+import { needOf, pointsFor, racePlaceFrom, secondSeason } from './season';
 import type { Flag } from './types';
 
 /**
@@ -52,6 +53,20 @@ const CAME: Slot = [
 ];
 
 const TRACK = 'Walt Hargreaves runs the kart track where number nineteen and Rory Whitfield both learned. The land has been sold for warehouses. He is painting the gate.';
+
+const SOLD: Slot = [
+  { has: 'saved', text: 'Ruth Kestrel had saved the team by one place. It turned out that somebody had bought the loan. She stands at the second corner of a kart track now, and tells children to look up.' },
+  { text: 'Ruth Kestrel sold the name to pay her people. She did not know who was buying it. She stands at the second corner of a kart track now, and tells children to look up.' },
+];
+const MESSAGE = 'There was a message for number nineteen on the radio, four laps from the end. We asked Dominic Vale what it was. He gave us a card.';
+const STOP = 'Kestrel stood still for six seconds at their stop. They say that a wheel was stuck. We asked which one. They are going to ring us back.';
+const ENGINE = 'On the radio, Kestrel told their own driver that there was a problem with the engine. We asked to see the problem. There was not one.';
+const WALT = 'Walt Hargreaves, who runs the kart track, is in hospital. It is his heart. He was painting the gate, in the rain, on a ladder. He says that it needed doing.';
+const NECK = 'Rory Whitfield has hurt his neck. He says that it began on the day that Owen Calder left, and that it will stop when he comes back. Doctors are interested.';
+const LEAD = 'It was one kilo too light, and it was disqualified. A piece of lead had gone from under the seat. Owen Calder had weighed the car the night before. Twice.';
+const INSURED = 'Rory Whitfield\'s car was not too light. We asked Dominic Vale how one kilo of lead leaves a garage by itself. He said that he looks after people, and not after lead.';
+const KILO = 'We have found the kilo of lead. It was in a jacket. The jacket was a very good one. There will be more about this on Thursday.';
+const GATE = 'On Tuesday, fifty-eight people walked out of the factory and into a kart track. They have one car and a teacher of physics. They start in the spring.';
 
 export const PAPERS: readonly Paper[] = [
   {
@@ -247,6 +262,167 @@ export const PAPERS: readonly Paper[] = [
         'She asked Walt Hargreaves if he needed any staff. He asked how many. She said, "Sixty-one."' ] },
     ],
   },
+  {
+    day: 'Bahrain. Monday',
+    photo: 'nine', caption: 'The Kestrel garage in Bahrain. The floor is new. The man asleep on it is not ours.',
+    pages: [
+      { out: true, headline: 'New owner, new engine, same crane', pieces: [
+        'Dominic Vale bought Kestrel in the winter. He has brought a new engine, a new floor and Rory Whitfield.',
+        'Number nineteen was ninth with four laps left, in the quickest Kestrel that anybody can remember, and did not get to the flag.',
+        SOLD ] },
+      { has: 'nine-beat-rory', headline: 'Kestrel\'s number two beats Kestrel\'s number one', pieces: [
+        'Dominic Vale bought Kestrel in the winter. He has brought a new engine, a new floor and Rory Whitfield, who is the number one.',
+        'Number nineteen, who is the other one, went past him and finished {place}. Kestrel have not told us if the numbers will change.',
+        SOLD ] },
+      { place: [1, 8], headline: 'Kestrel are quick. We have checked.', pieces: [
+        'Dominic Vale bought Kestrel in the winter. He has brought a new engine, a new floor and Rory Whitfield.',
+        'Number nineteen finished {place}, which is worth {points}, at the first go. Last year it took them longer to find the car park.',
+        SOLD ] },
+      { headline: 'Kestrel are quick, and finish {place}', pieces: [
+        'Dominic Vale bought Kestrel in the winter. He has brought a new engine, a new floor and Rory Whitfield.',
+        'Number nineteen finished {place}. The car could have done better, and its driver was the first to say so.',
+        SOLD ] },
+    ],
+  },
+  {
+    day: 'Silverstone. Monday',
+    photo: 'ten', caption: 'Rory Whitfield, on somebody else\'s toolbox. He says that it is about the height.',
+    pages: [
+      { out: true, headline: 'One Kestrel gets home', pieces: [
+        'Number nineteen was fifth with four laps left, with Rory Whitfield right behind in the same car. Then there was only one of them.',
+        'It is a year since Niall O\'Shea fell off a bicycle in this car park. We have kept away from the car park.',
+        MESSAGE ] },
+      { has: 'ten-let', headline: 'Kestrel change places. Nobody says why.', pieces: [
+        'Number nineteen was fifth at Silverstone with four laps left. Rory Whitfield was sixth. When they finished, it was the other way round.',
+        'We asked Rory Whitfield if he had been let by. He said a word that we do not print.',
+        MESSAGE ] },
+      { has: ['ten-kept', 'ten-good'], headline: 'Kestrel asks. Kestrel says no.', pieces: [
+        'Number nineteen finished {place} at Silverstone, in front of Rory Whitfield, who had the same car and was quite close to it.',
+        'We asked Rory Whitfield if he was angry. He said that it was the best afternoon he had had in years.',
+        MESSAGE ] },
+      { headline: 'Two quick Kestrels and no trophies', pieces: [
+        'Number nineteen was fifth at Silverstone with four laps left, and finished {place}.',
+        'Kestrel have the second quickest car on the grid. They have looked after it very carefully, and have kept it away from the front.',
+        MESSAGE ] },
+    ],
+  },
+  {
+    day: 'Zandvoort. Monday',
+    photo: 'eleven', caption: 'Ivan Petrov, who drives for Albion. He has two arms again, and he waves both of them.',
+    pages: [
+      { has: 'ivan-podium', headline: 'Eleven years. Third place. He took it to the toilet.', pieces: [
+        'Ivan Petrov stood on a podium for the first time in his life on Sunday. He did not want to get down. They had to turn off the lights.',
+        [{ out: true, text: 'Number nineteen, who used to share a garage with him, was right behind until a few laps from the end, and did not finish.' },
+          { text: 'Number nineteen, who used to share a garage with him, finished {place}, and says that nobody lifted for anybody.' }],
+        STOP ] },
+      { has: 'eleven-beat-ivan', headline: 'Kestrel take a podium from a friend', pieces: [
+        'Number nineteen finished {place} at Zandvoort. The car that was in the way was Ivan Petrov\'s.',
+        'Petrov has driven for eleven years and has never stood on a podium. He says that it was a good pass. He was behind the lorries for some time.',
+        STOP ] },
+      { out: true, headline: 'Zandvoort keeps a Kestrel', pieces: [
+        'Number nineteen was fourth with four laps left, and did not get to the flag.',
+        'Ivan Petrov had been third at the time, for the first time in his life. It did not last.',
+        STOP ] },
+      { headline: 'So close that the chart creaked', pieces: [
+        'Ivan Petrov was third at Zandvoort with four laps left, for the first time in eleven years. He did not finish there.',
+        'Number nineteen finished {place}. Petrov\'s daughter keeps a chart. There is a column for podiums, and it is very clean.',
+        STOP ] },
+    ],
+  },
+  {
+    day: 'Monza. Monday',
+    photo: 'twelve', caption: 'Owen Calder, with a box. We asked what was in it. He said, "Pens."',
+    pages: [
+      { has: 'twelve-podium', headline: 'Kestrel get a trophy, and sack the man who helped', pieces: [
+        'Number nineteen finished {place} at Monza. The race engineer was Owen Calder.',
+        'By nine o\'clock Owen Calder did not work there any more. The message that told him so was for somebody called Alan.',
+        ENGINE ] },
+      { out: true, headline: 'Kestrel lose a race and an engineer', pieces: [
+        'Number nineteen was third at Monza with four laps left, and did not get to the flag.',
+        'By nine o\'clock Owen Calder, the race engineer, did not work there any more. The message that told him so was for somebody called Alan.',
+        ENGINE ] },
+      { headline: 'Kestrel sack somebody called Alan', pieces: [
+        'Number nineteen was third at Monza with four laps left, and finished {place}.',
+        'By nine o\'clock Owen Calder, the race engineer, did not work there any more. The message that told him so was for somebody called Alan.',
+        ENGINE ] },
+    ],
+  },
+  {
+    day: 'Suzuka. Monday',
+    photo: 'thirteen', caption: 'Walt Hargreaves, who is not to go near a ladder. The gate is very nice.',
+    pages: [
+      { out: true, headline: 'New voice, no finish', pieces: [
+        'Dominic Vale owns Kestrel. On Sunday he was the race engineer as well. We could hear him asking which button it was.',
+        'Number nineteen was eighth with four laps left, and did not get to the flag. Dominic Vale told us not to mind.',
+        WALT ] },
+      { has: 'thirteen-good', headline: 'Owner says stay. Driver goes.', pieces: [
+        'Dominic Vale owns Kestrel. On Sunday he was the race engineer as well. We could hear him asking which button it was.',
+        'He said that eighth was a lovely place. Number nineteen finished {place}. He did not look as pleased as you might expect.',
+        WALT ] },
+      { headline: 'Owner very happy with {place}', pieces: [
+        'Dominic Vale owns Kestrel. On Sunday he was the race engineer as well. We could hear him asking which button it was.',
+        'Number nineteen finished {place}. Dominic Vale said that it was lovely. We have covered this sport for a long time, and it was not lovely.',
+        WALT ] },
+    ],
+  },
+  {
+    day: 'Austin. Monday',
+    photo: 'fourteen', caption: 'Rory Whitfield, who cannot turn his neck to the left. We watched him do it twice.',
+    pages: [
+      { out: true, headline: 'Nobody to tell them that it was over', pieces: [
+        'Number nineteen drove at Austin with no engineer and no radio, and did not get to the flag. There was nobody to tell.',
+        'Kestrel say that it was an experiment.',
+        NECK ] },
+      { has: 'fourteen-good', headline: 'No engineer, no radio, no problem', pieces: [
+        'Number nineteen drove at Austin with no engineer and no radio. Kestrel say that it was an experiment.',
+        'It finished {place}. We asked number nineteen who had helped. Number nineteen looked at a wall. So did Rory Whitfield.',
+        NECK ] },
+      { headline: 'The quietest car in Texas', pieces: [
+        'Number nineteen drove at Austin with no engineer and no radio, and finished {place}. Kestrel say that it was an experiment.',
+        'We asked what they had learned from it. They said that they would send us a card.',
+        NECK ] },
+    ],
+  },
+  {
+    day: 'Jeddah. Monday',
+    photo: 'fifteen', caption: 'One kilo of lead. This is a picture of a different one. Nobody can find the one that matters.',
+    pages: [
+      { has: 'fifteen-won', headline: 'Kestrel win. Kestrel do not win.', pieces: [
+        'Number nineteen won in Jeddah on Sunday night. It lasted for fifty minutes. Then they weighed the car.',
+        LEAD, INSURED ] },
+      { out: true, headline: 'Kestrel lead in Jeddah, and go home with nothing', pieces: [
+        'Number nineteen was leading in Jeddah with four laps left, and did not get to the flag. They weighed what was left of it.',
+        LEAD, INSURED ] },
+      { headline: 'Kestrel finish {place}, and then they do not', pieces: [
+        'Number nineteen was leading in Jeddah with four laps left, and finished {place}. Then they weighed the car.',
+        LEAD, INSURED ] },
+    ],
+  },
+  {
+    day: 'The first Sunday of the winter',
+    photo: 'sixteen', caption: 'The Kestrel garage, later. Somebody has left the kettle on.',
+    pages: [
+      { has: 'you-won', headline: 'Sold, for one pound', pieces: [
+        'Number nineteen won in the rain at Interlagos. Page forty-one of a contract says that the team now belongs to Ruth Kestrel. She has asked for a receipt.',
+        'Second was Ivan Petrov, who had not moved one inch. Dominic Vale said that he was very happy for everybody. Then he got into the wrong car.',
+        KILO ] },
+      { has: 'team-won', headline: 'Nobody let him by', pieces: [
+        'Rory Whitfield won in the rain at Interlagos. His father rang to ask who had helped him. Page forty-one of a contract says that the team now belongs to Ruth Kestrel. She has asked for a receipt.',
+        [{ out: true, text: 'Number nineteen did not finish, and was the first person to reach him.' },
+          { text: 'Number nineteen finished {place}, and was the first person to reach him.' }],
+        KILO ] },
+      { has: 'ivan-won', headline: 'Ivan Petrov wins a motor race', pieces: [
+        'He put both hands up, and he nearly drove into a marshal. It has taken eleven years. His daughter had to buy a new pen.',
+        [{ out: true, text: 'Kestrel needed to win, and did not. Number nineteen did not get to the flag. The team has been sold to a man who makes fridges.' },
+          { text: 'Kestrel needed to win, and did not. Number nineteen finished {place}. The team has been sold to a man who makes fridges.' }],
+        GATE ] },
+      { headline: 'Kestrel is a fridge now', pieces: [
+        [{ out: true, text: 'Kestrel needed to win at Interlagos, and did not. Number nineteen did not get to the flag.' },
+          { text: 'Kestrel needed to win at Interlagos, and did not. Number nineteen finished {place}, in the rain, and was not scared of any corner.' }],
+        'Dominic Vale has sold the team to a man who makes fridges. The man says that he is excited about the space.',
+        GATE ] },
+    ],
+  },
 ];
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
@@ -267,12 +443,17 @@ export function fits(o: Only, save: StorySave, place: number | null): boolean {
 /** Where the team stands, in one line. `save` is the story as it was when the chapter had ended. */
 function standing(chapter: number, save: StorySave): string {
   const { gap } = save;
-  if (chapter === PAPERS.length - 1) {
+  if (secondSeason(chapter + 1)) {
+    const more = PAPERS.length - 1 - chapter;
+    if (more > 0) return `Kestrel have not won this season. ${more > 1 ? `There are ${count(more)} races left` : 'There is one race left'}.`;
+    return save.flags.includes('team-won') ? 'The owner of Kestrel: Ruth Kestrel. The price: one pound.' : 'Kestrel did not win this season. Number nineteen will race again in the spring.';
+  }
+  if (chapter === SEASON_TWO - 1) {
     return save.flags.includes('saved') ? 'The final table: Kestrel are eighth.' : 'The final table: Kestrel are ninth. All sixty-one of them have work.';
   }
   const where = gap > 0 ? `Kestrel are ninth, ${points(gap)} behind Lumen.`
     : gap === 0 ? 'Kestrel are level on points with Lumen, in eighth.' : `Kestrel are eighth, ${points(-gap)} ahead of Lumen.`;
-  const left = PAPERS.length - 1 - chapter;
+  const left = SEASON_TWO - 1 - chapter;
   return left > 1 ? `${where} There are ${count(left)} races left.` : `${where} There is one race left. ${PLACES[needOf(save)].replace(/^./, (c) => c.toUpperCase())} or better in it ${gap < 0 ? 'keeps' : 'puts'} them there.`;
 }
 
@@ -306,6 +487,6 @@ export function frontPage(chapter: number, save: StorySave, name?: { firstName: 
   return {
     day: paper.day, headline: big(fill(page.headline)), pieces: named(page.pieces.map(say), name),
     photo: 'assets/story/cards/' + paper.photo + '.webp', caption: paper.caption,
-    aside: paper.aside && { ...paper.aside, text: named([paper.aside.text], name)[0] }, foot: standing(chapter, save),
+    aside: paper.aside && { ...paper.aside, text: named([paper.aside.text], name)[0] }, foot: named([standing(chapter, save)], name)[0],
   };
 }

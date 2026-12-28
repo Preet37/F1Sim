@@ -485,21 +485,29 @@ let printed = 0;
       case 4: { const g = [...(p <= 3 ? ['five-podium'] : []), ...(p <= 5 ? ['five-good'] : [])]; return out ? [[]] : [g, [...g, 'five-beat-rory']]; }
       case 5: return [p <= 10 ? ['six-good'] : ['six-out']];
       case 6: return [[...(p <= 6 ? ['seven-six'] : []), ...(p <= 10 ? ['seven-good'] : [])]];
-      default: return p <= 8 ? [['saved'], []] : [[]];
+      case 7: return p <= 8 ? [['saved'], []] : [[]];
+      case 8: { const g = p <= 8 ? ['nine-good'] : []; return out ? [['nine-out']] : [g, [...g, 'nine-beat-rory']].flatMap((x) => [x, [...x, 'saved']]); }
+      case 9: { const g = p <= 6 ? ['ten-good'] : []; return out ? [['ten-out']] : [[...g, 'ten-let'], [...g, 'ten-kept'], g]; }
+      case 10: { const g = p <= 4 ? ['eleven-good'] : []; return out ? [['eleven-out'], ['eleven-out', 'ivan-podium']] : [g, [...g, 'ivan-podium'], [...g, 'eleven-beat-ivan']]; }
+      case 11: return [out ? ['twelve-out'] : p <= 3 ? ['twelve-podium'] : []];
+      case 12: return [out ? ['thirteen-out'] : p <= 6 ? ['thirteen-good'] : []];
+      case 13: return [out ? ['fourteen-out'] : p <= 5 ? ['fourteen-good'] : []];
+      case 14: return [out ? ['fifteen-out'] : p === 1 ? ['fifteen-won', 'fifteen-podium'] : p <= 3 ? ['fifteen-podium'] : []];
+      default: { if (p === 1) return [['team-won', 'you-won']]; const o = out ? ['sixteen-out'] : []; return [[...o, 'team-won', 'rory-won'], [...o, 'ivan-won'], o]; }
     }
   };
   check(PAPERS.length === CHAPTERS.length, 'a chapter with no front page', String(PAPERS.length));
   CHAPTERS.forEach((chapter, i) => {
     // What was settled with Hanne in chapter five is still true in chapter six.
     const said = mix([...(i === 5 ? answersOf(CHAPTERS[4].after.beats, chapter) : []), ...answersOf(chapter.before.beats, chapter), ...answersOf(chapter.after.beats, chapter)]);
-    const flagsKnown = new Set([...said.flat(), ...chapter.moment.after.map((a) => a.flag)]);
+    const flagsKnown = new Set([...said.flat(), ...chapter.moment.after.map((a) => a.flag), ...(i > 7 ? ['saved'] : [])]);
     for (const pg of PAPERS[i].pages) for (const o of [pg, ...pg.pieces.flatMap((x) => (typeof x === 'string' ? [] : x))]) {
       for (const f of [o.has ?? [], o.not ?? []].flat()) check(flagsKnown.has(f), 'a front page about something nobody can do', chapter.id + ': ' + f);
     }
     const heads = new Map<string, string>();
     for (const place of [null, ...Array.from({ length: 20 }, (_, k) => k + 1)]) for (const end of ends(i, place)) for (const all of said) for (const gap of [-9, -1, 0, 1, 11, 23]) {
       // Nobody is asked if they are staying at a team that is gone.
-      const talk = end.includes('saved') ? all : all.filter((f) => f !== 'stayed' && f !== 'left');
+      const talk = end.includes('saved') || i > 7 ? all : all.filter((f) => f !== 'stayed' && f !== 'left');
       const places: (number | null)[] = []; places[i] = place;
       const save: StorySave = { version: 1, chapter: i, stage: 'after', flags: [...talk, ...end], points: 0, gap, places };
       const page = frontPage(i, save), at = `chapter ${i + 1}, ${place ?? 'out'}, ${save.flags.join(' ')}`;
@@ -536,7 +544,9 @@ let printed = 0;
         check(new RegExp(`${i === 6 ? 'is one race' : 'are ' + w(7 - i) + ' races'} left`).test(page.foot), 'a front page with the wrong number of races', at + ': ' + page.foot);
         check(gap > 0 ? page.foot.includes('ninth, ' + w(gap) + ' point') : gap === 0 ? page.foot.includes('level') : page.foot.includes('eighth, by ' + w(-gap)), 'a front page with the wrong table', at + ': ' + page.foot);
         if (i === 6) check(page.foot.includes(PLACE_WORDS[needOf(save)] + ' or better'), 'a front page with the wrong sum', page.foot);
-      } else check(page.foot.includes(end.includes('saved') ? 'eighth' : 'ninth'), 'a front page with the wrong ending', at);
+      } else if (i > 7 && i < 15) check(new RegExp(`${i === 14 ? 'is one race' : 'are ' + w(15 - i) + ' races'} left`).test(page.foot) && page.foot.includes('not won'), 'a front page with the wrong number of races', at + ': ' + page.foot);
+      else if (i === 15) check(page.foot.includes(end.includes('team-won') ? 'one pound' : 'did not win'), 'a front page with the wrong ending', at);
+      else check(page.foot.includes(end.includes('saved') ? 'eighth' : 'ninth'), 'a front page with the wrong ending', at);
     }
     PAPERS[i].pages.forEach((x, k) => check(pagesSeen.has(i + '.' + k), 'a front page nobody can reach', chapter.id + ': ' + x.headline));
   });

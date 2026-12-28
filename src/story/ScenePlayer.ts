@@ -7,7 +7,9 @@ import type { HelmetDesign } from '../career/Identity';
 import { button, el } from '../ui/frontendKit';
 import { CAST } from './cast';
 import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
+import { inSeasonTwo } from './index';
 import { loadActor, releasePictures, type DriverFace } from './people';
+import { ALBION, KESTREL } from './people/team';
 import { allowed } from './only';
 import { plainScenes } from './plainScene';
 import { Air } from './scene/Air';
@@ -83,10 +85,12 @@ export async function playStaged(app: HTMLElement, scene: Scene, flags: readonly
 export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): PlayScene {
   const plain = plainScenes(app, options.speak);
   return async (chapter, which, save, hold) => {
+    const scene = chapter[which];
+    if (!scene) return [];
     try {
-      return await playStaged(app, chapter[which], save.flags, options, hold);
+      return await playStaged(app, scene, save.flags, options, hold);
     } catch (err) {
-      console.warn(`The scene ${chapter[which].id} cannot be staged`, err);
+      console.warn(`The scene ${scene.id} cannot be staged`, err);
       return plain(chapter, which, save, hold);
     }
   };
@@ -254,7 +258,7 @@ class ScenePlay {
   /** The car, where a garage keeps it: nose to the pit lane. */
   private park(stage: Stage): void {
     const kestrel = TEAMS.find((t) => t.id === 'kestrel')!, team = this.options.team ?? { ...kestrel, number: NUMBER }, low = this.options.low?.() ?? false;
-    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: team.number, compound: 'medium', empty: true });
+    const car = this.car = buildCar(team.colour, team.accent, { quality: low ? 'low' : 'high', number: team.number, compound: 'medium', empty: true, wing: team.name });
     car.setCockpitVisible(false);
     car.root.position.set(1.35, 0, 0.6);
     stage.scene.add(car.root);
@@ -262,7 +266,9 @@ class ScenePlay {
 
   private async cast(id: CastId): Promise<Actor | null> {
     const { team, helmet, face } = this.options;
-    const look = { sling: id === 'ivan' && !this.scene.id.startsWith('two'), team: team && { ...team, name: team.name.toUpperCase() }, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined };
+    // In the second season his arm is better, and he and Rory have changed teams.
+    const second = inSeasonTwo(this.scene.id), moved = second ? { rory: { ...KESTREL, number: ALBION.number }, ivan: { ...ALBION, number: 12 } }[id as string] : undefined;
+    const look = { sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined };
     try {
       return await loadActor(id, look);
     } catch (err) {

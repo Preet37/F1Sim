@@ -3,6 +3,7 @@ import { ON_STAGE } from '../src/career/Reporters';
 import type { RailQuestion } from '../src/career/AtTheRail';
 import type { StoryMoment } from '../src/career/Events';
 import { CHAPTERS } from '../src/story';
+import { scenesOf } from '../src/story/types';
 import { BUILT } from '../src/story/people';
 import { pressRail } from '../src/story/pressRail';
 import { pressScene } from '../src/story/pressScene';
@@ -124,7 +125,7 @@ await openStage();
 // It brings the player's style sheet with it, so it comes after the stage is open.
 const { sceneOf } = await import('../src/story/careerTalk');
 console.log('\n  deepest, in cm                in the    hands  in each  closest  appears   metres  seconds\n                           furniture and arms    other  passing in sight   walked');
-for (const c of CHAPTERS) for (const which of ['before', 'after'] as const) await check(c[which].id, c[which], waysOf(c[which]));
+for (const c of CHAPTERS) for (const s of scenesOf(c)) await check(s.id, s, waysOf(s));
 
 /** Where the career talks to whom. */
 const CAREER: Record<string, StoryMoment['place'][]> = {

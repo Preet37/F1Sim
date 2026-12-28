@@ -18,6 +18,7 @@ import type { Answer, Beat, Flag, Line } from './types';
 export function plainScenes(app: HTMLElement, speak?: Speak): PlayScene {
   return (chapter, which, save, hold) => new Promise((resolve) => {
     const scene = chapter[which];
+    if (!scene) { resolve([]); return; }
     const flags = new Set<Flag>(save.flags);
     const given: Flag[] = [];
     const root = el('div', 'plain-scene screen', app);

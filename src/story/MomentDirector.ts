@@ -13,7 +13,7 @@ import type { TrackSpline } from '../track/TrackSpline';
 import { CHAPTERS, STORY_CAR } from './index';
 import type { MomentResult, StorySave } from './contracts';
 import { LAP_SEED, lapToBeat } from './lapTimes';
-import { IVAN_RACES, needOf, ORDINALS, pointsFor, racePlaceFrom, type NeedPlace } from './season';
+import { IVAN_RACES, needOf, ORDINALS, pointsFor, racePlaceFrom, secondSeason, type NeedPlace } from './season';
 import type { Cue, Flag, Goal, Line, Moment, Only, RadioCue } from './types';
 
 /**
@@ -105,7 +105,10 @@ function pecking(field: readonly Driver[]): Driver[] {
   return field.slice().sort((a, b) => worth(b) - worth(a));
 }
 
-/** The twenty, in team order, with the story's driver in the car. Later on there is one Kestrel. */
+/** In the second season these two have changed places. */
+const MOVED: Record<string, string> = { WHI: 'kestrel', PET: 'albion' };
+
+/** The twenty, in team order, with the story's driver in the car. Late in the first season there is one Kestrel. */
 export function storyField(moment: Moment, name?: MomentOptions['name']): Driver[] {
   const seat = DRIVERS.find((d) => d.code === STORY_CAR.seatOf) as Driver;
   const me: Driver = {
@@ -113,6 +116,10 @@ export function storyField(moment: Moment, name?: MomentOptions['name']): Driver
     ...name, raceNumber: STORY_CAR.number,
   };
   const chapter = chapterOf(moment);
+  if (secondSeason(chapter)) {
+    const by = (code: string): Driver => ({ ...other(DRIVERS.find((d) => d.code === code)!.id), teamId: MOVED[code] });
+    return DRIVERS.map((d) => (d === seat ? me : d.code === 'WHI' ? by('PET') : d.code === 'PET' ? by('WHI') : other(d.id)));
+  }
   return DRIVERS
     .filter((d) => chapter <= IVAN_RACES || d.code !== 'PET')
     .map((d) => (d === seat ? me : other(d.id)));
@@ -272,7 +279,6 @@ export class MomentDirector {
     const { engine, moment, length } = this;
     const { track } = engine;
     const lapS = track.referenceLapTime * RACE_PACE;
-    const pace = length / lapS;
     const at0 = (moment.lap - 1) * length + startOf(track);
 
     const near = [...moment.near ?? []].sort((a, b) => a.gapS - b.gapS);
@@ -296,6 +302,10 @@ export class MomentDirector {
     spread(farAhead.reverse(), Math.max(2, -(ahead[0]?.gapS ?? 0)), -1);
     spread(farBehind, Math.max(2, behind[behind.length - 1]?.gapS ?? 0), 1);
 
+    // The tower reckons with the leader's last lap.
+    const lastLap = (c: CarEntry): number => lapS * (1 + 0.012 * jitter(c, 7));
+    const leader = [...gaps].reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+    const pace = length / lastLap(leader);
     for (const [car, gapS] of gaps) {
       const along = at0 - gapS * pace;
       const s = wrapDistance(along, length);
@@ -309,7 +319,7 @@ export class MomentDirector {
       car.holdClock(engine.time - (s / length) * lapS);
       // Three equal shares are close enough for the lap that is half done.
       car.currentSectorIndex = track.sector[i] - 1;
-      car.lastLapTime = lapS * (1 + 0.012 * jitter(car, 7));
+      car.lastLapTime = lastLap(car);
       car.bestLapTime = lapS * (0.975 + 0.01 * jitter(car, 11));
       car.pulledAway = true;
       car.ai?.onRejoinTrack();
@@ -727,6 +737,13 @@ export class MomentDirector {
         else if (d === null) { v.state = 'off'; v.note = clock(beat); } else { v.state = d < 0 ? 'on' : 'off'; v.note = signed(d); }
         return;
       }
+      case 'team': {
+        const c = this.find(g.car);
+        const his = c && !c.retired ? this.placeOf(c) : 99;
+        const best = Math.min(out ? 99 : place, his);
+        set(best === 1, best === 99 ? 'Out' : best === his ? 'Rory is P' + his : 'P' + best);
+        return;
+      }
       case 'ahead':
       case 'behind': {
         const c = this.find(g.car);
@@ -788,7 +805,8 @@ export class MomentDirector {
     for (const a of moment.after) {
       const c = a.car ? this.find(a.car) : undefined;
       const yes = a.when === 'goal' ? goal : a.when === 'missed' ? !goal : a.when === 'out' ? car.retired
-        : a.when === 'extra0' ? extra[0] : a.when === 'extra1' ? extra[1] : a.when === 'carOut' ? !!c?.retired
+        : a.when === 'carPlace' ? !!c && !c.retired && this.placeOf(c) <= (a.place ?? 1)
+          : a.when === 'extra0' ? extra[0] : a.when === 'extra1' ? extra[1] : a.when === 'carOut' ? !!c?.retired
           // A car that is out was neither passed nor followed home.
           : c !== undefined && !c.retired && place !== null && (this.beats(c) === (a.when === 'behindCar'));
       if (yes) this.flags.add(a.flag);
@@ -809,12 +827,17 @@ export class MomentDirector {
     if (this.moment.start === 'lap') return pointsFor(place === null ? null : racePlaceFrom(place));
     const ivan = chapter <= IVAN_RACES ? this.find('PET') : undefined;
     if (!ivan || ivan.retired) return pointsFor(place);
+    return pointsFor(place) + pointsFor(this.placeOf(ivan));
+  }
+
+  /** Where another car is, or would be if the race ended now. */
+  private placeOf(car: CarEntry): number {
     let his = 1;
     for (const c of this.engine.cars) {
-      if (c === ivan || c.retired) continue;
-      if (c === this.car ? !this.beats(ivan) : c.totalDistance > ivan.totalDistance) his++;
+      if (c === car || c.retired) continue;
+      if (c === this.car ? !this.beats(car) : c.totalDistance > car.totalDistance) his++;
     }
-    return pointsFor(place) + pointsFor(his);
+    return his;
   }
 
   /** Nothing more to say, and nobody saying it. */

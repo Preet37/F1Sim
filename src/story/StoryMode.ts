@@ -3,7 +3,7 @@ import type { AIDifficultyId } from '../ai/AIVehicleController';
 import { ask } from '../ui/Dialog';
 import { button, el } from '../ui/frontendKit';
 import type { Hud } from '../ui/Hud';
-import { CHAPTERS, STORY_TITLE } from './index';
+import { CHAPTERS, PARTS, SEASON_TWO, STORY_TITLE } from './index';
 import type { MomentResult, PlayScene, Speak, StorySave } from './contracts';
 import type { MomentOptions, Say } from './MomentDirector';
 import { headline } from './MomentHud';
@@ -18,7 +18,7 @@ import { bridgeTo } from './bridge';
 import { layBridge } from './bridgeView';
 import { layYou, type You } from './youView';
 import { StoryRun } from './StoryRun';
-import type { Chapter } from './types';
+import type { Chapter, Which } from './types';
 
 /**
  * Nineteen Letters, from the list of chapters to the last scene.
@@ -31,6 +31,8 @@ import type { Chapter } from './types';
  *
  *   ?story=3          chapter three, from its first scene
  *   ?story=3b         straight to its race
+ *   ?story=3c         straight to the scene after it
+ *   ?story=16e        the last scene of all
  *   ?story=3d&place=8 the front page after it, for a place at the flag (or place=out)
  *   ?story=8b&gap=4   ...with the team this many points behind eighth
  *   ?story=5b&flags=three-held,hand      ...and with these things remembered
@@ -145,13 +147,17 @@ export class StoryMode {
     const over = save.stage === 'done';
     const { body, actions } = host.page({
       title: STORY_TITLE, where: 'Story',
-      sub: fresh ? 'A small team, an old letter, and the only seat left. Eight chapters, with a race in each.'
+      sub: fresh ? 'A small team, an old letter, and the only seat left. Two seasons of eight chapters, with a race in each.'
         : over ? 'That is the whole story. Any chapter can be played again.'
           : 'Chapter ' + (save.chapter + 1) + ' of ' + CHAPTERS.length + '. Finished chapters can be played again.',
       back: () => host.menu(),
     });
     const list = el('div', 'story-list', body);
-    CHAPTERS.forEach((c, i) => this.card(list, c, i));
+    CHAPTERS.forEach((c, i) => {
+      const part = PARTS.find((p) => p.from === i);
+      if (part) el('h3', 'story-part' + (unlocked(file, i) ? '' : ' is-shut'), list, i < SEASON_TWO || unlocked(file, i) ? part.title : 'Part Two');
+      this.card(list, c, i);
+    });
     list.querySelector('.is-next')?.scrollIntoView({ block: 'nearest' });
 
     const settings = button('btn ghost', actions, () => host.settings(() => this.open()));
@@ -215,7 +221,7 @@ export class StoryMode {
 
   /** From the address of the page. False when it asks for nothing. */
   openFromAddress(q: URLSearchParams): boolean {
-    const m = /^([1-8])([bcd]?)$/.exec(q.get('story') ?? '');
+    const m = /^([1-9]|1[0-6])([bcde]?)$/.exec(q.get('story') ?? '');
     if (!m) return false;
     const i = Number(m[1]) - 1;
     const trial = structuredClone(this.file);
@@ -224,7 +230,7 @@ export class StoryMode {
     const gap = Number(q.get('gap') ?? NaN);
     if (Number.isFinite(gap)) trial.save.gap = gap;
     answered(trial, (q.get('flags') ?? '').split(',').filter(Boolean));
-    if (m[2]) trial.save.stage = m[2] === 'b' ? 'moment' : 'after';
+    if (m[2]) trial.save.stage = m[2] === 'b' ? 'moment' : m[2] === 'e' ? 'coda' : 'after';
     const place = q.get('place');
     if (place) trial.save.places[i] = Number(place) || null;
     this.trial = trial;
@@ -271,6 +277,12 @@ export class StoryMode {
       const flags = await this.scene(chapter, 'after', save);
       if (gone()) return;
       answered(now, flags);
+      if (chapter.coda) { save.stage = 'coda'; this.keep(); }
+    }
+    if (save.stage === 'coda') {
+      const flags = await this.scene(chapter, 'coda', save);
+      if (gone()) return;
+      answered(now, flags);
     }
     await this.finish();
   }
@@ -296,7 +308,7 @@ export class StoryMode {
     if (on) await this.play(); else this.open();
   }
 
-  private scene(chapter: Chapter, which: 'before' | 'after', save: StorySave, hold?: Promise<void>): ReturnType<PlayScene> {
+  private scene(chapter: Chapter, which: Which, save: StorySave, hold?: Promise<void>): ReturnType<PlayScene> {
     const { playScene, speak } = this.parts;
     const plain = plainScenes(this.host.app, speak);
     // Whatever goes wrong with a picture, the words are still there.

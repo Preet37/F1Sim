@@ -128,7 +128,9 @@ export type Goal =
   /** Hit no other car; with `walls`, no wall either. On a flying lap: a lap that counts, first time. */
   | { kind: 'clean'; label: string; walls?: true }
   | { kind: 'boxBefore'; car: string; label: string }
-  | { kind: 'gridPlace'; place: number; label: string };
+  | { kind: 'gridPlace'; place: number; label: string }
+  /** The team wins the race: the player, or the other car. */
+  | { kind: 'team'; car: string; label: string };
 
 export interface Moment {
   id: string;
@@ -156,8 +158,8 @@ export interface Moment {
   goal: Goal;
   extra: Goal[];
   radio: RadioCue[];
-  /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. */
-  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar' | 'carOut'; car?: string }[];
+  /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. `carPlace`: that car, in this place or better. */
+  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar' | 'carOut' | 'carPlace'; car?: string; place?: number }[];
 }
 
 export interface Chapter {
@@ -166,4 +168,11 @@ export interface Chapter {
   before: Scene;
   moment: Moment;
   after: Scene;
+  /** One more scene, somewhere else, when the chapter ends a story. */
+  coda?: Scene;
 }
+
+/** The scenes a chapter can have. */
+export type Which = 'before' | 'after' | 'coda';
+
+export const scenesOf = (c: Chapter): Scene[] => [c.before, c.after, ...(c.coda ? [c.coda] : [])];
