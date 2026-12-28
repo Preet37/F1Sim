@@ -406,14 +406,20 @@ function brakingNeed(car: VehiclePhysics, track: TrackSpline, s: number, commitm
   // a point the car will already have passed.
   const lead = v * 0.12;
   const available = track.brakingDecelForCar(v, cap) * 0.92;
-  const scan = Math.min(BRAKE_SCAN_M, (v * v) / (2 * available) + lead + 30);
+  // Some stops are made in a bend, and tyres that are turning have less left to stop
+  // with. `straight` is how much, taken over the road between here and the corner.
+  const scan = Math.min(BRAKE_SCAN_M, ((v * v) / (2 * available) + lead) * 1.4 + 30);
+  let straight = 0, points = 0;
   for (let d = 0; d <= scan; d += step) {
-    const vt = track.corneringSpeedForCar(track.indexAt(s + d), cap) * commitment;
-    if (!(vt < v)) continue;
+    const vc = track.corneringSpeedForCar(track.indexAt(s + d), cap);
+    const vt = vc * commitment;
+    const u = Math.min((v * v) / (vc * vc), 1);
+    if (!(vt < v)) { straight += Math.sqrt(1 - u * u); points++; continue; }
     const decel = (v * v - vt * vt) / (2 * Math.max(d - lead, 3));
     // Fraction of the stop this car has. Planned at the mean speed of the stop,
     // because downforce — and with it the braking — falls away on the way down.
-    const have = track.brakingDecelForCar((v + vt) * 0.5, cap) * 0.92;
+    const have = track.brakingDecelForCar((v + vt) * 0.5, cap) * 0.92
+      * (points > 0 ? Math.max(straight / points, 0.4) : 1);
     const need = decel / Math.max(have, 1);
     if (need > worst) worst = need;
   }
