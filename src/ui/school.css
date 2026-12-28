@@ -33,7 +33,10 @@
   .hud.is-touch ~ .school .school-count { font-size: 12px; }
   .hud.is-touch ~ .school .school-title { font-size: 15px; margin: 0 0 3px; }
   .hud.is-touch ~ .school .school-text { font-size: 13px; line-height: 1.35; }
-  .in-school .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school.is-small { left: calc(10px + var(--safe-l, 0px)); right: auto; top: calc(6px + var(--safe-t, 0px)); margin: 0; width: min(300px, calc(50vw - 27vh - 14px - var(--safe-l, 0px))); box-sizing: border-box; }
+  /* The strip starts where the card ends. Named as strongly as the rule in styles.css. */
+  #app.in-school:has(> .hud.is-touch) { --school-w: min(300px, calc(50vw - 27vh - 14px - var(--safe-l, 0px))); --strip-l: calc(18px + var(--school-w) + var(--safe-l, 0px)); }
+  .in-school .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school.is-small { left: calc(10px + var(--safe-l, 0px)); right: auto; top: calc(6px + var(--safe-t, 0px)); margin: 0; width: var(--school-w); box-sizing: border-box; }
+  .hud.is-touch ~ .school .school-skip { top: 1px; right: 2px; font-size: 12.5px; }
   .hud.is-touch ~ .school.is-small { flex-wrap: wrap; gap: 0 10px; }
 }
 /* On an upright phone the timing takes the top, and the buttons the right. */
@@ -42,6 +45,9 @@
   .school.is-small { max-width: calc(100vw - 92px); flex-wrap: wrap; gap: 0 10px; }
   .in-school .school { top: max(var(--under, 0px), calc(284px + var(--safe-t, 0px))); }
   .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school { top: calc(var(--cols-bottom, 236px) + 8px); }
+  .hud.is-touch ~ .school .school-title { font-size: 18px; }
+  .hud.is-touch ~ .school .school-text { font-size: 14px; }
+  .hud.is-touch ~ .school .school-skip { top: 3px; right: 4px; }
 }
 .in-school .hud-tower, .in-school .hud-gaps { display: none !important; }
 
