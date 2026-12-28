@@ -66,9 +66,10 @@ export const DO = {
 
 export interface Hold { arm: Arm; other?: Arm; show?: Arm; showOther?: Arm }
 const sheet = A([-0.10, -0.56, 0.54], [-0.30, 0.62, 0.72], [-0.10, 0.75, -0.66], 0.35, 0.42, 0.48, 0.55);
+const pinch = A([-0.165, -0.56, 0.54], [-0.30, 0.62, 0.72], [-0.10, 0.75, -0.66], 0.35, 0.42, 0.48, 0.55);
 const level = A([-0.10, -0.50, 0.60], [-0.30, 0.05, 0.95], [-0.80, 0.60, 0.0], 0.55, 0.30, 0.34, 0.20);
 export const HOLDS: Record<string, Hold> = {
-  letter: { arm: sheet, other: sheet, show: DO.show },
+  letter: { arm: sheet, other: pinch, show: DO.show },
   card: { arm: A([0.02, -0.60, 0.52], [-0.20, 0.30, 0.95], [-0.50, 0.85, 0], 0.3, 0.50, 0.58, 0.65), show: DO.show },
   phone: { arm: A([-0.02, -0.50, 0.50], [-0.30, 0.55, 0.78], [-0.15, 0.75, -0.62], 0.3, 0.34, 0.42, 0.30), show: DO.show },
   pen: { arm: A([0.02, -0.62, 0.50], [-0.30, 0.10, 0.95], [-0.80, -0.55, 0], 0.4, 0.62, 0.70, 0.70) },
