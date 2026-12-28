@@ -316,7 +316,7 @@ def lanyard(tree, under, sh, low, strap, ground, words, up_y, size=(.062, .088))
     w_, h_ = size[0] / 2, size[1] / 2; hang = bone('upper'); top = low + h_; rows = []
     for s in (-1, 1):
         path = smoothly([front(s * .006, top + .010, .006), front(s * .017, top + (up_y - top) * .30, .005, under), front(s * .033, top + (up_y - top) * .62, .004, under), front(s * .056, up_y - .012, .004, under), front(s * .070, up_y + .022, .003, under)], 20); d = unit_rows(np.gradient(path, axis=0)); side = unit_rows(np.cross(d, [0, 0, 1.])); rows.append(strip([path - side * .0055, path + side * .0055], hang))
-    z = max(front(x, y, .0045)[2] for x in (-w_, 0, w_) for y in (low - h_, low, top)); card = strip([[[x, y, z + .0012] for x in np.linspace(-w_, w_, 4)] for y in np.linspace(low - h_, top, 4)], hang); clip = tube([[0, top + .016, z + .002], [0, top - .003, z + .002]], [.0042, .0042], hang, 6, flat=1.2); parts = [*rows, card, clip]
+    z = max(front(x, y, .0130)[2] for x in (-w_, 0, w_) for y in (low - h_, low, top)); card = strip([[[x, y, z + .0012] for x in np.linspace(-w_, w_, 4)] for y in np.linspace(low - h_, top, 4)], hang); clip = tube([[0, top + .016, z + .002], [0, top - .003, z + .002]], [.0042, .0042], hang, 6, flat=1.2); parts = [*rows, card, clip]
     for q in parts[:3]:
         if q.n[:, 2].sum() < 0:
             q.tri, q.n = q.tri[:, ::-1], -q.n

@@ -18,7 +18,7 @@ export { Person } from './person';
 export { releasePictures } from './figure';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
-export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas']);
+export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls']);
 export const hasActor = (id: string): boolean => BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();
@@ -35,7 +35,7 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
 /** Somebody whole, and their pictures. */
 async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
   if (id !== 'you' || !face) { const figure = await figureOf(id); return { figure, look: await pictures(id, id, figure) }; }
-  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = assembled(suit, own, hair, dyeOf(f.hairColour));
+  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = assembled(suit, own, hair, dyeOf(f.hairColour, f.hair));
   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
 }
 

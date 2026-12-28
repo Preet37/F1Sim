@@ -5,7 +5,7 @@
  *   node tools/people/faces.cjs [id,id…]
  */
 const { chromium } = require('playwright'), { writeFileSync } = require('fs'), { join } = require('path');
-const LOOKS = { a: 'messy copper', b: 'curls black', c: 'tied black', d: 'tied darkbrown', e: 'messy blond', f: 'crop black', g: 'messy black', h: 'crop darkbrown' };       // DRIVER_LOOKS in src/story/people/driver.ts
+const LOOKS = { a: 'messy copper', b: 'curls black', c: 'tied black', d: 'tied darkbrown', e: 'messy brown', f: 'crop black', g: 'messy black', h: 'crop darkbrown' };       // DRIVER_LOOKS in src/story/people/driver.ts
 (async () => {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 512, height: 512 } }), one = await b.newPage();
   for (const id of (process.argv[2] || Object.keys(LOOKS).join()).split(',')) {
