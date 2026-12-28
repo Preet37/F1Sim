@@ -125,6 +125,8 @@ export interface CrewFrame {
   noseChange: boolean;
   /** True once the car is stopped in its box. False while it is arriving. */
   working: boolean;
+  /** How far they have come from the marks to the car since it stopped, 0..1. Left out, they are there. */
+  settled?: number;
   /** Whose crew this is. Used to decide when the kit colours need rewriting. */
   teamId: string;
   teamColour: number;
@@ -163,6 +165,8 @@ export interface PitCrewScene {
  * the player to see them waiting and know which box is theirs.
  */
 const CREW_OUT_LEAD_M = 140;
+/** How long they take to step from the marks to where the car really stopped. */
+const CREW_SETTLE_S = 0.35;
 
 /** How long they stand and watch after the car has gone, seconds. */
 const CREW_WATCH_S = 5;
@@ -353,6 +357,9 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
   /** The car they last worked on, and when it left. */
   let worked: CarEntry | null = null;
   let workedAt = 0;
+  /** The car in the box, and when it stopped there. */
+  let stopped: CarEntry | null = null;
+  let stoppedAt = 0;
 
   /** Still in the box, watching it go down the lane. */
   function watchItGo(engine: RaceEngine): boolean {
@@ -365,7 +372,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
   return {
     root,
 
-    jump(): void { worked = null; workedAt = -Infinity; },
+    jump(): void { worked = null; workedAt = -Infinity; stopped = null; },
 
     update(engine: RaceEngine, eye?: THREE.Vector3, taken?: Set<number>): void {
       let car = focusCar(engine, eye, taken);
@@ -400,22 +407,24 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       const track = engine.track;
       const idx = track.indexAt(working ? car.s : car.pitBoxS);
       const g = engine.pitGeom;
-      const workingMag = (g.divider + g.garageFace) * 0.5;
-      let px: number;
-      let pz: number;
-      let heading: number;
-      let carMag: number;
-      if (working) {
-        px = car.physics.position.x;
-        pz = car.physics.position.y;
-        heading = car.physics.heading;
-        carMag = Math.abs(car.lateral);
-      } else {
-        const lat = g.sign * workingMag;
-        px = track.px[idx] + track.nx[idx] * lat;
-        pz = track.pz[idx] + track.nz[idx] * lat;
-        heading = Math.atan2(track.tx[idx], track.tz[idx]);
-        carMag = workingMag;
+      // A car already working when they first see it has been there a while.
+      if (!working) { stopped = car; stoppedAt = Infinity; }
+      else if (stopped !== car) { stopped = car; stoppedAt = -Infinity; }
+      else if (stoppedAt === Infinity) stoppedAt = engine.time;
+      const settled = working ? ramp(engine.time, stoppedAt, stoppedAt + CREW_SETTLE_S) : 0;
+
+      const mark = track.indexAt(car.pitBoxS);
+      let carMag = (g.divider + g.garageFace) * 0.5;
+      const lat = g.sign * carMag;
+      let px = track.px[mark] + track.nx[mark] * lat;
+      let pz = track.pz[mark] + track.nz[mark] * lat;
+      let heading = Math.atan2(track.tx[mark], track.tz[mark]);
+      if (settled > 0) {
+        px += (car.physics.position.x - px) * settled;
+        pz += (car.physics.position.y - pz) * settled;
+        const turn = car.physics.heading - heading;
+        heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * settled;
+        carMag += (Math.abs(car.lateral) - carMag) * settled;
       }
       const baseY = track.elevation[idx];
       const sinH = Math.sin(heading);
@@ -447,6 +456,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       _crewFrame.elapsedS = view.elapsedS;
       _crewFrame.noseChange = view.result?.noseChange ?? false;
       _crewFrame.working = working;
+      _crewFrame.settled = settled;
       _crewFrame.teamId = car.team.id;
       _crewFrame.teamColour = car.team.colour;
       this.poseFrom(_crewFrame);
@@ -458,6 +468,7 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
       // matrix — and copied when a screen outside the race supplies its own.
       if (frame.box !== _box) _box.copy(frame.box);
       const { outward, apronFrom, carMag, heading, working } = frame;
+      const settled = working ? frame.settled ?? 1 : 0;
       const prog = frame.progress;
       const done = frame.corners;
       const t = frame.elapsedS;
@@ -536,13 +547,13 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
             // Stood off the car's line until it has actually stopped, because
             // the front jack man's own rule is that he steps in front of a car
             // that is no longer moving.
-            dz = working ? 0 : (st.role === 'front-jack' ? 1.1 : -1.1);
+            dz = (1 - settled) * (st.role === 'front-jack' ? 1.1 : -1.1);
             if (st.role === 'front-jack') dx = clearOff * 1.55;
             else dz -= clearOff * 0.7;
             break;
           }
           case 'spare-jack':
-            a = POSTURES.stand; b = POSTURES.ready; k = working ? 0.4 : 0.1;
+            a = POSTURES.stand; b = POSTURES.ready; k = 0.1 + 0.3 * settled;
             break;
           case 'stabiliser':
             // Hands on the sidepod once the car is up and the guns are pulling.

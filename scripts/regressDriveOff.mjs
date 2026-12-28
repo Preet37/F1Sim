@@ -64,7 +64,7 @@ async function run(c) {
   await page.keyboard.down('ArrowUp');
   let top = 0, b = a;
   // Twelve seconds of the race's own clock, which a loaded machine may take longer over.
-  const until = Date.now() + 60000;
+  const until = Date.now() + 200000;
   while (b.t < a.t + 12 && Date.now() < until) {
     await page.waitForTimeout(250);
     b = await state();

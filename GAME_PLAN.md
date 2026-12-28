@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**205 problems found. 204 done, 1 to go.**
+**208 problems found. 207 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 58 | 58 |
+| Found later, by playing it | 61 | 61 |
 
 ## How to use a prompt
 
@@ -1835,6 +1835,33 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Why it happens.** To save triangles the lid had been thinned to a few long ones, and they were pulled through the eye.
 - **Do this.** Keep the fine net of the skin round the eye (`tools/people/figure.py`), and let the eyeball draw back a little under a lid that is down (`src/story/people`).
 - **It is right when.** `npm run probe:storypeople` looks at every eye from three sides, in six moods and five steps of a blink.
+
+### [x] NEW-59. On a narrow phone the speed stands on the running order
+
+> **Done.** They share the width.
+
+- **What the player sees.** At 360 pixels wide the two columns overlap, and with the safety car banner up the lowest cars go under the tyres.
+- **Why it happens.** Both columns had a fixed width that adds up to more than the screen.
+- **Do this.** Let them share the width, make the banner two lines instead of four, and take the tyres down to where the other column ends (`src/ui/styles.css`).
+- **It is right when.** Open a race at 360 by 640 behind a safety car. Nothing covers anything.
+
+### [x] NEW-60. The field takes minutes to line up behind the safety car
+
+> **Done.** Over three races the middle gap fell from 44, 45 and 58 m to 35, 40 and 51 m.
+
+- **What the player sees.** You wait behind the safety car, and the cars behind it are strung out over half the lap.
+- **Why it happens.** A driver twice as far back as allowed was barely quicker than the queue.
+- **Do this.** Hurry earlier, with the same top speed (`src/physics/NeutralisedLimiter.ts`).
+- **It is right when.** `npm run validate:flags`: the middle gap is inside ten car lengths.
+
+### [x] NEW-61. The pit crew jumps when the car stops
+
+> **Done.** They step across.
+
+- **What the player sees.** All of them move in one frame, and the jack men move two metres.
+- **Why it happens.** They wait at the painted marks and work where the car stopped, with nothing in between.
+- **Do this.** Let them step across in a third of a second (`settled` in `src/render/PitCrew.ts`).
+- **It is right when.** Watch your own stop from outside, frame by frame.
 
 ---
 

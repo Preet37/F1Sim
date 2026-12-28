@@ -6,6 +6,7 @@ import { CHAPTERS } from '../../src/story/index';
 import type { StorySave } from '../../src/story/contracts';
 import { READY_S } from '../../src/story/MomentDirector';
 import { gapAfter, NEED_PLACES, needPlace, pointsFor, racePlaceFrom, RIVAL_POINTS, settleNeed } from '../../src/story/season';
+import { allowed } from '../../src/story/only';
 import { newStory, raced, rewind, turnPage, unlocked } from '../../src/story/saveStory';
 import type { Goal, Moment, RadioCue } from '../../src/story/types';
 import { buildMoment, emptySave, type MomentRun } from './momentRun';
@@ -202,6 +203,7 @@ function expected(g: Goal, m: Moment, e: Ending, place: number, order: CarEntry[
 }
 
 export function checkGoals(m: Moment, report: Report): void {
+  const scene = CHAPTERS.find((c) => c.moment.id === m.id)!.after;
   const goals = [m.goal, ...m.extra];
   const endings: Ending[] = [{ name: 'wins', place: 1 }, { name: 'comes last', place: 19 }, { name: 'crashes', out: true }];
   if (m.start !== 'lap') endings.push({ name: 'is lapped', place: 99, lapped: true }, { name: 'is never home', place: 99, late: true });
@@ -233,10 +235,14 @@ export function checkGoals(m: Moment, report: Report): void {
     });
     for (const a of m.after) {
       const at = order.findIndex((x) => x.driver.code === a.car) + 1;
-      const want = a.when === 'goal' ? got[0] : a.when === 'missed' ? !got[0] : a.when === 'out' ? !!e.out : a.when === 'extra0' ? got[1] : a.when === 'extra1' ? got[2]
+      const want = a.when === 'goal' ? got[0] : a.when === 'missed' ? !got[0] : a.when === 'out' ? !!e.out : a.when === 'extra0' ? got[1] : a.when === 'extra1' ? got[2] : a.when === 'carOut' ? a.car === e.gone
         : home && a.car !== e.gone && (a.when === 'behindCar' ? place > at : place < at);
       report(r.flags.includes(a.flag) === want, who + ': the flag ' + a.flag + ' is ' + (want ? 'missing' : 'set'));
     }
+    // Whatever happened, the scene after it begins with somebody saying something about it.
+    const set = new Set(r.flags);
+    const first = scene.beats.find((b) => !('act' in b) && allowed(b.only, set));
+    report(!!first && !('ask' in first), who + ': the scene after it opens with a question');
     const said = d.said.filter((s) => s.cue.at === 'flag').length;
     report(said <= 1 && (home ? said === 1 : said === 0), who + ': ' + said + ' things said at the flag');
     d.dispose();

@@ -52,7 +52,7 @@ export const TWO: Chapter = {
       { cue: { at: 'lastLap' }, lines: [{ who: 'owen', text: 'Last lap. Both of you. Please.', mood: 'worried' }] },
       { cue: { at: 'flag' }, lines: [{ who: 'owen', text: 'That is the flag. Come in, and look at nobody until you have had a drink of water.', mood: 'warm' }] },
     ],
-    after: [{ flag: 'held-ivan', when: 'behindCar', car: 'PET' }, { flag: 'passed-ivan', when: 'aheadOfCar', car: 'PET' }, { flag: 'two-points', when: 'goal' }],
+    after: [{ flag: 'held-ivan', when: 'behindCar', car: 'PET' }, { flag: 'passed-ivan', when: 'aheadOfCar', car: 'PET' }, { flag: 'two-points', when: 'goal' }, { flag: 'two-out', when: 'out' }, { flag: 'ivan-out', when: 'carOut', car: 'PET' }],
   },
   after: {
     id: 'two-b', set: 'paddock', light: 'dusk', caption: 'Behind the garages. Seven o\'clock.',
@@ -66,6 +66,14 @@ export const TWO: Chapter = {
       { who: 'ivan', text: 'I did do it. Nine years ago, to the man who taught me everything.', shot: 'close', mood: 'sad', wait: 0.6, only: { has: 'passed-ivan' } },
       { who: 'you', text: 'What did he do?', shot: 'you', mood: 'quiet', only: { has: 'passed-ivan' } },
       { who: 'ivan', text: 'He sends me a card every Christmas. There is only his name in it.', shot: 'close', mood: 'sad', only: { has: 'passed-ivan' } },
+      { who: 'ivan', text: 'You did not come round again. I kept looking for you.', shot: 'wide', mood: 'quiet', only: { has: 'two-out', not: 'ivan-out' } },
+      { who: 'you', text: 'I am all right.', shot: 'you', only: { has: 'two-out', not: 'ivan-out' } },
+      { who: 'ivan', text: 'I know. I asked the doctor before I asked anybody about my race.', shot: 'close', mood: 'warm', wait: 0.6, only: { has: 'two-out', not: 'ivan-out' } },
+      { who: 'ivan', text: 'My car stopped, so I walked back. It is a long walk, and everybody waves.', shot: 'wide', mood: 'dry', only: { has: 'ivan-out', not: 'two-out' } },
+      { who: 'you', text: 'Are you all right?', shot: 'you', mood: 'quiet', only: { has: 'ivan-out', not: 'two-out' } },
+      { who: 'ivan', text: 'I am old, and I am thirsty. Yes. I am all right.', shot: 'close', mood: 'amused', only: { has: 'ivan-out', not: 'two-out' } },
+      { who: 'ivan', text: 'Two cars, and none of them came home. Sit down. The wall is free.', shot: 'wide', mood: 'dry', only: { has: ['two-out', 'ivan-out'] } },
+      { who: 'ivan', text: 'That was a long one. Sit down. The wall is still warm.', shot: 'wide', mood: 'plain', only: { not: ['held-ivan', 'passed-ivan', 'two-out', 'ivan-out'] } },
       { ask: [
         { say: 'I am sorry, Ivan.', sets: ['sorry-ivan'], then: [{ who: 'ivan', text: 'Do not be sorry. Be on time tomorrow.', shot: 'close', mood: 'dry' }] },
         { say: 'You are still quick.', sets: ['kind-ivan'], then: [{ who: 'ivan', text: 'Ha. Tell the stopwatch. We have not spoken for some years.', shot: 'close', mood: 'amused' }] },

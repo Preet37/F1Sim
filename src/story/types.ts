@@ -156,7 +156,7 @@ export interface Moment {
   extra: Goal[];
   radio: RadioCue[];
   /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. */
-  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar'; car?: string }[];
+  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar' | 'carOut'; car?: string }[];
 }
 
 export interface Chapter {
