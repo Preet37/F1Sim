@@ -1,6 +1,6 @@
 import { KEYBOARD, type ControlList } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
-import { getCompound } from '../data/tires';
+import { getCompound, compoundInk } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
@@ -1308,9 +1308,9 @@ export class Hud {
       this.tyrePlanSeen = plan + next;
       this.tyrePlan.firstChild!.textContent = plan;
       this.tyreNext.textContent = next ? getCompound(next).code : '';
-      if (next) this.tyreNext.style.color = '#' + getCompound(next).colour.toString(16).padStart(6, '0');
+      if (next) this.tyreNext.style.color = compoundInk(next);
     }
-    setStyle(this.tyreCompound, 'color', '#' + compound.colour.toString(16).padStart(6, '0'));
+    setStyle(this.tyreCompound, 'color', compoundInk(compound.id));
 
     setStyle(this.tyreWearFront, 'width', (clamp01(p.frontTires.wear) * 100).toFixed(0) + '%');
     setStyle(this.tyreWearRear, 'width', (clamp01(p.rearTires.wear) * 100).toFixed(0) + '%');
@@ -1656,7 +1656,7 @@ export class Hud {
       if (seen.time !== cells.best) { row.time.textContent = cells.best; seen.time = cells.best; }
       if (seen.tyre !== cells.tyre) {
         row.tyre.textContent = cells.tyre;
-        row.tyre.style.color = '#' + getCompound(car.compound).colour.toString(16).padStart(6, '0');
+        row.tyre.style.color = compoundInk(car.compound);
         seen.tyre = cells.tyre;
       }
 

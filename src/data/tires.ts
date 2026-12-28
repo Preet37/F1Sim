@@ -127,6 +127,11 @@ export const TIRE_COMPOUNDS: Record<CompoundId, TireCompound> = {
   },
 };
 
+/** Its colour for lettering on a dark panel. The red of the sidewall is too deep to read there. */
+export function compoundInk(id: CompoundId): string {
+  return id === 'soft' ? '#ff2d3c' : id === 'wet' ? '#5b9cff' : '#' + TIRE_COMPOUNDS[id].colour.toString(16).padStart(6, '0');
+}
+
 /** The three dry compounds, in the order the HUD and strategy screens show them. */
 export const DRY_COMPOUNDS: readonly CompoundId[] = ['soft', 'medium', 'hard'];
 export const WET_COMPOUNDS: readonly CompoundId[] = ['intermediate', 'wet'];
