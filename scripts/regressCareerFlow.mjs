@@ -119,9 +119,13 @@ const page = await browser.newPage({
 });
 
 const pageErrors = [];
+// This walks the way through a career and not the rooms on it: without their files the same
+// words come up on a page, in a tenth of the time. The rooms have tests of their own.
+await page.route('**/assets/story/**', (r) => r.abort());
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 page.on('console', (m) => {
-  if (m.type() === 'error') pageErrors.push('console: ' + m.text());
+  // Not the files kept back above.
+  if (m.type() === 'error' && !m.location().url.includes('/assets/story/')) pageErrors.push('console: ' + m.text());
 });
 
 // `alert` blocks a headless page for ever. Accept everything and remember what
@@ -195,6 +199,38 @@ const clickByText = async (selector, text) => {
   // stability check is not what this test is about.
   await target.click({ force: true, noWaitAfter: true });
   await page.waitForTimeout(220);
+};
+
+/**
+ * Presses whatever leads on until the game is on the screen named, the way somebody does who
+ * wants to get there: skips a scene, gives the first answer to a question, else the main button.
+ * What stood in between is returned. A page with no way on fails here, with its name.
+ * Several pages share a screen name; `words` says which of them it has to be.
+ */
+const pressOnTo = async (goal, words = '') => {
+  const seen = [];
+  const until = Date.now() + 120000;
+  while (Date.now() < until) {
+    const step = await page.evaluate(([goal, words]) => {
+      const screen = window.__game?.screen;
+      if (screen === goal && document.body.innerText.toLowerCase().includes(words)) return { screen, there: true };
+      const shown = (e) => e.offsetParent !== null && !e.disabled;
+      // Nothing behind an open question can be pressed.
+      const veil = [...document.querySelectorAll('.dialog-veil')].pop() ?? document;
+      const all = [...veil.querySelectorAll('button')].filter(shown);
+      const named = (re) => all.find((e) => re.test(e.textContent.trim()));
+      const on = document.querySelector('.scene-answer') ?? document.querySelector('.wk-ask button')
+        ?? all.find((e) => e.classList.contains('choice'))
+        ?? named(/^Skip/) ?? all.find((e) => e.classList.contains('primary')) ?? named(/^(Next|Continue|Advance|Not now|Close)/);
+      on?.click();
+      return { screen, pressed: on?.textContent.trim().slice(0, 40) ?? null };
+    }, [goal, words]);
+    if (step.there) return seen;
+    if (seen.at(-1) !== step.screen) seen.push(step.screen);
+    await page.waitForTimeout(180);
+  }
+  check(false, `there is a way on to ${goal} (stopped at ${seen.slice(-3).join(', ')})`);
+  return seen;
 };
 
 /**
@@ -284,7 +320,8 @@ check(await page.locator('.menu-item').count() === 0,
   await names.nth(1).fill(LAST);
   await page.waitForTimeout(150);
 }
-await clickByText('.btn', 'Start driving');
+await clickByText('.btn', 'Continue');
+await pressOnTo('menu');
 await page.waitForSelector('.mm', { timeout: 20000 });
 text = await bodyText();
 check(text.includes(LAST.toLowerCase()),
@@ -342,15 +379,15 @@ if (await inputs.count() >= 2) {
   check(code === 'ZDR', `the portrait's code follows the surname as it is typed (${code})`);
 }
 await clickByText('.btn', 'Take the seat');
-await page.waitForTimeout(500);
+await pressOnTo('career-hub');
 
 text = await bodyText();
 check(text.includes(FIRST.toLowerCase()) && text.includes(LAST.toLowerCase()),
   'the hub shows the driver');
-check(await page.locator('.dcard .portrait').count() > 0,
-  'the hub shows the driver as a person, not only as a name');
+check((await page.locator('.nameplate-rank').innerText().catch(() => '')).trim() !== '' && await page.locator('.garagebay canvas').count() > 0,
+  'and their own car, with their number, in the garage');
 check(/Round\s*1/i.test(text) || text.includes('next up'), 'the hub shows the next round');
-check(text.includes('promotion'), 'the hub states the promotion rule the career runs on');
+check(text.includes('top two') && text.includes('go up'), 'the hub states the promotion rule the career runs on');
 check(pageErrors.length === 0, 'creating a career threw nothing (' + pageErrors.join(' | ') + ')');
 
 /**
@@ -381,7 +418,7 @@ await page.goto(RETURN_URL, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.screen .page', { timeout: 20000 });
 await clickByText('.menu-item', 'Continue');
 await page.waitForTimeout(500);
-check((await bodyText()).includes('part-way through this weekend'),
+check((await bodyText()).includes('practice is next'),
   'the hub offers the weekend back after a reload');
 const resume = page.locator('.btn', { hasText: 'Resume Weekend' }).first();
 check(await resume.count() > 0, 'there is a way to resume it');
@@ -400,7 +437,7 @@ console.log('\nTHE CHAMPIONSHIP TABLE IS REAL');
 await clickByText('.btn', 'Standings');
 await page.waitForTimeout(350);
 text = await bodyText();
-const rowCount = await page.locator('.trow').count();
+const rowCount = await page.locator('.st-row:not(.st-head)').count();
 check(rowCount >= 18, `the championship table has a full grid in it (${rowCount} rows)`);
 check(text.includes('championship'), 'the standings screen is the standings screen');
 // THE ASSERTION THIS WHOLE HARNESS EXISTS FOR. The championship the player is
@@ -416,6 +453,7 @@ console.log('\nA SEASON CAN BE RUN TO ITS END');
 
 let simulated = 0;
 let podiums = 0;
+const screens = new Set();
 for (let i = 0; i < 30; i++) {
   const sim = page.locator('.btn', { hasText: 'Simulate Race' }).first();
   if (await sim.count() === 0 || !(await sim.isVisible().catch(() => false))) break;
@@ -423,45 +461,13 @@ for (let i = 0; i < 30; i++) {
   await page.waitForTimeout(260);
   simulated++;
 
-  // THE ROSTRUM, which a simulated round now goes through — issues #13 and
-  // #38. It is COUNTED rather than merely clicked past, and the count is
-  // asserted below, because the failure mode this loop has if the ceremony
-  // ever disappears again is silence: it would simply find `Simulate Race`
-  // where it expected the podium and carry on none the wiser. That is the
-  // shape of the bug all three issues are about, so the harness that walks
-  // the season holds the route as well as `probe:smoke` does.
-  if (await page.evaluate(() => window.__game?.screen === 'podium')) {
-    podiums++;
-    const on = page.locator('.btn', { hasText: 'Continue' }).first();
-    if (await on.count() > 0) {
-      await on.click({ force: true, noWaitAfter: true });
-      await page.waitForTimeout(260);
-    }
-  }
-
-  // THE RATINGS REVEAL — the screen that broke this loop, silently, for as
-  // long as it existed. It was added to the post-race route (issue #86: podium
-  // -> ratings -> hub) after this harness was written, and nobody re-ran the
-  // harness: the reveal appeared after the first simulated round, the loop
-  // looked for 'Simulate Race', found a ratings screen instead, and concluded
-  // the season was over at 1 of 9 — which is exactly the class of
-  // route-went-quietly-unreachable bug this file exists to catch, caught late
-  // because the harness itself had gone stale. Its button says 'Advance'.
-  if (await page.evaluate(() => window.__game?.screen === 'ratings')) {
-    const on = page.locator('.btn', { hasText: 'Advance' }).first();
-    if (await on.count() > 0) {
-      await on.click({ force: true, noWaitAfter: true });
-      await page.waitForTimeout(260);
-    }
-  }
-
-  // A narrative event may interrupt. Answer it and carry on.
-  const choice = page.locator('.choice').first();
-  if (await choice.count() > 0 && await choice.isVisible().catch(() => false)) {
-    await choice.click({ force: true, noWaitAfter: true });
-    await page.waitForTimeout(260);
-  }
+  // THE ROSTRUM. It is COUNTED rather than merely pressed past, because if the ceremony ever
+  // disappears again the season would go on none the wiser. Issues #13 and #38.
+  const between = await pressOnTo('career-hub');
+  if (between.includes('podium')) podiums++;
+  for (const name of between) screens.add(name);
 }
+console.log('        on the way: ' + [...screens].join(', '));
 check(simulated >= 8, `a whole season could be simulated from the hub (${simulated} rounds)`);
 check(podiums === simulated,
   `every simulated round showed the podium (${podiums} of ${simulated}) — the ceremony `
@@ -505,7 +511,8 @@ check(text.includes('season complete') || text.includes('end season'),
 console.log('\nTHE OFF-SEASON REPORTS WHAT HAPPENED');
 
 await clickByText('.btn', 'End Season');
-await page.waitForTimeout(600);
+// Somebody wants a word first, and there may be a seat to choose.
+await pressOnTo('career-hub', 'champions');
 text = await bodyText();
 check(text.includes('champions'), 'the off-season names the champions');
 check(text.includes('formula 1') && text.includes('formula 3'),
@@ -515,9 +522,8 @@ check(pageErrors.length === 0, 'the off-season threw nothing (' + pageErrors.joi
 
 console.log('\nAND THE NEXT SEASON STARTS');
 
-const next = page.locator('.btn.primary').first();
-await next.click({ force: true, noWaitAfter: true });
-await page.waitForTimeout(450);
+await clickByText('.btn.primary', 'Start 2');
+await pressOnTo('career-hub', 'race 1 of');
 text = await bodyText();
 check(/Round\s*1/i.test(text) || text.includes('next up'),
   'the new season opens on its first round');

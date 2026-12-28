@@ -78,7 +78,8 @@ async function run(c) {
 }
 
 console.log('Hold the throttle: does the car go?');
-await Promise.all(CASES.map(run));
+// Two at a time: four games drawn by one processor never get to the lights.
+for (let i = 0; i < CASES.length; i += 2) await Promise.all(CASES.slice(i, i + 2).map(run));
 await browser.close();
 await server.close();
 console.log(failures.length ? `\n${failures.length} FAILED` : '\nall of them drove away');
