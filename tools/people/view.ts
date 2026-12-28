@@ -57,6 +57,7 @@ function step(dt: number): void {
   if (q.has('extras')) scene.add((await import('../../src/story/people/extras')).loadExtras([{ at: [-1.1, -1.6], turn: 0.7, does: 'wait' }, { at: [-0.2, -2.2], turn: -0.6 }, { at: [1.1, -1.4], turn: -0.25, does: 'camera' }]).object), await new Promise((done) => setTimeout(done, 4000));
   frame(); for (let i = 0; i < 90; i++) step(1 / 60); time = 0;
   if (q.has('talk')) for (const p of people.slice(0, num('talk', 1))) p.talking(true);
+  if (q.has('stand')) Object.assign(people[0], { stand: q.get('stand'), standAt: 99 });
   if (q.has('act')) people[0].act(q.get('act') as Act['act'], (q.get('prop') ?? undefined) as Prop | undefined);
   (window as unknown as { view: unknown }).view = { to(t: number) { while (time < t - 1e-6) step(1 / 60); frame(); return r.info.render.calls; } };
   if (q.has('t')) { while (time < num('t', 0) - 1e-6) step(1 / 60); frame(); document.title = 'ready'; return; }
