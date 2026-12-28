@@ -82,15 +82,27 @@ export function carBucket(level: CarLevel, bucket: Bucket): THREE.BufferGeometry
 }
 
 /** Everything that gets out of the car with the driver. */
-const DRIVER = new Set(['helmet', 'visor', 'shoulders', 'gloves', 'arms', 'harness']);
+const DRIVER = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'visor pivots', 'neck collar', 'collar straps',
+  'shoulders', 'gloves', 'arms', 'legs', 'harness', 'harness buckle']);
+/** Everything that would be in front of the driver's own eye. */
+const ROUND_THE_EYE = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'neck collar', 'collar straps', 'Headrest']);
 
 /** The triangles of a bucket with nobody in the seat, for a car that is parked. */
 export function emptySeat(level: CarLevel, bucket: Bucket): number[] {
+  return leavingOut(level, bucket, DRIVER);
+}
+
+/** The triangles of the shell as seen from inside the helmet. */
+export function fromInside(level: CarLevel): number[] {
+  return leavingOut(level, 'core', ROUND_THE_EYE);
+}
+
+function leavingOut(level: CarLevel, bucket: Bucket, names: ReadonlySet<string>): number[] {
   const { geometry, piece } = decode(level, bucket);
   const index = geometry.index!.array;
   const out: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
-    if (!DRIVER.has(header.pieces[piece[index[i]]]?.[0])) out.push(index[i], index[i + 1], index[i + 2]);
+    if (!names.has(header.pieces[piece[index[i]]]?.[0])) out.push(index[i], index[i + 1], index[i + 2]);
   }
   return out;
 }

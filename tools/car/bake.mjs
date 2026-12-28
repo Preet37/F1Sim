@@ -31,12 +31,14 @@ const DROP = {
 };
 // The fittings are millimetres across: past the first level they are a few pixels, then none.
 const FINE = ['fasteners core', 'fasteners sidepodL', 'fasteners sidepodR', 'cover bolts F', 'cover bolts R', 'wheel buttons', 'wheel dials',
-  'shift lights', 'wheel screen', 'paddles', 'harness', 'flap adjusters', 'exhaust bore', 'wastegates'];
+  'shift lights', 'wheel screen', 'paddles', 'harness', 'harness buckle', 'legs', 'collar straps', 'visor pivots', 'flap adjusters', 'exhaust bore', 'wastegates'];
 const FITTINGS = [...FINE, 'endplate gills', 'floor stays', 'cover ribs F', 'cover ribs R', 'inlet vanes L', 'inlet vanes R', 'airbox splitter',
-  'scoop mouth', 'floor fins', 'brake winglets R', 'brake scoop F', 'mirror stays'];
+  'scoop mouth', 'neck collar', 'visor seal', 'visor strip', 'floor fins', 'brake winglets R', 'brake scoop F', 'mirror stays'];
 DROP.l1 = new Set(FINE);
 for (const n of FITTINGS) DROP.l2.add(n);
 for (const n of [...FITTINGS, 'nose cameras', 'exhaust']) DROP.l3.add(n);
+/** Soft or half hidden: these may move three times as far on the nearest level. */
+const LOOSE = new Set(['steering wheel', 'neck collar', 'shoulders', 'harness', 'harness buckle', 'legs', 'arms', 'Headrest']);
 const SCALE = 32767 / 3.2;
 
 function weld(level) {
@@ -69,8 +71,11 @@ let at = 0;
 const put = (b) => { const s = { at, bytes: b.length }; streams.push(b); at += b.length; return s; };
 for (const L of LEVELS) {
   const m = cache[L.name] ?? weld(L.name);
-  const [idx, err] = S.simplifyWithAttributes(m.idx, m.pos, 3, m.nrm, 3, [L.grain, L.grain, L.grain].map((g) => g / 3),
-    null, 3, L.error, ['ErrorAbsolute', 'Prune']);
+  const thin = (tri, error) => S.simplifyWithAttributes(new Uint32Array(tri), m.pos, 3, m.nrm, 3, [L.grain, L.grain, L.grain].map((g) => g / 3),
+    null, 3, error, ['ErrorAbsolute', 'Prune']);
+  const firm = [], loose = [];
+  for (let i = 0; i < m.idx.length; i += 3) (LOOSE.has(pieces[m.piece[m.idx[i]]].name) ? loose : firm).push(m.idx[i], m.idx[i + 1], m.idx[i + 2]);
+  const [near, err] = thin(firm, L.error), [soft] = thin(loose, Math.max(L.error, 0.0018)), idx = [...near, ...soft];
   const byBucket = {};
   for (let i = 0; i < idx.length; i += 3) (byBucket[pieces[m.piece[idx[i]]].bucket] ??= []).push(idx[i], idx[i + 1], idx[i + 2]);
   const out = {}; const names = {};

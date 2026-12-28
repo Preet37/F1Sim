@@ -40,7 +40,8 @@ def parts(s, G):
     for x in (2.36,): y = flank(x, .37); cam += [ball((x, y + .030, .372), (.052, .026, .017), 24, 14, p=3.4), arm((x - .005, y - .02, .372), (x - .005, y + .03, .372), .030, .007)]
     add('core', 'nose cameras', 'trim', both(join(cam)))
     # ---- mirrors: outer stay and a shelf vane
-    zt = top(.78, .58, .69); add('core', 'mirror stays', 'carbon', both(join([arm((.90, .622, .712), (.78, .58, zt - .015), .022, .005), arm((.925, .50, .776), (.915, .655, .772), .034, .004), arm((.915, .655, .772), (.905, .661, .735), .030, .004)])))
+    # outboard of the glass, so the stay is not in the picture
+    zt = top(.70, .640, .69); add('core', 'mirror stays', 'carbon', both(join([arm((.905, .664, .712), (.70, .640, zt - .015), .022, .005), arm((.925, .50, .776), (.915, .655, .772), .034, .004), arm((.915, .655, .772), (.905, .661, .735), .030, .004)])))
     # ---- intakes: the splitter in the airbox and in each sidepod mouth
     q = np.linspace(0, 1, 5); add('core', 'airbox splitter', 'carbon', sheet(np.stack([np.stack([np.linspace(.015, -.26, 7), 0 * q[0] + np.zeros(7), .785 + .175 * k + np.zeros(7)], -1) for k in q], 1), .007))
     for sg, b in ((1, 'sidepodR'), (-1, 'sidepodL')):
@@ -56,16 +57,6 @@ def parts(s, G):
         z = .50 if x < 1.6 else .44; p = np.array([x, flank(x, z), z]); v = stud(p, normal(p), .0070, .0014); heads['core'] += [v, flip(v)]
     for x, z in ((-.62, .80), (-.95, .72), (-1.25, .62), (-1.52, .54)): p = np.array([x, flank(x, z), z]); v = stud(p, normal(p), .0070, .0014); heads['core'] += [v, flip(v)]
     for b, h in heads.items(): add(b, f'fasteners {b}', 'rim', join(h))
-    # ---- cockpit: harness, and the face of the steering wheel
-    strap = tube([(.20, .075, .665), (.30, .085, .700), (.42, .075, .655), (.52, .035, .585)], .021, .0035, side=(0, 1, 0), n=8, m=18)
-    add('onboardHidden', 'harness', 'accent', join([strap, flip(strap), tube([(.46, 0, .60), (.56, 0, .575)], .03, .010, n=10, m=6)]))
-    box = lambda c, r, p=8.: ball(c, r, 20, 12, p=p)
-    add('onboardHidden', 'wheel screen', 'glass', box((.781, 0, .618), (.006, .052, .026)))
-    add('onboardHidden', 'shift lights', 'light', box((.781, 0, .6475), (.005, .048, .0030)))
-    but = [(y, z) for y in (.074, .094) for z in (.582, .606, .630)]
-    add('onboardHidden', 'wheel buttons', 'accent', both(join([stud(np.array([.783, y, z]), np.array([-1., 0, 0]), .0062, .006) for y, z in but[::2]])))
-    add('onboardHidden', 'wheel dials', 'rim', join([both(join([stud(np.array([.783, y, z]), np.array([-1., 0, 0]), .0062, .006) for y, z in but[1::2]]))] + [stud(np.array([.784, y, .574]), np.array([-1., 0, 0]), .0115, .010, 14) for y in (-.036, 0, .036)]))
-    add('onboardHidden', 'paddles', 'carbon', both(arm((.822, .03, .612), (.830, .112, .625), .004, .020)))
     # ---- wings: flap adjusters, pressure gills in the rear endplate
     adj = []
     for n in ('FW2', 'FW3'):
