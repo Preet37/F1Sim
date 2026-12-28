@@ -759,12 +759,16 @@ export class CameraDirector {
         // a rate of 6 let the car drift a long way off centre, which was
         // invisible at the old 87-degree spread and would now put it out of
         // frame entirely.
-        const dist = lerp(12, 15, clamp01(this.smoothSpeed / 90));
+        // In the pit box it comes in under the gantry and out over the lane:
+        // from straight behind, the next team's light hangs in front of the crew.
+        this.boxRise = damp(this.boxRise, car.inPitBox ? 1 : 0, 3, dt);
+        const dist = lerp(12, 15, clamp01(this.smoothSpeed / 90)) - 3.2 * this.boxRise;
         const yaw = viewHeading - slip * 0.3;
+        const at = track.indexAt(car.renderS), out = -Math.sign(car.renderLateral) * 3.4 * this.boxRise;
         this.desired.set(
-          car.renderX - Math.sin(yaw) * dist,
-          carY + 3.4,
-          car.renderZ - Math.cos(yaw) * dist,
+          car.renderX - Math.sin(yaw) * dist + track.nx[at] * out,
+          carY + 3.4 - 0.9 * this.boxRise,
+          car.renderZ - Math.cos(yaw) * dist + track.nz[at] * out,
         );
         this.lookTarget.set(
           car.renderX + sinR * 2.5,
