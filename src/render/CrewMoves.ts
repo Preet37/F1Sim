@@ -138,7 +138,7 @@ function shift(o: Stance, dx: number, dz: number, dy = 0, lean = 0): Stance {
 }
 
 /** From one stance to another in steps, `k` 0 to 1 at an even pace: the hips go smoothly and the boots take turns. */
-function walk(o: Stance, a: Stance, b: Stance, k: number, bow = 0): Stance {
+function walk(o: Stance, a: Stance, b: Stance, k: number, bow = 0, lead?: Side): Stance {
   if (k <= 0) return copy(o, a);
   if (k >= 1) return copy(o, b);
   const dx = b.x - a.x, dz = b.z - a.z, far = Math.hypot(dx, dz);
@@ -154,7 +154,7 @@ function walk(o: Stance, a: Stance, b: Stance, k: number, bow = 0): Stance {
   // One boot is still in the air when the other leaves the ground once it is a run.
   const swing = 1.12 + 0.70 * Math.max(0, Math.min(1, (far - 0.9) / 1.1)), pace = 1 / (n - 1 + swing);
   // The foot on the side they are going to goes first.
-  const l = [Math.cos(a.yaw), -Math.sin(a.yaw)], first = dx * l[0] + dz * l[1] >= 0 ? LEFT : RIGHT;
+  const l = [Math.cos(a.yaw), -Math.sin(a.yaw)], first = lead ?? (dx * l[0] + dz * l[1] >= 0 ? LEFT : RIGHT);
   for (const s of [RIGHT, LEFT] as const) {
     const side = s === LEFT ? 1 : -1, order = s === first ? 0 : 1;
     let from = 0, to = 0, u = 1;
@@ -291,7 +291,7 @@ export class CrewMoves {
         case 'front-wing': this.wing(cue, p, i, Math.sign(c.x) * cue.outward, seen.wing++); break;
         default: this.spotter(cue, p, i); break;
       }
-      this.shuffle(cue, p.stance);
+      this.shuffle(cue, p.stance, i % 2 as Side);
       // Nobody is a statue.
       const w = cue.wall + i * 3.7, st = p.stance;
       st.x += drift(w, i + 1) * 0.010; st.z += drift(w, i + 40) * 0.008;
@@ -477,7 +477,7 @@ export class CrewMoves {
   private onMan(cue: Cue, p: Person, i: number, c: number): void {
     const h = HUBS[c], out = Math.sign(h.x), k = cue.clocks?.[c], { t } = cue, hx = Math.abs(h.x), own = hash(i);
     const turned = (dx: number, dz: number): number => Math.atan2(out * dx, dz);
-    const lead: Side = out > 0 ? RIGHT : LEFT, late = k?.problem === 'wheel-late' ? 1 - during(t, k.onFrom - 0.42, k.onFrom) : 0;
+    const lead: Side = out > 0 ? RIGHT : LEFT, late = k?.problem === 'wheel-late' && !(cue.noseChange && h.z > 0) ? during(t, 0, 0.35) * (1 - during(t, k.onFrom - 0.42, k.onFrom)) : 0;
     const wait = stand(this.s0, out * (hx + 1.10 + 0.16 * late), h.z + 1.16 + 0.26 * late, turned(-0.62, -0.78), { drop: 0.33 + own * 0.05, lean: 0.84, wide: 0.11, stagger: 0.24, lead });
     const push = stand(this.s1, out * (hx + 0.82), h.z + 0.84, turned(-0.78, -0.62), { drop: 0.28, lean: 0.86, wide: 0.10, stagger: 0.30, lead });
     // With a wing being changed, that is going on where the ones at the front would step back to.
@@ -630,7 +630,7 @@ export class CrewMoves {
     const [n, k] = this.wingStep(cue), last = WING_PLAN.length - 1;
     const at = (into: Stance, m: number): Stance => {
       const w = WING_PLAN[m];
-      if (m <= 1 || m >= last - 1) return kneel(into, side * 0.98, 3.58, Math.PI - side * 0.12, side > 0 ? LEFT : RIGHT, { lean: 0.42 + 0.30 * during(cue.t, 0.1, 0.5) });
+      if (m <= 1 || m >= last - 1) return kneel(into, side * 0.98, 3.58, Math.PI - side * 0.12, side > 0 ? LEFT : RIGHT, { lean: 0.42 + 0.30 * during(cue.t, 0.1, 0.7) });
       const low = w.y < 0.1 ? 1 : 0;
       // At the car they stand ahead of the end of it: the one with the wheel is right behind them.
       return stand(into, o * w.x + side * 1.24, w.z + 2.70 + 0.27 * w.home, yaw, { drop: mix(0.10, 0.44, low), lean: mix(0.42, 1.14, low), wide: 0.08, stagger: 0.22, lead: side > 0 ? LEFT : RIGHT });
@@ -729,10 +729,11 @@ export class CrewMoves {
     copy(_from, p.stance);
     if (free > cue.gone) {
       // Out to the side first, then back past its tail, outside the ones at the rear wheel.
-      const face = side > 0 ? -0.6 : 0.6;
-      walk(p.stance, _from, stand(this.s3, side * 2.52, _from.z - 0.15, face, { lean: 0.10, stagger: 0.16 }), free / 0.62);
+      // Each in a line of their own, the ones from furthest forward furthest out, so that nobody has to wait for anybody.
+      const face = side > 0 ? -0.6 : 0.6, x = side * (2.50 + Math.max(0, z - 1.4) ** 2 * 0.115);
+      walk(p.stance, _from, stand(this.s3, x, _from.z - 0.15, face, { lean: 0.10, stagger: 0.16 }), free / 0.62);
       copy(_from, p.stance);
-      walk(p.stance, _from, stand(this.s3, side * 2.55, 0.4 - (3.9 - z) * 0.62, face, { lean: 0.10, stagger: 0.16 }), (free - 0.40) / 1.2);
+      walk(p.stance, _from, stand(this.s3, x, 0.4 - (3.9 - z) * 0.62, face, { lean: 0.10, stagger: 0.16 }), (free - 0.40) / 1.2);
       return;
     }
     stand(this.s3, side * (Math.max(1.72, Math.abs(p.stance.x) + 0.06)), z + (own - 0.5) * 0.16,
@@ -741,17 +742,23 @@ export class CrewMoves {
   }
 
   /** Boots stay on the ground while everybody comes across from the marks to where the car stopped. */
-  private shuffle(cue: Cue, st: Stance): void {
+  private shuffle(cue: Cue, st: Stance, first: Side): void {
     if (cue.settle >= 1 || cue.settle <= 0) return;
     copy(_from, st);
     for (let s = 0; s < 2; s++) { _from.fx[s] += cue.offX; _from.fz[s] += cue.offZ; }
     _from.x += cue.offX; _from.z += cue.offZ;
     copy(_to, st);
-    walk(_step, _from, _to, cue.settle);
+    walk(_step, _from, _to, cue.settle, 0, first);
     const left = 1 - ease(cue.settle);
     for (let s = 0; s < 2; s++) {
       st.fx[s] = _step.fx[s] - cue.offX * left; st.fz[s] = _step.fz[s] - cue.offZ * left;
       st.fy[s] = _step.fy[s]; st.heel[s] = _step.heel[s];
+      // Two metres in half a second is a run: a boot that would be left a leg's length behind is already in the air.
+      const dx = st.fx[s] - _to.fx[s], dz = st.fz[s] - _to.fz[s], far = Math.hypot(dx, dz), over = far - 0.34;
+      if (over > 0) {
+        st.fx[s] -= dx / far * over; st.fz[s] -= dz / far * over;
+        st.fy[s] += Math.min(0.14, over * 0.35);
+      }
     }
   }
 

@@ -207,7 +207,7 @@ const PIT_BOX_REACH_M = 7.5;
 const PIT_BOX_SHUFFLE_S = 0.55;
 /** What counts as on the marks, metres; and what each metre costs from there to the end of the box, seconds. */
 export const PIT_MARKS_M = 0.7;
-const PIT_MARKS_LOSS_S = 0.22;
+export const PIT_MARKS_LOSS_S = 0.40;
 /** With the pit aid on, how long the car waits on green for its driver before it goes by itself, seconds. */
 const PIT_AID_GOES_S = 0.5;
 /** The same for a driver whose foot was down before the light changed. */

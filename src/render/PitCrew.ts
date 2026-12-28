@@ -10,6 +10,7 @@ import {
 import type { CarVisual } from './CarMesh';
 import { cornerClock, makeCornerClock, PIT_CREW, JACKS_DOWN_S, RELEASE_REACTION_S, type PitStopProgress, type PitStopResult } from '../race/PitStopChoreography';
 import { PIT_APRON_HEIGHT_M } from '../track/PitGeometry';
+import { Vec2 } from '../core/MathUtils';
 import type { CompoundId } from '../data/tires';
 import type { RaceEngine } from '../race/RaceEngine';
 import type { CarEntry } from '../race/CarEntry';
@@ -82,10 +83,13 @@ export interface PitCrewScene {
 const CREW_OUT_LEAD_M = 140;
 /** How long they take to step from the marks to where the car really stopped, when that is close. */
 const CREW_SETTLE_S = 0.35;
+/** The same when it is not: they run, and the guns wait for them. */
+export const crewSettleS = (shuffleS: number): number => Math.max(CREW_SETTLE_S, shuffleS + 0.42);
 /** How long they stand and watch after the car has gone, seconds. */
 const CREW_WATCH_S = 5;
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();
+const _at = new Vec2();
 const ONE = new THREE.Vector3(1, 1, 1), DOWN = new THREE.Vector3(0, -0.8, -0.6);
 
 export function buildPitCrew(quality: 'low' | 'high', spare = false): PitCrewScene {
@@ -265,19 +269,20 @@ export function buildPitCrew(quality: 'low' | 'high', spare = false): PitCrewSce
       // it has stopped they stand at the marks.
       const { track, pitGeom: g } = engine, mark = track.indexAt(car.pitBoxS);
       const lat = g.sign * (g.divider + g.garageFace) * 0.5;
-      const mx = track.px[mark] + track.nx[mark] * lat, mz = track.pz[mark] + track.nz[mark] * lat;
+      // Between the nodes of the track, which are three metres apart.
+      const { x: mx, y: mz } = track.toWorld(car.pitBoxS, lat, _at);
       const mh = Math.atan2(track.tx[mark], track.tz[mark]);
       // A car already working when they first see it has been there a while.
       if (!working) { stopped = car; stoppedAt = Infinity; }
       else if (stopped !== car) { stopped = car; stoppedAt = -Infinity; }
       else if (stoppedAt === Infinity) stoppedAt = engine.time;
-      const settled = working ? Math.min(1, (engine.time - stoppedAt) / Math.max(CREW_SETTLE_S, view.shuffleS + 0.25)) : 0;
+      const settled = working ? Math.min(1, (engine.time - stoppedAt) / crewSettleS(view.shuffleS)) : 0;
       const k = ease(settled), turn = car.physics.heading - mh;
       const heading = mh + Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
-      marks.makeRotationY(mh).setPosition(mx, track.elevation[mark] + PIT_APRON_HEIGHT_M, mz);
+      marks.makeRotationY(mh).setPosition(mx, track.elevationAt(car.pitBoxS) + PIT_APRON_HEIGHT_M, mz);
       box.makeRotationY(heading).setPosition(
         mx + (car.physics.position.x - mx) * k,
-        track.elevation[track.indexAt(working ? car.s : car.pitBoxS)] + PIT_APRON_HEIGHT_M,
+        track.elevationAt(working ? car.s : car.pitBoxS) + PIT_APRON_HEIGHT_M,
         mz + (car.physics.position.y - mz) * k,
       );
 

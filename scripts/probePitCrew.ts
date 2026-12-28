@@ -1221,10 +1221,13 @@ function crewAnatomy(): void {
 function theCrewAtWork(): void {
   console.log('\nThe crew at work (hands, ground, nuts, steps):');
   console.log('  seed  side  turns out   short   under   off nut   body/frame  boot/frame  nearest two');
-  for (const [seed, side, sharp, wing] of [[1, 1, false, false], [2, -1, false, false], [5, 1, true, false], [8, -1, true, false], [3, 1, false, true], [4, -1, false, true]] as const) {
-    const w = crewAtWork(seed, side, sharp, wing);
+  for (const [seed, side, sharp, wing, off] of [
+    [1, 1, false, false, 0.5], [2, -1, false, false, 0.5], [5, 1, true, false, 0.5], [8, -1, true, false, 0.5],
+    [3, 1, false, true, 0.5], [4, -1, false, true, 0.5], [6, 1, false, false, 1], [7, -1, false, false, -2], [9, 1, false, false, 3.2],
+  ] as const) {
+    const w = crewAtWork(seed, side, sharp, wing, off);
     const cm = (m: number): string => (m * 100).toFixed(1).padStart(5) + 'cm';
-    console.log('  ' + String(seed).padEnd(6) + (side > 0 ? 'left ' : 'right') + (sharp ? '  at once ' : wing ? '  new wing' : '  ahead   ') +
+    console.log('  ' + String(seed).padEnd(6) + (side > 0 ? 'left ' : 'right') + (sharp ? '  at once ' : wing ? '  new wing' : Math.abs(off) > 0.5 ? `  ${off} m off`.padEnd(10) : '  ahead   ') +
       [w.shortM, w.underM, w.offNutM, w.bodyStepM, w.bootStepM, w.closestM].map(cm).join('   '));
     const who = `seed ${seed}, garages on the ${side > 0 ? 'left' : 'right'}`;
     if (w.shortM > REACH_M) fail(`${who}: a hand is ${cm(w.shortM).trim()} short of what it is holding (${w.at.shortM}).`);
@@ -1232,6 +1235,7 @@ function theCrewAtWork(): void {
     if (w.offNutM > 0.012) fail(`${who}: a nut turns with the gun ${cm(w.offNutM).trim()} away from it (${w.at.offNutM}).`);
     if (w.bodyStepM > BODY_STEP_M) fail(`${who}: somebody's body goes ${cm(w.bodyStepM).trim()} in one frame (${w.at.bodyStepM}).`);
     if (w.bootStepM > BOOT_STEP_M) fail(`${who}: a boot goes ${cm(w.bootStepM).trim()} in one frame (${w.at.bootStepM}).`);
+    if (w.sunkM > 0.18) fail(`${who}: somebody's hips are dragged ${cm(w.sunkM).trim()} down on the way to the car (${w.at.sunkM}).`);
     if (w.pillarM > 0) fail(`${who}: somebody stands ${cm(w.pillarM).trim()} inside the pillar of the garages (${w.at.pillarM}).`);
     if (w.closestM < 0.30) fail(`${who}: two of the crew stand in the same place, ${cm(w.closestM).trim()} apart (${w.at.closestM}).`);
   }
