@@ -144,9 +144,10 @@ export const MATE: CareerEvent[] = [
     when: { minRound: 2 },
     recall: [
       { when: { newTeam: true }, text: 'A box has come from your old garage. It is everything that got left behind. One glove, a very old sandwich, and this.' },
-      { when: {}, text: 'They have cleared out {exmate}\'s side of the garage, and this had fallen down behind the workbench.' },
+      { when: {}, text: 'They have cleared out the other side of the garage, and this had fallen down behind the workbench.' },
     ],
-    text: 'It is one lap of yours and one lap of {exmate}\'s, printed on the same sheet. Same car, two colours. Somebody has put a tick in all the corners where you were quicker, and somebody has put a tick in all the corners where you were not. You never finished that one, you two. What shall I do with it?',
+    facts: ['exmate'],
+    text: 'It is one lap of yours and one lap of your old teammate\'s, printed on the same sheet. Same car, two colours. Somebody has put a tick in all the corners where you were quicker, and somebody has put a tick in all the corners where you were not. You never finished that one, you two. What shall I do with it?',
     choices: [
       { text: 'Put it up where I can see it.', hint: 'There is still something in it',
         effects: { racecraft: 0.006, pressure: -3 }, memory: 'You found an old sheet with one lap of yours and one of {exmate}\'s on it. You put it on the wall.',

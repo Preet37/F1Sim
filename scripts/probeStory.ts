@@ -523,8 +523,9 @@ function inspect(career: Career, moment: StoryMoment, today: RoundResult | null,
   check(!findDriver(career.world, moment.speaker.characterId) && !findDriver(career.world, moment.speaker.personId), 'a driver speaking', at);
   check(moment.place === ev.place, 'the wrong place', at);
   if (ev.parting) {
+    // Nobody can say the name out loud, so it is on the note beside them, and that is where it has to be right.
     const names = droppedArcs(career).filter((k) => k.startsWith(ev.arc + '@')).map((k) => findDriver(career.world, k.split('@')[1])?.lastName);
-    check(names.length > 0 && names.some((n) => n === undefined || moment.text.includes(n)), 'a goodbye to the wrong person', at + ': ' + moment.text);
+    check(names.length > 0 && names.some((n) => n === undefined || moment.slips.some((s) => s.value.includes(n))), 'a goodbye to the wrong person', at + ': ' + moment.slips.map((s) => s.value).join(', '));
   }
   if (owner) check(moment.speaker.id !== 'principal', 'an owner with a boss', at);
 

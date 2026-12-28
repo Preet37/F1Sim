@@ -24,15 +24,14 @@ export interface TalkLine {
 const VOICES: Readonly<Record<string, string>> = {
   engineer: 'owen', walt: 'walt', dominic: 'dominic', hanne: 'hanne',
   standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
+  producer: 'priya', tabloid: 'gordon', cub: 'tomasz',
   mclaren: 'boss-m', 'red-bull': 'boss-m', 'aston-martin': 'boss-m', 'racing-bulls': 'boss-m', alpine: 'boss-m', haas: 'boss-m',
   ferrari: 'boss-f', mercedes: 'boss-f', williams: 'boss-f', audi: 'boss-f', cadillac: 'boss-f',
 };
 /** How many files each voice is in. Changing one moves its scenes about, and they have to be packed again. */
 const FILES: Readonly<Record<string, number>> = {
-  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, 'boss-m': 2, 'boss-f': 2,
+  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, joss: 1, teo: 1, marguerite: 1, priya: 1, gordon: 1, tomasz: 1, 'boss-m': 2, 'boss-f': 2,
 };
-
-export const talkVoice = (actor: string): string | null => VOICES[actor] ?? null;
 
 function packOf(voice: string, scene: string): string {
   let h = 0;
