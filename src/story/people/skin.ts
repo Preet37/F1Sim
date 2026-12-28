@@ -230,7 +230,9 @@ export function mouthMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.24, metalness: 0 });
   m.onBeforeCompile = (s: Shader) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec3 tooth;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntooth = extra.rgb;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntooth = extra.rgb;')
+      // Four millimetres further off than it is, for the depth only: a cheek pulled in by a word stays in front of it.
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 behind = projectionMatrix * vec4( mvPosition.xy, mvPosition.z - 0.004, 1.0 ); gl_Position.z = behind.z / behind.w * gl_Position.w;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 tooth;')
       .replace('#include <map_fragment>', 'diffuseColor.rgb *= tooth;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat wet = smoothstep( 0.0, 0.35, tooth.r ); wet *= mix( 0.35, 1.0, smoothstep( 0.5, 0.8, tooth.g / max( tooth.r, 0.01 ) ) ); reflectedLight.directSpecular *= wet * 0.4; reflectedLight.indirectSpecular *= wet * 0.4; reflectedLight.directDiffuse *= 0.42; reflectedLight.indirectDiffuse *= 0.8;');
