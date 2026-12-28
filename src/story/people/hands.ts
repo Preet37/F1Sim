@@ -8,15 +8,17 @@ const A = (at: [number, number, number], fingers: [number, number, number], palm
 export const IDLE = {
   hang: A([0.12, -0.965, 0.07], [-0.05, -1, 0.16], [-1, 0, -0.22], 0.10, 0.30, 0.42, 0.35),
   clasp: A([-0.235, -0.80, 0.34], [-0.70, -0.62, 0.34], [-0.15, -0.35, -1], 0.75, 0.42, 0.50, 0.30),
-  claspOver: A([-0.225, -0.785, 0.415], [-0.80, -0.55, 0.12], [-0.10, -0.35, -1], 0.75, 0.40, 0.46, 0.30),
+  claspOver: A([-0.20, -0.74, 0.34], [-0.78, -0.50, 0.30], [-0.20, -0.40, -0.90], 0.75, 0.40, 0.46, 0.30),
   hip: A([0.04, -0.665, 0.10], [-0.55, -0.45, 0.72], [-0.85, 0.1, -0.50], 1.6, 0.30, 0.36, 0.10),
   belt: A([-0.10, -0.715, 0.24], [-0.50, -0.80, 0.30], [-0.62, 0.05, -0.80], 1.25, 0.34, 0.42, 0.08),
-  behind: A([-0.20, -0.80, -0.36], [-0.80, -0.55, -0.10], [0, 0.1, -1], 0.5, 0.45, 0.5, 0.3),
-  under: A([-0.36, -0.40, 0.50], [-1, 0.10, -0.12], [-0.05, -0.55, -0.85], 0.75, 0.25, 0.28, 0.25),
-  over: A([-0.35, -0.36, 0.585], [-1, 0.16, -0.25], [0.0, -0.25, -1], 0.75, 0.30, 0.34, 0.25),
+  behind: A([-0.16, -0.86, -0.36], [-0.80, -0.55, -0.10], [0, 0.1, -1], 0.6, 0.40, 0.46, 0.3),
+  /** The other one, over it. */
+  behindOver: A([-0.12, -0.68, -0.36], [-0.95, -0.25, -0.10], [0, 0.1, -1], 0.6, 0.30, 0.36, 0.3),
+  under: A([-0.50, -0.46, 0.34], [-1, 0.12, -0.20], [-0.05, -0.30, -0.95], 3.0, 0.20, 0.22, 0.25),
+  over: A([-0.42, -0.36, 0.46], [-0.90, 0.10, -0.42], [-0.35, -0.30, -0.90], 2.0, 0.34, 0.38, 0.25),
   /** Sitting: on the thighs, and loosely together. */
   lap: A([-0.02, -0.63, 0.62], [-0.25, -0.30, 0.95], [0, -1, -0.25], 0.55, 0.28, 0.34, 0.25),
-  knot: A([-0.26, -0.62, 0.72], [-0.75, -0.25, 0.55], [-0.5, -0.2, -0.8], 0.8, 0.45, 0.55, 0.35),
+  knot: A([-0.22, -0.62, 0.58], [-0.75, -0.25, 0.55], [-0.5, -0.2, -0.8], 0.8, 0.45, 0.55, 0.35),
 } satisfies Record<string, Arm>;
 
 /** What hands do while somebody speaks. */
@@ -37,7 +39,7 @@ export type Gesture = keyof typeof TALK;
 /** Both arms, left then right. */
 export type Stand = 'hang' | 'clasp' | 'hip' | 'hipLeft' | 'belt' | 'behind' | 'fold' | 'lap' | 'knot';
 export const STANDS: Record<Stand, [Arm, Arm]> = {
-  hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], hipLeft: [IDLE.hip, IDLE.hang], belt: [IDLE.belt, IDLE.hang], behind: [IDLE.behind, IDLE.behind], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot],
+  hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], hipLeft: [IDLE.hip, IDLE.hang], belt: [IDLE.belt, IDLE.hang], behind: [IDLE.behind, IDLE.behindOver], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot],
 };
 
 /** Which of them suit whom, and how each likes to stand. `loose` puts the weight well over one leg, and looks round now and then. */
@@ -65,28 +67,14 @@ export const DO = {
   reach: A([-0.06, -0.34, 0.86], [-0.05, 0.10, 1], [-0.55, 0.78, 0], 0.3, 0.32, 0.36, 0.35),
   shake: A([-0.14, -0.50, 0.80], [-0.10, 0.02, 1], [-1, 0.08, 0], 0.3, 0.26, 0.34, 0.05),
   point: A([-0.05, -0.10, 0.94], [0, 0.04, 1], [-0.55, -0.82, 0], 0.4, 0.0, 1.0, 0.85),
-  show: A([-0.20, -0.20, 0.66], [-0.05, 1, 0.12], [0, -0.12, 1], 0.4, 0.45, 0.50, 0.55),
-  /** Over the head, in both hands. */
+  /** Clear of a tin or a box that the other hand has. */
+  beside: A([0.30, -0.62, 0.40], [0.10, -0.15, 1], [-1, -0.10, 0], 0.4, 0.20, 0.26, 0.15),
+  /** Over the head. */
   lift: A([-0.12, 0.72, 0.34], [-0.10, 0.95, 0.25], [-0.96, 0.05, -0.10], 0.75, 0.40, 0.46, 0.35),
-  liftWide: A([-0.02, 0.72, 0.36], [-0.14, 0.95, 0.25], [-0.96, 0.05, -0.10], 0.80, 0.34, 0.40, 0.30),
   wave: A([0.26, 0.68, 0.34], [0.05, 1, 0.08], [0, -0.05, 1], 0.55, 0.06, 0.10, 0.08),
-  spray: A([-0.16, -0.24, 0.62], [-0.35, 0.45, 0.80], [-0.85, 0.40, 0.10], 0.6, 0.62, 0.66, 0.45),
 } satisfies Record<string, Arm>;
 
-export interface Hold { arm: Arm; other?: Arm; show?: Arm; showOther?: Arm }
-const sheet = A([-0.10, -0.56, 0.54], [-0.30, 0.62, 0.72], [-0.10, 0.75, -0.66], 0.35, 0.42, 0.48, 0.55);
-const under = A([-0.055, -0.50, 0.60], [-0.30, 0.05, 0.95], [-0.62, 0.80, 0.0], 0.55, 0.22, 0.26, 0.02);
-const pinch = A([-0.165, -0.56, 0.54], [-0.30, 0.62, 0.72], [-0.10, 0.75, -0.66], 0.35, 0.42, 0.48, 0.55);
-export const HOLDS: Record<string, Hold> = {
-  letter: { arm: sheet, other: pinch, show: DO.show },
-  post: { arm: sheet, other: pinch, show: DO.show },
-  card: { arm: A([0.02, -0.60, 0.52], [-0.20, 0.30, 0.95], [-0.50, 0.85, 0], 0.3, 0.50, 0.58, 0.65), show: DO.show },
-  phone: { arm: A([-0.02, -0.50, 0.50], [-0.30, 0.55, 0.78], [-0.15, 0.75, -0.62], 0.3, 0.34, 0.42, 0.30), show: DO.show },
-  pen: { arm: A([0.02, -0.62, 0.50], [-0.30, 0.10, 0.95], [-0.80, -0.55, 0], 0.4, 0.62, 0.70, 0.70) },
-  mug: { arm: A([-0.02, -0.52, 0.52], [-0.45, 0.10, 0.90], [-1, 0.05, -0.2], 0.35, 0.68, 0.72, 0.45), show: A([-0.06, -0.36, 0.64], [-0.35, 0.10, 0.95], [-1, 0.05, 0], 0.35, 0.68, 0.72, 0.45) },
-  tin: { arm: under, other: under, show: A([-0.055, -0.34, 0.74], [-0.25, 0.10, 0.95], [-0.62, 0.80, 0], 0.5, 0.22, 0.26, 0.02) },
-  box: { arm: A([0.02, -0.52, 0.62], [-0.10, -0.05, 1], [-0.95, 0.30, 0], 0.55, 0.20, 0.24, 0.10), other: A([0.02, -0.52, 0.62], [-0.10, -0.05, 1], [-0.95, 0.30, 0], 0.55, 0.20, 0.24, 0.10) },
-  cup: { arm: A([-0.02, -0.50, 0.64], [-0.32, 0.10, 0.92], [-0.88, 0.45, 0], 0.55, 0.34, 0.40, 0.25), other: A([-0.02, -0.44, 0.64], [-0.32, 0.12, 0.92], [-0.90, 0.35, 0], 0.55, 0.34, 0.40, 0.25) },
-  bottle: { arm: A([-0.17, -0.48, 0.56], [-0.40, 0.30, 0.85], [-0.85, 0.40, 0], 0.5, 0.62, 0.66, 0.45), other: A([-0.17, -0.44, 0.56], [-0.40, 0.30, 0.85], [-0.85, 0.40, 0], 0.5, 0.62, 0.66, 0.45) },
-  trophy: { arm: A([-0.13, -0.50, 0.60], [-0.40, 0.10, 0.90], [-0.85, 0.50, 0], 0.5, 0.42, 0.48, 0.30), other: A([-0.13, -0.42, 0.60], [-0.40, 0.15, 0.90], [-0.90, 0.30, 0], 0.5, 0.42, 0.48, 0.30) },
-};
+/** A cup over the head: past the face, not through it, and where it ends up. From between the shoulders, like every place a thing is carried. */
+export const LIFT = { over: [0, 0.02, 0.62], up: [0, 0.455, 0.175], tip: -0.10, out: 0.70 } as const;
+/** The champagne: from the belt, over the heads of the other two. */
+export const SPRAY = { at: [0.03, -0.25, 0.278], turn: [0.54, 0, 0.24], out: 0.60 } as const;

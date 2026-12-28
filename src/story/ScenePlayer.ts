@@ -39,6 +39,8 @@ interface Person {
   until: number; late: boolean;
   /** When somebody who sits down has sat. */
   down: number;
+  /** When they are done with what they do with somebody else's hands. */
+  busy: number;
 }
 
 /** The number of letters, and the number on the car. */
@@ -96,6 +98,8 @@ export function stagedScenes(app: HTMLElement, options: SceneOptions = {}): Play
  * in it, because nobody wants to look at the place where somebody will be.
  */
 type Entrance = 'on' | 'cut' | 'near';
+/** Metres between two people who give each other something, or shake hands. */
+const REACH = 0.90;
 interface WayIn { mark: Mark; way: Route; at: number; how: Entrance }
 
 const facingOf = (a: Actor): { x: number; z: number } => ({ x: Math.sin(a.object.rotation.y), z: Math.cos(a.object.rotation.y) });
@@ -135,6 +139,10 @@ class ScenePlay {
   private shotKey = '';
   private listener: CastId | null = null;
   private holding = new Map<CastId, Prop>();
+  /** Two who have come within reach of each other, until the next cut. */
+  private pair: Person[] = [];
+  /** Who said something last, and to whom. */
+  private spoke: [CastId, CastId] | null = null;
 
   constructor(app: HTMLElement, private readonly scene: Scene, private readonly flags: Set<Flag>, private readonly options: SceneOptions) {
     this.root = el('div', 'scene-play screen' + (scene.brisk ? ' is-brisk' : ''), app);
@@ -181,14 +189,15 @@ class ScenePlay {
     const stage = this.stage = screen ? screen.stage(this.canvas, low) : new Stage(this.canvas, low);
     stage.resize();
     const cast = new Set<CastId>(['you', ...scene.there]);
-    const lines: Line[] = [];
+    const lines: Line[] = [], held: [CastId, Prop | null, CastId?][] = [];
     const read = (beats: readonly Beat[]): void => {
       for (const b of beats) {
-        if ('ask' in b) for (const a of b.ask) read(a.then);
-        else { cast.add(b.who); if ('text' in b) lines.push(b); }
+        if ('ask' in b) { for (const a of b.ask) read(a.then); continue; }
+        cast.add(b.who); if (b.prop) held.push([b.who, b.prop, 'act' in b && b.act === 'give' ? 'you' : undefined]);
+        if ('text' in b) { lines.push(b); this.spoke = [b.who, b.on ?? 'you']; } else if (b.act === 'handshake') held.push([b.who, null, this.partner(b.who)]);
       }
     };
-    read(scene.beats);
+    read(scene.beats); this.spoke = null;
 
     const [place, ...actors] = await Promise.all([
       (screen?.place ?? loadPlace)(scene.set, scene.light, stage.renderer, this.options.team),
@@ -200,10 +209,11 @@ class ScenePlay {
     this.options.arrange?.(place, stage.scene);
     for (const [id, actor] of actors) {
       if (!actor) continue;
-      this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity, until: 0, late: false, down: 0 });
+      this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity, until: 0, late: false, down: 0, busy: 0 });
       stage.scene.add(actor.object);
       stage.ground(actor.object);
     }
+    for (const [who, prop, to] of held) this.people.get(who)?.actor.practise(prop, to && this.people.get(to)?.actor);
     if (scene.set === 'garage') this.park(stage);
     this.put('you', place.marks.driver);
     for (const id of scene.there) this.put(id, this.free()!);
@@ -327,7 +337,7 @@ class ScenePlay {
   /** Those who talk most are looked at in more ways. */
   private take(who: CastId): number { const n = this.takes.get(who) ?? 0; this.takes.set(who, n + 1); return who === 'you' ? n : [0, 0, 1, 0, 2][n % 5]; }
 
-  private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId, still = false): void {
+  private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId, still = false, between?: CastId): void {
     const stage = this.stage!;
     const listener = this.listener && this.people.get(this.listener)?.here ? this.listener : this.scene.there[0];
     const partner: CastId = who === 'you' ? listener : on && on !== who ? on : 'you';
@@ -339,6 +349,8 @@ class ScenePlay {
     // The same shot again is the same shot going on.
     if (key === this.shotKey && stage.held < 14) return;
     this.shotKey = key;
+    // From two hands there is always a cut. Both have to be back before it is worked out where to look.
+    if (this.pair.length > 0 && !between) { this.arrive(); this.part(); }
 
     let f: Framing, facing: THREE.Vector3 | null = null, broad = false;
     let follow: ((out: THREE.Vector3) => THREE.Vector3) | null = this.people.has(subject) ? (out) => this.people.get(subject)!.actor.eyes(out) : null;
@@ -350,8 +362,8 @@ class ScenePlay {
       const there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * 0.42, -0.42, Math.cos(yaw) * 0.42));
       const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
       const thing = find(new THREE.Vector3());
-      f = this.shots.insert(thing, this.eyes(h.id), h.id === 'you' ? this.eyes(listener) : this.eyes('you'));
-      follow = find;
+      f = between ? this.shots.hands(this.eyes(h.id), this.eyes(between), this.others(h.id, between)) : this.shots.insert(thing, this.eyes(h.id), h.id === 'you' ? this.eyes(listener) : this.eyes('you'));
+      follow = between ? null : find;
       facing = null;
     } else {
       const from: CastId = subject === 'you' ? listener : shot === 'react' && who !== subject ? (who === 'you' ? 'you' : 'you') : partner === subject ? 'you' : partner;
@@ -365,6 +377,21 @@ class ScenePlay {
     stage.cut(f, still ? null : follow, facing, broad);
   }
 
+  /** How far apart two people stand who give each other something. */
+  private near(p: Person, q: Person): { spots: [THREE.Vector3, THREE.Vector3]; facing: number } {
+    const a = p.actor.object.position, b = q.actor.object.position, way = b.clone().sub(a).setY(0), far = way.length(), step = Math.max(0, far - REACH) / 2; way.divideScalar(far || 1);
+    return { spots: [a.clone().addScaledVector(way, step), b.clone().addScaledVector(way, -step)], facing: Math.atan2(way.x, way.z) };
+  }
+  /** They are back where they stood. Only behind a cut. */
+  private part(): void {
+    for (const p of this.pair) {
+      if (!p.here || !p.mark || p.mark.sit) continue;
+      for (let left = p.busy - this.clock; left > 0; left -= 0.05) p.actor.update(0.05);
+      p.actor.object.position.copy(this.spot(p.mark)); p.actor.object.rotation.y = p.mark.facing; for (let i = 0; i < 12; i++) p.actor.update(0.05);
+    }
+    this.pair = [];
+  }
+
   /**
    * A cut hides what nobody wants to wait for: whoever is late has got there, and
    * whoever has gone is gone. The time that takes goes by for everybody on their
@@ -376,6 +403,7 @@ class ScenePlay {
       if (skip > 0 && p.until > this.clock) { for (let t = 0; t < skip; t += 0.05) p.actor.update(0.05); p.until -= skip; p.leaves -= skip; }
       if (p.leaves < Infinity && (p.late || this.clock > p.leaves)) { p.actor.object.visible = false; p.leaves = Infinity; }
       p.late = false;
+      for (let i = 0; i < 20 && p.here && p.actor.fetching; i++) p.actor.update(0.05);
     }
   }
 
@@ -476,6 +504,7 @@ class ScenePlay {
     if (this.skipping) return;
     const p = this.people.get(l.who);
     if (l.who !== 'you') this.listener = l.who;
+    this.spoke = [l.who, l.on ?? 'you'];
     // The tune is for the letters, and for what is hard to say.
     if (l.prop === 'letter' || l.prop === 'post' || (l.wait && l.wait >= 0.5 && (l.mood === 'quiet' || l.mood === 'sad' || l.mood === 'warm'))) this.score?.play();
     if (l.wait) { this.words.replaceChildren(); await this.wait(l.wait); if (this.skipping) return; }
@@ -549,21 +578,40 @@ class ScenePlay {
       this.show(a.shot ?? 'wide', a.who, null);
       secs ||= Math.min(2, walk);
     } else {
-      const long = p.actor.act(a.act, a.prop);
-      if (a.act === 'sit') p.down = this.clock + long;
-      if (a.act === 'handshake') this.people.get('you')?.actor.act('handshake');
-      if (a.act === 'give' && a.prop) { this.holding.delete(a.who); this.holding.set('you', a.prop); }
-      if ((a.act === 'take' || a.act === 'show') && a.prop) { p.actor.hold(a.prop); this.holding.set(a.who, a.prop); }
-      this.show(a.shot ?? 'two', a.who, null, a.who);
-      secs ||= Math.min(long, 2.2);
-      if (a.act === 'give' && a.prop) {
-        const { prop } = a;
-        void this.wait2(long * 0.62).then(() => { if (!this.gone) this.people.get('you')?.actor.hold(prop); });
+      const other = a.act === 'give' ? this.people.get('you') : a.act === 'handshake' ? this.people.get(this.partner(a.who)) : undefined;
+      if (other && other !== p && other.here) secs = await this.together(p, other, a);
+      else {
+        const long = p.actor.act(a.act, a.prop);
+        if (a.act === 'sit') p.down = this.clock + long;
+        if (a.prop) this.holding.set(a.who, a.prop);
+        this.show(a.shot ?? 'two', a.who, null, a.who);
+        secs ||= Math.min(long, 2.2);
       }
     }
     if (walk > 0) p.until = this.clock + walk;
     if (this.skipping || await this.wait(secs)) p.late = walk > 0;
     if (a.act === 'enter' && p.mark?.sit) { if (p.late) this.arrive(); p.actor.seat = p.mark.sit; p.actor.act('sit'); }
+  }
+
+  /** Whom somebody has just talked to. */
+  private partner(who: CastId): CastId { const s = this.spoke; return s?.[0] === who ? s[1] : s?.[1] === who ? s[0] : who === 'you' ? this.listener! : 'you'; }
+
+  /** Something two people do with their hands. They have to stand closer for it: behind a cut they do already, and if there is none they come. Seconds until it can go on. */
+  private async together(p: Person, q: Person, a: Act): Promise<number> {
+    const shot = a.shot ?? 'two', both = [p, q], cut = shot === 'insert' || this.shotKey !== `${shot}|${p.id}|`;
+    if (a.act === 'give' && a.prop) { this.holding.delete(p.id); this.holding.set(q.id, a.prop); }
+    if (this.skipping) { if (a.prop) { p.actor.hold(null); q.actor.hold(a.prop); } return 0; }
+    if (cut) this.part();
+    if (a.act === 'give' && a.prop) p.actor.hold(a.prop);
+    const { spots, facing } = this.near(p, q);
+    if (cut) both.forEach((r, i) => { r.actor.object.position.copy(spots[i]); r.actor.object.rotation.y = facing + i * Math.PI; for (let k = 0; k < 20; k++) r.actor.update(0.05); });
+    this.show(shot, p.id, q.id, p.id, false, q.id);
+    for (const r of both) r.actor.look(this.eyes(r === p ? q.id : p.id));
+    this.pair = both;
+    if (!cut) { const secs = both.map((r, i) => r.actor.walkTo(spots[i], facing + i * Math.PI)); await this.wait2(Math.max(...secs)); if (this.gone) return 0; } else await this.wait2(0.25);
+    const long = a.act === 'give' ? p.actor.give(q.actor) : p.actor.shake(q.actor);
+    for (const r of both) r.busy = this.clock + long;
+    return a.secs ?? long - 0.35;
   }
 
   /** Waits for somebody to be out of the way. True when the player pressed on instead: then the next cut takes them out of it. */

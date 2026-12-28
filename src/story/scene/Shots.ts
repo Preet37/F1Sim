@@ -146,6 +146,13 @@ export class Shots {
     return (2 * Math.atan(most) * 180) / Math.PI;
   }
 
+  /** What goes from one person's hands to the other's, from the side: from the front there is always a back in the way. */
+  hands(a: THREE.Vector3, b: THREE.Vector3, others: readonly THREE.Vector3[]): Framing {
+    const mid = a.clone().add(b).multiplyScalar(0.5); mid.y = Math.min(a.y, b.y) - 0.46;
+    const eye = this.pick(b, mid, [82, 70, -82, -70, 58, -58, 96].map((t) => t * this.side), [1.55, 1.35, 1.15], 0.30, others);
+    return { eye, aim: mid, fov: 27, focus: mid, stop: 3.4, creep: 0.05 };
+  }
+
   /** A thing in somebody's hands. */
   insert(thing: THREE.Vector3, holder: THREE.Vector3, to: THREE.Vector3): Framing {
     const eye = this.pick(to, thing, [16, -16, 34, -34, 60].map((t) => t * this.side), [0.62, 0.52], 0.26, []);

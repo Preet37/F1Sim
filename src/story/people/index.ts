@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import type { Actor } from '../contracts';
 import type { CastId } from '../types';
 import { Body } from './body';
+import { Clothes } from './clothes';
 import { assembled, dyeOf, settled, type DriverFace } from './driver';
 import { lidMaterial, PLAIN_LID } from './lid';
 import { loadFigure, loadPicture, type Figure } from './figure';
+import { jointed } from './fingers';
+import { handsOf } from './grasp';
 import { fitted } from './helmet';
 import { SHAPES, type Shape } from './moods';
 import { Person, type PersonOptions, type Skin } from './person';
@@ -35,8 +38,8 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
 
 /** Somebody whole, and their pictures. */
 async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
-  if (id !== 'you' || !face) { const figure = fitted(await figureOf(id)); return { figure, look: await pictures(id, id, figure) }; }
-  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = assembled(suit, own, hair, dyeOf(f.hairColour, f.hair));
+  if (id !== 'you' || !face) { const figure = fitted(jointed(await figureOf(id))); return { figure, look: await pictures(id, id, figure) }; }
+  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = jointed(assembled(suit, own, hair, dyeOf(f.hairColour, f.hair)));
   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
 }
 
@@ -52,6 +55,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
   const wear = figure.header.team ? await teamCloth(own ? 'you-open' : id, plain, wearM, figure.header.team, look) : plain;
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
+  body.clothes = Clothes.of(figure.parts.get('wear')!.geometry, figure.header.bones);
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0003); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone()), shut = new THREE.Vector2();
   const make: Record<string, () => THREE.Material> = {
@@ -69,7 +73,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   }
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest, shut,
-    props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
+    props: makeProp, hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
   }, body, options);

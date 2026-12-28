@@ -27,6 +27,14 @@ export interface Actor {
   talking(on: boolean): void;
   /** Plays a movement once, and settles where it ends. Resolves in seconds. */
   act(act: Act['act'], prop?: Prop): number;
+  /** Hands somebody within reach what they hold, or this. Seconds until it is over. */
+  give(to: Actor, prop?: Prop): number;
+  /** Shakes the hand of somebody within reach. */
+  shake(who: Actor): number;
+  /** Works out beforehand how to hold a thing, and how to hand it to somebody; or without a thing, how to shake their hand. */
+  practise(prop: Prop | null, who?: Actor): void;
+  /** A hand is on its way to a thing that nobody sees yet. */
+  readonly fetching: boolean;
   /** Walks to a place, and turns to face a way. `by` are points to go through, the first where they are now. Seconds it will take. */
   walkTo(to: Vector3, facing: number, by?: readonly { x: number; z: number }[]): number;
   /** The same walk, only thought about: where it has got to after so many seconds, and how long it takes. */
@@ -37,7 +45,7 @@ export interface Actor {
   seat: Seat;
   hold(prop: Prop | null): void;
   /** Where the thing in the hand is, in the world. Null with empty hands. */
-  thing(out: Vector3): Vector3 | null;
+  thing(out: Vector3, top?: Vector3): Vector3 | null;
   update(dt: number): void;
   dispose(): void;
   readonly clips?: readonly AnimationClip[];

@@ -5,12 +5,14 @@ import type { Act, CastId, Mood, Prop } from '../types';
 import { Body, mixArm, type Arm, type Pose } from './body';
 import { Face } from './face';
 import type { Figure } from './figure';
-import { DO, HABITS, HOLDS, STANDS, TALK, type Gesture, type Stand } from './hands';
+import { DO, HABITS, LIFT, SPRAY, STANDS, TALK, type Gesture, type Stand } from './hands';
 import { clamp, Drift, ease, Follow, lerp, seeded, toward, wrap, type Random } from './motion';
 import type { Shape } from './moods';
 import type { TeamLook } from './team';
 import type { DriverFace } from './driver';
-import type { PropModel } from './props';
+import type { HandShape } from './grasp';
+import { GIVE, Holding, SHAKE, type Meeting, type Spot } from './holding';
+import type { Carry, PropModel } from './props';
 import { makeSling } from './sling';
 import { beside, chain, feetAfter, footAt, through, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
 
@@ -38,6 +40,8 @@ export interface Skin {
   /** For each eye: how far it has turned, and where its lids are. */
   gaze: THREE.Vector2[]; lids: THREE.Vector2[]; lidsAtRest: readonly THREE.Vector2[]; shut: THREE.Vector2;
   props(p: Prop): PropModel;
+  /** The skin of both hands, the left one in a mirror. */
+  hands: readonly [HandShape, HandShape];
   dispose(): void;
 }
 
@@ -46,10 +50,12 @@ const vec = (x = 0, y = 0, z = 0): V => new THREE.Vector3(x, y, z);
 const SPEED: Partial<Record<Mood, number>> = { tired: 0.95, sad: 0.9, quiet: 1.0, urgent: 1.65, shout: 1.65, laugh: 1.25 };
 /** How far the eyes and the head can go. The head is what the neck and the top of the back add up to. */
 export const LIMITS = { eyeYaw: 0.60, eyeUp: 0.38, eyeDown: 0.46, headYaw: 1.10, headUp: 0.50, headDown: 0.62 } as const;
+/** With a helmet on, whose edge comes to the collar and the shoulders first. Down is less when it is turned as well. */
+const HELMET = { yaw: 0.80, up: 0.08, down: 0.43, turned: 0.22, roll: 0.07 } as const;
 
 const SLUNG: Arm = [-0.36, -0.44, 0.42, -0.98, 0.12, 0.18, -0.1, 0.05, -1, 0.35, 0.25, 0.3, 0.3];
 
-interface Doing { act: Act['act']; from: number; to: number; prop?: Prop; done?: boolean; away?: number }
+interface Doing { act: Act['act']; from: number; to: number; away?: number; /** What is done with somebody else, and whether this is the one who began it. */ with?: Meeting; first?: boolean; /** How far it has got. */ step: number }
 
 export class Person implements Actor {
   readonly object: THREE.Object3D;
@@ -72,7 +78,7 @@ export class Person implements Actor {
   private readonly foot: [FootPose, FootPose] = [{ x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }, { x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }];
   private low: 'stand' | 'sit' | 'crouch' = 'stand'; private readonly sat = new Follow(); private readonly squat = new Follow();
   private doing: Doing | null = null;
-  private held: { kind: Prop; model: PropModel; out: number } | null = null;
+  private readonly holding: Holding;
   private readonly arms: Follow[][]; private readonly armNow: [Arm, Arm];
   private stand: Stand; private standAt = 0;
   private gesture: { kind: Gesture; hands: [boolean, boolean]; until: number } | null = null; private restUntil = 0;
@@ -85,12 +91,14 @@ export class Person implements Actor {
   private readonly pose: Pose;
   seat: Seat;
 
+  private readonly helmeted: boolean; private stood: Stand = 'hang'; private round = 0;
   constructor(readonly id: CastId, figure: Figure, private readonly skin: Skin, body: Body, options: PersonOptions = {}) {
-    this.r = seeded(options.seed ?? id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = { high: options.seat ?? 0.46, back: 0.30 }; this.sling = options.sling ?? false;
+    this.helmeted = figure.parts.has('lid');
+    this.r = seeded(options.seed ?? id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = { high: options.seat ?? 0.46, back: 0.30 }; this.sling = options.sling ?? false; this.holding = new Holding(body, skin.hands, this.object);
     this.jaw = figure.header.jaw * Math.PI / 180;
     this.drift = Array.from({ length: 10 }, () => new Drift(this.r));
     this.feet = [beside(this.place, 0), beside(this.place, 1)];
-    this.stand = this.habit.stand[0]; this.standAt = 5 + this.r() * 8;
+    this.stand = this.stood = this.habit.stand[0]; this.standAt = 5 + this.r() * 8;
     this.armNow = STANDS[this.stand].map((a, i) => [...(this.sling && i === 0 ? SLUNG : a)]) as [Arm, Arm]; this.arms = this.armNow.map((a) => a.map((x) => new Follow(x)));
     this.pose = {
       hip: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }, back: { pitch: 0, yaw: 0, roll: 0 }, breath: 0, shrug: [0, 0], head: { pitch: 0, yaw: 0, roll: 0 },
@@ -107,26 +115,31 @@ export class Person implements Actor {
     this.body.place('eyeL', out).add(this.body.place('eyeR', v0)).multiplyScalar(0.5);
     return this.object.localToWorld(out);
   }
-  thing(out: V): V | null { return this.held ? this.held.model.object.getWorldPosition(out) : null; }
+  thing(out: V, top?: V): V | null { const o = this.held?.model.object; if (!o) return null; o.getWorldPosition(out); top?.setFromMatrixColumn(o.matrixWorld, 1).normalize(); return out; }
+  private get held(): Holding['held'] { return this.holding.held; }
+  /** Which hands are shut on what they hold. */
+  on(): [boolean, boolean] { return this.holding.on(); }
   look(at: V | null): void { if (!at) { this.target = null; return; } if (!this.target || this.target.distanceTo(at) > 0.35) { this.dart.off = false; this.dart.at = this.t + 0.8; if (this.r() < 0.5) this.face.blink(); } this.target = (this.target ?? vec()).copy(at); }
   feel(mood: Mood): void { this.face.feel(mood); }
   mouth(shape: Mouth): void { this.face.mouth(shape); }
   talking(on: boolean): void { if (on && !this.speaking) this.restUntil = this.t + 0.15 + this.r() * 0.5; if (!on && this.speaking) { this.nodAt = this.t + 1.5 + this.r() * 3; if (this.gesture) this.gesture.until = Math.min(this.gesture.until, this.t + 0.5); } this.speaking = on; }
 
+  /** It is in their hands from this moment, or it is gone. For a cut: nobody sees where it came from. */
   hold(prop: Prop | null): void {
-    if (this.held && this.held.kind !== prop) { this.held.model.object.removeFromParent(); this.held = null; }
-    if (prop && !this.held) { const model = this.skin.props(prop); this.held = { kind: prop, model, out: 0 }; (model.both ? this.object : this.body.bones[this.body.at.handR]).add(model.object); }
+    if (this.held?.kind === prop) return;
+    this.finish(); if (prop) this.holding.have(prop, this.skin.props(prop)); else this.holding.drop();
   }
 
   act(act: Act['act'], prop?: Prop): number {
-    const t = this.t, go = (seconds: number): number => { this.doing = { act, from: t, to: t + seconds, prop }; this.gesture = null; return seconds; };
+    const go = (seconds: number): number => this.begin(act, seconds);
     switch (act) {
       case 'sit': this.settle(); this.low = 'sit'; return 1.5;
       case 'crouch': this.settle(); this.low = 'crouch'; return 1.3;
       case 'stand': { const was = this.low; this.low = 'stand'; return was === 'stand' ? 0.2 : 1.4; }
       case 'turn': { const w = this.towardTarget(), by = Math.abs(w) > 0.35 ? w : Math.PI; return this.go(turnTrip(this.place, { ...this.place, yaw: this.place.yaw + by }, this.feet, this.pace())); }
+      // With nobody to give it to, it is only held out.
       case 'give': if (prop) this.hold(prop); return go(2.1);
-      case 'take': return go(2.0);
+      case 'take': { const s = go(2.4); if (prop) this.holding.fetch(prop, this.skin.props(prop), this.low === 'sit'); return s; }
       case 'show': if (prop) this.hold(prop); return go(3.2);
       case 'point': return go(2.0);
       case 'handshake': return go(2.4);
@@ -137,11 +150,43 @@ export class Person implements Actor {
       default: return 0;
     }
   }
+  private begin(act: Act['act'], seconds: number): number { this.finish(); this.doing = { act, from: this.t, to: this.t + seconds, step: 0 }; this.gesture = null; return seconds; }
+
+  /** Hands what they hold to somebody who stands within reach. Both of them have hold of it for a moment. */
+  give(to: Actor, prop?: Prop): number {
+    const other = to as Person; if (prop) this.hold(prop); if (!this.held) return 0; other.finish(); other.holding.drop();
+    const m: Meeting = { at: this.between(other, this.held.model.offer), thing: { held: this.held, from: this.holding } };
+    for (const p of [this, other]) { p.begin(p === this ? 'give' : 'take', GIVE.long); p.doing!.with = m; p.doing!.first = p === this; }
+    this.holding.offers(m); return GIVE.long;
+  }
+  /** Shakes hands with somebody who stands within reach. */
+  shake(other_: Actor): number {
+    const other = other_ as Person, m: Meeting = { at: this.between(other, HANDS), thing: null };
+    // Whoever has both hands full takes it in the left one first.
+    const wait = this.held || other.held ? 0.65 : this.holding.folded || other.holding.folded ? 0.36 : 0;
+    for (const p of [this, other]) { p.begin('handshake', SHAKE.long + wait); p.doing!.with = m; p.doing!.first = p === this; p.doing!.from += wait; p.holding.frees(); }
+    const at = m.at.p.y, up: Spot = { p: m.at.p.clone(), q: m.at.q }, pump = (p: Person) => (): Spot => { const u = p.t - (p.doing?.from ?? p.t), k = ease(SHAKE.shut - 0.05, SHAKE.shut + 0.1, u) * (1 - ease(SHAKE.off - 0.25, SHAKE.off, u)); up.p.y = at + 0.026 * k * Math.sin((u - SHAKE.shut) * 15); return up; };
+    this.holding.shakes(pump(this), other.holding, false, wait); other.holding.shakes(pump(other), this.holding, true, wait); return SHAKE.long + wait;
+  }
+  get fetching(): boolean { return this.held?.model.object.visible === false; }
+  /** Works out beforehand how they will hold it, or somebody's hand: that takes longer than a picture lasts. */
+  practise(prop: Prop | null, with_?: Actor): void {
+    const other = with_ as Person | undefined; if (!prop) { if (other) this.holding.readyToShake(other.holding); return; }
+    const m = this.skin.props(prop); this.holding.ready(prop, m); other?.holding.ready(prop, m, true); if (other) other.holding.ready(prop, m);
+  }
+  /** Whatever two people are in the middle of is done, at once. */
+  private finish(): void { const d = this.doing; this.doing = null; if (d?.with?.thing && !d.first && d.step < 2) this.holding.takesOver(d.with); }
+
+  /** The middle between two people, as high as both can reach, and looking from the first to the second. */
+  private between(other: Person, how: Carry): Spot {
+    const a = this.holding.shoulders(vec()), b = other.holding.shoulders(vec()), way = b.clone().sub(a).setY(0).normalize(), p = a.clone().add(b).multiplyScalar(0.5); p.y -= 0.27;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(how.turn[0], Math.atan2(way.x, way.z) + how.turn[1], how.turn[2], 'YXZ')); return { p: p.add(vec(...how.at).applyQuaternion(q)), q };
+  }
 
   walkTo(to: V, facing: number, by?: readonly { x: number; z: number }[]): number {
     this.settle();
     const trip = this.way(to, facing, by), up = this.rising();
-    this.low = 'stand'; this.object.position.y = to.y; this.doing = null; this.gesture = null;
+    this.low = 'stand'; this.object.position.y = to.y; this.finish(); this.gesture = null;
     return this.go(trip, up);
   }
   wouldWalk(to: V, facing: number, by?: readonly { x: number; z: number }[]): { seconds: number; at(t: number): Place } {
@@ -209,17 +254,20 @@ export class Person implements Actor {
 
     this.gazeAt(dt);
     const f = this.face, talk = this.talk += ((this.speaking ? 1 : 0) - this.talk) * (1 - Math.exp(-5 * dt)), nod = this.nodding(t) + this.knock.step(f.beat * talk, 14, dt) * 0.14 * T.nod, b = P.back;
-    b.pitch = T.back + 0.02 * D[4].value(t, 0.17) + 0.03 * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.20 + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = lean * 0.055 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * 1.1;
+    // Whoever hands something over leans a little towards the other one, and to a drawer one leans down.
+    const d = this.doing, drawer = d?.act === 'take' && !d.with && this.low === 'sit' && t < d.from + 0.85, bow = this.bow.step(d?.with?.thing && t < d.from + GIVE.home ? 0.13 : drawer ? 0.20 : 0, 6, dt);
+    b.pitch = T.back + bow + 0.02 * D[4].value(t, 0.17) + 0.03 * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.20 + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = lean * 0.055 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * 1.1;
     P.breath = breath; const up = T.shoulders + 0.05 * D[7].value(t, 0.2) + giggle * 0.10; P.shrug[0] = up; P.shrug[1] = up;
     const hd = P.head; hd.yaw = this.look2.yaw.x - b.yaw - h.yaw * 1; hd.pitch = this.look2.pitch.x + T.head + nod - b.pitch * 0.85 - h.pitch + 0.02 * D[8].value(t, 0.35) - giggle * 0.05; hd.roll = this.look2.roll.step(T.tilt + (this.dart.off ? 0.05 : 0) * Math.sign(this.dart.yaw), 3, dt) + 0.030 * D[9].value(t, 0.3) * (1 + talk) - (b.roll + h.roll) * 0.7;
+    if (this.helmeted) { hd.yaw = HELMET.yaw * Math.tanh(hd.yaw / HELMET.yaw); hd.pitch = clamp(hd.pitch, -HELMET.up, HELMET.down - HELMET.turned * Math.abs(hd.yaw)); hd.roll = clamp(hd.roll, -HELMET.roll, HELMET.roll); }
     hd.yaw = clamp(hd.yaw, -LIMITS.headYaw, LIMITS.headYaw); hd.pitch = clamp(hd.pitch, -LIMITS.headUp, LIMITS.headDown);
 
     this.moveArms(dt, t, stride, w, sat);
     f.update(dt, this.speaking, -this.eye.pitch);
     P.jaw = this.jaw * f.now.open;
-    B.apply(P, this.place);
+    this.dealing(); B.room = sat > 0.4 ? 0.6 : 2.5;
+    B.apply(P, this.place, () => this.holding.step(dt, this.carried(t), 0.006 * f.beat, this.doing?.act === 'spray' ? 16 : 7.5));
     this.aimEyes(dt); this.paint();
-    if (this.held?.model.both) this.carry(this.held.model.object);
   }
 
   /** The hips go over the foot that is down. */
@@ -247,7 +295,7 @@ export class Person implements Actor {
     const near = (x: number, dead: number): number => Math.sign(x) * Math.max(0, Math.abs(x) - dead), slow = 6.2 * this.pace() * (d.off ? 0.75 : 1);
     this.look2.yaw.step(clamp(near(yaw + d.yaw * (d.off ? 0.6 : 0), 0.05) * 0.94, -1.25, 1.25), slow, dt); this.look2.pitch.step(clamp(near(-pitch - d.pitch * (d.off ? 0.5 : 0), 0.05) * 0.72, -0.5, 0.5), slow * 0.9, dt);
   }
-  private readonly want = { yaw: 0, pitch: 0 };
+  private readonly want = { yaw: 0, pitch: 0 }; private readonly bow = new Follow();
 
   /** From where the head ended up, what is left for the eyes to do. They stay on their mark while it moves. */
   private aimEyes(dt: number): void {
@@ -269,17 +317,19 @@ export class Person implements Actor {
   private moveArms(dt: number, t: number, stride: number, w: number, sat: number): void {
     const H = this.habit, T = this.face.temper, f = this.face;
     if (t > this.standAt && !this.speaking) { this.standAt = t + 9 + this.r() * 14; this.stand = H.stand[Math.floor(this.r() * H.stand.length)]; }
-    const how: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.sling ? 'hang' : this.stand, base = STANDS[how];
+    const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.sling || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
+    // From behind the back to the front, and the other way, hands go round by the sides.
+    if (next !== this.stood) { if ((next === 'behind') !== (this.stood === 'behind')) this.round = t + 0.75; this.stood = next; }
+    const how: Stand = t < this.round ? 'hang' : next, base = STANDS[how];
+    this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch');
     // Gestures come and go with the talk.
     const size = T.hands * (0.6 + 0.4 * H.lively);
-    if (this.gesture && t > this.gesture.until) { const more = this.speaking && this.r() < 0.35 + 0.45 * size; if (more) this.pick(t, size); else { this.gesture = null; this.restUntil = t + (0.5 + this.r() * 3.2) / (0.4 + size); } } else if (!this.gesture && this.speaking && t > this.restUntil && f.stressed && !this.doing && w < 0.3) { if (this.r() < 0.25 + 0.7 * size) this.pick(t, size); else this.restUntil = t + 0.8 + this.r(); }
+    if (this.gesture && t > this.gesture.until) { const more = this.speaking && this.r() < 0.35 + 0.45 * size; if (more) this.gesturing(t, size); else { this.gesture = null; this.restUntil = t + (0.5 + this.r() * 3.2) / (0.4 + size); } } else if (!this.gesture && this.speaking && t > this.restUntil && f.stressed && !this.doing && w < 0.3) { if (this.r() < 0.25 + 0.7 * size) this.gesturing(t, size); else this.restUntil = t + 0.8 + this.r(); }
     for (const i of [0, 1] as const) {
       let to = [...base[i]] as Arm, rate = 7.2 * this.pace();
       if (how === 'hang') { const fwd = (i ? 1 : -1) * stride; to[2] += 0.40 * fwd * (fwd > 0 ? 1 : 0.8) + 0.05 * w; to[1] += 0.075 * fwd * fwd + 0.02 * w; to[0] -= 0.05 * w * Math.max(0, fwd); to[4] += 0; to[5] += 0.5 * Math.max(0, fwd); to[9] += 0.05 * w; if (w > 0.2) rate = 26; }
       to[0] += 0.012 * this.drift[i].value(t, 0.4); to[2] += 0.014 * this.drift[i + 2].value(t, 0.33); to[11] += 0.06 * this.drift[i + 4].value(t, 0.25); to[10] += 0.08 * this.drift[i + 6].value(t, 0.3);
-      const hold = this.held && HOLDS[this.held.kind]; let busy = false;
-      if (hold && (i === 1 || hold.other)) { const a = i === 1 ? hold.arm : hold.other!; to = w > 0.2 && !hold.other ? mixArm(a, STANDS.hang[i], 0.45) : [...a] as Arm; to[1] += 0.008 * f.beat; to[1] += 0.01 * this.drift[i].value(t, 0.3); busy = true; }
-      if (this.gesture?.hands[i] && !(busy && i === 1)) {
+      if (this.gesture?.hands[i] && !this.holding.busy(i)) {
         const g = TALK[this.gesture.kind], k = clamp(0.35 + 0.75 * (g.size ?? size), 0.4, 1.12), a = [...g.arm] as Arm; to = mixArm(to, a, 1); to[1] = lerp(-0.86, a[1], Math.min(1, k)); to[2] *= lerp(0.75, 1, k); to[0] *= k; rate = lerp(6, 9.5, clamp(size, 0, 1)) * this.pace();
         to[0] += 0.05 * this.drift[i].value(t, 0.7) * k; to[1] += 0.05 * this.drift[i + 2].value(t, 0.8) * k; to[4] += 0.12 * this.drift[i + 5].value(t, 0.6);
         if (f.stressed) { const j = f.beat * k * (0.7 + 0.6 * this.r()) * 9; this.pushV[i].x += g.beat[0] * j; this.pushV[i].y += g.beat[1] * j; this.pushV[i].z += g.beat[2] * j; }
@@ -293,42 +343,59 @@ export class Person implements Actor {
       now[0] += p.x; now[1] += p.y; now[2] += p.z;
     }
     this.pose.arms = this.armNow;
-    if (this.doing && t > this.doing.to) this.doing = null;
   }
 
-  private pick(t: number, size: number): void {
+  private gesturing(t: number, size: number): void {
     const L = this.habit.talk, last = this.gesture?.kind; let kind = L[Math.floor(this.r() * L.length)]; if (kind === last) kind = L[(L.indexOf(kind) + 1) % L.length];
     const right = this.held ? false : this.r() < 0.68, both = !!TALK[kind].both && size > 0.35 && !this.held; this.gesture = { kind, hands: both ? [true, true] : [!right, right], until: t + (0.9 + this.r() * 1.7) / this.pace() };
   }
 
   /** The movement that was asked for, laid over whatever the arm was doing. */
   private asked(i: 0 | 1, to: Arm, rate: number, t: number): [Arm, number] {
+    if (this.held?.model.holds[0] && !this.holding.busy(i)) return [[...DO.beside], 9];
     const d = this.doing; if (!d) return [to, rate];
     const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u)), turnTo = clamp(this.look2.yaw.x, -0.9, 0.9);
     const aim = (a: Arm): Arm => { const b = [...a] as Arm, side = i ? -1 : 1, y = turnTo * 0.55 * side, c = Math.cos(y), s = Math.sin(y); for (const k of [0, 3, 6]) { const x = b[k], z = b[k + 2]; b[k] = x * c + z * s; b[k + 2] = z * c - x * s; } return b; };
-    const hold = this.held && HOLDS[this.held.kind];
     if (d.act === 'lift') {
-      const a = [...(this.held?.kind === 'cup' ? DO.liftWide : DO.lift)] as Arm; a[1] += 0.05 * Math.sin(u * 5.2) * ease(0.7, 1.1, u); if (this.held || i === 1) to = mixArm(to, a, inout);
+      const a = [...DO.lift] as Arm; a[1] += 0.05 * Math.sin(u * 5.2) * ease(0.7, 1.1, u); if (i === 1) to = mixArm(to, a, inout);
     } else if (d.act === 'wave') {
       if (i === 1) { const a = [...DO.wave] as Arm, s = Math.sin(u * 6.4); a[0] += 0.13 * s; a[3] += 0.30 * s; to = mixArm(to, a, inout); }
-    } else if (d.act === 'spray') {
-      const a = [...DO.spray] as Arm, shake = 1 - ease(1.2, 1.7, u); a[1] += 0.13 * Math.sin(u * 46) * shake + 0.05 * Math.sin(u * 3.1) * (1 - shake); a[2] -= 0.12 * shake; a[0] += (i ? 1 : -1) * 0.10 * Math.sin(u * 2.3) * (1 - shake);
-      return [mixArm(to, a, inout), 30];
-    } else if (d.act === 'give') {
-      if (hold?.other || i === 1) to = mixArm(to, hold?.other ? push(i === 1 ? hold.arm : hold.other, 0.24) : aim(DO.reach), inout);
-      if (u > n * 0.66 && !d.done && i === 1) { d.done = true; this.hold(null); }
-    } else if (d.act === 'take') {
-      const two = d.prop && HOLDS[d.prop].other; if (i === 1 || two) to = mixArm(to, two ? push(i === 1 ? HOLDS[d.prop!].arm : two, 0.24) : aim(DO.reach), inout);
-      if (u > n * 0.5 && !d.done && i === 1) { d.done = true; if (d.prop) this.hold(d.prop); }
-    } else if (d.act === 'show' && hold) { const a = i === 1 ? hold.show ?? hold.arm : hold.other ? hold.showOther ?? hold.show ?? hold.other : null; if (a) to = mixArm(to, i === 1 && !hold.other ? aim(a) : a, inout); } else if (d.act === 'point' && i === 1) to = mixArm(to, aim(DO.point), inout); else if (d.act === 'handshake' && i === 1) { to = mixArm(to, aim(DO.shake), inout); to[1] += 0.055 * inout * Math.sin((u - 0.6) * 15) * ease(0.55, 0.7, u) * (1 - ease(1.3, 1.6, u)); rate = 13; }
+    } else if ((d.act === 'give' || d.act === 'take') && !this.held && !d.with) { if (i === 1) to = mixArm(to, aim(DO.reach), inout); }
+    else if (d.act === 'point' && i === 1) to = mixArm(to, aim(DO.point), inout);
+    else if (d.act === 'handshake' && i === 1 && !d.with) to = mixArm(to, aim(DO.shake), inout);
     return [to, Math.max(rate, 8)];
   }
 
-  /** Something in both hands sits between them. */
-  private carry(o: THREE.Object3D): void {
-    const B = this.body, l = B.place('middleL', v1).add(B.place('handL', v2)).multiplyScalar(0.5), r = B.place('middleR', v2).add(B.place('handR', v3)).multiplyScalar(0.5);
-    o.position.copy(l).add(r).multiplyScalar(0.5); const across = l.sub(r).normalize(), up = v3.set(0, 1, 0).applyQuaternion(B.turn('upper')), f = v4.copy(across).cross(up).normalize(); up.copy(f).cross(across);
-    o.quaternion.setFromRotationMatrix(mx.makeBasis(across, up, f)); const m = this.held!.model; o.position.addScaledVector(up, m.up ?? 0).addScaledVector(f, m.ahead ?? 0);
+  /** What is due now of a thing that is done with somebody, or with something that lies there. */
+  private dealing(): void {
+    const d = this.doing, H = this.holding; if (!d) return; const u = this.t - d.from, m = d.with;
+    const due = (step: number, at: number): boolean => { if (d.step !== step || u < at) return false; d.step += 1; return true; };
+    if (m?.thing && d.first) {
+      if (d.step === 0) { H.pinned(ease(0, GIVE.out, u)); if (u > 0.3) H.spares(); } if (due(0, GIVE.off)) H.lets(0.5);
+    } else if (m?.thing) {
+      if (due(0, GIVE.reach)) H.reaches(m); if (due(1, GIVE.over)) H.takesOver(m); if (due(2, GIVE.home + 0.25)) H.joins(); if (d.step >= 2) H.pinned(1 - ease(GIVE.home, GIVE.home + 0.75, u));
+    } else if (m) { if (due(0, SHAKE.off)) H.leaves(1, 0.6); if (due(1, SHAKE.off + 0.62)) H.joins(); }
+    else if (d.act === 'take' && due(0, 1.25)) H.joins();
+    if (this.t >= d.to) { if (H.pinnedAt > 0) H.pinned(0); this.doing = null; }
+  }
+
+  /** Where the thing is, as long as nobody else has a hand on it. */
+  private carried(t: number): Carry {
+    const m = this.held?.model, d = this.doing; if (!m) return HANDS; if (!d) return m.carry; const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u));
+    if (d.act === 'take' && !d.with) { if (this.low === 'sit' && u < 1.0) return u < 0.78 ? DRAWER : OUT; if (this.low !== 'sit' && u < 0.25) return POCKET; }
+    // Not before the right hand is off it.
+    if (d.act === 'handshake' && d.with && u > -0.35 && u < SHAKE.off + 0.45) return { ...m.carry, at: [m.carry.at[0] + 0.19, m.carry.at[1] - 0.05, m.carry.at[2]] };
+    if (d.act === 'show' || (d.act === 'give' && !d.with)) return inout > 0.5 ? m.show : m.carry;
+    if (d.act === 'lift') {
+      // Out in front and then up: the straight way goes through the head.
+      const k = ease(0, 1.0, u) * (1 - ease(n - 1.0, n, u)), a = m.carry, at = [0, 1, 2].map((j) => a.at[j] * (1 - k) ** 2 + 2 * k * (1 - k) * LIFT.over[j] + k * k * LIFT.up[j]) as [number, number, number];
+      at[1] += 0.022 * Math.sin((u - 1) * 5.2) * ease(1.0, 1.4, u) * k; return { at, turn: [a.turn[0] + (LIFT.tip - a.turn[0]) * k, a.turn[1] * (1 - k), a.turn[2] * (1 - k)], out: lerp(a.out, LIFT.out, k) };
+    }
+    if (d.act === 'spray') {
+      const shake = ease(0.15, 0.4, u) * (1 - ease(1.15, 1.5, u)), go = ease(1.15, 1.6, u) * (1 - ease(n - 0.7, n, u)), a = m.carry, s = SPRAY, w = Math.sin(u * 21);
+      return { at: [a.at[0] + (s.at[0] - a.at[0]) * go + 0.05 * Math.sin(u * 2.3) * go, a.at[1] + (s.at[1] - a.at[1]) * go + 0.028 * w * shake, a.at[2] + (s.at[2] - a.at[2]) * go + 0.014 * w * shake], turn: [a.turn[0] + (s.turn[0] - a.turn[0]) * go + 0.07 * Math.sin(u * 3.1) * go, 0.16 * Math.sin(u * 2.3) * go, a.turn[2] + (s.turn[2] - a.turn[2]) * go], out: s.out };
+    }
+    return m.carry;
   }
 
   private paint(): void {
@@ -341,5 +408,10 @@ export class Person implements Actor {
   dispose(): void { this.object.removeFromParent(); this.skin.dispose(); }
 }
 
-const push = (a: Arm, z: number): Arm => { const b = [...a] as Arm; b[2] += z; return b; };
-const v0 = vec(), v1 = vec(), v2 = vec(), v3 = vec(), v4 = vec(), qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), mx = new THREE.Matrix4();
+/** Where two hands meet that hold nothing. */
+const HANDS: Carry = { at: [0, 0, 0], turn: [0, 0, 0], out: 0.3 };
+/** Up and clear of the lap, before it comes across. */
+const OUT: Carry = { at: [-0.16, -0.28, 0.34], turn: [1.0, 0, 0.1], out: 0.25 };
+/** Where a thing comes from that somebody takes out: under the edge of the desk, or beside the coat. */
+const DRAWER: Carry = { at: [-0.20, -0.35, 0.34], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.27, -0.34, 0.14], turn: [1.3, 0, 0.3], out: 0.45 };
+const v0 = vec(), v1 = vec(), v2 = vec(), qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
