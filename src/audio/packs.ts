@@ -51,4 +51,12 @@ export const PACKS: Readonly<Record<string, string>> = {
   'story-two-f': '698b8253',
   'story-two-m': '37fbcd06',
   'story-two': 'cb2a9125',
+  'talk-owen-1': 'fb996744',
+  'talk-owen-2': '1b9bd9ea',
+  'talk-owen-3': 'ac7538e3',
+  'talk-owen-4': '8de86182',
+  'talk-owen-5': 'e426b019',
+  'talk-owen-6': 'd13eebb2',
+  'talk-owen-7': '9b9bd9cb',
+  'talk-owen-8': '539d7db7',
 };

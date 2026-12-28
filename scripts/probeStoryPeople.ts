@@ -24,7 +24,7 @@ const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400
 /** The career's people who are looked at closely and often: a face as good as the story's. */
 const NEAR: readonly string[] = ['engineer', 'producer'];
 /** Who has a flat portrait taken of the figure (`tools/people/flat.cjs`), and whether it takes a team's colours. */
-const FLAT: Readonly<Record<string, boolean>> = { engineer: true, producer: false };
+const FLAT: Readonly<Record<string, boolean>> = { engineer: true, producer: false, tabloid: false, cub: false };
 const FLOOR = 0.02, SLIDE = 0.012;
 
 let failures = 0, checks = 0;
@@ -80,6 +80,20 @@ for (const id of DRIVER_FACES) {
   ok(existsSync(join(process.cwd(), 'public', facePicture(id))), `face ${id} has a picture`); ok(!!DRIVER_LOOKS[id], `face ${id} has hair to start with`);
 }
 ok(faces <= MOST.faces, 'all of it together is small enough', `${(faces / 1024).toFixed(2)} MB`); console.log(`  all of it: ${(faces / 1024).toFixed(2)} MB, of which ${shared.toFixed(0)} KB are the suit, the hair and the tint`);
+
+section('The driver, waiting');
+{
+  const p = await loadActor('you', {}) as Person, B = p.body, a = new THREE.Vector3(), b = new THREE.Vector3(); let stiff = 0, glances = 0, off = false, left = 0, right = 0; const n = 120 * 60, kinds = new Set<string>();
+  p.look(new THREE.Vector3(0, 1.6, 3));
+  for (let i = 0; i < n; i++) {
+    p.update(1 / 60); p.object.updateMatrixWorld(true);
+    const bent = (['L', 'R'] as const).map((s) => B.place('hand' + s, a).distanceTo(B.place('arm' + s, b)) / B.armLength < 0.85); if (!bent[0] && !bent[1]) stiff++; else kinds.add(bent.join());
+    const way = a.set(0, 0, 1).applyQuaternion(B.turn('head')), yaw = Math.abs(Math.atan2(way.x, way.z)); if (yaw > 0.35 && !off) { off = true; glances++; } else if (yaw < 0.2) off = false;
+    const x = B.place('hips', a).x; left = Math.max(left, x); right = Math.min(right, x);
+  }
+  console.log(`  both arms down ${(100 * stiff / n).toFixed(0)} % of two minutes, ${glances} looks round, hips ${(100 * (left - right)).toFixed(0)} cm from side to side`);
+  ok(stiff / n < 0.15, 'does not stand with both arms straight down', `${(100 * stiff / n).toFixed(0)} %`); ok(kinds.has('true,false') && kinds.has('false,true'), 'changes the hand', [...kinds].join(' | ')); ok(glances >= 4 && glances <= 14, 'looks round now and then', `${glances}`); ok(left - right > 0.08, 'puts the weight on one leg', `${(left - right).toFixed(3)} m`);
+}
 
 section('A minute each');
 const everybody: [string, string, DriverFace?][] = [...BUILT].map((id) => [id, id]); DRIVER_FACES.forEach((id, i) => everybody.push(['you', 'face ' + id, { id, hair: DRIVER_HAIR[i % DRIVER_HAIR.length], hairColour: HAIR_COLOURS[i % HAIR_COLOURS.length] }]));

@@ -60,10 +60,12 @@ rather not tilt, there is a thumb stick on the left with both pedals on the righ
 A small team, an old letter, and the only seat left. Eight chapters. Each one is a scene,
 then a piece of a race you drive yourself, then what came of it. The people are acted out in
 3D rooms with voices and music, they remember what you said to them, and how the race goes
-changes what happens next.
+changes what happens next. After every chapter there is the front page of the local paper, and it
+is about what you did.
 
 | | |
 |---|---|
+| ![The eight chapters](docs/images/story-menu.jpg) | ![The front page after a chapter](docs/images/story-paper.jpg) |
 | ![The Kestrel garage](docs/images/story-garage.jpg) | ![Owen, the race engineer](docs/images/story-owen.jpg) |
 
 ### Career
