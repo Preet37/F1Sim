@@ -32,7 +32,7 @@ export const PACKS: Readonly<Record<string, string>> = {
   'story-eight': '275f73b8',
   'story-five-f': 'dd5f85f8',
   'story-five-m': '8d0287d4',
-  'story-five': '6d2acc0b',
+  'story-five': 'd2ae6456',
   'story-four-f': '794a784b',
   'story-four-m': '464d45f3',
   'story-four': '69c27d04',
