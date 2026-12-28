@@ -383,13 +383,16 @@ export class MarshalPosts {
   }
 
   private setPanels(post: number, sig: FlagSignal): void {
-    const both = sig === 'double-yellow' || sig === 'red';
+    // Behind the safety car, real or not, the letters are above and a yellow lamp blinks below them.
+    const car = sig === 'safety-car' || sig === 'vsc';
+    const both = sig === 'double-yellow' || sig === 'red' || car;
     const blinks = sig === 'yellow' || sig === 'double-yellow';
     for (let p = 0; p < 2; p++) {
       const lit = p === 0 || both;
-      this.panelCells.setXY(post * 2 + p, CELLS.indexOf(lit ? SIGNAL_CELL[sig] : 'off'), lit && blinks ? 1 + p : 0);
+      const shows: FlagSignal = car && p === 1 ? 'yellow' : sig;
+      this.panelCells.setXY(post * 2 + p, CELLS.indexOf(lit ? SIGNAL_CELL[shows] : 'off'), lit && (blinks || shows !== sig) ? 1 + p : 0);
       // A lamp, not paint: bright enough to glow. Green is on all lap, so not that.
-      this.colour.setHex(!lit ? UNLIT : sig === 'green' && SAFE_COLOURS.value ? GREEN_AS_BLUE : SIGNAL_COLOUR[sig]);
+      this.colour.setHex(!lit ? UNLIT : sig === 'green' && SAFE_COLOURS.value ? GREEN_AS_BLUE : SIGNAL_COLOUR[shows]);
       if (lit && sig !== 'green') this.colour.multiplyScalar(2.4);
       this.panels.setColorAt(post * 2 + p, this.colour);
     }

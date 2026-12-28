@@ -142,7 +142,11 @@ function decode(level: CarLevel, bucket: Bucket): { geometry: THREE.BufferGeomet
     position[i * 3 + 1] = v[o + 2] * k;
     position[i * 3 + 2] = v[o] * k;
     piece[i] = v[o + 3];
-    const [s, t] = sheetUV(header.pieces[v[o + 3]][1], v[o + 4] * k, v[o + 5] * k, v[o] * k, v[o + 2] * k);
+    const [name, tag] = header.pieces[v[o + 3]];
+    // The flap's underside is the face the car behind sees, and the team writes its name on it.
+    const [s, t] = name === 'DRS flap' && tag === 'carbon'
+      ? viewUV('wingBack', v[o + 1] * k, v[o + 2] * k)
+      : sheetUV(tag, v[o + 4] * k, v[o + 5] * k, v[o] * k, v[o + 2] * k);
     uv[i * 2] = s;
     uv[i * 2 + 1] = t;
     // Octahedral normal.

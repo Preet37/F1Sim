@@ -83,6 +83,8 @@ export interface PitStopStageOptions {
   accent: number;
   number?: number;
   code?: string;
+  /** Written across the back of the rear wing. */
+  wing?: string;
   /** The team's crew-quality parameter, seconds. Drives how fast the stop is. */
   crewTimeS: number;
   teamId: string;
@@ -171,6 +173,7 @@ export class PitStopStage {
       code: opts.code,
       quality,
       team: opts.teamId,
+      wing: opts.wing,
     });
     this.carGroup.add(this.car.root);
     this.scene.add(this.carGroup);

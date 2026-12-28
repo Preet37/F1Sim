@@ -107,6 +107,8 @@ export interface CarStageOptions {
   number?: number;
   /** Driver's three-letter code. */
   code?: string;
+  /** Written across the back of the rear wing. */
+  wing?: string;
   /**
    * Renderer effort. `low` drops shadows, antialiasing and the reflection pass,
    * and halves the pixel-ratio cap. Chosen by the caller from the same signals
@@ -376,7 +378,7 @@ export class CarStage {
    * twenty times while somebody walks the grid; rebuilding just the car reuses
    * the cached geometry and costs one livery canvas.
    */
-  setLivery(opts: { colour: number; accent: number; number?: number; code?: string }): void {
+  setLivery(opts: { colour: number; accent: number; number?: number; code?: string; wing?: string }): void {
     if (this.disposed) return;
 
     this.car?.dispose();
@@ -388,6 +390,7 @@ export class CarStage {
       quality: this.quality,
       number: opts.number ?? 0,
       code: opts.code ?? '',
+      wing: opts.wing,
       compound: 'soft',
     });
 

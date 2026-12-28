@@ -267,8 +267,8 @@ export class EffectsDirector {
   }
 
   /** Contact between cars, or with a barrier. */
-  reportImpact(x: number, y: number, z: number, severity: number): void {
-    this.particles.emitImpact(x, y, z, severity);
+  reportImpact(x: number, y: number, z: number, severity: number, vx = 0, vz = 0): void {
+    this.particles.emitImpact(x, y, z, severity, vx, vz);
   }
 
   /**

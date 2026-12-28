@@ -15,7 +15,7 @@
 /** A rectangle of the sheet, in UV space with v pointing up. */
 export interface Rect { u0: number; v0: number; u1: number; v1: number }
 
-export type ViewName = 'sideL' | 'sideR' | 'top' | 'rearWing';
+export type ViewName = 'sideL' | 'sideR' | 'top' | 'rearWing' | 'wingBack';
 
 /** Sheet widths per metre. */
 const S = 1 / 5.7;
@@ -26,6 +26,10 @@ const Z_HIGH = 1.08;
 const TOP_HALF = 1.0;
 /** The rear wing is seen edge-on from the side and small from above: twice the scale. */
 const WING_S = S * 2;
+/** The back of the same wing, which is what whoever is behind reads. As large as the room beside the helmet allows. */
+const BACK_S = S * 1.55;
+const BACK_LOW = 0.77;
+const BACK_HIGH = 0.96;
 
 const sideH = (Z_HIGH - Z_LOW) * S;
 const topH = TOP_HALF * 2 * S;
@@ -35,6 +39,7 @@ export const VIEW: Record<ViewName, Rect> = {
   sideR: { u0: 0, v0: 1 - sideH * 2, u1: 1, v1: 1 - sideH },
   top: { u0: 0, v0: 1 - sideH * 2 - topH, u1: 1, v1: 1 - sideH * 2 },
   rearWing: { u0: 0, v0: 0.07, u1: WING_S, v1: 0.07 + 0.5 * WING_S },
+  wingBack: { u0: 0.356, v0: 0.07, u1: 0.356 + BACK_S, v1: 0.07 + (BACK_HIGH - BACK_LOW) * BACK_S },
 };
 
 /** Not a view of the car: the helmet's own unwrap, longitude by latitude. */
@@ -47,7 +52,7 @@ export const SWATCH_REGION: Rect = { u0: 0, v0: 0, u1: 1, v1: 0.06 };
  * A baked vertex's place on the sheet.
  *
  * `a, b` are metres: (x, z) for the sides, (x, y) for the top, (across the span,
- * back from the leading edge) for the rear wing.
+ * back from the leading edge) for the rear wing, (y, z) for the back of it.
  */
 export function viewUV(view: ViewName, a: number, b: number): [number, number] {
   const r = VIEW[view];
@@ -58,10 +63,11 @@ export function viewUV(view: ViewName, a: number, b: number): [number, number] {
     case 'top': return [(a - REAR) * S, r.v0 + (b + TOP_HALF) * S];
     // Seen from behind and above, so the car's left is the viewer's left.
     case 'rearWing': return [r.u0 + (0.5 - a) * WING_S, r.v1 - b * WING_S];
+    case 'wingBack': return [r.u0 + (0.5 - a) * BACK_S, r.v0 + (b - BACK_LOW) * BACK_S];
   }
 }
 
 /** Sheet widths per metre in a view. */
 export function viewScale(view: ViewName): number {
-  return view === 'rearWing' ? WING_S : S;
+  return view === 'rearWing' ? WING_S : view === 'wingBack' ? BACK_S : S;
 }

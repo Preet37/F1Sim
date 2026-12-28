@@ -130,6 +130,7 @@ export function buildCrewChief(
       accent: opts.accent,
       number: opts.number,
       code: opts.code,
+      wing: opts.teamName,
       crewTimeS: opts.crewTimeS,
       teamId: opts.teamId,
       quality: opts.quality,

@@ -120,23 +120,95 @@ const FRAG_SOFT = /* glsl */`
   }
 `;
 
-const FRAG_BRIGHT = /* glsl */`
-  precision mediump float;
+/**
+ * Sparks and flame: a line of light, from where it was when the shutter opened
+ * to where it is now, both seen from the camera, which has itself moved. A dot
+ * at 80 m/s is what no eye and no camera has ever seen.
+ */
+const VERT_BRIGHT = /* glsl */`
+  uniform float uTime;
+  uniform float uPixelScale;
+  uniform vec3 uCamVel;
+  uniform vec2 uScreen;
+
+  attribute vec3 aVel;
+  attribute vec2 aLife;
+  attribute vec2 aSize;
+  attribute vec3 aColor;
+  attribute vec4 aMisc;    // x = accel (y axis), y = drag, z = how far down the road is, w = peak opacity
+
   varying vec3 vColor;
   varying float vAlpha;
-  varying float vSeed;
-  varying float vAge;
+  varying vec2 vHalf;
+  varying float vWide;
+  varying float vBox;
+
+  const float SHUTTER = 0.016;
+
+  vec3 at(float t) {
+    float k = max(aMisc.y, 0.0001);
+    vec3 go = aVel * ((1.0 - exp(-k * t)) / k);
+    go.y += aMisc.x * 0.5 * t * t;
+    // It hits the road and skips off it.
+    if (go.y < -aMisc.z) go.y = -aMisc.z + (-aMisc.z - go.y) * 0.28;
+    return position + go;
+  }
+
+  void main() {
+    float t = uTime - aLife.x;
+    float life = aLife.y;
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    vAlpha = 0.0;
+    if (life <= 0.0 || t < 0.0 || t > life) return;
+
+    float u = t / life;
+    vec4 head = modelViewMatrix * vec4(at(t), 1.0);
+    float back = min(t, SHUTTER);
+    vec4 tail = modelViewMatrix * vec4(at(t - back) + uCamVel * back, 1.0);
+    if (head.z > -0.6 || tail.z > -0.6) return;
+
+    vec4 a = projectionMatrix * head, b = projectionMatrix * tail;
+    vec2 p = a.xy / a.w, q = b.xy / b.w;
+    vec2 along = (p - q) * 0.5 * uScreen;
+    float size = mix(aSize.x, aSize.y, u);
+    vWide = max(1.5, uPixelScale * size / -head.z);
+    // No longer than a hand at arm's length, whatever flies past the lens.
+    float len = length(along), most = uScreen.y * 0.11;
+    if (len > most) { along *= most / len; len = most; }
+    vBox = len + vWide * 2.0;
+    vHalf = along * 0.5;
+    gl_Position = vec4((p - along / uScreen) * a.w, a.z, a.w);
+    gl_PointSize = vBox;
+
+    float fadeOut = 1.0 - smoothstep(0.55, 1.0, u);
+    float near = smoothstep(0.8, 3.0, -head.z);
+    vAlpha = fadeOut * near * aMisc.w;
+    // White-hot, then orange, then a dull red as it goes out.
+    vColor = mix(aColor, aColor * vec3(0.85, 0.32, 0.12), smoothstep(0.15, 0.9, u));
+  }
+`;
+
+const FRAG_BRIGHT = /* glsl */`
+  precision highp float;
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying vec2 vHalf;
+  varying float vWide;
+  varying float vBox;
 
   void main() {
     if (vAlpha <= 0.001) discard;
-    // Analytic hot core with a soft halo — no texture fetch. A spark is small
-    // enough on screen that texture detail is invisible, but the bloom pass
-    // downstream is very sensitive to how hot the centre is.
-    vec2 d = gl_PointCoord - 0.5;
-    float r = length(d) * 2.0;
+    // Pixels from the middle, up being up.
+    vec2 d = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * vBox;
+    float l2 = max(dot(vHalf, vHalf), 0.0001);
+    float s = clamp(dot(d, vHalf) / l2, -1.0, 1.0);
+    float r = length(d - vHalf * s) / vWide;
     if (r > 1.0) discard;
-    float core = pow(1.0 - r, 3.0);
-    float halo = pow(1.0 - r, 1.2) * 0.35;
+    // Hottest at the front, and thin at the back.
+    float lead = mix(0.25, 1.0, 0.5 + 0.5 * s);
+    float core = pow(1.0 - r, 3.0) * lead;
+    float halo = pow(1.0 - r, 1.2) * 0.3 * lead;
     // The core multiplier is what decides whether a spark blooms. It has to
     // clear the bloom threshold, which sits above white paint at 1.55 — titanium
     // coming off the plank at 300 km/h is one of the few things in the scene
@@ -278,6 +350,8 @@ class Pool {
     r: number, g: number, b: number,
     accelY: number, drag: number,
     opacity: number,
+    /** The puff's own number, or for a spark how far below it the road is. */
+    seed = Math.random(),
   ): void {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.capacity;
@@ -291,7 +365,7 @@ class Pool {
     this.size[i2] = size0; this.size[i2 + 1] = size1;
     this.colour[i3] = r; this.colour[i3 + 1] = g; this.colour[i3 + 2] = b;
     this.misc[i4] = accelY; this.misc[i4 + 1] = drag;
-    this.misc[i4 + 2] = Math.random(); this.misc[i4 + 3] = opacity;
+    this.misc[i4 + 2] = seed; this.misc[i4 + 3] = opacity;
 
     if (i < this.dirtyMin) this.dirtyMin = i;
     if (i > this.dirtyMax) this.dirtyMax = i;
@@ -373,8 +447,10 @@ export class ParticleSystem {
       uniforms: {
         uTime: { value: 0 },
         uPixelScale: { value: 300 },
+        uCamVel: { value: new THREE.Vector3() },
+        uScreen: { value: new THREE.Vector2(1280, 720) },
       },
-      vertexShader: VERT,
+      vertexShader: VERT_BRIGHT,
       fragmentShader: FRAG_BRIGHT,
       transparent: true,
       depthWrite: false,
@@ -385,6 +461,20 @@ export class ParticleSystem {
     this.soft = new Pool(Math.round(SOFT_CAPACITY * (quality === 'high' ? 1 : 0.5)), softMat);
     this.bright = new Pool(Math.round(BRIGHT_CAPACITY * (quality === 'high' ? 1 : 0.5)), brightMat);
     this.root.add(this.soft.points, this.bright.points);
+    // How fast the camera is going, from where it was a frame ago. A cut to
+    // another camera is not a speed.
+    const was = new THREE.Vector3(), now = new THREE.Vector3();
+    let when = -1;
+    this.bright.points.onBeforeRender = (renderer, _s, camera) => {
+      const u = brightMat.uniforms, dt = this.time - when;
+      renderer.getDrawingBufferSize(u.uScreen.value as THREE.Vector2);
+      if (dt <= 0) return;
+      now.setFromMatrixPosition(camera.matrixWorld);
+      const speed = (u.uCamVel.value as THREE.Vector3).subVectors(now, was).divideScalar(dt);
+      if (dt > 0.2 || speed.lengthSq() > 130 * 130) speed.set(0, 0, 0);
+      was.copy(now);
+      when = this.time;
+    };
     this.root.matrixAutoUpdate = false;
   }
 
@@ -586,10 +676,9 @@ export class ParticleSystem {
    * Sparks from the plank and skid blocks grounding out.
    *
    * Titanium skids at 300 km/h over a compression, which is why sparks appear
-   * under braking and at the bottom of dips and not in a slow corner. They are
-   * shot backwards and down, bounce is not simulated — at this size and
-   * lifetime nobody can tell, and the additive core lighting up the bloom pass
-   * is the entire point of the effect.
+   * under braking and at the bottom of dips and not in a slow corner. They
+   * leave the block at part of the car's own speed, so whoever is behind has
+   * them coming at them, low over the road and skipping off it.
    */
   emitSparks(
     x: number, y: number, z: number,
@@ -603,16 +692,15 @@ export class ParticleSystem {
         x + (Math.random() - 0.5) * 0.5,
         y + 0.05,
         z + (Math.random() - 0.5) * 0.5,
-        -vx * (0.3 + Math.random() * 0.4) + (Math.random() - 0.5) * spread,
-        1 + Math.random() * 3,
-        -vz * (0.3 + Math.random() * 0.4) + (Math.random() - 0.5) * spread,
+        vx * (0.3 + Math.random() * 0.45) + (Math.random() - 0.5) * spread,
+        0.6 + Math.random() * Math.random() * 6,
+        vz * (0.3 + Math.random() * 0.45) + (Math.random() - 0.5) * spread,
         this.time,
-        0.28 + Math.random() * 0.42,
-        0.1, 0.02,
-        // Cooling from white-hot through orange as they fly.
-        1.0, 0.55 + Math.random() * 0.3, 0.16,
-        -9, 0.6,
-        1.0,
+        0.3 + Math.random() * 0.55,
+        0.028, 0.012,
+        1.0, 0.62 + Math.random() * 0.2, 0.3,
+        -9.8, 0.9,
+        1.0, 0.03,
       );
     }
   }
@@ -631,37 +719,37 @@ export class ParticleSystem {
         0.28, 0.05,
         1.0, 0.42, 0.1,
         1.5, 3,
-        1.0,
+        1.0, 9,
       );
     }
   }
 
   /** Debris burst from contact. */
-  emitImpact(x: number, y: number, z: number, severity: number): void {
-    const n = Math.round(26 * severity * this.density);
+  emitImpact(x: number, y: number, z: number, severity: number, vx = 0, vz = 0): void {
+    const n = Math.round(34 * severity * this.density);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 3 + Math.random() * 12 * severity;
       this.bright.spawn(
         x, y + 0.3, z,
-        Math.cos(a) * sp, 2 + Math.random() * 7, Math.sin(a) * sp,
-        this.time, 0.5 + Math.random() * 0.7,
-        0.13, 0.04,
-        1.0, 0.7, 0.35,
-        -12, 0.35,
-        1.0,
+        vx * 0.7 + Math.cos(a) * sp, 1 + Math.random() * 6, vz * 0.7 + Math.sin(a) * sp,
+        this.time, 0.35 + Math.random() * 0.6,
+        0.032, 0.014,
+        1.0, 0.66, 0.32,
+        -9.8, 0.9,
+        1.0, 0.27,
       );
     }
     // Carbon dust hanging in the air after the hit.
-    for (let i = 0; i < Math.round(10 * severity * this.density); i++) {
+    for (let i = 0; i < Math.round(7 * severity * this.density); i++) {
       this.soft.spawn(
-        x, y + 0.4, z,
-        (Math.random() - 0.5) * 5, 1 + Math.random() * 2, (Math.random() - 0.5) * 5,
-        this.time, 1.4 + Math.random(),
-        0.5, 3.2,
-        0.22, 0.22, 0.24,
+        x, y + 0.3, z,
+        vx * 0.5 + (Math.random() - 0.5) * 5, 0.5 + Math.random() * 1.4, vz * 0.5 + (Math.random() - 0.5) * 5,
+        this.time, 0.7 + Math.random() * 0.6,
+        0.4, 2.2,
+        0.3, 0.3, 0.32,
         0.1, 1.8,
-        0.5,
+        0.26,
       );
     }
   }

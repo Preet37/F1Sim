@@ -62,6 +62,8 @@ export interface LiverySpec {
    * makes the artwork boundary the same boundary the names already use.
    */
   team?: string;
+  /** What the team calls itself across the back of the rear wing. Absent, its main sponsor is there. */
+  wing?: string;
 }
 
 // ===========================================================================
@@ -1203,6 +1205,14 @@ function paintCar(
     wing.text(0, 0.395, sponsor(2), { heightM: 0.062, colour: onDeep, weight: 900, maxM: 0.62 });
   });
 
+  const back = new View(ctx, 'wingBack', size);
+  back.clip(() => {
+    back.fill(c.deep);
+    back.text(0, 0.868, (spec.wing || sponsor(0)).toUpperCase(), {
+      heightM: 0.082, colour: onDeep, weight: 900, maxM: 0.80, tracking: 0.06,
+    });
+  });
+
   // Artwork dropped into `public/brand/<team>/`. A replacement livery is a whole
   // sheet, laid out as `CarSheet` says; the badge and the sponsor go over it, so
   // a downloaded one still carries this team's badge where the game puts badges.
@@ -1506,7 +1516,7 @@ function buildSurfaceMap(size: number, finish: LiveryFinish): THREE.Texture {
   // read as grey plastic.
   const CARBON = set(0.40, 0.02);
 
-  for (const view of ['sideL', 'sideR', 'top', 'rearWing'] as const) {
+  for (const view of ['sideL', 'sideR', 'top', 'rearWing', 'wingBack'] as const) {
     const v = new View(ctx, view, size);
     v.fill(PAINT);
     // Nearly level, and facing the brightest of the sky over its whole area.
@@ -1714,7 +1724,7 @@ export function buildLivery(spec: LiverySpec, size = 512): LiveryTextures {
   // is every probe and both audit harnesses, so no existing key moves.
   const key = `${spec.colour}:${spec.accent}:${spec.number}:${spec.code}:${size}`
     + `:${design.family}:${design.trim}:${design.finish}:${design.mark}:${designEpoch}`
-    + `:${spec.team ?? ''}`;
+    + `:${spec.team ?? ''}:${spec.wing ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
 

@@ -790,7 +790,7 @@ class Game {
    */
   private mountStage(
     mode: 'right' | 'full' | 'panel' | 'hero',
-    livery: { colour: number; accent: number; number?: number; code?: string },
+    livery: { colour: number; accent: number; number?: number; code?: string; wing?: string },
     into?: HTMLElement,
     /**
      * The light rig behind the car — the player's own helmet colours. Omitted
@@ -1442,6 +1442,7 @@ class Game {
       this.mountStage('hero', {
         colour: showTeam.colour,
         accent: showTeam.accent,
+        wing: showTeam.shortName,
         number: profile?.raceNumber ?? showDriver?.raceNumber,
         code: profile?.code ?? showDriver?.code,
       }, hero, { streaks: rigColours(profile?.helmet ?? null) });
@@ -1939,7 +1940,7 @@ class Game {
       onDriver: (id) => this.showPerson(id, () => this.showTeamHQ()),
       mountCar: (host) => {
         this.mountStage('panel', {
-          colour: t.colour, accent: t.accent,
+          colour: t.colour, accent: t.accent, wing: t.shortName,
           number: career.state.player.raceNumber, code: career.state.player.code,
         }, host);
       },
@@ -2415,6 +2416,7 @@ class Game {
     this.mountStage('panel', {
       colour: team.colour,
       accent: team.accent,
+      wing: team.shortName,
       number: s.player.raceNumber,
       code: s.player.code,
     }, bay);
@@ -3044,7 +3046,7 @@ class Game {
     });
     body.classList.add('showcase-body');
 
-    const stage = this.mountStage('full', { colour: this.playerTeam().colour, accent: this.playerTeam().accent });
+    const stage = this.mountStage('full', { colour: this.playerTeam().colour, accent: this.playerTeam().accent, wing: this.playerTeam().shortName });
 
     const handle: PaddockHandle = buildPaddock(body, {
       driverId: this.quickSeat.id,
@@ -3055,7 +3057,7 @@ class Game {
       onShow: (team) => {
         const drivers = DRIVERS.filter((d) => d.teamId === team.id).sort((a, b) => a.raceNumber - b.raceNumber);
         const on = drivers.find((d) => d.id === this.quickSeat.id) ?? drivers[0];
-        stage?.setLivery({ colour: team.colour, accent: team.accent, number: on?.raceNumber, code: on?.code });
+        stage?.setLivery({ colour: team.colour, accent: team.accent, number: on?.raceNumber, code: on?.code, wing: team.shortName });
       },
     });
 
@@ -3177,6 +3179,7 @@ class Game {
     this.mountStage('panel', {
       colour: team.colour,
       accent: team.accent,
+      wing: team.shortName,
       number: drivers[0]?.raceNumber,
       code: drivers[0]?.code,
     }, hole);
@@ -4567,6 +4570,7 @@ class Game {
     this.mountStage('panel', {
       colour: bTeam.colour,
       accent: bTeam.accent,
+      wing: bTeam.shortName,
       number: bNumber,
       code: bCode,
     }, bay);

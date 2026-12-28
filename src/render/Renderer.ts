@@ -923,6 +923,7 @@ export class Renderer {
         // The key to `public/brand/<team-id>/` — the badge, sponsor and livery
         // asset slots (issue #36). Absent artwork, this changes nothing.
         team: car.team.id,
+        wing: car.team.shortName,
       });
       this.scene.add(visual.root);
       this.carVisuals.push(visual);
@@ -2030,7 +2031,8 @@ export class Renderer {
       const car = engine.cars[ev.carIndex];
       if (!car) continue;
       const y = engine.track.elevationAt(car.renderS);
-      this.effects.reportImpact(car.physics.position.x, y, car.physics.position.y, ev.severity);
+      this.effects.reportImpact(car.physics.position.x, y, car.physics.position.y, ev.severity,
+        car.physics.velocity.x, car.physics.velocity.y);
 
       this.onImpact?.(car.physics.position.x, car.physics.position.y, ev.severity, car === engine.playerCar);
 
@@ -2101,7 +2103,7 @@ export class Renderer {
       );
       // Carbon shattering is bright. The burst is the moment; the shards are
       // what is left of it.
-      if (pile.source > 0) this.effects.reportImpact(x, pile.y, z, 0.75);
+      if (pile.source > 0) this.effects.reportImpact(x, pile.y, z, 0.75, pile.vx, pile.vz);
     }
     field.spawned.length = 0;
 

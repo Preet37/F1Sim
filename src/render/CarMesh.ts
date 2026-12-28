@@ -221,6 +221,8 @@ export interface CarOptions {
    * which is what every probe and both audit harnesses get.
    */
   team?: string;
+  /** What is written across the back of the rear wing: the team's own name. */
+  wing?: string;
 }
 
 // --- Active aero, and how teams differ ------------------------------------
@@ -1206,11 +1208,11 @@ const FLAKE_GLINT = /* glsl */`
 
 function shellMaterial(
   colour: number, accent: number, number: number, code: string, size: number,
-  detail: boolean, team: string,
+  detail: boolean, team: string, wing: string,
 ): THREE.Material {
-  const key = `shell:${colour}:${accent}:${number}:${code}:${size}:${detail ? 'd' : ''}:${team}`;
+  const key = `shell:${colour}:${accent}:${number}:${code}:${size}:${detail ? 'd' : ''}:${team}:${wing}`;
   return material(key, () => {
-    const livery = buildLivery({ colour, accent, number, code, team }, size);
+    const livery = buildLivery({ colour, accent, number, code, team, wing }, size);
     /**
      * PAINT, NOT PLASTIC — and the difference is one layer.
      *
@@ -1418,7 +1420,7 @@ export function buildCar(
   // afford either, for a surface break-up nobody sees on a phone screen.
   const shellMat = shellMaterial(
     bodyColour, accentColour, opts.number ?? 0, opts.code ?? '', sheet,
-    quality === 'high', opts.team ?? '',
+    quality === 'high', opts.team ?? '', opts.wing ?? '',
   );
   const shadowMat = material('shadow', () => new THREE.MeshBasicMaterial({
     color: 0x000000,

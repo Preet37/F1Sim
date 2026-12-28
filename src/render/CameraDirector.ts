@@ -646,10 +646,11 @@ export class CameraDirector {
         //    rear wing, the road runs away underneath rather than out in front,
         //    and the car sits ON the picture instead of in the middle of it.
         const fast = clamp01(this.smoothSpeed / 90);
-        let dist = lerp(7.0, 8.2, fast);
-        // High enough to see the road over the rear wing. Lower than this the
-        // wing and the rear tyres hide the next corner.
-        const height = lerp(2.30, 2.55, fast);
+        let dist = lerp(6.5, 7.7, fast);
+        // Low enough to read the back of the rear wing, high enough to see the
+        // road over it. Below about 1.8 the wing and the rear tyres hide the
+        // next corner.
+        const height = lerp(1.95, 2.20, fast);
 
         // Longitudinal g closes and opens the gap.
         //
