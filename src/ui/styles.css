@@ -6272,9 +6272,10 @@ table.standings tr.me td.who { font-weight: 700; }
   }
   .hud.is-touch .hud-btn { box-sizing: border-box; min-width: 0; width: 52px; height: 34px; padding: 0 2px; white-space: normal; text-align: center; line-height: 1.1; }
   .hud.is-touch .hud-weather {
-    left: auto; right: calc(16px + var(--col-r) + var(--safe-r)); top: calc(126px + var(--safe-t)); bottom: auto;
-    padding: 4px 6px; gap: 0;
+    left: auto; right: calc(16px + var(--col-r) + var(--safe-r)); top: calc(123px + var(--safe-t)); bottom: auto;
+    width: 52px; box-sizing: border-box; padding: 2px; gap: 0; justify-content: center;
   }
+  .hud.is-touch .weather-pill { white-space: normal; text-align: center; font-size: 11px; line-height: 1.1; padding: 3px 1px; border-radius: 6px; }
   .hud.is-touch :is(.weather-glyph, .weather-temps) { display: none; }
 
   /* The strip of sky between them. */
@@ -6327,6 +6328,8 @@ table.standings tr.me td.who { font-weight: 700; }
 /* The narrow ones: no room for the commentary under the car, so it has the sky. */
 @media (max-height: 470px) and (orientation: landscape) and (max-width: 740px) {
   .hud.is-touch .cue-tag { display: none; }
+  /* The newest bulletin only. The line under them says what to do about it. */
+  .hud.is-touch .hud-control:has(~ .hud-control) { display: none; }
   .hud.is-touch .hud-fuelrow > :first-child { font-size: 0; }
   .hud.is-touch .hud-fuelrow > :first-child::before { content: 'Fuel'; font-size: 11px; }
   .hud.is-touch .help-grid { font-size: 11px; line-height: 1.15; gap: 3px 6px; }
