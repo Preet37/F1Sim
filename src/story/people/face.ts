@@ -1,7 +1,7 @@
 import type { Mood } from '../types';
 import type { Mouth, Viseme } from '../contracts';
 import { clamp, Drift, ease, Follow, lerp, toward, type Random } from './motion';
-import { SHAPES, TEMPERS, type Shape, type Temper } from './moods';
+import { MOST, SHAPES, TEMPERS, type Shape, type Temper } from './moods';
 
 const VISEMES: readonly Viseme[] = ['open', 'wide', 'round', 'closed', 'teeth'];
 
@@ -20,7 +20,7 @@ export class Face {
   private given: Mouth = {};
   private givenAt = -9;
   private t = 0;
-  private peak = 0; private since = 1;
+  private peak = 0; private since = 1; private voice = 0;
   private vowel: [number, number] = [0, 0];
   private syllable = { at: 0, size: 0, long: 0.2, rest: 0 };
   private blinkAt: number;
@@ -51,7 +51,9 @@ export class Face {
     this.loud = lerp(this.loud, w.open, toward(w.open > this.loud ? 16 : 4, dt)); this.beat *= Math.exp(-7 * dt); this.flash *= Math.exp(-2.6 * dt);
     const brow = this.lift.step(this.flash, 14, dt), n = this.now, f = T.face, busy = Math.min(1, w.open * 1.5 + w.round + w.wide * 0.6 + w.closed * 0.6 + w.teeth * 0.6), calm = 1 - busy * 0.5, a = this.drift.map((d, i) => d.value(t, [0.35, 0.28, 0.4, 0.22][i]));
     for (const s of SHAPES) n[s] = f[s] ?? 0;
-    n.open = clamp((f.open ?? 0) * calm + w.open * T.mouth, 0, 1); n.wide = w.wide * (0.35 + 0.5 * T.mouth); n.round = w.round * (0.5 + 0.4 * T.mouth); n.closed = w.closed * (1 - n.open * 0.5); n.teeth = clamp(w.teeth * 0.8 + (f.teeth ?? 0) * calm, 0, 1);
+    // A laugh goes on without words, a shout does not.
+    this.voice = lerp(this.voice, talking ? 1 : 0, toward(6, dt)); const agape = this.mood === 'laugh' ? calm : calm * (0.15 + 0.85 * this.voice);
+    n.open = clamp((f.open ?? 0) * agape + w.open * T.mouth, 0, 1); n.wide = Math.max(w.wide * (0.35 + 0.5 * T.mouth), (f.wide ?? 0) * agape); n.round = w.round * (0.5 + 0.4 * T.mouth); n.closed = w.closed * (1 - n.open * 0.5); n.teeth = clamp(w.teeth * 0.8 + (f.teeth ?? 0) * agape, 0, 1);
     n.smileL *= 1 - 0.55 * w.round; n.smileR *= 1 - 0.55 * w.round; n.press *= 1 - busy; n.frown *= calm;
     // Nobody's face is quite still.
     n.smileL += 0.05 * a[0] * calm; n.smileR += 0.05 * a[1] * calm; n.press += 0.07 * Math.max(0, a[2]) * calm; n.browSad += 0.06 * a[3]; n.squint += 0.05 * a[2];
@@ -66,7 +68,7 @@ export class Face {
     // Smile, squint and lid all close the same gap; together they may not close it more than once.
     const gap = 0.92 - Math.max(n.blinkL, n.blinkR) - 0.30 * Math.max(n.smileL, n.smileR); n.squint = Math.max(0, Math.min(n.squint * (1 - 0.6 * shut), gap));
     for (const [b, s] of [['blinkL', 'smileL'], ['blinkR', 'smileR']] as const) n[b] = Math.min(n[b], 1.02 - 0.30 * n[s] - 0.8 * n.squint);
-    for (const s of SHAPES) n[s] = clamp(n[s], 0, 1);
+    for (const s of SHAPES) n[s] = clamp(n[s], 0, MOST[s] ?? 1);
   }
 
   /** What the mouth should be: as told, or, told little or nothing, as somebody talking would have it. */

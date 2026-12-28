@@ -58,7 +58,7 @@ export class Person implements Actor {
   private readonly r: Random;
   private t = 0;
   private target: V | null = null;
-  private wander = vec(0, 1.6, 3); private wanderAt = 0;
+  private wander = vec(0, 1.6, 3); private wanderAt = 0; private roundAt = 7;
   private dart = { yaw: 0, pitch: 0, at: 0, off: false };
   private readonly look2 = { yaw: new Follow(), pitch: new Follow(), roll: new Follow() };
   private readonly eye = { yaw: 0, pitch: 0 };
@@ -181,8 +181,8 @@ export class Person implements Actor {
     if (t > this.weight.at) { this.weight.at = t + 3.5 + this.r() * 8; const side = Math.sign(this.weight.to) || 1; this.weight.to = this.r() < 0.72 ? -side * (0.45 + 0.55 * this.r()) : side * 0.2 * this.r(); }
     const lean = this.weight.x.step(this.weight.to, 1.9 * this.pace(), dt) * still * (1 - low), breath = Math.sin(t * (1.45 + 0.35 * (T.pace - 1)) + D[0].value(t, 0.1) * 0.7) * (1 + 0.3 * (T.pace - 1));
     const giggle = this.laugh.step(this.face.feeling === 'laugh' ? 1 : 0, 3, dt) * Math.max(0, Math.sin(t * 24)) * (0.55 + 0.45 * D[1].value(t, 0.6));
-    const h = P.hip; h.x = lean * 0.042 + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low);
-    h.roll = -lean * 0.050 + this.sway(stride, w) * 1.2; h.yaw = lean * 0.05 - stride * 0.11; h.pitch = 0.02 * w;
+    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.042 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low);
+    h.roll = -lean * 0.050 * over + this.sway(stride, w) * 1.2; h.yaw = lean * 0.05 - stride * 0.11; h.pitch = 0.02 * w;
     P.knees = 0.05 + 0.16 * sat + 0.12 * squat; for (const l of this.skin.lap) l.influences[l.at] = low;
     if (low > 0) {
       const down = B.hipHeight - (this.seat + 0.085), deep = B.hipHeight - 0.40; h.y = -down * sat - deep * squat * (1 - sat); h.z += -0.30 * ease(0, 0.75, sat) - 0.16 * squat; h.pitch += -0.12 * sat + 0.10 * squat + 0.55 * Math.sin(Math.PI * sat) * 0.5;
@@ -193,7 +193,7 @@ export class Person implements Actor {
 
     this.gazeAt(dt);
     const f = this.face, talk = this.speaking ? 1 : 0, nod = this.nodding(t) + f.beat * 0.075 * T.nod * talk, b = P.back;
-    b.pitch = T.back + 0.02 * D[4].value(t, 0.17) + 0.03 * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.20 + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = lean * 0.055 + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * 1.1;
+    b.pitch = T.back + 0.02 * D[4].value(t, 0.17) + 0.03 * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.20 + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = lean * 0.055 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * 1.1;
     P.breath = breath; const up = T.shoulders + 0.05 * D[7].value(t, 0.2) + giggle * 0.10; P.shrug[0] = up; P.shrug[1] = up;
     const hd = P.head; hd.yaw = this.look2.yaw.x - b.yaw - h.yaw * 1; hd.pitch = this.look2.pitch.x + T.head + nod - b.pitch * 0.85 - h.pitch + 0.02 * D[8].value(t, 0.35) - giggle * 0.05; hd.roll = this.look2.roll.step(T.tilt + (this.dart.off ? 0.05 : 0) * Math.sign(this.dart.yaw), 3, dt) + 0.030 * D[9].value(t, 0.22 + 0.2 * talk) * (1 + talk) - (b.roll + h.roll) * 0.7;
     hd.yaw = clamp(hd.yaw, -LIMITS.headYaw, LIMITS.headYaw); hd.pitch = clamp(hd.pitch, -LIMITS.headUp, LIMITS.headDown);
@@ -212,6 +212,10 @@ export class Person implements Actor {
   private gazeAt(dt: number): void {
     const t = this.t, T = this.face.temper, d = this.dart;
     if (!this.target && t > this.wanderAt) { this.wanderAt = t + 1.4 + this.r() * 3.8; const a = (this.r() - 0.5) * 1.1, y = 1.62 - this.r() * 0.35 - (this.trip ? 0.35 : 0); this.wander.set(Math.sin(a) * 3, y, Math.cos(a) * 3); }
+    if (this.habit.loose && t > this.roundAt) {
+      this.roundAt = t + 10 + this.r() * 12;
+      if (!this.speaking && !this.trip && !this.doing) { d.off = true; d.yaw = (this.r() < 0.5 ? -1 : 1) * (0.75 + 0.55 * this.r()); d.pitch = 0.06 * this.r(); d.at = t + 1.2 + this.r() * 1.3; }
+    }
     // Eyes jump. Mostly round the other's face, now and then right away to think.
     if (t > d.at) {
       const think = this.target && !this.trip && this.r() < T.away * (this.speaking ? 1.5 : 0.7) && !d.off; d.off = !!think;
