@@ -9,6 +9,8 @@ import {
   type HelmetDesign, type HelmetFamilyId, type VisorTint,
 } from '../career/Identity';
 import { driverPortraitSvg, nationPlateSvg } from './DriverPortrait';
+import type { DriverFace } from '../story/people/driver';
+import { anyFace, buildDriverView, buildFacePicker } from './FacePicker';
 import { driverPicture } from './people/Portrait';
 import { framed } from './profileKit';
 import { escapeHtml } from './TimingRow';
@@ -30,6 +32,8 @@ export interface CreatedIdentity {
   nationality: string;
   raceNumber: number;
   helmet: HelmetDesign;
+  /** Who is under it, or null for a helmet that stays on. */
+  face?: DriverFace | null;
   /** Who they were before this. Only asked when a career is being started. */
   background?: BackgroundChoice;
 }
@@ -87,6 +91,8 @@ export function buildCareerCreate(
     raceNumber: wanted !== undefined ? wanted
       : numbers.includes(47) ? 47 : (numbers[0] ?? 47),
     helmet: from?.helmet ? { ...from.helmet } : defaultHelmet(seed),
+    // Somebody who has been driving in a helmet keeps it until they say otherwise.
+    face: from?.face !== undefined ? from.face : from?.helmet ? null : anyFace(),
   };
   if (wanted !== undefined && !numbers.includes(wanted)) {
     numbers.push(wanted);
@@ -105,6 +111,13 @@ export function buildCareerCreate(
   const showcase = el('div', 'sg-showcase', root);
   const plinth = el('div', 'sg-plinth', showcase);
   const portraitHost = el('div', 'sg-portrait', plinth);
+  const view = buildDriverView(portraitHost, () => {
+    const picture = framed(driverPicture(state.helmet, {
+      suit: opts.seat.colour, accent: opts.seat.accent, number: state.raceNumber, pose: 'arms',
+    }));
+    picture.classList.add('portrait');
+    return picture;
+  });
 
   const idcard = el('div', 'sg-idcard', showcase);
   const codeEl = el('div', 'sg-code', idcard);
@@ -137,6 +150,10 @@ export function buildCareerCreate(
   selectField(picks, 'Race number',
     numbers.map((n) => [String(n), String(n)]),
     String(state.raceNumber), (v) => { state.raceNumber = Number(v); repaint(); });
+
+  const faces = buildFacePicker(
+    sheet(panel, 'Your face', 'It is what people see when they talk to you, and who stands on the podium.'),
+    (face) => { state.face = face; repaint(); });
 
   // --- Their story ---------------------------------------------------------
   const answers: { key: keyof BackgroundChoice; buttons: Map<string, HTMLButtonElement> }[] = [];
@@ -266,12 +283,10 @@ export function buildCareerCreate(
     const code = driverCode(state.lastName || DEFAULT_LAST);
     const nation = nationOf(state.nationality);
 
-    portraitHost.innerHTML = '';
-    const picture = framed(driverPicture(state.helmet, {
-      suit: opts.seat.colour, accent: opts.seat.accent, number: state.raceNumber, pose: 'arms',
-    }));
-    picture.classList.add('portrait');
-    portraitHost.appendChild(picture);
+    view.show(state.face ?? null, {
+      colour: opts.seat.colour, accent: opts.seat.accent, name: opts.seat.teamName, number: state.raceNumber,
+    }, state.helmet);
+    faces.repaint(state.face ?? null, state.helmet);
 
     codeEl.textContent = code;
     nameEl.innerHTML =
@@ -333,6 +348,7 @@ export function buildCareerCreate(
       nationality: state.nationality,
       raceNumber: state.raceNumber,
       helmet: { ...state.helmet },
+      face: state.face ?? null,
       ...(state.background ? { background: { ...state.background } } : {}),
     });
   }

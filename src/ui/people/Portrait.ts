@@ -1,4 +1,5 @@
 import { visorOf, type HelmetDesign } from '../../career/Identity';
+import type { DriverFace } from '../../story/people/driver';
 import { principalFor } from './Cast';
 
 /**
@@ -11,7 +12,8 @@ import { principalFor } from './Cast';
  *
  * A driver is a race suit and a helmet. The helmet comes with a map of where
  * each pixel sits on the shell, so any design the player can make is painted on
- * it here. Drivers are never given a face: the ones on the grid are real people.
+ * it here. The drivers on the grid are real people and are never given a face.
+ * The player's own driver has one if the player picked it.
  */
 
 /** Where the head is, as shares of the picture: centre x, centre y, half a side. */
@@ -249,6 +251,8 @@ export interface DriverPictureOptions {
   pose?: 'arms' | 'raised' | 'desk';
   crop?: 'figure' | 'face';
   alt?: string;
+  /** The face the player chose. Only ever theirs. Left out, or null, it is the helmet. */
+  face?: DriverFace | null;
 }
 
 /** A driver: race suit, and the helmet they designed. Fills its parent. */
@@ -258,6 +262,15 @@ export function driverPicture(helmet: HelmetDesign, opts: DriverPictureOptions):
   const key = [file, opts.suit, opts.accent, helmet.family, helmet.base, helmet.stripe, helmet.trim, helmet.visor].join(':');
   const crop = opts.crop ?? 'figure';
   const n = opts.number;
+  if (opts.face && !raised) {
+    const face = opts.face, [w, h] = crop === 'face' ? [220, 220] : [576, 648];
+    const own = ['me', crop, opts.suit, opts.accent, n, face.id, face.hair, face.hairColour].join(':');
+    // The number is on the suit already, and it is turned round with everything else if the page mirrors it.
+    const still = once(own, () => import('./FaceStudio')
+      .then((m) => m.photograph(face, { colour: opts.suit, accent: opts.accent, name: '', number: n ?? 0 }, w, h, crop))
+      .catch(() => paint(file, opts.suit, opts.accent, helmet)));
+    return show(still, [0.5, 0.5, 0.5], crop, opts.alt);
+  }
   return show(once(key, () => paint(file, opts.suit, opts.accent, helmet)), raised ? HEAD.raised : HEAD.arms, crop, opts.alt,
     n && !raised && crop === 'figure' ? (g) => stitch(g, n, opts.suit, opts.mirrored === true) : undefined);
 }

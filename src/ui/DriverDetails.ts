@@ -516,7 +516,7 @@ function versusHead(parent: HTMLElement, career: Career, d: WorldDriver, rtg: nu
   const b = button('dd-versus-head', parent, go);
   b.style.setProperty('--team', look.colour);
   el('span', 'dd-versus-pic' + (mirrored ? ' mirrored' : ''), b).appendChild(framed(driverPicture(look.helmet, {
-    suit: look.suit, accent: look.accent, number: d.raceNumber, pose: 'arms', mirrored,
+    suit: look.suit, accent: look.accent, number: d.raceNumber, pose: 'arms', mirrored, face: look.face,
   })));
   const t = el('span', 'dd-versus-text', b);
   el('b', '', t, career.displayName(d.id));

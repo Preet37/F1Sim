@@ -62,6 +62,8 @@ import { nth, usd } from './ui/teamKit';
 import { buildStandings } from './ui/Standings';
 import { buildDriverDetails, DETAIL_TABS, type DetailTab } from './ui/DriverDetails';
 import { buildPeople, buildPerson, neighbours, personTitle, teamLight } from './ui/PeopleScreen';
+import { anyFace, buildDriverView, buildFacePicker } from './ui/FacePicker';
+import type { DriverFace } from './story/people/driver';
 import { driverPicture } from './ui/people/Portrait';
 import { buildDriverMarket, type MarketPool } from './ui/DriverMarketScreen';
 import { buildRatingsReveal } from './ui/RatingsReveal';
@@ -1285,7 +1287,7 @@ class Game {
       figure: this.story.progress,
       description: 'A story in eight races',
       lead: !current,
-      onSelect: () => this.story.open(),
+      onSelect: () => this.askFace(() => this.story.open()),
     };
     // Whoever has nothing yet is offered the story first.
     if (!current) tiles.push(story);
@@ -1426,6 +1428,7 @@ class Game {
   private adoptCareer(career: Career, id: string): void {
     this.career = career;
     this.careerId = id;
+    career.state.player.face = this.profiles.active?.face;
     clearLiveryDesigns();
     const t = career.state.team;
     if (t) {
@@ -1658,6 +1661,7 @@ class Game {
           nationality: editing.nationality,
           raceNumber: editing.raceNumber,
           helmet: editing.helmet,
+          face: editing.face,
         }
         : undefined,
       // The room behind the interface is relit as the helmet is painted, which
@@ -1672,7 +1676,9 @@ class Game {
             nationality: id.nationality,
             raceNumber: id.raceNumber,
             helmet: id.helmet,
+            face: id.face,
           });
+          if (this.career && this.profiles.active?.id === editing.id) this.career.state.player.face = id.face;
           this.showDrivers();
           return;
         }
@@ -1762,6 +1768,7 @@ class Game {
           nationality: me.nationality,
           raceNumber: me.raceNumber,
           helmet: me.helmet,
+          face: me.face,
         }
         : undefined,
       onChange: (id) => applyIdentityColours(this.screenRoot, id.helmet),
@@ -1770,6 +1777,7 @@ class Game {
         // without one — an old deep link, a cleared profile index — gets one
         // made from what they just typed rather than an orphaned save.
         if (!this.profiles.active) this.profiles.create(id);
+        else this.profiles.update(this.profiles.active.id, { face: id.face });
         // The team is founded on the next screen, and the career with it. The
         // driver has already been filed above, so an owner who backs out still
         // keeps the person they just made.
@@ -2226,7 +2234,7 @@ class Game {
     buildRatingsReveal(body, {
       ...reveal,
       picture: driverPicture(playerHelmet(career.state), {
-        suit: team.colour, accent: team.accent, number: career.state.player.raceNumber, pose: 'arms',
+        suit: team.colour, accent: team.accent, number: career.state.player.raceNumber, pose: 'arms', face: career.state.player.face,
       }),
       colour: teamLight(team),
       notes: career.lastRatingMove?.notes ?? [],
@@ -2833,7 +2841,7 @@ class Game {
       who.style.setProperty('--team', hexColour(t.colour));
       const me = this.profiles.active, own = d.id === 'you';
       this.el('div', 'garage-face', who).appendChild(driverPicture((own && me?.helmet) || helmetForDriver(d.id), {
-        suit: t.colour, accent: t.accent, crop: 'face',
+        suit: t.colour, accent: t.accent, crop: 'face', face: own ? me?.face : null,
       }));
       const words = this.el('div', 'garage-text', who);
       this.el('div', 'garage-headline', words, d.firstName + ' ' + d.lastName + ', ' + t.name);
@@ -5479,7 +5487,7 @@ class Game {
     menu: () => { this.story.leave(); this.showMenu(); },
   }, {
     playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
-      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, speak: this.speakStory,
+      low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, face: () => this.profiles.active?.face, speak: this.speakStory,
     }),
     speak: this.speakStory,
   });
@@ -6671,6 +6679,7 @@ class Game {
       this.ceremony(engine, engine.standings.slice(0, 3).map((c) => ({
         first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
         number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
+        face: c === player && (this.career || player.driver.id === 'you') ? this.profiles.active?.face : null,
       })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser));
       return;
     }
@@ -7177,7 +7186,7 @@ class Game {
         const d = grid.find((g) => g.id === id), team = d ? getTeam(d.teamId) : getTeam(s.teamId), name = nameOf(id);
         return {
           first: name.first, last: name.last, team: team.shortName, colour: team.colour, accent: team.accent,
-          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id),
+          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id), face: id === me ? s.player.face : null,
         };
       }), circuit, result.wetRace ?? false, () => this.showPodium(result, onContinue));
       return;
@@ -7291,6 +7300,7 @@ class Game {
           isPlayer: id === me,
           raceNumber: d?.raceNumber,
           helmet: id === me ? playerHelmet(s) : undefined,
+          face: id === me ? s.player.face : null,
         };
       }),
       questions,
@@ -7354,10 +7364,44 @@ class Game {
     else then();
   }
 
+  /**
+   * Who is under the helmet, asked once of a driver who was made before there
+   * was anybody. It comes the first time somebody is about to talk to them.
+   */
+  private askFace(then: () => void): void {
+    const me = this.profiles.active;
+    if (!me || me.face !== undefined) { then(); return; }
+    this.setScreen('driver-create');
+    const { body, actions } = this.page({
+      where: me.firstName + ' ' + me.lastName,
+      title: 'Who is under the helmet?',
+      sub: 'People talk to you now, and this is who they see. You can change it later under Drivers.',
+    });
+    applyIdentityColours(this.screenRoot, me.helmet);
+    body.classList.add('signing');
+    const box = this.el('div', 'sg-showcase', body), host = this.el('div', 'sg-portrait', this.el('div', 'sg-plinth', box));
+    const team = this.career ? getTeam(this.career.state.teamId) : null, colour = team?.colour ?? me.helmet.base, accent = team?.accent ?? me.helmet.stripe;
+    const view = buildDriverView(host, () => driverPicture(me.helmet, { suit: colour, accent, number: me.raceNumber, pose: 'arms' }));
+    let face: DriverFace | null = anyFace();
+    const picker = buildFacePicker(this.el('section', 'sg-sheet', this.el('div', 'sg-panel', body)), (f) => { face = f; paint(); });
+    const paint = (): void => {
+      picker.repaint(face, me.helmet);
+      view.show(face, { colour, accent, name: team?.shortName ?? '', number: me.raceNumber }, me.helmet);
+    };
+    paint();
+    this.spacer(actions);
+    this.button('Continue', actions, () => {
+      this.profiles.update(me.id, { face });
+      if (this.career) { this.career.state.player.face = face; this.saveCareer(); }
+      then();
+    }, 'btn primary');
+  }
+
   /** A conversation in the paddock. `then` is where the player was going. */
   private showStory(moment: StoryMoment, then: () => void): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
+    if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.showStory(moment, then)); return; }
     this.setScreen('event');
     this.screenRoot.replaceChildren();
     void this.stageTalk(career, moment).then((played) => {
@@ -7382,6 +7426,7 @@ class Game {
         low: () => this.renderer.menuQuality === 'low',
         team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
         helmet: () => career.state.player.helmet,
+        face: () => this.profiles.active?.face,
       });
       return true;
     } catch (err) {

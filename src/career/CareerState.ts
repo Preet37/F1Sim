@@ -1,4 +1,5 @@
 import { clamp, clamp01 } from '../core/MathUtils';
+import type { DriverFace } from '../story/people/driver';
 import { coerceHelmet, type HelmetDesign } from './Identity';
 import type { TierId } from '../data/roster';
 import type { CareerWorld, WorldDriver } from './World';
@@ -85,6 +86,8 @@ export interface PlayerProfile {
    * its own rather than everybody's being the same one.
    */
   helmet?: HelmetDesign;
+  /** The face under it, copied from the driver's profile when the career is opened. Null keeps the helmet on. */
+  face?: DriverFace | null;
 
   skill: number;
   aggression: number;

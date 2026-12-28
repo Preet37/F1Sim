@@ -1231,7 +1231,7 @@ canvas#view {
   width: 148px;
   min-width: 0;
 }
-.hud-tyreheader { display: flex; justify-content: space-between; align-items: center; }
+.hud-tyreheader { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; column-gap: 8px; }
 .hud-compound { font-size: 13px; font-weight: 700; }
 .hud-tyreplan { font-size: 12px; font-weight: 600; color: #d5dde7; white-space: nowrap; }
 .hud-tyreplan b { font-weight: 800; }

@@ -10,6 +10,7 @@ import {
   averageRatings, buyoutUsd, drivingProfile, marketValueUsd, ratingsFor,
 } from '../career/DriverRatings';
 import { hex, helmetForDriver, nationOf, type HelmetDesign } from '../career/Identity';
+import type { DriverFace } from '../story/people/driver';
 import { sortedStandings } from '../career/Season';
 import { TIER_CAR, findDriver, findTeam, raceSeats, type WorldDriver } from '../career/World';
 import type { TierId } from '../data/roster';
@@ -32,12 +33,13 @@ import {
 const GREY = 0x3a4452;
 
 /** What a picture or a page needs to know about a driver. */
-interface DriverLook { helmet: HelmetDesign; suit: number; accent: number; team: string; colour: string }
+interface DriverLook { helmet: HelmetDesign; face?: DriverFace | null; suit: number; accent: number; team: string; colour: string }
 
 export function driverLook(career: Career, d: WorldDriver): DriverLook {
   const team = d.teamId ? findTeam(career.world, d.teamId) : undefined;
   return {
     helmet: d.id === career.state.playerDriverId ? playerHelmet(career.state) : helmetForDriver(d.id),
+    face: d.id === career.state.playerDriverId ? career.state.player.face : null,
     suit: team?.colour ?? GREY,
     accent: team?.accent ?? 0xe8e0d0,
     team: team?.name ?? '',
@@ -57,7 +59,7 @@ export function driverArt(
   career: Career, d: WorldDriver, opts: { crop?: 'figure' | 'face'; pose?: 'arms' | 'raised' | 'desk' } = {},
 ): HTMLElement {
   const look = driverLook(career, d);
-  return framed(driverPicture(look.helmet, { suit: look.suit, accent: look.accent, number: d.raceNumber, ...opts }));
+  return framed(driverPicture(look.helmet, { suit: look.suit, accent: look.accent, number: d.raceNumber, face: look.face, ...opts }));
 }
 
 /** Just the helmet, for lists: a painted picture for each of thirty rows is a second of waiting. */
