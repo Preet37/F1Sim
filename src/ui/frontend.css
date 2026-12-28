@@ -271,7 +271,11 @@
 @media (max-height: 460px) and (min-width: 560px) {
   .mm { grid-template-columns: minmax(260px, 46%) minmax(0, 1fr); }
   .mm-tiles { display: grid; grid-template-columns: 1fr 1fr; }
-  .mm-tiles .menu-desc { display: none; }
+  .mm-tiles .menu-item.lead { grid-column: 1 / -1; }
+}
+/* Six doors do not fit on a small phone with a sentence under each. The first keeps its own. */
+@media (max-height: 460px) and (min-width: 560px), (max-height: 700px) and (max-width: 560px) {
+  .mm-tiles .menu-item:not(.lead) > span.menu-desc { display: none; }
 }
 @media (max-width: 560px) {
   .idchip-text { display: none; }

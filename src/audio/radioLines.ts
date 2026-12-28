@@ -1,4 +1,5 @@
 import type { TeamNote } from '../race/RaceControlManager';
+import type { OfferAbout } from '../race/StrategyWatch';
 import { Picker, type Chosen } from './Picker';
 import { firstNameKey, surnameKey } from './names';
 import { fill, type Fill, type Fills, type Said } from './phrases';
@@ -148,7 +149,7 @@ function told(note: TeamNote, ctx: TeamContext): Told[] {
       return [note.wet ? { key: note.confidence < 0.7 ? 'rain.maybe' : 'rain.coming', fills, tone: 'warn' }
         : { key: 'rain.leaving', fills, tone: 'info' }];
     }
-    case 'call': return [{ key: callKey(note.urgent), fills: tyreFills(note.compound), tone: note.urgent ? 'urgent' : 'info' }];
+    case 'call': return [{ ...callTold(note.urgent, note.compound, note.about), tone: note.urgent ? 'urgent' : 'info' }];
     case 'reply': return [{ key: 'reply.' + note.outcome, fills: tyreFills(note.compound), tone: note.outcome === 'yes' ? 'go' : 'info' }];
     case 'tyres': {
       const fills = {
@@ -161,6 +162,49 @@ function told(note: TeamNote, ctx: TeamContext): Told[] {
       fills: { ...me, who: nameFill(note.who), pos: fill.pos(note.position) }, tone: note.gained ? 'go' : 'warn',
     }];
     case 'fuel': return [{ key: 'fuel.short', fills: { drop: fill.dec(Math.abs(note.marginLaps)) }, tone: 'warn' }];
+
+    // --- The race as the pit wall sees it: `StrategyWatch` ---
+    case 'rival-in': {
+      const fills = { ...me, who: nameFill(note.who) };
+      if (note.teammate) return [{ key: 'mate.in', fills, tone: 'info' }];
+      if (note.plan) return [{ key: 'rival.early', fills: { ...fills, lap: fill.n(note.plan) }, tone: 'info' }];
+      return [note.ahead ? { key: note.owed ? 'rival.stops' : 'rival.gift', fills, tone: 'go' }
+        : { key: note.owed ? 'undercut.threat' : 'rival.stops.behind', fills, tone: 'info' }];
+    }
+    case 'rival-out': {
+      const fills = { who: nameFill(note.who), gap: fill.dec(Math.abs(note.deltaS)), ...tyreFills(note.compound) };
+      return [note.deltaS > 0
+        ? note.owed ? { key: 'rival.out.lose', fills, tone: 'warn' } : { key: 'rival.out.ahead', fills, tone: 'info' }
+        : note.owed ? { key: 'rival.out.win', fills, tone: 'go' } : { key: 'rival.out.behind', fills, tone: 'info' }];
+    }
+    case 'stop-in': return [{
+      key: (note.laps > 1 ? 'stop.soon' : 'stop.next') + (!note.behind || note.gapS > 3 ? '.clear' : '.behind'),
+      fills: { ...me, who: nameFill(note.behind), pos: fill.pos(note.position), ...tyreFills(note.compound) }, tone: 'info',
+    }];
+    case 'net': return [{
+      key: note.toStop > 1 ? 'net.cars' : note.toStop === 1 ? 'net.car' : 'net',
+      fills: { pos: fill.pos(note.position), net: fill.pos(note.net), n: fill.n(note.toStop) }, tone: note.net < note.position ? 'go' : 'info',
+    }];
+    case 'pace': {
+      const quick = note.deltaS < 0;
+      return [{
+        key: (quick ? 'pace.up' : 'pace.down') + (note.ahead ? '.ahead' : '.behind'),
+        fills: { who: nameFill(note.who), drop: fill.dec(Math.abs(note.deltaS)), gap: fill.dec(note.gapS) },
+        tone: quick ? 'go' : note.ahead ? 'info' : 'warn',
+      }];
+    }
+    case 'mate': return [
+      {
+        key: 'other' + (note.ahead ? '.ahead' : '.behind') + (note.gapS < 59.5 ? '' : '.far'),
+        fills: { who: nameFill(note.who), pos: fill.pos(note.position), gap: fill.dec(note.gapS) }, tone: 'info',
+      },
+      { key: note.stops === 0 ? 'other.no-stop' : note.stops === 1 ? 'other.one-stop' : 'other.stops', fills: { stops: fill.n(note.stops) }, tone: 'info' },
+    ];
+    case 'team-points': return [{
+      key: note.rank === 1 ? 'points.best' : note.points === 1 ? 'points.one' : 'points.team',
+      fills: { n: fill.n(note.points), to: fill.n(note.rank), of: fill.n(note.of) }, tone: note.rank <= 3 ? 'go' : 'info',
+    }];
+    case 'replan': return [{ key: note.lap < note.was ? 'plan.sooner' : 'plan.later', fills: { lap: fill.n(note.lap) }, tone: 'info' }];
   }
 }
 
@@ -181,7 +225,10 @@ function stopTold(note: Extract<TeamNote, { kind: 'stop' }>, ctx: TeamContext): 
   return out;
 }
 
-const callKey = (urgent: boolean): string => (urgent ? 'call.urgent' : 'call');
+/** "Shall we stop?", and which other car made it a good moment, if one did. */
+const callTold = (urgent: boolean, compound: string, about?: OfferAbout): { key: string; fills: Fills } => (about
+  ? { key: 'call.' + about.kind, fills: { who: nameFill(about.who), gap: fill.dec(about.gapS), ...tyreFills(compound) } }
+  : { key: urgent ? 'call.urgent' : 'call', fills: tyreFills(compound) });
 
 /** What is said about something that happened to one of the team's two cars. */
 export function teamLine(note: TeamNote, ctx: TeamContext): { line: string; tone: AlertTone; turns: RadioTurn[] } {
@@ -208,7 +255,7 @@ export type RadioMoment =
   /** The end of the driver's race, said by a person and not by a panel. */
   | { kind: 'retired'; reason: string; lap: number }
   /** The one that has buttons under it. What comes back is `replyExchange`. */
-  | { kind: 'call'; message: string; reason: string; question: string; compound: string; callId: number; urgent?: boolean };
+  | { kind: 'call'; message: string; reason: string; question: string; compound: string; callId: number; urgent?: boolean; about?: OfferAbout };
 
 export function radioExchange(m: RadioMoment): RadioTurn[] {
   switch (m.kind) {
@@ -230,10 +277,13 @@ export function radioExchange(m: RadioMoment): RadioTurn[] {
     case 'damage': return radio('damage', { part: partFill(m.part) });
     case 'retired': return radio('retired');
     // The strategist's arithmetic is worth reading and not worth hearing.
-    case 'call': return [
-      ...radio(callKey(m.urgent ?? false), tyreFills(m.compound)),
-      ...(m.reason ? [{ who: 'wall' as const, line: m.reason, quiet: true as const }] : []),
-    ];
+    case 'call': {
+      const c = callTold(m.urgent ?? false, m.compound, m.about);
+      return [
+        ...radio(c.key, c.fills),
+        ...(m.reason ? [{ who: 'wall' as const, line: m.reason, quiet: true as const }] : []),
+      ];
+    }
   }
 }
 

@@ -9,7 +9,7 @@ import { cornerFill } from './said';
 
 /**
  * Everything the engineer and the driver say to each other that is not news from the
- * race engine: the grid, a chase, a lock-up, the car behind stopping, a quiet lap, and
+ * race engine: the grid, a chase, a lock-up, a quiet lap, and
  * the answer when the driver asks.
  *
  * `RaceEngineer` reports what changed. This is the rest of the conversation, and it is
@@ -134,15 +134,6 @@ export class RadioTalk {
       case 'fastest': if (e.car === me) this.want('fastest.you', 7, 10, playerFills); return;
       case 'rain': this.want('rain.first', 7, 15, () => ({})); return;
       case 'undercut': if (e.by === me) this.want('undercut.won', 8, 12, () => ({ who: whoFill(e.on) })); return;
-      case 'pit-in': {
-        if (e.car === me || me.inPitLane || me.pitRequested || engine.raceControl.neutralisation !== 'none') return;
-        if (e.car.position === me.position - 1 && me.interval < 8) {
-          this.want('rival.stops', 7, 10, () => ({ ...playerFills(), who: whoFill(e.car) }));
-        } else if (e.car.position === me.position + 1 && e.car.interval < 3 && me.pitStops <= e.car.pitStops) {
-          this.want('undercut.threat', 7, 10, () => ({ who: whoFill(e.car) }));
-        }
-        return;
-      }
       case 'flag': if (e.to === 'green') this.last.set('tyres.cold', this.clock); return;
       default:
     }

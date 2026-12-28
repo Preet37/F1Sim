@@ -95,8 +95,12 @@ export interface GameSettings {
    * See `src/render/QualityTiers.ts`.
    */
   graphics: GraphicsSettings;
+  /** The player changes gear, not the car. */
+  manualGears: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
+  /** Your best lap driving along with you, in practice and qualifying. */
+  ghostCar: boolean;
   /**
    * How hard the AI field is to race against.
    *
@@ -165,7 +169,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   // measures from there.
   quality: 'auto',
   graphics: { ...DEFAULT_GRAPHICS },
+  manualGears: false,
   racingLine: true,
+  ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   introSeen: false,
   quickDriver: '',

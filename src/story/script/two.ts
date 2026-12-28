@@ -33,7 +33,7 @@ export const TWO: Chapter = {
     id: 'two', circuit: 'redbullring', title: 'Hold position',
     brief: 'Five laps to go. Ivan is ahead of you, and you are quicker.',
     start: 'rolling', lap: 67, of: 71, place: 10, light: 'day',
-    near: [{ car: 'PET', gapS: -0.9, tyre: 'hard', ageLaps: 30 }, { car: 'MAR', gapS: -7.5 }, { car: 'SAN', gapS: 2.4, tyre: 'medium', ageLaps: 9 }, { car: 'HOF', gapS: 3.6, tyre: 'medium', ageLaps: 11 }],
+    near: [{ car: 'PET', gapS: -0.9, tyre: 'hard', ageLaps: 30 }, { car: 'MAR', gapS: -7.5 }, { car: 'SAN', gapS: 1.9, tyre: 'soft', ageLaps: 9, level: 8 }, { car: 'HOF', gapS: 3.6, tyre: 'medium', ageLaps: 11, level: 4 }],
     tyre: { compound: 'medium', ageLaps: 14 },
     goal: { kind: 'place', place: 10, label: 'Finish in the points: 10th or better' },
     extra: [{ kind: 'behind', car: 'PET', label: 'Hold position behind Ivan' }, { kind: 'ahead', car: 'PET', label: 'Or pass him' }],

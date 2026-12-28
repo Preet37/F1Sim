@@ -210,6 +210,7 @@ export class RaceEngineer {
       question: call.question,
       callId: call.id,
       urgent: call.priority === 'urgent',
+      ...(call.about ? { about: call.about } : {}),
     };
   }
 

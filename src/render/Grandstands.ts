@@ -76,6 +76,9 @@ export interface GrandstandOptions {
   loyalty?: number;
 }
 
+/** Height of the front row's floor: over the debris fence. */
+export const FRONT_ROW_M = 1.35;
+
 const CONCRETE = 0x9ea3a8;
 const CONCRETE_DARK = 0x6c7075;
 const STEEL = 0x9aa2ac;
@@ -322,15 +325,13 @@ function crowdGeometry(o: GrandstandOptions, seatY: number[]): THREE.BufferGeome
  * Builds one complete grandstand as a single merged, vertex-coloured geometry.
  *
  * Returned centred on z and sitting on y = 0, so it can be dropped straight
- * into an InstancedMesh.
+ * into an InstancedMesh. Without `people` it is empty: `Crowd.ts` fills it.
  */
-export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeometry {
+export function buildGrandstandGeometry(o: GrandstandOptions, people = true): THREE.BufferGeometry {
   const bin = new PartsBin();
   const { width, rows, tread, rise } = o;
 
-  // Height of the front row's floor above the ground. Real stands lift the
-  // front row so the first row can see over the debris fence.
-  const front = 1.35;
+  const front = FRONT_ROW_M;
   const backDepth = 1.6;
   const deckDepth = rows * tread;
   const topY = front + rows * rise;
@@ -376,7 +377,7 @@ export function buildGrandstandGeometry(o: GrandstandOptions): THREE.BufferGeome
   }
 
   // --- Crowd ---------------------------------------------------------------
-  const crowd = crowdGeometry(o, seatY);
+  const crowd = people ? crowdGeometry(o, seatY) : null;
   if (crowd) bin.addPrepared(crowd);
 
   // --- Roof -----------------------------------------------------------------

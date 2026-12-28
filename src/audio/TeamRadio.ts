@@ -65,6 +65,8 @@ export interface RadioSpeakOptions {
   said?: Said;
   /** Said in answer to the line before it. */
   answers?: boolean;
+  /** How long the line takes, when somebody else has the recording of it. Left out, it is estimated. */
+  lengthMs?: number;
 }
 
 export interface RadioTransmission {
@@ -212,7 +214,7 @@ export class TeamRadio {
       text: clean,
       speaker: opts.speaker ?? 'engineer',
       leadMs: SPEECH_LEAD_MS,
-      estimatedMs: (parts && this.bank ? this.bank.secondsOf(parts) * 1000 : 0) || estimateSpeechMs(clean),
+      estimatedMs: opts.lengthMs ?? ((parts && this.bank ? this.bank.secondsOf(parts) * 1000 : 0) || estimateSpeechMs(clean)),
       voiced,
     };
     const item: QueueItem = {

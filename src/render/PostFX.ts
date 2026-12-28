@@ -393,6 +393,7 @@ const GRADE_SHADER = {
     uCarInv: { value: Array.from({ length: BLUR_CARS }, () => new THREE.Matrix4()) },
     uCarPrev: { value: Array.from({ length: BLUR_CARS }, () => new THREE.Matrix4()) },
     uCarSpin: { value: new Array<number>(BLUR_CARS).fill(0) },
+    uCarSize: { value: Array.from({ length: BLUR_CARS }, () => new THREE.Vector4()) },
     uPlumes: { value: 0 },
     uPlume: { value: Array.from({ length: HEAT_PLUMES }, () => new THREE.Vector4()) },
     uRoadHeat: { value: 0 },
@@ -477,6 +478,8 @@ const GRADE_SHADER = {
     uniform mat4 uCarInv[${BLUR_CARS}];
     uniform mat4 uCarPrev[${BLUR_CARS}];
     uniform float uCarSpin[${BLUR_CARS}];
+    /** Half its width, half its length, its height, and how far each axle is from the middle. */
+    uniform vec4 uCarSize[${BLUR_CARS}];
     uniform int uPlumes;
     uniform vec4 uPlume[${HEAT_PLUMES}];
     uniform float uRoadHeat;
@@ -653,13 +656,14 @@ const GRADE_SHADER = {
         if (i >= uCars) break;
         vec3 p = (uCarInv[i] * world).xyz;
         // Inside this car's box, and off the road under it.
-        if (abs(p.x) > 1.08 || abs(p.z) > 2.95 || p.y < 0.012 || p.y > 1.25) continue;
+        vec4 size = uCarSize[i];
+        if (abs(p.x) > size.x || abs(p.z) > size.y || p.y < 0.012 || p.y > size.z) continue;
         // On a wheel, add the turning of the wheel.
-        vec2 axle = vec2(p.y - 0.36, abs(p.z) - 1.8);
+        vec2 axle = vec2(p.y - 0.36, abs(p.z) - size.w);
         if (abs(p.x) > 0.58 && dot(axle, axle) < 0.1369) {
           float s = sin(uCarSpin[i]), c = cos(uCarSpin[i]);
           float dy = p.y - 0.36;
-          float dz = p.z - sign(p.z) * 1.8;
+          float dz = p.z - sign(p.z) * size.w;
           p.y += dy * (c - 1.0) + dz * s;
           p.z += dz * (c - 1.0) - dy * s;
         }
@@ -1340,7 +1344,7 @@ export class PostFX {
    */
   setFrame(
     f: FxFrame, dt: number,
-    cars: readonly { root: THREE.Object3D; spin: number; hot: boolean }[], heat: number,
+    cars: readonly { root: THREE.Object3D; spin: number; hot: boolean; size: THREE.Vector4 }[], heat: number,
   ): void {
     if (!this.grade || !this.fx) return;
     this.fx.setFrame(f);
@@ -1362,13 +1366,14 @@ export class PostFX {
 
     let n = 0;
     let plumes = 0;
-    for (const { root, spin, hot } of cars) {
+    for (const { root, spin, hot, size } of cars) {
       root.updateMatrixWorld();
       const prev = this.prevCar.get(root);
       if (n < BLUR_CARS && prev) {
         (u.uCarInv.value as THREE.Matrix4[])[n].copy(root.matrixWorld).invert();
         (u.uCarPrev.value as THREE.Matrix4[])[n].multiplyMatrices(this.prevClip, prev);
         (u.uCarSpin.value as number[])[n] = Math.min(spin, 0.6);
+        (u.uCarSize.value as THREE.Vector4[])[n].copy(size);
         n++;
       }
       if (hot && plumes < HEAT_PLUMES) {

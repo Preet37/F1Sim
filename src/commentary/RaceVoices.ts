@@ -41,6 +41,8 @@ export class RaceVoices {
   private talk: RadioTalk | null = null;
   private commentary: Commentary | null = null;
   private engine: RaceEngine | null = null;
+  /** A race out of the story. The people in it have the radio, and nobody commentates over them. */
+  private story = false;
   private outro = 0;
 
   constructor(private readonly audio: AudioEngine, private readonly screen: VoiceScreen) {
@@ -69,9 +71,10 @@ export class RaceVoices {
   static knows(surname: string): boolean { return surnameKey(surname) !== null; }
 
   /** A session has been built. Comes back when there is something to say, or has waited long enough. */
-  async begin(engine: RaceEngine): Promise<void> {
+  async begin(engine: RaceEngine, story = false): Promise<void> {
     this.leave();
     this.engine = engine;
+    this.story = story;
     if (engine.config.school) return;
     radioPicker.newRace();
     this.picker.newRace();
@@ -79,7 +82,7 @@ export class RaceVoices {
     callByNumber(this.settings.called === 'number' ? engine.config.playerIndex : -1);
     this.watch = new RaceWatch(engine);
     this.talk = new RadioTalk(engine, this.watch, this.screen);
-    if (engine.config.kind !== 'practice') this.commentary = new Commentary(engine, this.watch, this.audio.booth, this.picker);
+    if (engine.config.kind !== 'practice' && !story) this.commentary = new Commentary(engine, this.watch, this.audio.booth, this.picker);
     await Promise.race([this.fetch(engine), new Promise((r) => { window.setTimeout(r, WAIT_MS); })]);
     if (this.engine === engine) await this.commentary?.welcome();
   }
@@ -97,7 +100,7 @@ export class RaceVoices {
     const want = [
       ...names,
       ...(radio ? ['radio', 'radio-you'] : []),
-      ...(commentary && engine.config.kind !== 'practice' ? ['booth', 'at-' + engine.track.def.id] : []),
+      ...(commentary && engine.config.kind !== 'practice' && !this.story ? ['booth', 'at-' + engine.track.def.id] : []),
     ];
     await Promise.all([...want.map((n) => voices.load(n)), radio && driver !== 'off' ? voices.choose(driver === 'man' ? 'driver-m' : 'driver-f') : null]);
     radioPicker.has = radio && await voices.load('radio') ? voices.has : null;
@@ -108,7 +111,8 @@ export class RaceVoices {
   update(dt: number): void {
     if (!this.watch || dt <= 0) return;
     const events = this.watch.update();
-    this.talk?.update(events, dt);
+    // In the story the engineer still answers a question, and starts nothing.
+    if (!this.story) this.talk?.update(events, dt);
     if (this.audio.booth.ready) this.commentary?.update(events, dt);
   }
 

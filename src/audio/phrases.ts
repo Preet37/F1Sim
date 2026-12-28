@@ -49,7 +49,7 @@ export type SlotKind =
 
 const KIND_OF: Readonly<Record<string, SlotKind>> = {
   who: 'who', whom: 'who', third: 'who', me: 'me',
-  pos: 'pos', place: 'place', n: 'n', laps: 'n', lap: 'n', to: 'n', stops: 'n',
+  pos: 'pos', net: 'pos', place: 'place', n: 'n', laps: 'n', lap: 'n', to: 'n', of: 'n', stops: 'n',
   gap: 'dec', rate: 'dec', drop: 'dec',
   tyre: 'tyre', tyres: 'tyre', corner: 'corner', team: 'team', circuit: 'circuit',
   why: 'why', cause: 'why', part: 'part', axle: 'part',
@@ -204,7 +204,7 @@ export function fillIn(p: Phrase, fills: Fills, has: (clip: string) => boolean):
   return { id: p.id, key: p.key, voice: p.voice, style: p.style, text: capital(text), parts };
 }
 
-const MANY = /^ (good )?(laps|minutes|seconds|places)/;
+const MANY = /^ (good )?(laps|minutes|seconds|places|points|cars|stops)/;
 
 /** The words alone, for a card with no sound behind it. */
 export function wordsOf(p: Phrase, fills: Fills): string | null {

@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import type { Mark, StorySet } from '../contracts';
+import type { Light, SetId } from '../types';
+import { glowMaterial, flatMaterial, propMaterial, signMaterial, tileMaterial, type Lit } from './surfaces';
+
+/**
+ * The places of the story, as `tools/story/` writes them.
+ *
+ * The light in a room is worked out beforehand, bounces and all, and carried on
+ * its surfaces: a picture for the floor and the walls, a colour on the vertex for
+ * everything else. So a room costs a dozen draws and no lights. The people in it
+ * are lit by the few lamps that reach them, and by the room seen from where they
+ * stand.
+ */
+
+interface Group {
+  kind: 'tile' | 'flat' | 'prop' | 'sign' | 'glow'; on: string; count: number;
+  lo: number[]; span: number[]; u0: number[]; us: number[]; wide: boolean;
+  position: Slice; normal: Slice; uv: Slice; index: Slice; look?: Slice; lm?: Slice;
+  tile?: { tex: string; tint: number[]; rough: number; metal: number | null };
+}
+type Slice = [at: number, count: number];
+/** A lamp or a sun, in the set's own units: x right, y away, z up; watts, or watts a square metre. */
+export interface Lamp { at?: number[]; to?: number[]; sun?: number[]; power: number; c: number[]; size?: number }
+/** `boards` are the places in the printed picture that carry the team's name. */
+interface Head { boards?: number[][]; groups: Group[]; marks: Record<string, number[]>; lights: Partial<Record<Light, Lamp[]>>; dims?: Partial<Record<Light, number[]>> }
+
+/** Where a camera can see the whole room from: eye, aim, lens in millimetres. */
+export interface View { at: THREE.Vector3; to: THREE.Vector3; lens: number }
+
+/** Whose room it is. Built as Kestrel's. */
+export interface TeamLook { colour: number; accent: number; name: string }
+
+export interface Place extends StorySet {
+  /** The room as the paint and the skin see it, filtered. For `scene.environment`. */
+  readonly around: THREE.Texture | null;
+  readonly sky: THREE.Texture | null;
+  readonly lamps: readonly Lamp[];
+  /** Everything a camera or a sunbeam can run into. */
+  readonly solid: readonly THREE.Mesh[];
+  readonly third: Mark;
+}
+
+const RANGE = 8;
+const base = (): string => ((import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/') + 'assets/story/sets/';
+
+async function bytes(url: string): Promise<ArrayBuffer> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      const raw = await res.arrayBuffer();
+      const b = new Uint8Array(raw, 0, 2);
+      // Some servers unpack a gzipped file on the way; most hand it over as it is.
+      return b[0] === 0x1f && b[1] === 0x8b
+        ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : raw;
+    } catch (err) {
+      if (attempt === 2) throw err;
+      await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+    }
+  }
+}
+
+async function picture(name: string, colour: boolean, repeat = false): Promise<THREE.Texture> {
+  const t = await new THREE.TextureLoader().loadAsync(base() + name);
+  t.flipY = false;
+  t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 8;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** A panorama whose numbers are the fourth root of the light over 64, as light. `shift` is a share of a turn. */
+async function panorama(name: string, shift: number): Promise<THREE.DataTexture> {
+  const res = await fetch(base() + name);
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  const image = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none' });
+  const { width: w, height: h } = image;
+  const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
+  c.drawImage(image, 0, 0);
+  const px = c.getImageData(0, 0, w, h).data, out = new Uint16Array(w * h * 4), table = new Uint16Array(256);
+  for (let i = 0; i < 256; i++) table[i] = THREE.DataUtils.toHalfFloat((i / 255) ** 4 * 64);
+  const by = Math.round(shift * w);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // The first row of a data texture is the bottom one.
+      const from = (y * w + ((x + by) % w)) * 4, to = ((h - 1 - y) * w + x) * 4;
+      out[to] = table[px[from]]; out[to + 1] = table[px[from + 1]]; out[to + 2] = table[px[from + 2]]; out[to + 3] = 15360;
+    }
+  }
+  const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** The team's name, over Kestrel's. */
+async function repaint(sheet: THREE.Texture, boards: readonly number[][], team: TeamLook): Promise<THREE.Texture> {
+  const im = sheet.image as HTMLImageElement, c = document.createElement('canvas');
+  c.width = im.width; c.height = im.height;
+  await document.fonts.load("700 80px 'Titillium Web'").catch(() => {});
+  const g = c.getContext('2d')!;
+  g.drawImage(im, 0, 0);
+  const css = (n: number): string => '#' + n.toString(16).padStart(6, '0');
+  for (const [x, y, w, h] of boards) {
+    const px = x * c.width, py = y * c.height, wide = w * c.width, high = h * c.height;
+    g.fillStyle = css(team.colour);
+    g.fillRect(px - 2, py - 2, wide + 4, high + 4);
+    g.fillStyle = readable(team.colour, team.accent) ? css(team.accent) : '#ffffff';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = high * 0.62;
+    do g.font = `700 ${size}px 'Titillium Web', sans-serif`; while (g.measureText(team.name.toUpperCase()).width > wide * 0.9 && (size *= 0.94) > 8);
+    g.fillText(team.name.toUpperCase(), px + wide / 2, py + high * 0.53);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  sheet.dispose();
+  return t;
+}
+const lightOf = (n: number): number => { const c = new THREE.Color(n); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+const readable = (a: number, b: number): boolean => { const x = lightOf(a) + 0.05, y = lightOf(b) + 0.05; return Math.max(x, y) / Math.min(x, y) > 3; };
+
+const markOf = (m: number[]): Mark => ({ x: m[0], z: -m[1], facing: Math.PI - (m[2] * Math.PI) / 180, sit: !!m[3] });
+
+/** Somebody else who has to fit in, for the one scene with three people in it. */
+const THIRD: Record<SetId, number[]> = {
+  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 200], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180],
+};
+
+function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; group: Group }[] } {
+  const start = 4 + new DataView(blob).getUint32(0, true);
+  const meshes = head.groups.map((group) => {
+    const geo = new THREE.BufferGeometry();
+    const n = group.position[1] / 4;
+    const p = new Uint16Array(blob, start + group.position[0], n * 4), position = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) position[i * 3 + k] = group.lo[k] + (p[i * 4 + k] / 65535) * group.span[k];
+    const u = new Uint16Array(blob, start + group.uv[0], n * 2), uv = new Float32Array(n * 2);
+    for (let i = 0; i < n * 2; i++) uv[i] = group.u0[i % 2] + (u[i] / 65535) * group.us[i % 2];
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(blob, start + group.normal[0], n * 4), 4, true));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(group.wide
+      ? new Uint32Array(blob, start + group.index[0], group.index[1]) : new Uint16Array(blob, start + group.index[0], group.index[1]), 1));
+    if (group.look) geo.setAttribute('look', new THREE.BufferAttribute(new Uint8Array(blob, start + group.look[0], n * 4), 4, true));
+    if (group.lm) geo.setAttribute('lm', new THREE.BufferAttribute(new Uint16Array(blob, start + group.lm[0], n * 2), 2, true));
+    const mesh = new THREE.Mesh(geo);
+    mesh.name = `${group.on}-${group.kind}`;
+    mesh.matrixAutoUpdate = false;
+    return { mesh, group };
+  });
+  return { meshes };
+}
+
+/** Fetches a place and one of its lights. The other lights are fetched when they are asked for. */
+export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRenderer, team?: TeamLook): Promise<Place> {
+  const raw = await bytes(`${base()}${id}.bin`);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, new DataView(raw).getUint32(0, true)))) as Head;
+  const lamps = head.lights[light];
+  if (!lamps) throw new Error(`${id} has no ${light}`);
+  const { meshes } = build(head, raw);
+  const has = (k: Group['kind']): boolean => meshes.some((m) => m.group.kind === k);
+  const tiles = [...new Set(meshes.flatMap((m) => (m.group.tile ? [m.group.tile.tex] : [])))];
+  const outside = id === 'garage' || id === 'paddock' || id === 'shed' || id === 'office' || id === 'podium';
+
+  const [lm, small, aroundRaw, sky, propD, propN, propA, printed, ...tileMaps] = await Promise.all([
+    picture(`${id}-${light}.webp`, false), bytes(`${base()}${id}-${light}.bin`), panorama(`${id}-${light}-around.webp`, 0.25),
+    outside ? panorama(`${id}-${light}-sky.webp`, 0).catch(() => null) : null,
+    has('prop') ? picture(`${id}-prop-d.webp`, true) : null, has('prop') ? picture(`${id}-prop-n.webp`, false) : null, has('prop') ? picture(`${id}-prop-a.webp`, false) : null,
+    has('sign') ? picture(`${id}-sign.webp`, true) : null,
+    ...tiles.flatMap((t) => [picture(`tile-${t}-d.webp`, true, true), picture(`tile-${t}-n.webp`, false, true)]),
+  ]);
+  const sign = printed && team && head.boards?.length ? await repaint(printed, head.boards, team) : printed;
+  lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const around = pmrem.fromEquirectangular(aroundRaw);
+  pmrem.dispose(); aroundRaw.dispose();
+
+  const lit: Lit = { range: RANGE, lightMap: lm, around: around.texture, team: new THREE.Color(team?.colour ?? 0), accent: new THREE.Color(team?.accent ?? 0), repaint: !!team, dim: head.dims?.[light] };
+  const root = new THREE.Group();
+  root.name = id;
+  const lights = new Uint8Array(small);
+  let at = 0;
+  const materials: THREE.Material[] = [];
+  for (const { mesh, group } of meshes) {
+    if (!group.lm && group.kind !== 'glow') {
+      mesh.geometry.setAttribute('lit', new THREE.BufferAttribute(lights.subarray(at, at + group.count * 3), 3, true));
+      at += group.count * 3;
+    }
+    const t = group.tile;
+    const i = t ? tiles.indexOf(t.tex) * 2 : 0;
+    const m = group.kind === 'tile' ? tileMaterial(lit, tileMaps[i]!, tileMaps[i + 1]!, t!)
+      : group.kind === 'prop' ? propMaterial(lit, propD!, propN!, propA!)
+        : group.kind === 'sign' ? signMaterial(lit, sign!)
+          : group.kind === 'glow' ? glowMaterial(lit) : flatMaterial(lit, !!group.lm);
+    mesh.material = m;
+    materials.push(m);
+    root.add(mesh);
+  }
+  if (at !== lights.length) console.warn(`${id}: ${lights.length} bytes of light for ${at}`);
+
+  const textures = [lm, sky, propD, propN, propA, sign, ...tileMaps];
+  const m = head.marks;
+  return {
+    id, object: root, sky, lamps, around: around.texture,
+    solid: meshes.filter((q) => q.group.kind !== 'glow').map((q) => q.mesh),
+    marks: { driver: markOf(m.driver), a: markOf(m.a), b: markOf(m.b), door: markOf(m.door) },
+    third: markOf(THIRD[id]),
+    light: () => {}, update: () => {},
+    dispose: () => {
+      for (const q of meshes) q.mesh.geometry.dispose();
+      for (const q of materials) q.dispose();
+      for (const t of textures) t?.dispose();
+      around.dispose();
+    },
+  };
+}

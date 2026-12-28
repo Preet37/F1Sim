@@ -1,0 +1,13 @@
+/* The top three on the steps. The bars, and the way out, are the story's. */
+.podium-title { position: absolute; z-index: 3; left: max(6vw, 28px); bottom: calc(max(6.4vh, 30px) + 6vh); display: grid; gap: 4px; transition: opacity 0.6s ease; text-shadow: 0 1px 16px rgba(0, 0, 0, 0.7); }
+.podium-title strong { font: 700 clamp(28px, 3.9vw, 58px)/1.05 var(--font-ui, 'Titillium Web', system-ui, sans-serif); }
+.podium-title span { font: 600 clamp(15px, 1.4vw, 21px)/1.3 var(--font-ui, 'Titillium Web', system-ui, sans-serif); opacity: 0.8; }
+.podium-title.is-gone, .podium-play:not(.is-on) .podium-title { opacity: 0; }
+.podium-plate { position: absolute; z-index: 3; left: max(6vw, 28px); bottom: calc(max(6.4vh, 30px) + 6vh); display: flex; align-items: stretch; opacity: 0; background: rgba(9, 13, 20, 0.88); border-radius: 6px; overflow: hidden; font-family: var(--font-ui, 'Titillium Web', system-ui, sans-serif); }
+.podium-plate.is-on { opacity: 1; animation: podium-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.podium-n { display: grid; place-items: center; min-width: 1.7em; padding: 0 0.3em; background: var(--team); color: #fff; font-weight: 700; font-size: clamp(30px, 3.4vw, 50px); text-shadow: 0 1px 5px rgba(0, 0, 0, 0.55); }
+.podium-names { display: grid; padding: 9px 26px 11px 16px; }
+.podium-names strong { font-size: clamp(20px, 2.1vw, 31px); font-weight: 700; line-height: 1.15; }
+.podium-names span { font-size: clamp(14px, 1.2vw, 18px); opacity: 0.75; }
+@keyframes podium-in { from { opacity: 0; transform: translateX(-26px); } }
+@media (prefers-reduced-motion: reduce) { .podium-plate.is-on { animation: none; } }

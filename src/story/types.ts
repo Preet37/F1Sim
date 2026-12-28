@@ -9,7 +9,7 @@
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */
@@ -26,7 +26,7 @@ export type Mood =
  *   react  somebody who is not speaking (`on`)
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
-export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'box' | 'pen';
+export type Prop = 'letter' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
 
 /**
  * Something remembered: an answer, or how a race went.
@@ -61,7 +61,7 @@ export interface Line {
 
 /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
 export interface Act {
-  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway';
+  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway' | 'lift' | 'wave' | 'spray';
   who: CastId;
   prop?: Prop;
   shot?: Shot;
@@ -72,6 +72,8 @@ export interface Act {
 export interface Answer {
   /** What the driver says, aloud, when it is picked. It is also the button. */
   say: string;
+  /** What it is likely to do, under the button. Only the career says. */
+  hint?: string;
   sets?: Flag[];
   then: Line[];
 }
@@ -93,7 +95,7 @@ export interface Scene {
 
 /** What starts a line on the radio during a race. */
 export type Cue =
-  | { at: 'grid' | 'lights' | 'firstCorner' | 'firstPass' | 'halfway' | 'lastLap' | 'flag' | 'contact' | 'lockup' | 'offTrack' | 'box' | 'stopped' | 'released' | 'rain' | 'pointsLost' }
+  | { at: 'grid' | 'lights' | 'firstCorner' | 'firstPass' | 'halfway' | 'lastLap' | 'flag' | 'contact' | 'lockup' | 'offTrack' | 'box' | 'stopped' | 'released' | 'rain' | 'pointsLost' | 'wall' }
   /** This many seconds after the moment begins. */
   | { at: 'seconds'; n: number }
   /** When this many laps are left, a share of the way round. */
@@ -110,7 +112,8 @@ export type Goal =
   | { kind: 'need'; label: string }
   | { kind: 'ahead'; car: string; label: string }
   | { kind: 'behind'; car: string; label: string }
-  | { kind: 'clean'; label: string }
+  /** Hit no other car; with `walls`, no wall either. On a flying lap: a lap that counts, first time. */
+  | { kind: 'clean'; label: string; walls?: true }
   | { kind: 'boxBefore'; car: string; label: string }
   | { kind: 'gridPlace'; place: number; label: string };
 
@@ -126,7 +129,9 @@ export interface Moment {
   lap: number; of: number;
   place: number;
   /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. */
-  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number }[];
+  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number; level?: number }[];
+  /** Everybody else drives this much above (or below) the chosen difficulty, on its 0 to 100 scale. `level` is for one car. */
+  rivals?: number;
   tyre?: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number };
   light?: Light;
   /** Seconds until it rains, when it does. */

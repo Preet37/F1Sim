@@ -450,6 +450,34 @@ section('5. MANUAL MODE STILL MEANS MANUAL');
 }
 
 // ---------------------------------------------------------------------------
+section('5b. A GEAR PICKED BY HAND IS BORROWED, NOT TAKEN, UNLESS IT WAS ASKED FOR');
+// ---------------------------------------------------------------------------
+//
+// A player reaching for the pit keys hit a gear key and drove the next lap in
+// eighth at 150 km/h. One press must not cost more than a few seconds.
+{
+  const r = rig(150);
+  key(r, 'keydown', '8'); key(r, 'keyup', '8');
+  const soon = drive(r, 2.0);
+  const later = drive(r, 4.0);
+  ok('a number key holds its gear for a couple of seconds', soon.endGear === 8, `gear ${soon.endGear}`);
+  ok('and then the car changes gear again', r.input.gearMode === 'auto' && later.endGear < 8,
+    `${r.input.gearMode}, gear ${later.endGear} at ${later.endKph.toFixed(0)} km/h`);
+
+  const own = rig(150);
+  drive(own, 0.5);
+  const before = own.physics.gear;
+  key(own, 'keydown', 'g'); key(own, 'keyup', 'g');
+  drive(own, 0.3);
+  ok('G keeps the gear the car was in', own.physics.gear === before, `${before} -> ${own.physics.gear}`);
+  drive(own, 6.0);
+  ok('and stays manual until it is pressed again', own.input.gearMode === 'manual' && own.input.ownGears, own.input.gearMode);
+  key(own, 'keydown', 'g'); key(own, 'keyup', 'g');
+  drive(own, 0.3);
+  ok('which gives the automatic back', own.input.gearMode === 'auto' && !own.input.ownGears, own.input.gearMode);
+}
+
+// ---------------------------------------------------------------------------
 section('6. A DOWNSHIFT THAT WOULD BURST THE ENGINE IS REFUSED');
 // ---------------------------------------------------------------------------
 //

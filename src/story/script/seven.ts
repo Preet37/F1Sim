@@ -28,7 +28,7 @@ export const SEVEN: Chapter = {
     id: 'seven', circuit: 'bahrain', title: 'Everything at once',
     brief: 'Qualifying. One set of new tyres, one lap.',
     start: 'lap', lap: 1, of: 1, place: 12, light: 'night',
-    tyre: { compound: 'soft', ageLaps: 0 },
+    rivals: -15, tyre: { compound: 'soft', ageLaps: 0 },
     goal: { kind: 'gridPlace', place: 10, label: 'Qualify in the top ten' },
     extra: [{ kind: 'gridPlace', place: 6, label: 'Qualify in the top six' }, { kind: 'clean', label: 'Stay inside the lines' }],
     radio: [
@@ -44,7 +44,7 @@ export const SEVEN: Chapter = {
     after: [{ flag: 'seven-six', when: 'extra0' }, { flag: 'seven-good', when: 'goal' }],
   },
   after: {
-    id: 'seven-b', set: 'garage', light: 'night', caption: 'Bahrain. Late.',
+    id: 'seven-b', set: 'garage', light: 'dusk', caption: 'Bahrain. Late.',
     there: ['rory'],
     beats: [
       { who: 'rory', text: 'You found another half a second. Where do you keep them?', shot: 'wide', mood: 'warm', only: { has: 'seven-good' } },

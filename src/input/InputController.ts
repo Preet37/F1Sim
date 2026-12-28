@@ -317,6 +317,20 @@ export class InputController {
    * so the physics sees a clean automatic request rather than a stale level.
    */
   gearMode: 'auto' | 'manual' = 'auto';
+  /**
+   * The player has chosen to change gear themselves, for good: in Settings, or
+   * with `G`. Without that a number key or a paddle only borrows the gearbox,
+   * and it goes back to automatic a few seconds after the last shift.
+   *
+   * It used to be for good either way. A player looking for `T` or `F` on the
+   * way into the pits hit `G`, and spent the next lap in eighth at 150 km/h
+   * wondering why the car had stopped changing down.
+   */
+  ownGears = false;
+  /** Seconds left before a borrowed gearbox goes back. */
+  private borrowed = 0;
+  /** Set for one frame when `G` has changed who shifts, so that it can be said. */
+  gearsToggled = false;
   /** The gear last asked for. Only published while `gearMode` is 'manual'. */
   gearRequest = 0;
   /** Set for one frame when the player asks to be put back on the road. */
@@ -653,19 +667,24 @@ export class InputController {
    *
    * The single entry point for every manual selection — number keys here, and
    * the paddles, which `main.ts` resolves against the gear the gearbox is
-   * actually in. A paddle meaning "manual from now on" is the deliberate choice
-   * (issue #45 point 3): there is no automatic gearbox in the real sport, so a
-   * driver who takes a paddle has taken the gearbox. It is only defensible
-   * because the HUD now says MANUAL and G gives it back.
+   * actually in. See `ownGears` for how long it lasts.
    */
   selectGear(gear: number): void {
     this.gearMode = 'manual';
+    this.borrowed = GEARS_BORROWED_S;
     this.gearRequest = clamp(Math.round(gear), 1, 8);
   }
 
   setGearMode(mode: 'auto' | 'manual'): void {
     this.gearMode = mode;
-    if (mode === 'auto') this.gearRequest = 0;
+    if (mode === 'auto') { this.gearRequest = 0; this.ownGears = false; }
+  }
+
+  /** The player's standing choice, from Settings. */
+  setOwnGears(on: boolean): void {
+    if (!on) this.setGearMode('auto');
+    else if (!this.ownGears) this.selectGear(this.gearRequest > 0 ? this.gearRequest : this.inGear);
+    this.ownGears = on;
   }
 
   /**
@@ -673,14 +692,13 @@ export class InputController {
    *
    * Going manual with `gearRequest` left at 0 would publish an automatic request
    * while the HUD said MANUAL, which is the disagreement between display and
-   * behaviour this whole change exists to remove. So it asks for the gear it was
-   * last in, or first if it has never been in one — and asking for first at
-   * 300 km/h is safe because `VehiclePhysics.updateGearbox` raises any request
-   * to the lowest gear that will not over-rev the engine.
+   * behaviour this whole change exists to remove. So it asks for the gear the
+   * car is in. Asking for one that is too low is safe: `updateGearbox` raises any
+   * request to the lowest gear that will not over-rev the engine.
    */
   toggleGearMode(): void {
-    if (this.gearMode === 'manual') this.setGearMode('auto');
-    else this.selectGear(this.gearRequest > 0 ? this.gearRequest : 1);
+    this.setOwnGears(this.gearMode !== 'manual');
+    this.gearsToggled = true;
   }
 
   /**
@@ -689,11 +707,14 @@ export class InputController {
    * published the old gear a frame later and took the change straight back.
    */
   followGearbox(gear: number, served: number): void {
+    this.inGear = Math.max(1, gear);
     if (this.gearMode !== 'manual' || served !== this.publishedGear) return;
     if (this.gearRequest !== this.publishedGear) return;
     this.gearRequest = Math.max(1, gear);
   }
   private publishedGear = 0;
+  /** The gear the car is in, whoever picked it. */
+  private inGear = 1;
 
   /** Hands over a gear picked after this frame's `update`, which is the paddles. */
   publishGear(out: VehicleControls): void {
@@ -1111,6 +1132,7 @@ export class InputController {
     // number. Publishing the raw number is what made the old request a latch:
     // once written it was never unwritten, because nothing but a key press could
     // change it and the only key that could was undiscoverable.
+    if (this.gearMode === 'manual' && !this.ownGears && (this.borrowed -= dt) <= 0) this.setGearMode('auto');
     out.gearRequest = this.gearMode === 'manual' ? this.gearRequest : 0;
     this.publishedGear = out.gearRequest;
     out.reverse = this.reverseHeld || this.reverseTouchHeld;
@@ -1165,6 +1187,7 @@ export class InputController {
     this.brakeBiasClicks = 0;
     this.shiftUpPressed = false;
     this.shiftDownPressed = false;
+    this.gearsToggled = false;
   }
 
   /**
@@ -1276,6 +1299,9 @@ function isTextEntry(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
     || el.isContentEditable === true;
 }
+
+/** How long a number key or a paddle keeps the gearbox, after the last shift. */
+const GEARS_BORROWED_S = 4;
 
 const GAME_KEYS = new Set([
   'w', 'a', 's', 'd', 'b', 'h', ' ', 'c', 'p', 'e', 'l', 'shift', 'escape',

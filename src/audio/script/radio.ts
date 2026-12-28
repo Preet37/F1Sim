@@ -275,6 +275,183 @@ export const RADIO = book({
   'rival.stops~': [
     ['E firm| The car ahead is in the pit lane. Two good laps now. Everything you have.', 'D sharp| Copy, everything.'],
   ],
+  'rival.gift': [
+    ["E happy| {who} is in the pits. That's a place for you, and we don't have to stop again.", 'D happy| Thank you very much.'],
+    ["E| {who} is stopping, and we're done with that. The place is yours. Just bring it home.", 'D| Copy. Bringing it home.'],
+  ],
+  'rival.gift~': [
+    ["E happy| A car ahead is in the pits. That's a place for you, and we don't have to stop again.", 'D happy| Thank you very much.'],
+  ],
+  'rival.early': [
+    ['E| {who} has stopped from behind you. That is very early. We stay with our plan, lap {lap}.', 'D| Copy. Same plan.'],
+    ["E dry| {who} is in already. Either that's very clever or something is wrong. We still stop on lap {lap}.", 'D| Copy, no change.'],
+  ],
+  'rival.early~': [
+    ['E| A car behind you has stopped. That is very early. We stay with our plan, lap {lap}.', 'D| Copy. Same plan.'],
+  ],
+  'rival.stops.behind': [
+    ["E| {who} has stopped from behind you. We don't answer that. We're going to the end on these.", 'D| Copy, to the end.'],
+    ["E| {who} is in the pits behind you, and will be quick later. You don't stop again, so save a bit for that.", "D| Okay. I'll keep some in my pocket."],
+  ],
+  'rival.stops.behind~': [
+    ["E| A car behind you has stopped. We don't answer that. We're going to the end on these.", 'D| Copy, to the end.'],
+  ],
+  'rival.out.lose': [
+    ['E| {who} is out again, on {tyres}. If you stop now, you come out {gap} seconds behind. We need lap time.', "D| Copy. I'll find some."],
+    ["E firm| {who} is out, on {tyres}. Right now that's {gap} seconds in front of us after our stop. Push, please.", 'D sharp| Pushing!'],
+  ],
+  'rival.out.lose~': [
+    ['E| That car is out again, on {tyres}. If you stop now, you come out {gap} seconds behind. We need lap time.', "D| Copy. I'll find some."],
+  ],
+  'rival.out.win': [
+    ['E| {who} is out again, on {tyres}. If you stop now, you come out {gap} seconds in front. That works for us.', 'D| I like that number.'],
+    ["E| {who} is out, on {tyres}. We would be {gap} seconds ahead of them after our stop. Keep this pace.", 'D| Copy, keeping it.'],
+  ],
+  'rival.out.win~': [
+    ['E| That car is out again, on {tyres}. If you stop now, you come out {gap} seconds in front. That works for us.', 'D| I like that number.'],
+  ],
+  'rival.out.ahead': [
+    ['E| {who} is out again, on {tyres}. Still {gap} seconds in front of you, on newer tyres.', 'D| Copy. I see how it is.'],
+    ["E| {who} kept the place. {gap} seconds ahead of you, on new {tyres}.", 'D flat| Shame. Okay.'],
+  ],
+  'rival.out.ahead~': [
+    ['E| That car is out again, on {tyres}. Still {gap} seconds in front of you, on newer tyres.', 'D| Copy. I see how it is.'],
+  ],
+  'rival.out.behind': [
+    ['E| {who} is out again, on {tyres}. {gap} seconds behind you, on newer tyres. Look after yours.', "D| Copy. I'll be nice to them."],
+    ["E| {who} comes out {gap} seconds behind you, on new {tyres}. That will be a fight later. Not yet.", 'D| Understood. Ready when they are.'],
+  ],
+  'rival.out.behind~': [
+    ['E| That car is out again, on {tyres}. {gap} seconds behind you, on newer tyres. Look after yours.', "D| Copy. I'll be nice to them."],
+  ],
+  'stop.soon.clear': [
+    ['E| Two laps to your stop. New {tyres} are ready. You come out {pos}, with clear road.', 'D| Copy, two laps.'],
+    ["E| We stop in two laps, for {tyres}. That puts you {pos}, with nobody in the way. Use up what you have.", 'D| Copy. Using it up.'],
+  ],
+  'stop.soon.behind': [
+    ['E| Two laps to your stop. New {tyres} are ready. You come out {pos}, right behind {who}.', 'D| Copy, two laps.'],
+    ["E| We stop in two laps, for {tyres}. As it looks now that's {pos}, just behind {who}. A quick lap would change that.", "D| Then I'll do a quick lap."],
+  ],
+  'stop.soon.behind~': [
+    ['E| Two laps to your stop. New {tyres} are ready. You come out {pos}, right behind another car.', 'D| Copy, two laps.'],
+  ],
+  'stop.next.clear': [
+    ['E| Your stop is next lap. New {tyres} are ready. You come out {pos}, with clear road.', 'D| Copy, next lap.'],
+    ["E| One more lap, and then we stop for {tyres}. You should be {pos} after that, on an empty road.", 'D| One more. Copy.'],
+  ],
+  'stop.next.behind': [
+    ['E| Your stop is next lap. New {tyres} are ready. You come out {pos}, right behind {who}.', 'D| Copy, next lap.'],
+    ['E| One more lap, and then we stop for {tyres}. You should be {pos} after that, just behind {who}.', 'D| One more. Copy.'],
+  ],
+  'stop.next.behind~': [
+    ['E| Your stop is next lap. New {tyres} are ready. You come out {pos}, right behind another car.', 'D| Copy, next lap.'],
+  ],
+  // Where they are, and where they really are.
+  'net.cars': [
+    ['E| {pos} on the road, but really {net}. {n} cars ahead of you still have to stop.', 'D happy| Even better.'],
+    ["E| You're {pos}, and {net} once everybody has stopped. {n} cars in front haven't been in yet.", 'D| Copy. Good to know.'],
+  ],
+  'net.car': [
+    ['E| {pos} on the road, but really {net}. One car ahead of you still has to stop.', 'D| Copy. Good to know.'],
+    ["E| You're {pos}, and {net} once everybody has stopped. One car in front hasn't been in yet.", 'D| Okay. I can wait.'],
+  ],
+  'net': [
+    ["E| You're {pos} on the road, and {net} once everybody has stopped.", 'D| Understood.'],
+    ["E| The board says {pos}. When all the stops are done, that's {net}. So keep going.", 'D| Copy. Not finished yet.'],
+  ],
+  'pace.up.ahead': [
+    ["E| That lap was {drop} quicker than {who}, {gap} seconds up the road. Good pace.", 'D| Copy. More of that.'],
+    ["E happy| {drop} quicker than {who} on that lap. The gap is {gap} seconds. Keep going.", "D| Then let's go and get them."],
+  ],
+  'pace.up.ahead~': [
+    ['E| That lap was {drop} quicker than the car ahead, {gap} seconds up the road. Good pace.', 'D| Copy. More of that.'],
+  ],
+  'pace.up.behind': [
+    ["E| That lap was {drop} quicker than {who}, {gap} seconds behind you. Good pace.", 'D| Copy. Car feels good.'],
+    ["E| You took {drop} out of {who} on that lap. {gap} seconds back now. Same again, please.", 'D| Same again. Copy.'],
+  ],
+  'pace.up.behind~': [
+    ['E| That lap was {drop} quicker than the car behind you, {gap} seconds back. Good pace.', 'D| Copy. Car feels good.'],
+  ],
+  'pace.down.ahead': [
+    ["E| That lap was {drop} slower than {who}, {gap} seconds up the road. We need a bit more.", "D| I know. I'm looking for it."],
+    ["E| {who} was {drop} quicker on that lap, and is {gap} seconds ahead. Where are we losing it?", 'D flat| Everywhere, a little.'],
+  ],
+  'pace.down.ahead~': [
+    ['E| That lap was {drop} slower than the car ahead, {gap} seconds up the road. We need a bit more.', "D| I know. I'm looking for it."],
+  ],
+  'pace.down.behind': [
+    ["E| That lap was {drop} slower than {who}, {gap} seconds behind you. We need a bit more.", 'D| Copy. More to come.'],
+    ['E firm| {who} was {drop} quicker on that lap, from {gap} seconds behind you. Clean exits now.', 'D| Copy, clean exits.'],
+  ],
+  'pace.down.behind~': [
+    ['E| That lap was {drop} slower than the car behind you, {gap} seconds back. We need a bit more.', 'D| Copy. More to come.'],
+  ],
+  // The other side of the garage: where, and then how many stops.
+  'mate.in': [
+    ['E| {who} is in the pits, on the other side of the garage. The crew will be ready for you after that.', 'D| Copy. Tell them to tidy up.'],
+    ['E| Other car is stopping now. {who} first, and then the crew are all yours.', 'D| Copy.'],
+  ],
+  'mate.in~': [
+    ['E| Your teammate is in the pits. The crew will be ready for you after that.', 'D| Copy. Tell them to tidy up.'],
+  ],
+  'other.ahead': [
+    ['E| {who} is {pos} in the other car, {gap} seconds up the road.'],
+    ['E| News from the other side of the garage. {who} is {pos}, {gap} seconds ahead of you.'],
+  ],
+  'other.ahead~': [
+    ['E| Your teammate is {pos}, {gap} seconds up the road.'],
+  ],
+  'other.behind': [
+    ['E| {who} is {pos} in the other car, {gap} seconds behind you.'],
+    ['E| News from the other side of the garage. {who} is {pos}, {gap} seconds back.'],
+  ],
+  'other.behind~': [
+    ['E| Your teammate is {pos}, {gap} seconds behind you.'],
+  ],
+  'other.ahead.far': [
+    ['E| {who} is {pos} in the other car, a long way up the road.'],
+  ],
+  'other.ahead.far~': [
+    ['E| Your teammate is {pos}, a long way up the road.'],
+  ],
+  'other.behind.far': [
+    ['E| {who} is {pos} in the other car, a long way behind you.'],
+  ],
+  'other.behind.far~': [
+    ['E| Your teammate is {pos}, a long way behind you.'],
+  ],
+  'other.no-stop': [
+    ['E| No stop yet on that side.', 'D| Copy, thanks.'],
+    ["E| That car hasn't been in yet.", 'D| Okay. Interesting.'],
+  ],
+  'other.one-stop': [
+    ['E| One stop done on that side.', 'D| Copy, thanks.'],
+    ['E| That car has stopped once.', 'D| Okay. Good to know.'],
+  ],
+  'other.stops': [
+    ['E| {stops} stops done on that side.', 'D| Copy, thanks.'],
+  ],
+  // What the team takes home if it ended now.
+  'points.team': [
+    ["E| As it stands, that's {n} points for the team today. Number {to} of {of} teams.", 'D| Copy. Not enough yet.'],
+    ["E| If it ended now, the team would take {n} points home. That's number {to} out of {of}.", "D| Then let's not end it now."],
+  ],
+  'points.one': [
+    ["E| As it stands, that's one point for the team today. Number {to} of {of} teams.", 'D| One is better than none.'],
+  ],
+  'points.best': [
+    ["E happy| As it stands, that's {n} points for the team today. More than anybody else.", 'D happy| Music to my ears.'],
+    ["E| {n} points for the team if it ended now. Nobody has more. I'm trying to stay calm.", "D| You're doing very well, Owen."],
+  ],
+  'plan.sooner': [
+    ['E| These tyres are going off faster than we planned. We bring the stop forward, to lap {lap}.', 'D| Yes, I can feel it. Copy.'],
+    ['E| The tyres are wearing quicker than we hoped. New plan, we stop on lap {lap}.', 'D| Copy. Earlier is good.'],
+  ],
+  'plan.later': [
+    ['E| The tyres are lasting better than we planned. We stay out longer, to lap {lap}.', 'D| Copy. They feel good.'],
+    ["E happy| You're looking after these very nicely. We can go longer, to lap {lap}.", 'D| Thank you. Going longer.'],
+  ],
   'undercut.threat': [
     ["E| {who} behind has stopped. They're trying to jump us. Quick lap, please.", 'D| Copy, quick lap.'],
     ['E firm| {who} is in the pits behind us, and out on new tyres in a minute. We need this lap from you.', "D sharp| Copy. You'll get it."],
@@ -316,6 +493,20 @@ export const RADIO = book({
     ['E| Our numbers say box now. {Tyre} tyres are ready. Yes or no?'],
     ['E| Good moment for a stop. New {tyres}, this lap. Are you happy with that?'],
     ['E| We think now, and {tyres}. Say no if you want a bit longer.'],
+  ],
+  'call.cover': [
+    ['E| {who} has stopped, from {gap} behind you, and will be quick on new tyres. Box this lap to cover?'],
+    ["E firm| {who} is in the pits, from {gap} behind you. If we don't answer, we could lose the place. Box this lap?"],
+  ],
+  'call.cover~': [
+    ['E| The car behind you has stopped, and will be quick on new tyres. Box this lap to cover?'],
+  ],
+  'call.undercut': [
+    ["E| You're stuck behind {who}. If we stop first, new tyres could get you past. Box this lap for the undercut?"],
+    ["E| {who} isn't going to let you by. We can stop first and try to jump them. Box this lap?"],
+  ],
+  'call.undercut~': [
+    ["E| You're stuck behind that car. If we stop first, new tyres could get you past. Box this lap for the undercut?"],
   ],
   'call.urgent': [
     ['E urgent| Box this lap, box this lap! {Tyre} tyres. Yes or no?'],
