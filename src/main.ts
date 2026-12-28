@@ -505,9 +505,9 @@ class Game {
       screen: () => this.replayScreen?.root ?? this.retireStatus ?? this.retireOverlay ?? this.screenRoot,
       // The titles take any button at all, and so does the controller page
       // while it waits for the one to use.
-      active: () => (this.screen !== 'racing' && this.screen !== 'intro' && !this.controllerScreen?.binding)
+      active: () => !this.building && ((this.screen !== 'racing' && this.screen !== 'intro' && !this.controllerScreen?.binding)
         || document.querySelector('.dialog-veil, .moment-over') !== null || this.pauseMenu.visible
-        || this.retireOverlay !== null || this.replayScreen !== null,
+        || (this.retireOverlay !== null && !this.photo) || this.replayScreen !== null),
       stickBusy: () => this.controllerScreen?.calibrating ?? false,
       onPad: () => { this.input.lastSource = 'gamepad'; },
     });
@@ -708,7 +708,11 @@ class Game {
     if (!inSession && this.scored !== this.engine) {
       if (this.engine) this.voices.hush(); else this.voices.leave();
     }
-    if (!inSession) { this.school?.dispose(); this.school = null; this.practice?.dispose(); this.practice = null; }
+    // Settings opened from the pause menu is a visit: the lesson, the practice
+    // job and the bar after a crash are all still wanted on the way back.
+    const left = !inSession && !this.visiting;
+    this.screenRoot.parentElement?.classList.toggle('visiting', this.visiting);
+    if (left) { this.school?.dispose(); this.school = null; this.practice?.dispose(); this.practice = null; }
     this.screenRoot.classList.toggle('hidden', inSession);
     this.hud.setVisible(inSession);
     // Keys are driving inputs only while there is a car to drive. `attach` runs
@@ -729,7 +733,7 @@ class Game {
     // The retirement controls belong to the track for the same reason. They no
     // longer pause the clock, but `dismissRetirement` still puts it back to
     // running, which is the state a screen change has to leave behind.
-    if (!inSession && (this.retireOverlay || this.retireStatus)) this.dismissRetirement();
+    if (left && (this.retireOverlay || this.retireStatus)) this.dismissRetirement();
     // Leaving the track cuts the car but keeps the context alive, so returning
     // to a session does not have to rebuild the whole graph.
     // A stage rendering behind a hidden menu is a GL context and a render loop
@@ -2939,7 +2943,7 @@ class Game {
 
     buildSetupScreen(body, {
       setup,
-      compound: raceStart ?? this.playerCompound ?? 'medium',
+      compound: raceStart ?? this.playerCompound ?? 'soft',
       team: this.playerTeam(),
       track: circuit,
       offerWets: circuit.rainChance > 0.08,
@@ -4548,6 +4552,8 @@ class Game {
       const offered: CompoundId[] = wetsLikely
         ? [...DRY_COMPOUNDS, ...WET_COMPOUNDS]
         : [...DRY_COMPOUNDS];
+      // A wet tyre picked somewhere it might rain is not a choice made here.
+      if (this.playerCompound && !offered.includes(this.playerCompound)) this.playerCompound = null;
       const chosen = isRace ? this.raceStartCompound(circuitId) : this.playerCompound ?? 'soft';
 
       const tyres = this.el('div', 'tyre-row', body);
@@ -5311,10 +5317,17 @@ class Game {
     this.loadingText.textContent = said;
   }
 
+  /** True from the press that starts a session until it is on the screen. */
+  private building = false;
+
   /** Builds the engine and loads the renderer for the queued session. */
   private launchSession(circuitId: string): void {
+    // A second press on Start while the first is still being answered.
+    if (this.building) return;
     const config = this.weekend[this.weekendIndex];
     if (!config) { this.afterWeekend(); return; }
+    this.building = true;
+    this.visiting = false;
 
     // `Restart session` is reachable from the retirement sheet and from the
     // pause menu, and either can be pressed while the previous session is being
@@ -5435,12 +5448,19 @@ class Game {
       this.clock.reset();
       this.clock.paused = false;
       this.input.menuOpen = false;
+      this.building = false;
       this.setLoading(false);
       this.setScreen('racing');
     }).catch((err: unknown) => {
       console.error(err);
+      this.building = false;
       this.setLoading(false);
-      showFatal('The circuit could not be built.', String(err), () => this.showMenu());
+      showFatal('The circuit could not be built.', String(err), () => {
+        // Or the next race would be run by the story's rules.
+        this.story.leave();
+        this.closeSession();
+        this.showMenu();
+      });
     });
   }
 
@@ -5872,11 +5892,18 @@ class Game {
     });
   }
 
+  /** True while Settings is open over a session that is only paused. */
+  private visiting = false;
+
   /** Settings, with Back leading into the paused session rather than the main menu. */
   private settingsFromPause(): void {
     // The menu is hidden rather than dismissed: the session is still there.
     this.pauseMenu.hide();
+    this.visiting = true;
+    this.showRetirementBar(false);
     this.showSettings(() => {
+      this.visiting = false;
+      this.showRetirementBar(true);
       this.setScreen('racing');
       this.setPaused(true);
     });
@@ -6373,6 +6400,11 @@ class Game {
     this.audio.setPaused(this.screen === 'racing' && this.clock.paused);
   }
 
+  /** Out of the way for something that covers the track, and back again after it. */
+  private showRetirementBar(on: boolean): void {
+    for (const bar of [this.retireOverlay, this.retireStatus]) if (bar) bar.style.visibility = on ? '' : 'hidden';
+  }
+
   private dismissRetirement(): void {
     this.retireOverlay?.remove();
     this.retireOverlay = null;
@@ -6456,6 +6488,7 @@ class Game {
     if (this.screen !== 'racing' || !engine || !car || this.photo) return;
     if (!this.clock.paused) this.setPaused(true);
     this.pauseMenu.hide();
+    this.showRetirementBar(false);
     this.hud.setVisible(false);
     const { director } = this.renderer;
     const mode = director.mode;
@@ -6477,6 +6510,7 @@ class Game {
         director.shot = null;
         director.setMode(mode);
         this.hud.setVisible(true);
+        this.showRetirementBar(true);
         this.setPaused(true);
       },
     });
@@ -6512,8 +6546,7 @@ class Game {
     if (!wasPaused) this.setPaused(true);
     this.pauseMenu.hide();
     this.hud.setVisible(false);
-    if (this.retireOverlay) this.retireOverlay.style.visibility = 'hidden';
-    if (this.retireStatus) this.retireStatus.style.visibility = 'hidden';
+    this.showRetirementBar(false);
     const { director } = this.renderer;
     const { mode, shot } = director;
     director.shot = null;
@@ -6537,8 +6570,7 @@ class Game {
         director.shot = shot;
         director.setMode(mode);
         this.renderer.jump();
-        if (this.retireOverlay) this.retireOverlay.style.visibility = '';
-        if (this.retireStatus) this.retireStatus.style.visibility = '';
+        this.showRetirementBar(true);
         this.hud.setVisible(!shot);
         this.setPaused(wasPaused);
       },
@@ -6573,6 +6605,8 @@ class Game {
     this.hud.setPitSheetOpen(false);
     this.renderer.unloadSession();
     this.engine = null;
+    this.visiting = false;
+    this.voices.leave();
   }
 
   /** The session that has been scored, so that nothing can score it again. */

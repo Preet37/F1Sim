@@ -109,6 +109,8 @@ export class MenuNav {
   }
 
   private onKey(e: KeyboardEvent): void {
+    // The Escape `back` sends to a dialog comes past here too.
+    if (!e.isTrusted) return;
     if (!this.opts.active() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') { e.preventDefault(); this.back(); return; }
     const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as Record<string, Dir>)[e.key];
