@@ -84,12 +84,12 @@ console.log('\n1. What a tier means, and what a device is started on');
 {
   // The tier table is the contract every gate in `src/render/` now reads.
   check(TIER_PROFILES.low.post === false && TIER_PROFILES.low.shadows === false
-    && TIER_PROFILES.low.msaa === false, 'low withholds post, shadows and MSAA');
+    && TIER_PROFILES.low.samples === 0, 'low withholds post, shadows and MSAA');
   check(TIER_PROFILES.medium.post === true && TIER_PROFILES.medium.shadows === false
-    && TIER_PROFILES.medium.msaa === false,
-    'medium is the post chain WITHOUT shadows or MSAA',
-    'the two most expensive items measured');
-  check(TIER_PROFILES.high.post && TIER_PROFILES.high.shadows && TIER_PROFILES.high.msaa,
+    && TIER_PROFILES.medium.samples === 2,
+    'medium is the post chain without shadows, and with half the edge samples',
+    'a staircase along every edge is what a medium picture was judged by');
+  check(TIER_PROFILES.high.post && TIER_PROFILES.high.shadows && TIER_PROFILES.high.samples === 4,
     'high is everything');
   check(TIER_PROFILES.medium.detail === 'high',
     'medium builds full-detail geometry',
@@ -318,13 +318,13 @@ async function main(): Promise<void> {
     check(st.shadowMapEnabled === want.shadows && st.sunCastsShadow === want.shadows,
       `three's shadow map is ${want.shadows ? 'on' : 'off'} and the sun ${want.shadows ? 'casts' : 'does not cast'}`,
       `shadowMap=${st.shadowMapEnabled} sun=${st.sunCastsShadow}`);
-    check(st.glAntialias === want.msaa,
-      `the GL context was allocated with antialias=${want.msaa}`,
+    check(st.glAntialias === want.samples > 0,
+      `the GL context was allocated with antialias=${want.samples > 0}`,
       `driver reports ${st.glAntialias}`);
     // The other home of MSAA. When the chain is on, the context attribute is
     // dead and this is the number that costs bandwidth.
-    check(want.post ? st.sceneSamples === (want.msaa ? 4 : 0) : st.sceneSamples === 0,
-      `the composer's scene target has ${want.post && want.msaa ? '4' : '0'} samples`,
+    check(st.sceneSamples === (want.post ? want.samples : 0),
+      `the composer's scene target has ${want.post ? want.samples : 0} samples`,
       `sceneSamples=${st.sceneSamples}`);
     check(st.featDetail === want.detail, `the mesh detail level is '${want.detail}'`);
   }
@@ -424,7 +424,7 @@ async function main(): Promise<void> {
         tier: ${JSON.stringify(tier)},
         post: ${JSON.stringify(tier)} !== 'low',
         shadows: ${JSON.stringify(tier)} === 'high',
-        msaa: false, adaptive: true,
+        msaa: false, samples: 0, adaptive: true,
       }));
       r.resolutionScale = 1; r.climbCeiling = 1;
       r.sessionTime = 1000; r.lastTierMoveAt = -1e9; r.comfortableFor = 0;
@@ -452,7 +452,7 @@ async function main(): Promise<void> {
     const heldAtCeiling = await page.evaluate(`(() => {
       const r = window.__game.renderer;
       r.applyResolved(Object.assign({}, r.features, {
-        tier: 'high', post: true, shadows: false, msaa: false, adaptive: true,
+        tier: 'high', post: true, shadows: false, msaa: false, samples: 0, adaptive: true,
       }));
       r.resolutionScale = 1; r.climbCeiling = 1;
       r.sessionTime = 1000; r.lastTierMoveAt = -1e9;
@@ -466,7 +466,7 @@ async function main(): Promise<void> {
     const demoted = await page.evaluate(`(() => {
       const r = window.__game.renderer;
       r.applyResolved(Object.assign({}, r.features, {
-        tier: 'high', post: true, shadows: false, msaa: false, adaptive: true,
+        tier: 'high', post: true, shadows: false, msaa: false, samples: 0, adaptive: true,
       }));
       r.resolutionScale = 0.5; r.climbCeiling = 0.5;
       r.sessionTime = 1000; r.lastTierMoveAt = -1e9;

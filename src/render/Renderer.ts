@@ -158,7 +158,7 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  * RAISED TO 0.4 when the captures moved into the repository, with a softer
  * `GRADES.day`: 0.333 left the inside of the car and shaded tarmac black.
  */
-const EXPOSURE = { day: 0.56, dusk: 0.37, night: 1.7 };
+const EXPOSURE = { day: 0.66, dusk: 0.37, night: 1.7 };
 
 /**
  * The same, under the generated sky.
@@ -512,7 +512,7 @@ export class Renderer {
 
     this.post = new PostFX(this.renderer, this.scene, this.director.camera, {
       post: this.features.post,
-      msaa: this.features.msaa,
+      samples: this.features.samples,
     });
 
     // A stated resolution ceiling applies to the very first frame, not from
@@ -567,7 +567,7 @@ export class Renderer {
     this.envProbe.reset();
     this.dressedWetness = -1;
     this.post.setEnabled(false);
-    this.post.setEnabled(this.features.post, this.features.msaa);
+    this.post.setEnabled(this.features.post, this.features.samples);
     this.post.setCamera(this.director.camera, this.scene);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
@@ -666,8 +666,8 @@ export class Renderer {
       });
     }
 
-    if (next.post !== prev.post || next.msaa !== prev.msaa) {
-      this.post.setEnabled(next.post, next.msaa);
+    if (next.post !== prev.post || next.samples !== prev.samples) {
+      this.post.setEnabled(next.post, next.samples);
       // The chain was rebuilt at the default size and has to be told the size
       // the game is actually running at, including the scaler's current
       // position. `applySize` is the one place that arithmetic lives.

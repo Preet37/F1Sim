@@ -522,9 +522,13 @@ const BASE_COLOUR = {
   // because a 2.6-intensity sun was compensating for it; under floodlights it
   // collapsed to a void with a car floating over it, while the reference
   // footage has night asphalt sitting at a comfortable mid grey. Dry road that
-  // has been rubbered in is darker than fresh, hence still under 0x40.
-  asphalt: new THREE.Color(0x44464b),
-  asphaltDark: new THREE.Color(0x3b3d42),
+  // has been rubbered in is darker than fresh.
+  //
+  // 0x44 was still too dark: its light is 0.06, half of what a worn road gives
+  // back, and a sunlit straight came out at 55 of 255 where a broadcast shows
+  // 110. The photograph on top is warm already, so this is not.
+  asphalt: new THREE.Color(0x5e5f60),
+  asphaltDark: new THREE.Color(0x525354),
   /** Scratch for the along-track shade drift; never read directly. */
   asphaltMix: new THREE.Color(),
   /** Pale, dusty gravel: what a run-off trap is actually filled with. */
@@ -547,7 +551,7 @@ const BASE_COLOUR = {
   wallStripe: new THREE.Color(0xd8dce2),
   /** Under a flyover, and other concrete in the shade. */
   wallBase: new THREE.Color(0x6f757e),
-  pit: new THREE.Color(0x33363c),
+  pit: new THREE.Color(0x474a4e),
   startLine: new THREE.Color(0xe8e8ea),
   /** Pit wall: pale concrete behind its boards. */
   pitWallFace: new THREE.Color(0xd7dade),
@@ -667,7 +671,7 @@ class StripBuilder {
    * `quadUp`'s single triangle. It exists because the road is no longer swept
    * as quads across its width: two node rows carrying different numbers of
    * vertices are zipped together (see `sweepRoadSpan`), and a zip is a run of
-   * triangles rather than a run of quads.
+   * triangles rather than a run of quads. True when b and c changed places.
    */
   triUpNormal(
     ax: number, ay: number, az: number,
@@ -675,8 +679,8 @@ class StripBuilder {
     cx: number, cy: number, cz: number,
     n: readonly number[],
     colour: THREE.Color,
-  ): void {
-    this.triUpN(ax, ay, az, bx, by, bz, cx, cy, cz, n, colour);
+  ): boolean {
+    return this.triUpN(ax, ay, az, bx, by, bz, cx, cy, cz, n, colour);
   }
 
   private triUpN(
@@ -685,7 +689,7 @@ class StripBuilder {
     cx: number, cy: number, cz: number,
     n: readonly number[],
     colour: THREE.Color,
-  ): void {
+  ): boolean {
     const up = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
     const push = (x: number, y: number, z: number) => {
       this.positions.push(x, y, z);
@@ -695,6 +699,7 @@ class StripBuilder {
     push(ax, ay, az);
     if (up >= 0) { push(bx, by, bz); push(cx, cy, cz); }
     else { push(cx, cy, cz); push(bx, by, bz); }
+    return up < 0;
   }
 
   /**
@@ -1549,11 +1554,20 @@ export function buildTrackMeshes(
    *    78-97% of a lap where the road is straight or flat, and it is
    *    byte-identical there.
    */
+  /** For every corner of the road's triangles, in their order: see `lane`. */
+  const lanes: number[] = [];
+  const marks = brakingMarks(track);
   const sweepRoadSpan = (
     s0: ReturnType<typeof frameLerp>, s1: ReturnType<typeof frameLerp>,
-    nA: number, nB: number, rn: readonly number[], colour: THREE.Color,
+    nA: number, nB: number, rn: readonly number[], colour: THREE.Color, at: number,
   ): void => {
     let p = 0, q = 0;
+    /** Metres along, metres across, metres from the racing line, and how hard they brake here. */
+    const lane = (far: 0 | 1, share: number): [number, number, number, number] => {
+      const n = (at + far) % count, lat = share * (far ? s1 : s0).hw;
+      return [(at + far) * (track.length / count), lat, lat - track.lineOffset[n], marks[n]];
+    };
+    let la = lane(0, -1), lb = lane(1, -1);
     let a = framePt(s0, -s0.hw, Y_ROAD);
     let b = framePt(s1, -s1.hw, Y_ROAD);
     while (p < nA || q < nB) {
@@ -1562,18 +1576,20 @@ export function buildTrackMeshes(
       const takeA = q >= nB || (p < nA && (-1 + (2 * (p + 1)) / nA) < (-1 + (2 * (q + 1)) / nB));
       if (takeA) {
         p++;
-        const next = framePt(s0, (-1 + (2 * p) / nA) * s0.hw, Y_ROAD);
-        road.triUpNormal(
+        const next = framePt(s0, (-1 + (2 * p) / nA) * s0.hw, Y_ROAD), ln = lane(0, -1 + (2 * p) / nA);
+        const turned = road.triUpNormal(
           a[0], a[1], a[2], next[0], next[1], next[2], b[0], b[1], b[2], rn, colour,
         );
-        a = next;
+        lanes.push(...la, ...(turned ? [...lb, ...ln] : [...ln, ...lb]));
+        a = next; la = ln;
       } else {
         q++;
-        const next = framePt(s1, (-1 + (2 * q) / nB) * s1.hw, Y_ROAD);
-        road.triUpNormal(
+        const next = framePt(s1, (-1 + (2 * q) / nB) * s1.hw, Y_ROAD), ln = lane(1, -1 + (2 * q) / nB);
+        const turned = road.triUpNormal(
           a[0], a[1], a[2], next[0], next[1], next[2], b[0], b[1], b[2], rn, colour,
         );
-        b = next;
+        lanes.push(...la, ...(turned ? [...lb, ...ln] : [...ln, ...lb]));
+        b = next; lb = ln;
       }
     }
   };
@@ -1741,7 +1757,7 @@ export function buildTrackMeshes(
       // ACROSS the width as well as along it — see `roadLaneAt`. One column on
       // both rows is the old single quad, byte for byte, and one column is what
       // comes back everywhere the road is straight or flat.
-      sweepRoadSpan(s0, s1, laneRowAt(a + k), laneRowAt(a + k + 1), rn, shade);
+      sweepRoadSpan(s0, s1, laneRowAt(a + k), laneRowAt(a + k + 1), rn, shade, a + k);
 
       // --- White lines at the track edge ----------------------------------
       //
@@ -2369,8 +2385,8 @@ export function buildTrackMeshes(
 
   /** Sand, dune and scrub: no lawn anywhere. */
   const bare = isStreet || track.def.scenery === 'desert' || track.def.scenery === 'coastal';
-  addMesh(root, road, false, geometries, materials, detail, SURFACES.asphalt, 0,
-    ROAD_MESH_NAME);
+  addMesh(root, road, false, geometries, materials, detail, SURFACES.track, 0, ROAD_MESH_NAME,
+    (geo) => { geo.setAttribute('aLane', new THREE.Float32BufferAttribute(lanes, 4)); return undefined; });
   // Biased in the order they are stacked: kerbs over paint over road over
   // run-off, so a depth tie anywhere in that stack resolves the way the
   // millimetres say it should.
@@ -2887,6 +2903,27 @@ export function buildTrackMeshes(
   };
 }
 
+/**
+ * How much rubber is left in streaks at each node: a lot where they brake
+ * hardest, some where they get back on the power out of a slow corner.
+ */
+function brakingMarks(track: TrackSpline): Float32Array {
+  const { count, targetSpeed: v } = track, step = track.length / count, raw = new Float32Array(count), out = new Float32Array(count);
+  const over = Math.max(1, Math.round(12 / step));
+  for (let i = 0; i < count; i++) {
+    const w = v[(i + over) % count], a = (v[i] * v[i] - w * w) / (2 * over * step);
+    raw[i] = a > 0 ? Math.min(1, Math.max(0, (a - 9) / 22)) : Math.min(0.55, Math.max(0, (-a - 5) / 9)) * (v[i] < 45 ? 1 : 0);
+  }
+  // Nobody starts to brake at the same metre as the driver before.
+  const soft = Math.round(18 / step);
+  for (let i = 0; i < count; i++) {
+    let sum = 0;
+    for (let k = -soft; k <= soft; k++) sum += raw[(i + k + count) % count];
+    out[i] = sum / (2 * soft + 1);
+  }
+  return out;
+}
+
 function addMesh(
   root: THREE.Group,
   builder: StripBuilder,
@@ -2921,8 +2958,8 @@ function addMesh(
    * inverts. Same reason `Terrain` exports `GROUND_MESH_NAME`.
    */
   name = '',
-  /** Another material than the usual, for this shape. */
-  made?: (geo: THREE.BufferGeometry) => THREE.MeshStandardMaterial,
+  /** Finishes the shape, and gives it another material than the usual if it wants one. */
+  made?: (geo: THREE.BufferGeometry) => THREE.MeshStandardMaterial | undefined,
 ): void {
   const geo = builder.build();
   if (!geo) return;

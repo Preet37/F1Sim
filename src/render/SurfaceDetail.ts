@@ -195,6 +195,8 @@ export interface SurfaceProfile {
    * (rubber goes over the lines and over the kerbs at an apex), grass none.
    */
   rubber?: number;
+  /** This is the circuit itself: it knows how far along and across it is (`aLane`), and shows what has been driven on it. */
+  driven?: true;
 }
 
 /** x: relief on or off. y: write how wet the road is into the frame's alpha. */
@@ -427,6 +429,9 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     wetResponse: 0.4,
   },
 };
+
+/** The same asphalt where it is raced on. The pit lane and the roads round it have not been. */
+SURFACES.track = { ...SURFACES.asphalt, driven: true };
 
 /* ---------------------------------------------------------------------------
  * THE BUMP BAND LIMIT — issue #48.
@@ -1220,6 +1225,48 @@ export class SurfaceDetail {
     `;
 
     /**
+     * What has been driven on it: drawn along the road and not across the map.
+     *
+     * A road that thousands of laps have gone over is streaked the way the cars
+     * went. Everything here is long and thin in that direction, so it slides
+     * under the car without sparkling, and it is what the eye reads speed from.
+     *
+     *  - the groove: two wheel tracks either side of the line, a little darker;
+     *  - tyre marks where they brake, in ones and twos, each its own length;
+     *  - old rubber and dust in long streaks over the whole width;
+     *  - the machine laid the road in strips, each a slightly other grey, and
+     *    now and then a stretch of it is newer than the rest.
+     */
+    const drivenCode = !profile.driven ? '' : /* glsl */`
+      float laneW = fwidth(vLane.y) + 1e-4;
+      float streak = texture2D(uGrain, vec2(vLane.x * 0.0031, vLane.y * 0.21)).b;
+      float thread = texture2D(uGrain, vec2(vLane.x * 0.0083 + 0.37, vLane.y * 0.93)).b;
+      float wander = (texture2D(uGrain, vec2(vLane.x * 0.0011, 0.17)).g - 0.5) * 1.1;
+      float off = vLane.z + wander;
+      float broad = exp(-off * off * 0.16);
+      float wheel = abs(abs(off) - 0.82);
+      float groove = broad * 0.55 + exp(-wheel * wheel * 7.0) * 0.45;
+      dMix *= 1.0 - groove * (0.13 + 0.16 * streak);
+      // Off it, the dust is paler than the road.
+      dMix *= 1.0 + (1.0 - broad) * 0.07;
+      dMix *= 0.9 + 0.2 * mix(streak, thread, 0.4);
+      if (vLane.w > 0.01) {
+        float which = floor(off / 0.42), within = abs(fract(off / 0.42) - 0.5) * 0.42;
+        vec2 dice = fract(sin(vec2(which * 12.9898, which * 78.233)) * 43758.5453);
+        float run = texture2D(uGrain, vec2(vLane.x * 0.0052 + dice.x, dice.y)).g;
+        float line = 1.0 - smoothstep(0.05 + 0.06 * dice.y, 0.17 + laneW, within);
+        float mark = line * smoothstep(0.58, 0.74, run + vLane.w * 0.1) * exp(-off * off * 0.09);
+        dMix *= 1.0 - mark * vLane.w * 0.3 * clamp(0.3 / laneW, 0.0, 1.0);
+      }
+      float strip = floor(vLane.y / 4.1 + 0.5);
+      float laid = floor(vLane.x / 310.0 + 0.6 * sin(vLane.x / 610.0));
+      float tone = fract(sin(strip * 41.7 + laid * 17.3) * 9375.5453);
+      dMix *= 0.955 + 0.09 * tone;
+      float join = min(fract(vLane.y / 4.1 + 0.5), 1.0 - fract(vLane.y / 4.1 + 0.5)) * 4.1;
+      dMix *= 1.0 - 0.2 * (1.0 - smoothstep(0.012, 0.03 + laneW, join)) * clamp(0.05 / laneW, 0.0, 1.0);
+    `;
+
+    /**
      * The photograph's albedo, divided by its own mean.
      *
      * `uPhotoInvMean` is measured from the image at load time rather than
@@ -1376,11 +1423,12 @@ export class SurfaceDetail {
       }
 
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           vDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          ${profile.driven ? 'vLane = aLane;' : ''}
           ${!profile.upright ? '' : /* glsl */`
             vec3 sdFace = mat3(modelMatrix) * objectNormal;
             float sdFlat = length(sdFace.xz);
@@ -1394,6 +1442,7 @@ export class SurfaceDetail {
           #include <common>
           varying vec3 vDetailPos;
           ${profile.upright ? 'varying vec2 vUpright;' : ''}
+          ${profile.driven ? 'varying vec4 vLane;' : ''}
           uniform sampler2D uGrain;
           uniform sampler2D uGrainNormal;
           uniform vec2 uScale;
@@ -1518,6 +1567,7 @@ export class SurfaceDetail {
           ${seamCode}
           ${patchCode}
           ${rubberCode}
+          ${drivenCode}
           ${wetCode}
           diffuseColor.rgb *= dMix;
           // The photograph goes on the DRY surface, under the rubber tint and
@@ -1660,7 +1710,7 @@ export class SurfaceDetail {
     // or three.js hands the second one the first one's compiled shader and
     // every surface silently gets the asphalt profile.
     material.customProgramCacheKey = () =>
-      `sd:h${reliefM}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
+      `sd:h${reliefM}${profile.driven ? 'd' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
       `:${patches}:${profile.patchScale ?? 0}:${rubber}` +

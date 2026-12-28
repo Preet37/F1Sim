@@ -67,8 +67,9 @@
  * A device can easily afford one and not another, and the binary tier forced
  * an all-or-nothing choice for which "nothing" was always the answer on a
  * phone. `medium` exists to name the middle: the picture the post chain gives
- * (bloom, the grade, contact AO) without the shadow map or the multisample
- * resolve, which measured as the two most expensive individual items.
+ * (bloom, the grade, contact AO) without the shadow map, and with half the
+ * edge samples: a car whose every edge is a staircase is the first thing
+ * anybody sees, and two samples take most of the stairs away.
  *
  * Each switch can also be overridden on its own, because a tier is a guess and
  * the player is the one looking at the screen.
@@ -88,7 +89,7 @@ export interface GraphicsSettings {
   post: GraphicsPref;
   /** Real sun shadows from a 2048-square cascade following the car. */
   shadows: GraphicsPref;
-  /** 4x multisampling. Cannot change without a new GL context. */
+  /** Multisampling: as much as the tier has, or 4x where it has none. Cannot change without a new GL context. */
   msaa: GraphicsPref;
   /**
    * Ceiling on the dynamic resolution scaler, or `auto` for the tier's.
@@ -114,7 +115,8 @@ export const RESOLUTION_CHOICES: readonly number[] = [0.5, 0.75, 0.9, 1];
 export interface TierProfile {
   post: boolean;
   shadows: boolean;
-  msaa: boolean;
+  /** Pictures of every edge that are averaged into one. None is no smoothing. */
+  samples: 0 | 2 | 4;
   maxResolutionScale: number;
   /**
    * The binary level handed to the mesh builders.
@@ -141,10 +143,10 @@ export const TIER_PROFILES: Record<QualityTier, TierProfile> = {
    * game look cheap for a year (PROJECT.md §6, "Rendering: the single biggest
    * fix").
    */
-  low: { post: false, shadows: false, msaa: false, maxResolutionScale: 1, detail: 'low' },
+  low: { post: false, shadows: false, samples: 0, maxResolutionScale: 1, detail: 'low' },
   /**
-   * The post chain, at full mesh detail, without the two passes that measured
-   * most expensive.
+   * The post chain, at full mesh detail, without the shadow map and with half
+   * the edge samples.
    *
    * This is the tier that did not exist and is the entire point of the issue.
    * The post chain is what supplies bloom, the colour grade and the contact
@@ -152,14 +154,16 @@ export const TIER_PROFILES: Record<QualityTier, TierProfile> = {
    * difference between the two old tiers — and it costs one full-screen pass
    * per stage rather than a second render of the scene.
    */
-  medium: { post: true, shadows: false, msaa: false, maxResolutionScale: 1, detail: 'high' },
+  medium: { post: true, shadows: false, samples: 2, maxResolutionScale: 1, detail: 'high' },
   /** Everything. */
-  high: { post: true, shadows: true, msaa: true, maxResolutionScale: 1, detail: 'high' },
+  high: { post: true, shadows: true, samples: 4, maxResolutionScale: 1, detail: 'high' },
 };
 
 /** Everything the renderer needs to know, after preferences are applied. */
 export interface ResolvedGraphics extends TierProfile {
   tier: QualityTier;
+  /** Whether edges are smoothed at all. */
+  msaa: boolean;
   /** What `auto` would have picked. Equal to `tier` unless forced. */
   detectedTier: QualityTier;
   /** True when the tier is being measured rather than stated. */
@@ -251,7 +255,9 @@ export function applyOverrides(
   };
   const post = pick(prefs.post, base.post, 'post');
   const shadows = pick(prefs.shadows, base.shadows, 'shadows');
-  const msaa = pick(prefs.msaa, base.msaa, 'msaa');
+  const msaa = pick(prefs.msaa, base.samples > 0, 'msaa');
+  // Asked for by name on a tier that has none, it is the full number.
+  const samples = !msaa ? 0 : base.samples || 4;
   let maxResolutionScale = base.maxResolutionScale;
   if (prefs.resolution !== 'auto' && typeof prefs.resolution === 'number'
     && Number.isFinite(prefs.resolution)) {
@@ -268,6 +274,7 @@ export function applyOverrides(
     post,
     shadows,
     msaa,
+    samples,
     maxResolutionScale,
     detail: base.detail,
     overridden,
