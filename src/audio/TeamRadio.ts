@@ -38,6 +38,12 @@ export const SPEECH_SENTENCE_PAUSE_MS = 100;
 /** Nobody says more than this in one go. */
 const MAX_LINE_CHARS = 220;
 const DEFAULT_TTL_MS = 8000;
+/**
+ * How long a line waits for its recording before the key goes down. Reading one takes a few
+ * hundredths of a second, except on a computer that is busy starting a race, and there a line
+ * used to go by with only its words.
+ */
+const PATIENCE_MS = 4000;
 /** How long a clip that is not decoded yet is waited for, once the key is down. */
 const LATE_MS = 700;
 /** What a line that cannot wait is queued at. */
@@ -118,6 +124,9 @@ interface QueueItem {
   answers: boolean;
   /** Being decoded while it waits. Null when there is nothing to hear. */
   take: Promise<Take | null> | null;
+  /** Whether the recording is here, or is known not to be coming. */
+  ready: boolean;
+  askedAt: number;
 }
 
 /** Turns the rest of the mix down, supplied by whoever owns it. */
@@ -222,7 +231,13 @@ export class TeamRadio {
       expiresAt: now() + (opts.ttlMs ?? DEFAULT_TTL_MS),
       answers: opts.answers === true,
       take: parts && this.bank ? this.bank.prepare(parts) : null,
+      ready: !parts,
+      askedAt: now(),
     };
+    if (item.take) {
+      void item.take.catch(() => null).then(() => { item.ready = true; this.pump(); });
+      window.setTimeout(() => this.pump(), PATIENCE_MS);
+    }
 
     if (opts.tag) {
       const at = this.queue.findIndex((q) => q.tag === opts.tag);
@@ -289,6 +304,7 @@ export class TeamRadio {
         this.emit({ type: 'end', transmission: item.transmission, reason: 'stale' });
         continue;
       }
+      if (!item.ready && t < item.askedAt + PATIENCE_MS) return;
       this.queue.shift();
       this.begin(item);
       return;
