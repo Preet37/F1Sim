@@ -174,7 +174,7 @@ export class Hud {
 
   private tyreCompound!: HTMLElement;
   /** The stop to come, beside the tyres it is about, and the letter of the next set. */
-  private tyrePlan!: HTMLElement;
+  private tyrePlanWords!: HTMLElement;
   private tyreNext!: HTMLElement;
   private tyrePlanSeen = '';
   private tyreWearFront!: HTMLElement;
@@ -652,9 +652,10 @@ export class Hud {
     const carPanel = this.el('hud-panel hud-carstate', this.root);
     const tyreHeader = this.el('hud-tyreheader', carPanel);
     this.tyreCompound = this.el('hud-compound', tyreHeader, '');
-    this.tyrePlan = this.el('hud-tyreplan', tyreHeader, '');
+    const plan = this.el('hud-tyreplan', tyreHeader, '');
     this.tyreNext = document.createElement('b');
-    this.tyrePlan.append(document.createTextNode(''), this.tyreNext);
+    this.tyrePlanWords = document.createElement('span');
+    plan.append(this.tyrePlanWords, this.tyreNext);
 
     const tyreGrid = this.el('hud-tyregrid', carPanel);
     const fWrap = this.el('hud-tyrewrap', tyreGrid);
@@ -1306,7 +1307,7 @@ export class Hud {
     const plan = !race ? '' : player.targetPitLap > 0 ? 'Stop lap ' + player.targetPitLap + ' ' : 'To the end';
     if (this.tyrePlanSeen !== plan + next) {
       this.tyrePlanSeen = plan + next;
-      this.tyrePlan.firstChild!.textContent = plan;
+      this.tyrePlanWords.textContent = plan;
       this.tyreNext.textContent = next ? getCompound(next).code : '';
       if (next) this.tyreNext.style.color = compoundInk(next);
     }
