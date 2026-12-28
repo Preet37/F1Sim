@@ -6219,6 +6219,9 @@ table.standings tr.me td.who { font-weight: 700; }
   /* A question has two buttons under it, so it keeps the one line that asks it. */
   .hud.is-touch .hud-radiocard:has(.radio-choice:not([style*='none'])) .radio-turn:nth-child(n+2) { display: none !important; }
   .hud.is-touch .radio-btn { min-height: 32px; font-size: 13px; }
+  .hud.is-touch .timing-small { gap: 7px; }
+  .hud.is-touch .timing-item { gap: 3px; }
+  .hud.is-touch :is(.timing-label, .timing-value) { font-size: 11px; }
 }
 
 /* --- Held sideways ---------------------------------------------------- */
@@ -6324,6 +6327,8 @@ table.standings tr.me td.who { font-weight: 700; }
 /* The narrow ones: no room for the commentary under the car, so it has the sky. */
 @media (max-height: 470px) and (orientation: landscape) and (max-width: 740px) {
   .hud.is-touch .cue-tag { display: none; }
+  .hud.is-touch .hud-fuelrow > :first-child { font-size: 0; }
+  .hud.is-touch .hud-fuelrow > :first-child::before { content: 'Fuel'; font-size: 11px; }
   .hud.is-touch .help-grid { font-size: 11px; line-height: 1.15; gap: 3px 6px; }
   .hud.is-touch .help-grid .k { min-width: 0; padding: 1px 5px; }
   .hud.is-touch .hud-subtitle, .hud.is-touch[data-steer='stick'] .hud-subtitle { top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); bottom: auto; right: var(--strip-r); }
