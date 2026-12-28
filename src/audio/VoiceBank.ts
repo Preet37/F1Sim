@@ -24,7 +24,7 @@ import { PACKS } from './packs';
 type Row = [offset: number, bytes: number, ms: number, pre: number, words?: number[] | 0, mouth?: string];
 
 interface Pack { data: ArrayBuffer; base: number; clips: Record<string, Row> }
-interface Decoded { buffer: AudioBuffer; start: number; seconds: number; loudness: Float32Array }
+interface Decoded { buffer: AudioBuffer; start: number; seconds: number; loudness: Float32Array; hiss: Float32Array }
 
 /** Some pieces, decoded and laid out in time. */
 export interface Take {
@@ -247,15 +247,17 @@ function trim(buffer: AudioBuffer, seconds: number, pre: number): Decoded {
   const start = Math.max(0, first / rate - pre);
   const long = Math.min(seconds, buffer.duration - start);
   const step = rate / LEVELS_PER_S;
-  const loudness = new Float32Array(Math.ceil(long * LEVELS_PER_S));
+  const loudness = new Float32Array(Math.ceil(long * LEVELS_PER_S)), hiss = new Float32Array(loudness.length);
   for (let i = 0; i < loudness.length; i++) {
-    let sum = 0;
+    let sum = 0, turns = 0;
     const from = Math.floor(start * rate + i * step);
     const to = Math.min(x.length, Math.floor(from + step));
-    for (let j = from; j < to; j++) sum += x[j] * x[j];
+    for (let j = from; j < to; j++) { sum += x[j] * x[j]; if (j > from && x[j] < 0 !== x[j - 1] < 0) turns++; }
     loudness[i] = Math.min(1, Math.sqrt(sum / Math.max(1, to - from)) * 4);
+    // An S crosses the middle thousands of times a second, a vowel some hundreds.
+    if (loudness[i] > 0.02) hiss[i] = Math.min(1, Math.max(0, (turns * LEVELS_PER_S / 2 - 1800) / 1500));
   }
-  return { buffer, start, seconds: long, loudness };
+  return { buffer, start, seconds: long, loudness, hiss };
 }
 
 /** When each word of a piece starts. `1.4` is one word here and three in the recording. */

@@ -57,8 +57,8 @@ export interface PersonOptions {
 /** Skin and clothes. On clothes `extra.x` says where the hands are. On a face it is the lids: how far each part slides, their edge, and what is behind the eye. */
 export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.relief, roughness: 1, metalness: 0 });
-  // The inside of a jacket shows where it stands off a lap. Its shadow is still thrown by its far side.
-  if (!o.skin) { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; }
+  // The inside of a jacket shows where it stands off a lap, and the inside of a cheek where a mouth is open. The shadow is still thrown by the far side.
+  m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide;
   m.onBeforeCompile = (s: Shader) => {
     s.uniforms.fineMap = { value: p.fine };
     s.uniforms.fineScale = { value: o.fineScale };
@@ -99,10 +99,9 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     f = f.replace('#include <roughnessmap_fragment>', `cavity = ( texture2D( fineMap, vNormalMapUv * fineScale ).b * 2.0 - 1.0 ) * kind.x;
       float roughnessFactor = saturate( texture2D( normalMap, vNormalMapUv ).b - 0.10 * cavity ); diffuseColor.rgb *= 1.0 + 0.10 * cavity;`);
     // It is dark up a sleeve. A crease turned over by a bent knee is not the inside, whichever way its triangles face.
-    if (!o.skin) {
-      f = f.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ?', '( gl_FrontFacing || dot( vNormal, vViewPosition ) > 0.0 ) ?'));
-      f = f.replace('#include <opaque_fragment>', 'if ( faceDirection < 0.0 ) outgoingLight = outgoingLight * 0.4 + vec3( 0.006, 0.007, 0.009 );\n#include <opaque_fragment>');
-    }
+    f = f.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ?', `( gl_FrontFacing || dot( vNormal, vViewPosition ) > ${o.skin ? '-0.4 * length( vNormal ) * length( vViewPosition )' : '0.0'} ) ?`));
+    // The inside of a cheek is as dark a red as the rest of a mouth. Where the face only just turns away it is still its outside, or it would have a dark line round it.
+    f = f.replace('#include <opaque_fragment>', `if ( faceDirection < 0.0 ) outgoingLight = ${o.skin ? 'vec3( 0.016, 0.0035, 0.003 )' : 'outgoingLight * 0.4 + vec3( 0.006, 0.007, 0.009 )'};\n#include <opaque_fragment>`);
     // And where a shadow ends on skin, it ends in red.
     f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? bleed( $1 ) : vec3( 1.0 );'));
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;
@@ -232,14 +231,17 @@ export function hairMaterial(map: THREE.Texture, look: HairLook): THREE.MeshStan
 }
 
 export function mouthMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.24, metalness: 0 });
+  // A tooth has a front and no back, and in a mouth that is open the far row is seen from behind: without its inside it is a black hole with splinters in it.
+  // Light goes through a cheek. Quite black, the gap beside the tongue looks like a tooth knocked out.
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.24, metalness: 0, side: THREE.DoubleSide, emissive: new THREE.Color(0.034, 0.008, 0.007) });
   m.onBeforeCompile = (s: Shader) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec3 tooth;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntooth = extra.rgb;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntooth = extra.rgb;\n// The bag of the cheeks, by its colour: a wide smile pulls the face in further than it hangs.\nif ( extra.g < 0.25 * extra.r ) { transformed.x *= 0.86; transformed.z -= 0.004; }')
       // Four millimetres further off than it is, for the depth only: a cheek pulled in by a word stays in front of it.
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 behind = projectionMatrix * vec4( mvPosition.xy, mvPosition.z - 0.004, 1.0 ); gl_Position.z = behind.z / behind.w * gl_Position.w;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 tooth;')
-      .replace('#include <map_fragment>', 'diffuseColor.rgb *= tooth;')
+      // Teeth and gums only, by their colour. The bag of the cheeks would otherwise shut the mouth from outside.
+      .replace('#include <map_fragment>', 'if ( ! gl_FrontFacing && tooth.g < 0.31 * tooth.r ) discard; diffuseColor.rgb *= tooth;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nfloat wet = smoothstep( 0.0, 0.35, tooth.r ); wet *= mix( 0.35, 1.0, smoothstep( 0.5, 0.8, tooth.g / max( tooth.r, 0.01 ) ) ); reflectedLight.directSpecular *= wet * 0.4; reflectedLight.indirectSpecular *= wet * 0.4; reflectedLight.directDiffuse *= 0.42; reflectedLight.indirectDiffuse *= 0.8;');
   };
   return m;
