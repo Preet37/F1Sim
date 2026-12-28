@@ -6177,16 +6177,16 @@ table.standings tr.me td.who { font-weight: 700; }
 .touch-drs { bottom: calc(14px + var(--safe-b) + var(--pad-h) / 2); font-size: 13px; }
 .touch-battery { bottom: calc(10px + var(--safe-b)); }
 /* Both pedals are on the right here, so the two buttons lie along the top of them. The
-   camera behind the driver's head has a mirror beside the pedal, so there as well. The
+   cameras over the driver's head have a mirror beside the pedal, so there as well. The
    driver's own eye has its mirror above the pedals instead, and keeps them at the side. */
 .hud[data-steer='stick']:not([data-camera='driver']) :is(.touch-drs, .touch-battery),
-.hud[data-camera='cockpit'] :is(.touch-drs, .touch-battery) {
+.hud:is([data-camera='cockpit'], [data-camera='onboard-t']) :is(.touch-drs, .touch-battery) {
   --row: calc(max(var(--pad-r), 190px + var(--safe-r)) - 10px - var(--safe-r));
   bottom: calc(var(--pad-top) + 8px); height: 38px; line-height: 1.2; font-size: 11.5px;
   right: calc(10px + var(--safe-r)); width: calc((var(--row) - 8px) / 2);
 }
 .hud[data-steer='stick']:not([data-camera='driver']) .touch-drs,
-.hud[data-camera='cockpit'] .touch-drs { right: calc(18px + var(--safe-r) + (var(--row) - 8px) / 2); }
+.hud:is([data-camera='cockpit'], [data-camera='onboard-t']) .touch-drs { right: calc(18px + var(--safe-r) + (var(--row) - 8px) / 2); }
 .touch-drs.armed { border-color: var(--good); color: #a5f3c5; }
 .touch-drs.active { background: var(--good); border-color: var(--good); color: #08130c; }
 .touch-battery.ers-push, .touch-battery.ers-overtake { color: #ffd23a; border-color: rgba(255, 210, 58, .6); }
@@ -6255,6 +6255,7 @@ table.standings tr.me td.who { font-weight: 700; }
   }
   .hud.is-touch.is-hurt .hud-map { display: none; }
   .hud.is-touch .hud-damage { left: calc(var(--pad-l) + 8px); right: auto; top: auto; bottom: calc(10px + var(--safe-b)); }
+  .hud.is-touch .hud-damage svg { width: 100%; height: calc(var(--pad-top) - 84px - var(--safe-b)); }
 
   /* The right column: the times, the speed, the right thumb, and the three buttons
      down the side of it. */
@@ -6294,6 +6295,13 @@ table.standings tr.me td.who { font-weight: 700; }
   .hud.is-touch[data-camera='driver'] .timing-small { display: none; }
   .hud.is-touch[data-camera='driver'] .hud-wheel { top: calc(82px + var(--safe-t)); }
 
+  /* With mirrors in shot there is only room for the words of it. */
+  .hud.is-touch[data-mirrors] .hud-damage svg { display: none; }
+  .hud.is-touch:is([data-camera='cockpit'], [data-camera='onboard-t']).is-hurt .hud-gaps { display: none; }
+  .hud.is-touch:is([data-camera='cockpit'], [data-camera='onboard-t']) .hud-damage {
+    left: calc(13px + var(--safe-l) + var(--col-l) * 0.57); bottom: calc(var(--pad-top) + 6px); width: calc(var(--col-l) * 0.43 - 3px); box-sizing: border-box;
+  }
+
   /* A stop being chosen has the left column to itself. */
   .hud.is-touch.pit-open :is(.hud-tower, .hud-carstate, .hud-gaps) { display: none; }
   .hud.is-touch.pit-open .hud-notices, .hud.is-touch.pit-open[data-mirrors] .hud-notices {
@@ -6312,6 +6320,60 @@ table.standings tr.me td.who { font-weight: 700; }
   .hud.is-touch .help-title { display: none; }
   .hud.is-touch .help-grid { grid-template-columns: auto 1fr; gap: 3px 8px; line-height: 1.2; }
   .hud.is-touch:has(.hud-help.visible) :is(.hud-tower, .hud-carstate, .hud-gaps) { visibility: hidden; }
+}
+/* The narrow ones: no room for the commentary under the car, so it has the sky. */
+@media (max-height: 470px) and (orientation: landscape) and (max-width: 740px) {
+  .hud.is-touch .cue-tag { display: none; }
+  .hud.is-touch .help-grid { font-size: 11px; line-height: 1.15; gap: 3px 6px; }
+  .hud.is-touch .help-grid .k { min-width: 0; padding: 1px 5px; }
+  .hud.is-touch .hud-subtitle, .hud.is-touch[data-steer='stick'] .hud-subtitle { top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); bottom: auto; right: var(--strip-r); }
+}
+
+/* --- Held upright ----------------------------------------------------- */
+@media (max-width: 620px) and (orientation: portrait) {
+  /* The panels stop where the road starts, about a quarter of the way down. Messages
+     and buttons hang under them, and `--cols-bottom` is where that is. */
+  .hud.is-touch .hud-carstate { top: auto; bottom: 72vh; left: calc(10px + var(--safe-l)); right: auto; width: 192px; box-sizing: border-box; }
+  .hud.is-touch .hud-timing { top: calc(8px + var(--safe-t)); }
+  .hud.is-touch .timing-sector { padding-top: 1px; padding-bottom: 2px; }
+  .hud.is-touch .hud-wheel { top: calc(118px + var(--safe-t)); }
+  .hud.is-touch .hud-gaps { top: calc(200px + var(--safe-t)); }
+  .hud.is-touch .hud-map { display: none; }
+  .hud.is-touch .timing-lap.is-untimed { font-size: 17px; line-height: 1.17; }
+  .hud.is-touch .hud-buttons { top: calc(var(--cols-bottom, 236px) + 6px); bottom: auto; gap: 5px; }
+  .hud.is-touch .hud-btn { box-sizing: border-box; min-width: 0; width: 56px; height: 34px; padding: 0 2px; white-space: normal; text-align: center; line-height: 1.1; }
+  .hud.is-touch .hud-weather { top: calc(var(--cols-bottom, 236px) + 126px); bottom: auto; left: auto; right: calc(10px + var(--safe-r)); padding: 4px 6px; gap: 0; }
+  .hud.is-touch :is(.weather-glyph, .weather-temps) { display: none; }
+  .hud.is-touch .hud-damage { top: calc(var(--cols-bottom, 236px) + 134px); bottom: auto; left: calc(10px + var(--safe-l)); right: auto; }
+  .hud.is-touch .hud-startlights { top: calc(var(--cols-bottom, 236px) + 8px); }
+  .hud.is-touch:not(.pit-open) .hud-notices {
+    left: calc(10px + var(--safe-l)); right: calc(74px + var(--safe-r)); margin-inline: 0;
+    top: var(--strip-rail, 242px); bottom: 48vh;
+  }
+  .hud.is-touch .hud-subtitle {
+    left: calc(10px + var(--safe-l)); right: calc(74px + var(--safe-r)); top: var(--strip-top, 242px); bottom: auto;
+    transform: none; width: auto; max-width: none; font-size: 11.5px; line-height: 1.25;
+  }
+  .hud.is-touch ~ .render-tier-notice {
+    left: 10px !important; right: 74px; top: var(--strip-top, 242px); bottom: auto !important;
+    transform: none !important; max-width: none !important; padding: 6px 12px !important;
+  }
+  /* Between the two pads, where the car is not. */
+  .hud.is-touch[data-steer][data-camera] :is(.touch-drs, .touch-battery) {
+    left: calc(var(--pad-l) + 8px); right: calc(var(--pad-r) + 8px); width: auto; height: calc((var(--pad-h) - 8px) / 2); font-size: 11.5px;
+  }
+  .hud.is-touch[data-steer][data-camera] .touch-drs { bottom: calc(14px + var(--safe-b) + var(--pad-h) / 2); }
+  .hud.is-touch[data-steer][data-camera] .touch-battery { bottom: calc(10px + var(--safe-b)); }
+
+  .hud.is-touch.pit-open :is(.hud-tower, .hud-carstate) { display: none; }
+  .hud.is-touch.pit-open .hud-notices, .hud.is-touch.pit-open[data-mirrors] .hud-notices {
+    top: calc(6px + var(--safe-t)); bottom: 62vh; right: auto; width: calc(100vw - 196px + var(--slide)); --rail-w: calc(100vw - 196px);
+  }
+  .hud.is-touch .hud-help {
+    left: 10px; right: 10px; top: calc(6px + var(--safe-t)); transform: none; width: auto; max-height: 60vh; box-sizing: border-box; padding: 10px 12px;
+  }
+  .hud.is-touch .help-title { display: none; }
+  .hud.is-touch:has(.hud-help.visible) :is(.hud-tower, .hud-carstate, .hud-gaps, .hud-timing, .hud-wheel) { visibility: hidden; }
 }
 
 /* Moving round the menus with a pad or the arrow keys. */

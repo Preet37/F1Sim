@@ -56,14 +56,14 @@ export function padControls(p: GamepadProfile): ControlList {
 /** And for a phone, where most of it is written on the buttons. */
 export function touchControls(tilt: boolean): ControlList {
   return [
-    tilt ? ['Turn the phone', 'Steer, like a steering wheel. Level is straight ahead']
-      : ['Left thumb', 'Slide it, anywhere on the left, to steer'],
-    ['Throttle', tilt ? 'Accelerate, under your right thumb' : 'Accelerate, in the right corner'],
-    ['Brake', tilt ? 'Brake, under your left thumb' : 'Brake, beside the throttle'],
-    ['Brake (hold)', 'Reverse, once the car has stopped'],
-    ['DRS', 'Opens the rear wing when it lights up'],
-    ['Battery', 'How hard the electric motor pushes'],
+    tilt ? ['Turn the phone', 'Steer. Level is straight ahead']
+      : ['Left thumb', 'Steer. Slide it from side to side'],
+    ['Throttle', tilt ? 'Go, with your right thumb' : 'Go, in the right corner'],
+    ['Brake', tilt ? 'Slow down, with your left' : 'Slow down, beside the throttle'],
+    ['Brake (hold)', 'Reverse, once stopped'],
+    ['DRS', 'More speed, when it lights up'],
+    ['Battery', 'Electric power, saved or spent'],
     ['Pit', 'Come in for tyres'],
-    ['Menu', 'Pause, driving help and settings'],
+    ['Menu', 'Pause and settings'],
   ];
 }

@@ -366,6 +366,7 @@ export class Hud {
   private brakePad!: HTMLElement;
   private stickRest!: HTMLElement;
   private wheelPanel!: HTMLElement;
+  private timingPanel!: HTMLElement;
   private carPanel!: HTMLElement;
   private gapsPanel!: HTMLElement;
   private safeRuler!: HTMLElement;
@@ -1022,6 +1023,7 @@ export class Hud {
   private buildTimingPanel(): void {
     const panel = this.el('hud-panel hud-timing', this.root);
 
+    this.timingPanel = panel;
     const row = this.el('timing-sectors', panel);
     for (let i = 0; i < 3; i++) {
       const cell = this.el('timing-sector', row);
@@ -3138,18 +3140,22 @@ export class Hud {
       this.phoneFootPx = Math.max(this.mirrorFloorPx > h * 0.4 ? this.mirrorFloorPx + 6 : 0,
         this.padTopPx + 6 + (tyres > 0 ? tyres + 6 : 0)) + safeTop;
     } else {
-      this.phoneFootPx = h * PHONE_ROAD_SHARE + safeTop;
-      this.root.style.setProperty('--cols-bottom', low(this.tower, this.wheelPanel, this.gapsPanel) + 'px');
+      this.phoneFootPx = h * PHONE_ROAD_SHARE + this.carPanel.offsetHeight + 6 + safeTop;
     }
     // On the page and not on the display: what the story says stands beside the display.
     const app = this.root.parentElement ?? this.root;
     const inSchool = app.classList.contains('in-school');
-    const above = low(this.startLights, this.controlStack, app.querySelector('.moment-goals'),
-      wide && inSchool ? null : app.querySelector('.school'));
+    const panels = upright ? low(this.tower, this.carPanel, this.timingPanel, this.wheelPanel, this.gapsPanel) : 0;
+    app.style.setProperty('--cols-bottom', panels + 'px');
+    const above = Math.max(panels, low(this.startLights, this.controlStack, app.querySelector('.moment-goals'),
+      wide && inSchool ? null : app.querySelector('.school')));
     app.style.setProperty('--strip-top', (above > 0 ? above + 6 : 0) + 'px');
     const said = app.querySelector<HTMLElement>('.render-tier-notice');
+    // The commentary is up here only where there is no room for it under the car.
+    const line = this.subtitleEl;
     const under = Math.max(above, low(app.querySelector('.moment-words.is-racing'),
-      said && said.style.opacity !== '0' ? said : null));
+      said && said.style.opacity !== '0' ? said : null,
+      line.getBoundingClientRect().top < window.innerHeight / 2 ? line : null));
     app.style.setProperty('--strip-rail', (under > 0 ? under + 6 : 0) + 'px');
   }
 

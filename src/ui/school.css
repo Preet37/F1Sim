@@ -41,6 +41,7 @@
   .school { left: 10px; top: max(var(--under, 0px), calc(338px + var(--safe-t, 0px))); transform: none; width: calc(100vw - 92px); padding: 12px 14px 14px; }
   .school.is-small { max-width: calc(100vw - 92px); flex-wrap: wrap; gap: 0 10px; }
   .in-school .school { top: max(var(--under, 0px), calc(284px + var(--safe-t, 0px))); }
+  .hud.is-touch ~ .school, .in-school .hud.is-touch ~ .school { top: calc(var(--cols-bottom, 236px) + 8px); }
 }
 .in-school .hud-tower, .in-school .hud-gaps { display: none !important; }
 

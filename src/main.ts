@@ -7561,6 +7561,7 @@ class Game {
       if (player) {
         // Player input runs once per frame, not per physics step: it is sampled
         // from hardware at frame rate and interpolating it would be inventing data.
+        this.renderer.director.thumbs = this.input.showTouchOverlay;
         this.input.mayReverse = engine.playerMayReverse && !this.clock.paused;
         this.input.update(
           this.clock.frameDt,
