@@ -24,7 +24,8 @@ void main() {
   float brow = y - (0.985 - 0.10 * ax * ax * ax * ax);
   float chin = -y - (1.02 - 0.17 * ax * ax * ax);
   float side = ax - (1.045 - 0.05 * y * y);
-  float d = max(max(brow, chin), side);
+  // With no tint there is no blur behind it either, and the same edge looks wider.
+  float d = max(max(brow, chin), side) - 0.045 * (1.0 - uGlass);
   // The brow is nearer the eye than the chin bar, so it is softer.
   float edge = smoothstep(-0.085, 0.06, d);
   float dark = edge * 0.985;

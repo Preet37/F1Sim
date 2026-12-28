@@ -519,6 +519,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
   // the cockpit pay nothing.
   const mirrorTargets: THREE.WebGLRenderTarget[] = [];
   const mirrorCams: THREE.PerspectiveCamera[] = [];
+  const mirrorFeeds: THREE.MeshBasicMaterial[] = [];
   let mirrorTick = 0;
   const mDir = new THREE.Vector3();
   const mNormal = new THREE.Vector3();
@@ -554,7 +555,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       // lighting it a second time would be wrong twice over.
       const m = new THREE.MeshBasicMaterial({ map: target.texture });
       materials.push(m);
-      mirrorPanes[i].material = m;
+      mirrorFeeds.push(m);
     }
   };
 
@@ -633,6 +634,8 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       renderer.shadowMap.autoUpdate = prevShadowAuto;
       renderer.setClearColor(mClear, prevAlpha);
       root.visible = true;
+      // Only now: a pane with an empty feed is a black one.
+      pane.material = mirrorFeeds[i];
     },
     mirrorTarget(side): THREE.WebGLRenderTarget | null {
       // `mirrorPanes` is built over `[-1, 1]`, so index 0 is the pane on the
