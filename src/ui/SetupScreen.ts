@@ -104,11 +104,11 @@ export interface SetupScreenOptions {
 }
 
 /**
- * Peak power, W. The setup screen quotes a top speed, and quoting one that
- * ignores the hybrid would be off by a good 20km/h.
+ * What drives the car at the end of the longest straight, W. A 2026 car is on
+ * its engine alone by then: the electric motor fades out from 290 km/h.
  */
-function peakPowerW(spec: VehicleSpec): number {
-  return spec.icePowerW + spec.ersPowerW;
+function topEndPowerW(spec: VehicleSpec): number {
+  return spec.rules === 'f1' ? spec.icePowerW : spec.icePowerW + spec.ersPowerW;
 }
 
 /**
@@ -116,10 +116,13 @@ function peakPowerW(spec: VehicleSpec): number {
  *
  * At terminal velocity the drag force equals the tractive force, and tractive
  * force is power over speed: cd*v^2 = P*eff/v, so v = cbrt(P*eff/cd). Rolling
- * resistance shaves a little off, which the 0.96 accounts for.
+ * resistance shaves a little off, which the 0.96 accounts for. A 2026 car has
+ * its wings open there, and runs into the end of its power curve as well.
  */
 function dragLimitedMs(spec: VehicleSpec): number {
-  return Math.cbrt((peakPowerW(spec) * spec.driveEfficiency) / spec.cdBase) * 0.96;
+  const f1 = spec.rules === 'f1';
+  const cd = spec.cdBase * (f1 ? 1 - spec.drsDragReduction : 1);
+  return Math.cbrt((topEndPowerW(spec) * spec.driveEfficiency) / cd) * (f1 ? 0.92 : 0.96);
 }
 
 /** Road speed at the limiter in top gear, km/h. */

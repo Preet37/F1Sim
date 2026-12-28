@@ -40,7 +40,7 @@ import {
   createWorld, installWorld, performanceOf, raceSeats, toDriver,
 } from '../src/career/World';
 import {
-  applySetup, baselineSetupFor, specForTeam, BASE_F1_SPEC,
+  applySetup, baselineSetupFor, specForTeam, BASE_F1_SPEC, BASE_JUNIOR_SPEC,
 } from '../src/physics/VehicleSpec';
 
 const failures: string[] = [];
@@ -53,6 +53,12 @@ function check(ok: boolean, msg: string): void { if (!ok) fail(msg); }
  * `mean` is held to the real figures: across a season, Formula 2 laps about 13%
  * off Formula 1 and Formula 3 about 18-19%. Those are the numbers that decide
  * whether the ladder feels like three categories.
+ *
+ * In 2026 Formula 1 got a new car and Formula 2 did not, and the distance held:
+ * Formula 2's pole was 13.1% off at Silverstone (1:39.690 against 1:28.111,
+ * silverstone.co.uk) and 11.7% at Monza (1:31.326 against 1:21.786, Wikipedia,
+ * "2026 Monza Formula 2 round"). So these bands stay as they are, and they are
+ * what the 2026 car in `VehicleSpec` was tuned against.
  *
  * `perCircuit` is deliberately much wider, and the reason is a known and
  * documented compromise rather than slack. `specForTeam` multiplies power,
@@ -268,7 +274,10 @@ if (rows.length > 0) {
 }
 
 // The base spec must not have been mutated by any of this.
-check(BASE_F1_SPEC.icePowerW === 560_000, 'the base spec was mutated by a tier');
+// 400 kW is the 2026 engine (3000 MJ/h of fuel, FIA Section C Art. C5.2.3, at 48
+// per cent). The junior cars are still measured from the car with 560.
+check(BASE_F1_SPEC.icePowerW === 400_000 && BASE_JUNIOR_SPEC.icePowerW === 560_000,
+  'the base spec was mutated by a tier');
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} failure(s):`);

@@ -8,8 +8,16 @@
  * scripted per circuit.
  */
 
+import { BATTERY_SWING_J, MGU_K_MAX_W } from './HybridRules';
+
 export interface VehicleSpec {
-  /** Dry mass including driver, kg. FIA minimum is 798kg. */
+  /**
+   * Which rules the car is built to. 'f1' is the 2026 Formula 1 car: wings that
+   * move at both ends, and an electric motor whose power fades with speed. The
+   * 'junior' cars have one flap at the back, in DRS zones, and no battery.
+   */
+  rules: 'f1' | 'junior';
+  /** Dry mass including driver, kg. */
   dryMassKg: number;
   /** Fuel tank capacity, litres. */
   fuelCapacityL: number;
@@ -19,6 +27,8 @@ export interface VehicleSpec {
   wheelbaseM: number;
   /** Distance from CoG to front axle, m. */
   cogToFrontM: number;
+  /** How hard the car itself works against a slide, against the 2022-25 car. See `YAW_DAMP_BASE`. */
+  slideDamping: number;
   /** CoG height, m. Drives longitudinal and lateral load transfer. */
   cogHeightM: number;
   trackWidthM: number;
@@ -27,7 +37,7 @@ export interface VehicleSpec {
 
   /** Peak internal combustion power, W. */
   icePowerW: number;
-  /** MGU-K deployment power, W. Regulation limit is 120kW. */
+  /** Most the electric motor gives, W. See `HybridRules.electricLimitW` for how it fades. */
   ersPowerW: number;
   /** Engine speed limits. */
   idleRpm: number;
@@ -48,9 +58,9 @@ export interface VehicleSpec {
   aeroBalanceFront: number;
   /** Drag coefficient: F = cd * v^2. */
   cdBase: number;
-  /** Fractional drag reduction when DRS is open. */
+  /** Fractional drag reduction with the wings open, whichever kind they are. */
   drsDragReduction: number;
-  /** Fractional downforce loss when DRS is open (the rear wing stalls). */
+  /** Fractional downforce loss with the wings open. */
   drsDownforceLoss: number;
 
   /**
@@ -95,14 +105,21 @@ export interface VehicleSpec {
   maxHarvestW: number;
 }
 
-/** A current-generation ground-effect F1 car. */
-export const BASE_F1_SPEC: VehicleSpec = {
+/**
+ * What the Formula 2 and Formula 3 multipliers are measured from: the 2022-25
+ * Formula 1 car. The junior cars did not change when Formula 1 did, so this did
+ * not either. Most of the reasoning below holds for the 2026 car as well, which
+ * is this one with the numbers that `BASE_F1_SPEC` changes.
+ */
+export const BASE_JUNIOR_SPEC: VehicleSpec = {
+  rules: 'junior',
   dryMassKg: 798,
   fuelCapacityL: 145,
   fuelDensity: 0.75,
 
   wheelbaseM: 3.6,
   cogToFrontM: 1.98, // 45/55 rearward weight distribution
+  slideDamping: 1,
   cogHeightM: 0.28,
   trackWidthM: 2.0,
   tireRadiusM: 0.36,
@@ -315,16 +332,55 @@ export const BASE_F1_SPEC: VehicleSpec = {
    * `physics/FuelPlan.ts` for the whole chain and issue #26 for what it was
    * mistaken for.
    *
-   * The 2026 power unit's own limit is lower still — the ICE moves to an energy
-   * flow cap of about 3000 MJ/h, near 70 kg/h — but it comes with a 400 kW ICE
-   * and a 350 kW MGU-K, and `icePowerW`/`ersPowerW` above model the 560/120
-   * generation. The flow limit and the engine it feeds have to be the same
-   * generation, so this is Art. 5.1.4's.
+   * The 2026 engine has a limit of its own, lower still: see `BASE_F1_SPEC`.
    */
   peakFuelBurnLps: 0.0370,
 
   batteryCapacityJ: 4_000_000,
   maxHarvestW: 200_000,
+};
+
+/**
+ * The 2026 Formula 1 car.
+ *
+ * Half its power is electric and there is not enough of it for a whole lap, so
+ * it leaves a corner harder than the old car and runs out of push down a long
+ * straight. It has less wing, and opens what it has on the straights. Articles
+ * are the FIA 2026 regulations, Section C.
+ */
+export const BASE_F1_SPEC: VehicleSpec = {
+  ...BASE_JUNIOR_SPEC,
+  rules: 'f1',
+  // 724 kg without tyres (Art. C4.1), about 768 with them.
+  dryMassKg: 768,
+  // Flow limit x race length comes to about 70 kg. The size of the tank is the game's own.
+  fuelCapacityL: 110,
+  // The longest the rules allow, from 3.6 m, with the weight split as before.
+  wheelbaseM: 3.4,
+  cogToFrontM: 1.87,
+  // Less downforce and less length both make a car quicker to swing. Measured
+  // with `probe:drivability`: this gives back what the last car had.
+  slideDamping: 2.5,
+  trackWidthM: 1.9, // from 2.0
+  // 705 mm front, 710 rear, from 720.
+  tireRadiusM: 0.354,
+
+  // 3000 MJ of fuel an hour (Art. C5.2.3) at 48 per cent efficiency.
+  icePowerW: 400_000,
+  ersPowerW: MGU_K_MAX_W,
+  // 3000 MJ/h at 43 MJ/kg is 70 kg/h.
+  peakFuelBurnLps: 0.0258,
+  batteryCapacityJ: BATTERY_SWING_J,
+  maxHarvestW: MGU_K_MAX_W,
+
+  // The FIA aimed at up to 30 per cent less downforce and 55 less drag. This is
+  // 12 less downforce, and 30 less drag with the wings shut or 52 with them open:
+  // tuned until the car was as far in front of Formula 2 as the real one was in
+  // 2026, and as fast at the end of Monza's straight. See `scripts/probeTiers.ts`.
+  clBase: 2.9,
+  cdBase: 0.57,
+  drsDragReduction: 0.31,
+  drsDownforceLoss: 0.35,
 };
 
 /**
@@ -387,6 +443,8 @@ export const ACHIEVABLE_GRIP_FRACTION = 0.777;
  * A value of 1.0 is the reference car.
  */
 export interface TeamPerformance {
+  /** The car the multipliers below are measured from. Absent is Formula 1. */
+  rules?: VehicleSpec['rules'];
   powerMult: number;
   downforceMult: number;
   dragMult: number;
@@ -415,7 +473,7 @@ export interface TeamPerformance {
    * this record by hand and none of them wanted a mass change; making the field
    * required would have meant editing all of them to write `massMult: 1`, which
    * is a lot of diff for no behaviour and one place to get it wrong. Absent
-   * means 798kg, and `probe:handling`, `probe:turnin` and `validate:physics` all
+   * means the base car's own weight, and `probe:handling`, `probe:turnin` and `validate:physics` all
    * report byte-identical numbers across this change.
    */
   massMult?: number;
@@ -429,8 +487,13 @@ export interface TeamPerformance {
   ersMult: number;
 }
 
+/** The car a team's multipliers are measured from. */
+export function baseSpecFor(perf: TeamPerformance): VehicleSpec {
+  return perf.rules === 'junior' ? BASE_JUNIOR_SPEC : BASE_F1_SPEC;
+}
+
 /** Applies a team's performance deltas to the base spec, producing a new spec. */
-export function specForTeam(perf: TeamPerformance, base: VehicleSpec = BASE_F1_SPEC): VehicleSpec {
+export function specForTeam(perf: TeamPerformance, base: VehicleSpec = baseSpecFor(perf)): VehicleSpec {
   return {
     ...base,
     dryMassKg: base.dryMassKg * (perf.massMult ?? 1),

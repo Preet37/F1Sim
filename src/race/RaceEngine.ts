@@ -49,7 +49,8 @@ import {
   NEUTRAL_COMMITMENT, NEUTRAL_FLOOR_MS, UNLAP_PACE_MULT, neutralisedLimit, neutralisedPlan, queueHoldMs,
 } from '../physics/NeutralisedLimiter';
 import { fuelPaceScale, raceFuelLoadL } from '../physics/FuelPlan';
-import { BASE_F1_SPEC } from '../physics/VehicleSpec';
+import { BASE_JUNIOR_SPEC, baseSpecFor, type TeamPerformance } from '../physics/VehicleSpec';
+import { harvestLimitJ } from '../physics/HybridRules';
 import {
   makePitStopProgress, pitStopProgress, resolvePitStop,
   type PitStopProgress, type PitStopResult,
@@ -848,9 +849,12 @@ export class RaceEngine {
     // hundred kilos of ballast nobody asked for and a slower car than the
     // player is entitled to.
     const raceLaps = config.laps || def.raceLaps;
-    const fuelFor = (power: number): number => config.kind === 'race'
-      ? raceFuelLoadL(raceLaps, this.track.referenceLapTime, BASE_F1_SPEC.fuelCapacityL, power)
-      : 40;
+    const fuelFor = (perf: TeamPerformance): number => {
+      if (config.kind !== 'race') return 40;
+      const base = baseSpecFor(perf);
+      return raceFuelLoadL(raceLaps, this.track.referenceLapTime, base.fuelCapacityL, perf.powerMult,
+        base.peakFuelBurnLps / BASE_JUNIOR_SPEC.peakFuelBurnLps);
+    };
 
     for (let i = 0; i < field.length; i++) {
       const d = field[i];
@@ -860,7 +864,7 @@ export class RaceEngine {
         i, d, team, this.track,
         i === config.playerIndex,
         config.seed + i * 7919,
-        fuelFor(team.performance.powerMult), compound,
+        fuelFor(team.performance), compound,
         config.aiDifficulty,
       );
       // Each car gets its own box. Slot order follows the entry list, which is
@@ -872,6 +876,7 @@ export class RaceEngine {
       // Monaco is 60 km/h and everywhere else is 80; the physics used to assume
       // 80 everywhere and penalise the Monaco cars for obeying it.
       car.physics.pitSpeedLimitKph = def.pitLane.speedLimitKph;
+      car.physics.harvestLimitJ = harvestLimitJ(def.id, config.kind === 'race');
       this.pitBox.push({
         result: null,
         elapsedS: 0,

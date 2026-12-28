@@ -53,13 +53,13 @@ import type { TeamPerformance } from '../physics/VehicleSpec';
 export interface TierCar {
   name: string;
   shortName: string;
-  /** Multipliers on the base Formula 1 spec. */
+  /** Multipliers on the car named by `rules` in `performanceOf`: Formula 1's own, or the junior base. */
   powerMult: number;
   ersMult: number;
   downforceMult: number;
   dragMult: number;
   mechanicalGripMult: number;
-  /** Scales the 798kg Formula 1 minimum. See the note below. */
+  /** Scales the base car's weight: 798 kg for the junior cars. See the note below. */
   massMult: number;
   /** Points for positions 1..10. */
   points: readonly number[];
@@ -372,7 +372,8 @@ export function performanceOf(team: WorldTeam): TeamPerformance {
   // buy its way out of drag would have no reason ever to run less wing.
   const lift = 1 + team.form + team.development;
 
-  const base = {
+  const base: TeamPerformance = {
+    rules: team.tier === 'F1' ? 'f1' : 'junior',
     powerMult: car.powerMult * lift,
     ersMult: car.ersMult,
     downforceMult: car.downforceMult * c.downforceMult * lift,
