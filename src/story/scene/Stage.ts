@@ -159,6 +159,9 @@ export class Stage {
   /** How long the shot on now has lasted. */
   get held(): number { return this.time - this.shotAt; }
 
+  /** How wide the picture is for its height. A narrow one shows as much as this, and more above and below. */
+  get wide(): number { return Math.max(1.62, this.camera.aspect); }
+
   resize(): void {
     const w = Math.max(2, this.canvas.clientWidth), h = Math.max(2, this.canvas.clientHeight);
     const ratio = Math.max(SOFTEST, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST / (w * h))) * this.scaler.scale);

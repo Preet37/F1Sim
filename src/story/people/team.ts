@@ -47,7 +47,7 @@ const kept = new Map<string, THREE.Texture>();
 
 /** The clothes of one figure in one team's colours. Kept: the same shirt is not dyed twice. */
 export async function teamCloth(key: string, map: THREE.Texture, mask: THREE.Texture, cloth: TeamCloth, look: TeamLook): Promise<THREE.Texture> {
-  if (typeof document === 'undefined') return map;
+  if (typeof document === 'undefined' || !map.image) return map;
   const id = [key, look.colour, look.accent, look.name, look.number, look.mark].join(' '), had = kept.get(id);
   if (had) return had;
   await Promise.race([document.fonts?.load('800 40px Archivo', look.name), new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);

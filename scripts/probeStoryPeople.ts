@@ -157,6 +157,10 @@ for (const [id, called, face] of everybody) {
     p.feel(MOODS[Math.floor(t) % MOODS.length]); const s = p.walkTo(new THREE.Vector3(x, 0, z), facing); walked += s; ok(s > 0.3 && s < 14, `${name} a walk takes a sensible time`, s.toFixed(1)); run(s + 0.4); const o = p.object;
     ok(Math.hypot(o.position.x - x, o.position.z - z) < 0.02 && Math.abs(Math.atan2(Math.sin(o.rotation.y - facing), Math.cos(o.rotation.y - facing))) < 0.03, `${name} arrives, and faces the right way`, `${o.position.x.toFixed(2)} ${o.position.z.toFixed(2)} ${o.rotation.y.toFixed(2)}`);
   }
+  // Round a desk and past somebody: the way bends as sharply as `Floor.way` lets it, and the thought of a walk is the walk.
+  const from = p.object.position.clone(), round = [...Array(17)].map((_, i) => { const u = i / 16 * Math.PI * 0.9; return { x: from.x + 0.55 * (1 - Math.cos(u)) + i * 0.02, z: from.z - 0.55 * Math.sin(u) - i * 0.05 }; }), end = round[16], to = new THREE.Vector3(end.x, 0, end.z);
+  const thought = p.wouldWalk(to, 1, round), took = p.walkTo(to, 1, round); walked += took; let off = 0; for (let i = 0; i < took * 60; i++) { step(1 / 60); const g = thought.at((i + 1) / 60); off = Math.max(off, Math.hypot(g.x - p.object.position.x, g.z - p.object.position.z)); } run(0.4);
+  ok(Math.abs(thought.seconds - took) < 1e-6 && off < 0.002, `${name} walks round a corner as they said they would`, `${(off * 100).toFixed(1)} cm off`); ok(p.object.position.distanceTo(to) < 0.02, `${name} and gets there`);
   const smooth = reach; reach = 0; p.talking(true); p.feel('shout'); down[0] = down[1] = null; run(Math.max(4, 62 - t), 0.1);
   ok(t >= 60, `${name} a whole minute`, t.toFixed(0)); ok(bad === 0, `${name} no numbers that are not numbers`, String(bad)); ok(Math.max(smooth, reach) < 1.06, `${name} the arms stay on, at any frame rate`, `${smooth.toFixed(2)} ${reach.toFixed(2)}`);
   ok(deep < FLOOR && high < FLOOR, `${name} a foot is on the floor, and none is in it`, `${(deep * 100).toFixed(1)} cm deep, ${(high * 100).toFixed(1)} cm up`); ok(slid < SLIDE, `${name} a foot that is down stays`, `${(slid * 1000).toFixed(0)} mm`);
