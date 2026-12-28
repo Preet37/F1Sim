@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**201 problems found. 200 done, 1 to go.**
+**205 problems found. 204 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 54 | 54 |
+| Found later, by playing it | 58 | 58 |
 
 ## How to use a prompt
 
@@ -1796,6 +1796,42 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Why it happens.** It was made before there were people and scenes.
 - **Do this.** Play a short one the first time, with a button to skip it, and keep it in the menu (`src/ui/OpeningFilm.ts`).
 - **It is right when.** A new player sees it once. It can be skipped at any moment.
+
+### [x] NEW-55. You can play a whole career and never meet a reporter
+
+> **Done.** They come to you now.
+
+- **What the player sees.** After a race the red button says Continue. The questions are behind a small grey one, and everything that grows out of them is lost with them.
+- **Why it happens.** The press room was only ever offered.
+- **Do this.** Let the reporters come when they have a reason: a first race, a podium, a race that ended early, or two weeks without a word (`pressWaits` in `src/career/PressRoom.ts`). Then talking to them is the main button, with a way past it.
+- **It is right when.** `npm run probe:press` tries all of these.
+
+### [x] NEW-56. The mechanics of the other teams appear out of nothing
+
+> **Done.** They are out in time.
+
+- **What the player sees.** You are behind another car in the pits. Its crew is there from the moment it stops, and not before.
+- **Why it happens.** Only the player's crew came out early.
+- **Do this.** Bring any crew out before its car arrives, but never take it from a car that is being worked on (`focusCar` in `src/render/PitCrew.ts`).
+- **It is right when.** Follow a car into the pits. Its crew is on its knees before it stops.
+
+### [x] NEW-57. A front page that is not true
+
+> **Done.** It does, and Ruth says something else at Monza as well.
+
+- **What the player sees.** Your car is late in the first race, and the paper says that a crane brought it back.
+- **Why it happens.** The page looked for a missing place and not for a broken car.
+- **Do this.** Print the crane only for a car that broke down, and give the late car a page of its own (`src/story/frontPages.ts`). At Monza, do not claim a pass that may not have happened.
+- **It is right when.** `npm run probe:media` prints a page for both ways of not finishing.
+
+### [x] NEW-58. Eyelids crumple in a blink
+
+> **Done.** All 34 faces pass; all 34 old ones failed.
+
+- **What the player sees.** Everybody blinks every few seconds, and halfway down each lid has a dark dent in it.
+- **Why it happens.** To save triangles the lid had been thinned to a few long ones, and they were pulled through the eye.
+- **Do this.** Keep the fine net of the skin round the eye (`tools/people/figure.py`), and let the eyeball draw back a little under a lid that is down (`src/story/people`).
+- **It is right when.** `npm run probe:storypeople` looks at every eye from three sides, in six moods and five steps of a blink.
 
 ---
 

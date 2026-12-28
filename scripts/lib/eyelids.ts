@@ -40,7 +40,7 @@ function near(index: ArrayLike<number>, p: ArrayLike<number>, c: THREE.Vector3):
 export function eyeOf(f: Figure, side: 0 | 1): (n: Record<Shape, number>, yaw: number) => Seen {
   const c = new Body(f.header.bones).standing(side ? 'eyeR' : 'eyeL').clone(), r = f.header.eyes.r, out = r + 0.0003, [up, low] = f.header.eyes.lids[side];
   const head = f.parts.get('head')!, g = head.geometry, rest = g.getAttribute('position').array, bare = g.getAttribute('normal'), extra = g.getAttribute('extra'), skin = near(g.index!.array, rest, c), used = [...new Set(skin)];
-  const eye = f.parts.get('eyes')!.geometry, b = eye.getAttribute('position').array, globe = near(eye.index!.array, b, c), slid = g.morphAttributes.position[head.shapes.indexOf(side ? 'blinkR' : 'blinkL')].array;
+  const eye = f.parts.get('eyes')!.geometry, b = eye.getAttribute('position').array, globe = near(eye.index!.array, b, c), slid = g.morphAttributes.position![head.shapes.indexOf(side ? 'blinkR' : 'blinkL')].array;
   const p = new Float32Array(rest.length), nor = new Float32Array(rest.length), o = new Float32Array(b.length), depth = new Float32Array(W * H), what = new Uint8Array(W * H), normal = new Float32Array(W * H * 3), far = new Float32Array(W * H), bend = new Float32Array(W * H);
   // What lies behind the eye slides too, and is no lid.
   const slides = (i: number): boolean => (extra?.getZ(i) ?? 0) < 0.5 && Math.hypot(slid[i * 3], slid[i * 3 + 1], slid[i * 3 + 2]) > 0.0015, lid = skin.map(slides);
@@ -63,7 +63,7 @@ export function eyeOf(f: Figure, side: 0 | 1): (n: Record<Shape, number>, yaw: n
   };
 
   return (n, yaw) => {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), shut = side ? n.blinkR : n.blinkL, on = head.shapes.map((s, k) => [n[s as Shape] ?? 0, g.morphAttributes.position[k].array, g.morphAttributes.normal[k].array] as const).filter(([w]) => w !== 0);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), shut = side ? n.blinkR : n.blinkL, on = head.shapes.map((s, k) => [n[s as Shape] ?? 0, g.morphAttributes.position![k].array, g.morphAttributes.normal![k].array] as const).filter(([w]) => w !== 0);
     // The skin, as it is pushed about and kept out of the ball.
     for (const i of used) {
       const e = i * 3; for (let s = 0; s < 3; s++) { let a = rest[e + s] - c.getComponent(s), m = bare.getComponent(i, s); for (const [w, d, k] of on) { a += w * d[e + s]; m += w * k[e + s]; } p[e + s] = a; nor[e + s] = m; }
