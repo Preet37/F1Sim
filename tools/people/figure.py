@@ -235,6 +235,13 @@ class Finer:
                 self.faces.append([a, n + e[(min(a, b), max(a, b))], n + ne + k, n + e[(min(a, c), max(a, c))]])
         self.ne = ne; self.used = np.zeros(n, bool); self.used[flat] = True
 
+    def most(self, x):
+        """For every point after the step, the greatest of the points it was made from."""
+        return np.r_[x, x[self.ev].max(1), [x[a].max() for a in np.split(self.fsum[1], np.cumsum(self.fn)[:-1])]]
+
+    def least(self, x):
+        return -self.most(-x)
+
     def corners(self, per_corner):
         """The same step for picture places, which are kept per corner and stay where they were drawn."""
         out = []
@@ -450,6 +457,8 @@ def head(spec, v, w, M):
     nrm = vertex_normals(P, np.array(fan(ff)))[src]; rim = open_edge(P[src], tri) & (P[src, 1] < P[:, 1].mean()); nrm[rim] = unit_rows(fine(skin_n))[src][rim]      # the skin goes on below it, in another piece
     part = Part('head', P[src], nrm, both[:, :2], tri, ww[src], {k: d[src] for k, d in deltas.items()}, src=src)
     part.rest, part.ouv, part.J = rest[src], both[:, 2:], J
+    row, slid = np.maximum(lid_depth('L'), lid_depth('R')), np.maximum(*(np.linalg.norm(deltas['blink' + x], axis=1) for x in 'LR')); part.grid, part.under = lid_grid(f, fine, tri, row, slid[:len(v)], P + deltas['blinkL'] + deltas['blinkR'])
+    inner, outer = fine.least(row), fine.most(row); part.extra = np.c_[smooth(.0004, .0026, slid), (inner == 0) & (outer == 0) & (slid > .0010), inner >= 2, np.zeros(len(P))][src].astype(float)
     return part
 
 
@@ -555,6 +564,10 @@ def wrinkles(spec, m, cloud):
 EYE, SCLERA = .190, 1.418 - 1.2687  # decimetres: a ball wide enough to fill the corners, and how far its front is before the data's own joint
 IRIS = math.asin(.0605 / EYE)
 CAP = math.radians(76)
+BAG = 2                             # rows in from the edge of a lid: what is further in is behind the eye, where nobody sees it
+LID = 2                             # rows out from it that stay as the data has them, whether they move or not
+DOUBLE = -4, 0                      # rows that are twice as fine along the lid
+LID_EDGE = 6785, 6784                # two neighbours on the edge of the left upper lid, in the data's body
 
 
 def lids(v, J, s):
@@ -565,6 +578,70 @@ def lids(v, J, s):
 def eye_at(v, J, s):
     """The middle of the ball the lids were made round. At rest the upper lid covers the top of the iris."""
     c = J[f'eye.{s}____head']; up, low = lids(v, J, s); return np.array([c[0], (up + low) / 2 + .010, c[2] + SCLERA - EYE])
+
+
+def lid_edge(s):
+    """The edge of an eye's opening, from which the lashes grow: a ring of points in the data's body, both lids."""
+    f, _ = faces_of(BASE); at, q = {}, BASE.positions.reshape(-1, 3)
+    for i, a in enumerate(f):
+        for k in a:
+            at.setdefault(k, []).append(i)
+    ring = list(LID_EDGE if s == 'L' else (int(np.linalg.norm(q - q[k] * [-1, 1, 1], axis=1).argmin()) for k in LID_EDGE))
+    while ring[-1] != ring[0]:                                    # straight across at every crossing of four
+        a, b = ring[-2:]; past = [set(f[i]) for i in at[b] if a not in f[i]]; assert len(past) == 2, ring
+        ring += past[0] & past[1] - {b}
+    return ring[:-1]
+
+
+def lid_depth(s):
+    """How many rows each point of the data's body is from the edge of the eye's opening: into the head above nought, out over the face below."""
+    f, _ = faces_of(BASE); near, ring = {}, lid_edge(s); n = len(BASE.positions) // 3; out = np.zeros(n, int)
+    for a in f:
+        for k in a:
+            near.setdefault(k, set()).update(a)
+    # The bag is closed, the face goes on: of the two sides of the ring, the inside is the one that comes to an end first.
+    first = {k for r in ring for k in near[r]} - set(ring); sides = []
+    while first:
+        side, edge = set(), {first.pop()}
+        while edge:
+            side |= edge; edge = {b for a in edge for b in near[a]} - side - set(ring)
+        first -= side; sides.append(side)
+    inside = min(sides, key=len)
+    for way in (1, -1):
+        row, seen, d = set(ring), set(ring), 0
+        while row and abs(d) < 14:
+            row = {b for a in row for b in near[a] if (b in inside) == (way > 0)} - seen; seen |= row; d += way
+            for k in row:
+                out[k] = d
+    out[[k for k in range(n) if out[k] == 0 and k not in ring]] = -99; return out
+
+
+def lid_grid(f, fine, tri, row, slid, closed):
+    """The lids as a net: the data's own rows, instead of whatever is left when a face is thinned. Its triangles, among the points of the fine skin, and which of that skin's they stand for."""
+    n = fine.n; start = np.cumsum([0] + [len(q) for q in f]); edge = {tuple(e): i for i, e in enumerate(np.sort(fine.ev, 1))}
+    keep = [(row[q] >= -8).all() and (row[q] <= BAG).all() and ((row[q] >= -LID).all() or (slid[q] > .0002).any()) for q in f]; gone = [(row[q] > BAG).any() for q in f]
+    out, under, rest = [], np.zeros(len(tri), bool), np.zeros(fine.ne, int)
+    for k, q in enumerate(f):                                     # who is on the other side of each edge
+        if not keep[k] and not gone[k]:
+            for a, b in zip(q, q[1:] + q[:1]):
+                rest[edge[min(a, b), max(a, b)]] += 1
+    for k, q in enumerate(f):
+        if not keep[k] and not gone[k]:
+            continue
+        at = start[k]; under[2 * at:2 * (at + len(q))] = True
+        if gone[k]:
+            continue
+        c = [tri[2 * (at + i)][0] for i in range(len(q))]; m = [tri[2 * (at + i)][1] for i in range(len(q))]; mid = tri[2 * at][2]; has = []
+        for a, b in zip(q, q[1:] + q[:1]):
+            has.append(rest[edge[min(a, b), max(a, b)]] > 0 or (row[a] == row[b] and DOUBLE[0] <= row[a] <= DOUBLE[1]))
+        poly = [x for i in range(len(q)) for x in ([c[i], m[i]] if has[i] else [c[i]])]
+        if not any(has) and len(q) == 4:
+            p = [closed[a] for a in q]; flip = np.linalg.norm(p[0] - p[2]) > np.linalg.norm(p[1] - p[3]); out += [(c[1], c[2], c[3]), (c[1], c[3], c[0])] if flip else [(c[0], c[1], c[2]), (c[0], c[2], c[3])]
+        elif len(q) == 4 and has in ([True, False, True, False], [False, True, False, True]):
+            z = 0 if has[0] else 1; a0, a1, a2, a3 = (c[(z + i) % 4] for i in range(4)); m0, m2 = m[z], m[(z + 2) % 4]; out += [(a0, m0, m2), (a0, m2, a3), (m0, a1, a2), (m0, a2, m2)]
+        else:
+            out += [(mid, poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly))]
+    return np.array(out), under
 
 
 def eyes(v, w, M, spec):

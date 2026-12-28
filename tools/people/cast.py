@@ -1,9 +1,11 @@
 """The people of the story, for the game: `public/assets/story/people/`.
 
-    PEOPLE_DATA=…/assets python3 tools/people/cast.py <who,who…|all> <out folder> [head]
+    PEOPLE_DATA=…/assets python3 tools/people/cast.py <who,who…|all> <out folder> [head|face]
 
 Everybody is made up; none is meant to be anybody. Who they are is in
-`src/story/cast.ts`. `head` skips the clothes, for looking at a face quickly.
+`src/story/cast.ts`. `head` skips the clothes, for looking at a face quickly;
+`face` makes the skin of the head, brows and lashes again and leaves the rest of
+the file as it is.
 """
 import subprocess, sys, tempfile, time
 from figure import *
@@ -132,7 +134,7 @@ CAST.update({
 
 # --- The player's driver, without the helmet: `you-a` to `you-h`, and what they share ----
 def racer(sex, seed, shape, **k):
-    return dict(driver=True, light=True, tris=4800, relief=768, relief_q=66, sex=sex, seed=seed, shape=face(**{**dict(both_eye_height2_incr=.3, eyebrows_angle_up=.3, mouth_angles_up=.35), **shape}), **{**dict(race=CA, old=.08, ideal=.35, muscle=.46, weight=.42, hair_rgb=(0, 0, 0), brow_rgb=(0., .80, 1.), brow_a=.85, tired=.25, lines=.12), **k})
+    return dict(driver=True, light=True, tris=5200, relief=768, relief_q=66, sex=sex, seed=seed, shape=face(**{**dict(both_eye_height2_incr=.3, eyebrows_angle_up=.3, mouth_angles_up=.35), **shape}), **{**dict(race=CA, old=.08, ideal=.35, muscle=.46, weight=.42, hair_rgb=(0, 0, 0), brow_rgb=(0., .80, 1.), brow_a=.85, tired=.25, lines=.12), **k})
 
 
 CAST.update({
@@ -238,10 +240,13 @@ def node(cmd, job, blob, tmp):
     subprocess.run(['node', os.path.join(HERE, 'pack.mjs'), cmd, js], check=True)
 
 
-def thin(part, target, tmp, lock=None, grain=.004, uv_grain=.03, error=1., follow=()):
-    """Fewer triangles, on some of the vertices it already has. `follow` are face shapes whose movement has to survive too."""
+def thin(part, target, tmp, lock=None, grain=.004, uv_grain=.03, error=1., follow=(), given=None):
+    """Fewer triangles, on some of the vertices it already has. `follow` are face shapes whose movement has to survive too; `given` are triangles that are settled, and which they stand for."""
+    index = part.tri
+    if given is not None:
+        index = np.r_[index[~given[1]], given[0]]; lock = np.isin(np.arange(len(part.p)), given[0]) | (False if lock is None else lock)
     b = Blob(); att = np.c_[(part.n, part.uv, *(part.shapes[k] for k in follow))].astype('<f4')
-    job = dict(name=part.name, position=b.put(part.p.astype('<f4')), attributes=b.put(att), index=b.put(part.tri.astype('<u4')), lock=b.put((np.zeros(len(part.p)) if lock is None else lock).astype('u1')),
+    job = dict(name=part.name, position=b.put(part.p.astype('<f4')), attributes=b.put(att), index=b.put(index.astype('<u4')), lock=b.put((np.zeros(len(part.p)) if lock is None else lock).astype('u1')),
                stride=5 + 3 * len(follow), weights=[grain] * 3 + [uv_grain] * 2 + [1.] * 3 * len(follow), target=int(target), error=error, out=os.path.join(tmp, 'idx'))
     node('thin', job, b, tmp); tri = np.fromfile(job['out'], '<u4').reshape(-1, 3).astype(int); used, inv = np.unique(tri, return_inverse=True)
     q = Part(part.name, part.p[used], part.n[used], part.uv[used], inv.reshape(-1, 3), part.w[used], {k: d[used] for k, d in part.shapes.items()}, None if part.extra is None else part.extra[used], None if part.src is None else part.src[used])
@@ -265,7 +270,7 @@ def lines(q, half, mid):
     return dict(name=q.name, sheets=sheets, wide=float(big), verts=len(q.p), tris=len(q.tri)), a, b, c
 
 
-def write(who, spec, parts, J, out, tmp):
+def write(who, spec, parts, J, out, tmp, into=False):
     b, js = Blob(), []
     for q in parts:
         if hasattr(q, 'sheets'):
@@ -278,7 +283,7 @@ def write(who, spec, parts, J, out, tmp):
             e['shapes'] = {n: b.put(d.astype('<f4')) for n, d in q.shapes.items() if np.abs(d).max() > 1e-5}
         js.append(e)
     bones = [[n, -1 if par is None else BONE[par], *np.round(J[i], 5).tolist()] for i, (n, par, _, _) in enumerate(RIG)]
-    node('pack', dict(half=1.1, mid=[0, .95, 0], parts=js, head=dict(bones=bones, jaw=JAW_DEG * .62, **spec.get('meta', {})), out=f'{out}/{who}.bin'), b, tmp)
+    node('pack', dict(half=1.1, mid=[0, .95, 0], parts=js, head=dict(bones=bones, jaw=JAW_DEG * .62, **spec.get('meta', {})), out=f'{out}/{who}.bin', into=into), b, tmp)
 
 
 def fur(brows, lash, spec, tree):
@@ -293,7 +298,7 @@ def fur(brows, lash, spec, tree):
     q = brows.join(lash); q.name = 'fur'; q.p = q.p + q.n * .0004; return q
 
 
-def build(who, out, quick):
+def build(who, out, quick, face_only=False):
     t0 = time.time(); spec = CAST[who]; tmp = tempfile.mkdtemp(prefix='people-')
     v, w = mould(spec) if spec.get('driver') else body(spec), weights(); M = settle(v); whole = np.array(fan(faces_of(BASE)[0])); whole = whole[(whole < CHEST).all(1)]
     J = joints(v); at = np.array([(M[NAMES.index(j.split('____')[0])] @ np.r_[J[j], 1])[:3] * .1 for _, _, j, _ in RIG])
@@ -305,12 +310,23 @@ def build(who, out, quick):
     if spec.get('helmet'):
         return finish(who, out, spec, v, w, M, at, low, [helmet(v, w, M)], None, tmp, t0)
     skinp = head(spec, v, w, M); face_tree = tree_of((skinp.p, skinp.tri), (p, [t for t in whole if p[t].mean(0)[1] < skinp.p[:, 1].min() - .02]))
-    full = skinp; skinp = thin(full, spec.get('tris', 4200 if spec.get('light') is True else 5600), tmp, lock=edges(full) & (full.p[:, 1] < at[BONE['neck'], 1] + .02), follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
+    full = skinp; skinp = thin(full, spec.get('tris', 4700 if spec.get('light') is True else 6000), tmp, lock=edges(full) & (full.p[:, 1] < at[BONE['neck'], 1] + .02), given=(full.grid, full.under), follow=('blinkL', 'blinkR', 'open', 'smileL', 'smileR', 'round'))
     colour, bumps = paint_head(spec, full, skinp, face_tree)
     small = spec.get('light') is True; keep(colour, f'{out}/{who}-head.webp', spec.get('paint_q', 80 if small else 88)); keep(bumps, f'{out}/{who}-head-n.webp', spec.get('relief_q', 78 if small else 74), small and (spec.get('relief', 512),) * 2)
     eye = linear(eye_picture(spec['eyes'])); g = eye.mean(-1, keepdims=True); keep(stored((g + (eye - g) * spec.get('eye_sat', 1.)) * spec.get('eye_tone', 1.)), f'{out}/{who}-eye.webp', 88)
     move_ = {k: d for k, d in shape_deltas(v, 'caucasian').items()}
     brows, lash = proxy('eyebrows_eyebrow' + spec['brow'], v, w, M, move_), proxy('eyelashes_eyelashes01', v, w, M, move_)
+    if face_only:
+        with open(f'{out}/{who}.bin', 'rb') as f:
+            bones = json.loads(f.read(int.from_bytes(f.read(4), 'little')))['bones']
+        q = [skinp, fur(brows, lash, spec, face_tree)]
+        if 'hair' in spec:
+            q[1] = q[1].join(edging(spec, full, spec['hair'], lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1), spec.get('seed', 1)))
+        if 'whiskers' in spec:
+            q[1] = q[1].join(whiskers(spec, full, lambda i, u, t: np.stack([(i + u) / 4, (2 + t) / 3], 1)))
+        for z in q:
+            z.p = z.p + [0, bones[0][3] - at[0, 1], 0]
+        write(who, spec, q, at, out, tmp, into=True); print(who, f'{time.time() - t0:.0f} s'); return
     jaws, tongue = teeth(v, w, M); mouth = jaws.join(thin(tongue, 220, tmp), cheeks(v, M, face_tree, *(tree_of((skinp.p + sum(skinp.shapes[k] for k in now), skinp.tri)) for now in (('smileL', 'smileR'), ('smileL', 'smileR', 'open'), ('wide',)))))
     parts = [skinp, eyes(v, w, M, spec), mouth, fur(brows, lash, spec, face_tree)]
     if 'hair' in spec:
@@ -361,4 +377,4 @@ def finish(who, out, spec, v, w, M, at, low, parts, full, tmp, t0, bare=None):
 if __name__ == '__main__':
     WHO, OUT = sys.argv[1], sys.argv[2].rstrip('/'); os.makedirs(OUT, exist_ok=True)
     for name in (CAST if WHO == 'all' else WHO.split(',')):
-        build(name, OUT, 'head' in sys.argv[3:])
+        build(name, OUT, 'head' in sys.argv[3:], 'face' in sys.argv[3:])

@@ -56,6 +56,13 @@ if (what === 'thin') {
     }
     head.parts.push(out);
   }
+  // Into a file that is there: what was not made again stays as it was.
+  if (job.into) {
+    const old = readFileSync(job.out), n = old.readUInt32LE(0), was = JSON.parse(old.toString('utf8', 4, 4 + n)), made = new Map(head.parts.map((p) => [p.name, p]));
+    const move = (x) => Array.isArray(x) && x.length === 2 && x.every(Number.isInteger) ? put(new Uint8Array(old.subarray(4 + n + x[0], 4 + n + x[0] + x[1]))) : x;
+    const same = (p) => Object.fromEntries(Object.entries(p).map(([k, x]) => [k, k === 'shapes' ? Object.fromEntries(Object.entries(x).map(([s, r]) => [s, move(r)])) : k === 'sheets' ? x : move(x)]));
+    Object.assign(head, was, { parts: was.parts.map((p) => made.get(p.name) ?? same(p)) });
+  }
   let json = Buffer.from(JSON.stringify(head)); json = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, 32)]);
   const size = Buffer.alloc(4); size.writeUInt32LE(json.length);
   writeFileSync(job.out, Buffer.concat([size, json, ...streams]));
