@@ -135,6 +135,8 @@ stewards look at contact and at cutting corners, and mostly decide to do nothing
 Rain can come at any time. It soaks the road, throws up spray, and makes slick tyres
 useless. When it stops, the road dries again.
 
+![Three cars at Spa in the rain](docs/images/rain.jpg)
+
 ### Voices
 
 Your engineer talks to you and your driver answers. Two commentators call the race. All of
