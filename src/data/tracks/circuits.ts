@@ -146,7 +146,7 @@ const SPA: CircuitSpec = {
     sector2EndS: 4900,
     pitLane: {
       entryS: 6650, exitS: 100, lateralOffsetM: -15,
-      boxS: 6870, speedLimitKph: 80, transitLossS: 15.0,
+      boxS: 6870, speedLimitKph: 80, transitLossS: 15.2,
     },
     baseAirTempC: 18, baseTrackTempC: 28,
     rainChance: 0.42, surfaceAbrasion: 0.95,
@@ -574,7 +574,7 @@ const ZANDVOORT: CircuitSpec = {
     sector2EndS: 2900,
     pitLane: {
       entryS: 3980, exitS: 140, lateralOffsetM: -13,
-      boxS: 4120, speedLimitKph: 80, transitLossS: 24.3,
+      boxS: 4120, speedLimitKph: 80, transitLossS: 25.0,
     },
     baseAirTempC: 18, baseTrackTempC: 27,
     rainChance: 0.34, surfaceAbrasion: 1.15,
