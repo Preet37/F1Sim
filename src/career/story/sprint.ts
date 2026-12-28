@@ -72,7 +72,7 @@ export const SPRINT: CareerEvent[] = [
   {
     id: 'sprint-two-drivers', title: 'Which one of you', speaker: 'mechanic', phase: 'post', place: 'garage', once: 'career',
     when: { mode: 'driver', maxSprint: 4, minFinish: 11, minLeft: 1 },
-    text: 'P{sprint} in the short race, and then P{pos} in the long one. It is the same car. I know, because I looked. The crew have started a bet about which one of you turns up next weekend, and I have been sent to find out. I am not supposed to tell you that it is a bet.',
+    text: 'Near the front in the short race, and then nowhere near it in the long one. It is the same car. I know, because I looked. The crew have started a bet about which one of you turns up next weekend, and I have been sent to find out. I am not supposed to tell you that it is a bet.',
     choices: [
       { text: 'The short one. I run out of tyres in the long one.', hint: 'It is true, and they know it',
         effects: { tyreManagement: 0.008, trust: 4 }, memory: 'You were quick in a short race and nowhere in the long one. You told Nuno that you ran out of tyres.',
@@ -88,7 +88,7 @@ export const SPRINT: CareerEvent[] = [
   {
     id: 'sprint-bolt', title: 'One left over', speaker: 'mechanic', phase: 'post', place: 'garage', once: 'career', weight: 90,
     when: { mode: 'driver', sprintOut: true, maxFinish: 10 },
-    text: 'It stopped in the short race, and it was in pieces on this floor, and you have just brought it home P{pos} in the long one. Everybody is very happy. I have not told them this. There is a bolt left over. It has been in my pocket since the grid. Would you like to know where it is from?',
+    text: 'It stopped in the short race, and it was in pieces on this floor, and you have just brought it home in the points in the long one. Everybody is very happy. I have not told them this. There is a bolt left over. It has been in my pocket since the grid. Would you like to know where it is from?',
     choices: [
       { text: 'No.', hint: 'Some things are better not known',
         effects: { trust: 5, pressure: -4 }, memory: 'The crew rebuilt your car between two races, and there was one bolt left over. You did not want to know.',

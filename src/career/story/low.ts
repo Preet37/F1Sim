@@ -112,7 +112,7 @@ export const LOW: CareerEvent[] = [
       { when: { contractUp: true }, text: 'Shut the door. Your contract is up at the end of the season, so you know what this is.' },
       { when: {}, text: 'Shut the door. I would like you to hear this from me.' },
     ],
-    text: 'The people who pay for {team} have asked me if you are the right driver. I said that I would answer them after three more races. I need you in the top ten once before then. Once, and I can tell them to leave us alone. I am not trying to frighten you. I did not want you to be the only person in the building who did not know.',
+    text: 'The people who pay for this team have asked me if you are the right driver. I said that I would answer them after three more races. I need you in the top ten once before then. Once, and I can tell them to leave us alone. I am not trying to frighten you. I did not want you to be the only person in the building who did not know.',
     choices: [
       { text: 'You will have it.', hint: 'Three races to finish in the top ten',
         effects: { skill: 0.005, pressure: 9, trust: 3 }, memory: 'The team was asked if you were the right driver. You had three races to answer, and you said that you would.',
@@ -181,7 +181,7 @@ export const LOW: CareerEvent[] = [
   {
     id: 'low-owner-kept', title: 'Four pieces of paper', speaker: 'mechanic', phase: 'post', once: 'career', chapter: true,
     when: { mode: 'myteam', after: { 'low-owner': [1] }, delay: 1, scoredSince: { 'low-owner': 1 }, unheard: ['low-owner-lost'] },
-    text: 'P{pos}. You asked them for three races. I had the four letters in my pocket, already written. After the flag they came to me one at a time and asked for them back. The last one ate his. I do not think that he planned it. He was very happy, and it was in his hand.',
+    text: 'There are points on the board. You asked them for three races. I had the four letters in my pocket, already written. After the flag they came to me one at a time and asked for them back. The last one ate his. I do not think that he planned it. He was very happy, and it was in his hand.',
     choices: [
       { text: 'Tell them I will not ask again.', hint: 'Nobody is leaving',
         effects: { morale: 10, pressure: -7, bond: 8 }, memory: 'You asked four people for three races, and they stayed. One of them ate his letter.',
@@ -218,7 +218,7 @@ export const LOW: CareerEvent[] = [
       { when: { chose: { 'dry-run': [0] } }, text: 'You can wash the mugs now. Even the clown.' },
       { when: {}, text: 'I had stopped putting the kettle on for the finish. I had got it into my head that it was the kettle.' },
     ],
-    text: 'P{pos}! After all those weeks! I know that it is only P{pos}, and there will be people on the television with cups. I do not care about them. I have been walking up and down this kitchen since the last lap, and I have worn a line in the floor. How are you? Do not say "fine".',
+    text: 'Points! After all those weeks! I know that it is only points, and there will be people on the television with cups. I do not care about them. I have been walking up and down this kitchen since the last lap, and I have worn a line in the floor. How are you? Do not say "fine".',
     choices: [
       { text: 'I had forgotten what it felt like.', hint: 'You let yourself have it',
         effects: { pressure: -12, bond: 6 }, memory: 'The long run without points was over. You told Walt that you had forgotten what it felt like.',
@@ -236,7 +236,7 @@ export const LOW: CareerEvent[] = [
   {
     id: 'low-last', title: 'One race with nothing in it', speaker: 'engineer', phase: 'pre', chapter: true, every: 4,
     when: { maxLeft: 1, minPosition: 13, aimMet: false },
-    text: 'This is the last one, and we are P{table}. There are twenty cameras here, and I have checked where they are going to point. None of them is going to point at us. That is rare. It means that we can use this race for something that we could never try if it mattered. I have three things written down. You choose.',
+    text: 'This is the last one, and we are a long way down the table. There are twenty cameras here, and I have checked where they are going to point. None of them is going to point at us. That is rare. It means that we can use this race for something that we could never try if it mattered. I have three things written down. You choose.',
     choices: [
       { text: 'Let me start on the wrong tyres and see how long they last.', hint: 'You learn something about tyres',
         effects: { tyreManagement: 0.014, bond: 5 }, memory: 'The last race of a hard year did not count for much, so you and Owen used it to learn about tyres.',
