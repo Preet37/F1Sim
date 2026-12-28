@@ -145,7 +145,7 @@ def encode(a: np.ndarray, spec: dict) -> tuple:
     e.set_in_sample_rate(rate)
     e.set_out_sample_rate(rate)
     e.set_channels(1)
-    e.set_quality(2)
+    e.set_quality(spec.get('effort', 2))
     data = bytes(e.encode(pcm.tobytes())) + bytes(e.flush())
     import io
     back, got = soundfile.read(io.BytesIO(data), dtype='float32')
@@ -238,7 +238,7 @@ def said(mouth, written: list, spec: dict, style: dict) -> tuple:
     """The voice itself, before it is cut up and made small. Kept, so that only a change to
     the words or to the voice costs the slow part again."""
     import speech
-    voice = {k: v for k, v in spec.items() if k not in ('styles', 'kbps', 'rate', 'low')}
+    voice = {k: v for k, v in spec.items() if k not in ('styles', 'kbps', 'rate', 'low', 'effort')}
     key = digest(speech.VERSION, voice, {k: v for k, v in style.items() if k != 'gain'}, written)
     path = os.path.join(CACHE, 'raw', key[:2], key + '.npz')
     if os.path.exists(path):

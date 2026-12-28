@@ -37,6 +37,8 @@ export interface VoiceSpec {
   /** Samples a second, and where the recording stops, Hz. A radio needs very little. */
   rate: 16000 | 24000;
   low?: number;
+  /** How hard the mp3 encoder thinks, 0 to 9. More is not always better: see CAREER. */
+  effort?: number;
 }
 
 const st = (speed: number, pitch: number, range: number, gain = 0): Style => ({ speed, pitch, range, gain });
@@ -74,8 +76,12 @@ const WOMAN = { af_heart: 0.7, af_bella: 0.3 };
 export const HEADSET = { kbps: 15, rate: 16000, low: 4200 } as const;
 const RADIO = { accent: 'en-gb', ...HEADSET } as const;
 const BOOTH = { kbps: 22, rate: 24000 } as const;
-/** A career has hours of talk in it, so each hour is kept smaller, whoever is talking. */
-export const CAREER = { kbps: 18, rate: 16000 } as const;
+/**
+ * A career has hours of talk in it, so each hour is kept smaller, whoever is talking.
+ * With so few bits, an encoder that thinks less and a voice that stops at 5 kHz both come
+ * closer to the original, measured with PESQ on lines of three people.
+ */
+export const CAREER = { kbps: 17, rate: 16000, low: 5000, effort: 5 } as const;
 const TALK = { accent: 'en-gb', ...CAREER } as const;
 const SCENE = { accent: 'en-gb', kbps: 32, rate: 24000 } as const;
 
