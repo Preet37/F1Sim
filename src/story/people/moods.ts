@@ -3,8 +3,8 @@ import type { Mood } from '../types';
 /** The shapes a face can make. Built by `tools/people/figure.py`. */
 export const SHAPES = ['open', 'wide', 'round', 'closed', 'teeth', 'smileL', 'smileR', 'frown', 'press', 'browUpL', 'browUpR', 'browDown', 'browSad', 'blinkL', 'blinkR', 'squint', 'stare'] as const;
 export type Shape = (typeof SHAPES)[number];
-/** How far each may go. Brows and the corners of a mouth can be pulled past the shape as it was built, which a still needs. */
-export const MOST: Partial<Record<Shape, number>> = { browSad: 1.6, browDown: 1.6, frown: 1.3 };
+/** How far each may go. Brows and the corners of a mouth can be pulled past the shape as it was built, which a still needs. Lids go past it to meet. */
+export const MOST: Partial<Record<Shape, number>> = { browSad: 1.6, browDown: 1.6, frown: 1.3, blinkL: 1.15, blinkR: 1.15 };
 
 /** How a mood sits in a face, a back and a pair of hands. */
 export interface Temper {

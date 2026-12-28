@@ -326,8 +326,8 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
    * The player's, whenever the player is in the lane and still owes a stop or
    * is in the middle of one — that is the stop they are living through, and the
    * crew waiting at their box is half of the answer to "where is my pit".
-   * Failing that, any car actually stationary in a box: an AI stop happening in
-   * front of you is worth seeing, and it is the same rig at a different place.
+   * Failing that, any car in a box, and then one that is on its way to its own: an AI stop
+   * happening in front of you is worth seeing, and a crew is out before its car arrives.
    */
   function focusCar(engine: RaceEngine, eye?: THREE.Vector3, taken?: Set<number>): CarEntry | null {
     const player = engine.playerCar;
@@ -338,8 +338,13 @@ export function buildPitCrew(quality: 'low' | 'high'): PitCrewScene {
     let best: CarEntry | null = null;
     let near = Infinity;
     for (const car of engine.cars) {
-      if (!car.inPitBox || taken?.has(car.index)) continue;
-      const d = eye ? (car.renderX - eye.x) ** 2 + (car.renderZ - eye.z) ** 2 : 0;
+      if (taken?.has(car.index)) continue;
+      const ahead = car.perception.pitBoxAheadM;
+      const coming = car.inPitLane && !car.retired && !car.pitTransitOnly && !car.servicedThisVisit
+        && ahead >= 0 && ahead < CREW_OUT_LEAD_M;
+      if (!car.inPitBox && !coming) continue;
+      // Nobody is taken away from a car that is being worked on.
+      const d = (eye ? (car.renderX - eye.x) ** 2 + (car.renderZ - eye.z) ** 2 : 0) + (car.inPitBox ? 0 : 1e9);
       if (d < near) { near = d; best = car; }
     }
     return best;

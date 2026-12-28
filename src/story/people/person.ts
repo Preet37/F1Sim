@@ -36,7 +36,7 @@ export interface Skin {
   /** What a coat does when its owner sits down. */
   lap: { influences: number[]; at: number }[];
   /** For each eye: how far it has turned, and where its lids are. */
-  gaze: THREE.Vector2[]; lids: THREE.Vector2[]; lidsAtRest: readonly THREE.Vector2[];
+  gaze: THREE.Vector2[]; lids: THREE.Vector2[]; lidsAtRest: readonly THREE.Vector2[]; shut: THREE.Vector2;
   props(p: Prop): PropModel;
   dispose(): void;
 }
@@ -318,6 +318,7 @@ export class Person implements Actor {
   private paint(): void {
     const n = this.face.now;
     for (const m of this.skin.morphs) for (const [s, i] of Object.entries(m.at)) m.influences[i] = n[s as Shape];
+    this.skin.shut.set(n.blinkL, n.blinkR);
     this.skin.lids.forEach((l, i) => { const rest = this.skin.lidsAtRest[i], b = i ? n.blinkR : n.blinkL; l.set(lerp(rest.x, rest.y, b) + 0.0022 * n.stare, rest.y + 0.0016 * n.squint); });
   }
 

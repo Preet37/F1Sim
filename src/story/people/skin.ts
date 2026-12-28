@@ -19,6 +19,8 @@ const RELIEF = /* glsl */`
   mapN.xy *= normalScale;
   vec3 fine = texture2D( fineMap, vNormalMapUv * fineScale ).xyz * 2.0 - 1.0;
   mapN.xy += fine.xy * fineAmount * kind.y;
+  // Drawn out over the eye, a lid would show its pores as furrows.
+  mapN.xy *= 1.0 - 0.94 * kind.z;
   mapN.z = sqrt( saturate( 1.0 - dot( mapN.xy, mapN.xy ) ) );
   softNormal = normalize( mix( normal, normalize( tbn * mapN ), 0.35 ) );
   normal = normalize( tbn * mapN );
@@ -52,7 +54,7 @@ export interface PersonOptions {
   tone?: number[];
 }
 
-/** Skin and clothes. On clothes `extra.x` says where the hands are. */
+/** Skin and clothes. On clothes `extra.x` says where the hands are. On a face it is the lids: how far each part slides, their edge, and what is behind the eye. */
 export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.relief, roughness: 1, metalness: 0 });
   // The inside of a jacket shows where it stands off a lap. Its shadow is still thrown by its far side.
@@ -66,19 +68,17 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     if (o.tone) s.uniforms.handTone = { value: new THREE.Vector3(...o.tone) };
     s.vertexShader = (o.skin ? '#define BARE\n' : '') + s.vertexShader
       .replace('#include <common>', `#include <common>
-        varying vec4 kind;
+        varying vec4 kind; attribute vec4 extra;
         #ifdef BARE
-        uniform vec4 eyeballs[2];
-        #else
-        attribute vec4 extra;
+        uniform vec4 eyeballs[2]; uniform vec2 shut;
         #endif`)
       .replace('#include <morphtarget_vertex>', `#include <morphtarget_vertex>
         #ifdef BARE
-        kind = vec4( 1.0, 1.0, 0.0, 0.0 );
-        // A lid slides over the eye. Moved in a straight line it would cut through it.
+        kind = vec4( 1.0, 1.0, extra.xy * ( position.x > 0.0 ? shut.x : shut.y ) );
+        // A lid slides over the eye. Moved in a straight line it would cut through it. What is behind the eye stays there, but for the corners.
         for ( int i = 0; i < 2; i ++ ) {
           vec3 d = transformed - eyeballs[i].xyz; float r = length( d );
-          if ( d.z > 0.0 ) transformed += d / r * max( 0.0, eyeballs[i].w - r );
+          if ( d.z > 0.0 ) transformed += d / r * max( 0.0, eyeballs[i].w - r ) * ( 1.0 - extra.z * smoothstep( 0.0135, 0.0115, abs( d.x ) ) );
         }
         #else
         kind = extra;
@@ -93,6 +93,8 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
       diffuseColor.rgb = mix( diffuseColor.rgb, dyeTone.rgb * 0.80 + 0.012, saturate( grown.g * dyeTone.w ) * 0.9 );`);
     if (o.tone) f = 'uniform vec3 handTone;\n' + f.replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb *= mix( vec3( 1.0 ), handTone, step( 0.5, kind.x ) );');
     f = f.replace('#include <normal_fragment_maps>', RELIEF);
+    // Where the lashes grow, a lid that is down ends in a dark line.
+    if (o.skin) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb *= 1.0 - 0.80 * smoothstep( 0.62, 0.95, kind.w ) * vec3( 0.92, 1.0, 1.0 );');
     // The bottom of a pore neither shines nor sees much sky.
     f = f.replace('#include <roughnessmap_fragment>', `cavity = ( texture2D( fineMap, vNormalMapUv * fineScale ).b * 2.0 - 1.0 ) * kind.x;
       float roughnessFactor = saturate( texture2D( normalMap, vNormalMapUv ).b - 0.10 * cavity ); diffuseColor.rgb *= 1.0 + 0.10 * cavity;`);
@@ -137,8 +139,8 @@ export function eyeMaterial(map: THREE.Texture, u: EyeUniforms): THREE.MeshStand
       d.yz = vec2( d.y * cp + d.z * sp, d.z * cp - d.y * sp );
       d.xz = vec2( d.x * cy + d.z * sy, d.z * cy - d.x * sy );
       under = vec4( d.xy, lids[side] );
-      // Under the lids the ball draws back a little, or its edge would come out beside them.
-      float out_ = max( d.y - lids[side].x, lids[side].y - d.y ) + 0.0035 * smoothstep( 0.0125, 0.0165, abs( d.x ) );
+      // Under the lids the ball draws back a little, or its edge would come out beside them. Under lids that meet, all of it does.
+      float out_ = max( d.y - lids[side].x, lids[side].y - d.y ) + 0.0035 * smoothstep( 0.0125, 0.0165, abs( d.x ) ) + 0.0060 * smoothstep( 0.0014, 0.0, lids[side].x - lids[side].y );
       transformed = balls[side].xyz + ( position - balls[side].xyz ) * ( 1.0 - 0.16 * smoothstep( 0.0008, 0.0050, out_ ) );`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 under; float shade;')
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -168,7 +170,10 @@ export function furMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 extra; varying vec4 dye;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ndye = extra;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 dye;')
-      .replace('#include <map_fragment>', 'vec4 tuft = texture2D( map, vMapUv ); diffuseColor = vec4( dye.rgb * ( 0.5 + tuft.g ), tuft.a * dye.a );');
+      .replace('#include <map_fragment>', `vec4 tuft = texture2D( map, vMapUv ); diffuseColor = vec4( dye.rgb * ( 0.5 + tuft.g ), tuft.a * dye.a );
+        // The lashes are the last picture of the second row. They are thin and black, and do not shine.
+        float lash = step( 0.75, vMapUv.x ) * step( 0.3334, vMapUv.y ) * step( vMapUv.y, 0.6666 ); diffuseColor.a = mix( diffuseColor.a, 1.0 - pow( 1.0 - saturate( diffuseColor.a ), 1.45 ), lash * smoothstep( 0.32, 0.5, dye.a ) );`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n      reflectedLight.directSpecular *= 1.0 - 0.9 * lash; reflectedLight.indirectSpecular *= 1.0 - 0.9 * lash;');
   };
   return m;
 }

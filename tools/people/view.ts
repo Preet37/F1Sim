@@ -51,7 +51,7 @@ function step(dt: number): void {
   if (q.has('walk') && time > 0.4 && walkStart === 0) walkStart = time + people[0].walkTo(new THREE.Vector3(num('wx', 1.6), 0, num('wz', 0)), num('face', 0));
   for (const p of people) { if (q.has('say')) p.mouth(Object.fromEntries(pairs('say'))); p.update(dt); }
   const other = q.get('look');
-  people.forEach((p, i) => { const next = people[(i + 1) % people.length]; if (other === 'none') p.look(null); else if (other === 'away') p.look(eye.set(3, 1.4, 1)); else if (people.length > 1 && q.has('each')) p.look(next.eyes(eye)); else p.look(eye.copy(cam.position)); });
+  people.forEach((p, i) => { const next = people[(i + 1) % people.length]; if (other === 'none') p.look(null); else if (other === 'front') p.look(eye.set(p.object.position.x, 1.62, 4)); else if (other === 'away') p.look(eye.set(3, 1.4, 1)); else if (people.length > 1 && q.has('each')) p.look(next.eyes(eye)); else p.look(eye.copy(cam.position)); });
 }
 (async () => {
   for (const [i, id] of who.entries()) {
@@ -65,7 +65,9 @@ function step(dt: number): void {
   if (q.has('talk')) for (const p of people.slice(0, num('talk', 1))) p.talking(true);
   if (q.has('stand')) Object.assign(people[0], { stand: q.get('stand'), standAt: 99 });
   if (q.has('act')) people[0].act(q.get('act') as Act['act'], (q.get('prop') ?? undefined) as Prop | undefined);
-  (window as unknown as { view: unknown }).view = { to(t: number) { while (time < t - 1e-6) step(1 / 60); frame(); return r.info.render.calls; } };
+  (window as unknown as { view: unknown }).view = { to(t: number) { while (time < t - 1e-6) step(1 / 60); frame(); return r.info.render.calls; }, people,
+    /** Another angle or shape, at the same moment. */
+    put(o: Record<string, string>) { for (const [k, v] of Object.entries(o)) q.set(k, v); for (const p of people) p.update(0); frame(); } };
   if (q.has('t')) { while (time < num('t', 0) - 1e-6) step(1 / 60); frame(); document.title = 'ready'; return; }
   document.title = 'ready'; let last = performance.now(); r.setAnimationLoop((now) => { step(Math.min(0.05, (now - last) / 1000)); last = now; frame(); });
 })();
