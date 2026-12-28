@@ -545,7 +545,11 @@ export class CarStage {
     const room = this.aspect >= 1 ? 0.78
       : 0.78 + (1 - Math.min(1, Math.max(0.3, this.aspect))) * 0.34;
     const distW = (this.halfSpan / room) / (tanY * Math.max(this.aspect, 0.35));
-    const distH = (this.halfHeight / 0.62) / tanY;
+    // A LETTERBOX, like the garage bay on the career page, is short of height and
+    // nothing else. There the car has the box to itself: closer, and higher in it,
+    // because the front wing is the nearest thing to the camera and the lowest.
+    const letterbox = THREE.MathUtils.clamp((this.aspect - 2.6) / 1.6, 0, 1);
+    const distH = (this.halfHeight / (0.62 + 0.15 * letterbox)) / tanY;
     this.fitDistance = THREE.MathUtils.clamp(Math.max(distW, distH), 6, 40);
 
     // The drift: a fifth of a degree of orbit and two centimetres of rise, on
@@ -573,7 +577,7 @@ export class CarStage {
     // aiming near the contact patch is what puts the horizon across the middle
     // of the frame and the car in the top half of it. The tighter shots aim
     // higher, at the thing they are a shot OF.
-    this.camera.lookAt(0, this.at.aim, 0);
+    this.camera.lookAt(0, this.at.aim - 0.16 * letterbox, 0);
     this.camera.aspect = this.viewAspect;
     this.camera.fov = this.at.fov;
     this.camera.updateProjectionMatrix();

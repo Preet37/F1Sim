@@ -804,7 +804,8 @@ class Game {
           if (mode === 'hero') return wide ? { x: 0.14, y: 0.02 } : { x: 0, y: 0.2 };
           // Clear of the team's name and the line under it.
           if (mode === 'full') return wide ? { x: 0.17, y: 0.1 } : { x: 0, y: 0 };
-          return { x: 0, y: 0 };
+          // A bay on the page has its label in the left-hand corner.
+          return wide ? { x: 0.07, y: 0 } : { x: 0, y: 0 };
         },
       });
       // `panel` stands the car inside a box on the page — a garage bay in the
