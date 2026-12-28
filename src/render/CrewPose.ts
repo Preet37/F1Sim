@@ -207,7 +207,8 @@ export function solveCrew(st: Stance, hands: readonly [Hand, Hand], look: THREE.
   // Lean in for whatever the arms are short of, and again, because leaning turns the shoulders.
   const armM = (ARM_M + FOREARM_M) * h * 0.985;
   let lean = st.lean, px = st.x, py = st.y, pz = st.z;
-  const s0 = _tmp;
+  // Somebody on a knee can only bend: their hips are held up by the thigh under them.
+  const kneels = clampN((Math.max(st.heel[0], st.heel[1]) - 0.5) * 2, 0, 1), s0 = _tmp;
   for (let pass = 0; pass < 9; pass++) {
     Object.assign(s0, st); s0.lean = lean; s0.x = px; s0.y = py; s0.z = pz;
     solveChest(s0, size);
@@ -221,8 +222,8 @@ export function solveCrew(st: Stance, hands: readonly [Hand, Hand], look: THREE.
     }
     if (worst <= 0.001) break;
     const give = Math.min(worst, 0.12);
-    px += _b.x * give * 0.6; pz += _b.z * give * 0.6; py += Math.min(0, _b.y * give * 0.8);
-    if (lean < 1.35) lean += give * 0.5;
+    px += _b.x * give * 0.6 * (1 - 0.7 * kneels); pz += _b.z * give * 0.6 * (1 - 0.7 * kneels); py += Math.min(0, _b.y * give * 0.8) * (1 - kneels);
+    if (lean < 1.35) lean += give * (0.5 + 0.9 * kneels);
   }
   solved.hip.copy(_hip);
 

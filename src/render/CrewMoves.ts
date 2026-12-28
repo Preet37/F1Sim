@@ -138,13 +138,15 @@ function shift(o: Stance, dx: number, dz: number, dy = 0, lean = 0): Stance {
 }
 
 /** From one stance to another in steps, `k` 0 to 1 at an even pace: the hips go smoothly and the boots take turns. */
-function walk(o: Stance, a: Stance, b: Stance, k: number): Stance {
+function walk(o: Stance, a: Stance, b: Stance, k: number, bow = 0): Stance {
   if (k <= 0) return copy(o, a);
   if (k >= 1) return copy(o, b);
   const dx = b.x - a.x, dz = b.z - a.z, far = Math.hypot(dx, dz);
   const n = Math.max(2, Math.ceil(far / 0.62) + 1), e = ease(k);
   const turn = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw));
-  o.x = mix(a.x, b.x, e); o.z = mix(a.z, b.z, e);
+  // Straight there, or round in a curve that is `bow` metres off the straight line half way.
+  const wide = (q: number): number => (far > 0.01 ? bow * Math.sin(Math.PI * q) / far : 0);
+  o.x = mix(a.x, b.x, e) + dz * wide(e); o.z = mix(a.z, b.z, e) - dx * wide(e);
   // Nobody walks bent double: up in the middle of it, and down again when the feet are there.
   o.y = mix(a.y, b.y, e) + Math.max(0, 0.90 - Math.max(a.y, b.y)) * Math.max(0, Math.min(1, (far - 0.6) * 2.5)) * Math.sin(Math.PI * e) * 0.8;
   o.yaw = a.yaw + turn * e;
@@ -163,8 +165,8 @@ function walk(o: Stance, a: Stance, b: Stance, k: number): Stance {
     }
     const step = ease(u);
     const w = [Math.cos(o.yaw) * side * 0.12, -Math.sin(o.yaw) * side * 0.12], f = [Math.sin(o.yaw) * 0.10, Math.cos(o.yaw) * 0.10];
-    const px = (q: number): number => (q <= 0 ? a.fx[s] : q >= 1 ? b.fx[s] : mix(a.x, b.x, q) + w[0] + f[0]);
-    const pz = (q: number): number => (q <= 0 ? a.fz[s] : q >= 1 ? b.fz[s] : mix(a.z, b.z, q) + w[1] + f[1]);
+    const px = (q: number): number => (q <= 0 ? a.fx[s] : q >= 1 ? b.fx[s] : mix(a.x, b.x, q) + dz * wide(q) + w[0] + f[0]);
+    const pz = (q: number): number => (q <= 0 ? a.fz[s] : q >= 1 ? b.fz[s] : mix(a.z, b.z, q) - dx * wide(q) + w[1] + f[1]);
     o.fx[s] = mix(px(from), px(to), step); o.fz[s] = mix(pz(from), pz(to), step);
     const long = Math.hypot(px(to) - px(from), pz(to) - pz(from));
     const up = Math.sin(Math.PI * Math.min(1, u)) * Math.min(1, long * 4);
@@ -220,12 +222,14 @@ function idleGrip(g: Grip, st: Stance, size: Size, s: Side, how: 'hang' | 'ready
 /**
  * A wing change, step by step: where the wing is and how high, `x` towards the
  * garage, and how much it still belongs to the car. `at` is the share of the time.
+ * The wing is 2.6 m ahead of the z given here, and the pillar between two garages
+ * can start 4.4 m ahead of the box: nothing goes through the mouth beyond that.
  */
 const WING_PLAN: readonly { at: number; x: number; y: number; z: number; home: number }[] = [
-  { at: 0, x: 0, y: 0, z: 0, home: 1 }, { at: 0.11, x: 0, y: 0, z: 0, home: 1 }, { at: 0.18, x: 0, y: 0, z: 0, home: 1 },
-  { at: 0.255, x: 0, y: 0.40, z: 1.25, home: 0 }, { at: 0.39, x: 3.60, y: 0.50, z: 1.25, home: 0 }, { at: 0.45, x: 3.60, y: 0, z: 0.20, home: 0 },
-  { at: 0.56, x: 3.60, y: 0, z: 2.40, home: 0 }, { at: 0.62, x: 3.60, y: 0.50, z: 1.25, home: 0 }, { at: 0.76, x: 0, y: 0.40, z: 1.25, home: 0 },
-  { at: 0.82, x: 0, y: 0, z: 0, home: 1 }, { at: 0.90, x: 0, y: 0, z: 0, home: 1 }, { at: 1, x: 0, y: 0, z: 0, home: 1 },
+  { at: 0, x: 0, y: 0, z: 0, home: 1 }, { at: 0.085, x: 0, y: 0, z: 0, home: 1 }, { at: 0.20, x: 0, y: 0, z: 0, home: 1 },
+  { at: 0.265, x: 0, y: 0.40, z: 1.33, home: 0 }, { at: 0.425, x: 3.75, y: 0.50, z: 1.33, home: 0 }, { at: 0.505, x: 3.75, y: 0, z: 0.05, home: 0 },
+  { at: 0.585, x: 3.75, y: 0, z: 1.25, home: 0 }, { at: 0.62, x: 3.75, y: 0.50, z: 1.33, home: 0 }, { at: 0.79, x: 0, y: 0.40, z: 1.33, home: 0 },
+  { at: 0.86, x: 0, y: 0, z: 0, home: 1 }, { at: 0.945, x: 0, y: 0, z: 0, home: 1 }, { at: 1, x: 0, y: 0, z: 0, home: 1 },
 ];
 /** The step at which the old one is on the floor, and the one at which they have hold of the new one. */
 const WING_DOWN = 5, WING_UP = 6;
@@ -476,7 +480,9 @@ export class CrewMoves {
     const lead: Side = out > 0 ? RIGHT : LEFT, late = k?.problem === 'wheel-late' ? 1 - during(t, k.onFrom - 0.42, k.onFrom) : 0;
     const wait = stand(this.s0, out * (hx + 1.10 + 0.16 * late), h.z + 1.16 + 0.26 * late, turned(-0.62, -0.78), { drop: 0.33 + own * 0.05, lean: 0.84, wide: 0.11, stagger: 0.24, lead });
     const push = stand(this.s1, out * (hx + 0.82), h.z + 0.84, turned(-0.78, -0.62), { drop: 0.28, lean: 0.86, wide: 0.10, stagger: 0.30, lead });
-    const clear = stand(this.s2, out * (hx + 1.12), h.z + 1.30, turned(-0.70, -0.72), { drop: 0.10, lean: 0.34, wide: 0.05, stagger: 0.12, lead });
+    // With a wing being changed, that is going on where the ones at the front would step back to.
+    const tight = cue.noseChange && h.z > 0 ? 1 : 0;
+    const clear = stand(this.s2, out * (hx + 1.12 - 0.1 * tight), h.z + 1.30 - 0.60 * tight, turned(-0.70, -0.72), { drop: 0.10, lean: 0.34, wide: 0.05, stagger: 0.12, lead });
     let a = 0, b = 0, off = 0;
     if (k) {
       const L = k.onTo - k.onFrom;
@@ -502,9 +508,9 @@ export class CrewMoves {
   private stage(cue: Cue, plan: JackPlan, n: number): { yaw: number; off: number; lat: number } {
     const o = cue.outward;
     if (plan.dir > 0) {
-      const turn = cue.noseChange ? 1.15 : 0.66;
+      const turn = cue.noseChange ? 1.45 : 0.66;
       return [{ yaw: 0, off: 0.72, lat: 0 }, { yaw: 0, off: 0.15, lat: 0 }, { yaw: 0, off: 0, lat: 0 },
-        { yaw: turn * o, off: 0, lat: 0 }, { yaw: turn * o, off: 0.62, lat: 0.62 * o }][n];
+        { yaw: turn * o, off: 0, lat: 0 }, cue.noseChange ? { yaw: turn * o, off: 0.62, lat: 0.62 * o } : { yaw: 0.92 * o, off: 0.62, lat: 0.32 * o }][n];
     }
     // Behind and beside where it will pass, then in after it.
     const turn = 0.34;
@@ -516,7 +522,7 @@ export class CrewMoves {
   private between(cue: Cue, front: boolean): [number, number] {
     const { t } = cue;
     if (t > cue.dropTo - 0.02) return [3, Math.min(1, (t - cue.dropTo + 0.02) / 0.62)];
-    if (t > 0.36) return [2, Math.min(1, (t - 0.36) / (cue.noseChange ? 1.15 : 0.78))];
+    if (t > 0.36) return [2, Math.min(1, (t - 0.36) / (cue.noseChange ? 1.35 : 0.78))];
     const near = front ? cue.frontIn : cue.rearIn;
     return near < 1 && t < 0 ? [0, near] : [1, Math.max(0, Math.min(1, t / 0.16))];
   }
@@ -543,14 +549,17 @@ export class CrewMoves {
     const front = plan.dir > 0, up = front ? cue.jackFront : cue.jackRear;
     const [n, k] = this.between(cue, front);
     // Boots behind the bar at each stage, and a walk between them; the body goes down on the bar with the car's weight.
+    // The jack holds the car by itself: with a wing going past they hold on at arm's length.
+    const room = front && cue.noseChange ? 0.26 : 0;
     const at = (o: Stance, m: number): Stance => {
       const s = this.stage(cue, plan, m), bear = m === 3 ? 1 : m === 2 ? up : 0, lie = plan.crank - jackAngle(plan, 0.12 * bear);
-      const d = plan.arm * 0.9 + s.off + JACK_HANDLE_M * Math.cos(lie) + mix(0.44, 0.30, bear);
+      const d = plan.arm * 0.9 + s.off + JACK_HANDLE_M * Math.cos(lie) + mix(0.44, 0.30, bear) + (m === 3 ? room : 0);
       return stand(o, Math.sin(s.yaw) * d + s.lat, plan.z + Math.cos(s.yaw) * d, s.yaw + Math.PI, {
         drop: mix(0.05, front ? 0.24 : 0.30, bear), lean: mix(0.36, 0.74, bear), wide: 0.07, stagger: 0.30, lead: front ? LEFT : RIGHT,
       });
     };
-    walk(p.stance, at(this.s0, n), at(this.s1, n + 1), k);
+    // Round the end of the wing with the handle, and not across the one kneeling there.
+    walk(p.stance, at(this.s0, n), at(this.s1, n + 1), k, front && cue.noseChange && n === 2 ? -0.47 * cue.outward : 0);
     const [r, l] = this.held[i], tx = _c.set(Math.cos(j.yaw), 0, -Math.sin(j.yaw));
     // They face back along the handle, so their left hand is on its -x end.
     onBar(l, this.jackBar(j, plan, -JACK_HANDS_M, _a), _n.copy(tx)); onBar(r, this.jackBar(j, plan, JACK_HANDS_M, _a), _n.copy(tx).negate());
@@ -623,7 +632,8 @@ export class CrewMoves {
       const w = WING_PLAN[m];
       if (m <= 1 || m >= last - 1) return kneel(into, side * 0.98, 3.58, Math.PI - side * 0.12, side > 0 ? LEFT : RIGHT, { lean: 0.42 + 0.30 * during(cue.t, 0.1, 0.5) });
       const low = w.y < 0.1 ? 1 : 0;
-      return stand(into, o * w.x + side * 1.34, w.z + 2.62, yaw, { drop: mix(0.05, 0.36, low), lean: mix(0.30, 0.86, low), wide: 0.08, stagger: 0.22, lead: side > 0 ? LEFT : RIGHT });
+      // At the car they stand ahead of the end of it: the one with the wheel is right behind them.
+      return stand(into, o * w.x + side * 1.24, w.z + 2.70 + 0.27 * w.home, yaw, { drop: mix(0.10, 0.44, low), lean: mix(0.42, 1.14, low), wide: 0.08, stagger: 0.22, lead: side > 0 ? LEFT : RIGHT });
     };
     walk(p.stance, at(this.s0, n), at(this.s1, n + 1), k);
     const end = this.wingAt(cue, last), away = (cue.t - end) / 1.0;
@@ -643,9 +653,9 @@ export class CrewMoves {
     d.at.copy(_c).lerp(onCar(_a, side * 0.74, 0.215, 2.66), work); d.shown = true;
     _e.set(mix(mix(0.25, 1.35, belt), 0.62, work), p.stance.yaw + side * 0.30 * (1 - belt), Math.sin(t * 24) * 0.05 * work); d.turn.setFromEuler(_e);
     // Under the foot of the endplate, one hand ahead of the other.
-    const under = (g: Grip, z: number): Grip => onBar(g, _a.set(side * 0.985, 0.045, z).applyQuaternion(w.turn).add(w.at), _n.set(0, 0, z > 2.6 ? 1 : -1));
+    const under = (g: Grip, z: number): Grip => onBar(g, _a.set(side * 0.985, 0.045, z).applyQuaternion(w.turn).add(w.at), _n.set(0, 0, z > 2.7 ? 1 : -1));
     const ahead: Side = side > 0 ? RIGHT : LEFT;
-    under(g0, tool === ahead ? 2.80 : 2.48); under(g1, flat === ahead ? 2.80 : 2.48);
+    under(g0, tool === ahead ? 2.90 : 2.58); under(g1, flat === ahead ? 2.90 : 2.58);
     shiftTo(p.hands[tool], this.barOn(f0, d, DRIVER_GRIP.at, DRIVER_GRIP.thumb), g0, hold, 0.03);
     if (t < T(3) || t > T(8)) onFlat(f1, onCar(_a, side * 0.996, 0.347, 2.74), _n.set(0, 1, 0), _f.set(-side * 0.3, 0, -1), 0.45);
     else idleGrip(f1, p.stance, p.size, flat, 'ready');
@@ -687,8 +697,8 @@ export class CrewMoves {
 
   private spotter(cue: Cue, p: Person, i: number): void {
     const { t, outward: o } = cue;
-    // Out of the way of a wing that is on its way to the garage.
-    const st = stand(p.stance, o * 2.50, cue.noseChange ? 5.05 : 3.15, o > 0 ? -2.3 : 2.3, { lean: 0.04, stagger: 0.14, lead: LEFT });
+    // Out of the way of a wing that is on its way to the garage, and not in the pillar.
+    const st = stand(p.stance, o * (cue.noseChange ? 3.30 : 2.50), cue.noseChange ? -0.35 : 3.15, o > 0 ? -2.3 : 2.3, { lean: 0.04, stagger: 0.14, lead: LEFT });
     // An arm up while the car may not go.
     const up = during(t, 0.25, 0.70) * (1 - during(t, cue.dropTo, cue.dropTo + 0.28));
     const arm: Side = o > 0 ? LEFT : RIGHT, other = (1 - arm) as Side;

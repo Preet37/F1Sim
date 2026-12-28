@@ -1221,10 +1221,10 @@ function crewAnatomy(): void {
 function theCrewAtWork(): void {
   console.log('\nThe crew at work (hands, ground, nuts, steps):');
   console.log('  seed  side  turns out   short   under   off nut   body/frame  boot/frame  nearest two');
-  for (const [seed, side, sharp] of [[1, 1, false], [2, -1, false], [5, 1, true], [8, -1, true]] as const) {
-    const w = crewAtWork(seed, side, sharp);
+  for (const [seed, side, sharp, wing] of [[1, 1, false, false], [2, -1, false, false], [5, 1, true, false], [8, -1, true, false], [3, 1, false, true], [4, -1, false, true]] as const) {
+    const w = crewAtWork(seed, side, sharp, wing);
     const cm = (m: number): string => (m * 100).toFixed(1).padStart(5) + 'cm';
-    console.log('  ' + String(seed).padEnd(6) + (side > 0 ? 'left ' : 'right') + (sharp ? '  at once ' : '  ahead   ') +
+    console.log('  ' + String(seed).padEnd(6) + (side > 0 ? 'left ' : 'right') + (sharp ? '  at once ' : wing ? '  new wing' : '  ahead   ') +
       [w.shortM, w.underM, w.offNutM, w.bodyStepM, w.bootStepM, w.closestM].map(cm).join('   '));
     const who = `seed ${seed}, garages on the ${side > 0 ? 'left' : 'right'}`;
     if (w.shortM > REACH_M) fail(`${who}: a hand is ${cm(w.shortM).trim()} short of what it is holding (${w.at.shortM}).`);
@@ -1232,6 +1232,7 @@ function theCrewAtWork(): void {
     if (w.offNutM > 0.012) fail(`${who}: a nut turns with the gun ${cm(w.offNutM).trim()} away from it (${w.at.offNutM}).`);
     if (w.bodyStepM > BODY_STEP_M) fail(`${who}: somebody's body goes ${cm(w.bodyStepM).trim()} in one frame (${w.at.bodyStepM}).`);
     if (w.bootStepM > BOOT_STEP_M) fail(`${who}: a boot goes ${cm(w.bootStepM).trim()} in one frame (${w.at.bootStepM}).`);
+    if (w.pillarM > 0) fail(`${who}: somebody stands ${cm(w.pillarM).trim()} inside the pillar of the garages (${w.at.pillarM}).`);
     if (w.closestM < 0.30) fail(`${who}: two of the crew stand in the same place, ${cm(w.closestM).trim()} apart (${w.at.closestM}).`);
   }
 }

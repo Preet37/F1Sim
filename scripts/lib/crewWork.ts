@@ -24,18 +24,23 @@ export const REACH_M = 0.03;
 
 export interface CrewWork {
   bodyStepM: number; bootStepM: number; shortM: number; underM: number; offNutM: number; closestM: number;
+  /** How far a body is into the pillar between two garages. */
+  pillarM: number;
   /** Who and when, for each of them. */
   at: Record<string, string>;
 }
 
-export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean): CrewWork {
-  const r = resolvePitStop({ crewTimeS: 2.3, extraWorkS: 0, penaltyS: 0, holdBeforeWorkS: 0, noseChange: false, trafficRisk: 0 }, new Rng(seed));
+/** The pillar: how far from the middle of a box its face is, and how far ahead or behind it starts. */
+const PILLAR_OUT_M = 1.6, PILLAR_ALONG_M = 4.4, BODY_M = 0.17;
+
+export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean, noseChange = false): CrewWork {
+  const r = resolvePitStop({ crewTimeS: 2.3, extraWorkS: noseChange ? 7 : 0, penaltyS: 0, holdBeforeWorkS: 0, noseChange, trafficRisk: 0 }, new Rng(seed));
   const clocks = [0, 1, 2, 3].map((c) => cornerClock(r, c, makeCornerClock()));
   const progress = makePitStopProgress();
   const moves = new CrewMoves(PIT_CREW, PIT_CREW.map((_, i) => ({ height: 0.955 + 0.085 * ((i * 0.618 + 0.13) % 1), girth: 1 })));
   const bones = Array.from({ length: 15 }, () => new THREE.Matrix4());
-  const out: CrewWork = { bodyStepM: 0, bootStepM: 0, shortM: 0, underM: 0, offNutM: 0, closestM: Infinity, at: {} };
-  const worst = (key: 'bodyStepM' | 'bootStepM' | 'shortM' | 'underM' | 'offNutM', v: number, who: string): void => {
+  const out: CrewWork = { bodyStepM: 0, bootStepM: 0, shortM: 0, underM: 0, offNutM: 0, pillarM: 0, closestM: Infinity, at: {} };
+  const worst = (key: 'bodyStepM' | 'bootStepM' | 'shortM' | 'underM' | 'offNutM' | 'pillarM', v: number, who: string): void => {
     if (!Number.isFinite(v)) v = 99;
     if (v > out[key]) { out[key] = v; out.at[key] = who; }
   };
@@ -46,7 +51,7 @@ export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean): CrewW
     pitStopProgress(r, Math.max(0, Math.min(t, r.stationaryS)), progress);
     const cue: Cue = {
       t: on ? t : -1, wall: t + 10, clocks: on ? clocks : null, dropFrom: on ? dropTo - JACKS_DOWN_S : Infinity, dropTo: on ? dropTo : Infinity,
-      jackFront: gone ? 0 : progress.jackFront, jackRear: gone ? 0 : progress.jackRear, nose: 0, noseChange: false,
+      jackFront: gone ? 0 : progress.jackFront, jackRear: gone ? 0 : progress.jackRear, nose: 0, noseChange,
       toGo: on ? 0 : 3.2 * t * t, frontIn: on ? 1 : Math.max(0, 1 + t / 0.55), rearIn: on ? 1 : Math.max(0, 1 + t),
       offX: 0, offZ: 0.5, settle: on ? Math.min(1, t / 0.35) : 0, spin: [0, 0, 0, 0], gone, car: new THREE.Vector3(0, 0, 3.4 * gone * gone), sharp, outward,
     };
@@ -59,6 +64,8 @@ export function crewAtWork(seed: number, outward: 1 | -1, sharp: boolean): CrewW
         worst('shortM', solved.short[s], who);
         worst('underM', Math.max(0.06 - solved.knee[s].y, 0.07 - solved.ankle[s].y), who);
       }
+      const { hip } = solved;
+      worst('pillarM', Math.min(hip.x * outward + BODY_M - PILLAR_OUT_M, Math.abs(hip.z) + BODY_M - PILLAR_ALONG_M), who);
       now[i] = [solved.hip, solved.head, ...solved.ankle].map((v) => v.clone());
       if (last[i]) now[i].forEach((v, k) => worst(k < 2 ? 'bodyStepM' : 'bootStepM', v.distanceTo(last[i][k]), who));
     });
