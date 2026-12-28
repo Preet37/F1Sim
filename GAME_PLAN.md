@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**184 problems found. 183 done, 1 to go.**
+**189 problems found. 188 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 37 | 37 |
+| Found later, by playing it | 42 | 42 |
 
 ## How to use a prompt
 
@@ -1644,6 +1644,51 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Do this.** Say nothing until one whole lap has been measured.
 - **It is right when.** The first number appears on lap two and moves slowly.
 
+### [x] NEW-38. Everybody in the story moves their mouth and says nothing
+
+> **Done.** All 542 are recorded, and so are the 29 of the driving lesson.
+
+- **What the player sees.** You play the story and people babble without a sound.
+- **Why it happens.** The 542 lines of the story had never been recorded. The tool that records skipped them, and a line without a recording let the mouth go on moving.
+- **Do this.** Record every line, for the driver as a man and as a woman. With nothing to hear, keep the mouth shut.
+- **It is right when.** Every line of the eight chapters has a recording, and in a browser you hear the first scene from its first word.
+
+### [x] NEW-39. Mouths out of time with the words
+
+> **Done.** The match went from 0.29 to 0.52, and the best one from 75 thousandths of a second late to in time.
+
+- **What the player sees.** Lips move, but not with what is said.
+- **Why it happens.** The shapes came from the spelling alone, so a mumble and a shout were the same mouth. They were also a little late.
+- **Do this.** In `src/audio/Speak.ts`, take how far the mouth opens from the loudness of the recording, look a little further ahead, and take off the time the speakers need.
+- **It is right when.** Compare the opening of the mouth with the loudness of the sound over a scene, moved against each other by up to 0.3 s. The best match is in time.
+
+### [x] NEW-40. The picture is grainy when you drive
+
+> **Done.** All three, looked at enlarged at Silverstone at 280 km/h.
+
+- **What the player sees.** Looking forward at speed, the road, the verge and the edges of things are full of dots.
+- **Why it happens.** Three things. The road's own speckle was drawn sharp and in a new place every frame. The motion blur took fourteen looks at random places. The shading where things touch left a grid of dots.
+- **Do this.** Let the speckle streak with the speed (`SurfaceDetail.ts`). Take as many looks as the blur is long, evenly (`PostFX.ts`). Draw the contact shading on its own half-size layer and average it (`SceneFx.ts`).
+- **It is right when.** At 280 km/h an enlarged piece of road and gravel is smooth, with and without the blur.
+
+### [x] NEW-41. Two race engineers
+
+> **Done.** Owen everywhere.
+
+- **What the player sees.** In a career you talk to Inés in the garage, and Owen is the voice in your ear.
+- **Why it happens.** The career was written before the voices were.
+- **Do this.** One engineer in the whole game. Owen has her conversations now, in the career as in the story.
+- **It is right when.** No text calls the engineer by another name, `npm run probe:story` passes, and a career begun before still opens.
+
+### [x] NEW-42. Press on in a scene and somebody stands in front of the camera
+
+> **Done.** Done in `src/story/ScenePlayer.ts`.
+
+- **What the player sees.** You press Next while a person is still walking in. The next picture is the back of their coat.
+- **Why it happens.** The scene cut to the next line with that person still on the way.
+- **Do this.** When a walk is cut short, put them where they were going before the next picture.
+- **It is right when.** Press as fast as you can through every chapter and always see a face.
+
 ---
 
 ## The media: a story of its own
@@ -1724,7 +1769,9 @@ The others follow and pass each other now, but `npm run probe:traffic` counts 1,
 - **Do not** lower the 1,500, and do not let more cars crash than do now.
 - **It is right when.** The count is above 1,500 and `npm run probe:stewards` still gives at most 1.5 penalties a race.
 
-### [ ] NEXT-2. A podium you stand on
+### [x] NEXT-2. A podium you stand on
+
+> **Done.** You stand on it: three drivers in helmets, a trophy, champagne, the crowd, and music.
 
 After a top-three finish you see a drawn page. The champagne moment deserves to be in the game's own world.
 
@@ -1740,7 +1787,9 @@ When you make a driver you choose where they come from (karting, a late start, a
 - **Do this.** Give each of the four its own first five scenes, its own worry, and its own person who doubts them. What was said there comes back once in Formula 2 and once in Formula 1.
 - **It is right when.** Two careers from different backgrounds share fewer than one in five conversations in the first season, and `npm run probe:story` passes.
 
-### [ ] NEXT-4. Race your own best lap
+### [x] NEXT-4. Race your own best lap
+
+> **Done.** A ghost of your best lap runs ahead of you in practice and qualifying. It touches nothing.
 
 In practice nothing on the road shows you where you lose time.
 
