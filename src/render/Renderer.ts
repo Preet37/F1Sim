@@ -28,7 +28,7 @@ import { PostFX } from './PostFX';
 import { Cascades } from './Cascades';
 import { LiveReflections } from './LiveReflections';
 import { Ripples } from './Ripples';
-import { setAdvancedSurfaces } from './SurfaceDetail';
+import { setAdvancedSurfaces, setGroundRush } from './SurfaceDetail';
 import {
   AutoTierPolicy, DEFAULT_GRAPHICS, applyOverrides, readDeviceSignals, resolveGraphics,
   tierNoticeFor,
@@ -1841,12 +1841,22 @@ export class Renderer {
     return hide;
   }
 
+  private readonly lastEye = new THREE.Vector3();
+
   /** Rain rings, live paint reflections, and the numbers the post chain needs. */
   private syncFx(dt: number, engine: RaceEngine, focusCar: CarEntry, cam: THREE.PerspectiveCamera): void {
     const w = engine.weather;
     const high = this.quality === 'high';
     this.ripples.update(this.renderer, dt, this.quality === 'low' ? 0 : clamp01(w.rainRate * 1.4));
     setAdvancedSurfaces(high && this.post.fx ? 1 : 0, this.sunDir);
+    // How far the ground goes by under this frame. A slow frame shows no more of it than a
+    // sixtieth of a second, and a cut to another camera is not a movement.
+    const dx = cam.position.x - this.lastEye.x, dz = cam.position.z - this.lastEye.z;
+    if (dt >= 1e-4) {
+      const k = Math.hypot(dx, dz) > 25 ? 0 : Math.min(1, 1 / 60 / dt);
+      setGroundRush(dx * k, dz * k);
+      this.lastEye.copy(cam.position);
+    }
     this.effects.setVolumes(this.post.fx);
     for (const v of this.verges) {
       v.root.visible = this.quality !== 'low';
