@@ -1,4 +1,4 @@
-import type { Line } from '../story/types';
+import type { CastId, Line } from '../story/types';
 import type { Mouth, Speak, Spoken } from '../story/contracts';
 import type { SpeakerId } from '../career/story/types';
 import { talkIn } from './career';
@@ -6,6 +6,7 @@ import { RAIL_PACK, railIn } from './rail';
 import type { Said } from './phrases';
 import { RadioChain, SPEECH_LEAD_MS } from './RadioChain';
 import { storyClip, storyIndex, storyPack } from './story';
+import { breaths } from '../story/careerLines';
 import { RoomChain } from './VoiceChains';
 import { LEVELS_PER_S, type Playing, type VoiceBank } from './VoiceBank';
 
@@ -66,6 +67,29 @@ export class StoryVoices {
       return l && line.who === actor && await ready && this.awake ? this.say(l.clip, l.text) : null;
     };
   }
+
+  /**
+   * The same conversation on a page, for somebody nobody has built an actor for, or a device
+   * that cannot draw one. What it returns says a paragraph, and drops the one before.
+   */
+  read(scene: string, who: SpeakerId, actor: string): (text: string) => Promise<void> {
+    const speak = this.talk(scene, who, actor);
+    return async (text) => {
+      this.hush();
+      const turn = this.turn;
+      for (const t of breaths(text)) {
+        const spoken = await speak({ who: actor as CastId, text: t });
+        if (!spoken || turn !== this.turn) return;
+        spoken.play();
+        await new Promise((r) => setTimeout(r, (spoken.seconds + 0.28) * 1000));
+        if (turn !== this.turn) return;
+      }
+    };
+  }
+  private turn = 0;
+
+  /** Whoever is reading a page stops, and does not go on with the next sentence. */
+  hush(): void { this.turn++; this.stop(); }
 
   /**
    * The three with the questions after a race. A question with a name in it is not recorded:

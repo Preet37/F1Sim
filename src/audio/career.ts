@@ -47,9 +47,14 @@ function linesFor(ev: CareerEvent, who: SpeakerId, voice: string): TalkLine[] | 
 
 export const talkClip = (voice: string, style: Mood, text: string): string => clipOf('talk-' + voice, style, text);
 
+/** The teams of Formula 2 and 3 are run by people with a picture and no actor. */
+function juniorBoss(who: SpeakerId, picture: string): string | undefined {
+  return who === 'principal' && /^[mf]\d/.test(picture) ? 'boss-' + picture[0] : undefined;
+}
+
 /** One scene as one person tells it, for the game. */
 export function talkIn(scene: string, who: SpeakerId, actor: string): TalkLine[] | null {
-  const ev = SCENES.find((e) => e.id === scene), voice = VOICES[actor];
+  const ev = SCENES.find((e) => e.id === scene), voice = VOICES[actor] ?? juniorBoss(who, actor);
   return ev && voice ? linesFor(ev, who, voice) : null;
 }
 

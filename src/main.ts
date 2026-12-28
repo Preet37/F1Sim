@@ -724,6 +724,8 @@ class Game {
       this.intro?.dispose();
       this.intro = null;
     }
+    // Whoever was talking on the page of a conversation is no longer there.
+    if (this.screen === 'event') this.storyVoices?.hush();
     this.screen = s;
     const inSession = s === 'racing';
     // The commentators may finish over the results. Any other screen has nothing to do with them.
@@ -7636,8 +7638,11 @@ class Game {
       where: PLACE_NAME[placeOf(moment)],
       title: moment.title,
     });
+    const say = this.people().read(moment.event.id, moment.speaker.id, actorOf(moment));
+    void say(moment.text);
     buildStory(body, moment, (i) => {
       const out = career.answerStory(moment, i);
+      void say(out.reply);
       this.saveCareer();
       this.spacer(actions);
       this.button('Continue', actions, then, 'btn primary').focus();
