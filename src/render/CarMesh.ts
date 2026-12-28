@@ -6,7 +6,7 @@ import {
   buildLivery, disposeLiveryCache, suitColour, panelDetailMap,
 } from './Livery';
 import { clamp01 } from '../core/MathUtils';
-import { carBucket, carPieces, emptySeat, type Bucket, type CarLevel } from './CarModel';
+import { carBucket, carPieces, emptySeat, fromInside, type Bucket, type CarLevel } from './CarModel';
 import {
   BODY_PART_IDS as DAMAGE_BODY_PART_IDS, type BodyPartId as DamageBodyPartId,
 } from '../race/DamageModel';
@@ -16,6 +16,7 @@ import {
 } from './TyreTexture';
 import type { CompoundId } from '../data/tires';
 import { buildCockpit, type CockpitVisual } from './CockpitMesh';
+import type { WheelDetail } from './SteeringWheel';
 import { carbonWeaveMap, disposeDetailMaps } from './DetailMaps';
 
 patchLightingChunks();
@@ -153,6 +154,8 @@ export interface CarVisual {
    * the camera is actually inside. The renderer owns that, via `onboardHidden`.
    */
   setCockpitVisible(v: boolean): void;
+  /** The camera is the driver's own eye, so their helmet and headrest are not drawn. */
+  setSeenFromInside(on: boolean): void;
   /**
    * Swaps the tyres to a compound.
    *
@@ -205,6 +208,8 @@ export interface CarOptions {
    * dash is a live canvas texture per car.
    */
   withCockpit?: boolean;
+  /** How finely that interior is made. It is nearer the camera than anything else in the game. */
+  cockpitDetail?: WheelDetail;
   /** Nobody in it: the driver is standing beside it. For a parked car, which is always near. */
   empty?: boolean;
   /** Compound to fit at build time. Changed later via `setCompound`. */
@@ -923,6 +928,13 @@ function without(g: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry
   return out;
 }
 
+const insideCache = new Map<CarLevel, THREE.BufferGeometry>();
+function shellFromInside(level: CarLevel): THREE.BufferGeometry {
+  let g = insideCache.get(level);
+  if (!g) insideCache.set(level, g = without(geometryFor(level).shell, fromInside(level)));
+  return g;
+}
+
 function geometryFor(level: CarLevel): CachedGeometry {
   const hit = geometryCache.get(level);
   if (hit) return hit;
@@ -1474,6 +1486,8 @@ export function buildCar(
     onboardHidden.geometry = without(geo.onboardHidden, emptySeat(lod[0][0], 'onboardHidden'));
   } else swappable.push({ mesh: shell, key: 'shell' }, { mesh: onboardHidden, key: 'onboardHidden' });
 
+  let insideOut = false;
+
   // What a lost sidepod uncovers. Drawn only once one has gone.
   const bare = new THREE.Mesh(geo.bare, shellMat);
   bare.visible = false;
@@ -1486,7 +1500,7 @@ export function buildCar(
   // by 0.4, see `swatchColour` in Livery — because the cockpit's articulated
   // arms stand in for the shell's static pair and the camera swaps between them.
   const cockpit = opts.withCockpit
-    ? buildCockpit(accentColour, suitColour(bodyColour))
+    ? buildCockpit(accentColour, suitColour(bodyColour), opts.cockpitDetail ?? quality)
     : null;
   if (cockpit) root.add(cockpit.root);
 
@@ -1728,10 +1742,17 @@ export function buildCar(
       step = want;
       const set = geometryFor(level);
       for (const s of swappable) s.mesh.geometry = set[s.key];
+      if (insideOut) shell.geometry = shellFromInside(level);
       for (const id of BODY_PART_IDS) bodyParts[id].mesh.geometry = set.bodyParts[id];
       // The heat ring and the lamps' housings are under a pixel by now.
       const near = level !== 'l3';
       for (const d of brakeGlow) d.visible = near;
+    },
+    setSeenFromInside(on: boolean): void {
+      if (on === insideOut || opts.empty) return;
+      insideOut = on;
+      const level = lod[step][0];
+      shell.geometry = on ? shellFromInside(level) : geometryFor(level).shell;
     },
     setMirrored(on: boolean): void {
       if (on) {
@@ -1854,6 +1875,8 @@ export function disposeCarGeometryCache(): void {
     for (const g of [...Object.values(meshes), ...Object.values(bodyParts)]) g.dispose();
   }
   geometryCache.clear();
+  for (const g of insideCache.values()) g.dispose();
+  insideCache.clear();
   for (const key of Object.keys(sharedMaterials)) {
     sharedMaterials[key].dispose();
     delete sharedMaterials[key];

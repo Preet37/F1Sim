@@ -47,7 +47,7 @@ const MIN_CAMERA_HEIGHT_M = 0.35;
 interface Eye { x: number; y: number; z: number; pitch: number }
 const HOOP_EYE: Eye = { x: EYE_X, y: EYE_Y, z: EYE_Z, pitch: EYE_PITCH };
 /** Just over the T-camera pod, which `car_shape.py` puts at z = -0.035, y = 1.052. */
-const POD_EYE: Eye = { x: 0, y: 1.155, z: -0.03, pitch: 0.150 };
+const POD_EYE: Eye = { x: 0, y: 1.235, z: 0.000, pitch: 0.188 };
 /** Looking back: above the engine cover, over the top of the rear wing. */
 const BACK_EYE = { behind: 1.1, up: 1.42, fov: 46 };
 
@@ -62,18 +62,7 @@ const BACK_EYE = { behind: 1.1, up: 1.42, fov: 46 };
  */
 const NEAR_COCKPIT = 0.12;
 const NEAR_DEFAULT = 0.35;
-/**
- * The driver's-eye camera's near plane, and it is doing a JOB rather than
- * setting a limit.
- *
- * The eye sits 15mm in front of the visor, and the helmet is merged into the
- * shared car shell so it cannot be hidden for one car in one view — see
- * `DRIVER_EYE_Y` for why. Every part of that helmet is within 25mm of the eye
- * plane, so a near plane anywhere above about 0.03 clips the whole head and
- * nothing has to be hidden at all. 0.12 keeps it clipped through the full range
- * of head movement below and still clears the nearest thing the driver is meant
- * to SEE — the wheel rim, at 0.37m — by a factor of three.
- */
+/** The driver's own: the halo passes 0.25m to each side of the eye and has to reach the frame's edge. */
 const NEAR_DRIVER = 0.12;
 
 /**
@@ -96,20 +85,10 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
   // ~63 degrees across at 16:9, opening to ~71. A normal lens: the car keeps a
   // believable size and straight things stay straight.
   chase: { base: 44, gain: 8 },
-  // Narrower than it was, and deliberately.
-  //
-  // A wide lens used to be the way to get road into the cockpit shot. From the
-  // roll hoop it is the opposite: widening reaches back up over the halo and
-  // pulls the arc into the middle of the frame, which was measured across six
-  // candidate lenses. 40 to 45 degrees vertical — 66 to 73 across at 16:9 — is
-  // where the horizon sits above centre, the halo hugs the bottom, and straight
-  // things stay straight.
-  // 38, not 40, and the two onboards are deliberately no longer the same lens.
-  // The cockpit eye now sits 0.58m behind the helmet and the T-cam 0.80m; with
-  // one focal length between them the two modes were the same photograph and
-  // the second button did nothing. A slightly longer lens on the closer camera
-  // is also what makes it the tighter, more enclosed of the pair.
-  cockpit: { base: 38, gain: 5 },
+  // Wide because it is close: the eye is a forearm's length above the wheel, and this is
+  // the lens that has the horizon at the top of the picture and the whole wheel at the foot
+  // of it. The T-cam's is the same and it stands a third further off.
+  cockpit: { base: 66, gain: 4 },
   'onboard-t': { base: 67, gain: 5 },
   // The one lens in this file that is deliberately WIDE, and the one where wide
   // is not a mistake.
@@ -157,7 +136,7 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
  * be inside what a real head does in a real car.
  *
  * WHAT THE LIMITS COME TO, together, at 5g of lateral load and 5g of braking:
- * 14 degrees of look-ahead yaw, 2.3 degrees of lean on top of 3.4 of chassis
+ * 11 degrees of look-ahead yaw, 2.3 degrees of lean on top of 3.4 of chassis
  * roll, and 18mm of translation. The translation is the one worth stating in
  * angles, because that is how it is seen: 18mm at the steering wheel, 0.37m
  * away, is 2.8 degrees of apparent shift, and at the halo crown 0.59m away it
@@ -176,8 +155,8 @@ const FOV: Record<CameraMode, { base: number; gain: number }> = {
 const DRIVER_HEAD = {
   /** Fraction of the road's heading change the head takes up. */
   lookGain: 0.34,
-  /** Hard cap on that, radians. 13 degrees: any more and one mirror fills a corner. */
-  lookMax: 0.225,
+  /** Hard cap on that, radians. 11 degrees: any more and one mirror fills a corner. */
+  lookMax: 0.200,
   /** How fast the head turns toward where it wants to look, per second. */
   lookRate: 2.4,
   /** Extra roll per g of lateral load, radians. */
@@ -188,6 +167,10 @@ const DRIVER_HEAD = {
   shiftPerG: 0.0045,
   /** Hard cap on the translation, metres. */
   shiftMax: 0.018,
+  /** The chin going down under braking and up under power, per g, radians. */
+  nodPerG: 0.0052,
+  /** Hard cap on that, radians. 1.4 degrees. */
+  nodMax: 0.024,
   /** Damping rate for the lean and the translation, per second. */
   rate: 6,
 } as const;
@@ -414,6 +397,7 @@ export class CameraDirector {
   private headLean = 0;
   private headShiftX = 0;
   private headShiftZ = 0;
+  private headNod = 0;
   /** Chase camera bank, radians. See the chase case in `update`. */
   private bank = 0;
   /**
@@ -1186,6 +1170,12 @@ export class CameraDirector {
       DRIVER_HEAD.rate, dt,
     );
 
+    this.headNod = damp(
+      this.headNod,
+      clamp(-p.longitudinalG * DRIVER_HEAD.nodPerG, -DRIVER_HEAD.nodMax, DRIVER_HEAD.nodMax),
+      DRIVER_HEAD.rate, dt,
+    );
+
     // Eye point, car-local to world, riding the chassis attitude. The offset
     // has to be rotated as well as the camera — see `updateCockpit`, where the
     // same 42mm of unaccounted swing was the whole of the "everything swims"
@@ -1214,11 +1204,11 @@ export class CameraDirector {
     // before the car is, which is what a driver does, and it is unaffected by
     // anything the player does with their hands.
     //
-    // Slightly more than the cockpit's eleven degrees, because this head is not
+    // More than the cockpit's six degrees, because this head is not
     // carrying the car's own furniture across the frame with it: from the
     // roll-hoop pod a head turn slides the halo, the rim and the mirrors bodily
     // sideways, and from inside the driver's own skull it does what turning
-    // your head does. Thirteen degrees, damped at 2.4 per second so it leads
+    // your head does. Eleven degrees, damped at 2.4 per second so it leads
     // the car into the corner instead of snapping to it.
     const lookAheadM = clamp(25 + p.speedMs * 1.1, 30, 120);
     const aheadHeading = track.headingAt(car.renderS + lookAheadM);
@@ -1236,7 +1226,7 @@ export class CameraDirector {
       this.rigPitch,
       this.rigRoll + this.headLean,
       this.headYaw,
-      DRIVER_EYE_PITCH,
+      DRIVER_EYE_PITCH + this.headNod,
     );
     this.initialised = false;
   }
@@ -1293,12 +1283,12 @@ export class CameraDirector {
     // cockpit is bolted to the car and the head is not, the halo, the wheel and
     // the mirrors all slid bodily across the frame while the tub stayed put. The
     // reference onboard footage does not do this at all: through every corner in
-    // it the cockpit sits dead centre and symmetric. Eleven degrees is enough to
+    // it the cockpit sits dead centre and symmetric. Six degrees is enough to
     // feel like a driver leaning into a corner and little enough that the car
     // still frames the shot.
     const lookAheadM = clamp(25 + p.speedMs * 1.1, 30, 120);
     const aheadHeading = track.headingAt(car.renderS + lookAheadM);
-    const target = clamp(wrapAngle(aheadHeading - car.renderHeading) * 0.30, -0.20, 0.20);
+    const target = clamp(wrapAngle(aheadHeading - car.renderHeading) * 0.16, -0.10, 0.10);
     this.headYaw = damp(this.headYaw, target, 2.6, dt);
 
     // Nose-down bias. See EYE_PITCH: it is the other half of the roll-hoop

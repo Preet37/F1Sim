@@ -3527,10 +3527,10 @@ export interface PaneRect {
  *     per cent of frame height depending on the gradient, and no rectangle can
  *     enclose a 22-point range without swallowing a third of the picture.
  *
- * With the camera bolted to the car the panes stop moving vertically at all: the
- * cockpit's left pane now starts between 78.5 and 81.3 per cent on all eleven
- * circuits, a three-point range, and what is left of the spread is the HEAD
- * TURN, which slides both panes the same way across the frame and is the reason
+ * With the camera bolted to the car the panes hardly move vertically: the
+ * cockpit's left pane starts between 70.7 and 73.1 per cent on all eleven
+ * circuits, and what is left of the spread is the HEAD TURN, which slides both
+ * panes the same way across the frame and is the reason
  * the rectangles are wide rather than tall. Run `npm run probe:framing` and read
  * the MEASURED PANE ENVELOPE table at the end of it: these numbers are that
  * table plus a point, and nothing else.
@@ -3539,17 +3539,17 @@ export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
   // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
     { x0: 0, y0: 52.7, x1: 30.5, y1: 72.7 },
-    { x0: 63.9, y0: 51.0, x1: 100, y1: 67.2 },
+    { x0: 63.9, y0: 51.0, x1: 100, y1: 69.1 },
   ],
-  // The roll-hoop pod, 0.7m behind and above the eye.
+  // Just over the helmet.
   cockpit: [
-    { x0: 0, y0: 78.4, x1: 38.6, y1: 92.5 },
-    { x0: 56.1, y0: 76.7, x1: 100, y1: 90.4 },
+    { x0: 5.0, y0: 69.7, x1: 32.7, y1: 83.6 },
+    { x0: 65.5, y0: 68.6, x1: 89.8, y1: 80.5 },
   ],
   // The T-cam, on the airbox: it does not turn its head, so these hardly move.
   'onboard-t': [
-    { x0: 19.0, y0: 67.0, x1: 34.4, y1: 75.6 },
-    { x0: 65.6, y0: 67.0, x1: 81.0, y1: 75.6 },
+    { x0: 19.0, y0: 71.8, x1: 34.3, y1: 79.9 },
+    { x0: 65.7, y0: 71.8, x1: 81.0, y1: 79.9 },
   ],
 };
 

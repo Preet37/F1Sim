@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { buildCarbonTexture } from './Livery';
-import { creased, loft, section, setPanelUV, tube } from './Loft';
-import { gloveNomexMap } from './DetailMaps';
-import type { ErsMode } from '../physics/VehiclePhysics';
-import { BATTERY_MODES, LIMITER_SHARE, type WheelAlert, type WheelData } from '../race/WheelData';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildDriverArms } from './DriverArms';
+import { loft, section, strut } from './Loft';
+import { buildWheelShapes, plainPart, wheelMaterial, type WheelDetail } from './SteeringWheel';
+import { PADDLE_HINGE } from './WheelLayout';
+import { WheelScreen, type ScreenState } from './WheelScreen';
 
 /**
  * Everything a driver actually sees from inside the car.
@@ -21,7 +22,7 @@ import { BATTERY_MODES, LIMITER_SHARE, type WheelAlert, type WheelData } from '.
  * cockpit camera is selected. Twenty cars' worth of steering wheels and gloves
  * would be a lot of triangles nobody can see.
  *
- * Coordinates: +x right, +y up, +z toward the nose. The origin is the contact
+ * Coordinates: +x to the driver's left, +y up, +z toward the nose. The origin is the contact
  * patch plane at the centre of the car.
  *
  * The coarse wheel, gloves and shoulders every other camera sees are part of the
@@ -31,68 +32,49 @@ import { BATTERY_MODES, LIMITER_SHARE, type WheelAlert, type WheelData } from '.
 /**
  * Where the cockpit camera sits, car-local. The camera is put exactly here.
  *
- * On the roll hoop, where a real onboard is: behind and above the helmet, whose
- * crown (y 0.904, z 0.33) fills the bottom of the frame, and high
- * enough that the airbox's lip (y 0.98, z 0) stays under the sightline to it.
+ * Just over the crown of the helmet. The line from here past the brow of it (y 0.904,
+ * z 0.33) reaches the bottom of the steering wheel and no lower, so the whole wheel and
+ * both hands are in the picture and the helmet is only a crescent along the foot of it.
+ * From further back, on the roll hoop, the helmet hides the wheel altogether.
  * `npm run probe:framing` projects the halo, helmet, wheel and mirrors through
  * the real rig on every circuit and says where each lands.
  */
 export const EYE_X = 0;
-export const EYE_Y = 1.19;
-export const EYE_Z = -0.62;
+export const EYE_Y = 1.140;
+export const EYE_Z = 0.125;
 
-/**
- * Downward tilt of the cockpit camera, radians.
- *
- * 3.04 degrees, and it is a measurement: `probe:framing` reports the horizon at
- * 41 per cent of frame height with it, which is where the reference onboards
- * carry it. It used to be 7.8, which put the horizon at 30 — see EYE_Y for what
- * that does to the picture and why the eye had to move with it.
- */
-export const EYE_PITCH = 0.049;
+/** Downward tilt of the cockpit camera, radians: the horizon a third of the way down, as onboards carry it. */
+export const EYE_PITCH = 0.182;
 
 /**
  * The DRIVER'S OWN EYE, car-local. A different camera from `EYE_*` above.
  *
- * Behind the visor, where the eye is. Nothing has to be hidden for it: the helmet
- * is a closed shell, so from inside every face of it is a back face and is culled
- * (and `tools/car/prepare.py` leaves the visor's inner skin out for the same
- * reason). The halo's crown is five degrees overhead, the wheel's top bar ten
- * below, and the road is between them.
+ * Behind the visor, where the eye is; the helmet and the headrest are left out of the shell
+ * for this one view (`fromInside` in CarModel). The halo's crown is just overhead, the wheel's top edge ten degrees
+ * below, and the road is between them. It cannot come further forward: the mirrors
+ * would leave the sides of a 16:9 picture.
  */
 export const DRIVER_EYE_X = 0;
 export const DRIVER_EYE_Y = 0.830;
 export const DRIVER_EYE_Z = 0.210;
 
 /**
- * Downward tilt of the driver's-eye camera, radians. 1.83 degrees.
- *
- * Nearly level, and that is the difference between a driver and a camera
- * operator: a driver's head is held level and their eyes do the looking down,
- * so the horizon sits just above the middle of what they see. `probe:framing`
- * puts it at 47 per cent of frame height with this value. The roll-hoop camera
- * above needs nearly twice as much (see EYE_PITCH) because it is looking over
- * the driver's head from behind and has to get the nose of the car into shot.
+ * Downward tilt of the driver's-eye camera, radians. Nearly level: a driver's head is held
+ * level and their eyes do the looking down, so the horizon sits just above the middle.
  */
-export const DRIVER_EYE_PITCH = 0.0346;
+export const DRIVER_EYE_PITCH = 0.020;
 
 /**
  * Centre of the steering wheel, car-local, and its rake.
  *
- * Three and a half centimetres above the sculpted car's own wheel, so the display clears the
- * coaming from the driver's eye. The two are never drawn together.
+ * `tools/cockpit/driver.py` and `tools/car/driver.py` have copies: the hands are sculpted to it.
  */
 export const WHEEL_X = 0;
-export const WHEEL_Y = 0.635;
-export const WHEEL_Z = 0.860;
+export const WHEEL_Y = 0.632;
+export const WHEEL_Z = 0.800;
 /** Rake of the wheel: its face looks up the column at the driver's eye. */
 export const WHEEL_TILT = 0.26;
 
-/** Where the hands grip the rim, in wheel-local x. */
-export const GRIP_X = 0.122;
-
-const WHEEL_HALF_W = 0.138;
-const WHEEL_HALF_H = 0.100;
 
 /** Mirror housings, as sculpted, and the plane their glass sits in. */
 export const MIRROR_X = 0.575;
@@ -114,20 +96,6 @@ export const MIRROR_GLASS_Z = 0.845;
  * back and three metres out is the piece of road a car appears from when it is
  * setting up a move, which is the question the mirrors exist to answer.
  */
-/**
- * The driver's arm skeleton, car-local, for the side on +x.
- *
- * The wrist is the point the glove's cuff sits on, so the forearm ends inside
- * the hand rather than beside it.
- */
-export const ARM_SHOULDER = [0.150, 0.600, 0.270] as const;
-export const ARM_ELBOW = [0.165, 0.530, 0.480] as const;
-export const ARM_WRIST = [GRIP_X, WHEEL_Y - 0.012, WHEEL_Z - 0.062] as const;
-/** Upper-arm radii, shoulder end then elbow end. */
-export const UPPER_ARM_R = [0.056, 0.046] as const;
-/** Forearm radii, elbow end then wrist end. */
-export const FOREARM_R = [0.049, 0.034] as const;
-
 export const MIRROR_TARGET_X = 3.0;
 export const MIRROR_TARGET_Y = 0.85;
 export const MIRROR_TARGET_Z = -25;
@@ -264,17 +232,20 @@ export function mirrorPaneCorners(side: 1 | -1): THREE.Vector3[] {
   return out;
 }
 
-export interface CockpitState {
+export interface CockpitState extends ScreenState {
   /** Road-wheel angle in radians. The rim turns by RACK_RATIO times this. */
   steerRad: number;
-  gearLabel: string;
-  speedKph: number;
-  rpmFraction: number;
-  drsOpen: boolean;
-  ersPercent: number;
-  /** The rest of the wheel's screen. Left out where there is no race to read it from. */
-  data?: WheelData;
+  /** What the car is shaking with: a kerb, a rough patch. 0..1. */
+  buzz?: number;
 }
+
+/** The wheel's centre and the axis it turns about, for the hands. */
+export const WHEEL = {
+  centre: new THREE.Vector3(WHEEL_X, WHEEL_Y, WHEEL_Z),
+  axis: new THREE.Vector3(0, -Math.sin(WHEEL_TILT), Math.cos(WHEEL_TILT)),
+};
+/** How far a paddle is pulled, so long after the start of it: quick in, quick out. */
+const pulled = (t: number): number => t < 0.04 ? t / 0.04 : t < 0.10 ? 1 : t < 0.20 ? 1 - (t - 0.10) / 0.10 : 0;
 
 /**
  * Steering rack ratio.
@@ -445,591 +416,6 @@ const MIRROR_FOV = 30;
 export const MIRROR_FAR = 120;
 
 // ===========================================================================
-// Small geometry helpers
-// ===========================================================================
-
-/**
- * Segment counts for everything in here.
- *
- * NOTHING else in the scene is viewed from this range. The wheel rim sits
- * 540mm from the eye and fills a third of the frame, so a 23mm grip at ten
- * segments is a visible decagon and an eight-sided steering column is a
- * visible octagon — counts that are entirely reasonable on a wishbone two
- * metres away are not reasonable here. These are deliberately the largest
- * numbers in the project, and they are affordable because exactly one car in
- * the field is ever built with a cockpit.
- */
-const SEG = {
-  /** Round sections: grips, the column, knobs, the wrist cuff. */
-  round: 24,
-  /** Curve resolution on the extruded wheel rim outline. */
-  rimCurve: 20,
-  /** Rings around a lofted bolster or dash. */
-  loftRing: 24,
-  /** Ring spacing along a lofted bolster, metres. */
-  loftStep: 0.04,
-};
-
-/**
- * The onboard hand: the largest numbers in the project, deliberately.
- *
- * A finger is 10mm across and 500mm from the eye — about the same angular size
- * as a wing endplate at two metres, which gets fourteen — and it is curved
- * along its whole length, so the count ALONG the sweep matters as much as the
- * count around it. At twelve radial the section is a visible dodecagon in a
- * specular highlight; at twenty it is round. Two hands at this detail is about
- * five thousand triangles on the ONE car in the field that has a cockpit,
- * which is a fraction of a single tyre's.
- */
-const COCKPIT_HAND: HandDetail = { ring: 26, along: 20, radial: 20 };
-
-/** A capsule-ish strut between two car-local points. */
-function strut(
-  x0: number, y0: number, z0: number,
-  x1: number, y1: number, z1: number,
-  r0: number, r1 = r0,
-): THREE.BufferGeometry {
-  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-  const len = Math.hypot(dx, dy, dz) || 1e-4;
-  const g = new THREE.CylinderGeometry(r1, r0, len, SEG.round, 1);
-  const q = new THREE.Quaternion().setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0),
-    new THREE.Vector3(dx / len, dy / len, dz / len),
-  );
-  g.applyQuaternion(q);
-  g.translate((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
-  return g;
-}
-
-/**
- * A block with every edge rounded — a grip flash, a shift paddle, a switch cap.
- *
- * These were `BoxGeometry`. A box has infinitely sharp edges and nothing at
- * this range does; the corner radius is what puts a curved highlight on the
- * part and tells the eye it is a moulded object of a particular size. `w` runs
- * x, `h` runs y, `d` runs z, and `r` is the corner radius.
- */
-function roundedBlock(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
-  const round = Math.max(0.1, Math.min(0.9, (r * 2) / Math.max(1e-4, Math.min(w, h))));
-  // The two end caps are inset by the radius and blended in, so the ends are
-  // rounded too rather than being flat discs on a rounded bar.
-  const inset = Math.min(r, d * 0.4);
-  return loft([
-    section(-d / 2, w / 2 - inset * 0.7, -h / 2 + inset * 0.7, h / 2 - inset * 0.7, Math.min(1, round + 0.25)),
-    section(-d / 2 + inset, w / 2, -h / 2, h / 2, round),
-    section(d / 2 - inset, w / 2, -h / 2, h / 2, round),
-    section(d / 2, w / 2 - inset * 0.7, -h / 2 + inset * 0.7, h / 2 - inset * 0.7, Math.min(1, round + 0.25)),
-  ], SEG.loftRing);
-}
-
-function roundedRect(
-  path: THREE.Shape | THREE.Path,
-  x: number, y: number, w: number, h: number, r: number,
-): void {
-  path.moveTo(x + r, y);
-  path.lineTo(x + w - r, y);
-  path.quadraticCurveTo(x + w, y, x + w, y + r);
-  path.lineTo(x + w, y + h - r);
-  path.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  path.lineTo(x + r, y + h);
-  path.quadraticCurveTo(x, y + h, x, y + h - r);
-  path.lineTo(x, y + r);
-  path.quadraticCurveTo(x, y, x + r, y);
-}
-
-// ===========================================================================
-// The driver's hands
-// ===========================================================================
-
-/**
- * "The hand still looks like a lego piece — what happened to actual fingers."
- *
- * The old hand was a squashed sphere with four identical straight capsules
- * poking out of it at a fixed angle, a fifth for a thumb, and a cylinder for a
- * cuff. Every one of those is a defensible primitive somewhere on this car and
- * not one of them is defensible HERE, because the hands sit about 500mm from
- * the cockpit camera and a human hand is — with the driver's helmet — one of
- * the two objects in the scene every viewer has a complete internal model of.
- * The specific tells were: fingers of constant diameter (a real one tapers by a
- * third from knuckle to tip), no joints (three of them, each a visible swelling),
- * no curl (a hand on a rim is wrapped nearly the whole way round it, not laid
- * against it), a thumb that was just a fifth finger, and hard-edged primitives
- * meeting at intersections instead of a continuous surface.
- *
- * WHAT IT IS NOW. Every finger is a single swept tube through an arc that wraps
- * the grip, so it is one continuous smoothly-shaded surface from knuckle to
- * fingertip rather than a stack of parts. The sweep's radius profile does three
- * jobs at once: it tapers the finger toward the tip, it swells at the three
- * joints, and it closes the tip over a radius. Segment counts are the highest
- * in the project, because so is the magnification.
- *
- * HANDEDNESS. One hand is built and the other is its MIRROR — not a copy, not a
- * rotation. A right hand rotated about the grip is still a right hand and reads
- * instantly as wrong, and this is the only place in the project where that
- * distinction exists.
- */
-
-/** Radius of the rim upright the hands are wrapped around. */
-const GRIP_R = 0.022;
-
-/**
- * Where a hand sits relative to the wheel's centre, in wheel-local space.
- *
- * Exported so a probe can put the same hands in the same place: the detailed
- * pair and the shared pair are the SAME geometry at two tessellations, and if
- * the two disagreed by a centimetre the swap between them would be visible
- * every time the camera changed.
- */
-export const HAND_X = GRIP_X;
-export const HAND_Y = -0.005;
-
-/** How finely to build a hand. See `SEG` for why the cockpit's are so high. */
-export interface HandDetail {
-  /** Rings around the hand's own loft, and around a wrist or cuff. */
-  ring: number;
-  /** Segments along a finger's sweep. */
-  along: number;
-  /** Segments around a finger's section. */
-  radial: number;
-}
-
-/** One piece of a hand, and whether it wants the cuff's accent colour. */
-export interface HandPart {
-  geo: THREE.BufferGeometry;
-  accent: boolean;
-}
-
-/**
- * Bands of the glove map. Contract with `gloveNomex` in
- * scripts/generateTextures.mjs — if one moves, both move.
- */
-const GLOVE_PANEL = {
-  /** Plain knit. Fingers, thumb, wrist. */
-  field: [0.02, 0.44] as const,
-  /** Knit plus padded pads with stitched borders. The hand itself. */
-  palm: [0.48, 0.76] as const,
-  /** Knit plus elastic ribbing and a double-stitched hem. */
-  cuff: [0.80, 0.99] as const,
-};
-
-/**
- * A parabolic bump, 1 at `c` and 0 outside `c ± w`. Used for knuckles.
- *
- * Parabolic rather than Gaussian because it reaches zero at a known place: a
- * joint swelling has to stop, or the taper it is added to stops being a taper.
- */
-function bump(t: number, c: number, w: number): number {
-  const d = (t - c) / w;
-  return Math.max(0, 1 - d * d);
-}
-
-/**
- * Maps a swept tube's UVs into a band of the glove map.
- *
- * `TubeGeometry` gives u along the sweep and v around the section, which is
- * already the right parameterisation — this only rescales it into the band and
- * repeats it along the part so the knit lands at a constant physical size
- * whether the part is a 20mm cuff or an 80mm finger.
- */
-function setTubeUV(
-  geo: THREE.BufferGeometry, band: readonly [number, number], repeat: number,
-): THREE.BufferGeometry {
-  const uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
-  if (!uv) return geo;
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, uv.getX(i) * repeat, band[0] + uv.getY(i) * (band[1] - band[0]));
-  }
-  uv.needsUpdate = true;
-  return geo;
-}
-
-/**
- * The mirror image of a geometry across the car's centreline.
- *
- * `scale` runs the positions through `applyMatrix4`, which also transforms the
- * normals by the inverse transpose — so those come out right on their own. The
- * winding does NOT: a reflection reverses it, and left alone the entire left
- * hand renders inside out. Swapping two indices of every triangle is the whole
- * fix and it is easy to forget, which is why it is here rather than inline.
- */
-export function mirroredX(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = geo.clone();
-  g.scale(-1, 1, 1);
-  const idx = g.index;
-  if (idx) {
-    for (let i = 0; i < idx.count; i += 3) {
-      const a = idx.getX(i + 1);
-      idx.setX(i + 1, idx.getX(i + 2));
-      idx.setX(i + 2, a);
-    }
-    idx.needsUpdate = true;
-  }
-  return g;
-}
-
-/**
- * One finger, swept through an arc around the grip.
- *
- * ANGLE CONVENTION, in hand-local space with the grip's axis on y:
- * a = 0 is the far side of the rim, a = pi/2 outboard, a = pi the near side —
- * the side the driver looks at. A right hand's knuckles therefore sit at about
- * 2.3 radians, out where the back of the hand is, and the finger sweeps DOWN in
- * a, round the far side, until the tip comes back inboard.
- *
- * @param y0     height of the knuckle on the grip
- * @param a0     knuckle angle
- * @param length arc length of the finger, metres
- * @param r0     radius at the knuckle
- * @param drift  how far the tip drifts in y, so the fingers converge as a real
- *               hand's do rather than staying in four parallel planes
- */
-function finger(
-  y0: number, a0: number, length: number, r0: number, drift: number, d: HandDetail,
-): THREE.BufferGeometry {
-  // A swept tube is open at both ends. The tip is closed by the radius profile
-  // below; the BASE is closed by burying it — the sweep starts a quarter radian
-  // further round, inside the back of the hand, so the open end is never on the
-  // outside of anything. Without it the knuckle end sits within a millimetre or
-  // two of the hand's own surface and every finger has a hole in the end of it.
-  const BURY = 0.34;
-  const sweep = length / (GRIP_R + r0);
-  const total = sweep + BURY;
-  // Where along the swept curve the finger actually leaves the hand. Everything
-  // shaped below is measured from THERE, so the joints stay put whatever the
-  // burial costs.
-  const v0 = BURY / total;
-  const out = (t: number): number => Math.max(0, (t - v0) / (1 - v0));
-
-  // Centreline radius: the grip plus the finger's own thickness, so the finger
-  // rests ON the rim instead of inside it. It creeps outward toward the tip
-  // because the tip does not close all the way onto the rim.
-  const N = d.along;
-  const pts: [number, number, number][] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, u = out(t);
-    const a = a0 + BURY - total * t;
-    const r = GRIP_R + r0 * (1.0 + 0.35 * u * u);
-    pts.push([Math.sin(a) * r, y0 + drift * u * u, Math.cos(a) * r]);
-  }
-  // The radius profile: taper toward the tip, three joint swellings on the way,
-  // and a closing radius at the very end so the finger has a fingertip rather
-  // than a sawn-off cylinder.
-  const taper = (t: number): number => {
-    const u = out(t);
-    const shape = 1 - 0.34 * u;
-    const joints = 0.11 * bump(u, 0.05, 0.11)
-      + 0.14 * bump(u, 0.40, 0.13)
-      + 0.11 * bump(u, 0.72, 0.11);
-    // Quarter-circle close over the last 8 per cent.
-    const close = u > 0.92 ? Math.sqrt(Math.max(0, 1 - ((u - 0.92) / 0.08) ** 2)) : 1;
-    return (shape + joints) * close;
-  };
-  return setTubeUV(tube(pts, r0, d.along, d.radial, taper), GLOVE_PANEL.field, 2);
-}
-
-/**
- * Everything of one hand, built for the RIGHT-hand grip. The left is this
- * mirrored; see `mirroredX`.
- *
- * Returns geometry tagged with which material it wants, because the cuff is the
- * team's accent and the rest is glove.
- */
-export function buildHandParts(d: HandDetail): HandPart[] {
-  const out: HandPart[] = [];
-
-  // --- The hand itself ----------------------------------------------------
-  // A flattened slab wrapping the outboard-and-near quadrant of the grip, so
-  // the driver sees the BACK of his hand and the fingers disappearing round the
-  // far side of the rim. Lofted along z with the section's lateral and vertical
-  // centres drifting, which is what carries it outward and downward toward the
-  // wrist without it having to be a separate part.
-  //
-  // halfWidth is the hand's THICKNESS — 30mm through the knuckles — and height
-  // is its BREADTH across the four fingers. Getting those two the wrong way
-  // round is what makes a modelled hand look like a paddle.
-  out.push({
-    geo: setPanelUV(loft([
-      section(-0.004, 0.0140, -0.038, 0.040, 0.62, { xc: 0.0225 }),
-      section(-0.020, 0.0160, -0.040, 0.042, 0.52, { xc: 0.0270 }),
-      section(-0.040, 0.0158, -0.046, 0.034, 0.55, { xc: 0.0315 }),
-      section(-0.058, 0.0142, -0.050, 0.022, 0.70, { xc: 0.0340 }),
-      section(-0.070, 0.0120, -0.048, 0.010, 0.85, { xc: 0.0350 }),
-    ], d.ring, true, 0.008), 0, GLOVE_PANEL.palm[0], 1, GLOVE_PANEL.palm[1]),
-    accent: false,
-  });
-
-  // --- Fingers ------------------------------------------------------------
-  // Index at the top down to the little finger, each shorter and thinner than
-  // the last but the middle finger longest, which is the proportion the eye
-  // checks. They converge downward toward the middle of the grip as a closed
-  // hand's do.
-  const FINGERS: [number, number, number, number, number][] = [
-    // y0,     a0,   length, r0,     drift
-    [0.0325, 2.36, 0.077, 0.0104, -0.0055],
-    [0.0115, 2.30, 0.083, 0.0107, -0.0020],
-    [-0.0095, 2.28, 0.077, 0.0100, 0.0022],
-    [-0.0290, 2.32, 0.062, 0.0088, 0.0058],
-  ];
-  for (const [y0, a0, len, r0, drift] of FINGERS) {
-    out.push({ geo: finger(y0, a0, len, r0, drift, d), accent: false });
-  }
-
-  // --- Thumb --------------------------------------------------------------
-  // A thumb is not a fifth finger and modelling it as one is half of why the
-  // old hand read as a mitten. It comes off the SIDE of the hand at the base of
-  // the index finger, has two phalanges rather than three, is appreciably
-  // thicker, and on a wheel it lies UP the near face of the grip toward the
-  // rim's centre rather than wrapping it.
-  {
-    const pts: [number, number, number][] = [
-      [0.0300, 0.0180, -0.0250],
-      [0.0268, 0.0292, -0.0298],
-      [0.0192, 0.0400, -0.0316],
-      [0.0090, 0.0476, -0.0300],
-      [-0.0010, 0.0516, -0.0268],
-    ];
-    const taper = (t: number): number => {
-      const shape = 1 - 0.30 * t;
-      const joints = 0.12 * bump(t, 0.08, 0.14) + 0.13 * bump(t, 0.52, 0.16);
-      const close = t > 0.90 ? Math.sqrt(Math.max(0, 1 - ((t - 0.90) / 0.10) ** 2)) : 1;
-      return (shape + joints) * close;
-    };
-    out.push({
-      geo: setTubeUV(
-        tube(pts, 0.0128, d.along, d.radial, taper),
-        GLOVE_PANEL.field, 2,
-      ),
-      accent: false,
-    });
-  }
-
-  // --- Wrist and cuff -----------------------------------------------------
-  // The forearm behind this is NOT built here: the arm code below runs a real
-  // arm from the shoulder to this exact point for every car on the grid, and a
-  // second one starting at the wrist reads as a third limb. What is here is the
-  // last 40mm of it, so the hand does not end in a hole.
-  {
-    const pts: [number, number, number][] = [
-      [0.0335, -0.0300, -0.0620],
-      [0.0370, -0.0390, -0.0790],
-      [0.0405, -0.0470, -0.0960],
-      [0.0435, -0.0540, -0.1120],
-    ];
-    out.push({
-      geo: setTubeUV(
-        tube(pts, 0.0270, 4, d.ring, (t) => 1 - 0.06 * t),
-        GLOVE_PANEL.field, 1,
-      ),
-      accent: false,
-    });
-    // The cuff proper: a ribbed elastic band bound over the end of the sleeve,
-    // in the team's accent. Slightly proud of the wrist it sits on.
-    out.push({
-      geo: setTubeUV(
-        tube([
-          [0.0385, -0.0420, -0.0850],
-          [0.0410, -0.0475, -0.0970],
-          [0.0432, -0.0530, -0.1090],
-        ], 0.0300, 4, d.ring, (t) => 1 + 0.05 * Math.sin(t * Math.PI)),
-        GLOVE_PANEL.cuff, 1,
-      ),
-      accent: true,
-    });
-  }
-
-  return out;
-}
-
-/**
- * A length of sleeve from `a` to `b`: a tapering limb with loose cloth on it.
- * The creases run round the arm, more of them where it bends, and none of them
- * goes all the way round.
- */
-function sleeve(a: readonly number[], b: readonly number[], r0: number, r1: number, seed: number): THREE.BufferGeometry {
-  const from = new THREE.Vector3().fromArray(a);
-  const axis = new THREE.Vector3().fromArray(b).sub(from);
-  const len = axis.length();
-  const g = new THREE.CylinderGeometry(1, 1, 1, 28, 42, true);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) + 0.5;
-    const u = Math.atan2(p.getZ(i), p.getX(i));
-    const bend = 0.35 + 0.65 * t * t;
-    const wave = Math.sin(t * 34 + 1.7 * Math.sin(u + seed) + 0.9 * Math.sin(2 * u - 1 + t * 5));
-    const some = 0.5 + 0.5 * Math.sin(u * 1.0 + t * 7 + seed * 2);
-    const soft = 0.022 * Math.sin(t * 9 + 2 * u + seed) + 0.018 * Math.sin(3 * u + t * 13);
-    const r = (r0 + (r1 - r0) * t) * (1.04 + soft + 0.045 * bend * some * (Math.abs(wave) ** 0.7 * 1.6 - 0.8));
-    p.setXYZ(i, Math.cos(u) * r, t * len, Math.sin(u) * r);
-  }
-  g.computeVertexNormals();
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize()));
-  g.translate(from.x, from.y, from.z);
-  return g;
-}
-
-// ===========================================================================
-// The wheel's own dash display
-// ===========================================================================
-
-const MODE_COLOUR: Record<ErsMode, string> = {
-  harvest: '#3ddc84', balanced: '#ffffff', push: '#ffb13d', overtake: '#ff5a4a',
-};
-const ALERTS: Record<WheelAlert, { word: string; colour: string; ink: string }> = {
-  'red-flag': { word: 'RED FLAG', colour: '#e0261c', ink: '#ffffff' },
-  chequered: { word: 'FINISHED', colour: '#f2f4f7', ink: '#0b0e13' },
-  'pit-limiter': { word: 'PIT LIMITER', colour: '#2f7dff', ink: '#ffffff' },
-  'safety-car': { word: 'SAFETY CAR', colour: '#ffb400', ink: '#0b0e13' },
-  'virtual-safety-car': { word: 'VIRTUAL SAFETY CAR', colour: '#ffb400', ink: '#0b0e13' },
-  'double-yellow': { word: 'DOUBLE YELLOW', colour: '#ffd400', ink: '#0b0e13' },
-  yellow: { word: 'YELLOW FLAG', colour: '#ffd400', ink: '#0b0e13' },
-  'blue-flag': { word: 'BLUE FLAG', colour: '#1f63e0', ink: '#ffffff' },
-};
-
-/**
- * The little screen in the middle of the wheel.
- *
- * Drawn into a canvas rather than assembled from meshes: it is a screen, so a
- * texture is not a cheat, and fifteen individually-lit LED quads would cost more
- * than the whole rest of the cockpit. Redrawn only when a displayed value
- * actually changes, which at a steady speed is a handful of times a second.
- */
-class WheelDash {
-  readonly texture: THREE.CanvasTexture;
-  private readonly ctx: CanvasRenderingContext2D;
-  private lastKey = '';
-  private flash = false;
-
-  constructor() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 393;
-    this.ctx = canvas.getContext('2d')!;
-    this.texture = new THREE.CanvasTexture(canvas);
-    this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.texture.anisotropy = 4;
-    this.draw({
-      steerRad: 0, gearLabel: 'N', speedKph: 0, rpmFraction: 0,
-      drsOpen: false, ersPercent: 0,
-    });
-  }
-
-  update(s: CockpitState): void {
-    const lit = Math.round(clamp01((s.rpmFraction - 0.45) / 0.55) * 15);
-    const d = s.data;
-    // The lights flash on the limiter, as they do on the screen.
-    this.flash = !!d?.onLimiter && Math.floor(performance.now() / 70) % 2 === 0;
-    const key = s.gearLabel + '|' + Math.round(s.speedKph) + '|' + lit + '|' +
-      (s.drsOpen ? '1' : '0') + '|' + Math.round(s.ersPercent * 50) + '|' + (this.flash ? '1' : '0')
-      + (d ? `|${d.ersMode}|${d.position}|${d.lap}|${d.totalLaps}|${d.tyreFront}|${d.tyreRear}|${d.alert}|`
-        + `${d.lapDeltaS === null ? '' : d.lapDeltaS.toFixed(1)}|${d.fuelSpareLaps === null ? '' : d.fuelSpareLaps.toFixed(1)}|`
-        + `${(d.brakeBias * 100).toFixed(1)}` : '');
-    if (key === this.lastKey) return;
-    this.lastKey = key;
-    this.draw(s);
-    this.texture.needsUpdate = true;
-  }
-
-  private draw(s: CockpitState): void {
-    const c = this.ctx;
-    const W = 640, H = 393;
-    const face = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-    const text = (t: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'center'): void => {
-      c.font = `700 ${size}px ${face}`;
-      c.fillStyle = colour;
-      c.textAlign = align;
-      c.textBaseline = 'middle';
-      c.fillText(t, x, y);
-    };
-    c.fillStyle = '#04060a';
-    c.fillRect(0, 0, W, H);
-
-    // Shift lights across the top: green, red, blue, all white at the limiter.
-    const lit = Math.round(clamp01((s.rpmFraction - 0.45) / 0.55) * 15);
-    const limiter = s.rpmFraction > LIMITER_SHARE;
-    for (let i = 0; i < 15; i++) {
-      c.fillStyle = limiter ? (this.flash ? '#1b2028' : '#ffffff') : i < lit ? (i < 5 ? '#2ee36a' : i < 10 ? '#ff3b3b' : '#4f7dff') : '#1b2028';
-      c.beginPath();
-      c.arc(32 + i * 41.2, 30, 13, 0, Math.PI * 2);
-      c.fill();
-    }
-
-    // Gear, centre and enormous: the one thing read in peripheral vision.
-    c.strokeStyle = '#2a313c';
-    c.lineWidth = 3;
-    c.strokeRect(224, 66, 192, 218);
-    text(s.gearLabel, W / 2, 180, 212, '#ffffff');
-
-    const d = s.data;
-    if (!d) {
-      text(String(Math.round(s.speedKph)), 112, 136, 88, '#ffffff');
-      text('KM/H', 112, 200, 30, '#8b96a8');
-      text(Math.round(s.ersPercent * 100) + '%', W - 112, 136, 76, '#ffd83d');
-      text('BATTERY', W - 112, 200, 30, '#8b96a8');
-      c.fillStyle = '#1b2028';
-      c.fillRect(W - 202, 236, 180, 26);
-      c.fillStyle = '#ffd83d';
-      c.fillRect(W - 202, 236, 180 * clamp01(s.ersPercent), 26);
-      c.fillStyle = s.drsOpen ? '#3ddc84' : '#12161d';
-      c.fillRect(18, 306, W - 36, 68);
-      text('DRS', W / 2, 342, 46, s.drsOpen ? '#06210f' : '#4a5565');
-      return;
-    }
-
-    // Left: speed, and the lap against the driver's best.
-    text(String(Math.round(s.speedKph)), 112, 104, 78, '#ffffff');
-    const delta = d.lapDeltaS;
-    text(delta === null ? '--.-' : (delta > 0 ? '+' : delta < 0 ? '\u2212' : '') + Math.abs(delta).toFixed(1),
-      112, 192, 60, delta === null ? '#4a5565' : delta > 0 ? '#ffd83d' : '#3ddc84');
-    text('BEST LAP', 112, 238, 27, '#8b96a8');
-    // The four tyres, blue when cold and red when hot.
-    for (const [x, heat] of [[62, d.tyreFront], [118, d.tyreRear]] as const) {
-      c.fillStyle = heat === 'hot' ? '#ff5a4a' : heat === 'cold' ? '#4f9dff' : '#3ddc84';
-      c.fillRect(x, 262, 44, 11);
-      c.fillRect(x, 278, 44, 11);
-    }
-
-    // Right: the battery, what it is being used for, and the brakes.
-    text(Math.round(s.ersPercent * 100) + '%', W - 112, 104, 70, '#ffd83d');
-    c.fillStyle = '#1b2028';
-    c.fillRect(W - 202, 146, 180, 16);
-    c.fillStyle = '#ffd83d';
-    c.fillRect(W - 202, 146, 180 * clamp01(s.ersPercent), 16);
-    const mode = BATTERY_MODES[d.ersMode].toUpperCase();
-    text(mode, W - 112, 198, mode.length > 8 ? 31 : mode.length > 6 ? 35 : 42, MODE_COLOUR[d.ersMode]);
-    text('BRAKES ' + (d.brakeBias * 100).toFixed(1), W - 112, 246, 30, '#c3ccd9');
-    if (d.fuelSpareLaps !== null) {
-      text('FUEL ' + (d.fuelSpareLaps >= 0 ? '+' : '\u2212') + Math.abs(d.fuelSpareLaps).toFixed(1), W - 112, 280, 30,
-        d.fuelSpareLaps < 0 ? '#ff7a6b' : '#c3ccd9');
-    }
-
-    // Along the bottom: what the driver must know now, or place, DRS and lap.
-    const alert = d.alert ? ALERTS[d.alert] : null;
-    if (alert) {
-      c.fillStyle = alert.colour;
-      c.fillRect(0, 300, W, H - 300);
-      c.lineWidth = 12;
-      c.strokeStyle = alert.colour;
-      c.strokeRect(224, 66, 192, 218);
-      text(alert.word, W / 2, 348, alert.word.length > 13 ? 52 : 62, alert.ink);
-      return;
-    }
-    text('P' + d.position, 112, 344, 66, '#ffffff');
-    c.fillStyle = s.drsOpen ? '#3ddc84' : '#12161d';
-    c.fillRect(224, 308, 192, 70);
-    text('DRS', W / 2, 344, 50, s.drsOpen ? '#06210f' : '#4a5565');
-    text(d.totalLaps > 0 ? `${d.lap}/${d.totalLaps}` : 'L' + d.lap, W - 112, 344, 56, '#ffffff');
-  }
-
-  dispose(): void {
-    this.texture.dispose();
-  }
-}
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-// ===========================================================================
 // Assembly
 // ===========================================================================
 
@@ -1039,7 +425,7 @@ function clamp01(v: number): number {
  * @param accentColour the team's accent, used for the glove cuffs and the wheel
  *                     grip flashes so the view is liveried like the car is.
  */
-export function buildCockpit(accentColour: number, suitColour: number): CockpitVisual {
+export function buildCockpit(accentColour: number, suitColour: number, detail: WheelDetail = 'high'): CockpitVisual {
   const root = new THREE.Group();
   root.name = 'cockpit';
   root.visible = false;
@@ -1049,324 +435,76 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
 
   const owned: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
-
-  const track = <T extends THREE.BufferGeometry>(g: T): T => { owned.push(g); return g; };
-  const mat = <T extends THREE.Material>(m: T): T => { materials.push(m); return m; };
-
-  // The cockpit surround, the wheel frame and the dash are all bare laminate,
-  // and they are the surfaces closest to the camera in the view most of the
-  // game is played from. A flat dark grey at half a metre reads as painted
-  // board; the weave is what makes it read as a moulded composite tub.
-  //
-  // Metalness 0.05, not 0.35. Carbon is resin over black cloth. At a third
-  // metallic it borrows the environment's colour and comes out looking like
-  // sandblasted aluminium, which is exactly what the cockpit used to look like.
-  const carbonWeave = buildCarbonTexture();
-  // Box and cylinder UVs run 0..1 per face whatever the face's real size, so
-  // the repeat is a compromise across parts from 50mm to 600mm across. Four
-  // tiles of an eight-cell weave puts the cell somewhere between 1.5 and 20mm,
-  // which reads correctly over the whole range at cockpit distance.
-  carbonWeave.map.repeat.set(4, 4);
-  carbonWeave.surface.repeat.set(4, 4);
-  const carbon = mat(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: carbonWeave.map,
-    roughnessMap: carbonWeave.surface,
-    metalnessMap: carbonWeave.surface,
-    // Well under 1, because the cockpit is a hole. The environment probe is a
-    // full sphere of unoccluded sky and floodlight, and a tub whose opening is
-    // a slot between the halo and the rim sees almost none of it — applying the
-    // probe at full strength put a blown white highlight across the dash and
-    // the wheel that no real onboard shot has. Screen-space AO cannot correct
-    // this: it darkens the diffuse result, not the specular lobe.
-    metalness: 1, roughness: 1, envMapIntensity: 0.45,
-  }));
-  const faceplate = mat(new THREE.MeshStandardMaterial({
-    color: 0x2b2f35, metalness: 0.0, roughness: 0.55, envMapIntensity: 0.6,
-  }));
-  const rubberGrip = mat(new THREE.MeshStandardMaterial({
-    color: 0x0a0b0e, metalness: 0.0, roughness: 0.88, envMapIntensity: 0.4,
-  }));
-  // Nomex. The map is the whole reason this is a separate material from the
-  // rest of the dark furniture: at 500mm a flat surface at roughness 0.72 is
-  // moulded rubber whatever colour it is, and cloth is the one thing the eye
-  // identifies by its fine relief rather than by its shade. `normalScale` is
-  // well under one because the map was authored with the pads and the ribbing
-  // at full strength and the knit is a tenth of their depth.
-  const gloveNormal = gloveNomexMap();
-  const glove = mat(new THREE.MeshStandardMaterial({
-    color: 0x1b1e26, metalness: 0.0, roughness: 0.82, envMapIntensity: 0.55,
-    normalMap: gloveNormal,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-  }));
-  // Painted trim in the team's colour: the wheel's accent bands and the tub's
-  // coloured edges. A DIELECTRIC — metalness 0.02, the same Fresnel floor the
-  // bodywork uses in `Livery.ts`, not the 0.20 this carried. Twenty per cent
-  // metal deletes a fifth of the diffuse and tints a fifth of the specular with
-  // the team's own hue, which at `envMapIntensity: 0.9` inside a cockpit lit by
-  // a sun disc at 220x sky radiance is precisely the recipe PROJECT.md §6
-  // records as "blown out white plastic". Roughness is untouched.
-  const accent = mat(new THREE.MeshStandardMaterial({
-    color: accentColour, metalness: 0.02, roughness: 0.5, envMapIntensity: 0.9,
-  }));
-  // The race suit, for the arms. Nomex like the gloves, so it takes the same
-  // relief map — at 0.3m from the lens a flat surface at roughness 0.8 is
-  // moulded rubber whatever colour it is, and this is the closest thing to the
-  // camera in the driver's-eye view after the wheel itself. The colour matches
-  // the `suit` swatch on the shared shell (Livery.ts: the body colour darkened
-  // by 0.4), because the shell's arms and these are the same arms and the
-  // camera swaps between them.
-  const suit = mat(new THREE.MeshStandardMaterial({
-    color: suitColour, metalness: 0.0, roughness: 0.80, envMapIntensity: 0.55,
-    normalMap: gloveNormal,
-    normalScale: new THREE.Vector2(0.14, 0.14),
-  }));
-  // The cuff is the same cloth in the team's colour, so it takes the same map.
-  const cuffAccent = mat(new THREE.MeshStandardMaterial({
-    color: accentColour, metalness: 0.0, roughness: 0.78, envMapIntensity: 0.6,
-    normalMap: gloveNormal,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-  }));
-  // A mirror is a mirror because it reflects: a fully metallic, near-zero
-  // roughness surface picks up the environment map and reads instantly as glass,
-  // where a flat grey quad reads as a sticker.
-  const mirrorGlass = mat(new THREE.MeshStandardMaterial({
-    color: 0xc8d2e0, metalness: 1.0, roughness: 0.045, envMapIntensity: 2.4,
-  }));
-
   const add = (geo: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D = root): THREE.Mesh => {
-    const m = new THREE.Mesh(track(geo), material);
+    const m = new THREE.Mesh(geo, material);
+    owned.push(geo);
     m.castShadow = false;
     m.receiveShadow = false;
     parent.add(m);
     return m;
   };
 
-  // Dash bulkhead under the front lip of the opening, where the column comes through.
-  {
-    const dash = loft([
-      section(0.940, 0.185, 0.585, 0.640, 0.45),
-      section(1.000, 0.180, 0.585, 0.645, 0.42),
-      section(1.060, 0.150, 0.590, 0.640, 0.55),
-    ], SEG.loftRing, true, SEG.loftStep);
-    add(dash, carbon);
-    add(strut(0, WHEEL_Y - 0.040, WHEEL_Z + 0.030, 0, 0.612, 0.98, 0.026), carbon);
-  }
-
   // --- Mirrors ------------------------------------------------------------
-  // The stalk and the housing are part of the shell (see CarMesh) because every
-  // car needs them. What only the driver needs is the reflection: a fully
-  // metallic, near-zero-roughness pane picks up the environment map and reads
-  // instantly as glass, where the shell's flat dark swatch reads as a sticker.
-  // It is laid a couple of millimetres proud of the shell's pane so it wins the
-  // depth test without z-fighting.
+  // The housing is part of the shell, because every car needs one. What only the
+  // driver needs is the reflection. Until the first feed arrives the glass is a
+  // plain mirror of the sky.
+  const mirrorGlass = new THREE.MeshStandardMaterial({ color: 0xc8d2e0, metalness: 1.0, roughness: 0.045, envMapIntensity: 2.4 });
+  const paint = wheelMaterial(detail, accentColour);
+  materials.push(mirrorGlass);
   const mirrorPanes: THREE.Mesh[] = [];
-  const mirrorFrame = mat(new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.5, metalness: 0 }));
   const mirrorNormals = ([-1, 1] as const).map((side) => mirrorPaneBasis(side).normal);
+  const still: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1] as const) {
     const g = add(mirrorGlassGeometry(), mirrorGlass);
     const basis = mirrorPaneBasis(side);
     g.position.copy(basis.position);
     g.quaternion.copy(basis.quaternion);
     mirrorPanes.push(g);
-    const frame = add(mirrorFrameGeometry(), mirrorFrame);
-    frame.position.copy(basis.position);
-    frame.quaternion.copy(basis.quaternion);
+    still.push(plainPart(mirrorFrameGeometry().applyQuaternion(basis.quaternion).translate(basis.position.x, basis.position.y, basis.position.z), 'frame'));
   }
 
+  // --- What does not move: the mirrors' frames, the bulkhead and the column ---
+  still.push(plainPart(loft([
+    section(0.940, 0.185, 0.585, 0.640, 0.45),
+    section(1.000, 0.180, 0.585, 0.645, 0.42),
+    section(1.060, 0.150, 0.590, 0.640, 0.55),
+  ], 24, true, 0.04), 'weave'));
+  still.push(plainPart(strut(0, WHEEL_Y - 0.016, WHEEL_Z + 0.055, 0, 0.606, 0.99, 0.024), 'dark'));
+  const stillGeo = mergeGeometries(still, false);
+  for (const g of still) g.dispose();
+  add(stillGeo, paint.material);
+
   // --- Steering wheel -----------------------------------------------------
-  // pivot holds the position and rake; spin is the only thing that rotates with
-  // steering input, so the rake never contaminates the steering axis.
+  // `wheelPivot` holds the position and rake; `wheelSpin` is the only thing that turns
+  // with the steering, so the rake never gets into the steering axis.
   const wheelPivot = new THREE.Group();
   wheelPivot.position.set(WHEEL_X, WHEEL_Y, WHEEL_Z);
   wheelPivot.rotation.x = WHEEL_TILT;
   root.add(wheelPivot);
-
   const wheelSpin = new THREE.Group();
   wheelPivot.add(wheelSpin);
 
-  const dash = new WheelDash();
+  const shapes = buildWheelShapes(detail);
+  add(shapes.body, paint.material, wheelSpin);
+  // The driver's left is the car's +x.
+  const paddles = shapes.paddles.map((g, i) => {
+    const m = add(g, paint.material, wheelSpin);
+    m.position.set((i ? -1 : 1) * PADDLE_HINGE.x / 1000, PADDLE_HINGE.y / 1000, -PADDLE_HINGE.z / 1000);
+    return m;
+  });
+  const screen = new WheelScreen();
+  // Glass over a lit panel: black, and it still shows a little of the sky.
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x040506, roughness: 0.22, metalness: 0, envMapIntensity: 0.35,
+    emissive: 0xffffff, emissiveMap: screen.texture, emissiveIntensity: 1.1,
+  });
+  materials.push(glass);
+  add(shapes.lit, glass, wheelSpin);
 
-  {
-    // A modern F1 wheel is a squared-off frame, not a circle: two vertical
-    // grips, and between them a broad body carrying the display and its switches.
-    const shape = new THREE.Shape();
-    roundedRect(shape, -WHEEL_HALF_W, -WHEEL_HALF_H, WHEEL_HALF_W * 2, WHEEL_HALF_H * 2, 0.042);
-    for (const x of [-0.106, 0.070]) {
-      const hole = new THREE.Path();
-      roundedRect(hole, x, -0.055, 0.036, 0.104, 0.016);
-      shape.holes.push(hole);
-    }
-    const rim = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.024,
-      bevelEnabled: true,
-      bevelSize: 0.006,
-      bevelThickness: 0.006,
-      bevelSegments: 4,
-      curveSegments: SEG.rimCurve,
-    });
-    rim.translate(0, 0, -0.012);
-    // Smoothed across the corner radii, hard where a face meets an edge.
-    add(creased(rim, 32), carbon, wheelSpin);
-
-    // The faceplate: satin black, standing off the frame, everything mounted on it.
-    const plate = roundedBlock(0.132, 0.172, 0.012, 0.012);
-    plate.translate(0, -0.002, -0.020);
-    add(plate, faceplate, wheelSpin);
-
-    // Rubber grips over the two uprights, with a flash of the team's colour.
-    for (const side of [-1, 1] as const) {
-      const grip = new THREE.CylinderGeometry(0.022, 0.022, 0.112, SEG.round);
-      grip.translate(side * GRIP_X, -0.004, 0);
-      add(grip, rubberGrip, wheelSpin);
-      const flash = roundedBlock(0.046, 0.010, 0.044, 0.004);
-      flash.translate(side * GRIP_X, 0.059, 0);
-      add(flash, accent, wheelSpin);
-    }
-
-    // Shift paddles, on the far side of the rim from the driver.
-    for (const side of [-1, 1] as const) {
-      const paddle = roundedBlock(0.015, 0.074, 0.052, 0.006);
-      paddle.translate(side * 0.089, -0.005, 0.042);
-      const p = add(paddle, carbon, wheelSpin);
-      p.rotation.y = side * 0.22;
-    }
-
-    // The display, in a bezel, with the shift lights along its top edge.
-    const bezel = roundedBlock(0.122, 0.078, 0.006, 0.006);
-    bezel.translate(0, 0.034, -0.0275);
-    add(bezel, rubberGrip, wheelSpin);
-    const dashPlane = new THREE.PlaneGeometry(0.114, 0.070);
-    dashPlane.rotateY(Math.PI);
-    dashPlane.translate(0, 0.034, -0.0312);
-    const dashMat = mat(new THREE.MeshBasicMaterial({ map: dash.texture, toneMapped: false }));
-    add(dashPlane, dashMat, wheelSpin);
-
-    // Push buttons: a dark collar and a coloured cap. The colours are how a
-    // driver finds one, so they are bright and no two neighbours match.
-    const caps = [0xe5342b, 0xf2c12e, 0x2f8fe8, 0x35b558, 0xf07c22, 0xe9ecef, 0x9a4fd0, 0x23b9b4]
-      .map((c) => mat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, emissive: c, emissiveIntensity: 0.10 })));
-    const disc = (r0: number, r1: number, h: number, x: number, y: number, z: number, m: THREE.Material): void => {
-      const g = new THREE.CylinderGeometry(r1, r0, h, SEG.round);
-      g.rotateX(-Math.PI / 2);
-      g.translate(x, y, z - h / 2);
-      add(g, m, wheelSpin);
-    };
-    const buttons: [number, number][] = [
-      [0.052, -0.018], [-0.052, -0.018], [0.052, -0.040], [-0.052, -0.040],
-      [0.090, 0.079], [-0.090, 0.079], [0.090, -0.079], [-0.090, -0.079],
-    ];
-    buttons.forEach(([x, y], i) => {
-      const z = Math.abs(x) > 0.07 ? -0.017 : -0.025;
-      disc(0.0098, 0.0092, 0.004, x, y, z, rubberGrip);
-      disc(0.0072, 0.0066, 0.008, x, y, z, caps[i]);
-    });
-    // Rotary switches, each with the white line that shows where it is set.
-    const pointer = caps[5];
-    for (const [x, y, turn, r] of [[0, -0.030, 0.5, 0.0145], [0.028, -0.062, -0.7, 0.0125], [-0.028, -0.062, 0.2, 0.0125]] as const) {
-      disc(r + 0.004, r + 0.0035, 0.003, x, y, -0.025, accent);
-      disc(r, r * 0.86, 0.013, x, y, -0.025, rubberGrip);
-      const tick = roundedBlock(0.0022, r * 0.9, 0.0012, 0.0005);
-      tick.translate(0, r * 0.42, 0);
-      tick.rotateZ(turn);
-      tick.translate(x, y, -0.0385);
-      add(tick, pointer, wheelSpin);
-    }
-  }
-
-  // --- Hands --------------------------------------------------------------
-  // Parented to the spin group: a driver's hands do not slide around the rim in
-  // the ninety degrees of lock an F1 car has, so they turn with it.
-  //
-  // Built once for the right and MIRRORED for the left. See `handParts`.
-  const forearms: THREE.Object3D[] = [];
-  {
-    const right = buildHandParts(COCKPIT_HAND);
-    for (const side of [-1, 1] as const) {
-      const hand = new THREE.Group();
-      hand.position.set(side * HAND_X, HAND_Y, 0);
-      wheelSpin.add(hand);
-      forearms.push(hand);
-      for (const part of right) {
-        add(side > 0 ? part.geo : mirroredX(part.geo), part.accent ? cuffAccent : glove, hand);
-      }
-    }
-  }
-
-  // --- Arms ---------------------------------------------------------------
-  //
-  // "It looks like the hands are turning from the steering wheel but there is
-  // blue lego hands on the cockpit makes it seems like the hands are detached."
-  //
-  // The arms were merged into the shared shell, which is geometry that cannot
-  // move, so the gloves turned with the rim and the arms stayed where they
-  // were. From outside the car that never showed. The driver's-eye camera puts
-  // the player's own arms 0.3m from the lens across the bottom of the frame,
-  // and there the mismatch is the loudest thing in the shot: at the fourteen
-  // degrees of road-wheel lock a corner actually uses, a 3:1 rack swings each
-  // grip through 42 degrees and 90mm, and the arm attached to nothing follows
-  // none of it.
-  //
-  // So the shell's gloves are hidden for this one car (`onboardHidden`) and
-  // these two chains take their place:
-  //
-  //  - the FOREARM is a child of the hand group, so it turns with the rim
-  //    exactly as the glove does. This is not a cheat: a driver's forearm
-  //    genuinely does rotate with the grip it is holding;
-  //  - the UPPER ARM is a bone. Its shoulder end is fixed in the car and its
-  //    elbow end is wherever the forearm has just put it, so it is re-aimed and
-  //    re-stretched every frame. That is the one piece of articulation on the
-  //    whole car and it is four triangles' worth of state.
-  //
-  // Cost: two meshes per side on ONE car — the same car that already pays for a
-  // live dash and two mirror feeds. Nothing changes for the other twenty-one.
-  const upperArms: { bone: THREE.Object3D; elbow: THREE.Object3D }[] = [];
-  const armElbow = new THREE.Vector3();
-  const armShoulder = new THREE.Vector3();
-  {
-    // Elbow, in the hand group's frame. The wrist is the hand group's own
-    // origin, so the forearm runs from there back and inboard to the elbow;
-    // taking the vector in CAR space and rotating it into wheel space by the
-    // rake is what keeps the arm pointing at the driver rather than at the sky.
-    const rake = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -WHEEL_TILT);
-    const seg = Math.max(8, COCKPIT_HAND.radial);
-    for (let i = 0; i < forearms.length; i++) {
-      const side = i === 0 ? -1 : 1;
-      const hand = forearms[i];
-      const elbowCar = new THREE.Vector3(side * ARM_ELBOW[0], ARM_ELBOW[1], ARM_ELBOW[2]);
-      const wristCar = new THREE.Vector3(side * ARM_WRIST[0], ARM_WRIST[1], ARM_WRIST[2]);
-      const localElbow = elbowCar.sub(wristCar).applyQuaternion(rake);
-
-      const elbow = new THREE.Object3D();
-      elbow.position.copy(localElbow);
-      hand.add(elbow);
-
-      add(sleeve([0, 0, 0], localElbow.toArray(), FOREARM_R[1], FOREARM_R[0], side), suit, hand);
-
-      // The upper arm: a unit-length taper along +z, so aiming it is a lookAt
-      // and lengthening it is one scale.
-      const bone = new THREE.Object3D();
-      bone.position.set(side * ARM_SHOULDER[0], ARM_SHOULDER[1], ARM_SHOULDER[2]);
-      root.add(bone);
-      add(sleeve([0, 0, 0], [0, 0, 1], UPPER_ARM_R[0], UPPER_ARM_R[1], side), suit, bone);
-      // Shoulder and elbow, so the two segments do not meet in a visible mitre.
-      const cap = new THREE.SphereGeometry(UPPER_ARM_R[0], seg, 8);
-      cap.translate(side * ARM_SHOULDER[0], ARM_SHOULDER[1], ARM_SHOULDER[2]);
-      add(cap, suit);
-      add(new THREE.SphereGeometry(FOREARM_R[0] * 0.96, seg, 8), suit, elbow);
-
-      upperArms.push({ bone, elbow });
-    }
-  }
-
-  // The halo, the roll hoop and the driver's own body are NOT built here. They
-  // live on the shared shell (see CarModel), because they have to
-  // be there for the outside views anyway, and two of anything in the same place
-  // would z-fight. What the cockpit adds is only what nobody can see from
-  // outside: a mirror that actually reflects, a wheel with a live dash, and the
-  // hands on it.
-
-  const dashRef = dash;
+  const arms = buildDriverArms(detail, WHEEL, suitColour, accentColour, root);
+  /** The gear last seen, and how long ago each paddle was pulled, seconds: left down, right up. */
+  let gear = 0, last = performance.now();
+  const since = [9, 9];
 
   // --- Live mirror feeds ---------------------------------------------------
   //
@@ -1426,7 +564,8 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
       // The pane stops being a reflective swatch and becomes a screen. Basic,
       // not standard: the feed is already a fully lit render of the world and
       // lighting it a second time would be wrong twice over.
-      const m = mat(new THREE.MeshBasicMaterial({ map: target.texture }));
+      const m = new THREE.MeshBasicMaterial({ map: target.texture });
+      materials.push(m);
       mirrorPanes[i].material = m;
     }
   };
@@ -1518,37 +657,29 @@ export function buildCockpit(accentColour: number, suitColour: number): CockpitV
     },
     update(state: CockpitState): void {
       if (!root.visible) return;
-      // 3:1 rack, signed to match the road wheels.
-      //
-      // The road wheels take `rotation.y = -steer`, which points them at a
-      // heading of (car heading - steer): a positive steer input is a RIGHT
-      // turn. The wheel's own +z axis points at the nose, so the driver is
-      // looking down it, and a positive rotation about it carries the rim's
-      // twelve o'clock to the driver's right. Same sign, therefore, as the
-      // steer input itself.
-      wheelSpin.rotation.z = state.steerRad * RACK_RATIO;
-      // The upper arms follow the elbows the rim has just moved. The matrices
-      // are refreshed here rather than left to the renderer's own pass, because
-      // the elbows hang off `wheelSpin` and would otherwise be one frame stale —
-      // which shows on screen as the arms lagging the hands while turning.
-      root.updateMatrixWorld(true);
-      for (const { bone, elbow } of upperArms) {
-        elbow.getWorldPosition(armElbow);
-        bone.getWorldPosition(armShoulder);
-        // `Object3D.lookAt` points +z at the target for anything that is not a
-        // camera, and the segment is built along +z from 0 to 1, so aiming it is
-        // the lookAt and lengthening it is the one scale.
-        bone.lookAt(armElbow);
-        bone.scale.set(1, 1, Math.max(1e-3, armShoulder.distanceTo(armElbow)));
-      }
-      dashRef.update(state);
+      // A positive steer is a right turn, and so is a positive turn about the wheel's +z,
+      // which points away from the driver.
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const next = state.gearLabel === 'R' ? -1 : Number(state.gearLabel) || 0;
+      if (next !== gear) { since[next > gear ? 1 : 0] = 0; gear = next; }
+      const pull = since.map((t, i) => { since[i] = t + dt; return pulled(t); });
+      paddles.forEach((p, i) => { p.rotation.y = (i ? -1 : 1) * 0.10 * pull[i]; });
+      // A kerb comes up through the column into the hands and elbows. Under a degree.
+      const buzz = Math.min(1, state.buzz ?? 0), shiver = buzz * (Math.sin(now * 0.157) + 0.6 * Math.sin(now * 0.263 + 1));
+      const angle = state.steerRad * RACK_RATIO + shiver * 0.007;
+      wheelSpin.rotation.z = angle;
+      arms.update(angle, pull[0], pull[1], shiver * 0.0018);
+      screen.update(state);
     },
     dispose(): void {
       for (const g of owned) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of mirrorTargets) t.dispose();
       mirrorTargets.length = 0;
-      dashRef.dispose();
+      screen.dispose();
+      paint.dispose();
+      arms.dispose();
     },
   };
 }

@@ -21,6 +21,7 @@ import {
 import { buildPaddock, type PaddockScene } from './Paddock';
 import { ResolutionScaler } from './ResolutionScaler';
 import { CameraDirector, isOnboardMode } from './CameraDirector';
+import { HelmetView } from './HelmetView';
 import { EffectsDirector } from './EffectsDirector';
 import { rearLightState, rearLightLevel } from './RearLight';
 import { EnvProbe } from './EnvProbe';
@@ -323,6 +324,7 @@ export class Renderer {
   private pitCrews: PitCrewScene[] = [];
   private readonly crewed = new Set<number>();
   private readonly wheelData = newWheelData();
+  private readonly helmetView: HelmetView;
   private startGantry: StartGantryScene | null = null;
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
@@ -507,6 +509,8 @@ export class Renderer {
 
     this.effects = new EffectsDirector(this.features.detail);
     this.scene.add(this.effects.root);
+    this.helmetView = new HelmetView(this.quality !== 'low');
+    this.scene.add(this.helmetView.mesh);
 
     // Capture the scene's real cost the instant it finishes drawing.
     //
@@ -928,6 +932,7 @@ export class Renderer {
         code: car.driver.code,
         quality: this.features.detail,
         withCockpit: car === cockpitCar,
+        cockpitDetail: this.quality,
         compound: car.compound,
         // Per TEAM, not per car: a team's two cars run the same rear wing.
         actuation: actuationForTeam(car.team.id),
@@ -1815,6 +1820,8 @@ export class Renderer {
       }
     }
 
+    this.helmetView.update(this.director.mode === 'driver', cam, this.sunDir,
+      this.ambience === 'night' ? 0.3 : 1 - 0.6 * engine.weather.wetness);
     this.post.render(this.scene, cam);
 
     // Work, as opposed to waiting for the screen. The page's own clock reads the
@@ -2339,6 +2346,7 @@ export class Renderer {
       // every other car on track should still have a camera pod on it.
       const inside = cockpitView && car === focusCar;
       v.onboardHidden.visible = !inside;
+      v.setSeenFromInside(inside && this.director.mode === 'driver');
 
       const p = car.physics;
       // On the DRAWN asphalt, not on the bare elevation. The road mesh sits
@@ -2564,6 +2572,7 @@ export class Renderer {
             rpmFraction: p.rpmFraction,
             drsOpen: p.drsOpen,
             ersPercent: p.ersChargePercent,
+            buzz: p.vibration,
             data: readWheelData(engine, car, car.appliedControls.ersMode, this.wheelData),
           });
         }
