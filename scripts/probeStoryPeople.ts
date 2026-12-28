@@ -18,7 +18,7 @@ const FILES = join(process.cwd(), 'public', 'assets', 'story', 'people');
 const CAST: readonly CastId[] = ['you', 'owen', 'ruth', 'ivan', 'rory', 'walt', 'hanne', 'dominic'];
 const BONES = ['hips', 'spine', 'chest', 'upper', 'neck', 'head', 'jaw', 'eyeL', 'eyeR', ...['arm', 'fore', 'hand', 'thumb', 'index', 'middle', 'ring', 'thigh', 'shin', 'foot', 'toe'].flatMap((b) => [b + 'L', b + 'R'])];
 const MOODS: readonly Mood[] = ['plain', 'dry', 'warm', 'amused', 'laugh', 'proud', 'worried', 'sad', 'tired', 'hard', 'quiet', 'urgent', 'shout'];
-const PROPS: readonly Prop[] = ['letter', 'card', 'tin', 'mug', 'phone', 'trophy', 'box', 'pen'];
+const PROPS: readonly Prop[] = ['letter', 'post', 'card', 'tin', 'mug', 'phone', 'trophy', 'box', 'pen'];
 /** Triangles and kilobytes for one person, in the story and in the career, and for the cast of the story together. */
 const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400 }, cast: 6 * 1024, faces: 2.5 * 1024 };
 const FLOOR = 0.02, SLIDE = 0.012;

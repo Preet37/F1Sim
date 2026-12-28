@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Prop } from '../types';
-import { drawLetter } from './letter';
+import { drawLetter, type Writer } from './letter';
 import { seeded } from './motion';
 
 /**
@@ -38,13 +38,15 @@ function slab(w: number, h: number, d: number, r: number, bevel: number): THREE.
   const g = new THREE.ExtrudeGeometry(s, { depth: d - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 5 }); g.translate(0, 0, -d / 2 + bevel); return g;
 }
 
-export function letterMaterial(): THREE.MeshStandardMaterial { return painted('letter', 1024, 1448, (c) => drawLetter(c, seeded('nineteen')), 0.92); }
+export function letterMaterial(by: Writer = 'you'): THREE.MeshStandardMaterial { return painted('letter-' + by, 1024, 1448, (c) => drawLetter(c, seeded(by === 'you' ? 'nineteen' : 'twenty'), by), 0.92); }
+const letterBy = (by: Writer): PropModel => {
+  const o = new THREE.Group(), s = mesh(sheet(0.148, 0.21, 0.05, 0.035), letterMaterial(by)); o.add(s);
+  return { object: o, both: true, up: 0.075, ahead: 0.045 };
+};
 
 const MAKE: Record<Prop, () => PropModel> = {
-  letter: () => {
-    const o = new THREE.Group(), s = mesh(sheet(0.148, 0.21, 0.05, 0.035), letterMaterial()); o.add(s);
-    return { object: o, both: true, up: 0.075, ahead: 0.045 };
-  },
+  letter: () => letterBy('you'),
+  post: () => letterBy('next'),
   card: () => {
     const m = painted('card', 512, 320, (c, g) => { g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#ec5406'; g.fillRect(0, 0, 14, 320); g.fillStyle = '#22252b'; g.font = '600 40px sans-serif'; g.fillText('DOMINIC', 56, 128); g.font = '22px sans-serif'; g.fillStyle = '#5a5f69'; g.fillText('ALBION RACING', 56, 164); g.fillRect(56, 214, 210, 3); g.fillRect(56, 240, 160, 3); void c; }, 0.6);
     const g = new THREE.PlaneGeometry(0.085, 0.053), o = new THREE.Group(), s = mesh(g, m, 0.128, 0.018, 0.004); s.rotation.set(-Math.PI / 2, 0, 0); s.rotation.order = 'YXZ'; s.rotation.set(-Math.PI / 2, 0, Math.PI / 2); o.add(s); return { object: o, both: false };

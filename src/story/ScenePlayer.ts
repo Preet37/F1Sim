@@ -404,7 +404,7 @@ class ScenePlay {
     const p = this.people.get(l.who);
     if (l.who !== 'you') this.listener = l.who;
     // The tune is for the letters, and for what is hard to say.
-    if (l.prop === 'letter' || (l.wait && l.wait >= 0.5 && (l.mood === 'quiet' || l.mood === 'sad' || l.mood === 'warm'))) this.score?.play();
+    if (l.prop === 'letter' || l.prop === 'post' || (l.wait && l.wait >= 0.5 && (l.mood === 'quiet' || l.mood === 'sad' || l.mood === 'warm'))) this.score?.play();
     if (l.wait) { this.words.replaceChildren(); await this.wait(l.wait); if (this.skipping) return; }
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);

@@ -151,8 +151,9 @@ useless. When it stops, the road dries again.
 
 ### Voices
 
-Your engineer talks to you and your driver answers. Two commentators call the race. All of
-it can be turned down or off in Settings.
+Your engineer Owen talks to you and your driver answers, as a man or as a woman. Two
+commentators call the race. The driving lesson and every line of the story are spoken too.
+All of it can be turned down or off in Settings.
 
 ### Cameras, ghost and replay
 
