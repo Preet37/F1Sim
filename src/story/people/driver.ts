@@ -60,5 +60,5 @@ export function assembled(suit: Figure, face: Figure, hair: Figure, dye: Dye): F
   const parts: Figure['parts'] = new Map(face.parts); const fur = face.parts.get('fur')!, edge = hair.parts.get('edge')!;
   parts.set('fur', { ...fur, geometry: dyed(fur.geometry, dye, true) }); parts.set('edge', { ...edge, geometry: dyed(edge.geometry, dye, false) });
   parts.set('hair', hair.parts.get('hair')!); parts.set('wear', suit.parts.get('wear')!);
-  return { header: { ...face.header, team: suit.header.team, hair: dye }, parts, bytes: suit.bytes + face.bytes + hair.bytes };
+  return { header: { ...face.header, team: suit.header.team, hair: dye }, parts, lips: face.lips, bytes: suit.bytes + face.bytes + hair.bytes };
 }

@@ -42,6 +42,14 @@ const sizeOf = (id: string): number => readdirSync(FILES).filter((f) => f === id
 
 section('Files');
 let together = 0;
+/** What is seen when somebody opens their mouth: teeth and the dark, not the scrap of an older mouth that every head was made with. */
+function mouthIsClean(who: string, figure: Awaited<ReturnType<typeof figureOf>>): void {
+  const g = figure.parts.get('head')!.geometry, uv = g.getAttribute('uv'), at = g.getAttribute('position'), eye = figure.header.bones.find((b) => b[0] === 'eyeL')!, under = (eye[3] - figure.lips) * 1000, index = g.index!;
+  ok(under > 55 && under < 75, `${who}'s lips are found under the eyes`, `${under.toFixed(1)} mm`);
+  let scraps = 0; for (let i = 0; i < index.count; i++) { const v = index.getX(i); if (uv.getX(v) > 0.7 && uv.getX(v) < 0.764 && uv.getY(v) > 0.89 && uv.getY(v) < 0.917 && at.getZ(v) < eye[4]) scraps++; }
+  ok(scraps === 0, `${who} has nothing loose in the mouth`, `${scraps} corners of it`);
+}
+
 for (const id of CAST) ok(hasActor(id), `${id} is built`);
 for (const id of BUILT) {
   const figure = await figureOf(id), most = (CAST as readonly string[]).includes(id) ? MOST.story : NEAR.includes(id) ? MOST.near : MOST.career, kb = sizeOf(id), tris = [...figure.parts.values()].reduce((a, p) => a + p.tris, 0);
@@ -51,7 +59,7 @@ for (const id of BUILT) {
   const names = figure.header.bones.map((b) => b[0]); for (const b of BONES) ok(names.includes(b), `${id} has the bone ${b}`);
   ok(figure.parts.has('wear'), `${id} is dressed`);
   if (id === 'you') ok(!figure.parts.has('head') && figure.parts.has('lid'), 'the player has a helmet and no face');
-  else { const head = figure.parts.get('head'); for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `${id} can make the shape ${s}`); for (const p of ['eyes', 'mouth', 'fur']) ok(figure.parts.has(p), `${id} has ${p}`); }
+  else { const head = figure.parts.get('head'); for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `${id} can make the shape ${s}`); mouthIsClean(id, figure); for (const p of ['eyes', 'mouth', 'fur']) ok(figure.parts.has(p), `${id} has ${p}`); }
   for (const [name, part] of figure.parts) {
     const p = part.geometry.getAttribute('position').array as Float32Array, w = part.geometry.getAttribute('skinWeight'), index = part.geometry.index!; let bad = 0, low = Infinity, light = 0, out = 0;
     for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) bad++; for (let i = 1; i < p.length; i += 3) low = Math.min(low, p[i]);
@@ -95,7 +103,7 @@ const shared = readdirSync(FILES).filter((f) => /^you-(open|hair|tint)/.test(f))
 for (const id of DRIVER_FACES) {
   const own = readdirSync(FILES).filter((f) => new RegExp(`^you-${id}[-.]`).test(f)).reduce((a, f) => a + statSync(join(FILES, f)).size, 0) / 1024, figure = await figureOf('you-' + id); faces += own;
   const head = figure.parts.get('head'); console.log(`  ${id.padEnd(14)}${String([...figure.parts.values()].reduce((a, p) => a + p.tris, 0)).padStart(6)} triangles ${own.toFixed(0).padStart(5)} KB`);
-  for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `face ${id} can make the shape ${s}`);
+  for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `face ${id} can make the shape ${s}`); mouthIsClean(`face ${id}`, figure);
   ok(existsSync(join(process.cwd(), 'public', facePicture(id))), `face ${id} has a picture`); ok(!!DRIVER_LOOKS[id], `face ${id} has hair to start with`);
 }
 ok(faces <= MOST.faces, 'all of it together is small enough', `${(faces / 1024).toFixed(2)} MB`); console.log(`  all of it: ${(faces / 1024).toFixed(2)} MB, of which ${shared.toFixed(0)} KB are the suit, the hair and the tint`);

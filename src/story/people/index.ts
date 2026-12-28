@@ -54,7 +54,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0003); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone()), shut = new THREE.Vector2();
   const make: Record<string, () => THREE.Material> = {
-    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut } }; return m; },
+    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut }, lips: { value: figure.lips } }; return m; },
     eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, ...(own ? { tone: own.skin } : {}) }),
