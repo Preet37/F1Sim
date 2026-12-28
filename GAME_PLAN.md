@@ -1646,6 +1646,73 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 
 ---
 
+## The media: a story of its own
+
+### [ ] MED-1. What you say on Sunday is in the paper on Monday
+
+After a race you answer two or three questions, a number moves, and nobody ever mentions it again. That is why it does not feel like a story.
+
+- **What the player should see.** On Sunday you say "You might want to change the room." On Monday the paper on the career page has it as its headline, in your words, with who wrote it. On Thursday your engineer, your team boss or Hanne says something about it. Two races later it is thrown back at you: you said you would win here, and you came eleventh.
+- **Start here.** `src/career/PressRoom.ts` has the questions, the answers and their tone (warm, cool, sharp, hot). `src/career/Newsroom.ts` turns facts into headlines. `src/career/Events.ts` picks the conversations. `CareerState.narrative` is what is saved.
+- **Do this.** Keep the last twelve things the player has said, with the question, the tone, the round, the circuit and the result that day (`narrative.said`). Older saves have none, and must load. Then:
+  1. The best answer of the day becomes a story in the news, quoted word for word. A warm one is a small item. A hot one is the front page.
+  2. New questions which only exist because of something said before: "In {circuit} you told us it was easy. You finished {pos}. Which one was wrong?" At least ten, each asked once a season at most.
+  3. New short conversations, on the way to the next race, for the engineer, the team boss, the manager and Walt, each about a kind of thing said (blamed the team, praised the crew, mocked a rival, promised a result, said nothing at all three times running). At least twelve.
+- **Careful.** Most of the grid are real people. They may be named as the winner or as the rival, which are facts. They never say, think or do anything that is made up.
+- **It is right when.** Five races with five hot answers and five races with five cool ones give two front pages you could not mix up, every quote is one the player really chose, and `npm run probe:press`, `probe:news` and `probe:story` pass.
+
+### [ ] MED-2. The phone
+
+There is no crowd in a career. The fan number goes up and down and you never meet a fan.
+
+- **What the player should see.** A phone on the career page with a short feed after every race: eight to ten posts, half of them funny, all of them about what really happened. Before a race you can post one thing yourself.
+- **Start here.** `src/ui/Briefing.ts` draws the career page and its news. `src/career/Newsroom.ts` already knows every true thing that happened in a round.
+- **Do this.** A new `src/career/Feed.ts` which, from the last result, the state and the last thing said, picks posts. Eight made-up accounts, each with a voice of its own: a fan who only counts pit stop times, a fan club run by somebody's nan, a gossip site, Walt's kart track, a school class who drew the car, a man who has been wrong about every race since 2009, the team's own account, and a photographer who posts one line under one picture. At least 120 posts in all, chosen by facts (won, passed many, hit somebody, retired, rain, a slow stop, last, first points, home race, a hot answer), and none seen twice in a season.
+  Your own post: three choices, written for the moment, one kind, one funny, one that starts something. It moves fans, pressure, the team's trust and the backer, and at least one account answers it.
+- **Careful.** Nothing cruel about anybody, nothing about how a person looks or where they come from, no real account, brand or app copied. No like button to press forty times: read, post, close.
+- **It is right when.** A new probe walks twenty careers of three seasons and finds no post about a thing that did not happen, no empty word, and no post twice in a season. The page fits at 1280 by 720 and on a phone held upright.
+
+### [ ] MED-3. The film crew
+
+The biggest thing missing: somebody with a camera and a reason of their own. This is the main story of the media.
+
+- **The story.** In the first season with a team worth filming, a producer called Priya Raman turns up with two people and a microphone on a stick. She is making a series about the bottom of the table, and she is good, and honest about what she wants: "I am not here to make you look bad. I am here to make you interesting. Sometimes that is the same day."
+  1. **The question.** Do they get in the garage? Everywhere, only in public, or not at all. All three go on: turned away, she films you from the grandstand and talks to everybody else.
+  2. **The red light.** You find out that the microphone was on when your engineer said something unkind about an upgrade, and about the person who made it. Ask her to cut it, let it run, or tell the person yourself first.
+  3. **The edit.** She shows you two minutes. Your words from one race are laid over another, and now you sound as if you were laughing at your teammate's crash. Every word is yours. Laugh it off, fight it, or offer her something true in its place.
+  4. **It is out.** Fans go up a lot. The team boss has seen it. So has the person from the second scene. What is said depends on the three choices before.
+  5. **The bad day.** You retire or finish last, and she has the camera on you, and she asks with her face whether to stop. Wave her off, keep talking, or say "film it".
+  6. **The last cut.** At the end of the season, in an empty room with a projector, she plays the last three minutes. What is in it is put together from what the player really did that year: the best race, the worst one, one thing said on the radio wall, one in the press room. Three endings: she asks to come back, she leaves you the tape that she cut, or it is about somebody else and you are in the background, smiling.
+- **Start here.** `src/career/story/hanne.ts` and `ines.ts` for how an arc is written, `people.ts` and `profiles.ts` for a new person, `src/career/story/types.ts` for the conditions, `src/ui/CareerStory.ts` for how a talk is staged in 3D, `src/story/people/` for who can stand there.
+- **Do this.** Write the arc as `film.ts`, with a page for Priya among the people, and what you did remembered by at least three others. She needs a face: use one of the made-up people who already exist and is not used elsewhere, or have one built.
+- **It is right when.** All three first answers lead to an ending that makes sense, no scene mentions a thing the player did not do, and somebody who reads only the player's side of it can tell you what Priya wants.
+
+### [ ] MED-4. The press conference looks like one
+
+The questions after a race are a page with buttons. The rooms and the people to do it properly are already in the game.
+
+- **Do this.** Play the questions as a scene in the press room: you behind the table with the microphone, three reporters who take turns, each a person with a name, a paper and a way of asking. Hanne is one. The other two are new and made up: one who only wants a headline, and one, very young, on a first trip, who asks what nobody else dares to. The young one gets better over the season. Answers are the same as now, with the same effects.
+- **Start here.** `src/ui/CareerStory.ts`, `playStaged` in `src/story/ScenePlayer.ts`, `src/career/PressRoom.ts`.
+- **It is right when.** It takes no longer than the page did if you press on through it, Skip still works, and on a device which cannot draw it the page is still there.
+
+### [ ] MED-5. The commentators have read the paper too
+
+The people calling the race know nothing about what you said.
+
+- **Do this.** When the last thing the player said was a promise, a boast or a row, the two commentators bring it up once in the next race, at a quiet moment, and once more at the flag if it came true or if it very much did not. About thirty lines in `src/audio/script/`, for both voices, recorded with `tools/voice/`.
+- **Start here.** `src/commentary/RaceVoices.ts` for how the booth picks a line and when it keeps quiet.
+- **It is right when.** It is heard at most twice in a race, never over the pit wall, and never about something the player did not say.
+
+### [ ] MED-6. The front page after every chapter
+
+In the story, a chapter ends and a list of chapters comes back. Somebody who took a week off does not know where they are.
+
+- **Do this.** After each chapter of Nineteen Letters, show the front page of Hanne's paper: a headline and three sentences about what this player did, a photograph from the chapter, and one line at the foot with where the team stands and how many races are left. When the story is opened again later, the last front page is what you see first, with "Last time" above it. Every chapter needs a page for each way it can go.
+- **Start here.** `src/story/StoryMode.ts` for the order of things, `src/story/season.ts` for the points, and the flags in `src/story/script/`.
+- **It is right when.** Somebody who sees only the eight front pages can tell the story back to you, and no page says something that this player did not do.
+
+---
+
 ## What would make it better next
 
 ### [ ] NEXT-1. More passing
