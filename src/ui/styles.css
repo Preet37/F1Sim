@@ -3211,6 +3211,11 @@ canvas#view {
   }
   .hud.pit-open[data-mirrors] .hud-notices { top: var(--rail-top, 300px); }
   .hud.pit-open[data-mirrors] .hud-gaps { display: none; }
+  /* The glass is highest from the cockpit, so while a tyre is being picked there
+     the wheel panel and the diagram stand down, as they do on a phone on its side. */
+  .hud.pit-open[data-camera='cockpit'] .hud-carstate,
+  .hud.pit-open[data-camera='cockpit'] .hud-damage { display: none; }
+  .hud.pit-open[data-camera='cockpit'] .hud-notices { bottom: calc(10px + var(--safe-b) + var(--floor)); }
   /* Already clear: the buttons sit 300px up in portrait, which is above the
      band in all three cameras. Lifting them again would put them through the
      wheel panel. */
@@ -3285,6 +3290,11 @@ canvas#view {
     left: calc(8px + var(--safe-l) - var(--slide));
     top: calc(6px + var(--safe-t));
     bottom: calc(6px + var(--safe-b) + var(--floor));
+  }
+  /* Four pixels each end: the glass stands a little higher from the cockpit. */
+  .hud.pit-open[data-camera='cockpit'] .hud-notices {
+    top: calc(2px + var(--safe-t));
+    bottom: calc(2px + var(--safe-b) + var(--floor));
   }
   .hud.pit-open[data-mirrors] .hud-carstate,
   .hud.pit-open[data-mirrors] .hud-gaps,
