@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**208 problems found. 207 done, 1 to go.**
+**209 problems found. 208 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 61 | 61 |
+| Found later, by playing it | 62 | 62 |
 
 ## How to use a prompt
 
@@ -1862,6 +1862,15 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Why it happens.** They wait at the painted marks and work where the car stopped, with nothing in between.
 - **Do this.** Let them step across in a third of a second (`settled` in `src/render/PitCrew.ts`).
 - **It is right when.** Watch your own stop from outside, frame by frame.
+
+### [x] NEW-62. The track map lies over the tyres in a low window
+
+> **Done.** Measured at ten sizes from 1536 by 730 down to 700 by 500: nothing overlaps.
+
+- **What the player sees.** On a 1366 by 768 laptop with a browser bar, the map covers the tyres and the damage, and lower still the buttons.
+- **Why it happens.** The map has one size, and the column above it needs 712 pixels before there is room for it.
+- **Do this.** As big as what is left under the column. Below 640 pixels it stands beside the column, and where that would touch the car it goes (`src/ui/styles.css`).
+- **It is right when.** Open a race at 1366 by 650, 1366 by 610 and 960 by 540, with a yellow flag out. Nothing covers anything.
 
 ---
 

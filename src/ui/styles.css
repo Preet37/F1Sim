@@ -3121,7 +3121,7 @@ canvas#view {
    under it, so on these screens the map ran up behind the tyres and the damage
    diagram. The weather bug moves beside the running order, the tyres and the
    diagram close up, and the map takes what is left. */
-@media (min-width: 901px) and (min-height: 471px) and (max-height: 830px) {
+@media (min-width: 621px) and (min-height: 471px) and (max-height: 830px) {
   /* The running order's rows are at their shortest here, and type scaled to
      them came out at 7 to 9 pixels: nobody reads that at 300 km/h. */
   .tower-row { font-size: max(12px, calc(var(--tower-row) * 0.48)); }
@@ -3136,7 +3136,9 @@ canvas#view {
   .hud-carstate { height: 100px; }
   .hud-damage { height: 100px; padding: 5px 8px; overflow: hidden; }
   .hud-damage .hud-damagesvg { width: auto; height: 62px; }
-  .hud-map { width: 190px; height: 226px; }
+  /* The outline gives way when the flags of the sectors come under it. */
+  .hud:not(.is-touch):not([data-mirrors]) .hud-map { width: 190px; height: 226px; display: flex; flex-direction: column; }
+  .hud:not(.is-touch) .map-holder { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
   .hud-notices { bottom: calc(10px + var(--safe-b)); }
   /* In the two views whose glass starts higher up, the tyres and the diagram
      go to the left of the column, over the sky. */
@@ -3144,6 +3146,31 @@ canvas#view {
   .hud[data-camera='onboard-t'] .hud-carstate { top: calc(10px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
   .hud[data-camera='driver'] .hud-damage,
   .hud[data-camera='onboard-t'] .hud-damage { top: calc(118px + var(--safe-t)); right: calc(264px + var(--safe-r)); }
+}
+/* From 1500 across the running order is wider, and the weather stands further over. */
+@media (min-width: 1500px) and (min-height: 471px) and (max-height: 830px) {
+  .hud-weather { left: calc(254px + var(--safe-l)); }
+}
+/* A laptop with a browser bar on it: the column ends at 476, and the map is as
+   big as what is under it. */
+@media (min-width: 901px) and (min-height: 640px) and (max-height: 711px) {
+  .hud:not(.is-touch):not([data-mirrors]) .hud-map { height: calc(100vh - 496px); width: calc(100vh - 526px); }
+}
+/* Lower still there is nothing under it. The map stands beside the column where
+   that is clear of the car, and goes where it is not. */
+@media (min-width: 621px) and (min-height: 471px) and (max-height: 639px) {
+  .hud:not(.is-touch):not([data-mirrors]) .hud-map { display: none; }
+}
+@media (min-width: 1100px) and (min-height: 471px) and (max-height: 639px) {
+  .hud:not(.is-touch):not([data-mirrors]) .hud-map { display: flex; right: calc(264px + var(--safe-r)); width: 130px; height: 160px; }
+}
+@media (min-width: 901px) and (min-height: 471px) and (max-height: 711px) {
+  .hud-map .map-flags { gap: 3px; }
+  .hud-map .map-flagpill { flex: 1; min-width: 0; font-size: 11px; line-height: 1.1; white-space: normal; text-align: center; padding: 2px 0; }
+}
+@media (min-width: 621px) and (max-width: 900px) and (min-height: 471px) and (max-height: 830px) {
+  .hud-weather { left: calc(252px + var(--safe-l)); }
+  .hud-notices { --rail-w: 232px; }
 }
 
 /* --- Portrait -------------------------------------------------------- */
