@@ -68,6 +68,7 @@ async function shoot(view: string, o: { steer?: number; fov?: number; outside?: 
   const v = VIEWS[view];
   car!.setCockpitVisible(!o.outside);
   car!.onboardHidden.visible = !!o.outside;
+  car!.setSeenFromInside(!o.outside && (view === 'driver' || view === 'hands'));
   const road = (o.steer ?? 0) * Math.PI / 180 / RACK_RATIO;
   car!.frontLeftSteer.rotation.y = car!.frontRightSteer.rotation.y = -road;
   for (let i = 0; i < (o.settle ?? 1); i++) car!.cockpit!.update({ steerRad: road, gearLabel: '7', speedKph: 287, rpmFraction: 0.86, drsOpen: false, ersPercent: 0.64, data, ...o.state });

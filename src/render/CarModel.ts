@@ -84,8 +84,9 @@ export function carBucket(level: CarLevel, bucket: Bucket): THREE.BufferGeometry
 /** Everything that gets out of the car with the driver. */
 const DRIVER = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'visor pivots', 'neck collar', 'collar straps',
   'shoulders', 'gloves', 'arms', 'legs', 'harness', 'harness buckle']);
-/** Everything that would be in front of the driver's own eye. */
-const ROUND_THE_EYE = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'neck collar', 'collar straps', 'Headrest']);
+/** Everything round the driver's own eye. The chest is a hand's width under it, and a hard nod would cut into it. */
+const ROUND_THE_EYE = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'neck collar', 'collar straps', 'Headrest',
+  'shoulders', 'harness', 'harness buckle']);
 
 /** The triangles of a bucket with nobody in the seat, for a car that is parked. */
 export function emptySeat(level: CarLevel, bucket: Bucket): number[] {
