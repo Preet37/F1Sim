@@ -186,7 +186,10 @@ export function buildPeople(body: HTMLElement, opts: PeopleOptions): void {
     const i = table.indexOf(d.id);
     return i < 0 || d.reserve ? 999 : i;
   };
-  for (const d of drivers.slice().sort((a, b) => rank(a) - rank(b))) driverChip(grid, career, d, rank(d), opts);
+  // Nobody has a place in the table before the first race, so they stand with their team-mates.
+  const teams = s.world.tiers[opts.tier].teams.map((t) => t.id);
+  const order = (d: WorldDriver): number => (career.round > 0 || rank(d) === 999 ? rank(d) : teams.indexOf(d.teamId));
+  for (const d of drivers.slice().sort((a, b) => order(a) - order(b))) driverChip(grid, career, d, rank(d), opts);
 }
 
 function personCard(parent: HTMLElement, career: Career, c: CharacterView, go: () => void): void {
@@ -474,7 +477,8 @@ function driverPage(page: HTMLElement, opts: PersonOptions, d: WorldDriver, view
   facts(deal, [
     ['Team', seated ? look.team : 'None'],
     ...(seated ? [['Contract runs to the end of', String(s.season.year + Math.max(1, d.contractYears) - 1)] as [string, string]] : []),
-    ['Pay for a year', money(d.salaryUsd)],
+    // Below Formula 1 the figure is what it would cost to hire them away, and nobody is paid it.
+    ...(d.tier === 'F1' ? [['Pay for a year', money(d.salaryUsd)] as [string, string]] : []),
     ['What they are worth', money(marketValueUsd(d, mine))],
     ...(seated ? [['Price to buy them out', money(buyoutUsd(d))] as [string, string]] : []),
   ]);
