@@ -13,10 +13,11 @@ import type { Shape } from '../../src/story/people/moods';
  *   act=give&prop=letter  hold=mug  walk=1  sling=1  look=away  env=dark  say=open:.6,wide:.4  set=blinkL:1,blinkR:1
  *
  * team=1f6f43:ffd24a:NORDWIND:44 dresses them for somebody else.
+ * flat=1 is the light and the framing of the menus' portraits, on nothing (`flat.cjs`).
  * Without `t` it runs. With it, it stops there, and `view.to(seconds)` goes on.
  */
 const q = new URLSearchParams(location.search), num = (k: string, d: number): number => q.has(k) ? Number(q.get(k)) : d;
-const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const flat = q.has('flat'), r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: flat });
 r.setPixelRatio(q.has('t') ? 1 : Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = num('exposure', 1.15); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 document.body.append(r.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x32373f); scene.fog = new THREE.Fog(0x32373f, 6, 16);
@@ -26,6 +27,10 @@ key.target.position.set(0, 1, 0); scene.add(key, key.target);
 const rim = new THREE.DirectionalLight(0x8fbcff, 3.4); rim.position.set(1.9, 2.3, -1.9); scene.add(rim);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const lines = new THREE.GridHelper(30, 60, 0x5d626a, 0x555a62); lines.position.y = 0.001; scene.add(lines); if (new URLSearchParams(location.search).has('plain')) { floor.visible = lines.visible = false; }
+if (flat) {
+  scene.background = scene.fog = null; r.setPixelRatio(2); r.toneMapping = THREE.LinearToneMapping; r.toneMappingExposure = num('exposure', 1.4); scene.environmentIntensity = 0.16; key.color.set(0xffeedd); key.intensity = 2.4; key.shadow.camera.left = key.shadow.camera.bottom = -1; key.shadow.camera.right = key.shadow.camera.top = 1; rim.color.set(0xe6f0ff); rim.intensity = 3.0;
+  const fill = new THREE.DirectionalLight(0xdcecff, 0.42), back = new THREE.DirectionalLight(0xfff4e8, 1.3); fill.position.set(1.5, 1.6, 1.0); back.position.set(-1.2, 1.9, -1.0); scene.add(fill, back);
+}
 
 const cam = new THREE.PerspectiveCamera(num('fov', 26), innerWidth / innerHeight, 0.05, 40), at = new THREE.Vector3(), eye = new THREE.Vector3();
 const who = (q.get('who') ?? 'owen').split(',') as CastId[], people: Actor[] = [];
@@ -38,6 +43,7 @@ function frame(): void {
   if (!q.has('fixed') || time < 0.02) { p.eyes(eye); at.copy(eye); if (shot !== 'close' && shot !== 'tight') at.y = 1.62; at.y -= num('drop', drop); if (q.has('walk') && !q.has('follow')) at.set(0, 0.9, 0); }
   const d = num('d', far); cam.position.set(at.x + Math.sin(yaw) * d, at.y + num('up', up), at.z + Math.cos(yaw) * d); cam.lookAt(at);
   key.target.position.set(at.x, 1, at.z); key.position.set(at.x - 2.3, 2.75, at.z + 2.1);
+  if (flat) { p.eyes(eye); cam.fov = 14.03; cam.position.set(eye.x * 0.5, eye.y - 0.12, eye.z + 2.6); cam.lookAt(eye.x * 0.5, eye.y - 0.15, eye.z); cam.updateProjectionMatrix(); key.target.position.set(eye.x, eye.y - 0.12, eye.z); key.position.set(eye.x - 2.1, eye.y + 1.5, eye.z + 2.7); rim.position.set(eye.x + 1.0, eye.y + 0.75, eye.z - 1.15); }
   r.render(scene, cam);
 }
 function step(dt: number): void {

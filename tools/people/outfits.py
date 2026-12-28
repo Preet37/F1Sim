@@ -329,10 +329,15 @@ def lanyard(tree, under, sh, low, strap, ground, words, up_y, size=(.062, .088))
     return Piece(q, paint, 0, size=1.4, weave=.2)
 
 
+def field(v, w, M):
+    """A jacket with four pockets on the front, the shirt inside it, and jeans."""
+    q = garment('outfit_male_casualsuit05', v, w, M); lab = islands(q); legs_ = np.isin(lab, [i for i in range(lab.max() + 1) if q.p[lab == i, 1].min() < -.5]); u, t = q.ouv.T; red = ((t < .22) & (u < .22) & (t > .11)) | ((u > .575) & (u < .70) & (t < .31)) | ((u > .83) & (t > .24) & (t < .56)) | ((u > .60) & (u < .81) & (t > .55) & (t < .64)); red = np.isin(lab, [i for i in range(lab.max() + 1) if red[lab == i].mean() > .6])
+    return choose(q, ~legs_ & ~red), choose(q, red), choose(q, legs_)
+
+
 def veteran(v, w, M, spec):
     """His one good coat over a striped shirt, corduroys, and a pass round his neck."""
-    name = 'outfit_male_casualsuit05'; q = garment(name, v, w, M); lab = islands(q); legs_ = np.isin(lab, [i for i in range(lab.max() + 1) if q.p[lab == i, 1].min() < -.5]); u, t = q.ouv.T; red = ((t < .22) & (u < .22) & (t > .11)) | ((u > .575) & (u < .70) & (t < .31)) | ((u > .83) & (t > .24) & (t < .56)) | ((u > .60) & (u < .81) & (t > .55) & (t < .64)); red = np.isin(lab, [i for i in range(lab.max() + 1) if red[lab == i].mean() > .6])
-    J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; b = trunk(v, w, M); body_ = tree_of(posed_body(v, w, M)); coat, shirt, legs = choose(q, ~legs_ & ~red), choose(q, red), choose(q, legs_); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); shirt.p = over(body_, shirt.p, .0025); im, g = linear(picture(DATA + 'textures/' + name + '.jpg')), bumps(name + '_normal.jpg', 1.1)
+    J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; b = trunk(v, w, M); body_ = tree_of(posed_body(v, w, M)); name = 'outfit_male_casualsuit05'; coat, shirt, legs = field(v, w, M); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs); shirt.p = over(body_, shirt.p, .0025); im, g = linear(picture(DATA + 'textures/' + name + '.jpg')), bumps(name + '_normal.jpg', 1.1)
     def canvas(c):
         a = c.of(im); a = a / np.median(a.mean(-1)); worn = smooth(.2, 1.2, c.cloud(9, 4)) * .10; return np.array([.078, .080, .060]) * a * (1 + worn + .10 * c.cloud(500, 2))[:, None], c.of(g), .90, creases(c, J, None, .55)
     def striped(c):
@@ -341,6 +346,40 @@ def veteran(v, w, M, spec):
         turn = limb(c.p, c.x, J['upperleg01'], J['lowerleg01'], J['foot'])[0]; return np.tile([.060, .044, .030], (len(c.p), 1)) * (1 + .12 * c.cloud(200, 2) + .10 * np.sin(turn * 90))[:, None], np.stack([.10 * np.cos(turn * 90), 0 * turn], -1), .92, creases(c, J, None, .9)
     all_ = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)); under = tree_of((shirt.p, shirt.tri), posed_body(v, w, M)); keep = choose(legs, legs.p[:, 1] < .17)
     return [Piece(coat, canvas, 4300, size=.95, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, striped, 800, size=1.1), Piece(keep, cord, 900, size=.45), lanyard(all_, under, sh, sh[1] - .235, [.02, .10, .30], [.02, .10, .30], [('GUEST', .040, .72), ('PADDOCK', .036, -.70)], sh[1] + .035), hands(v, w, M, spec, 1.80, (sh[1] - .14, sh[1] + .060)), shoes('shoes01', v, w, M, ((.050, .026, .014), 0.), .46, even=True)]
+
+
+def stick(ends, r, rgb, w, tip=None, cap=None, sides=6):
+    """A pencil or a pen: `rgb` along it, `tip` metres of bare wood and lead at one end, `cap` metres of something else at the other."""
+    a, b = (np.array(z, float) for z in ends); long_ = np.linalg.norm(b - a); at = [0, .002, tip[0] if tip else .012, long_ - (cap[0] if cap else .012), long_ - .001, long_]; q = tube([a + (b - a) * t / long_ for t in at], [r * .15, r * .32 if tip else r * .8, r, r, r, r * .8], w, sides)
+    def paint(c):
+        t = c.ouv[:, 1] - r * .15; col = np.tile(rgb, (len(t), 1)); col = mix_in(col, t < tip[0], tip[1]) if tip else col; col = mix_in(col, t < .0045, [.02, .02, .022]) if tip else col; col = mix_in(col, t > long_ - cap[0], cap[1]) if cap else col
+        return mix_in(col, (t > long_ - cap[0]) & (t < long_ - cap[0] * .45), [.46, .45, .42]) if cap else col, np.zeros((len(t), 2)), .35
+    return Piece(q, paint, 0, size=1.4, weave=0.)
+
+
+def maker(v, w, M, spec):
+    """A work jacket with more pockets than anybody needs, a grey T-shirt, headphones round the neck and a pencil in the hair."""
+    coat, _, legs = field(v, w, M); name = 'outfit_male_casualsuit05'; J = {n: at_joint(v, M, n + '.L____head') for n in ('upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot')}; sh = J['upperarm01']; b = trunk(v, w, M); whole = posed_body(v, w, M); body_ = tree_of(whole); legs.p = over(b, legs.p, .004); legs.n = welded_normals(legs)
+    arm = arm_share(coat) > .5; coat.p[arm] = over(body_, coat.p[arm], .0060); coat.n = welded_normals(coat)
+    t = garment('outfit_male_casualsuit02', v, w, M); lab = islands(t); t = choose(t, np.isin(lab, [i for i in range(lab.max() + 1) if t.p[lab == i, 1].min() > -.3])); t.p = over(tree_of((legs.p, legs.tri), whole), t.p, .0030); t.n = welded_normals(t); stand = band_collar(t, body_, .013, .003); tee = choose(t, (t.p[:, 1] > .04) & (np.abs(t.p[:, 0]) < .135 - .055 * smooth(sh[1] - .06, sh[1], t.p[:, 1])) & (t.p[:, 2] > -.02 + .03 * (t.p[:, 1] > sh[1]))); lining = tree_of((coat.p, coat.tri))
+    for i, z in enumerate(tee.p):
+        hits = [h[2] for dx in (-.013, 0, .013) for dy in (-.013, 0, .013) if (h := lining.ray_cast(Vector((z[0] + dx, z[1] + dy, .6)), Vector((0, 0, -1)))[0]) and -.03 < z[2] - h[2] < .03]
+        if hits and abs(z[0]) > .015:
+            tee.p[i, 2] = min(z[2], min(hits) - .0080)
+    near = tree_of((stand.p, stand.tri)); under = np.array([near.find_nearest(Vector(z))[3] for z in tee.p]); tee.p = tee.p - tee.n * (.0028 * smooth(.016, .006, under))[:, None]; stand.p = stand.p + stand.n * .0010
+    im, g = grey(name + '.jpg'), bumps(name + '_normal.jpg', 1.1); soft = soft_bumps('outfit_male_casualsuit02_normal.jpg', 2, .8)
+    def canvas(c):
+        a = c.of(im)[:, 0]; a = (a / np.median(a)).clip(.5, 1.6); worn = smooth(.2, 1.2, c.cloud(9, 4)) * .12; h = creases(c, J, None, .60); s = np.sign(c.x); arm = arm_share(c); along = limb(c.p, c.x, J['upperarm01'], J['lowerarm01'], J['wrist'])[1]
+        sewn = lambda u, t, on: (on * smooth(1.03, .97, np.maximum(np.abs(u), np.abs(t))), on * (np.exp(-((np.maximum(np.abs(u), np.abs(t)) - .90) / .025) ** 2)))        # a patch, and the thread round it
+        out = (arm > .5) * smooth(.1, .4, c.n[:, 0] * s); mid = c.z - (J['upperarm01'][2] + J['lowerarm01'][2]) / 2; bag, t1 = sewn(mid / .036, (along - .66) / .20, out); flap, t2 = sewn(mid / .038, (along - .52) / .085, out); ahead = (arm < .3) * (c.n[:, 2] > .2); zip_ = ahead * smooth(.0052, .0044, np.abs(c.y - sh[1] + .125 + .22 * (np.abs(c.x) - .115))) * smooth(.040, .038, np.abs(np.abs(c.x) - .115)); teeth_ = zip_ * smooth(.0020, .0014, np.abs(c.y - sh[1] + .125 + .22 * (np.abs(c.x) - .115)))
+        thread = np.maximum(t1 * (1 - flap), t2); a = a * (1 - .22 * thread) * (1 - .45 * zip_); col = np.array(spec.get('suit', [.026, .052, .034])) * (a * (1 + worn + .10 * c.cloud(500, 2)))[:, None]; col = mix_in(col, teeth_ * (.55 + .45 * np.sin(c.x * 3200)), [.42, .37, .24]); return col, c.of(g), .90 - .45 * teeth_, h + .0022 * bag + .0016 * flap - .0010 * thread + .0008 * zip_
+    def jersey(c):
+        return np.tile([.235, .240, .250], (len(c.p), 1)) * (1 + .05 * c.cloud(900, 2) + .05 * c.cloud(60, 3))[:, None], c.of(soft) * .6, .92
+    def rib(c):
+        return np.tile([.215, .220, .230], (len(c.p), 1)), np.stack([.14 * np.sin(c.ouv[:, 0] * 2600), 0 * c.x], -1), .92
+    e, _, scalp = face_at(v, w, M); knot = spec['hair']['tail']; at, n = scalp.find_nearest(Vector(e + knot['at']))[:2]; n = unit(np.array(n) + [0, .25, -.6]); mid = np.array(at) + n * knot['knot'] * .72; d = unit(np.array([.80, .60, .05]))
+    keep = choose(legs, legs.p[:, 1] < .17); return [Piece(coat, canvas, 4300, size=.95, lock=edges(coat), grain=.005, hangs=True), Piece(tee, jersey, 700, size=1.), Piece(stand, rib, 0, size=.8), trousers(keep, name, (.022, .024, .030)), headset(tee, stand, coat, [.20, .20, .21]), stick((mid - d * .080, mid + d * .098), .0036, [.60, .33, .035], bone('head'), (.016, [.52, .36, .20]), (.017, [.50, .19, .16])),
+        hands(v, w, M, spec, 1.87, (sh[1] + .005, sh[1] + .060)), shoes('shoes01', v, w, M, ((.034, .026, .022), 0.), .36, even=True)]
 
 
 def limp(path, wide, thick, w, sides=10):
@@ -484,4 +523,4 @@ def patron(v, w, M, spec):
     return [Piece(coat, wool, 4600, size=.85, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, cotton(sh, lambda: np.array([.66, .58, .44])), 700, size=1.1), Piece(legs, flannel(J, [.020, .019, .024]), 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True), spectacles(v, w, M, spec)]
 
 
-OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran, 'engineer': engineer, 'mechanic': mechanic, 'fleece': fleece, 'patron': patron, 'staff': staff}
+OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran, 'engineer': engineer, 'mechanic': mechanic, 'fleece': fleece, 'patron': patron, 'staff': staff, 'maker': maker}

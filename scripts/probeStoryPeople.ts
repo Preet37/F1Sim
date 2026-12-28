@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { BUILT, DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, figureOf, HAIR_COLOURS, hasActor, loadActor, type DriverFace, type Person } from '../src/story/people';
@@ -20,7 +20,11 @@ const BONES = ['hips', 'spine', 'chest', 'upper', 'neck', 'head', 'jaw', 'eyeL',
 const MOODS: readonly Mood[] = ['plain', 'dry', 'warm', 'amused', 'laugh', 'proud', 'worried', 'sad', 'tired', 'hard', 'quiet', 'urgent', 'shout'];
 const PROPS: readonly Prop[] = ['letter', 'card', 'tin', 'mug', 'phone', 'trophy', 'box', 'pen'];
 /** Triangles and kilobytes for one person, in the story and in the career, and for the cast of the story together. */
-const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400 }, cast: 6 * 1024, faces: 2.5 * 1024 };
+const MOST = { story: { tris: 33_000, kb: 700 }, career: { tris: 24_000, kb: 400 }, near: { tris: 33_000, kb: 550 }, cast: 6 * 1024, faces: 2.5 * 1024 };
+/** The career's people who are looked at closely and often: a face as good as the story's. */
+const NEAR: readonly string[] = ['producer'];
+/** Who has a flat portrait taken of the figure (`tools/people/flat.cjs`), and whether it takes a team's colours. */
+const FLAT: Readonly<Record<string, boolean>> = { producer: false };
 const FLOOR = 0.02, SLIDE = 0.012;
 
 let failures = 0, checks = 0;
@@ -38,7 +42,7 @@ section('Files');
 let together = 0;
 for (const id of CAST) ok(hasActor(id), `${id} is built`);
 for (const id of BUILT) {
-  const figure = await figureOf(id), most = (CAST as readonly string[]).includes(id) ? MOST.story : MOST.career, kb = sizeOf(id), tris = [...figure.parts.values()].reduce((a, p) => a + p.tris, 0);
+  const figure = await figureOf(id), most = (CAST as readonly string[]).includes(id) ? MOST.story : NEAR.includes(id) ? MOST.near : MOST.career, kb = sizeOf(id), tris = [...figure.parts.values()].reduce((a, p) => a + p.tris, 0);
   if (most === MOST.story) together += kb;
   console.log(`  ${id.padEnd(14)}${String(tris).padStart(6)} triangles ${kb.toFixed(0).padStart(5)} KB  ${figure.parts.size} pieces`);
   ok(tris <= most.tris, `${id} has few enough triangles`, `${tris} > ${most.tris}`); ok(kb <= most.kb, `${id} is small enough`, `${kb.toFixed(0)} KB > ${most.kb} KB`); ok(figure.parts.size <= 6, `${id} takes six draw calls at most`);
@@ -54,6 +58,18 @@ for (const id of BUILT) {
   }
 }
 ok(together <= MOST.cast, 'the cast of the story is small enough together', `${(together / 1024).toFixed(2)} MB`); console.log(`  the story's own cast: ${(together / 1024).toFixed(2)} MB`);
+
+section('Flat portraits');
+/** Width and height of a WebP, from its first bytes. */
+const measure = (b: Buffer): [number, number] => b.toString('latin1', 12, 16) === 'VP8X' ? [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+for (const [id, dyed] of Object.entries(FLAT)) {
+  ok(hasActor(id), `${id} is built`);
+  for (const [file, wide] of [[id, 576], ...(dyed ? [[id + '-team', 1152]] : [])] as [string, number][]) {
+    const path = join(process.cwd(), 'public', 'assets', 'people', file + '.webp'); ok(existsSync(path), `${file}.webp is there`); if (!existsSync(path)) continue;
+    const bytes = readFileSync(path), [w, h] = measure(bytes); console.log(`  ${file.padEnd(14)}${w} x ${h} ${(bytes.length / 1024).toFixed(0).padStart(5)} KB`);
+    ok(w === wide && h === 648, `${file}.webp is the size of the others`, `${w} x ${h}`); ok(bytes.length < 30 * 1024, `${file}.webp is small enough`, `${bytes.length}`);
+  }
+}
 
 section('The driver without a helmet');
 const shared = readdirSync(FILES).filter((f) => /^you-(open|hair|tint)/.test(f)).reduce((a, f) => a + statSync(join(FILES, f)).size, 0) / 1024; let faces = shared;

@@ -62,6 +62,9 @@ function load(file: string): Promise<ImageData> {
   return p;
 }
 
+/** Nobody's team: there is no second picture to dye. */
+const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub']);
+
 const finished = new Map<string, Promise<HTMLCanvasElement>>();
 /** Enough for a full grid of drivers and the people around them. */
 const KEEP = 48;
@@ -80,7 +83,7 @@ function once(key: string, make: () => Promise<HTMLCanvasElement>): Promise<HTML
 }
 
 async function paint(file: string, suit: number, accent: number, helmet?: HelmetDesign): Promise<HTMLCanvasElement> {
-  const plain = file === 'mentor' || file === 'manager' || file === 'journalist';
+  const plain = OWN_CLOTHES.has(file);
   const [skin, cloth, shell] = await Promise.all([
     load(file), plain ? null : load(file + '-team'), helmet ? load(file + '-shell') : null,
   ]);
