@@ -480,7 +480,6 @@ class Game {
     this.hud.onPitPressed = () => this.togglePitRequest();
     this.hud.onMenuPressed = () => this.openPauseMenu();
     this.hud.onDrsHeld = (held) => this.input.touchDrs(held);
-    this.hud.onReverseHeld = (held) => this.input.touchReverse(held);
     this.hud.onBatteryPressed = () => this.input.cycleErsMode();
     this.renderer.setComfort(this.comfort);
     applySafeColours(this.comfort.safeColours);
@@ -572,6 +571,14 @@ class Game {
     this.input.attach(this.canvas);
     this.applyAids();
     applySteeringFeel(this.input.config, this.settings.steeringFeel);
+    this.input.touchSteering = this.settings.touchSteering ?? 'turn';
+    // An iPhone forgets that it was allowed when the browser is closed, and shows
+    // its question only from inside a tap. The first one in a menu does, for
+    // somebody who has already chosen this; `askHowToSteer` is for the rest.
+    window.addEventListener('click', () => {
+      if (this.screen === 'racing' || !this.input.tiltNeedsAsking || this.settings.touchSteering !== 'turn') return;
+      void this.allowTurning();
+    }, true);
 
     // Shared by reference on purpose: the controller screen edits this object
     // and the input layer reads it every frame, so a change on the screen is
@@ -3407,24 +3414,31 @@ class Game {
           open.textContent = 'Controller setup';
 
           if (this.input.touchAvailable) {
-            k.toggle(panel, {
-              name: 'Tilt steering',
-              note: 'Steer by tilting the phone. Needs permission from the browser.',
-              value: this.input.tiltEnabled,
+            k.choice(panel, {
+              name: 'Steering on a touchscreen',
+              value: this.input.touchSteering,
+              options: [
+                { id: 'turn', label: 'Turn the phone', note: 'Hold it like a steering wheel. The brake is under your left thumb and the throttle under your right.' },
+                { id: 'stick', label: 'Thumb stick', note: 'Slide your left thumb to steer. The throttle and the brake are both on the right.' },
+              ],
               onChange: (v) => {
                 void (async () => {
-                  if (!v) {
-                    this.input.disableTilt();
-                    s.tiltSteering = false;
-                  } else {
-                    const ok = await this.input.enableTilt();
-                    s.tiltSteering = ok;
-                    if (!ok) void tell('Tilt steering', 'This phone does not offer it, or the permission was refused.');
+                  if (v !== 'turn') {
+                    s.touchSteering = this.input.touchSteering = 'stick';
+                    save();
+                  } else if (!await this.allowTurning()) {
+                    void tell('Turn the phone', 'Your phone said no, so the thumb stick steers. To change that, '
+                      + 'close the browser, open the game again and choose this once more.');
                   }
-                  save(); repaint();
+                  repaint();
                 })();
               },
             });
+            if (this.input.touchSteering === 'turn' && !this.input.tiltEnabled) {
+              k.el('div', 'opt-block-note', panel, this.input.tiltNeedsAsking
+                ? 'Your phone will ask if the game may use its motion sensor.'
+                : 'This device has not said how it is being held, so the thumb stick steers until it does.');
+            }
           }
 
           k.el('div', 'set-panel-note', panel, 'Keyboard');
@@ -3436,8 +3450,8 @@ class Game {
           }
           if (this.input.touchAvailable) {
             k.el('div', 'opt-block-note', panel,
-              'On a touchscreen the pedals and the steering pad appear over the '
-              + 'track once a session starts.');
+              'On a touchscreen the pedals appear in the bottom corners once a session starts. '
+              + 'Hold the brake once the car has stopped and it reverses.');
           }
         },
       },
@@ -5334,6 +5348,38 @@ class Game {
     this.loadingText.textContent = said;
   }
 
+  /** Turns the phone into the wheel. From a tap: the phone may put its own question up. */
+  private async allowTurning(): Promise<boolean> {
+    const yes = !this.input.tiltNeedsAsking || await this.input.askForTilt();
+    // A no is an answer. Asking again at every start would not change it, and
+    // Settings is where to change it.
+    this.settings.touchSteering = this.input.touchSteering = yes ? 'turn' : 'stick';
+    this.saves.saveSettings(this.settings);
+    return yes;
+  }
+
+  /**
+   * Before the first session on a phone that wants its owner asked. Returns false
+   * when there is nothing to ask, which is every other phone: those just answer.
+   */
+  private askHowToSteer(then: () => void): boolean {
+    if (this.settings.touchSteering !== null || !this.input.tiltNeedsAsking
+      || !this.input.showTouchOverlay || this.screen === 'racing') return false;
+    void ask('Steer by turning your phone',
+      'Hold it in front of you like a steering wheel and turn it. Level is straight ahead. '
+        + 'Your phone will ask if the game may use its motion sensor. '
+        + 'Or steer with your left thumb. You can change this in Settings, under Controls.',
+      'Turn the phone', 'Use my thumb').then(async (turn) => {
+      if (turn) await this.allowTurning();
+      else {
+        this.settings.touchSteering = this.input.touchSteering = 'stick';
+        this.saves.saveSettings(this.settings);
+      }
+      then();
+    });
+    return true;
+  }
+
   /** True from the press that starts a session until it is on the screen. */
   private building = false;
 
@@ -5343,6 +5389,7 @@ class Game {
     if (this.building) return;
     const config = this.weekend[this.weekendIndex];
     if (!config) { this.afterWeekend(); return; }
+    if (this.askHowToSteer(() => this.launchSession(circuitId))) return;
     this.building = true;
     this.visiting = false;
 
@@ -5589,7 +5636,7 @@ class Game {
         }
         if (from === 'touch' || from === 'tilt') {
           return {
-            throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Tilt the phone' : 'Slide your left thumb, anywhere on the left,',
+            throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Turn the phone like a steering wheel' : 'Slide your left thumb, anywhere on the left,',
             battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
           };
         }
@@ -7535,6 +7582,8 @@ class Game {
       if (player) {
         // Player input runs once per frame, not per physics step: it is sampled
         // from hardware at frame rate and interpolating it would be inventing data.
+        this.renderer.director.thumbs = this.input.showTouchOverlay;
+        this.input.mayReverse = engine.playerMayReverse && !this.clock.paused;
         this.input.update(
           this.clock.frameDt,
           engine.playerControls,

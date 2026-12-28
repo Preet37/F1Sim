@@ -765,6 +765,21 @@ export class RaceEngine {
     reverse: false,
   };
 
+  /**
+   * Whether a brake held on a stopped car may back the player's car up.
+   *
+   * Not while anything else has the car: the lights, the garage, the crew, the pit
+   * aid at the wheel, the marshals, or an engine that has let go.
+   */
+  get playerMayReverse(): boolean {
+    const car = this.playerCar;
+    if (!car || !this.started || this.over) return false;
+    if (car.retired || car.disqualified || car.finished || car.sittingOut) return false;
+    if (car.releaseTimer > 0 || car.inPitBox || !car.pulledAwayFromBox) return false;
+    if (car.inPitLane && this.playerAids.pit) return false;
+    return car.staged === null && car.failing === null && this.rescueS < 0;
+  }
+
   private timingAccumulator = 0;
   /** Broadphase scratch for the static-obstacle pass. Reused, never reallocated. */
   private readonly obstacleHits: number[] = [];
@@ -3724,6 +3739,7 @@ export class RaceEngine {
     c.steer = clamp(off * 3, -0.6, 0.6);
     car.physics.slipSteerBlend = 0;
     c.gearRequest = 0;
+    c.reverse = false;
   }
 
   /**
@@ -4832,7 +4848,8 @@ export class RaceEngine {
    * Not for a car held up by another car. A queue at a hairpin is a queue.
    */
   private watchForStuckPlayer(car: CarEntry, dt: number): void {
-    const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3;
+    // Backing out of it is what helps, so a car in reverse is not a stuck one.
+    const trying = this.playerControls.throttle > 0.3 && this.playerControls.brake < 0.3 && !this.playerControls.reverse;
     // Ground covered, not speed: a car grinding along a wall creeps at two or
     // three metres a second for as long as the throttle is down.
     const at = car.physics.position;

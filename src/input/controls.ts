@@ -35,7 +35,7 @@ export function padControls(p: GamepadProfile): ControlList {
   const b = (...actions: ButtonAction[]): string => actions.map((a) => describeButton(p.buttons[a], p)).join(' · ');
   return ([
     [describeAxis(p.axes.throttle, p), 'Accelerate'],
-    [describeAxis(p.axes.brake, p), 'Brake'],
+    [describeAxis(p.axes.brake, p), 'Brake. Hold it once stopped to reverse'],
     [describeAxis(p.axes.steer, p), 'Steer'],
     [b('reverse'), 'Reverse, when stopped'],
     [b('drs'), 'DRS, when it is available'],
@@ -56,12 +56,14 @@ export function padControls(p: GamepadProfile): ControlList {
 /** And for a phone, where most of it is written on the buttons. */
 export function touchControls(tilt: boolean): ControlList {
   return [
-    ['Throttle', 'Accelerate'],
-    ['Brake', 'Brake'],
-    [tilt ? 'Tilt the phone' : 'Left thumb', tilt ? 'Steer' : 'Slide it, anywhere on the left, to steer'],
-    ['DRS', 'Opens the rear wing when it lights up'],
-    ['Battery', 'How hard the electric motor pushes'],
+    tilt ? ['Turn the phone', 'Steer. Level is straight ahead']
+      : ['Left thumb', 'Steer. Slide it from side to side'],
+    ['Throttle', tilt ? 'Go, with your right thumb' : 'Go, in the right corner'],
+    ['Brake', tilt ? 'Slow down, with your left' : 'Slow down, beside the throttle'],
+    ['Brake (hold)', 'Reverse, once stopped'],
+    ['DRS', 'More speed, when it lights up'],
+    ['Battery', 'Electric power, saved or spent'],
     ['Pit', 'Come in for tyres'],
-    ['Menu', 'Pause, driving help and settings'],
+    ['Menu', 'Pause and settings'],
   ];
 }

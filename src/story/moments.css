@@ -202,3 +202,28 @@ body:has(.replay) .moment-count, body:has(.photo-mode) .moment-count { visibilit
   .moment-count { left: 10px; top: 27%; width: 170px; transform: none; }
   body:has(.moment-count:not([hidden])) .moment-goals { visibility: hidden; }
 }
+
+/* With thumbs on the screen, all of it hangs in the sky: `--strip-l`, `--strip-r`,
+   `--strip-top` and `--cols-bottom` are the race display's, see "On a phone" in
+   styles.css. Nothing is said over the car, not even that it is nearly yours. */
+@media (max-height: 470px) and (orientation: landscape) {
+  .hud.is-touch .moment-goals,
+  .hud.is-touch ~ :is(.moment-title, .moment-count, .moment-words.is-racing) { left: var(--strip-l); right: var(--strip-r); width: auto; max-width: 360px; margin-inline: auto; transform: none; }
+  .hud.is-touch ~ .moment-words.is-racing { top: max(var(--strip-top, 0px), calc(6px + var(--safe-t, 0px))); }
+  .hud.is-touch ~ .moment-count { top: calc(98px + var(--safe-t, 0px)); max-width: 220px; flex-direction: row-reverse; align-items: baseline; justify-content: center; gap: 8px; padding: 3px 14px 5px; }
+  .hud.is-touch ~ .moment-count b { font-size: 24px; }
+  /* One line, and a mark for each of the others: the radio wants the rest of it. */
+  .hud.is-touch .moment-goals:not([hidden]) { display: flex; align-items: center; gap: 8px; padding: 5px 10px; }
+  .hud.is-touch .moment-goals .moment-goal { gap: 8px; margin: 0; }
+  .hud.is-touch .moment-goals .moment-goal.is-main { flex: 1; min-width: 0; font-size: 14px; }
+  .hud.is-touch .moment-goals .moment-goal:not(.is-main) > :not(.moment-mark) { display: none; }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  .hud.is-touch .moment-goals { top: calc(var(--cols-bottom, 236px) + 8px); width: auto; right: 74px; max-width: none; }
+  .hud.is-touch:has(.moment-goals:not([hidden])):not(.pit-open) .hud-notices { top: var(--strip-rail, 280px); }
+  .hud.is-touch ~ :is(.moment-title:not(.is-grid), .moment-count, .moment-words.is-racing) { left: 10px; right: 74px; width: auto; max-width: none; transform: none; }
+  .hud.is-touch ~ .moment-title:not(.is-grid) { top: calc(var(--cols-bottom, 236px) + 8px); padding: 8px 12px 11px; background: #10151c; }
+  .hud.is-touch ~ .moment-title:not(.is-grid) .moment-name { font-size: 21px; }
+  .hud.is-touch ~ .moment-count { top: calc(var(--cols-bottom, 236px) + 104px); }
+  .hud.is-touch ~ .moment-words.is-racing { top: var(--strip-top, 280px); bottom: auto; }
+}

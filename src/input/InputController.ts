@@ -7,6 +7,7 @@ import {
   type AxisCal, type ButtonAction, type GamepadLike, type GamepadSettings,
 } from './GamepadProfile';
 import { DEFAULT_STEERING_FEEL, STEERING_FEELS } from './SteeringFeel';
+import { NO_INSETS, touchPads, touchRole, type SafeArea, type TouchPads, type TouchRole, type TouchSteering } from './TouchPads';
 
 /**
  * Unified input.
@@ -71,12 +72,8 @@ export interface InputConfig {
    * that rattles and a wheel with a hall sensor that does not.
    */
   gamepadDeadzone: number;
-  /** Tilt angle in degrees mapped to full lock. */
+  /** How far the phone is turned for full lock, in degrees. Level is straight ahead. */
   tiltFullLockDeg: number;
-  /** Tilt angle treated as neutral, captured on calibration. */
-  tiltNeutralDeg: number;
-  /** Invert tilt steering. */
-  tiltInvert: boolean;
   /** Steering assist: scales lock down with speed, as a real rack does. */
   speedSensitiveSteering: boolean;
   /** Optional traction assist for less experienced players. */
@@ -115,8 +112,6 @@ export const DEFAULT_INPUT_CONFIG: InputConfig = {
   keyboardBrakeRate: 3.2,
   gamepadDeadzone: 0.09,
   tiltFullLockDeg: 26,
-  tiltNeutralDeg: 0,
-  tiltInvert: false,
   speedSensitiveSteering: true,
   tractionAssist: false,
   brakingAssist: false,
@@ -226,22 +221,11 @@ function rampIntegral(
   return { end, area: (cur + end) * 0.5 * t };
 }
 
-/** A touch zone on screen, in normalised viewport coordinates. */
-interface TouchZone {
-  x0: number; y0: number; x1: number; y1: number;
-}
-
-/** Right-hand-side control layout for touch. Tuned for a thumb's reach. */
-const TOUCH_ZONES = {
-  // Left half: steering joystick. Anywhere in this box starts a drag.
-  steer: { x0: 0.0, y0: 0.42, x1: 0.44, y1: 1.0 } as TouchZone,
-  throttle: { x0: 0.72, y0: 0.5, x1: 1.0, y1: 1.0 } as TouchZone,
-  brake: { x0: 0.5, y0: 0.62, x1: 0.71, y1: 1.0 } as TouchZone,
-};
-
-function inZone(z: TouchZone, nx: number, ny: number): boolean {
-  return nx >= z.x0 && nx <= z.x1 && ny >= z.y0 && ny <= z.y1;
-}
+/** How long the brake is held on a car that has stopped before it goes backwards, and what counts as stopped. */
+const REVERSE_AFTER_S = 0.4;
+const STOPPED_MS = 0.8;
+/** How much of a pad's brake counts as holding it. A trigger that is only rested on does not. */
+const PAD_BRAKE_HELD = 0.6;
 
 /** How far a thumb slides down from where it landed to let the pedal right off, and before it starts to, CSS px. */
 const TOUCH_PEDAL_TRAVEL_PX = 90;
@@ -265,7 +249,7 @@ export function phoneTurnDeg(betaDeg: number, gammaDeg: number, screenAngleDeg: 
 /** Tracks one active touch. */
 interface ActiveTouch {
   id: number;
-  role: 'steer' | 'throttle' | 'brake' | 'none';
+  role: TouchRole;
   startX: number;
   startY: number;
   x: number;
@@ -288,8 +272,12 @@ export class InputController {
   drsHeld = false;
   /** True while reverse is being requested from the keyboard/gamepad. */
   reverseHeld = false;
-  /** True while the on-screen reverse control is held. */
-  reverseTouchHeld = false;
+  /**
+   * Whether holding the brake may put the car into reverse just now. The shell
+   * keeps it up to date: not on the grid, in the pit box, or while anything else
+   * has the car.
+   */
+  mayReverse = true;
   ersMode: ErsMode = 'balanced';
   /** Set for one frame when the camera key is pressed. */
   cameraCyclePressed = false;
@@ -376,10 +364,32 @@ export class InputController {
   lastSource: InputSource = 'keyboard';
   /** True when a touch device has been detected. */
   touchAvailable = false;
-  /** True when device orientation is available and permitted. */
-  tiltAvailable = false;
-  /** True when tilt steering is the active steering source. */
-  tiltEnabled = false;
+  /** The parts of the screen the pads keep clear of. The race display measures them. */
+  touchSafe: SafeArea = NO_INSETS;
+
+  /** How the player wants to steer on a touchscreen. */
+  get touchSteering(): TouchSteering { return this.wantedSteering; }
+  set touchSteering(v: TouchSteering) {
+    if (this.wantedSteering === v) return;
+    this.wantedSteering = v;
+    this.touches.clear();
+    this.joystickActive = false;
+    if (this.usingTouch) this.lastSource = this.touchSource;
+  }
+  private wantedSteering: TouchSteering = 'turn';
+
+  /**
+   * Whether this phone has said how it is turned.
+   *
+   * Only a reading with numbers in it proves that. A tablet with no sensor, a page
+   * that is not https and a refused permission all have the event and never send
+   * one, or send one that is empty. Until then the thumb stick steers.
+   */
+  private tiltLive = false;
+  /** True when turning the phone is what steers on this touchscreen. */
+  get tiltEnabled(): boolean { return this.wantedSteering === 'turn' && this.tiltLive; }
+  private get touchSource(): InputSource { return this.tiltEnabled ? 'tilt' : 'touch'; }
+  private get usingTouch(): boolean { return this.lastSource === 'touch' || this.lastSource === 'tilt'; }
 
   /**
    * Whether keystrokes are driving inputs at all.
@@ -431,6 +441,9 @@ export class InputController {
     this.targetBrake = 0;
     this.drsHeld = false;
     this.reverseHeld = false;
+    this.letGoOfReverse();
+    this.touches.clear();
+    this.joystickActive = false;
     this.lookBackHeld = false;
   }
 
@@ -486,7 +499,6 @@ export class InputController {
   private readonly touches = new Map<number, ActiveTouch>();
   private element: HTMLElement | null = null;
   private tiltDeg = 0;
-  private tiltCalibrated = false;
   /** Previous frame's held state per action, for edge detection. */
   private readonly padHeld = new Map<ButtonAction, boolean>();
 
@@ -505,7 +517,7 @@ export class InputController {
   private boundTouchEnd = (e: TouchEvent) => this.onTouchEnd(e);
   private boundGamepadConnected = () => { this.lastSource = 'gamepad'; };
   private boundPointer = (e: PointerEvent) => {
-    if (e.pointerType === 'touch') this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+    if (e.pointerType === 'touch') this.lastSource = this.touchSource;
   };
 
   /** Attaches listeners. `element` receives the touch events. */
@@ -517,6 +529,7 @@ export class InputController {
     // driving school told them to hold the up arrow.
     if (this.touchAvailable && window.matchMedia?.('(pointer: coarse)').matches) this.lastSource = 'touch';
     window.addEventListener('pointerdown', this.boundPointer, true);
+    if (this.touchAvailable) void this.listenToTilt();
 
     window.addEventListener('keydown', this.boundKeyDown, { passive: false });
     window.addEventListener('keyup', this.boundKeyUp);
@@ -552,42 +565,41 @@ export class InputController {
   }
 
   /**
-   * Requests permission for device orientation and enables tilt steering.
+   * Starts listening to how the phone is turned.
    *
-   * iOS requires this to be called from a user gesture, and silently does nothing
-   * otherwise — so it must be wired to a button press, never to page load.
+   * Most phones just answer. An iPhone wants its owner asked, and shows that
+   * question only from inside a real tap; without one it answers straight away
+   * where they have already said yes, and throws where they have not. So this is
+   * safe to call at any time and `askForTilt` is for a tap.
    */
-  async enableTilt(): Promise<boolean> {
-    type PermissionCapable = { requestPermission?: () => Promise<'granted' | 'denied'> };
-    const DOE = (window as unknown as { DeviceOrientationEvent?: PermissionCapable }).DeviceOrientationEvent;
-
-    if (DOE && typeof DOE.requestPermission === 'function') {
+  private async listenToTilt(): Promise<'granted' | 'denied' | 'unasked'> {
+    const DOE = (window as unknown as {
+      DeviceOrientationEvent?: { requestPermission?: () => Promise<'granted' | 'denied'> };
+    }).DeviceOrientationEvent;
+    if (!DOE) return 'denied';
+    if (typeof DOE.requestPermission === 'function') {
       try {
-        const result = await DOE.requestPermission();
-        if (result !== 'granted') return false;
+        if (await DOE.requestPermission() !== 'granted') { this.tiltNeedsAsking = false; return 'denied'; }
       } catch {
-        return false;
+        this.tiltNeedsAsking = true;
+        return 'unasked';
       }
-    } else if (!('DeviceOrientationEvent' in window)) {
-      return false;
     }
-
+    this.tiltNeedsAsking = false;
     window.addEventListener('deviceorientation', this.boundOrientation);
-    this.tiltAvailable = true;
-    this.tiltEnabled = true;
-    this.tiltCalibrated = false;
-    return true;
+    return 'granted';
   }
 
-  disableTilt(): void {
-    this.tiltEnabled = false;
-    window.removeEventListener('deviceorientation', this.boundOrientation);
-  }
+  /** Whether this phone will not say how it is turned until its owner has been asked. */
+  tiltNeedsAsking = false;
 
-  /** Captures the current tilt as neutral. */
-  calibrateTilt(): void {
-    this.config.tiltNeutralDeg = this.tiltDeg;
-    this.tiltCalibrated = true;
+  /**
+   * Asks for the sensor. Call it straight from a tap, in a menu and never in a
+   * race: the phone puts its own question over the whole screen. False when the
+   * answer was no, or there is nothing to ask.
+   */
+  async askForTilt(): Promise<boolean> {
+    return await this.listenToTilt() === 'granted';
   }
 
   // =========================================================================
@@ -753,30 +765,29 @@ export class InputController {
     const turned = window.screen?.orientation?.angle
       ?? (window as unknown as { orientation?: number }).orientation ?? 0;
     this.tiltDeg = phoneTurnDeg(e.beta, e.gamma, turned);
-    if (!this.tiltCalibrated) {
-      this.config.tiltNeutralDeg = this.tiltDeg;
-      this.tiltCalibrated = true;
-    }
-    this.lastSource = 'tilt';
+    // The pedals move when the phone takes over the steering, so not from under a thumb.
+    if (!this.tiltLive && this.touches.size === 0) this.tiltLive = true;
+    // A sensor sends these all day. It says nothing about what the player is using:
+    // a tablet on a stand with a pad or a keyboard has one too.
+    if (this.usingTouch) this.lastSource = this.touchSource;
   }
 
-  private zoneFor(nx: number, ny: number): ActiveTouch['role'] {
-    if (inZone(TOUCH_ZONES.throttle, nx, ny)) return 'throttle';
-    if (inZone(TOUCH_ZONES.brake, nx, ny)) return 'brake';
-    if (inZone(TOUCH_ZONES.steer, nx, ny)) return 'steer';
-    return 'none';
+  /** Where the pedals and the stick are now. Drawn there, and answering there. */
+  get pads(): TouchPads {
+    const w = this.element?.clientWidth || window.innerWidth;
+    const h = this.element?.clientHeight || window.innerHeight;
+    return touchPads(this.tiltEnabled ? 'turn' : 'stick', w, h, this.touchSafe);
   }
 
   private onTouchStart(e: TouchEvent): void {
     e.preventDefault();
-    this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+    this.lastSource = this.touchSource;
     const rect = (this.element as HTMLElement).getBoundingClientRect();
+    const pads = this.pads;
 
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches[i];
-      const nx = (t.clientX - rect.left) / rect.width;
-      const ny = (t.clientY - rect.top) / rect.height;
-      const role = this.zoneFor(nx, ny);
+      const role = touchRole(pads, t.clientX - rect.left, t.clientY - rect.top, rect.width, rect.height);
 
       this.touches.set(t.identifier, {
         id: t.identifier, role,
@@ -784,7 +795,7 @@ export class InputController {
         x: t.clientX, y: t.clientY,
       });
 
-      if (role === 'steer' && !this.tiltEnabled) {
+      if (role === 'steer') {
         // The joystick centre is wherever the thumb landed. A fixed-position
         // stick forces the player to look at the screen to find it.
         this.joystickActive = true;
@@ -804,7 +815,7 @@ export class InputController {
       if (!active) continue;
       active.x = t.clientX;
       active.y = t.clientY;
-      if (active.role === 'steer' && !this.tiltEnabled) {
+      if (active.role === 'steer') {
         this.joystickX = t.clientX;
         this.joystickY = t.clientY;
       }
@@ -825,12 +836,43 @@ export class InputController {
   /** The on-screen DRS button. It is a real button, so its touches never reach `onTouchStart`. */
   touchDrs(held: boolean): void {
     this.drsHeld = held;
-    this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+    this.lastSource = this.touchSource;
   }
 
-  touchReverse(held: boolean): void {
-    this.reverseTouchHeld = held;
-    this.lastSource = this.tiltEnabled ? 'tilt' : 'touch';
+  // --- Reverse, on the brake ---------------------------------------------
+
+  /** The keyboard's Down has stopped the car and is backing it up. */
+  private downReverses = false;
+  /** How long the car has stood still with the brake held. */
+  private stoppedS = 0;
+  private reversing = false;
+  /** The brake went down while something else had the car. It has to come up first. */
+  private brakeSpent = false;
+
+  private letGoOfReverse(): void {
+    this.stoppedS = 0;
+    this.reversing = false;
+    this.brakeSpent = false;
+  }
+
+  /**
+   * The brake, still held once the car has stopped, backs it up.
+   *
+   * After a moment, so that an ordinary stop does not roll back. It lasts until the
+   * brake comes up or the accelerator goes down, and not until the car is moving:
+   * tested against its speed it would brake itself again at walking pace. A brake
+   * that was already down when the lights went out or the crew let go was holding
+   * the car still, so that one does nothing until it has been let go.
+   */
+  private brakeIntoReverse(dt: number, brake: boolean, throttle: boolean, speedMs: number): boolean {
+    if (!brake || throttle) { this.letGoOfReverse(); return false; }
+    if (!this.mayReverse) { this.reversing = false; this.stoppedS = 0; this.brakeSpent = true; }
+    if (this.brakeSpent) return false;
+    if (!this.reversing) {
+      this.stoppedS = speedMs < STOPPED_MS ? this.stoppedS + dt : 0;
+      this.reversing = this.stoppedS >= REVERSE_AFTER_S;
+    }
+    return this.reversing;
   }
 
   cycleErsMode(): void {
@@ -912,7 +954,7 @@ export class InputController {
           case 'drs': padDrs = now; break;
           // Reverse, like the keyboard's Down, only once the car is genuinely
           // stopped — selecting reverse at speed is not a thing a car does.
-          case 'reverse': padReverse = now && speedMs < 1.6; break;
+          case 'reverse': padReverse = now && (speedMs < 1.6 || (was && this.reverseHeld)); break;
           case 'camera': if (pressed) this.cameraCyclePressed = true; break;
           case 'ers': if (pressed) this.cycleErsMode(); break;
           case 'pit': if (pressed) this.pitRequestToggled = true; break;
@@ -963,8 +1005,11 @@ export class InputController {
     // assigned here unconditionally, a line after the gamepad block had just
     // set it — so the controller's reverse button was erased on every single
     // frame and had never once worked.
-    const nearlyStopped = speedMs < 1.6;
-    this.reverseHeld = (kbDownArrow && nearlyStopped) || padReverse;
+    // Once it is reversing it goes on until Down comes up. Asked again at every
+    // frame, the car reached walking pace, braked itself, and started over.
+    this.downReverses = kbDownArrow && (speedMs < 1.6 || (this.downReverses && !this.holds.throttle.isDown));
+    const nearlyStopped = speedMs < 1.6 || this.downReverses;
+    this.reverseHeld = this.downReverses || padReverse;
     // DRS is a held control on three different devices. Touch owns the flag
     // directly through its own handlers, so only clear it when the last input
     // actually came from a device represented here.
@@ -979,7 +1024,7 @@ export class InputController {
     this.brakeHeld = false;
 
     for (const t of this.touches.values()) {
-      if (t.role === 'steer' && !this.tiltEnabled) {
+      if (t.role === 'steer') {
         // Progressive steering from thumb displacement, not a binary press.
         touchSteer = clamp((t.x - this.joystickCentreX) / this.joystickRadiusPx, -1, 1);
       } else if (t.role === 'throttle') {
@@ -994,15 +1039,17 @@ export class InputController {
     }
 
     // --- Tilt ---------------------------------------------------------------
+    //
+    // Only for somebody who is playing on the glass. The sensor goes on sending
+    // while a pad or a keyboard drives, and it has no say then.
     let tiltSteer = 0;
-    if (this.tiltEnabled) {
-      const delta = this.tiltDeg - this.config.tiltNeutralDeg;
-      const raw = delta / Math.max(this.config.tiltFullLockDeg, 1);
+    const turning = this.tiltEnabled && this.usingTouch && !this.drivingKeyDown();
+    if (turning) {
+      const raw = this.tiltDeg / Math.max(this.config.tiltFullLockDeg, 1);
       // Squared response keeps small corrections gentle while leaving full lock
       // reachable; linear tilt steering is unusably twitchy.
-      const sign = Math.sign(raw);
       const mag = clamp01(Math.abs(raw));
-      tiltSteer = sign * mag * mag * (this.config.tiltInvert ? -1 : 1);
+      tiltSteer = Math.sign(raw) * mag * mag;
     }
 
     // A hand on the keys beats a device that is merely plugged in.
@@ -1021,8 +1068,8 @@ export class InputController {
         : gamepadSteer;
       this.targetThrottle = gamepadThrottle;
       this.targetBrake = gamepadBrake;
-    } else if (this.tiltEnabled || this.touches.size > 0) {
-      this.targetSteer = this.tiltEnabled ? tiltSteer : damp(this.targetSteer, touchSteer, 18, dt);
+    } else if (turning || this.touches.size > 0) {
+      this.targetSteer = turning ? tiltSteer : damp(this.targetSteer, touchSteer, 18, dt);
       this.targetThrottle = moveToward(this.targetThrottle, touchThrottle, this.config.keyboardThrottleRate * dt);
       this.targetBrake = moveToward(this.targetBrake, touchBrake, this.config.keyboardBrakeRate * dt);
     } else {
@@ -1135,9 +1182,13 @@ export class InputController {
     if (this.gearMode === 'manual' && !this.ownGears && (this.borrowed -= dt) <= 0) this.setGearMode('auto');
     out.gearRequest = this.gearMode === 'manual' ? this.gearRequest : 0;
     this.publishedGear = out.gearRequest;
-    out.reverse = this.reverseHeld || this.reverseTouchHeld;
+    out.reverse = this.reverseHeld;
     // Reversing needs pedal input; Down alone should be enough to actually move.
     if (out.reverse && out.throttle < 0.35 && out.brake < 0.35) out.brake = 0.6;
+    // A thumb on the brake, or a pad's own brake, is its own pedal: as hard as it is pressed.
+    if (this.brakeIntoReverse(dt,
+      gamepadActive ? gamepadBrake > PAD_BRAKE_HELD : touchBrake > 0.1,
+      gamepadActive ? gamepadThrottle > 0.05 : this.throttleHeld, speedMs)) out.reverse = true;
     // pitLimiter is owned by the race engine, which knows where the pit lane is.
   }
 
