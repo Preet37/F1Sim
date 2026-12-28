@@ -43,7 +43,7 @@ const SKIN_DIRECT = /* glsl */`
   float edge = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
   reflectedLight.directDiffuse += directLight.color * lit * BRDF_Lambert( material.diffuseContribution ) * ( 1.0 + edge * 0.8 * ( 1.0 - bare ) );
 #ifdef BARE
-  reflectedLight.directDiffuse += directLight.color * vec3( 0.10, 0.018, 0.010 ) * thin * saturate( - hard );
+  reflectedLight.directDiffuse += directLight.color * vec3( 0.032, 0.008, 0.005 ) * thin * saturate( - hard );
 #endif
 }
 `;
