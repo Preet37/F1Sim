@@ -210,6 +210,8 @@ const RACES: (VoiceRaceOptions & { name: string })[] = [
     ]),
   },
   { name: 'Spa, five laps, and it rains', circuit: 'spa', laps: 5, seed: 23, player: 6, rainAt: 200 },
+  // In the middle of the field, where somebody is caught slowly enough for the engineer to count the laps.
+  { name: 'Monza, six laps, from ninth', circuit: 'monza', laps: 6, seed: 3, player: 8 },
   { name: 'Suzuka, qualifying', circuit: 'suzuka', laps: 0, seed: 7, kind: 'qualifying', durationS: 330, player: 12 },
 ];
 
