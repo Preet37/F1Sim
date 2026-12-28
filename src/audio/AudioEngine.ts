@@ -359,7 +359,7 @@ export class AudioEngine {
     // --- Engines -----------------------------------------------------------
     // Loads its processor asynchronously; the rest of the graph does not wait.
     this.engines = new EngineSound(
-      ctx, this.buses.engine, this.buses.rivals, this.echoes.engine, this.echoes.rivals);
+      ctx, this.buses.engine, this.buses.rivals, this.echoes.engine, this.echoes.rivals, this.buses.track);
     void this.engines.start();
 
     // --- Tyre squeal -------------------------------------------------------
@@ -573,10 +573,10 @@ export class AudioEngine {
     let scrubCut = 900;
     if (surface === 'grass') { scrubLevel = 0.16; scrubCut = 700; }
     else if (surface === 'gravel') { scrubLevel = 0.3; scrubCut = 2200; }
-    else if (surface === 'curb') { scrubLevel = 0.2; scrubCut = 420; }
+    else if (surface === 'curb') { scrubLevel = 0.09; scrubCut = 700; }
     else if (surface === 'runoff') { scrubLevel = 0.09; scrubCut = 1400; }
     else { scrubLevel = 0.022 + this.wetness * 0.045; scrubCut = 1100; }
-    // Kerbs are a rattle, not a hiss: modulate with the physics' own vibration.
+    // Only the rubber dragging over the paint. The ribs themselves are knocks, in `BodyVoice`.
     const rumble = surface === 'curb' ? 0.6 + 0.4 * Math.abs(p.vibration) : 1;
     this.ramp(this.scrubGain.gain, scrubLevel * clamp01(speed / 22) * rumble * near, 0.03);
     this.ramp(this.scrubFilter.frequency, scrubCut, 0.05);
@@ -761,10 +761,6 @@ export class AudioEngine {
   }
 
   private lastImpactAt = -1;
-
-  playScrape(intensity: number): void {
-    this.burst(3200, 0.07, 0.05 * clamp01(intensity), 'bandpass', 4);
-  }
 
   /** One start-light illuminating, and the release when they go out. */
   playStartLight(index: number): void {

@@ -76,6 +76,17 @@ const CUT_S = 0.030;
 const CUT_LOAD = 0.06;
 /** Seconds of throttle blip on a downshift. */
 const BLIP_S = 0.110;
+/** Turns of the electric motor's field for each turn of the crank. */
+const MOTOR_ORDER = 13.5;
+/** One turn of that field as a sound: driving the car, and being driven by it. */
+const WAVE = 1024;
+const DRIVING = new Float32Array(WAVE + 1);
+const CHARGING = new Float32Array(WAVE + 1);
+for (let i = 0; i <= WAVE; i++) {
+  const a = i / WAVE * 2 * Math.PI, two = Math.sin(a) + 0.34 * Math.sin(2 * a + 0.7);
+  DRIVING[i] = two + 0.08 * Math.sin(3 * a);
+  CHARGING[i] = two + 0.3 * Math.sin(3 * a);
+}
 /** How long after a pulse is due it is allowed to fire, so jitter can go both ways. */
 const LATENCY = 48;
 
@@ -141,6 +152,8 @@ export class EngineVoice {
   load = 0;
   /** True while the car is on its limiter: the ECU drops cylinders. */
   limiter = false;
+  /** The electric motor on the crank: 1 driving flat out, -1 charging flat out, 0 idle. */
+  motor = 0;
 
   private readonly c: EngineVoiceConfig;
   private readonly sr: number;
@@ -157,6 +170,13 @@ export class EngineVoice {
   private cut = 0;
   private blip = 0;
   private kick = 0;
+  private motorNow = 0;
+  private motorPhase = 0;
+  private motorLevel = 0;
+  /** What is left of a lift-off: the compressor's air finding its way back out. */
+  private flutter = 0;
+  private flutterPhase = 0;
+  private flutterHz = 0;
 
   // Pulses waiting to land, as two short rings: fired under load, and off it.
   private readonly on = new Float64Array(256);
@@ -179,6 +199,8 @@ export class EngineVoice {
   private readonly thumpLow: Biquad;
   private readonly hissHigh: Biquad;
   private readonly hissLow: Biquad;
+  private readonly chuffHigh: Biquad;
+  private readonly chuffLow: Biquad;
   private rollZ = 0;
   private readonly rollA: number;
   private readonly noiseScale: number;
@@ -206,6 +228,8 @@ export class EngineVoice {
     this.thumpLow = Biquad.butter('low', 1400, sr);
     this.hissHigh = Biquad.butter('high', 3200, sr);
     this.hissLow = Biquad.butter('low', 7000, sr);
+    this.chuffHigh = Biquad.butter('high', 900, sr);
+    this.chuffLow = Biquad.butter('low', 3400, sr);
     this.rollA = 1 - Math.exp(-2 * Math.PI * config.roll / sr);
     // The original's noise is unit variance per sample at 48 kHz. Same loudness
     // per hertz at whatever rate the browser runs.
@@ -271,9 +295,16 @@ export class EngineVoice {
     const wobG = Math.sqrt(1 - wobA * wobA) * 1.35;
     const kickR = Math.exp(-dt / 0.030);
     const boostA = 1 - Math.exp(-2 * Math.PI * 2.5 * dt);
+    const flutterR = Math.exp(-dt / 0.15);
     const pipes = this.pipes;
     const gains = this.pipeGain;
     const TAU = 2 * Math.PI;
+    // The motor's level moves slowly enough to be worked out once for the lot.
+    this.motorNow += (this.motor - this.motorNow) * (1 - Math.exp(-n * dt / 0.045));
+    const motorAt = Math.pow(Math.abs(this.motorNow), 0.6);
+    const motorStep = motorAt > 0.03 ? (motorAt - this.motorLevel) / n : -this.motorLevel / n;
+    const motorWave = this.motorNow < 0 ? CHARGING : DRIVING;
+    const rough = this.motorNow < 0 ? 0.45 : 0.16;
 
     for (let k = 0; k < n; k++) {
       // --- What the crank is doing -------------------------------------------
@@ -335,11 +366,43 @@ export class EngineVoice {
         x += 0.5 * this.kick
           * this.thumpLow.run(this.thumpHigh.run(this.white() * this.noiseScale));
       }
-      exhaust[k] = x;
+
+      // --- The electric motor -------------------------------------------------
+      // Geared to the crank, so it climbs and drops with the revs, but far above
+      // them. Charging, it is loaded the other way and sounds rougher for it.
+      let whine = 0;
+      this.motorLevel += motorStep;
+      if (this.motorLevel > 0.001) {
+        this.motorPhase += rpm / 60 * MOTOR_ORDER * dt;
+        if (this.motorPhase >= 1) this.motorPhase -= 1;
+        const w = this.motorPhase * WAVE, i = w | 0;
+        whine = this.motorLevel * (1 + rough * this.wobble2)
+          * (motorWave[i] + (motorWave[i + 1] - motorWave[i]) * (w - i));
+      }
+
+      // --- Lifting off ----------------------------------------------------------
+      // The turbo is still pushing when the throttle shuts, and the air comes back
+      // through the compressor in gulps. A gear change is over before it starts.
+      this.boost += (this.loadNow - this.boost) * boostA;
+      if (c.turbo && this.load < 0.12 && this.boost > 0.62 && this.loadNow < 0.2 && this.cut <= 0 && this.flutter < 0.05) {
+        this.flutter = this.boost;
+        this.flutterPhase = 0;
+        this.flutterHz = 31;
+      }
+      let gulp = 0;
+      if (this.flutter > 0.03) {
+        this.flutterPhase += this.flutterHz * dt;
+        if (this.flutterPhase >= 1) this.flutterPhase -= 1;
+        this.flutterHz += (19 - this.flutterHz) * 3.2 * dt;
+        const s = this.flutterPhase;
+        gulp = this.flutter * (s < 0.12 ? s / 0.12 : Math.exp(-(s - 0.12) * 5.5))
+          * this.chuffLow.run(this.chuffHigh.run(this.white() * this.noiseScale));
+        this.flutter = this.load > 0.3 ? this.flutter * flutterR * flutterR : this.flutter * flutterR;
+      }
+      exhaust[k] = x + 0.045 * whine + 0.17 * gulp;
 
       // --- Inside the car -----------------------------------------------------
       if (mech) {
-        this.boost += (this.loadNow - this.boost) * boostA;
         this.gearPhaseA = (this.gearPhaseA + rpm / 60 * 10.2 * dt) % 1;
         this.gearPhaseB = (this.gearPhaseB + rpm / 60 * 17.7 * dt) % 1;
         this.turboPhase = (this.turboPhase + (1250 + 850 * this.boost) * dt) % 1;
@@ -348,7 +411,8 @@ export class EngineVoice {
           + 0.012 * Math.sin(TAU * this.gearPhaseB)
           + c.turbo * (0.016 * Math.sin(TAU * this.turboPhase)
             + 0.030 * this.boost
-              * this.hissLow.run(this.hissHigh.run(this.white() * this.noiseScale))));
+              * this.hissLow.run(this.hissHigh.run(this.white() * this.noiseScale))))
+          + 0.058 * whine + 0.11 * gulp;
       }
     }
   }
