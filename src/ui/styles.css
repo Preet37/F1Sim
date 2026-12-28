@@ -3357,6 +3357,8 @@ canvas#view {
   .hud[data-camera='driver'] .flagband-cause { display: none; }
   .hud[data-mirrors] .hud-control ~ .hud-control { display: none; }
   .hud[data-camera='driver'] .hud-wheel { top: calc(82px + var(--safe-t)); }
+  /* The mirror starts right below it, and the Override row made it taller. */
+  .hud[data-camera='driver'] .hud-wheel:has(.has-override) { gap: 2px; padding: 3px 6px; }
   .hud[data-camera='driver'] .hud-neutral-cue { padding-top: 4px; padding-bottom: 4px; }
 }
 @media (max-width: 620px) and (orientation: portrait) {
