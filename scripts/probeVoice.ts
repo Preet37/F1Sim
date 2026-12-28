@@ -6,6 +6,7 @@ import { PLACES } from '../src/audio/phrases';
 import type { Book } from '../src/audio/script/build';
 import { RADIO } from '../src/audio/script/radio';
 import { CIRCUIT_TALK, RACE } from '../src/commentary/script/race';
+import { TOLD } from '../src/commentary/script/told';
 import type { CarEntry } from '../src/race/CarEntry';
 import { RaceWatch, type RaceEvent } from '../src/commentary/RaceWatch';
 import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, type VoiceRaceOptions } from './lib/voiceRace';
@@ -101,7 +102,7 @@ function files(): void {
 // --- Reading a line back ---------------------------------------------------------------------------
 
 const PHRASES = new Map<string, Phrase>();
-for (const book of [RADIO, RACE, CIRCUIT_TALK] as Book[]) for (const ways of book.values()) for (const w of ways) for (const p of w.turns) PHRASES.set((book === RADIO ? 'radio ' : '') + p.id, p);
+for (const book of [RADIO, RACE, CIRCUIT_TALK, TOLD] as Book[]) for (const ways of book.values()) for (const w of ways) for (const p of w.turns) PHRASES.set((book === RADIO ? 'radio ' : '') + p.id, p);
 const phraseOf = (l: Line): Phrase | undefined => PHRASES.get((l.who === 'engineer' || l.who === 'driver' ? 'radio ' : '') + l.key);
 
 /** What was in the holes, read from the words that were said. */

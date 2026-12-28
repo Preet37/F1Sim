@@ -38,6 +38,14 @@ const MOODS: Record<string, Mood> = {
 const MOST = 3.2e6;
 const up = new THREE.Vector3(0, 1, 0);
 
+/**
+ * A conversation is a film and not a race: thirty pictures a second are plenty, and a face
+ * with stairs along its edge is not. So the picture only shrinks below thirty, and never by much.
+ */
+const PATIENCE = 0.58;
+/** Pixels drawn for each one on the page, at the very least. */
+const SOFTEST = 0.75;
+
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -153,7 +161,7 @@ export class Stage {
 
   resize(): void {
     const w = Math.max(2, this.canvas.clientWidth), h = Math.max(2, this.canvas.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST / (w * h))) * this.scaler.scale;
+    const ratio = Math.max(SOFTEST, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST / (w * h))) * this.scaler.scale);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -162,7 +170,7 @@ export class Stage {
 
   render(dt: number): void {
     this.time += dt;
-    if (this.scaler.update(dt)) this.resize();
+    if (this.scaler.update(dt * PATIENCE)) this.resize();
     const f = this.shot;
     if (!f) return;
     const t = this.held, cam = this.camera;

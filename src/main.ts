@@ -69,6 +69,10 @@ import { buildDriverMarket, type MarketPool } from './ui/DriverMarketScreen';
 import { buildRatingsReveal } from './ui/RatingsReveal';
 import type { MarketSort } from './career/DriverRatings';
 import { decisionList, newsFeed } from './ui/Briefing';
+import { phonePage, phoneTile } from './ui/Phone';
+import { keepWatched } from './career/Feed';
+import { toldBefore } from './career/OnAir';
+import { RaceNotes } from './career/RaceNotes';
 import { buildPreparation } from './ui/Preparation';
 import { clearLiveryDesigns, registerLiveryDesign } from './render/Livery';
 import { coerceDesign } from './render/LiveryDesign';
@@ -139,7 +143,9 @@ import { radio } from './audio/radioLines';
 /** Short, wide and forgiving, with one long straight to learn the brakes on. */
 const SCHOOL_CIRCUIT = 'redbullring';
 /** The film the game opens with, in `public/`. Empty: there is none, and the titles are drawn instead. */
-const OPENING_FILM: string = '';
+const OPENING_FILM: string = 'assets/film/opening.mp4';
+/** Another word here, and everybody sees the film once more. */
+const OPENING_FILM_CUT = 'grid-1';
 /** The seat a quick race gives the player when they race as themselves: the teal car from the film. */
 const QUICK_SEAT = 'j-lindqvist';
 
@@ -1209,7 +1215,7 @@ class Game {
       else this.showDriverCreate({ firstRun: true });
       return;
     }
-    if (allowIntro && !profile.introSeen) {
+    if (allowIntro && (!profile.introSeen || (OPENING_FILM && this.settings.filmSeen !== OPENING_FILM_CUT))) {
       this.playIntro(() => this.showMenu());
       return;
     }
@@ -1230,6 +1236,7 @@ class Game {
    */
   private playIntro(after: () => void, asked = false): void {
     this.settings.introSeen = true;
+    if (OPENING_FILM) this.settings.filmSeen = OPENING_FILM_CUT;
     this.saves.saveSettings(this.settings);
     const active = this.profiles.active;
     if (active) this.profiles.noteIntroSeen(active.id);
@@ -1250,6 +1257,7 @@ class Game {
       this.audio.setInMenus(false);
       this.intro = new OpeningFilm({
         host: document.getElementById('app') as HTMLElement, src: import.meta.env.BASE_URL + OPENING_FILM,
+        still: import.meta.env.BASE_URL + OPENING_FILM.replace(/\.\w+$/, '.webp'),
         volume: this.audio.silenced ? 0 : this.settings.masterVolume, asked,
         onDone: done, onFail: () => this.playTitles(done),
       });
@@ -1558,7 +1566,9 @@ class Game {
       if (recovered) lost();
     }
     this.profiles.touchCareer(careerId);
-    this.showCareerHub();
+    // The page was closed between the flag and whoever wanted a word about it.
+    const race = this.career?.unspoken;
+    if (race) this.afterRace(race); else this.showCareerHub();
   }
 
   // =======================================================================
@@ -2336,6 +2346,19 @@ class Game {
     }, 'btn primary');
   }
 
+  /** What people wrote after the last race, and what the player says before the next one. */
+  private showPhone(): void {
+    const career = this.career;
+    if (!career) { this.showMenu(); return; }
+    this.setScreen('career-hub');
+    const { body, actions } = this.page({
+      where: 'Career', title: 'Your phone', sub: '', back: () => this.showCareerHub(),
+    });
+    phonePage(body, career, () => this.saveCareer());
+    this.el('div', 'actionbar-spacer', actions);
+    this.button('Put it away', actions, () => this.showCareerHub(), 'btn primary');
+  }
+
   private showCareerHub(): void {
     const career = this.career;
     if (!career) { this.showMenu(); return; }
@@ -2434,6 +2457,7 @@ class Game {
       prep: () => this.showPreparation(),
     });
     newsFeed(body, career, 6);
+    phoneTile(body, career, () => this.showPhone());
 
     // --- Driver and team state -------------------------------------------
     const seasonHead = this.el('div', 'section-title', body, 'Season so far');
@@ -5443,6 +5467,7 @@ class Game {
 
       this.engine = new RaceEngine(def, config, field);
       this.hud.driverSaid.length = 0;
+      this.notes = this.career && config.kind === 'race' && !run ? new RaceNotes(this.engine) : null;
       this.hud.setEngineer(this.engineerName());
       // `?wet=0.8` forces the sky and soaks the road before the lights go out.
       //
@@ -5468,7 +5493,8 @@ class Game {
       this.input.setOwnGears(this.settings.manualGears);
       // Before the slow part, so somebody is already talking while the circuit is built.
       this.audio.setSuspended(false);
-      await this.voices.begin(this.engine, this.storyRun !== null);
+      const told = this.career && config.kind === 'race' && !config.sprint && !run ? toldBefore(this.career.state) : null;
+      await this.voices.begin(this.engine, this.storyRun !== null, told);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;
@@ -6684,6 +6710,9 @@ class Game {
     this.voices.leave();
   }
 
+  /** What people will have seen of the race that is on, for the phone. */
+  private notes: RaceNotes | null = null;
+
   /** The session that has been scored, so that nothing can score it again. */
   private scored: RaceEngine | null = null;
 
@@ -6741,6 +6770,8 @@ class Game {
       };
       this.career.recordPlayerRound(result);
       this.career.keepRadio(result, this.hud.driverSaid);
+      if (this.notes) keepWatched(this.career.state, this.notes.done());
+      this.notes = null;
       this.forgetWeekend();
       this.saveCareer();
       // The press room is OFFERED rather than imposed. A driven race already
@@ -7459,8 +7490,9 @@ class Game {
     this.ratingsShown = false;
 
     const moment = career.storyMoment('post', result);
-    if (moment) this.showStory(moment, () => this.showCareerHub());
-    else this.showCareerHub();
+    const home = (): void => { career.heardOut(); this.saveCareer(); this.showCareerHub(); };
+    if (moment) this.showStory(moment, home);
+    else home();
   }
 
   /** Whose voice is on the radio. The same man everywhere. */
@@ -7730,6 +7762,7 @@ class Game {
       }
       run?.frame(now);
       if (steps) this.replay?.record();
+      this.notes?.look();
       // Looks at the race before the renderer clears what was hit.
       this.voices.update(this.clock.paused ? 0 : this.clock.frameDt);
       // The gearbox can move on its own even in manual, off the limiter, so the

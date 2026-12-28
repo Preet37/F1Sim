@@ -7,6 +7,8 @@ own to run, and a story about a small team and the only seat left.
 There is nothing to install for the player and no account to make. Everything is kept on
 your own device.
 
+![The first thing you see: a short film of the grid at Silverstone](docs/images/opening.jpg)
+
 ![The start of a race at Silverstone](docs/images/start.jpg)
 
 ## Play it
@@ -82,6 +84,12 @@ three weeks ago, your team reads the papers, and in a bad season a film crew tur
 cuts your own races and your own words together.
 
 ![A film somebody made out of your season](docs/images/film.jpg)
+
+And there is a phone. Eight people write about your races: a man who only watches pit
+stops, a nan with a fan club, a school class. Before the next race you can post one thing
+yourself, and they answer.
+
+![What people wrote after the race, and what you posted back](docs/images/posts.jpg)
 
 ### My Team
 

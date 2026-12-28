@@ -223,7 +223,7 @@ const RAIL_CLEARANCE = TOWER_RAIL_FLOOR_PX;
 
 for (const [name, w, h] of VIEWPORTS) {
   const fit = towerFit(w, h);
-  const rowH = fit.compact ? 17 : 20;
+  const rowH = fit.rowPx;
   // Header, flag band, column rule, the fastest-lap strip along the foot, the
   // panel's padding, and the 5px break under the pinned leader. Compact drops
   // the circuit name and the column rule, which is where the difference between

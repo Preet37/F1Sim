@@ -1,4 +1,5 @@
 import { SAID_KEPT, isSaid } from './Said';
+import { isFeed, isMyPost } from './Feed';
 import { SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, type CareerState } from './CareerState';
 import { defaultDepartments, emptyLedger, type Ledger } from './MyTeam';
 import {
@@ -268,6 +269,9 @@ function backfill(state: CareerState): void {
   if (n.quiet !== undefined && (typeof n.quiet !== 'object' || n.quiet === null || !Number.isFinite(n.quiet.races))) delete n.quiet;
   if (n.onRadio !== undefined && (typeof n.onRadio !== 'object' || n.onRadio === null || typeof n.onRadio.text !== 'string')) delete n.onRadio;
   if (n.aired !== undefined && !Array.isArray(n.aired?.ids)) delete n.aired;
+  if (n.feed !== undefined && !isFeed(n.feed)) delete n.feed;
+  if (n.mine !== undefined && !isMyPost(n.mine)) delete n.mine;
+  if (n.watched !== undefined && !(Array.isArray(n.watched?.stops) && n.watched.stops.every(Number.isFinite) && Number.isFinite(n.watched.hits))) delete n.watched;
   if (state.tables !== undefined && !Array.isArray(state.tables)) delete state.tables;
   if (state.headToHead !== undefined
     && (typeof state.headToHead !== 'object' || state.headToHead === null)) delete state.headToHead;

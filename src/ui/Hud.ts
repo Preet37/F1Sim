@@ -1091,7 +1091,8 @@ export class Hud {
       let time: number;
       let live = false;
       if (i === active) {
-        time = player.currentSectorElapsed(engine.time);
+        // Nothing is timed on an out lap, least of all while the car is still in the garage.
+        time = player.onOutLap ? 0 : player.currentSectorElapsed(engine.time);
         live = true;
       } else {
         time = player.currentSectors[i] > 0 ? player.currentSectors[i] : player.lastSectors[i];
@@ -3996,7 +3997,8 @@ const MAX_TOWER_ROWS = 26;
  * on without the type breaking down. `towerRowPx` divides the budget by the
  * cars actually drawn and lands somewhere between them.
  */
-const TOWER_ROW_MIN_PX = { compact: 17, full: 20 };
+// 17 on a laptop as well. At 20 a 1280 x 720 window lost three cars, and its type stays at 12px.
+const TOWER_ROW_MIN_PX = { compact: 17, full: 17 };
 const TOWER_ROW_MAX_PX = { compact: 22, full: 30 };
 
 /**

@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**189 problems found. 188 done, 1 to go.**
+**195 problems found. 194 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 42 | 42 |
+| Found later, by playing it | 48 | 48 |
 
 ## How to use a prompt
 
@@ -1689,6 +1689,60 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Do this.** When a walk is cut short, put them where they were going before the next picture.
 - **It is right when.** Press as fast as you can through every chapter and always see a face.
 
+### [x] NEW-43. The people in the career talk in form letters
+
+> **Done.** It does.
+
+- **What the player sees.** Somebody says "You were P7 at Silverstone and Halvorsen was P3", and no recording can ever say that.
+- **Why it happens.** Names and places were filled into the spoken words.
+- **Do this.** Take them out of what is said. List them in `facts` on the scene, and show them as a small note on the screen (`src/career/story/sheet.ts`). A scene whose fact is missing does not play.
+- **It is right when.** No spoken line in `src/career/story/` has a word in braces, and `npm run probe:story` passes.
+
+### [x] NEW-44. A driver is asleep in the parked car
+
+> **Done.** You can.
+
+- **What the player sees.** In the garage you talk to your engineer, and behind him your car has somebody in it, in your helmet.
+- **Why it happens.** The car on the track always has a driver in it, and the garage used the same one.
+- **Do this.** Empty the seat for a parked car (`emptySeat` in `src/render/CarModel.ts`).
+- **It is right when.** You can see the headrest.
+
+### [x] NEW-45. The last scene shows the wrong letter
+
+> **Done.** It does.
+
+- **What the player sees.** In the last chapter a child gives you a letter, and it is the one that you wrote yourself.
+- **Why it happens.** There was only one letter to hold.
+- **Do this.** Write a second one, from the child (`src/story/people/letter.ts`).
+- **It is right when.** It begins with "Dear Nineteen".
+
+### [x] NEW-46. A line on the radio is only written down
+
+> **Done.** You do.
+
+- **What the player sees.** On a computer that is busy starting a race, your engineer opens the channel and nothing is said.
+- **Why it happens.** The recording had 0.7 seconds to get ready, and the first lesson was said before there was a picture.
+- **Do this.** Open the channel when there is something to hear (`src/audio/TeamRadio.ts`), and hold the first line back until the picture moves (`src/ui/DrivingSchool.ts`).
+- **It is right when.** On a computer four times too slow you still hear the first line of the lesson.
+
+### [x] NEW-47. The name on the front wing is cut in half
+
+> **Done.** You can.
+
+- **What the player sees.** Every car has a sponsor on the front wing that nobody can read.
+- **Why it happens.** The word was painted across the gap between two pieces of the wing.
+- **Do this.** Paint it on one piece, in front of the brackets (`src/render/Livery.ts`).
+- **It is right when.** From the front you can read all of it, on both sides.
+
+### [x] NEW-48. The place name is written across their faces
+
+> **Done.** It was looked at.
+
+- **What the player sees.** A scene opens, and the words "Paddock. Two minutes in a van" stand in front of the two people in it.
+- **Why it happens.** The words were put in the middle of the picture.
+- **Do this.** Put them low on the left, as a film does (`src/story/scene/scene.css`).
+- **It is right when.** No face is behind a word.
+
 ---
 
 ## The media: a story of its own
@@ -1708,7 +1762,9 @@ After a race you answer two or three questions, a number moves, and nobody ever 
 - **Careful.** Most of the grid are real people. They may be named as the winner or as the rival, which are facts. They never say, think or do anything that is made up.
 - **It is right when.** Five races with five hot answers and five races with five cool ones give two front pages you could not mix up, every quote is one the player really chose, and `npm run probe:press`, `probe:news` and `probe:story` pass.
 
-### [ ] MED-2. The phone
+### [x] MED-2. The phone
+
+> **Done.** Eight accounts and 342 posts in `src/career/FeedPosts.ts`, and 25 moments to post in yourself. The team's own account is kept by the garage of your own car, because most of the teams are real.
 
 There is no crowd in a career. The fan number goes up and down and you never meet a fan.
 
@@ -1744,7 +1800,9 @@ The questions after a race are a page with buttons. The people to do it properly
 - **Start here.** `src/ui/CareerStory.ts`, `playStaged` in `src/story/ScenePlayer.ts`, `src/career/PressRoom.ts`.
 - **It is right when.** It takes no longer than the page did if you press on through it, Skip still works, and on a device which cannot draw it the page is still there.
 
-### [ ] MED-5. The commentators have read the paper too
+### [x] MED-5. The commentators have read the paper too
+
+> **Done, but not recorded.** The lines are in `src/commentary/script/told.ts` and `tools/voice/lines.ts` knows them, as a pack called `told`. Until `record.py` has made that pack, the commentators say nothing about it.
 
 The people calling the race know nothing about what you said.
 

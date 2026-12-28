@@ -12,6 +12,8 @@ import './career.css';
 export interface FilmOptions {
   host: HTMLElement;
   src: string;
+  /** What stands behind the name while it waits for a press. */
+  still?: string;
   /** From 0 to 1. */
   volume: number;
   /** Somebody pressed a button to see it, so it does not ask for another. */
@@ -51,6 +53,14 @@ export class OpeningFilm {
     // The same patience for a connection that gives up half way through.
     video.addEventListener('waiting', () => { if (this.playing) this.wait(); });
 
+    const still = document.createElement('img');
+    still.className = 'film-still';
+    still.alt = '';
+    still.decoding = 'async';
+    // It comes up when it is whole. Without it the name stands on black.
+    still.addEventListener('load', () => root.classList.add('has-still'));
+    if (o.still && !o.asked) still.src = o.still;
+
     const gate = document.createElement('button');
     gate.type = 'button';
     gate.className = 'film-gate';
@@ -71,7 +81,7 @@ export class OpeningFilm {
     line.className = 'intro-bar';
     line.appendChild(this.bar);
 
-    root.append(video, gate, skip, line);
+    root.append(still, video, gate, skip, line);
     root.addEventListener('click', this.press);
     window.addEventListener('keydown', this.key, true);
     o.host.appendChild(root);

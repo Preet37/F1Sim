@@ -1,5 +1,6 @@
 import type { PressQuestionText } from './PressRoom';
 import { kindOf, remember, wentHome, type Tone } from './Said';
+import { feedOf } from './Feed';
 import { Rng, clamp, clamp01 } from '../core/MathUtils';
 import { getTeam, type Driver } from '../data/teams';
 import { REAL_ROSTER, TIER_ORDER, type TierId } from '../data/roster';
@@ -603,6 +604,7 @@ export class Career {
       - (ran ? sprintPoints(this.state.tier, ran.result, this.state.playerDriverId) : 0);
 
     recordRound(this.state.season, this.state.tier, result);
+    this.state.narrative.owed = true;
     this.advanceOtherTiers();
     this.updateRivalries(result);
     // THE RATINGS MOVE HERE, and only here. See `applyRoundToRatings`.
@@ -2120,8 +2122,11 @@ export class Career {
     this.state.narrative.onRadio = { year: this.season.year, tier: this.state.tier, round: result.round + 1, circuit: result.circuitId, text };
   }
 
-  /** The player leaves the circuit. Somebody notices when they have not said a word. */
-  leaveCircuit(): void { wentHome(this.state); }
+  /** The player leaves the circuit. Somebody notices when they have not said a word, and everybody posts. */
+  leaveCircuit(): void {
+    wentHome(this.state);
+    feedOf(this);
+  }
 
   /** The whole factory at once. What a media day and a factory visit move. */
   nudgeEveryDepartment(by: number): void {
@@ -2491,8 +2496,16 @@ export class Career {
   }
 
   answerStory(moment: StoryMoment, choice: number): { reply: string; notes: EffectNote[] } {
+    this.heardOut();
     return this.events.apply(this, moment, choice);
   }
+
+  /** The race that nobody has had their word about, if the page was closed too soon. */
+  get unspoken(): RoundResult | null {
+    return this.state.narrative.owed ? this.season.tiers[this.state.tier].results.at(-1) ?? null : null;
+  }
+
+  heardOut(): void { delete this.state.narrative.owed; }
 
   /** Puts this career's cars back on the grid after something changed one of them. */
   reinstall(): void { this.refreshGrid(); }
