@@ -61,12 +61,14 @@ not kept; `npx tsx scripts/fetchAssets.ts` downloads them again.
 Everybody in the game apart from the drivers' helmets is built by `tools/people/` from the
 MakeHuman character set: its base mesh, face and body shapes, skeleton, skins, eyes, hair,
 clothes and shoes. The race suits, pit crew kit, caps, headsets, helmets, gloves and glasses
-are our own, made in that code. Every face is invented; none is meant to be a real person.
+are our own, made in that code, and so are the hair, the team prints and the things people hold
+in the story. Every face is invented; none is meant to be a real person.
 
 | Used for | Where |
 |---|---|
 | Pit crew and engineers on the track | `src/render/crew/` |
 | Portraits in the menus | `public/assets/people/` |
+| The people in the story and the career, and the player's driver | `public/assets/story/people/` |
 
 The places behind them (`public/assets/places/`) are our own, built and lit by
 `tools/people/places.py` from plain shapes.
