@@ -81,6 +81,20 @@ export function carBucket(level: CarLevel, bucket: Bucket): THREE.BufferGeometry
   return decode(level, bucket).geometry;
 }
 
+/** Everything that gets out of the car with the driver. */
+const DRIVER = new Set(['helmet', 'visor', 'shoulders', 'gloves', 'arms', 'harness']);
+
+/** The triangles of a bucket with nobody in the seat, for a car that is parked. */
+export function emptySeat(level: CarLevel, bucket: Bucket): number[] {
+  const { geometry, piece } = decode(level, bucket);
+  const index = geometry.index!.array;
+  const out: number[] = [];
+  for (let i = 0; i < index.length; i += 3) {
+    if (!DRIVER.has(header.pieces[piece[index[i]]]?.[0])) out.push(index[i], index[i + 1], index[i + 2]);
+  }
+  return out;
+}
+
 /** The names of the pieces in a bucket, each as its own geometry. For probes. */
 export function carPieces(level: CarLevel, bucket: Bucket): { name: string; geometry: THREE.BufferGeometry }[] {
   const { geometry, piece } = decode(level, bucket);

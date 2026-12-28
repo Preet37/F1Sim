@@ -44,3 +44,4 @@
 @media (max-width: 600px) { .scene-slips { max-width: 58vw; } }
 @media (max-height: 460px) { .scene-slips { top: 34px; gap: 5px; padding: 7px 12px 7px 10px; } .scene-slips dt { font-size: 12px; } .scene-slips dd { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .scene-slips { transition: none; transform: none; } }
+.scene-slips dd::first-letter { text-transform: uppercase; }

@@ -6,7 +6,7 @@ import {
   buildLivery, disposeLiveryCache, suitColour, panelDetailMap,
 } from './Livery';
 import { clamp01 } from '../core/MathUtils';
-import { carBucket, carPieces, type Bucket, type CarLevel } from './CarModel';
+import { carBucket, carPieces, emptySeat, type Bucket, type CarLevel } from './CarModel';
 import {
   BODY_PART_IDS as DAMAGE_BODY_PART_IDS, type BodyPartId as DamageBodyPartId,
 } from '../race/DamageModel';
@@ -205,6 +205,8 @@ export interface CarOptions {
    * dash is a live canvas texture per car.
    */
   withCockpit?: boolean;
+  /** Nobody in it: the driver is standing beside it. For a parked car, which is always near. */
+  empty?: boolean;
   /** Compound to fit at build time. Changed later via `setCompound`. */
   compound?: CompoundId;
   /** Which rear-wing actuation this team runs. See `ACTUATION`. */
@@ -911,6 +913,14 @@ function mirrorX(source: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
+/** The same points with fewer triangles between them. */
+function without(g: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) out.setAttribute(name, a);
+  out.setIndex(index);
+  return out;
+}
+
 function geometryFor(level: CarLevel): CachedGeometry {
   const hit = geometryCache.get(level);
   if (hit) return hit;
@@ -1454,10 +1464,11 @@ export function buildCar(
   root.add(onboardHidden);
 
   // Meshes whose geometry the distance LOD swaps, and which one each wears.
-  const swappable: { mesh: THREE.Mesh; key: MeshKey }[] = [
-    { mesh: shell, key: 'shell' },
-    { mesh: onboardHidden, key: 'onboardHidden' },
-  ];
+  const swappable: { mesh: THREE.Mesh; key: MeshKey }[] = [];
+  if (opts.empty) {
+    shell.geometry = without(geo.shell, emptySeat(lod[0][0], 'core'));
+    onboardHidden.geometry = without(geo.onboardHidden, emptySeat(lod[0][0], 'onboardHidden'));
+  } else swappable.push({ mesh: shell, key: 'shell' }, { mesh: onboardHidden, key: 'onboardHidden' });
 
   // What a lost sidepod uncovers. Drawn only once one has gone.
   const bare = new THREE.Mesh(geo.bare, shellMat);
