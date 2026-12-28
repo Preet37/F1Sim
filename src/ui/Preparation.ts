@@ -2,7 +2,7 @@ import './myteam.css';
 import { btn, card, el, meter, secs } from './teamKit';
 import { trainingGain, type Career } from '../career/Career';
 import {
-  AMBITION, commercialIncomeAnnualUsd, projectCostUsd, DEPARTMENT_IDS, DEPARTMENT_NAME,
+  AMBITION, commercialIncomeAnnualUsd, projectCostUsd, openDepartments, DEPARTMENT_NAME,
 } from '../career/MyTeam';
 import { SECONDS_PER_SKILL } from '../career/CarPace';
 import { driverWear, simulatorGainS, wetGrip } from '../career/OnTrack';
@@ -127,7 +127,7 @@ export function buildPreparation(
       const saves = 1 - cost(Math.min(100, mood + 5)) / cost(mood);
       option('Factory visit', 'Everybody there works harder: upgrades cost about '
         + Math.max(1, Math.round(saves * 100)) + '% less and fail less often. Mood now: '
-        + DEPARTMENT_IDS.map((d) => DEPARTMENT_NAME[d] + ' ' + Math.round(t.departments[d].morale)).join(', ')
+        + openDepartments(t).map((d) => DEPARTMENT_NAME[d] + ' ' + Math.round(t.departments[d].morale)).join(', ')
         + '.', 'Go in', 'factory');
       const fans = career.state.narrative.fanRating;
       const more = commercialIncomeAnnualUsd(Math.min(100, fans + 4)) - commercialIncomeAnnualUsd(fans);

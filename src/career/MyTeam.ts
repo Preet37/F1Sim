@@ -122,14 +122,19 @@ export function commercialIncomeAnnualUsd(fanRating: number): number {
 // The factory
 // ===========================================================================
 
-export type DepartmentId = 'aero' | 'chassis' | 'powertrain';
+export type DepartmentId = 'aero' | 'chassis' | 'powertrain' | 'durability';
 
-export const DEPARTMENT_IDS: readonly DepartmentId[] = ['aero', 'chassis', 'powertrain'];
+export const DEPARTMENT_IDS: readonly DepartmentId[] = ['aero', 'chassis', 'powertrain', 'durability'];
+
+/** The departments that have a building. A new team has no test house yet. */
+export const openDepartments = (t: { departments: Record<DepartmentId, DepartmentState> }): DepartmentId[] =>
+  DEPARTMENT_IDS.filter((d) => t.departments[d].level > 0);
 
 export const DEPARTMENT_NAME: Record<DepartmentId, string> = {
   aero: 'Aerodynamics',
   chassis: 'Chassis',
   powertrain: 'Engine',
+  durability: 'Durability',
 };
 
 /** What each department buys, in the player's words and in the car's. */
@@ -137,10 +142,11 @@ export const DEPARTMENT_EFFECT: Record<DepartmentId, string> = {
   aero: 'Faster through quick corners',
   chassis: 'More grip in slow corners, and tyres that last',
   powertrain: 'Faster on the straights, and fewer breakdowns',
+  durability: 'Fewer breakdowns, and fewer new parts that fail',
 };
 
 export interface DepartmentState {
-  /** Facility level, 1..5. Cuts project duration and quality-control failures. */
+  /** Facility level, 1..5, or 0 when it was never built. Cuts project duration and quality-control failures. */
   level: number;
   /** Headcount. Scales what a project delivers and what the wage bill is. */
   staff: number;
@@ -168,7 +174,7 @@ export const STAFF_WAGE_USD = 130_000;
 
 /** Annual upkeep of a facility at each level, per department. Inside the cap. */
 export function facilityUpkeepUsd(level: number): number {
-  return clamp(level, 1, MAX_FACILITY_LEVEL) * 3_400_000;
+  return clamp(level, 0, MAX_FACILITY_LEVEL) * 3_400_000;
 }
 
 /** A building that is being made larger. The old one is used until the new one is ready. */
@@ -177,9 +183,13 @@ export interface BuildingWork { department: DepartmentId; roundsLeft: number; to
 /** Races from the first digger to the open door. A winter finishes whatever is left. */
 export const facilityWorkRounds = (level: number): number => Math.min(4, 1 + Math.max(1, level));
 
+/** A small hall on an empty plot. */
+export const FIRST_BUILDING_USD = 8_000_000;
+
 /** What it costs to take a facility to the next level. Inside the cap. */
 export function facilityUpgradeCostUsd(currentLevel: number): number {
   if (currentLevel >= MAX_FACILITY_LEVEL) return Infinity;
+  if (currentLevel < 1) return FIRST_BUILDING_USD;
   return currentLevel * 14_000_000;
 }
 
@@ -250,6 +260,8 @@ export interface UpgradeProject {
   willFailQc: boolean;
   /** The round it was started on, for the UI. */
   startedRound: number;
+  /** The step of the tree it builds. Missing for a small update between the steps. */
+  step?: string;
 }
 
 /**
@@ -266,7 +278,8 @@ export function projectCostUsd(
 ): number {
   const moraleFactor = 1.25 - 0.50 * (clamp(morale, 0, 100) / 100);
   // Powertrain work is dearer than bodywork, and efficiency is dearer than load.
-  const deptFactor = department === 'powertrain' ? 1.18 : 1.0;
+  // Testing needs people more than it needs new parts.
+  const deptFactor = department === 'powertrain' ? 1.18 : department === 'durability' ? 0.75 : 1.0;
   const kindFactor = efficiency ? 1.35 : 1.0;
   return Math.round(spec.costUsd * moraleFactor * deptFactor * kindFactor);
 }
@@ -276,14 +289,15 @@ export function projectCostUsd(
  *
  * The money is spent either way. That is the point: a demoralised department
  * does not deliver a worse part, it delivers a part that does not pass, and the
- * player finds out six rounds after the conversation that caused it.
+ * player finds out six rounds after the conversation that caused it. `caught` is what is left
+ * after the test house has had its hands on the part.
  */
 export function qcFailureChance(
-  spec: AmbitionSpec, dept: DepartmentState, rules: Readonly<TeamRules> = REAL_SEASON,
+  spec: AmbitionSpec, dept: DepartmentState, rules: Readonly<TeamRules> = REAL_SEASON, caught = 1,
 ): number {
   const moraleFactor = 1.6 - 0.8 * (clamp(dept.morale, 0, 100) / 100);
   const facilityFactor = 0.6 + 0.4 * clamp(dept.level, 1, MAX_FACILITY_LEVEL);
-  return clamp01(spec.qcFailure * moraleFactor / facilityFactor * failFactor(rules));
+  return clamp01(spec.qcFailure * moraleFactor / facilityFactor * failFactor(rules) * caught);
 }
 
 /** How long a project takes here. A better facility is a faster one. */
@@ -301,7 +315,7 @@ export function projectRounds(spec: AmbitionSpec, dept: DepartmentState, rules: 
  * cent of downforce, so the same job has to move them by different amounts or
  * the chassis would be the only department worth paying for.
  */
-const GAIN_SCALE: Record<DepartmentId, number> = { aero: 1.95, chassis: 0.62, powertrain: 1.25 };
+const GAIN_SCALE: Record<DepartmentId, number> = { aero: 1.95, chassis: 0.62, powertrain: 1.25, durability: 1.50 };
 const EFFICIENCY_GAIN_SCALE = 2.30;
 
 /** People. A hundred is a full department; half of that does half the work. */
@@ -680,6 +694,9 @@ export const NEW_TEAM_CHASSIS: WorldTeam['chassis'] = {
   pitCrewTimeS: 2.85,
 };
 
+/** An empty plot. It costs nothing until somebody builds on it. */
+export const noTestHouse = (): DepartmentState => ({ level: 0, staff: 0, morale: 62 });
+
 export function defaultDepartments(): Record<DepartmentId, DepartmentState> {
   return {
     // A new team is an aero team first, because that is where the lap time is
@@ -687,6 +704,7 @@ export function defaultDepartments(): Record<DepartmentId, DepartmentState> {
     aero: { level: 2, staff: 100, morale: 62 },
     chassis: { level: 2, staff: 80, morale: 60 },
     powertrain: { level: 1, staff: 55, morale: 58 },
+    durability: noTestHouse(),
   };
 }
 
@@ -711,6 +729,7 @@ export function upgradeSummary(up: TeamUpgrades | undefined): string {
   if (up.aeroEfficiency > 0.0005) parts.push(`−${(up.aeroEfficiency * 100).toFixed(1)}% drag`);
   if (up.chassis > 0.0005) parts.push(`+${(up.chassis * 100).toFixed(1)}% grip`);
   if (up.powertrain > 0.0005) parts.push(`+${(up.powertrain * 100).toFixed(1)}% power`);
+  if (up.durability > 0.0005) parts.push(`−${(up.durability * 100).toFixed(1)}% breakdowns`);
   if (up.pitCrew > 0.0005) parts.push(`−${up.pitCrew.toFixed(2)}s stops`);
   return parts.length > 0 ? parts.join(' · ') : 'Nothing built yet.';
 }

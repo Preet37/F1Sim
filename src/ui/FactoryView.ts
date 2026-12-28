@@ -30,8 +30,8 @@ export function buildingLevel(career: Career, id: BuildingId): number {
   const t = career.myTeam!, dept = departmentOf(id);
   if (dept) return t.departments[dept].level;
   if (id === 'crew') return 1 + Math.round(((career.myTeamRecord()?.upgrades?.pitCrew ?? 0) / UPGRADE_LIMIT.pitCrew) * 4);
-  const own = DEPARTMENT_IDS.filter((d) => t.departments[d]);
-  const share = own.reduce((n, d) => n + Math.max(0, t.departments[d].level - 1), 0) / (own.length * (MAX_FACILITY_LEVEL - 1));
+  // The test house is an extra: having one never makes the main building smaller.
+  const share = Math.min(1, DEPARTMENT_IDS.reduce((n, d) => n + Math.max(0, t.departments[d].level - 1), 0) / (3 * (MAX_FACILITY_LEVEL - 1)));
   return 1 + Math.floor(share * 4 + 0.3);
 }
 

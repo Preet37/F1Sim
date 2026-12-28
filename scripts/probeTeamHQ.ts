@@ -1,11 +1,12 @@
 import { Career } from '../src/career/Career';
 import { HEADS, HEAD_IDS, LOW_MOOD, NEWS_KEPT, SAYS, TEO_SAYS, headToday, lineOf, type Topic } from '../src/career/Heads';
 import { engineersPick } from '../src/career/Advice';
+import { TREE, aeroShare, aeroUse, stepById, stepState, stepsOf } from '../src/career/DevTree';
 import {
   AMBITION, COST_CAP_USD, DEPARTMENT_IDS, PRIZE_MONEY_USD, STARTING_BUDGET_USD, breachPenaltyFor, defaultDepartments, engineOffers,
   factoryAnnualCostUsd, prizeMoneyFor, projectRounds, qcFailureChance,
 } from '../src/career/MyTeam';
-import { BUDGET_MIN_USD, PRESETS, REAL_SEASON, readRules, type TeamRules } from '../src/career/TeamRules';
+import { BEFORE_RULES, BUDGET_MIN_USD, PRESETS, REAL_SEASON, readRules, type TeamRules } from '../src/career/TeamRules';
 import { decode, encode } from '../src/career/SaveCodec';
 import { seasonComplete } from '../src/career/Season';
 
@@ -14,6 +15,8 @@ import { seasonComplete } from '../src/career/Season';
  *
  *   HEADS   each has something to say in every situation, in words that can be recorded, and
  *           says the thing that is true today.
+ *   TREE    every step can be reached, nothing is a dead end, the hours go by the table, and the
+ *           other teams find something too.
  *   RULES   a career from before there was a choice goes on to the last dollar as it was, every
  *           choice does what it says, and nobody goes broke for having picked one.
  *
@@ -97,7 +100,7 @@ console.log('\nRULES');
   check(REAL_SEASON.budgetUsd === 150_000_000 && REAL_SEASON.capUsd === 135_000_000 && STARTING_BUDGET_USD === 150_000_000 && COST_CAP_USD === 135_000_000,
     'a real season has the numbers it always had');
   // The same career twice: one is saved the way the last version did, without any rules.
-  const now = found(21), text = JSON.parse(encode(found(21).state)) as { saveMinor: number; team: Record<string, unknown> };
+  const now = found(21, BEFORE_RULES), text = JSON.parse(encode(found(21, BEFORE_RULES).state)) as { saveMinor: number; team: Record<string, unknown> };
   text.saveMinor = 7;
   for (const k of ['rules', 'word', 'met', 'works']) delete text.team[k];
   const r = decode(JSON.stringify(text));
@@ -149,7 +152,7 @@ console.log('\nRULES');
       const c = found(seed, p.rules, true);
       for (let s = 0; s < 4 && !c.state.endedReason; s++) {
         while (!seasonComplete(c.world, c.season, c.tier)) {
-          for (let i = 0; i < 3; i++) { const k = engineersPick(c); if (!k || !c.startProject(k.department, k.ambition, k.efficiency).ok) break; }
+          for (let i = 0; i < 3; i++) { const k = engineersPick(c); if (!k || !(k.step ? c.startStep(k.step.id) : c.startProject(k.department, k.ambition)).ok) break; }
           if (!Number.isFinite(c.myTeam!.cashUsd)) ok = false;
           race(c);
         }
@@ -160,6 +163,107 @@ console.log('\nRULES');
     }
     check(ok, p.name + ': a team that listens to its heads never goes broke', '$' + ends.join(', ') + 'M at the end of each season');
   }
+}
+
+// ---------------------------------------------------------------------------
+console.log('\nTREE');
+{
+  const wrong: string[] = [];
+  for (const s of TREE) {
+    for (const n of s.needs) {
+      const from = stepById(n);
+      if (!from || from.department !== s.department || from.at[0] >= s.at[0]) wrong.push(s.id + ' needs ' + n);
+    }
+    if (TREE.some((o) => o !== s && (o.id === s.id || (o.department === s.department && o.at.join() === s.at.join())))) wrong.push(s.id + ' is there twice');
+  }
+  check(wrong.length === 0 && DEPARTMENT_IDS.every((d) => stepsOf(d).length === 8), 'four trees, and every line goes forward', wrong.join(', ') || TREE.length + ' steps');
+
+  // A team with all the time in the world, to walk every tree to the end.
+  const c = found(41, { ...REAL_SEASON, preset: 'own', budgetUsd: 500e6, capUsd: null }), t = c.myTeam!;
+  let stuck = 0, seasons = 0, reopened = 0, dearest = 0;
+  while (seasons < 12 && reopened < 1) {
+    while (!seasonComplete(c.world, c.season, c.tier)) {
+      t.cashUsd = 900e6;
+      for (const d of DEPARTMENT_IDS) {
+        if (t.departments[d].level < 3) c.upgradeFacility(d);
+        if (t.departments[d].level < 1 || t.projects.some((p) => p.department === d)) continue;
+        const next = stepsOf(d).find((s) => stepState(t, s) === 'open'), cash = t.cashUsd, spent = t.ledger.developmentUsd;
+        const r = next ? c.startStep(next.id) : c.startProject(d, 'refinement');
+        if (!r.ok && c.hoursFor(aeroUse('refinement'))) stuck++;
+        dearest = Math.max(dearest, Math.abs((cash - t.cashUsd) - (t.ledger.developmentUsd - spent)));
+      }
+      race(c);
+      const a = c.aeroHours();
+      if (a.hoursLeft < 0 || a.hoursLeft > a.hours || a.runsLeft > a.runs) stuck++;
+    }
+    const full = DEPARTMENT_IDS.filter((d) => stepsOf(d).every((s) => t.done?.includes(s.id)));
+    c.endSeason();
+    seasons++;
+    if (full.length === DEPARTMENT_IDS.length) reopened = full.filter((d) => stepsOf(d).every((s) => !t.done!.includes(s.id))).length;
+    else for (const d of full) if (stepsOf(d).some((s) => t.done!.includes(s.id))) stuck++;
+    if (full.length > 0) reopened = Math.max(reopened, full.length);
+  }
+  check(stuck === 0 && reopened > 0, 'every tree can be walked to the end, and the winter opens it again', seasons + ' seasons');
+  check(dearest === 0, 'what a step costs leaves the bank once and is in the books once');
+
+  const n = found(42), team = n.myTeam!;
+  check(!n.startStep('floor').ok && !n.startStep('shape').ok && !n.startStep('count').ok && !n.startStep('nothing').ok, 'nothing can be built before what it needs');
+  const first = n.startStep('wing');
+  first.project!.willFailQc = true;
+  while (team.projects.length) race(n);
+  check(!team.done?.includes('wing') && stepState(team, stepById('wing')!) === 'open', 'a step that failed can be tried again');
+  n.startStep('wing').project!.willFailQc = false;
+  while (team.projects.length) race(n);
+  check(team.done!.includes('wing') && stepState(team, stepById('floor')!) === 'open' && !n.startStep('wing').ok, 'one that worked opens the next, and is done');
+  check(JSON.stringify(reload(n).myTeam) === JSON.stringify(team), 'and all of it is in the save');
+}
+{
+  const shares = [1, 2, 7, 10, 12, null].map((p) => Math.round(aeroShare(p) * 100));
+  check(shares.join() === '70,75,100,115,115,115', 'the hours go by the table, as in the real rules', shares.join('%, ') + '%');
+  const most = TREE.filter((s) => s.department === 'aero').map((s) => aeroUse(s.size, s.computer));
+  check(most.every((u) => u.hours <= 80 * 0.7 && u.runs <= 2000 * 0.7), 'even the champions have the hours for every step');
+  const c = found(43, PRESETS.rich.rules), t = c.myTeam!;
+  c.metHead('aero');
+  let used = 0;
+  while (c.startProject('aero', 'refinement').ok) { used++; t.projects = []; }
+  check(used === 2 && headToday(c, 'aero')?.topic === 'hours', 'when the hours are gone nothing starts, and she says so', used + ' small updates');
+  for (let i = 0; i < 4; i++) race(c);
+  check(c.aeroHours().hoursLeft === c.aeroHours().hours && c.startProject('aero', 'refinement').ok, 'four races later there are new ones');
+  t.lastPosition = 1;
+  check(c.aeroHours().hours === 56, 'a champion gets the fewest');
+}
+{
+  const c = found(44), t = c.myTeam!, before = c.stopsWith('durability'), risk = c.quoteProject('aero', 'concept').qcFailure;
+  const bill = factoryAnnualCostUsd(t.departments);
+  check(t.departments.durability.level === 0 && bill.staffUsd === 235 * 130_000 && bill.facilityUsd === 5 * 3_400_000, 'an empty plot costs nothing');
+  const cash = t.cashUsd, spent = c.capCommittedUsd();
+  check(c.upgradeFacility('durability').ok && cash - t.cashUsd === c.capCommittedUsd() - spent, 'the test house can be built', '$' + ((cash - t.cashUsd) / 1e6).toFixed(1) + 'M with its first people');
+  race(c); race(c);
+  check(t.departments.durability.level === 1 && t.departments.durability.staff === 40 && t.word!.some((w) => w.from === 'durability' && w.kind === 'moved'), 'two races later it is open');
+  check(c.quoteProject('aero', 'concept').qcFailure < risk, 'fewer parts from the others fail');
+  c.startStep('count').project!.willFailQc = false;
+  while (t.projects.length) race(c);
+  check(c.stopsWith('durability') < before, 'and the car stops less often', (before * 100).toFixed(1) + '% to ' + (c.stopsWith('durability') * 100).toFixed(1) + '% of races');
+
+  // A save from before anybody tested anything.
+  const old = JSON.parse(encode(c.state)) as { team: Record<string, unknown> & { departments: Record<string, unknown> }; world: { tiers: { F1: { teams: { id: string; upgrades?: Record<string, number> }[] } } } };
+  delete old.team.departments.durability; delete old.team.done; delete old.team.aeroLog;
+  for (const x of old.world.tiers.F1.teams) if (x.upgrades) delete x.upgrades.durability;
+  const r = decode(JSON.stringify(old));
+  if (!r.ok) throw new Error(r.reason);
+  const again = new Career(r.state);
+  check(Number.isFinite(again.stopsWith('durability')) && Math.abs(again.stopsWith('durability') - before) < 0.01 && again.myTeam!.departments.durability.level === 0, 'a team from before has an empty plot and the same car');
+}
+{
+  const after = (rivals: 'still' | 'normal' | 'fast', seasons: number): number[] => {
+    const c = found(45, { ...REAL_SEASON, preset: 'own', rivals });
+    for (let s = 0; s < seasons && !c.state.endedReason; s++) { while (!seasonComplete(c.world, c.season, c.tier)) race(c); if (s < seasons - 1) c.endSeason(); }
+    return c.world.tiers.F1.teams.filter((x) => x.id !== 'myteam').map((x) => x.development);
+  };
+  const mean = (a: number[]): number => a.reduce((p, q) => p + q, 0) / a.length;
+  const still = after('still', 1), one = after('normal', 1), quick = after('fast', 1), long = after('fast', 12);
+  check(still.every((d) => d === 0) && mean(one) > 0 && mean(quick) > mean(one), 'the others stand still, improve, or improve fast, as chosen', (mean(one) * 52).toFixed(2) + ' s and ' + (mean(quick) * 52).toFixed(2) + ' s a lap in a season');
+  check(Math.max(...long) < 0.04, 'and they never run away', (Math.max(...long) * 52).toFixed(1) + ' s at most after twelve seasons');
 }
 
 console.log(bad ? `\n${bad} FAILED` : '\nprobe:team OK');

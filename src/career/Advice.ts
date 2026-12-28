@@ -1,10 +1,11 @@
 import type { Career } from './Career';
 import { lapGainS, type LapWorth } from './CarPace';
 import {
-  AMBITION_IDS, DEPARTMENT_IDS, commercialIncomePerRound, facilityUpkeepUsd, factoryAnnualCostUsd,
+  commercialIncomePerRound, openDepartments, facilityUpkeepUsd, factoryAnnualCostUsd,
   prizeMoneyFor, type Ambition, type DepartmentId,
 } from './MyTeam';
 import { performanceOf, type TeamUpgrades } from './World';
+import { opensNext, stepState, stepsOf, type TreeStep } from './DevTree';
 
 /**
  * What the owner is told: where the money is heading, where the car stands, and
@@ -56,17 +57,27 @@ export function carLadder(
 }
 
 /** Why it should be this one, for whoever has to say it out loud. */
-export type PickReason = 'soon' | 'value' | 'big';
+export type PickReason = 'soon' | 'value' | 'big' | 'opens';
 
-export interface EngineersPick { department: DepartmentId; ambition: Ambition; efficiency: boolean; reason: PickReason }
+export interface EngineersPick { department: DepartmentId; ambition: Ambition; efficiency: boolean; step?: TreeStep; reason: PickReason }
 
 const REASON: Record<Ambition, PickReason> = { refinement: 'soon', development: 'value', concept: 'big' };
 
 /**
- * What the engineers would do: the most lap time for whatever is scarcer, money
- * or time. Each department does one job at once, so a team with money to spare
- * is short of rounds, and a poor one is short of dollars. With `only`, what one
- * department would ask for.
+ * What one per cent fewer breakdowns is worth, in seconds a lap.
+ *
+ * A car that stops falls to the back, so it costs a team at the front of the field many places
+ * and one at the back only a few. A place is about two tenths of a second a lap.
+ */
+const stopsWorthS = (place: number, teams: number): number => 0.015 + 0.03 * (1 - (place - 1) / Math.max(1, teams - 1));
+
+/**
+ * What the engineers would do: the most speed for whatever is scarcer, money or time.
+ *
+ * Every open step of the tree is weighed, and the small update between them. A step that opens
+ * others is worth part of what comes after it. Each department does one job at once, so a team
+ * with money to spare is short of rounds, and a poor one is short of dollars. With `only`, what
+ * one department would ask for.
  */
 export function engineersPick(career: Career, only?: DepartmentId): EngineersPick | null {
   const t = career.myTeam;
@@ -74,24 +85,34 @@ export function engineersPick(career: Career, only?: DepartmentId): EngineersPic
   const n = career.calendar.length;
   const o = outlook(career);
   const spendable = Math.min(career.capHeadroomUsd(), o.yearEndUsd - o.nextSeasonUsd);
+  const open = openDepartments(t);
   // What one department may spend in one round without running out.
-  const perRound = Math.max(500_000, spendable / Math.max(1, n - career.round) / DEPARTMENT_IDS.length);
-  let best: { score: number; pick: EngineersPick } | null = null;
-  for (const department of DEPARTMENT_IDS) {
+  const perRound = Math.max(500_000, spendable / Math.max(1, n - career.round) / Math.max(1, open.length));
+  const perStop = 100 * stopsWorthS(o.position, career.world.tiers.F1.teams.length), stopsNow = career.stopsWith('durability');
+  let best: { score: number; own: number; job: Omit<EngineersPick, 'reason'> } | null = null;
+  const most = new Map<DepartmentId, number>();
+  for (const department of open) {
     if ((only && department !== only) || t.projects.some((p) => p.department === department)) continue;
-    for (const efficiency of department === 'aero' ? [false, true] : [false]) {
-      for (const ambition of AMBITION_IDS) {
-        const q = career.quoteProject(department, ambition, efficiency);
-        const check = career.canCommit(q.costUsd, { underCap: true });
-        // Never advise spending the team into trouble.
-        if (!check.ok || check.overCap || q.costUsd > spendable || t.cashUsd - q.costUsd < 12_000_000) continue;
-        const racesLeft = Math.max(0, n - career.round - q.rounds);
-        // Next season counts for less: the winter takes part of it back.
-        const use = racesLeft / n + 0.6;
-        const score = q.lapS * (1 - q.qcFailure) * use / Math.max(q.rounds, q.costUsd / perRound);
-        if (!best || score > best.score) best = { score, pick: { department, ambition, efficiency, reason: REASON[ambition] } };
-      }
+    const jobs: Omit<EngineersPick, 'reason'>[] = [
+      { department, ambition: 'refinement', efficiency: false },
+      ...stepsOf(department).filter((s) => stepState(t, s) === 'open')
+        .map((s) => ({ department, ambition: s.size, efficiency: !!s.efficiency, step: s })),
+    ];
+    for (const job of jobs) {
+      const q = career.quoteProject(department, job.ambition, job.efficiency, job.step);
+      const check = career.canCommit(q.costUsd, { underCap: true });
+      // Never advise spending the team into trouble.
+      if (!check.ok || check.overCap || !career.hoursFor(q.use) || q.costUsd > spendable || t.cashUsd - q.costUsd < 12_000_000) continue;
+      const racesLeft = Math.max(0, n - career.round - q.rounds);
+      // Next season counts for less: the winter takes part of it back.
+      const use = racesLeft / n + 0.6;
+      const own = (q.lapS + (stopsNow - q.stops) * perStop) * (1 - q.qcFailure) * use / Math.max(q.rounds, q.costUsd / perRound);
+      const score = own * (1 + 0.15 * (job.step ? opensNext(job.step.id).length : 0));
+      most.set(department, Math.max(most.get(department) ?? 0, own));
+      if (!best || score > best.score) best = { score, own, job };
     }
   }
-  return best?.pick ?? null;
+  if (!best) return null;
+  // Not the best on its own, so it was chosen for what comes after it.
+  return { ...best.job, reason: best.own < most.get(best.job.department)! ? 'opens' : REASON[best.job.ambition] };
 }

@@ -4,7 +4,7 @@ import {
   sortedStandings, sprintPoints, type OffSeasonReport, type RoundResult, type SeasonState, type SprintResult,
 } from './Season';
 import type { CareerState } from './CareerState';
-import { AMBITION, DEPARTMENT_NAME, type DepartmentId } from './MyTeam';
+import { DEPARTMENT_NAME, openDepartments, type Ambition, type DepartmentId } from './MyTeam';
 import { atCircuit } from './PressRoom';
 import { REPORTERS, writtenBy } from './Reporters';
 import { loudest, saidThisSeason, type SaidKind } from './Said';
@@ -181,7 +181,9 @@ export interface RoundDebriefInput {
   /** Projects that reached the end of their schedule on this round. */
   deliveries: {
     department: DepartmentId;
-    ambition: keyof typeof AMBITION;
+    ambition: Ambition;
+    /** What the part is called. */
+    name: string;
     efficiency: boolean;
     passed: boolean;
     gain: number;
@@ -290,7 +292,7 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
     if (d.passed) {
       out.push({
         kind: 'factory', weight: 'story', mine: true,
-        headline: `${dept} delivered its ${AMBITION[d.ambition].name.toLowerCase()}`,
+        headline: `${dept}: ${d.name.toLowerCase()} delivered`,
         detail: d.department === 'aero'
           ? (d.efficiency
             ? `About ${(d.gain * 100).toFixed(1)}% less drag. It is on the car now.`
@@ -299,6 +301,7 @@ export function roundDebrief(input: RoundDebriefInput): Story[] {
           : d.department === 'chassis'
             ? `About ${(d.gain * 100).toFixed(1)}% more mechanical grip, and kinder on `
               + 'the tyres. It is on the car now.'
+            : d.department === 'durability' ? 'The car should break down less often. It is on the car now.'
             : `About ${(d.gain * 100).toFixed(1)}% more power and deployment, and a `
               + 'little more reliable. It is on the car now.',
         about: { teamIds: [state.teamId] },
@@ -629,11 +632,12 @@ export function openDecisions(state: CareerState, roundsLeft: number): Decision[
 
   const t = state.team;
   if (t) {
-    const idle = (['aero', 'chassis', 'powertrain'] as DepartmentId[])
+    const open = openDepartments(t);
+    const idle = open
       .filter((d) => !t.projects.some((p) => p.department === d));
     if (idle.length > 0 && t.developmentBanRounds <= 0) {
       out.push({
-        label: idle.length === 3
+        label: idle.length === open.length
           ? 'The whole factory is idle'
           : `${idle.map((d) => DEPARTMENT_NAME[d]).join(' and ')} `
             + (idle.length === 1 ? 'is' : 'are') + ' idle',

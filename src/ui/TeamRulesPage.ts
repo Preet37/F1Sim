@@ -2,7 +2,7 @@ import { btn, el, usd } from './teamKit';
 import { prizeMoneyFor } from '../career/MyTeam';
 import {
   BUDGETS, BUDGET_MAX_USD, BUDGET_MIN_USD, BUDGET_STEP_USD, CAP_MAX_USD, CAP_MIN_USD, PRESETS, REAL_SEASON,
-  type Inspectors, type PrizeShare, type Speed, type TeamRules,
+  type Inspectors, type PrizeShare, type Rivals, type Speed, type TeamRules,
 } from '../career/TeamRules';
 
 /**
@@ -21,7 +21,8 @@ const LAST = 12;
 export function rulesPage(host: HTMLElement, read: () => TeamRules, write: (r: TeamRules) => void): RulesPage {
   const presets = el('div', 'tr-presets', host), list = el('div', 'tr-list', host);
   const same = (a: TeamRules, b: Readonly<TeamRules>): boolean =>
-    a.budgetUsd === b.budgetUsd && a.capUsd === b.capUsd && a.speed === b.speed && a.prize === b.prize && a.inspectors === b.inspectors;
+    a.budgetUsd === b.budgetUsd && a.capUsd === b.capUsd && a.speed === b.speed && a.prize === b.prize && a.inspectors === b.inspectors
+    && a.rivals === b.rivals;
 
   const change = (part: Partial<TeamRules>): void => {
     const next = { ...read(), ...part };
@@ -105,6 +106,11 @@ export function rulesPage(host: HTMLElement, read: () => TeamRules, write: (r: T
     pick<Speed>(speed.root, 'How long upgrades take', [['slow', 'Long'], ['normal', 'Normal'], ['fast', 'Short']], r.speed, (v) => set({ speed: v }));
     speed.note(r.speed === 'slow' ? 'Every upgrade takes half as long again.'
       : r.speed === 'fast' ? 'Every upgrade is ready in a little over half the time.' : 'A small upgrade takes about 2 races, a big one most of a season.');
+
+    const others = row('The other teams', '');
+    pick<Rivals>(others.root, 'The other teams', [['still', 'Wait'], ['normal', 'Improve'], ['fast', 'Improve fast']], r.rivals, (v) => set({ rivals: v }));
+    others.note(r.rivals === 'still' ? 'Their cars only change in the winter.'
+      : r.rivals === 'fast' ? 'They bring large new parts all year. Standing still costs you places.' : 'They bring new parts during the year, as you do.');
 
     const prize = row('Prize money', '');
     pick<PrizeShare>(prize.root, 'Prize money', [['equal', 'Equal'], ['normal', 'Normal'], ['winners', 'Winners take more']], r.prize, (v) => set({ prize: v }));

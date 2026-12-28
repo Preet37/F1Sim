@@ -15,16 +15,20 @@ import {
   applyUpgrade, breachPenaltyFor, capSpent,
   commercialIncomePerRound, defaultDepartments, emptyLedger, engineBreakFeeUsd,
   engineOffers, facilityWorkRounds, type BuildingWork, facilityUpgradeCostUsd, facilityUpkeepUsd, factoryAnnualCostUsd,
-  generateFreeAgents, investInPitCrew, prizeMoneyFor, projectCostUsd,
+  generateFreeAgents, investInPitCrew, openDepartments, prizeMoneyFor, projectCostUsd,
   projectGain, projectRounds, qcFailureChance,
   type Ambition, type BreachPenalty, type DepartmentId, type Ledger,
   teamObjectives, upgradeKey, type TeamObjective, type UpgradeProject,
 } from './MyTeam';
 import { averageLapWorth, lapGainS } from './CarPace';
 import {
+  COMPUTER_RUNS, FIRST_STAFF, PERIOD_RACES, TUNNEL_HOURS, aeroShare, aeroUse, buildingTooSmall, missing, nameOfJob, reopenTrees,
+  stepById, stepState, testFactor, type AeroUse, type TreeStep,
+} from './DevTree';
+import {
   ENGINE_SHARE, GRID_DROP, enginesAllowed, fitEngine, gridDrop, newEngines, nextEngineRound, runEngine, type EngineLog,
 } from './Engines';
-import { REAL_SEASON, capOf, readRules, rulesOf, type TeamRules } from './TeamRules';
+import { REAL_SEASON, capOf, readRules, rivalFactor, rulesOf, type TeamRules } from './TeamRules';
 import { NEWS_KEPT, type HeadNews } from './Heads';
 import { getCircuit } from '../data/tracks/circuits';
 import { gripGainS, SIMULATOR_GRIP } from './OnTrack';
@@ -141,6 +145,9 @@ export interface SeasonOutcome {
 
 /** What a day of training adds to a rating. The closer to the top, the less. */
 export const trainingGain = (rating: number): number => 0.004 + (1 - rating) * 0.012;
+
+/** What one part gives another team, about six hundredths of a second a lap, and where their year runs dry. */
+const RIVAL_PART = 0.0011, RIVAL_LIMIT = 0.03;
 
 /**
  * The career, as one object the rest of the game talks to.
@@ -457,6 +464,7 @@ export class Career {
           aero: departments.aero.morale,
           chassis: departments.chassis.morale,
           powertrain: departments.powertrain.morale,
+          durability: departments.durability.morale,
         },
         rivalries: [],
         flags: {},
@@ -646,6 +654,7 @@ export class Career {
         efficiency: d.project.efficiency,
         passed: d.passed,
         gain: d.project.gain,
+        name: nameOfJob(d.project),
         costUsd: d.project.costUsd,
       })),
     });
@@ -1798,24 +1807,65 @@ export class Career {
    * What a project would cost and deliver, before it is commissioned.
    *
    * `lapS` is seconds a lap, averaged over the races that are left, worked out by
-   * putting the finished part on this car.
+   * putting the finished part on this car. `stops` is how often the car breaks down
+   * with it. A `step` of the tree finds more or less than an ordinary job of its size.
    */
-  quoteProject(department: DepartmentId, ambition: Ambition, efficiency = false): {
-    costUsd: number; rounds: number; gain: number; qcFailure: number; lapS: number;
+  quoteProject(department: DepartmentId, ambition: Ambition, efficiency = false, step?: TreeStep): {
+    costUsd: number; rounds: number; gain: number; qcFailure: number; lapS: number; stops: number; use: AeroUse | null;
   } {
     const t = this.state.team;
     const team = this.myTeamRecord();
     const spec = AMBITION[ambition];
     const dept = t?.departments[department]
       ?? { level: 1, staff: MIN_STAFF, morale: 50 };
-    const gain = projectGain(spec, dept, department, efficiency, team?.upgrades);
+    // Every step of the tree is a new idea, so nothing is lost by having done small ones before.
+    const gain = step ? projectGain(spec, { ...dept, smallSteps: 0 }, department, efficiency, team?.upgrades) * step.worth
+      : projectGain(spec, dept, department, efficiency, team?.upgrades);
+    const key = upgradeKey(department, efficiency);
     return {
       costUsd: projectCostUsd(spec, department, dept.morale, efficiency),
       rounds: projectRounds(spec, dept, this.rules),
       gain,
-      qcFailure: qcFailureChance(spec, dept, this.rules),
-      lapS: this.lapGainOf(upgradeKey(department, efficiency), gain),
+      qcFailure: qcFailureChance(spec, dept, this.rules, testFactor(t?.departments.durability.level ?? 0)),
+      lapS: this.lapGainOf(key, gain),
+      stops: this.stopsWith(key, gain),
+      use: department === 'aero' ? aeroUse(ambition, step?.computer) : null,
     };
+  }
+
+  /** What a step of the tree would cost and deliver. */
+  quoteStep(s: TreeStep): ReturnType<Career['quoteProject']> { return this.quoteProject(s.department, s.size, !!s.efficiency, s); }
+
+  /** The chance that this car breaks down in a race, with a gain in one area. */
+  stopsWith(key: keyof TeamUpgrades, gain = 0): number {
+    const team = this.myTeamRecord();
+    if (!team) return 0;
+    const now = team.upgrades ?? emptyUpgrades();
+    return performanceOf({ ...team, upgrades: { ...now, [key]: Math.max(now[key], Math.min(UPGRADE_LIMIT[key], now[key] + gain)) } }).failureRate;
+  }
+
+  /**
+   * What is left of the wind tunnel and the computers until the next period begins.
+   *
+   * The first half of a season goes by last year's championship and the second by this one's.
+   */
+  aeroHours(): { share: number; place: number | null; hours: number; runs: number; hoursLeft: number; runsLeft: number; racesToNew: number } {
+    const t = this.state.team!, half = t.halfTime?.season === this.season.year ? t.halfTime.place : null;
+    const place = half ?? t.lastPosition ?? null, share = aeroShare(place);
+    const period = Math.floor(this.round / PERIOD_RACES);
+    const log = t.aeroLog?.season === this.season.year && t.aeroLog.period === period ? t.aeroLog : null;
+    const hours = Math.round(TUNNEL_HOURS * share), runs = Math.round(COMPUTER_RUNS * share);
+    return {
+      share, place, hours, runs, hoursLeft: Math.max(0, hours - (log?.hours ?? 0)), runsLeft: Math.max(0, runs - (log?.runs ?? 0)),
+      racesToNew: PERIOD_RACES - this.round % PERIOD_RACES,
+    };
+  }
+
+  /** Whether the rules still allow this much testing in the present period. */
+  hoursFor(use: AeroUse | null): boolean {
+    if (!use || !this.state.team) return true;
+    const a = this.aeroHours();
+    return a.hoursLeft >= use.hours && a.runsLeft >= use.runs;
   }
 
   /** Seconds a lap this car would find from a gain in one area, over the races left. */
@@ -1842,7 +1892,7 @@ export class Career {
    */
   startProject(
     department: DepartmentId, ambition: Ambition, efficiency = false,
-    opts: { allowBreach?: boolean } = {},
+    opts: { allowBreach?: boolean; step?: TreeStep } = {},
   ): { ok: boolean; reason: string; needsConfirmation?: boolean; project?: UpgradeProject } {
     const t = this.state.team;
     if (!t) return { ok: false, reason: 'Not a My Team career.' };
@@ -1859,8 +1909,13 @@ export class Career {
     if (t.projects.some((p) => p.department === department)) {
       return { ok: false, reason: `${department} is already working on something.` };
     }
+    if (t.departments[department].level < 1) return { ok: false, reason: 'There is no test house yet. Build it first.' };
 
-    const quote = this.quoteProject(department, ambition, efficiency);
+    const quote = this.quoteProject(department, ambition, efficiency, opts.step);
+    if (!this.hoursFor(quote.use)) {
+      const n = this.aeroHours().racesToNew;
+      return { ok: false, reason: `Not enough wind tunnel hours left. There are new ones in ${n} ${n === 1 ? 'race' : 'races'}.` };
+    }
     const check = this.gate(quote.costUsd, true, opts.allowBreach ?? false);
     if (!check.ok) {
       return { ok: false, reason: check.reason, needsConfirmation: check.needsConfirmation };
@@ -1875,14 +1930,34 @@ export class Career {
       costUsd: quote.costUsd,
       roundsLeft: quote.rounds,
       gain: quote.gain,
-      willFailQc: this.chance('quality', t.nextProjectId).chance(qcFailureChance(AMBITION[ambition], dept, this.rules)),
+      willFailQc: this.chance('quality', t.nextProjectId).chance(quote.qcFailure),
       startedRound: this.round,
+      ...(opts.step ? { step: opts.step.id } : {}),
     };
-    dept.smallSteps = ambition === 'refinement' ? (dept.smallSteps ?? 0) + 1 : 0;
+    dept.smallSteps = ambition === 'refinement' && !opts.step ? (dept.smallSteps ?? 0) + 1 : 0;
+    if (quote.use) {
+      const a = this.aeroHours();
+      t.aeroLog = {
+        season: this.season.year, period: Math.floor(this.round / PERIOD_RACES),
+        hours: a.hours - a.hoursLeft + quote.use.hours, runs: a.runs - a.runsLeft + quote.use.runs,
+      };
+    }
     t.projects.push(project);
     t.cashUsd -= quote.costUsd;
     t.ledger.developmentUsd += quote.costUsd;
     return { ok: true, reason: '', project };
+  }
+
+  /** Starts a step of the development tree, when everything before it is on the car. */
+  startStep(id: string, opts: { allowBreach?: boolean } = {}): ReturnType<Career['startProject']> {
+    const t = this.state.team, s = stepById(id);
+    if (!t || !s) return { ok: false, reason: 'There is no such step.' };
+    const state = stepState(t, s);
+    if (state === 'done') return { ok: false, reason: 'It is on the car already.' };
+    if (state === 'locked') {
+      return { ok: false, reason: buildingTooSmall(t, s) ? 'The building is too small for it.' : 'First: ' + missing(t, s).map((m) => m.name).join(' and ') + '.' };
+    }
+    return this.startProject(s.department, s.size, !!s.efficiency, { ...opts, step: s });
   }
 
   /**
@@ -1909,6 +1984,7 @@ export class Career {
     const t = this.state.team;
     if (!t) return { ok: false, reason: 'Not a My Team career.' };
     const dept = t.departments[department];
+    if (dept.level < 1) return { ok: false, reason: 'There is no building for them yet.' };
     const target = clamp(dept.staff + delta, MIN_STAFF, MAX_STAFF);
     const change = target - dept.staff;
     if (change === 0) {
@@ -1966,7 +2042,9 @@ export class Career {
     const remaining = Math.max(0, rounds - this.round - takes) / Math.max(1, rounds);
     const extraUpkeep = Math.round(
       (facilityUpkeepUsd(dept.level + 1) - facilityUpkeepUsd(dept.level)) * remaining);
-    const check = this.gate(cost + extraUpkeep, true, opts.allowBreach ?? false);
+    // The first people of a new department are paid from the day it opens.
+    const wages = dept.level < 1 ? Math.round(FIRST_STAFF * STAFF_WAGE_USD * remaining) : 0;
+    const check = this.gate(cost + extraUpkeep + wages, true, opts.allowBreach ?? false);
     if (!check.ok) {
       return { ok: false, reason: check.reason, needsConfirmation: check.needsConfirmation };
     }
@@ -1976,6 +2054,8 @@ export class Career {
     t.ledger.facilityUsd += cost;
     t.cashUsd -= extraUpkeep;
     t.ledger.facilityUsd += extraUpkeep;
+    t.cashUsd -= wages;
+    t.ledger.staffUsd += wages;
     // A department given a new building is a department that believes you.
     this.nudgeMorale(department, 9);
     return { ok: true, reason: '' };
@@ -2143,7 +2223,7 @@ export class Career {
   /** The whole factory at once. What a media day and a factory visit move. */
   nudgeEveryDepartment(by: number): void {
     if (this.state.team) {
-      for (const id of DEPARTMENT_IDS) this.nudgeMorale(id, by);
+      for (const id of openDepartments(this.state.team!)) this.nudgeMorale(id, by);
       return;
     }
     const n = this.state.narrative.departmentMorale;
@@ -2405,20 +2485,48 @@ export class Career {
       if (p.roundsLeft > 0) { still.push(p); continue; }
       if (p.willFailQc || !team) {
         delivered.push({ project: p, passed: false });
-        this.tell({ from: p.department, kind: 'failed', what: AMBITION[p.ambition].name });
+        this.tell({ from: p.department, kind: 'failed', what: nameOfJob(p) });
         // A part that failed is a department that knows it failed.
         this.nudgeMorale(p.department, -5);
       } else {
         const lapS = this.lapGainOf(upgradeKey(p.department, p.efficiency), p.gain);
         applyUpgrade(team, p);
-        this.tell({ from: p.department, kind: 'ready', what: AMBITION[p.ambition].name, lapS });
+        if (p.step && !t.done?.includes(p.step)) (t.done ??= []).push(p.step);
+        this.tell({ from: p.department, kind: 'ready', what: nameOfJob(p), ...(lapS > 0 ? { lapS } : {}) });
         delivered.push({ project: p, passed: true });
         this.nudgeMorale(p.department, 4);
       }
     }
     t.projects = still;
-    if (delivered.length > 0) this.refreshGrid();
+    // The real rules change the order of the hours in the middle of the year.
+    if (this.round === Math.ceil(this.calendar.length / 2)) t.halfTime = { season: this.season.year, place: Math.max(1, this.constructorPosition) };
+    const others = this.rivalsDevelop();
+    if (delivered.length > 0 || others) this.refreshGrid();
     return delivered;
+  }
+
+  /**
+   * The other teams bring parts too.
+   *
+   * A fair summary of the rules the player lives by: a part every five races or so, one in ten
+   * fails the check, a well-run team finds more, the hours in the wind tunnel go by the table,
+   * and the more a car has found the less there is left. The winter takes the same share back.
+   */
+  private rivalsDevelop(): boolean {
+    const t = this.state.team!, much = rivalFactor(this.rules);
+    if (much === 0) { delete t.rivalParts; return false; }
+    const rng = this.chance('rival-parts'), table = sortedConstructors(this.state.season.tiers.F1), brought: [string, number][] = [];
+    for (const team of this.state.world.tiers.F1.teams) {
+      if (team.id === t.teamId) continue;
+      const ready = rng.chance(0.2), passed = !rng.chance(0.1);
+      if (!ready || !passed) continue;
+      const share = aeroShare(table.findIndex((e) => e.teamId === team.id) + 1);
+      const gain = RIVAL_PART * much * (0.5 + team.developmentRate) * (0.5 + share / 2) * (1 - 0.65 * clamp01(team.development / RIVAL_LIMIT));
+      team.development += gain;
+      brought.push([team.id, gain]);
+    }
+    t.rivalParts = brought.sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    return brought.length > 0;
   }
 
   /** Somebody has news for the owner. The oldest is dropped when it was never heard. */
@@ -2443,6 +2551,7 @@ export class Career {
     for (const w of t.works) {
       if (!ready(w)) continue;
       const dept = t.departments[w.department];
+      if (dept.level < 1) dept.staff = FIRST_STAFF;
       dept.level = Math.min(MAX_FACILITY_LEVEL, dept.level + 1);
       this.tell({ from: w.department, kind: 'moved', what: 'Level ' + dept.level });
     }
@@ -2486,7 +2595,7 @@ export class Career {
       t.developmentBanRounds = penalty.developmentBanRounds;
       t.pointsDeducted = penalty.pointsDeducted;
       // Being caught is felt across the whole factory.
-      for (const id of DEPARTMENT_IDS) this.nudgeMorale(id, -8);
+      for (const id of openDepartments(t)) this.nudgeMorale(id, -8);
     } else {
       t.pointsDeducted = 0;
     }
@@ -2521,6 +2630,7 @@ export class Career {
     const t = this.state.team;
     if (!t) return;
     t.ledger = emptyLedger();
+    reopenTrees(t, DEPARTMENT_IDS);
     // Unfinished work carries on over the winter.
     if (t.powerUnitYearsLeft > 0) t.powerUnitYearsLeft--;
     // Builders work through the winter, so every new hall is open for the first race.

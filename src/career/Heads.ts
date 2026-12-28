@@ -10,7 +10,7 @@ import type { DepartmentId } from './MyTeam';
  * can be recorded once; the figures stand beside it on the screen. Teo Lindqvist, the chief
  * designer from the story, is above all four of them.
  */
-export type HeadId = DepartmentId | 'durability';
+export type HeadId = DepartmentId;
 
 export interface Head { id: HeadId; name: string; role: string; portrait: string; voice: string }
 
@@ -125,12 +125,14 @@ export function headToday(career: Career, id: HeadId): { topic: Topic; text: str
   };
   if (!t) return null;
   if (!t.met?.includes(id)) return say('hello');
-  const dept = id === 'durability' ? undefined : t.departments[id];
-  if (!dept || id === 'durability') return say('hello');
+  const dept = t.departments[id];
+  // Nothing can start before there is a test house.
+  if (dept.level < 1) return t.works?.some((w) => w.department === id) ? null : say('opens');
   if (t.projects.some((p) => p.department === id)) return say('busy');
   if (t.developmentBanRounds > 0) return null;
   const pick = engineersPick(career, id);
   if (pick) return say(dept.morale < LOW_MOOD ? 'mood' : pick.reason);
-  const least = career.quoteProject(id, 'refinement').costUsd;
-  return say(career.capHeadroomUsd() < least ? 'cap' : 'broke');
+  const least = career.quoteProject(id, 'refinement');
+  if (!career.hoursFor(least.use)) return say('hours');
+  return say(career.capHeadroomUsd() < least.costUsd ? 'cap' : 'broke');
 }

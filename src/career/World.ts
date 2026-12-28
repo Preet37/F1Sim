@@ -163,7 +163,7 @@ export interface WorldTeam {
    * work out which one it is from the stopwatch.
    */
   form: number;
-  /** Accumulated in-career development, same units as `form`. */
+  /** What a rival found during the seasons of a My Team career, same units as `form`. */
   development: number;
 
   developmentRate: number;
@@ -206,6 +206,8 @@ export interface TeamUpgrades {
   chassis: number;
   /** Adds to `powerMult` and `ersMult`, and takes off `failureRate`. */
   powertrain: number;
+  /** Taken off `failureRate`: the chance that the car stops in a race. */
+  durability: number;
   /** Seconds off `pitCrewTimeS`, which `Strategy.ts` already prices. */
   pitCrew: number;
 }
@@ -230,11 +232,12 @@ export const UPGRADE_LIMIT: TeamUpgrades = {
   aeroEfficiency: 0.10,
   chassis: 0.054,
   powertrain: 0.088,
+  durability: 0.075,
   pitCrew: 0.60,
 };
 
 export function emptyUpgrades(): TeamUpgrades {
-  return { aero: 0, aeroEfficiency: 0, chassis: 0, powertrain: 0, pitCrew: 0 };
+  return { aero: 0, aeroEfficiency: 0, chassis: 0, powertrain: 0, durability: 0, pitCrew: 0 };
 }
 
 export interface WorldDriver {
@@ -435,7 +438,7 @@ export function performanceOf(team: WorldTeam): TeamPerformance {
     // A floor rather than a subtraction to zero: no car ever finishes every
     // race, and a career where the player's entry cannot fail has removed the
     // only thing that makes a reliability project worth buying.
-    base.failureRate = Math.max(0.006, base.failureRate - up.powertrain * 0.35);
+    base.failureRate = Math.max(0.006, base.failureRate - up.powertrain * 0.35 - up.durability);
     // Two seconds is a pit stop that has already gone as well as one can.
     base.pitCrewTimeS = Math.max(1.95, base.pitCrewTimeS - up.pitCrew);
   }
@@ -601,12 +604,14 @@ export function rollOffSeasonForm(world: CareerWorld, rng: Rng): void {
        * So: the same 22%, on the same schedule. Development still compounds —
        * 78% of a large number is a large number — it just cannot run away.
        */
+      t.development *= 0.78;
       if (t.upgrades) {
         const u = t.upgrades;
         u.aero *= 0.78;
         u.aeroEfficiency *= 0.78;
         u.chassis *= 0.78;
         u.powertrain *= 0.78;
+        u.durability *= 0.78;
         // Except the pit crew. A trained crew is people, not bodywork, and
         // nobody's regulations reset them over the winter.
         u.pitCrew *= 0.94;

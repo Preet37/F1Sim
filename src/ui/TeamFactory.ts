@@ -9,6 +9,7 @@ import {
   facilityFactor, facilityUpgradeCostUsd, facilityUpkeepUsd, facilityWorkRounds, factoryAnnualCostUsd, qcFailureChance, staffFactor,
   type DepartmentId,
 } from '../career/MyTeam';
+import { FIRST_STAFF, TEST_HOUSE_CATCHES, testFactor } from '../career/DevTree';
 import { UPGRADE_LIMIT, performanceOf } from '../career/World';
 import type { BuildingId } from '../render/factory/Buildings';
 
@@ -29,7 +30,7 @@ export function paintFactory(
 function head(host: HTMLElement, career: Career, id: BuildingId, what: string): HTMLElement {
   const c = el('section', 'tm-card', host), top = el('div', 'tm-card-head', c), level = buildingLevel(career, id);
   el('h2', 'tm-pane-title', top, BUILDING_NAME[id]);
-  el('div', 'tm-card-note', top, 'Level ' + level + ' of ' + MAX_FACILITY_LEVEL);
+  el('div', 'tm-card-note', top, level < 1 ? 'Not built yet' : 'Level ' + level + ' of ' + MAX_FACILITY_LEVEL);
   pips(c, level, MAX_FACILITY_LEVEL).classList.add('big');
   el('p', 'tm-text', c, what);
   return c;
@@ -43,7 +44,7 @@ function everything(host: HTMLElement, career: Career, choose: (id: BuildingId) 
     const work = t.works?.find((w) => w.department === id), row = btn(c, '', 'tm-job', () => choose(id));
     const words = el('span', 'tm-job-words', row), level = buildingLevel(career, id);
     el('span', 'tm-job-name', words, BUILDING_NAME[id]);
-    el('span', 'tm-job-dept', words, work ? 'Being made larger, ' + races(work.roundsLeft) + ' to go' : 'Level ' + level + ' of ' + MAX_FACILITY_LEVEL);
+    el('span', 'tm-job-dept', words, work ? (level < 1 ? 'Being built, ' : 'Being made larger, ') + races(work.roundsLeft) + ' to go' : level < 1 ? 'Not built yet' : 'Level ' + level + ' of ' + MAX_FACILITY_LEVEL);
     pips(row, level, MAX_FACILITY_LEVEL);
   }
 }
@@ -71,13 +72,24 @@ function department(host: HTMLElement, career: Career, voices: FactoryVoices, id
     const box = el('div', 'tm-line', c), ready = readyFor(career, work.roundsLeft);
     el('b', '', box, 'The builders are in');
     pips(box, work.total - work.roundsLeft, work.total);
-    el('div', 'tm-line-note', box, 'Level ' + (dept.level + 1) + ' opens ' + (ready === 'next season' ? 'before next season' : 'before ' + ready) + ', in ' + races(work.roundsLeft) + '. Everybody works in the old part until then.');
+    el('div', 'tm-line-note', box, 'Level ' + (dept.level + 1) + ' opens ' + (ready === 'next season' ? 'before next season' : 'before ' + ready) + ', in ' + races(work.roundsLeft) + '.' + (dept.level < 1 ? '' : ' Everybody works in the old part until then.'));
+  } else if (dept.level < 1) {
+    const cost = facilityUpgradeCostUsd(0), facts = el('div', 'tm-facts', c);
+    el('b', 'tm-next-level', facts, 'A test house gives you');
+    fact(facts, 'A new kind of upgrade', 'Fewer breakdowns');
+    fact(facts, 'New parts that fail', Math.round(TEST_HOUSE_CATCHES * 100) + '% fewer, everywhere');
+    fact(facts, 'Building it takes', races(facilityWorkRounds(0)));
+    fact(facts, FIRST_STAFF + ' people and the building', usd(FIRST_STAFF * STAFF_WAGE_USD + facilityUpkeepUsd(1)) + ' a year');
+    const go = btn(c, 'Build it for ' + usd(cost), 'btn primary', () => void commit((o) => career.upgradeFacility(d, o), onChange, say), 'Build a test house for ' + usd(cost));
+    go.disabled = !career.canCommit(cost, { underCap: true }).ok;
+    if (go.disabled) el('div', 'tm-warn', c, 'You have ' + usd(t.cashUsd) + '. This costs more.');
   } else if (dept.level < MAX_FACILITY_LEVEL) {
     const cost = facilityUpgradeCostUsd(dept.level), more = facilityFactor(dept.level + 1) / facilityFactor(dept.level) - 1;
-    const facts = el('div', 'tm-facts', c), risk = (level: number): string => oneIn(qcFailureChance(AMBITION.development, { ...dept, level }, career.rules));
+    const facts = el('div', 'tm-facts', c), risk = (level: number): string => oneIn(qcFailureChance(AMBITION.development, { ...dept, level }, career.rules, testFactor(d === 'durability' ? level : t.departments.durability.level)));
     el('b', 'tm-next-level', facts, 'Level ' + (dept.level + 1) + ' gives you');
     fact(facts, 'Every upgrade', Math.round(more * 100) + '% bigger');
     fact(facts, 'A new part could fail', risk(dept.level + 1) + ', now ' + risk(dept.level));
+    if (d === 'durability') fact(facts, 'Parts from the others', Math.round(TEST_HOUSE_CATCHES * 100) + '% fewer fail');
     fact(facts, 'Building it takes', races(facilityWorkRounds(dept.level)));
     fact(facts, 'More to run', usd(facilityUpkeepUsd(1)) + ' a year');
     const go = btn(c, 'Build it for ' + usd(cost), 'btn primary', () => void commit((o) => career.upgradeFacility(d, o), onChange, say),
@@ -86,6 +98,7 @@ function department(host: HTMLElement, career: Career, voices: FactoryVoices, id
     go.disabled = !can.ok;
     if (!can.ok) el('div', 'tm-warn', c, 'You have ' + usd(t.cashUsd) + '. This costs more.');
   } else el('p', 'tm-text', c, 'There is no better one anywhere.');
+  if (dept.level < 1) return;
 
   const people = el('section', 'tm-card', host), top = el('div', 'tm-card-head', people);
   el('h3', 'tm-card-title', top, departmentName(d) + ' department');

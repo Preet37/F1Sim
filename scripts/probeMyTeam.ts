@@ -54,6 +54,7 @@ import {
 import { seasonComplete, simulateRound } from '../src/career/Season';
 import { specForTeam } from '../src/physics/VehicleSpec';
 import { getTeam } from '../src/data/teams';
+import { stepState, stepsOf } from '../src/career/DevTree';
 import {
   AMBITION, COST_CAP_USD, DEPARTMENT_IDS, STARTING_BUDGET_USD, capSpent,
   facilityUpgradeCostUsd, ledgerExpenditure, ledgerIncome, projectCostUsd,
@@ -478,10 +479,10 @@ check(breaches === 0,
         let guard = 0;
         while (!seasonComplete(career.world, career.season, career.tier) && guard++ < 40) {
           if (develop) {
+            // The way the screen does it: the furthest open step of the tree, or a small update.
             for (const dept of DEPARTMENT_IDS) {
-              for (const a of ['development', 'refinement'] as Ambition[]) {
-                if (career.startProject(dept as DepartmentId, a).ok) break;
-              }
+              const open = stepsOf(dept).filter((x) => stepState(career.myTeam!, x) === 'open').sort((x, y) => y.at[0] - x.at[0]);
+              if (!open.some((x) => career.startStep(x.id).ok)) career.startProject(dept, 'refinement');
             }
           }
           career.recordPlayerRound(
@@ -641,7 +642,8 @@ check(breaches === 0,
     // `allowBreach`, which is what the screen passes after a confirmation
     // naming the penalty. Without it the career refuses, which is the subject of
     // the check above rather than of this one.
-    const r = career.startProject('aero', 'concept', false, { allowBreach: true });
+    // Not aero: the wind tunnel hours would stop it long before the money does.
+    const r = career.startProject('chassis', 'concept', false, { allowBreach: true });
     if (!r.ok) { career.cancelProject(t.projects[0]?.id ?? ''); continue; }
     // Deliver instantly so the department is free to take another.
     t.projects = [];

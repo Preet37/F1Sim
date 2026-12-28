@@ -3,7 +3,9 @@ import { isFeed, isMyPost } from './Feed';
 import { SAVE_MINOR, SAVE_VERSION, playerAsWorldDriver, type CareerState } from './CareerState';
 import { HEADS } from './Heads';
 import { readRules } from './TeamRules';
-import { defaultDepartments, emptyLedger, type Ledger } from './MyTeam';
+import { defaultDepartments, emptyLedger, noTestHouse, type Ledger } from './MyTeam';
+import { stepById } from './DevTree';
+import { emptyUpgrades } from './World';
 import {
   RETAIN_GAP, emptyCareerRecord, emptyRatingsState, newContractGoal, ratingsFor,
 } from './DriverRatings';
@@ -295,7 +297,15 @@ function backfill(state: CareerState): void {
       t.ledger[line] ??= 0;
     }
     t.departments ??= defaultDepartments();
+    // A plot nobody has built on. It costs nothing, so an older career goes on as it was.
+    t.departments.durability ??= noTestHouse();
     t.projects ??= [];
+    if (t.done !== undefined) t.done = Array.isArray(t.done) ? t.done.filter((id) => !!stepById(id)) : [];
+    if (t.aeroLog !== undefined && !(t.aeroLog && [t.aeroLog.season, t.aeroLog.period, t.aeroLog.hours, t.aeroLog.runs].every(Number.isFinite))) delete t.aeroLog;
+    if (t.halfTime !== undefined && !(t.halfTime && Number.isFinite(t.halfTime.season) && Number.isFinite(t.halfTime.place))) delete t.halfTime;
+    if (t.rivalParts !== undefined && !Array.isArray(t.rivalParts)) delete t.rivalParts;
+    // A part of the car that nobody worked on before has no work in it, which is not the same as nothing written down.
+    for (const team of state.world?.tiers?.F1?.teams ?? []) if (team.upgrades) team.upgrades = { ...emptyUpgrades(), ...team.upgrades };
     if (t.works !== undefined && !(Array.isArray(t.works) && t.works.every((w) => w && t.departments[w.department] && Number.isFinite(w.roundsLeft) && Number.isFinite(w.total)))) delete t.works;
     if (t.word !== undefined && !(Array.isArray(t.word) && t.word.every((w) => w && Object.hasOwn(HEADS, w.from) && typeof w.what === 'string'))) delete t.word;
     if (t.met !== undefined && !Array.isArray(t.met)) delete t.met;
