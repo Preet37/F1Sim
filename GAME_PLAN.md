@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**209 problems found. 208 done, 1 to go.**
+**210 problems found. 209 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 62 | 62 |
+| Found later, by playing it | 63 | 63 |
 
 ## How to use a prompt
 
@@ -1871,6 +1871,15 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Why it happens.** The map has one size, and the column above it needs 712 pixels before there is room for it.
 - **Do this.** As big as what is left under the column. Below 640 pixels it stands beside the column, and where that would touch the car it goes (`src/ui/styles.css`).
 - **It is right when.** Open a race at 1366 by 650, 1366 by 610 and 960 by 540, with a yellow flag out. Nothing covers anything.
+
+### [x] NEW-63. Heads jolt while people talk
+
+> **Done.** From up to 4.3 degrees in one frame to 0.13.
+
+- **What the player sees.** On every stressed word the head drops two degrees in a single frame, and it twitches again when somebody starts or stops speaking.
+- **Why it happens.** The nod was driven by a number that jumps to one, and the slow drift of the head changed speed with the talk.
+- **Do this.** Let the nod start at rest and swing in and out, ease the talk in, and keep the drift at one speed (`src/story/people/person.ts`).
+- **It is right when.** `npm run probe:storypeople`, "Starting to speak". Watch any scene in slow motion.
 
 ---
 

@@ -63,6 +63,8 @@ export class Person implements Actor {
   private readonly look2 = { yaw: new Follow(), pitch: new Follow(), roll: new Follow() };
   private readonly eye = { yaw: 0, pitch: 0 };
   private speaking = false;
+  /** How much they are talking, which comes and goes, and the nod on a stressed word, which starts at rest. */
+  private talk = 0; private readonly knock = new Follow();
   private trip: Trip | null = null; private tripAt = 0;
   private place: Place = { x: 0, z: 0, yaw: 0 };
   private set = { x: 0, z: 0, yaw: 0 };
@@ -192,10 +194,10 @@ export class Person implements Actor {
     h.y = Math.min(h.y - 0.004 - 0.012 * w, most - 0.0015);
 
     this.gazeAt(dt);
-    const f = this.face, talk = this.speaking ? 1 : 0, nod = this.nodding(t) + f.beat * 0.075 * T.nod * talk, b = P.back;
+    const f = this.face, talk = this.talk += ((this.speaking ? 1 : 0) - this.talk) * (1 - Math.exp(-5 * dt)), nod = this.nodding(t) + this.knock.step(f.beat * talk, 14, dt) * 0.14 * T.nod, b = P.back;
     b.pitch = T.back + 0.02 * D[4].value(t, 0.17) + 0.03 * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.20 + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = lean * 0.055 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * 1.1;
     P.breath = breath; const up = T.shoulders + 0.05 * D[7].value(t, 0.2) + giggle * 0.10; P.shrug[0] = up; P.shrug[1] = up;
-    const hd = P.head; hd.yaw = this.look2.yaw.x - b.yaw - h.yaw * 1; hd.pitch = this.look2.pitch.x + T.head + nod - b.pitch * 0.85 - h.pitch + 0.02 * D[8].value(t, 0.35) - giggle * 0.05; hd.roll = this.look2.roll.step(T.tilt + (this.dart.off ? 0.05 : 0) * Math.sign(this.dart.yaw), 3, dt) + 0.030 * D[9].value(t, 0.22 + 0.2 * talk) * (1 + talk) - (b.roll + h.roll) * 0.7;
+    const hd = P.head; hd.yaw = this.look2.yaw.x - b.yaw - h.yaw * 1; hd.pitch = this.look2.pitch.x + T.head + nod - b.pitch * 0.85 - h.pitch + 0.02 * D[8].value(t, 0.35) - giggle * 0.05; hd.roll = this.look2.roll.step(T.tilt + (this.dart.off ? 0.05 : 0) * Math.sign(this.dart.yaw), 3, dt) + 0.030 * D[9].value(t, 0.3) * (1 + talk) - (b.roll + h.roll) * 0.7;
     hd.yaw = clamp(hd.yaw, -LIMITS.headYaw, LIMITS.headYaw); hd.pitch = clamp(hd.pitch, -LIMITS.headUp, LIMITS.headDown);
 
     this.moveArms(dt, t, stride, w, sat);
