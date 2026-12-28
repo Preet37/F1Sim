@@ -39,6 +39,18 @@ controls.
 
 A gamepad or a wheel works when you plug it in, and the list changes to show its buttons.
 
+### On a phone
+
+Hold it sideways and turn it like a steering wheel. The brake is under your left thumb and the
+accelerator under your right. Keep holding the brake once you have stopped and the car goes
+backwards. Nothing on the screen stands in front of your car.
+
+![A race on a phone](docs/images/phone.jpg)
+
+A phone only tells a page how it is being held when the address starts with `https`, so open the
+game from a web host and not from your own computer's address. Anywhere else, and if you would
+rather not tilt, there is a thumb stick on the left with both pedals on the right.
+
 ## What you can play
 
 ![The main menu](docs/images/menu.jpg)
