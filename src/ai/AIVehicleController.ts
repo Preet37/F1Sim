@@ -696,6 +696,10 @@ const BLOCKAGE_PAST_M = 2.35;
 const BLOCKAGE_PASS_MS = 24;
 /** Straight, in seconds, that is worth starting a move on. */
 const PASS_STRAIGHT_S = 2.2;
+/** Speed from which Override gives more than every car has, m/s: 290 km/h. */
+const OVERRIDE_FROM_MS = 80.6;
+/** A car this close behind has earned Override, or is about to, seconds. */
+const OVERRIDE_GAP_S = 1;
 /** The share of the brakes a car ahead has to need before anybody brakes for it. */
 const CAR_BRAKE_SHARE = 0.55;
 /** Closer than half of this there is no waiting, and past one and a half all of it, seconds. */
@@ -2631,6 +2635,8 @@ export class AIVehicleController {
    */
   private chooseErsMode(car: VehiclePhysics, s: number, p: AIPerception): ErsMode {
     if (p.neutralised || this.controls.pitLimiter) return 'harvest';
+    // What came with Override goes where the others have no electric power left.
+    if (car.overrideExtraJ > 0 && car.speedMs > OVERRIDE_FROM_MS) return 'overtake';
     if (car.ersChargePercent < 0.12) return 'harvest';
 
     const attacking = this.state === 'OVERTAKE' && !(p.ahead?.limping ?? false);
@@ -2638,8 +2644,14 @@ export class AIVehicleController {
     if (attacking) return 'overtake';
     if (defending) return car.ersChargePercent > 0.4 ? 'push' : 'balanced';
     // Close behind with a straight to come is what a full battery is saved for.
-    if (p.ahead !== null && p.ahead.gapS < 1 && car.ersChargePercent > 0.35
-      && this.straightLeftS(s, Math.max(car.speedMs, 20)) > PASS_STRAIGHT_S) return 'push';
+    const run = (p.ahead !== null && p.ahead.gapS < 1) || (p.behind !== null && p.behind.gapS < OVERRIDE_GAP_S)
+      ? this.straightLeftS(s, Math.max(car.speedMs, 20)) : 0;
+    if (p.ahead !== null && p.ahead.gapS < 1 && car.ersChargePercent > 0.35 && run > PASS_STRAIGHT_S) {
+      return car.overrideReady ? 'overtake' : 'push';
+    }
+    // And with somebody that close behind, who has more power than you have at the end of it.
+    if (car.spec.rules === 'f1' && p.behind !== null && p.behind.gapS < OVERRIDE_GAP_S
+      && car.ersChargePercent > 0.25 && run > PASS_STRAIGHT_S) return 'push';
 
     // Deploy on the exit of a corner onto a straight, which is where energy
     // converts most efficiently into lap time.

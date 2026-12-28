@@ -13,7 +13,11 @@ export const MGU_K_MAX_W = 350_000;
 export const BATTERY_SWING_J = 4_000_000;
 /** What a lap may put into the battery where the circuit asks for no less, J. */
 export const HARVEST_PER_LAP_J = 8_500_000;
-/** And on top of that for a car that has Override, J. */
+/**
+ * And on top of that for a car that has Override, J. The rules let it charge that
+ * much more in the lap. Here it is handed over when Override is earned: few laps
+ * in the game come near the limit, and what cannot be felt is not a reward.
+ */
 export const OVERRIDE_EXTRA_J = 500_000;
 
 /**

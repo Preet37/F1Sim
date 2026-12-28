@@ -41,7 +41,7 @@ export interface SchoolOptions {
 }
 
 /** What Owen says as each one comes up, in the same order as the steps. */
-const SAID = ['out', 'speed', 'line', 'brake', 'battery', 'drs', 'view', 'pit', 'box', 'leave'];
+const SAID = ['out', 'speed', 'line', 'brake', 'battery', 'override', 'view', 'pit', 'box', 'leave'];
 
 function steps(autoBrake: boolean, k: () => SchoolKeys): Task<SchoolCar>[] {
   let slowedFrom = 0;
@@ -80,8 +80,8 @@ function steps(autoBrake: boolean, k: () => SchoolKeys): Task<SchoolCar>[] {
       done: (car, start) => car.battery !== start.battery,
     },
     {
-      title: 'DRS, for overtaking',
-      say: () => `Get within a second of the car in front and DRS lights up on the next straight. Hold ${k().drs} and your rear wing opens, which makes you faster. There is nobody to chase today.`,
+      title: 'Override, for overtaking',
+      say: () => `Both wings open on the straights and shut for the corners, by themselves. Get within a second of the car in front and you also have Override: hold ${k().drs} for full power. There is nobody to chase today.`,
     },
     {
       title: 'Find your view',

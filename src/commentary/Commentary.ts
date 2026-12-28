@@ -653,7 +653,8 @@ export class Commentary {
       ...(train ? [['battle.train', { whom: whoFill(head) }] as const] : []),
       ...(long && this.random() < 0.6 ? [['battle.long', fills] as const] : []),
       ...(close ? [['battle.close', fills] as const] : []),
-      ...(!close && (this.watch.closing[f.back.index] ?? 0) < 0 ? [['battle', fills] as const] : []),
+      ...(!close && (this.watch.closing[f.back.index] ?? 0) < 0
+        ? [[f.back.physics.spec.rules === 'junior' && this.random() < 0.12 ? 'battle.drs' : 'battle', fills] as const] : []),
       ['battle.close', fills], ...(long ? [['battle.long', fills] as const] : []),
     ];
   }

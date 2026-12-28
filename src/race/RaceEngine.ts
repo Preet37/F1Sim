@@ -170,6 +170,8 @@ const GARAGE_RELEASE_GAP_S = 3.4;
 const PIT_EXIT_BLEND_M = 260;
 /** How far outside the solid line at the pit exit a car's middle keeps: half its width and a metre. */
 const PIT_LINE_CLEAR_M = 1.95;
+/** How far past a detection line a car has just crossed it, at 20 looks a second. */
+const DETECTION_REACH_M = 14;
 
 /**
  * How near its own box a car has to be for the crew to take it, metres.
@@ -1601,7 +1603,8 @@ export class RaceEngine {
     if (this.timingAccumulator >= 0.05) {
       this.timingAccumulator = 0;
       this.updateStandings();
-      this.updateDrsEligibility();
+      if (this.cars[0]?.physics.spec.rules === 'f1') this.updateOverride();
+      else this.updateDrsEligibility();
     }
 
     // 2. Per-car update.
@@ -2887,7 +2890,7 @@ export class RaceEngine {
         const zone = zones[z];
         // Have we just passed this zone's detection point?
         const dToDetection = loopDelta(car.s, zone.detectionS, this.track.length);
-        if (dToDetection > -14 && dToDetection <= 0) {
+        if (dToDetection > -DETECTION_REACH_M && dToDetection <= 0) {
           const ahead = car.perception.ahead;
           const withinASecond = ahead !== null && ahead.gapS <= 1.0;
           car.drsEligible = withinASecond;
@@ -2904,6 +2907,41 @@ export class RaceEngine {
           car.drsEligibleZone = -1;
         }
       }
+    }
+  }
+
+  /** True once the leader has crossed the line that Override is measured at, on a clear road. */
+  private overrideOpen = false;
+
+  /**
+   * Override: a car within a second of the one in front, at one line on the lap,
+   * has more electric power until it comes to that line again.
+   *
+   * It waits until the leader has crossed the line, after the start and after
+   * every safety car, and there is none on a wet road. In practice and
+   * qualifying everybody has it on every lap. (FIA 2026 regulations, Section B.)
+   */
+  private updateOverride(): void {
+    const line = this.track.def.drsZones[0];
+    if (!line) return;
+    const race = this.config.kind === 'race';
+    if (this.weather.wetness >= WET_WINGS || this.raceControl.neutralisation !== 'none') {
+      this.overrideOpen = false;
+      for (const car of this.cars) car.physics.loseOverride();
+      return;
+    }
+    // In the order they are running, so that the leader opens it for those behind.
+    for (const car of this.standings) {
+      if (car.retired || car.inPitLane) { car.physics.loseOverride(); continue; }
+      const past = loopDelta(line.detectionS, car.s, this.track.length);
+      if (past < 0 || past >= DETECTION_REACH_M) {
+        if (!race && !car.physics.overrideReady) car.physics.earnOverride();
+        continue;
+      }
+      if (car === this.standings[0]) this.overrideOpen = true;
+      const { ahead } = car.perception;
+      if (!race || (this.overrideOpen && ahead !== null && ahead.gapS <= 1)) car.physics.earnOverride();
+      else car.physics.loseOverride();
     }
   }
 

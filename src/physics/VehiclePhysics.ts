@@ -108,6 +108,8 @@ const HYBRID_MODES: Record<ErsMode, { floor: number | null; drain: number }> = {
 };
 /** Share of the engine's spare power that charges the battery at part throttle. */
 const PART_THROTTLE_HARVEST_SHARE = 0.8;
+/** Charge at which a driver is told that the battery is empty. */
+const EMPTY_BELOW = 0.12;
 /** Water on the road, 0..1, from which the wings stay shut and the motor is held back. */
 export const WET_WINGS = 0.25;
 const WET_ELECTRIC_W = 250_000;
@@ -525,11 +527,13 @@ export class VehiclePhysics {
   /** Energy put into the battery this lap, J, and the most a lap may. Set by the race sim. */
   harvestedThisLapJ = 0;
   harvestLimitJ = Infinity;
-  /** Whether this car has earned Override. Set by the race sim, like `drsAvailable`. */
+  /** Whether this car has earned Override, until it is next measured. See `earnOverride`. */
   overrideReady = false;
+  /** What is left of the energy that came with it, J. Spent before the battery is. */
+  overrideExtraJ = 0;
   /** True while Override is giving more than the car would have without it. */
   overrideActive = false;
-  /** Flat out at speed with the battery too low to help: the car stops gaining speed. */
+  /** Flat out at speed with nothing in the battery to help: the car stops gaining speed. */
   clipping = false;
 
   private shiftTimer = 0;
@@ -1068,6 +1072,17 @@ export class VehiclePhysics {
     this.rearTires.fit(compound, blanketTempC);
   }
 
+  /** A second or less behind somebody at the line: full power higher up, and some to do it with. */
+  earnOverride(): void {
+    this.overrideReady = true;
+    this.overrideExtraJ = OVERRIDE_EXTRA_J;
+  }
+
+  loseOverride(): void {
+    this.overrideReady = false;
+    this.overrideExtraJ = 0;
+  }
+
   /** Resets the per-lap energy allowances. */
   onLapComplete(): void {
     this.deployedThisLapJ = 0;
@@ -1119,7 +1134,7 @@ export class VehiclePhysics {
     const share = this.spec.ersPowerW / MGU_K_MAX_W;
     const without = electricLimitW(speed, false);
     this.overrideActive = this.overrideReady && c.ersMode === 'overtake'
-      && c.throttle > 0.5 && this.batteryJ > 0;
+      && c.throttle > 0.5 && this.batteryJ + this.overrideExtraJ > 0;
     if (this.overrideActive) return electricLimitW(speed, true) * share;
     // On a wet road the motor is held to 250 kW, whoever is close to whom.
     return (wetness >= WET_WINGS ? Math.min(without, WET_ELECTRIC_W) : without) * share;
@@ -1401,9 +1416,12 @@ export class VehiclePhysics {
     let deployFull: number;
     if (hybrid) {
       const limitW = this.electricRoomW(c, speed, env.wetness);
-      deployFull = this.batteryJ <= 0 || hybridMode.floor === null ? 0
-        : limitW * lowSpeedShare(speed) * spendShare(this.batteryJ / spec.batteryCapacityJ, speed, hybridMode.floor);
-      this.clipping = throttle > 0.9 && speed > 55 && limitW > 0 && deployFull < limitW * 0.25;
+      const share = this.overrideActive && this.overrideExtraJ > 0 ? 1
+        : hybridMode.floor === null || this.batteryJ <= 0 ? 0
+          : spendShare(this.batteryJ / spec.batteryCapacityJ, speed, hybridMode.floor);
+      deployFull = limitW * lowSpeedShare(speed) * share;
+      this.clipping = throttle > 0.9 && speed > 55 && limitW > 0 && this.ersChargePercent < EMPTY_BELOW
+        && deployFull < limitW * 0.4;
     } else {
       deployFull = spec.ersPowerW * ersModeNow.deploy;
       if (this.batteryJ <= 0 || this.deployedThisLapJ >= spec.batteryCapacityJ) deployFull = 0;
@@ -1419,7 +1437,7 @@ export class VehiclePhysics {
     /** What the battery will still take, W. */
     const batteryRoomW = Math.max(0, Math.min(
       spec.batteryCapacityJ - this.batteryJ,
-      this.harvestLimitJ + (this.overrideReady ? OVERRIDE_EXTRA_J : 0) - this.harvestedThisLapJ,
+      this.harvestLimitJ - this.harvestedThisLapJ,
     )) / dt;
     /** What the generator may take at this speed with the brake off, W. */
     const harvestRoomW = !this.inReverse && brake < 0.05 && vx > 8
@@ -1447,7 +1465,9 @@ export class VehiclePhysics {
       this.powerOutputW = totalPower;
       this.ersDeployW = deployW;
 
-      this.batteryJ = Math.max(0, this.batteryJ - deployW * dt);
+      const extraJ = this.overrideActive ? Math.min(this.overrideExtraJ, deployW * dt) : 0;
+      this.overrideExtraJ -= extraJ;
+      this.batteryJ = Math.max(0, this.batteryJ - (deployW * dt - extraJ));
       this.deployedThisLapJ += deployW * dt;
 
       driveForce = wheelForceFor(totalPower);

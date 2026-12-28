@@ -6,7 +6,10 @@
  *      FIA marked and nowhere else, and has them shut when it brakes.
  *   2  Not on a wet road, and not before the first corner of a race.
  *   3  A Formula 2 car still has a DRS flap, and only in the DRS zones.
- *   4  A driver who works the wings and shuts them late needs more road to stop.
+ *   4  A car within a second at the line has Override for a lap, one further back
+ *      has not, and nobody has it on a wet road.
+ *   5  Override makes a car faster at the end of a straight, and is used up.
+ *   6  A driver who works the wings and shuts them late needs more road to stop.
  *
  * Run: npm run probe:car2026
  */
@@ -102,17 +105,62 @@ console.log('\nFormula 2');
   check(inside > 0 && outside === 0, 'a DRS flap that opens in the DRS zones and nowhere else');
 }
 
+const HANDS_OFF: VehicleControls = {
+  steer: 0, throttle: 0, brake: 0, drsRequested: false, ersMode: 'balanced',
+  gearRequest: 0, pitLimiter: false, speedLimitMs: 0, reverse: false,
+};
+const env: EnvironmentState = {
+  trackTempC: 38, airTempC: 25, wetness: 0, surfaceGrip: 1, airDensityRatio: 1, abrasion: 1,
+};
+
+console.log('\nOverride');
+{
+  const e = session('monza', { kind: 'race', durationS: 0, laps: 10 });
+  const [lead, near, far] = e.cars;
+  only(e, [lead, near, far]);
+  const line = e.track.def.drsZones[0].detectionS;
+  const put = (car: CarEntry, s: number): void => {
+    const at = ((s % e.track.length) + e.track.length) % e.track.length;
+    const i = e.track.indexAt(at);
+    car.placeOnTrack(e.track, at, e.track.lineOffset[i], e.track.targetSpeed[i]);
+    car.lap = 2;
+  };
+  put(lead, line - 120); put(near, line - 170); put(far, line - 420);
+  let who = '';
+  run(e, 12, () => {
+    who = [lead, near, far].map((c) => (c.physics.overrideReady ? 'yes' : 'no')).join(' ');
+    return [lead, near, far].every((c) => Math.abs(c.s - line) > 60 && c.s > 0 && c.s < 2000);
+  });
+  check(who === 'no yes no', `the leader, half a second behind, four seconds behind: ${who}`);
+  let neutral = false;
+  near.physics.earnOverride();
+  e.weather.forceRain(1, true);
+  run(e, 40, () => { neutral = e.weather.wetness > 0.3; return neutral; });
+  run(e, 0.2);
+  check(neutral && !near.physics.overrideReady, 'and nobody has it on a wet road');
+}
+{
+  const straight = (over: Partial<VehicleControls>, override: boolean): { kph: number; leftJ: number } => {
+    const car = new VehiclePhysics({ ...BASE_F1_SPEC }, 'medium');
+    car.placeAt(0, 0, 0, 200 / 3.6);
+    car.drsAvailable = true;
+    car.batteryJ = 2_000_000;
+    if (override) car.earnOverride();
+    const c = { ...HANDS_OFF, throttle: 1, ...over };
+    for (let t = 0; t < 9; t += PHYSICS_DT) car.step(PHYSICS_DT, c, env);
+    return { kph: car.speedKph, leftJ: car.overrideExtraJ };
+  };
+  const usual = straight({}, false), full = straight({ ersMode: 'overtake' }, false), over = straight({ ersMode: 'overtake' }, true);
+  check(over.kph > full.kph + 3 && full.kph >= usual.kph,
+    `nine seconds from 200 km/h: ${usual.kph.toFixed(0)} balanced, ${full.kph.toFixed(0)} full power, ${over.kph.toFixed(0)} with Override`);
+  check(over.leftJ === 0, 'and what came with it is spent');
+}
+
 console.log('\nShut late, by hand');
 {
-  const env: EnvironmentState = {
-    trackTempC: 38, airTempC: 25, wetness: 0, surfaceGrip: 1, airDensityRatio: 1, abrasion: 1,
-  };
   const stop = (lateS: number): number => {
     const car = new VehiclePhysics({ ...BASE_F1_SPEC }, 'medium');
-    const c: VehicleControls = {
-      steer: 0, throttle: 1, brake: 0, drsRequested: true, wingsByHand: true, ersMode: 'balanced',
-      gearRequest: 0, pitLimiter: false, speedLimitMs: 0, reverse: false,
-    };
+    const c = { ...HANDS_OFF, throttle: 1, drsRequested: true, wingsByHand: true };
     car.placeAt(0, 0, 0, 300 / 3.6);
     car.drsAvailable = true;
     for (let t = 0; t < 0.6; t += PHYSICS_DT) car.step(PHYSICS_DT, c, env);

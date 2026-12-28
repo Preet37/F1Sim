@@ -3379,7 +3379,7 @@ class Game {
           k.toggle(panel, {
             name: 'Open the wings yourself',
             note: s.manualWings
-              ? 'Hold the button on a straight, and let go before you brake. Open wings do not grip.'
+              ? 'Hold the wing button (Shift) on a straight, and let go before you brake. Open wings do not grip.'
               : 'A Formula 1 car opens both wings on the straights and shuts them for the corner by itself.',
             value: s.manualWings,
             onChange: (v) => {
@@ -5715,16 +5715,16 @@ class Game {
           return {
             ...(wheel ? { throttle: 'the accelerator', brake: 'the brake pedal', steer: 'Turn the wheel' }
               : { throttle: 'the right trigger', brake: 'the left trigger', steer: 'Use the left stick' }),
-            battery: pad('ers'), drs: pad('drs'), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'), skip: this.skipKey(),
+            battery: pad('ers'), drs: this.overrideKey(), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'), skip: this.skipKey(),
           };
         }
         if (from === 'touch' || from === 'tilt') {
           return {
             throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Turn the phone like a steering wheel' : 'Slide your left thumb, anywhere on the left,',
-            battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
+            battery: 'Battery', drs: this.overrideKey(), camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
           };
         }
-        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
+        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: this.overrideKey(), camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
       },
       speak: (key, waits) => {
         const me = this.engine?.playerCar, turns = radio(key);
@@ -5733,6 +5733,29 @@ class Game {
       onRace: () => leave(() => this.showSessionSelect(true)),
       onLeave: () => leave(() => this.showMenu()),
     });
+  }
+
+  /** What to hold for Override, in the words of whatever is in the player's hands. */
+  private overrideKey(): string {
+    const byHand = this.input.wings === 'hand';
+    const from = this.input.lastSource;
+    if (from === 'gamepad') return this.padButton(byHand ? 'overtake' : 'drs');
+    if (from === 'touch' || from === 'tilt') return byHand ? 'Battery' : 'Override';
+    return byHand ? 'Q' : 'Shift';
+  }
+
+  /** Times the player has been told what Override is for. Once they have used it they know. */
+  private overrideTold = 0;
+  private overrideWas = false;
+
+  private tellOverride(engine: RaceEngine, player: CarEntry): void {
+    const { overrideReady, overrideActive } = player.physics;
+    if (overrideActive) this.overrideTold = 3;
+    if (overrideReady && !this.overrideWas && this.overrideTold < 3 && engine.config.kind === 'race' && !this.finish) {
+      this.overrideTold++;
+      this.renderer.say('You are close', 'Hold ' + this.overrideKey() + ' for full power.', 4000);
+    }
+    this.overrideWas = overrideReady;
   }
 
   /**
@@ -7755,6 +7778,7 @@ class Game {
         }
         if (this.practice && !this.clock.paused) this.practice.update(engine, now);
         this.noteSession(engine, player);
+        this.tellOverride(engine, player);
         if (this.input.helpToggled) {
           this.helpVisible = !this.helpVisible;
           this.helpShownAt = performance.now();
@@ -7966,7 +7990,7 @@ class Game {
     const touch = this.input.lastSource === 'touch' || this.input.lastSource === 'tilt';
     const pad = this.input.lastSource === 'gamepad';
     this.hud.setControlNames(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N',
-      pad ? this.padButton('ers') : 'E', pad ? this.padButton('drs') : 'Shift');
+      pad ? this.padButton('ers') : 'E', pad ? this.padButton('drs') : 'Shift', this.overrideKey());
     this.pitSounds(engine, player);
 
     if (relevant) {

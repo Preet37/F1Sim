@@ -4,7 +4,9 @@ import { getCompound, compoundInk } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
-import { BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type TyreHeat } from '../race/WheelData';
+import {
+  BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, newCarEnergy, readCarEnergy, tyreHeat, type TyreHeat,
+} from '../race/WheelData';
 import type { CarEntry } from '../race/CarEntry';
 import type { OfferAbout } from '../race/StrategyWatch';
 import type { InputController } from '../input/InputController';
@@ -211,6 +213,10 @@ export class Hud {
   /** The control that changes the battery, or nothing on a touch screen. */
   private batteryKey = 'E';
   private drsKey = 'Shift';
+  private overrideKey = 'Shift';
+  private readonly energy = newCarEnergy();
+  private overrideRow!: HTMLElement;
+  private overrideState!: HTMLElement;
   /** What to press to pit, in the words of whatever the player is holding. */
   pitAction = 'PRESS L';
   private answerKeys: { yes: string; no: string } | null = null;
@@ -655,6 +661,9 @@ export class Hud {
     this.ersPercent = this.el('hud-erspercent', this.ersBadge, '0%');
     const ersBar = this.el('hud-ersbar', this.ersBadge);
     this.ersFill = this.el('hud-ersfill', ersBar);
+    this.overrideRow = this.el('hud-override', this.ersBadge);
+    this.el('hud-overridename', this.overrideRow, 'Override');
+    this.overrideState = this.el('hud-overridestate', this.overrideRow, '');
 
     // --- Bottom left: tyres and fuel --------------------------------------
     const carPanel = this.el('hud-panel hud-carstate', this.root);
@@ -1292,8 +1301,18 @@ export class Hud {
     setText(this.ersMode, BATTERY_MODES[mode] + (this.batteryKey ? ' · ' + this.batteryKey : ''));
     // An arrow while energy is going in: under braking, and off the throttle.
     const charging = p.ersHarvestW > CHARGING_W && p.ersChargePercent < 0.995;
-    setText(this.ersPercent, (charging ? '▲ ' : '') + Math.round(p.ersChargePercent * 100) + '%');
-    setStyle(this.ersPercent, 'color', charging ? 'var(--good)' : '');
+    const energy = readCarEnergy(p, this.energy);
+    setText(this.ersPercent, energy.clipping ? 'Empty' : (charging ? '▲ ' : '') + Math.round(p.ersChargePercent * 100) + '%');
+    setStyle(this.ersPercent, 'color', charging ? 'var(--good)' : energy.clipping ? 'var(--bad)' : '');
+
+    // Override: earned by being close, and one word for where the driver is with it.
+    const { override } = energy;
+    setStyle(this.overrideRow, 'display', override === null ? 'none' : '');
+    if (override !== null) {
+      setClass(this.overrideRow, 'hud-override is-' + override);
+      setText(this.overrideState, override === 'on' ? 'On' : override === 'used' ? 'Used'
+        : override === 'off' ? 'Under 1 second' : this.overrideKey ? 'Hold ' + this.overrideKey : 'Ready');
+    }
     setClass(this.ersBadge, 'hud-ersbadge ers-' + mode);
 
     // The brake knob, shown in place of the battery for a moment after a click.
@@ -2589,9 +2608,10 @@ export class Hud {
   get asked(): boolean { return this.question !== null && !this.pitSheetOpen; }
 
   /** Tells the player what their own controls are called. */
-  setControlNames(name: string, touch: boolean, yes: string, no: string, battery: string, drs: string): void {
+  setControlNames(name: string, touch: boolean, yes: string, no: string, battery: string, drs: string, override: string): void {
     this.batteryKey = touch ? '' : battery;
     this.drsKey = touch ? '' : drs;
+    this.overrideKey = touch ? '' : override;
     this.pitAction = (touch ? 'TAP ' : 'PRESS ') + name;
     const label = touch ? 'Pit' : 'Pit · ' + name;
     setText(this.pitButton, label);
@@ -3210,8 +3230,14 @@ export class Hud {
     setClass(this.brakePad, 'touch-pad touch-brake' + (input.brakeHeld ? ' active' : ''));
     // The two buttons say what the wheel's own lights and bar say on a bigger screen.
     const p = player.physics;
-    setClass(this.drsPad, 'touch-pad touch-drs' + (p.drsOpen ? ' active' : p.drsAvailable ? ' armed' : ''));
-    setText(this.drsPad, p.drsOpen ? 'DRS\nopen' : p.drsAvailable ? 'DRS\nready' : 'DRS');
+    // The wing button, or Override where the wings look after themselves.
+    const mine = input.wings !== 'auto';
+    const { override } = readCarEnergy(p, this.energy);
+    const lit = mine ? p.drsOpen : p.overrideActive || (input.drsHeld && override !== null);
+    const armed = mine ? p.drsAvailable : override === 'ready';
+    setClass(this.drsPad, 'touch-pad touch-drs' + (lit ? ' active' : armed ? ' armed' : ''));
+    setText(this.drsPad, mine ? (input.wings === 'drs' ? 'DRS' : 'Wings') + (p.drsOpen ? '\nopen' : p.drsAvailable ? '\nready' : '')
+      : override === 'on' ? 'Override\non' : override === 'ready' ? 'Override\nready' : 'Full\npower');
     setText(this.batteryPad, 'Battery ' + Math.round(p.ersChargePercent * 100) + '%\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
   }

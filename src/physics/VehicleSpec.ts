@@ -377,11 +377,11 @@ export const BASE_F1_SPEC: VehicleSpec = {
   maxHarvestW: MGU_K_MAX_W,
 
   // The FIA aimed at up to 30 per cent less downforce and 55 less drag. This is
-  // 12 less downforce, and 30 less drag with the wings shut or 52 with them open:
+  // 12 less downforce, and 27 less drag with the wings shut or 49 with them open:
   // tuned until the car was as far in front of Formula 2 as the real one was in
   // 2026, and as fast at the end of Monza's straight. See `scripts/probeTiers.ts`.
   clBase: 2.9,
-  cdBase: 0.57,
+  cdBase: 0.6,
   drsDragReduction: 0.31,
   drsDownforceLoss: 0.35,
   // Art. C3.10.10 and C3.11.6: 400 ms from one position to the other.

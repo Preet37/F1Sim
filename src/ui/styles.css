@@ -1198,6 +1198,11 @@ canvas#view {
 .hud-drs.drs-open { background: var(--good); color: #06210f; }
 .hud-ersbar { grid-column: 1 / -1; height: 9px; background: rgba(255, 255, 255, 0.14); border-radius: 5px; overflow: hidden; }
 .hud-ersfill { height: 100%; width: 100%; background: var(--battery); }
+/* Override: grey until it is earned, amber while it waits, the battery's own red in use. */
+.hud-override { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #8f9aa8; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.hud-override.is-ready { background: var(--warn); color: #1d1300; }
+.hud-override.is-on { background: #ff5148; color: #fff; }
+.hud-overridestate { font-weight: 600; }
 
 /* --- Tyres and fuel: the CAR column, on the right --------------------
    "this information should be to the right with the rest of the car
