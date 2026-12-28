@@ -1,7 +1,7 @@
 import type { Career } from './Career';
 import { lapGainS, type LapWorth } from './CarPace';
 import {
-  AMBITION_IDS, COST_CAP_USD, DEPARTMENT_IDS, commercialIncomePerRound, factoryAnnualCostUsd,
+  AMBITION_IDS, COST_CAP_USD, DEPARTMENT_IDS, commercialIncomePerRound, facilityUpkeepUsd, factoryAnnualCostUsd,
   prizeMoneyFor, type Ambition, type DepartmentId,
 } from './MyTeam';
 import { performanceOf, type TeamUpgrades } from './World';
@@ -31,11 +31,13 @@ export function outlook(career: Career): Outlook {
   const position = Math.max(1, career.constructorPosition);
   const prizeUsd = prizeMoneyFor(position);
   const factory = factoryAnnualCostUsd(t.departments);
+  // Whatever is being built will be open, and has to be heated, next year.
+  const opening = (t.works?.length ?? 0) * facilityUpkeepUsd(1);
   const engine = career.engineOffers().find((o) => o.unit.id === t.powerUnitId)?.costUsd ?? 0;
   return {
     sponsorsLeftUsd, prizeUsd, position,
     yearEndUsd: t.cashUsd + sponsorsLeftUsd + prizeUsd,
-    nextSeasonUsd: factory.staffUsd + factory.facilityUsd + engine + (career.teammate()?.salaryUsd ?? 0),
+    nextSeasonUsd: factory.staffUsd + factory.facilityUsd + opening + engine + (career.teammate()?.salaryUsd ?? 0),
   };
 }
 

@@ -14,7 +14,7 @@ import {
   MIN_STAFF, NEW_TEAM_CHASSIS, PIT_CREW_STEP_USD, STAFF_WAGE_USD,
   STARTING_BUDGET_USD, applyUpgrade, breachPenaltyFor, capSpent,
   commercialIncomePerRound, defaultDepartments, emptyLedger, engineBreakFeeUsd,
-  engineOffers, facilityUpgradeCostUsd, facilityUpkeepUsd, factoryAnnualCostUsd,
+  engineOffers, facilityWorkRounds, type BuildingWork, facilityUpgradeCostUsd, facilityUpkeepUsd, factoryAnnualCostUsd,
   generateFreeAgents, investInPitCrew, prizeMoneyFor, projectCostUsd,
   projectGain, projectRounds, qcFailureChance,
   type Ambition, type BreachPenalty, type DepartmentId, type Ledger,
@@ -1928,7 +1928,7 @@ export class Career {
     return { ok: true, reason: '' };
   }
 
-  /** Builds the next level of a facility. Capital cost, under the cap. */
+  /** Starts building the next level of a facility. Capital cost, under the cap, paid on the first day. */
   upgradeFacility(
     department: DepartmentId, opts: { allowBreach?: boolean } = {},
   ): { ok: boolean; reason: string; needsConfirmation?: boolean } {
@@ -1938,7 +1938,10 @@ export class Career {
     if (dept.level >= MAX_FACILITY_LEVEL) {
       return { ok: false, reason: 'This facility is already at level ' + MAX_FACILITY_LEVEL + '.' };
     }
-    const cost = facilityUpgradeCostUsd(dept.level);
+    if (t.works?.some((w) => w.department === department)) {
+      return { ok: false, reason: 'They are still building there. One thing at a time.' };
+    }
+    const cost = facilityUpgradeCostUsd(dept.level), takes = facilityWorkRounds(dept.level);
     // The upkeep of the new level for the rest of this season, WORKED OUT
     // BEFORE THE GATE AND PUT THROUGH IT.
     //
@@ -1951,7 +1954,7 @@ export class Career {
     // headline price of the building. See `probe:myteam` invariant 3b, which
     // puts the cap in exactly that window on purpose.
     const rounds = this.calendar.length;
-    const remaining = Math.max(0, rounds - this.round) / Math.max(1, rounds);
+    const remaining = Math.max(0, rounds - this.round - takes) / Math.max(1, rounds);
     const extraUpkeep = Math.round(
       (facilityUpkeepUsd(dept.level + 1) - facilityUpkeepUsd(dept.level)) * remaining);
     const check = this.gate(cost + extraUpkeep, true, opts.allowBreach ?? false);
@@ -1959,7 +1962,7 @@ export class Career {
       return { ok: false, reason: check.reason, needsConfirmation: check.needsConfirmation };
     }
 
-    dept.level++;
+    (t.works ??= []).push({ department, roundsLeft: takes, total: takes });
     t.cashUsd -= cost;
     t.ledger.facilityUsd += cost;
     t.cashUsd -= extraUpkeep;
@@ -2382,6 +2385,8 @@ export class Career {
       this.state.narrative.fanRating, this.calendar.length);
 
     if (t.developmentBanRounds > 0) t.developmentBanRounds--;
+    for (const w of t.works ?? []) w.roundsLeft--;
+    this.openBuildings((w) => w.roundsLeft <= 0);
 
     const team = this.myTeamRecord();
     const delivered: ProjectDelivery[] = [];
@@ -2402,6 +2407,14 @@ export class Career {
     t.projects = still;
     if (delivered.length > 0) this.refreshGrid();
     return delivered;
+  }
+
+  /** The builders leave, and the department moves in. */
+  private openBuildings(ready: (w: BuildingWork) => boolean): void {
+    const t = this.state.team;
+    if (!t?.works) return;
+    for (const w of t.works) if (ready(w)) t.departments[w.department].level = Math.min(MAX_FACILITY_LEVEL, t.departments[w.department].level + 1);
+    t.works = t.works.filter((w) => !ready(w));
   }
 
   /**
@@ -2476,11 +2489,10 @@ export class Career {
     const t = this.state.team;
     if (!t) return;
     t.ledger = emptyLedger();
-    // Projects do not survive a regulation change. Anything unfinished at the
-    // end of a season is written off, which is why a concept started in round
-    // ten is a bad idea and why the screen says how many rounds are left.
     // Unfinished work carries on over the winter.
     if (t.powerUnitYearsLeft > 0) t.powerUnitYearsLeft--;
+    // Builders work through the winter, so every new hall is open for the first race.
+    this.openBuildings(() => true);
     this.beginTeamSeason();
   }
 

@@ -293,6 +293,7 @@ function backfill(state: CareerState): void {
     }
     t.departments ??= defaultDepartments();
     t.projects ??= [];
+    if (t.works !== undefined && !(Array.isArray(t.works) && t.works.every((w) => w && t.departments[w.department] && Number.isFinite(w.roundsLeft) && Number.isFinite(w.total)))) delete t.works;
     t.nextProjectId ??= t.projects.length + 1;
     t.powerUnitYearsLeft ??= 0;
     t.developmentBanRounds ??= 0;

@@ -165,6 +165,12 @@ export function facilityUpkeepUsd(level: number): number {
   return clamp(level, 1, MAX_FACILITY_LEVEL) * 3_400_000;
 }
 
+/** A building that is being made larger. The old one is used until the new one is ready. */
+export interface BuildingWork { department: DepartmentId; roundsLeft: number; total: number }
+
+/** Races from the first digger to the open door. A winter finishes whatever is left. */
+export const facilityWorkRounds = (level: number): number => Math.min(4, 1 + Math.max(1, level));
+
 /** What it costs to take a facility to the next level. Inside the cap. */
 export function facilityUpgradeCostUsd(currentLevel: number): number {
   if (currentLevel >= MAX_FACILITY_LEVEL) return Infinity;

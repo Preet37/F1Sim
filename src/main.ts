@@ -57,6 +57,7 @@ import { playerIndexIn } from './career/Seat';
 import { buildCareerCreate, type CreatedIdentity } from './ui/CareerCreate';
 import { buildTeamCreate, type TeamCreateHandle } from './ui/TeamCreate';
 import { buildLiveryEditor, type LiveryEditorHandle } from './ui/LiveryEditor';
+import { factoryView } from './ui/FactoryView';
 import { engineDeal, mountTeamHQ, type HqTab } from './ui/TeamHQ';
 import { nth, usd } from './ui/teamKit';
 import { buildStandings } from './ui/Standings';
@@ -1927,6 +1928,8 @@ class Game {
       ],
     });
     const cash = this.screenRoot.querySelector('.topbar-meta .meta-value');
+    // `page()` lets go of it, as of any other screen's own picture.
+    const factory = this.paintShop = factoryView(career, this.renderer.menuQuality);
 
     mountTeamHQ(body, {
       career,
@@ -1936,12 +1939,7 @@ class Game {
         if (cash) cash.textContent = bank();
       },
       onDriver: (id) => this.showPerson(id, () => this.showTeamHQ()),
-      mountCar: (host) => {
-        this.mountStage('panel', {
-          colour: t.colour, accent: t.accent,
-          number: career.state.player.raceNumber, code: career.state.player.code,
-        }, host);
-      },
+      factory,
       routes: {
         hq: () => this.showTeamHQ(),
         engine: () => this.showEngineDeal(),

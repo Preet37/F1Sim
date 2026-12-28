@@ -7,7 +7,7 @@ import { coerceHelmet, type HelmetDesign } from './Identity';
 import type { TierId } from '../data/roster';
 import type { CareerWorld, WorldDriver } from './World';
 import type {
-  DepartmentId, DepartmentState, Ledger, UpgradeProject,
+  BuildingWork, DepartmentId, DepartmentState, Ledger, UpgradeProject,
 } from './MyTeam';
 import type { RoundResult, SeasonState, SeasonSummary } from './Season';
 import type { RatingsState } from './DriverRatings';
@@ -283,6 +283,8 @@ export interface MyTeamState {
   departments: Record<DepartmentId, DepartmentState>;
   /** Upgrade projects in the factory right now. */
   projects: UpgradeProject[];
+  /** Buildings being made larger. Missing in careers from when that took no time. */
+  works?: BuildingWork[];
   /** Monotonic, so no two projects in a career ever share an id. */
   nextProjectId: number;
 

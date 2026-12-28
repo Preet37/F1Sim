@@ -2,7 +2,9 @@ import './career.css';
 import './myteam.css';
 import { newsFeed, type BriefingRoutes } from './Briefing';
 import { barColour, btn, card, el, face, hexOf, jobName, meter, nth, pips, races, readyFor, secs, usd } from './teamKit';
-import { jobLength, paintFactory, paintUpgrades, type UpgradesView } from './TeamUpgrades';
+import type { FactoryView } from './FactoryView';
+import { paintFactory } from './TeamFactory';
+import { jobLength, paintUpgrades, type UpgradesView } from './TeamUpgrades';
 import { paintMoney } from './TeamMoney';
 import { carLadder, engineersPick, outlook } from '../career/Advice';
 import type { Career } from '../career/Career';
@@ -13,6 +15,7 @@ import { performanceOf } from '../career/World';
 import { playerHelmet } from '../career/CareerState';
 import { helmetForDriver } from '../career/Identity';
 import { getCircuit } from '../data/tracks/circuits';
+import type { BuildingId } from '../render/factory/Buildings';
 import { ask } from './Dialog';
 
 /**
@@ -23,7 +26,7 @@ import { ask } from './Dialog';
  * other pages are where each of those is acted on.
  *
  * The page is built once and repainted in place. Rebuilding it on every press
- * would lose the reader's place and drop the 3D car.
+ * would lose the reader's place and drop the picture of the factory.
  */
 
 type ToUpgrades = (department?: UpgradesView['department'], efficiency?: boolean) => void;
@@ -36,8 +39,8 @@ const TABS: readonly [HqTab, string][] = [
 ];
 
 /** Kept while the game is open, so coming back from another screen returns to the same page. */
-const place: { tab: HqTab; view: UpgradesView; careerSeed: number } = {
-  tab: 'overview', view: { department: 'aero', efficiency: false }, careerSeed: -1,
+const place: { tab: HqTab; view: UpgradesView; building: BuildingId | null; careerSeed: number } = {
+  tab: 'overview', view: { department: 'aero', efficiency: false }, building: null, careerSeed: -1,
 };
 
 export interface TeamHQOptions {
@@ -45,8 +48,8 @@ export interface TeamHQOptions {
   /** Called after anything that changes the save, so the caller can persist. */
   onChange: () => void;
   routes: BriefingRoutes & { standings?: () => void };
-  /** Stands the team's car in a box. The caller owns the 3D stage. */
-  mountCar: (host: HTMLElement) => void;
+  /** The picture of the factory. The caller lets go of it when the screen closes. */
+  factory: FactoryView;
   onDriver?: (driverId: string) => void;
   tab?: HqTab;
 }
@@ -57,6 +60,7 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
     place.careerSeed = career.state.seed;
     place.tab = 'overview';
     place.view = { department: 'aero', efficiency: false };
+    place.building = null;
   }
   if (opts.tab) place.tab = opts.tab;
 
@@ -103,19 +107,27 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
     pages[id] = page;
   });
 
-  // The car is mounted once: a second GL context per repaint would run the
-  // browser out of them.
   const over = el('div', 'tm-over', pages.overview);
   const nextHost = el('div', 'tm-at-next', over);
-  const bay = el('div', 'tm-bay tm-at-car', over);
+  const bay = el('div', 'tm-bay tm-at-place', over);
   const jobsHost = el('div', 'tm-at-jobs', over);
   const ladderHost = el('div', 'tm-at-ladder', over);
   const moneyHost = el('div', 'tm-at-money', over);
   const engineHost = el('div', 'tm-at-engine', over);
   const driversHost = el('div', 'tm-at-drivers', over);
   const newsHost = el('div', 'tm-at-news', over);
-  opts.mountCar(bay);
+  const view = el('div', 'tm-bay', bay);
   const plate = el('div', 'tm-plate', bay);
+  // The factory page keeps its picture while the words beside it are painted again.
+  const site = el('div', 'tm-site', pages.factory);
+  const siteView = el('div', 'tm-bay', site), sitePanel = el('div', 'tm-site-panel', site);
+  const choose = (id: BuildingId | null): void => {
+    place.building = id;
+    if (place.tab !== 'factory') { show('factory'); return; }
+    opts.factory.select(id);
+    paint();
+    if (body.scrollTop > sitePanel.offsetTop) sitePanel.scrollIntoView({ block: 'nearest' });
+  };
 
   const refresh = (): void => {
     const top = body.scrollTop;
@@ -132,9 +144,12 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
 
   function paint(): void {
     const page = pages[place.tab];
-    if (place.tab !== 'overview') page.innerHTML = '';
+    if (place.tab !== 'overview' && place.tab !== 'factory') page.innerHTML = '';
+    opts.factory.refresh();
     switch (place.tab) {
       case 'overview':
+        bay.hidden = !opts.factory.mount(view, choose, false);
+        opts.factory.select(null);
         paintNext(nextHost, opts, toUpgrades, show);
         paintPlate(plate, career);
         paintJobs(jobsHost, career, toUpgrades);
@@ -148,7 +163,12 @@ export function mountTeamHQ(body: HTMLElement, opts: TeamHQOptions): { refresh()
         }
         break;
       case 'upgrades': paintUpgrades(page, career, place.view, refresh, paint); break;
-      case 'factory': paintFactory(page, career, refresh); break;
+      case 'factory':
+        site.classList.toggle('blind', !opts.factory.mount(siteView, choose, true));
+        opts.factory.select(place.building);
+        sitePanel.innerHTML = '';
+        paintFactory(sitePanel, career, place.building, choose, refresh);
+        break;
       case 'money': paintMoney(page, career); break;
       case 'contracts': paintContracts(page, opts, refresh); break;
     }

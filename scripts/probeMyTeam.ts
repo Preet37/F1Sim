@@ -569,9 +569,36 @@ check(breaches === 0,
 
   // And with a confirmation it must go through, or the path is simply broken
   // rather than gated.
+  // The builders have to be gone first: a department has one site at a time.
+  check(!career.upgradeFacility(t.works![0].department, { allowBreach: true }).ok, 'a second building was started on a site that was still busy');
+  t.works = [];
   const forced = career.upgradeFacility('aero', { allowBreach: true });
   check(forced.ok || /already at level/.test(forced.reason),
     'a confirmed facility build was still refused: ' + forced.reason);
+}
+
+{
+  // A BUILDING TAKES RACES. The old level works until the new one opens, it
+  // opens exactly once and on the day that was promised, and a winter finishes it.
+  const career = found(8282), t = career.myTeam!, rng = new Rng(99);
+  t.cashUsd = 200_000_000;
+  const was = t.departments.aero.level;
+  check(career.upgradeFacility('aero').ok, 'a team with money could not start a building');
+  const takes = t.works![0].total;
+  for (let i = 1; i <= takes; i++) {
+    career.recordPlayerRound(simulateRound(career.world, career.season, career.tier, rng));
+    check(t.departments.aero.level === (i < takes ? was : was + 1),
+      `after ${i} of ${takes} races the aerodynamics building is level ${t.departments.aero.level}, was ${was}`);
+  }
+  check(t.works!.length === 0, 'the builders did not leave when they were done');
+  check(career.upgradeFacility('chassis').ok, 'the next building could not be started');
+  t.works![0].roundsLeft = 99;
+  const before = t.departments.chassis.level;
+  while (!seasonComplete(career.world, career.season, career.tier)) career.recordPlayerRound(simulateRound(career.world, career.season, career.tier, rng));
+  career.endSeason();
+  check(career.myTeam!.departments.chassis.level === before + 1 && career.myTeam!.works!.length === 0,
+    'a building that was started before the winter was not open after it');
+  console.log(`a building takes ${takes} races, and the winter finishes the rest`);
 }
 
 {
