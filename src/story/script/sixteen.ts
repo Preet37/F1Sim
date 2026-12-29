@@ -43,7 +43,7 @@ export const SIXTEEN: Chapter = {
     id: 'sixteen', circuit: 'interlagos', title: 'It only needs one',
     brief: 'Six laps of the last race. If a Kestrel wins, the team is Ruth\'s again. Ivan is leading.',
     start: 'rolling', lap: 66, of: 71, place: 4, light: 'grey',
-    near: [{ car: 'PET', gapS: -4.2, tyre: 'hard', ageLaps: 26, level: -16, slicksUntilLap: 69 }, { car: 'HAL', gapS: -2.8, tyre: 'hard', ageLaps: 27, level: -20, slicksUntilLap: 68 }, { car: 'FER', gapS: -1.4, tyre: 'hard', ageLaps: 26, level: -20, slicksUntilLap: 68 }, { car: 'WHI', gapS: 1.4, tyre: 'medium', ageLaps: 20, level: -12 }, { car: 'VAS', gapS: 4.0, tyre: 'hard', ageLaps: 24, level: -16 }],
+    near: [{ car: 'PET', gapS: -4.2, tyre: 'hard', ageLaps: 26, level: -16, slicksUntilLap: 69 }, { car: 'HAL', gapS: -2.8, tyre: 'hard', ageLaps: 27, level: -20, slicksUntilLap: 68 }, { car: 'FER', gapS: -1.4, tyre: 'hard', ageLaps: 26, level: -20, slicksUntilLap: 68 }, { car: 'WHI', gapS: 1.4, tyre: 'medium', ageLaps: 20, level: -12 }, { car: 'VAS', gapS: 4.0, tyre: 'hard', ageLaps: 24, level: -26 }],
     tyre: { compound: 'medium', ageLaps: 14 },
     rainInS: 80,
     goal: { kind: 'team', car: 'WHI', label: 'A Kestrel wins: you, or Rory' },
