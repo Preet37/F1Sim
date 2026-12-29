@@ -56,7 +56,8 @@ const FOLDED = /* glsl */`
   { // Too far off to be seen, they would only glitter.
     vec3 px = dFdx( - vViewPosition ), py = dFdy( - vViewPosition ), across = cross( py, normal ), up = cross( normal, px );
     float det = dot( px, across ) * faceDirection; vec3 slope = sign( det ) * ( dFdx( foldHigh ) * across + dFdy( foldHigh ) * up );
-    normal = normalize( abs( det ) * normal - slope ); }
+    // Seen exactly edge on there is no slope, and nothing to divide by.
+    if ( abs( det ) > 1e-14 ) normal = normalize( abs( det ) * normal - slope ); }
 `;
 
 const SKIN_DIRECT = /* glsl */`

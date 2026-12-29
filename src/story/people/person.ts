@@ -125,7 +125,9 @@ export class Person implements Actor {
   private get held(): Holding['held'] { return this.holding.held; }
   /** Which hands are shut on what they hold. */
   on(): [boolean, boolean] { return this.holding.on(); }
-  look(at: V | null): void { if (!at) { this.target = null; return; } if (!this.target || this.target.distanceTo(at) > 0.35) { this.dart.off = false; this.dart.at = this.t + 0.8; if (this.r() < 0.5) this.face.blink(); } this.target = (this.target ?? vec()).copy(at); }
+  /** On their way out, with nobody left to stand about for: the hands stay down. */
+  private off = false;
+  look(at: V | null): void { this.off = !at && (this.off || !!this.target); if (!at) { this.target = null; return; } if (!this.target || this.target.distanceTo(at) > 0.35) { this.dart.off = false; this.dart.at = this.t + 0.8; if (this.r() < 0.5) this.face.blink(); } this.target = (this.target ?? vec()).copy(at); }
   feel(mood: Mood): void { this.face.feel(mood); }
   mouth(shape: Mouth): void { this.face.mouth(shape); }
   talking(on: boolean): void { if (on && !this.speaking) this.restUntil = this.t + 0.15 + this.r() * 0.5; if (!on && this.speaking) { this.nodAt = this.t + 1.5 + this.r() * 3; if (this.gesture) this.gesture.until = Math.min(this.gesture.until, this.t + 0.5); } this.speaking = on; }
@@ -183,7 +185,7 @@ export class Person implements Actor {
     const m = this.skin.props(prop); this.holding.ready(prop, m); other?.holding.ready(prop, m, true); if (other) other.holding.ready(prop, m);
   }
   /** Whatever two people are in the middle of is done, at once. */
-  private finish(): void { const d = this.doing; this.doing = null; if (d?.with?.thing && !d.first && d.step < 2) { this.holding.takesOver(d.with); this.read(true); } }
+  private finish(): void { const d = this.doing; this.doing = null; if (d?.with?.thing && !d.first && d.step < 2) { this.holding.takesOver(d.with); this.read(true); } if (d?.with && !d.with.thing && d.step < 1) this.holding.leaves(1, 0.3); }
 
   /** The middle between two people, as high as both can reach, and looking from the first to the second. */
   private between(other: Person, how: Carry): Spot {
@@ -346,7 +348,7 @@ export class Person implements Actor {
   private moveArms(dt: number, t: number, stride: number, w: number, sat: number): void {
     const H = this.habit, T = this.face.temper, f = this.face;
     if (t > this.standAt && !this.speaking) { this.standAt = t + 9 + this.r() * 14; this.stand = H.stand[Math.floor(this.r() * H.stand.length)]; }
-    const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.sling || this.doing?.with || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
+    const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.off || this.sling || this.doing?.with || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
     // From behind the back to the front, and the other way, hands go round by the sides.
     if (next !== this.stood) { if ((next === 'behind') !== (this.stood === 'behind')) this.round = t + 0.75; this.stood = next; }
     const how: Stand = t < this.round ? 'hang' : next, base = STANDS[how];

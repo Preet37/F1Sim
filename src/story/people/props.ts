@@ -75,7 +75,7 @@ const letterOf = (print: Print): PropModel => {
   // He who reads it is on the side of minus z, and his left is x.
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), uv.getY(i)); front.side = THREE.BackSide; back.side = THREE.FrontSide; page.translate(0, 0, -0.0012);
   const both_ = new THREE.Group(), o = new THREE.Group(); both_.add(mesh(page, front), mesh(other, back)); o.add(both_);
-  const hold: Hold = { at: [-0.045, -0.040, 0], fingers: [0.58, 0.72, 0.34], palm: [0, 0, -1], pads: [0.22, 0.36, 0.14], thumbIn: paper(w, h, face, -1), thumbAt: [-0.055, -0.040, -0.004] };
+  const hold: Hold = { at: [-0.045, -0.040, 0], fingers: [0.58, 0.72, 0.34], palm: [0, 0, -1], pads: [0.22, 0.36, 0.14], thumbIn: paper(w, h, (x, y) => face(x, y) - 0.0012, -1), thumbAt: [-0.055, -0.040, -0.005] };
   return { object: o, solid: paper(w, h, face, 1), holds: [hold, hold], carry: { at: [0, -0.21, 0.34], turn: [0.42, 0, 0], out: 0.30 }, read: { at: [0, -0.165, 0.355], turn: [0.60, 0, 0], out: 0.30 }, show: { at: [0, -0.12, 0.36], turn: [0.15, 0, 0], out: 0.35 }, offer: { at: [0, 0.02, 0], turn: [1.12, 0, 0], out: 0.25 }, twin: 'z', face: (away) => { both_.rotation.z = away ? Math.PI : 0; } };
 };
 
