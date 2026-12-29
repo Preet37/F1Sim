@@ -33,6 +33,7 @@
     "probe:racingline": "tsx scripts/probeRacingLine.ts",
     "probe:audio": "node scripts/probeAudio.mjs",
     "probe:sound": "node scripts/probeSound.mjs",
+    "probe:body": "tsx scripts/probeBody.ts",
     "probe:contextloss": "node scripts/probeContextLoss.mjs",
     "compare:engine": "python3 scripts/compareEngineVoice.py",
     "probe:envelope": "tsx scripts/probeEnvelope.ts",

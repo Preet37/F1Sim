@@ -3,8 +3,9 @@ import { EngineVoice } from './EngineVoice';
 
 /** Numbers per voice in a control message: rpm, load, limiter, event, heard, electric motor. */
 export const CONTROL_STRIDE = 6;
-/** After the voices, the followed car's own body: speed, the four wheels on a kerb, the floor. */
-export const BODY_NUMBERS = 6;
+/** After the voices, the followed car's own body: speed, the four wheels on a kerb, the floor,
+ * the four in gravel, their flat spots, the air gone from them, and the two axles locked. */
+export const BODY_NUMBERS = 20;
 /** Inside of the car, then its body for the left ear and the right. */
 export const EXTRA_OUTPUTS = 3;
 export const EVENT_NONE = 0;
@@ -48,6 +49,13 @@ export class EngineBank {
     this.body.speed = m[at];
     for (let w = 0; w < 4; w++) this.body.kerb[w] = m[at + 1 + w];
     this.body.scrape = m[at + 5];
+    for (let w = 0; w < 4; w++) {
+      this.body.gravel[w] = m[at + 6 + w];
+      this.body.flat[w] = m[at + 10 + w];
+      this.body.soft[w] = m[at + 14 + w];
+    }
+    this.body.lock[0] = m[at + 18];
+    this.body.lock[1] = m[at + 19];
   }
 
   render(out: Float32Array[], n: number): void {
