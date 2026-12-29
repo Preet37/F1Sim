@@ -19,7 +19,7 @@ def say(j):
 def plan(J):
     out=[]
     for j in J:
-        who=j['clip'].rsplit('-',1)[0]; f=REFS+j['clip']+'.mp3'; o=dict(id=j['id'],text=j['text'],ipa=j['ipa'],ref=f,face=f,anchor=REFS+f'{who}-talk.mp3',seed=h(j,90000)+1)
+        who=j['clip'].rsplit('-',1)[0]; f=REFS+j['clip']+'.mp3'; o=dict(id=j['id'],text=j['text'],ipa=j['ipa'],ref=f,face=f,anchor=REFS+f'{who}-talk.mp3',seed=int(j['id'][:8],16)%90000+1)
         if say(j)!=j['text']: o['say']=say(j)
         if who in THROAT: o['throat']=THROAT[who]
         if j.get('cuts'): o.update(cuts=j['cuts'],join=JOIN[who],temp=.8); o.pop('say',None)

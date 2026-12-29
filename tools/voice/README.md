@@ -61,8 +61,9 @@ seconds for each second of speech on two threads, needs 5 GB, and goes on where 
 | `turbo.py`, `convert.py` | the model that speaks, and what makes its weights ready |
 | `where.py` | where the models are |
 
-**After changing a clip in `refs/`**, delete what was played after it from `.cache/acted`. The name of a
-take is made from the name of the clip and not from what is in it.
+**To have something said again**, add one to its number in `act/again.json`: under `clips` for everything
+that is played after a clip, which is needed when the clip changes, and under `lines` for one line, by
+its `id` in what `--script` writes.
 
 ## Where the words are
 

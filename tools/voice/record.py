@@ -35,6 +35,8 @@ MAGIC = b'F1VX'
 LOUDNESS = -20.0     # dB below full scale, of the parts where somebody is talking
 PEAK = 0.89
 ACT = 1              # Raise it when a change in act/ should make every acted line again.
+with open(os.path.join(HERE, 'act/again.json')) as f:
+    AGAIN = json.load(f)
 
 # Which shape the mouth makes for each sound. See `Mouth` in src/story/contracts.ts.
 SHAPES = {
@@ -237,7 +239,10 @@ def make(mouth, job: dict, spec: dict, written: list, key: str) -> list:
 
 def script(job: dict, spec: dict) -> str:
     """The name of one line as one person acts it: the clip it is played after and the words."""
-    return digest('act', ACT, spec['acted'][job['style']], [p['text'] for p in job['parts']], job['written'])
+    clip = spec['acted'][job['style']]
+    name = digest('act', ACT, clip, [p['text'] for p in job['parts']], job['written'])
+    more = [AGAIN['clips'].get(clip, 0), AGAIN['lines'].get(name, 0)]
+    return digest(name, more) if any(more) else name
 
 
 def performed(job: dict, spec: dict) -> tuple:
