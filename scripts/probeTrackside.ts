@@ -81,6 +81,15 @@ class Inside {
       }
     }
   }
+  /** Is a point in plan on the road's side of a barrier? Whatever stands there stands on the run-off, or under it. */
+  under(x: number, z: number): boolean {
+    const t = this.track, half = (t.length / t.count) * 0.55;
+    return (this.bins.get(`${Math.floor(x / 30)},${Math.floor(z / 30)}`) ?? []).some((i) => {
+      const dx = x - t.px[i], dz = z - t.pz[i], lat = dx * t.nx[i] + dz * t.nz[i];
+      const wall = (lat > 0 ? this.world.barrierOffsets.left : this.world.barrierOffsets.right)[i];
+      return Math.abs(dx * t.tx[i] + dz * t.tz[i]) < half && wall > 0 && Math.abs(lat) < t.width[i] * 0.5 + wall;
+    });
+  }
   /** What is under a point that it stands on, or null if it is behind the barriers. */
   at(x: number, y: number, z: number): string | null {
     const t = this.track, half = (t.length / t.count) * 0.55;
@@ -199,7 +208,7 @@ function brandRun(root: THREE.Object3D): number {
 }
 
 console.log('TRACKSIDE: what stands beside the road, and what is written on it\n');
-console.log('circuit       in front of the barrier          stands  into:  stand wall post tree ground   sitting on nothing  overlapping   brand run m');
+console.log('circuit       in front of the barrier          stands  into:  stand wall post tree ground   sitting on nothing  overlapping   people, plants on run-off   brand run m');
 
 for (const def of CIRCUITS) {
   const track = new TrackSpline(def), world = buildWorldModel(track), pit = pitLaneGeometry(def, track.length);
@@ -267,16 +276,23 @@ for (const def of CIRCUITS) {
     if (n > 0) fail(`${n} of ${stands.length} stands run into ${what}`);
   }
 
-  // ----- 3. People --------------------------------------------------------------
-  let sitting = 0, crowded = 0;
+  // ----- 3. People and plants --------------------------------------------------------------
+  let sitting = 0, crowded = 0, astray = 0, plants = 0;
+  circuit.root.traverse((o) => {
+    if (/tree|palm|bush|shrub/.test(o.name) && (o as THREE.InstancedMesh).isInstancedMesh) for (const f of at(o as THREE.InstancedMesh)) if (inside.under(f.x, f.z)) plants++;
+  });
+  if (plants > 0) fail(`${plants} plants grow in front of a barrier`);
   if (def.scenery !== 'street') {
-    const people = alongTheFence(track, world.barrierOffsets, circuit.groundAt, (x, z) => world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
+    const people = alongTheFence(track, world, circuit.groundAt, (x, z) => world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
       && !feet.some((f) => clash(f, box(x, z, 1.5))), lookOf(def.id).stands.fans, def.scenery === 'desert' ? 0 : 0.5);
     sitting = people.filter((p) => !p.standing).length;
     const order = [...people].sort((p, q) => p.x - q.x);
     for (let i = 0; i < order.length; i++) for (let k = i + 1; k < order.length && order[k].x - order[i].x < SHOULDERS_M; k++) {
       if (Math.hypot(order[k].x - order[i].x, order[k].z - order[i].z) < SHOULDERS_M) { crowded++; break; }
     }
+    const strays = people.filter((p) => inside.under(p.x, p.z)).length;
+    astray += strays;
+    if (strays > 0) fail(`${strays} of ${people.length} people along the fence stand in front of a barrier`);
     if (sitting > 0) fail(`${sitting} of ${people.length} people along the fence sit on nothing`);
     if (crowded > 0) fail(`${crowded} of ${people.length} people along the fence stand inside somebody else`);
   }
@@ -302,7 +318,7 @@ for (const def of CIRCUITS) {
   const run = brandRun(circuit.root);
   if (run < RUN_M) fail(`a brand has only ${run.toFixed(1)} m of barrier before the next`);
 
-  console.log(`${def.id.padEnd(13)} ${(front.join(', ') || (reach ? '' : 'nothing')).padEnd(33)}${String(stands.length).padStart(5)} ${String(intoStand).padStart(13)}${String(intoWall).padStart(5)}${String(intoPost).padStart(5)}${String(intoTree).padStart(5)}${String(buried).padStart(7)}${String(sitting).padStart(20)}${String(crowded).padStart(13)}${run.toFixed(1).padStart(14)}`);
+  console.log(`${def.id.padEnd(13)} ${(front.join(', ') || (reach ? '' : 'nothing')).padEnd(33)}${String(stands.length).padStart(5)} ${String(intoStand).padStart(13)}${String(intoWall).padStart(5)}${String(intoPost).padStart(5)}${String(intoTree).padStart(5)}${String(buried).padStart(7)}${String(sitting).padStart(20)}${String(crowded).padStart(13)}${`${astray}, ${plants}`.padStart(27)}${run.toFixed(1).padStart(14)}`);
   posts.dispose(); masts?.dispose(); circuit.dispose(); lights.dispose();
 }
 

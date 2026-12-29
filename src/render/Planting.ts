@@ -47,8 +47,8 @@ export class Planting {
   /** True if it was planted. `tall` in metres; `a` and `b` are the spot's own random numbers. */
   put(role: Role, x: number, y: number, z: number, tall: number, a: number, b: number): boolean {
     const kinds = (floraOf(this.id)[role] ?? []).filter(this.has);
-    if (kinds.length === 0) return false;
     if (this.paved(x, z)) return true;
+    if (kinds.length === 0) return false;
     const c = hash(x, z, 31);
     // Trees of a kind stand together.
     const stand = hash(Math.floor(x / 70), Math.floor(z / 70), 32);

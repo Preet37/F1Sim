@@ -46,6 +46,7 @@ import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
 import { buildPlinths, buildTerraces, standFloor } from './Terraces';
 import { lookOf } from '../data/tracks/looks';
+import { frontOfBarrier } from '../track/Berths';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
 patchLightingChunks();
@@ -2711,7 +2712,8 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, paddockYard(track));
+    const inPaddock = paddockYard(track), onRunoff = frontOfBarrier(track, world);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, (x, z) => inPaddock(x, z) || onRunoff(x, z, 0.8));
     const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
     const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
@@ -2751,7 +2753,7 @@ export function buildTrackMeshes(
         const free = (x: number, z: number): boolean => !yard(x, z) && toWater(look, x, z) < -4 && !around.taken(x, z, 1)
           && world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
           && !built.some((f) => Math.abs((x - f.x) * f.cos - (z - f.z) * f.sin) < f.halfX + 1.5 && Math.abs((x - f.x) * f.sin + (z - f.z) * f.cos) < f.halfZ + 1.5);
-        people.push(...alongTheFence(track, world.barrierOffsets, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
+        people.push(...alongTheFence(track, world, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
       }
       if (people.length > 0) {
         const mat = crowdMaterial(watching, quality, track.def.ambience === 'night'), all = scattered(people, mat);

@@ -32,6 +32,31 @@ export interface Berths {
 }
 
 const STEP_M = 4;
+const SQUARE_M = 40;
+
+/**
+ * Is a point on the road's side of a barrier, on any stretch of the lap?
+ *
+ * Behind one road's barrier is as often as not in front of another's: at Suzuka
+ * the crowd behind the wall of one stood on the gravel of the next.
+ */
+export function frontOfBarrier(track: TrackSpline, world: WorldModel): (x: number, z: number, clearM?: number) => boolean {
+  const squares = new Map<string, number[]>(), nodeM = track.length / track.count;
+  for (let i = 0; i < track.count; i++) {
+    const gx = Math.floor(track.px[i] / SQUARE_M), gz = Math.floor(track.pz[i] / SQUARE_M);
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
+      const key = `${gx + u},${gz + v}`, list = squares.get(key);
+      if (list) list.push(i); else squares.set(key, [i]);
+    }
+  }
+  return (x, z, clearM = 0) => (squares.get(`${Math.floor(x / SQUARE_M)},${Math.floor(z / SQUARE_M)}`) ?? []).some((i) => {
+    const dx = x - track.px[i], dz = z - track.pz[i];
+    if (Math.abs(dx * track.tx[i] + dz * track.tz[i]) > nodeM) return false;
+    const lat = dx * track.nx[i] + dz * track.nz[i];
+    const wall = (lat > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[i];
+    return wall > 0 && Math.abs(lat) < track.width[i] * 0.5 + wall + clearM;
+  });
+}
 
 export function berths(track: TrackSpline, world: WorldModel): Berths {
   const built = world.scenery.filter((i) => i.kind !== 'tree').map(footprintOf), taken: Footprint[] = [];
@@ -42,18 +67,7 @@ export function berths(track: TrackSpline, world: WorldModel): Berths {
     const lat = b.side * (b.wall + back + deep / 2), i = b.node;
     return { x: track.px[i] + track.nx[i] * lat, z: track.pz[i] + track.nz[i] * lat, cos: track.tz[i], sin: track.tx[i], halfX: deep / 2, halfZ: long / 2 };
   };
-  /** Has the barrier swung out round a corner a little further on, and left this point on the run-off? */
-  const near = Math.ceil(45 / nodeM);
-  const inFront = (x: number, z: number, node: number): boolean => {
-    for (let k = -near; k <= near; k++) {
-      const i = (node + k + track.count) % track.count, dx = x - track.px[i], dz = z - track.pz[i];
-      if (Math.abs(dx * track.tx[i] + dz * track.tz[i]) > nodeM) continue;
-      const lat = dx * track.nx[i] + dz * track.nz[i];
-      const wall = (lat > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[i];
-      if (wall > 0 && Math.abs(lat) < track.width[i] * 0.5 + wall) return true;
-    }
-    return false;
-  };
+  const inFront = frontOfBarrier(track, world);
   return {
     find(s, side, back, deep, long, reachM = 90) {
       const walls = { '1': world.barrierOffsets.left, '-1': world.barrierOffsets.right };
@@ -74,7 +88,7 @@ export function berths(track: TrackSpline, world: WorldModel): Berths {
           if (!world.keepOut.clearOfBox(f.x, f.z, f.cos, f.sin, f.halfX, f.halfZ, 1.5)) continue;
           if (built.some((g) => clash(f, g, 0.3)) || taken.some((g) => clash(f, g, 0.3))) continue;
           if ([-1, 1].some((u) => [-1, 1].some((v) => inFront(
-            f.x + f.cos * f.halfX * u + f.sin * f.halfZ * v, f.z - f.sin * f.halfX * u + f.cos * f.halfZ * v, node)))) continue;
+            f.x + f.cos * f.halfX * u + f.sin * f.halfZ * v, f.z - f.sin * f.halfX * u + f.cos * f.halfZ * v)))) continue;
           // Nor through the barrier of the road behind it, or into its run-off.
           if (world.barrier.some((w) => {
             if (Math.abs(w.ax - f.x) + Math.abs(w.az - f.z) > 40) return false;
