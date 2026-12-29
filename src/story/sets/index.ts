@@ -212,7 +212,8 @@ export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRe
 
   const [lm, small, aroundRaw, sky, propD, propN, propA, printed, ...tileMaps] = await Promise.all([
     picture(`${id}-${light}.webp`, false), bytes(`${base()}${id}-${light}.bin`), panorama(`${id}-${light}-around.webp`, 0.25),
-    outside ? panorama(`${id}-${light}-sky.webp`, 0).catch(() => null) : null,
+    // There is no picture of a night sky. It is black.
+    outside && light !== 'night' ? panorama(`${id}-${light}-sky.webp`, 0).catch(() => null) : null,
     has('prop') ? picture(`${id}-prop-d.webp`, true) : null, has('prop') ? picture(`${id}-prop-n.webp`, false) : null, has('prop') ? picture(`${id}-prop-a.webp`, false) : null,
     has('sign') ? picture(`${id}-sign.webp`, true) : null,
     ...tiles.flatMap((t) => [picture(`tile-${t}-d.webp`, true, true), picture(`tile-${t}-n.webp`, false, true)]),
