@@ -109,7 +109,7 @@ tones_hair = [(.03, .02, .015), (.10, .05, .025), (.02, .06, .20), (.45, .03, .0
 
 def garage():
     """The door to the pit lane is at -y. The car stands at x 1.35, nose out."""
-    floor = tile('garage_floor', 3.4, (.50, .53, .58), .34)
+    floor = paint((.235, .25, .27), .20)            # painted, and mopped every evening
     box(0, .4, -.1, 10.4, 13.6, .1, floor, big=True)
     wall = paint((.10, .165, .235), .38)
     box(-4.75, .6, 0, .1, 12.2, 3.5, wall, big=True); box(4.75, .6, 0, .1, 12.2, 3.5, wall, big=True)
@@ -239,7 +239,7 @@ def window(x0, x1, y, z0, z1, blind=.0):
 def office():
     """Ruth sits with her back to the window. The driver's chair is at y -.75."""
     box(0, 0, -.1, 5.6, 5.4, .1, tile('dirty_carpet', 2.2, (.42, .50, .60)), big=True)
-    wall = tile('painted_plaster_wall', 2.6, (.86, .84, .79)); panel = tile('oak_wood_planks', 1.8, (.50, .44, .38), .8)
+    wall = paint((.56, .53, .47), .75); panel = tile('oak_wood_planks', 1.8, (.46, .42, .37), .8)
     box(-2.75, 0, 0, .1, 5.4, 2.55, wall, big=True); box(2.75, 0, 0, .1, 5.4, 2.55, wall, big=True); box(0, -2.65, 0, 5.6, .1, 2.55, wall, big=True)
     # The window wall: panelled to the sill.
     box(0, 2.65, 0, 5.6, .1, .92, panel, big=True); box(0, 2.65, 2.22, 5.6, .1, .33, wall, big=True); box(-2.3, 2.65, .92, 1.0, .1, 1.3, wall, big=True); box(2.3, 2.65, .92, 1.0, .1, 1.3, wall, big=True)
@@ -248,7 +248,7 @@ def office():
     for sx in (-2.69, 2.69):
         box(sx, 0, 0, .02, 5.3, .10, paint((.80, .79, .76), .5), edge=0)
     # Her desk, and what is always on it.
-    d = tile('oak_wood_planks', 1.3, (.27, .205, .155), .75)
+    d = tile('oak_wood_planks', 1.3, (.105, .072, .046), .75)
     box(0, .72, .72, 1.75, .82, .042, d, edge=.008); box(-.78, .72, 0, .05, .72, .72, d); box(.78, .72, 0, .05, .72, .72, d); box(0, 1.02, .22, 1.5, .03, .5, d); box(.56, .72, .30, .40, .70, .42, d)
     for k in range(2):
         box(.56, .362, .32 + k * .2, .37, .02, .185, d); tube(.52, .345, .41 + k * .2, .010, .08, paint((.6, .45, .2), .3, 1), lie=1, sides=8)
@@ -447,6 +447,16 @@ def medical_light(kind):
 
 # --- Walt's kart track --------------------------------------------------
 
+def wheel(m, rim, spoke):
+    """A steering wheel: a rim, a hub and three spokes."""
+    ring = [m @ Vector((.140 * math.cos(k * math.tau / 24), .140 * math.sin(k * math.tau / 24), 0)) for k in range(25)]
+    for p, q in zip(ring, ring[1:]):
+        rod(p, q, .014, rim)
+    for k in (0, 1, 2):
+        b = math.radians(30 + 120 * k); rod(m @ Vector((0, 0, 0)), m @ Vector((.138 * math.cos(b), .138 * math.sin(b), 0)), .009, spoke)
+    rod(m @ Vector((0, 0, -.012)), m @ Vector((0, 0, .014)), .034, rim)
+
+
 def kart(x, y, turn, tone=(.42, .03, .02), n='7'):
     """An old one, that has been mended more often than washed."""
     a = math.radians(turn); at = lambda u, v, z: (x + u * math.cos(a) - v * math.sin(a), y + u * math.sin(a) + v * math.cos(a), z)
@@ -463,7 +473,7 @@ def kart(x, y, turn, tone=(.42, .03, .02), n='7'):
     box(*at(0, .22, .10), .36, .40, .05, s, turn, edge=.02); box(*at(0, .42, .12), .38, .05, .50, s, turn, edge=.02, tip=(-16, 0))
     for e in (-1, 1):
         box(*at(e * .19, .24, .12), .03, .36, .20, s, turn, edge=.012)
-    rod(at(0, -.42, .16), at(0, -.16, .52), .011, t); o = tube(0, 0, 0, .145, .022, s, sides=22, ring=False); o.matrix_world = Matrix.Translation(at(0, -.165, .515)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(math.radians(35), 4, 'X')
+    rod(at(0, -.42, .16), at(0, -.16, .52), .011, t); wheel(Matrix.Translation(at(0, -.165, .515)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(math.radians(35), 4, 'X'), s, t)
     box(*at(.36, .34, .13), .22, .30, .24, paint((.20, .20, .21), .4, .8), turn, edge=.02); tube(*at(.40, .10, .20), .05, .24, paint((.33, .24, .16), .5, .7), sides=10)
 
 
@@ -543,8 +553,8 @@ def track():
 
 
 def hedge(r):
-    for i in range(60):
-        x = -36 + i * 1.25; ball(x, 41 + r.uniform(-.5, .5), .55 + r.uniform(-.1, .15), 1.0 + r.uniform(-.12, .2), paint((.055 + r.uniform(0, .02), .10 + r.uniform(0, .03), .025), .95), 1.0, detail=2)
+    for i in range(46):
+        prop('shrub_03', -36 + i * 1.65, 41 + r.uniform(-.5, .5), -.2, r.uniform(0, 360), size=2.5 + r.uniform(-.3, .5), tris=260)
 
 
 def shed_light(kind):

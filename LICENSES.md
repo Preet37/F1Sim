@@ -158,13 +158,11 @@ The chapter pictures in `public/assets/story/cards/` are photographs of the game
 | Asphalt Pit Lane | surface | Dimitrios Savva | <https://polyhaven.com/a/asphalt_pit_lane> |
 | Clean Asphalt | surface | Dimitrios Savva | <https://polyhaven.com/a/clean_asphalt> |
 | Dirty Carpet | surface | Rohit Seervi | <https://polyhaven.com/a/dirty_carpet> |
-| Garage Floor | surface | Jenelle van Heerden | <https://polyhaven.com/a/garage_floor> |
 | Hangar Concrete Floor | surface | Dimitrios Savva | <https://polyhaven.com/a/hangar_concrete_floor> |
 | Herringbone Concrete Tile | surface | Charlotte Baglioni | <https://polyhaven.com/a/herringbone_concrete_tile> |
 | Leafy Grass | surface | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
 | Oak Wood Planks | surface | Dimitrios Savva | <https://polyhaven.com/a/oak_wood_planks> |
 | Old Linoleum Flooring 01 | surface | Charlotte Baglioni | <https://polyhaven.com/a/old_linoleum_flooring_01> |
-| Painted Plaster Wall | surface | Amal Kumar | <https://polyhaven.com/a/painted_plaster_wall> |
 | Wood Planks Grey | surface | Rob Tuytel | <https://polyhaven.com/a/wood_planks_grey> |
 | Worn Corrugated Iron | surface | Jenelle van Heerden, Dimitrios Savva | <https://polyhaven.com/a/worn_corrugated_iron> |
 | Adjustable Wrench | model | Mateusz Sadek | <https://polyhaven.com/a/adjustable_wrench> |
