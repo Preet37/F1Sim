@@ -240,7 +240,7 @@ export const CAMERA_LABELS: Record<CameraMode, string> = {
   chase: 'Chase',
   driver: 'Driver',
   cockpit: 'Cockpit',
-  'onboard-t': 'Onboard T-Cam',
+  'onboard-t': 'T-cam',
   bumper: 'Bumper',
   tv: 'TV',
   drone: 'Drone',

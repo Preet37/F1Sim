@@ -289,19 +289,19 @@ export class CarStage {
     if (this.set === 'wet') {
       // The one effect borrowed wholesale from the race, and deliberately: this
       // is the SAME rain the track renders, so the titles are showing the game
-      // rather than a drawing of it. It is one draw call of thin lines.
+      // rather than a drawing of it. It is one draw call.
       // Tuned for THIS picture, not for a track. The camera here is three
       // metres from the subject and barely moving, so the race's near fade of
       // seven metres would erase every drop the shot can actually see, and the
       // race's opacity is set against a bright road rather than a black hall.
       this.rain = new RainCurtain(this.quality, {
-        // The volume is the size of the room, not of a lap. At the race's 90
-        // metres the same drop count is one drop per sixty-six cubic metres,
-        // which at this focal length is a handful of specks; at 26 it is rain.
+        // The volume is the size of the room, not of a lap. At the race's size
+        // the same drops at this focal length are a handful of specks.
         boxM: 26,
         boxH: 20,
         nearM: 2.0,
-        gain: 2.1,
+        gain: 1.5,
+        px: 1,
         colour: 0xcfe0f2,
       });
       this.scene.add(this.rain.mesh);
