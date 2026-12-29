@@ -1963,8 +1963,9 @@ export class RaceControlManager {
     const want = limit * SC_QUEUE_TARGET_SHARE;
     let toLeader = loopDelta(leader.s, sc.s, len);
     if (toLeader < 0) toLeader += len;
-    this.leaderHoldsPace = this.scPhase === 'picking-up'
-      && toLeader > LEADER_HOLDS_UNTIL_M && tail - toLeader > want;
+    // Not only while it is being picked up: that phase gives up after three minutes, and a
+    // leader still two kilometres back then hurried off and stretched the queue out again.
+    this.leaderHoldsPace = toLeader > LEADER_HOLDS_UNTIL_M && tail - toLeader > want;
     const t = clamp01((tail - want) / limit);
     return Math.max(pace * (1 - t * (1 - SC_BUNCHING_PACE_SHARE)), floor);
   }
