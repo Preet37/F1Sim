@@ -273,6 +273,12 @@ export function barrierSuppressed(
   return u > pit.entryOpenU - 25 && u < pit.exitU + 25;
 }
 
+/** How far out the inside of a bend goes before it folds over itself; no limit on the outside. */
+function insideOfBend(kappa: number, side: -1 | 1, halfWidth: number): number {
+  if (side * kappa >= 0 || Math.abs(kappa) <= 1e-4) return Infinity;
+  return Math.max(BARRIER_MIN_OFFSET_M, 0.7 / Math.abs(kappa) - halfWidth);
+}
+
 /**
  * How far off the track edge the barrier actually stands, per node, per side.
  *
@@ -368,12 +374,11 @@ export function barrierOffsets(
       }
 
       const kappa = track.curvature[i];
-      // Positive curvature turns toward positive lateral, i.e. toward the left
-      // side, so the LEFT barrier is the inner one there.
-      const inner = (side > 0 && kappa > 0) || (side < 0 && kappa < 0);
-      if (inner && Math.abs(kappa) > 1e-4) {
-        cap = Math.min(cap, Math.max(BARRIER_MIN_OFFSET_M, 0.7 / Math.abs(kappa) - hw));
-      }
+      // Positive curvature is a RIGHT turn and positive lateral is the LEFT, so the
+      // inner barrier is the one on the other side of the sign. This was the wrong
+      // way round for months: every tight corner had its outside wall squeezed up
+      // against the kerb, and its inside one left out where it folds over itself.
+      cap = Math.min(cap, insideOfBend(kappa, side, hw));
 
       // Walk outward and keep the largest offset that is still clear.
       for (let d = cap; d >= BARRIER_MIN_OFFSET_M; d -= 1) {
@@ -471,7 +476,10 @@ export function containmentOffsets(
     for (let i = 0; i < count; i++) if (src[i] > 0) { anyWall = true; break; }
     if (!anyWall) continue;
 
-    for (let i = 0; i < count; i++) arr[i] = src[i] > 0 ? src[i] : Infinity;
+    // Where no wall fits, the inside of a bend is still the inside of a bend.
+    for (let i = 0; i < count; i++) {
+      arr[i] = src[i] > 0 ? src[i] : insideOfBend(track.curvature[i], side, track.width[i] * 0.5);
+    }
 
     // Two wrapped sweeps, forward then back: the standard way to take a
     // minimum over "value at j, plus the cost of walking from j to i".
