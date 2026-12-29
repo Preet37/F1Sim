@@ -623,7 +623,7 @@ export class Commentary {
       const spread = engine.standings.slice(1, 10).filter((x) => x.interval > 1.5).length >= 7;
       if (lap > 2 && spread && rc.neutralisation === 'none') topic('spread', 1e6, 1.5, () => ({ lines: () => [['talk.spread']] }));
       const slow = rc.neutralisation === 'safety-car';
-      if (lap > 2 && (slow || engine.lapsRemaining > 2)) topic('talk', slow ? 40 : 75, 1.6, () => ({ lines: () => [['talk']] }));
+      if (slow ? lap > 1 : lap > 2 && engine.lapsRemaining > 2) topic('talk', slow ? 28 : 75, 1.6, () => ({ lines: () => [['talk']] }));
     }
     topics.sort((x, y) => y[0] - x[0]);
     for (const [, name, call] of topics) {
