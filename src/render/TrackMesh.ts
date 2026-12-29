@@ -28,7 +28,7 @@ import {
 } from './Terrain';
 import { footprintOf, type SceneryItem, type WorldModel } from '../track/WorldObstacles';
 import { gravelStart } from '../track/Gravel';
-import type { TrackSpline } from '../track/TrackSpline';
+import type { TrackProjection, TrackSpline } from '../track/TrackSpline';
 import { Vec2 } from '../core/MathUtils';
 import { buildBackdrop, toWater, townBehind, type PlacedTree } from './Backdrop';
 import { Planting } from './Planting';
@@ -2379,7 +2379,10 @@ export function buildTrackMeshes(
   // run-off, so a depth tie anywhere in that stack resolves the way the
   // millimetres say it should.
   addMesh(root, lines, false, geometries, materials, detail, SURFACES.paint, 2);
-  addMesh(root, kerbs, false, geometries, materials, detail, SURFACES.kerb, 4);
+  addMesh(root, kerbs, false, geometries, materials, detail, SURFACES.kerb, 4, '', (geo) => {
+    geo.setAttribute('aWay', wayOf(geo.getAttribute('position'), track));
+    return undefined;
+  });
   addMesh(root, runoff, false, geometries, materials, detail, isStreet ? SURFACES.runoff : SURFACES.gravel, 0, '',
     isStreet ? undefined : (geo) => {
       geo.setAttribute('aTrap', new THREE.Float32BufferAttribute(traps, 4));
@@ -2806,6 +2809,20 @@ function brakingMarks(track: TrackSpline): Float32Array {
     out[i] = sum / (2 * soft + 1);
   }
   return out;
+}
+
+/** For each corner of a kerb, metres along the lap and metres out from the edge of the road. */
+function wayOf(at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, track: TrackSpline): THREE.Float32BufferAttribute {
+  const out = new Float32Array(at.count * 2), found = { s: 0, lateral: 0 } as TrackProjection;
+  let hint = 0;
+  for (let i = 0; i < at.count; i++) {
+    hint = track.project(at.getX(i), at.getZ(i), hint, found);
+    // One triangle never reaches round from the end of the lap to its beginning.
+    const first = i - i % 3, s0 = i > first ? out[first * 2] : found.s, gap = found.s - s0;
+    out[i * 2] = found.s - Math.round(gap / track.length) * track.length;
+    out[i * 2 + 1] = Math.abs(found.lateral) - track.halfWidthAt(found.s);
+  }
+  return new THREE.Float32BufferAttribute(out, 2);
 }
 
 function addMesh(

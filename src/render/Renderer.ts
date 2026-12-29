@@ -2029,6 +2029,9 @@ export class Renderer {
       this.reflections = null;
     }
 
+    const bare = this.envProbe.hdriActive ? 1 : 0;
+    for (const v of this.carVisuals) (v.paint.userData.bareSky as { value: number }).value = v.paint.envMap ? 0 : bare;
+
     if (!this.post.fx) return;
     const view = this.director.lookBack ? 'back' : this.director.mode;
     if (view !== this.lastMode) {

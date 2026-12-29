@@ -197,6 +197,8 @@ export interface SurfaceProfile {
   rubber?: number;
   /** This is the circuit itself: it knows how far along and across it is (`aLane`), and shows what has been driven on it. */
   driven?: true;
+  /** Paint that cars run over: it knows how far along the lap it is and how far out from the road (`aWay`), and is smeared that way. */
+  scuffed?: true;
   /**
    * A gravel trap. It knows how far along the lap and across the trap it is, and
    * what colour the ground beside it is (`aTrap`, `aBeside`), and is raked, driven
@@ -383,6 +385,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     roughnessVariation: 0.18,
     aggregate: 0.2, aggregateScale: 6.5,
     rubber: 0.5,
+    scuffed: true,
   },
   /** Gravel and tarmac run-off: coarse, matte, strongly broken up. */
   runoff: {
@@ -1282,6 +1285,18 @@ export class SurfaceDetail {
     `;
 
     /**
+     * Rubber on the kerbs. Every tyre that slides over the paint leaves a smear along
+     * the way it went, thickest by the road and only where they do run over it.
+     */
+    const scuffedCode = !profile.scuffed ? '' : /* glsl */`
+      float here = smoothstep(0.36, 0.62, texture2D(uGrain, vec2(vWay.x * 0.0047, 0.23)).g);
+      float smear = texture2D(uGrain, vec2(vWay.x * 0.011, vWay.y * 0.9)).b;
+      float smearFine = texture2D(uGrain, vec2(vWay.x * 0.041 + 0.31, vWay.y * 4.1)).b;
+      float smeared = smoothstep(0.55, 0.74, mix(smear, smearFine, 0.45)) * (0.45 + 0.55 * here) * exp(-max(vWay.y, 0.0) * 0.55);
+      dMix *= (1.0 - 0.74 * smeared) * (0.66 + 0.2 * smearFine);
+    `;
+
+    /**
      * What a trap looks like that has been looked after, and driven into.
      *
      *  - The tractor's rake leaves furrows a hand deep all the way along it. They
@@ -1494,12 +1509,13 @@ export class SurfaceDetail {
       }
 
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}${profile.raked ? '\nattribute vec4 aTrap;\nattribute vec3 aBeside;\nvarying vec4 vTrap;\nvarying vec3 vBeside;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}${profile.scuffed ? '\nattribute vec2 aWay;\nvarying vec2 vWay;' : ''}${profile.raked ? '\nattribute vec4 aTrap;\nattribute vec3 aBeside;\nvarying vec4 vTrap;\nvarying vec3 vBeside;' : ''}`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           vDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
           ${profile.driven ? 'vLane = aLane;' : ''}
+          ${profile.scuffed ? 'vWay = aWay;' : ''}
           ${profile.raked ? 'vTrap = aTrap; vBeside = aBeside;' : ''}
           ${!profile.upright ? '' : /* glsl */`
             vec3 sdFace = mat3(modelMatrix) * objectNormal;
@@ -1515,6 +1531,7 @@ export class SurfaceDetail {
           varying vec3 vDetailPos;
           ${profile.upright ? 'varying vec2 vUpright;' : ''}
           ${profile.driven ? 'varying vec4 vLane;' : ''}
+          ${profile.scuffed ? 'varying vec2 vWay;' : ''}
           ${profile.raked ? 'varying vec4 vTrap;\n          varying vec3 vBeside;\n          float trapBed = 0.0;' : ''}
           uniform sampler2D uGrain;
           uniform sampler2D uGrainNormal;
@@ -1641,6 +1658,7 @@ export class SurfaceDetail {
           ${patchCode}
           ${rubberCode}
           ${drivenCode}
+          ${scuffedCode}
           ${rakedCode}
           ${wetCode}
           diffuseColor.rgb *= dMix;
@@ -1802,7 +1820,7 @@ export class SurfaceDetail {
     // or three.js hands the second one the first one's compiled shader and
     // every surface silently gets the asphalt profile.
     material.customProgramCacheKey = () =>
-      `sd:h${reliefM}${profile.driven ? 'd' : ''}${profile.raked ? 'r' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
+      `sd:h${reliefM}${profile.driven ? 'd' : ''}${profile.scuffed ? 's' : ''}${profile.raked ? 'r' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
       `:${patches}:${profile.patchScale ?? 0}:${rubber}` +
