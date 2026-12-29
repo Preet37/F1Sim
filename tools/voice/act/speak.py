@@ -11,15 +11,20 @@ class Ear:
     def __call__(s,ps): s.p.stdin.write(json.dumps(ps)+'\n'); s.p.stdin.flush(); return json.loads(s.p.stdout.readline())
 def tidy(a,most=.72):
     """No silence at the ends, and nobody waits longer than `most` in the middle."""
-    k=240; f=np.sqrt((a[:len(a)//k*k].reshape(-1,k)**2).mean(1)+1e-12); q=f<max(np.percentile(f,95)*.02,2e-4); on=np.flatnonzero(~q)
+    k=240; f=np.sqrt((a[:len(a)//k*k].reshape(-1,k)**2).mean(1)+1e-12); q=f<max(np.percentile(f,95)*.03,2e-4); on=np.flatnonzero(~q)
     if len(on)<5: return a[:0]
-    lo,hi=max(0,on[0]-4),min(len(f),on[-1]+8); keep=np.ones(len(a),bool); keep[:lo*k]=False; keep[hi*k:]=False; r=0
+    lo,hi=max(0,on[0]-4),min(len(f),on[-1]+8); cut=[]; r=0
     for i in range(lo,hi):
         if q[i]: r+=1
         else:
-            if r*k/SR>most: c=int(r-most*SR/k); m=i-r//2; keep[(m-c//2)*k:(m-c//2+c)*k]=False
+            if r*k/SR>most: c=int(r-most*SR/k); m=i-r//2; cut.append(((m-c//2)*k,(m-c//2+c)*k))
             r=0
-    b=a[keep]; n=min(120,len(b)//4); b=b.copy(); b[:n]*=np.linspace(0,1,n); b[-n*4:]*=np.linspace(1,0,n*4); return b
+    b=a[lo*k:lo*k+0].copy(); at=lo*k; x=SR//100     # the two sides of what is taken out run into each other
+    for s,e in cut+[(hi*k,None)]:
+        n=a[at:s].copy()
+        if len(b): w=np.linspace(0,1,x); n[:x]=n[:x]*w+b[-x:]*(1-w); b=b[:-x]
+        b=np.concatenate([b,n]); at=e
+    n=min(120,len(b)//4); b[:n]*=np.linspace(0,1,n); b[-n*4:]*=np.linspace(1,0,n*4); return b
 def throat(a,k):
     """A bigger person: everything lower, and slower."""
     from scipy import signal
