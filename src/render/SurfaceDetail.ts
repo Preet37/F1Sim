@@ -1296,12 +1296,12 @@ export class SurfaceDetail {
       float trapSway = texture2D(uGrain, sdXZ * 0.021).g - 0.5;
       float load = texture2D(uGrain, sdXZ * 0.0087 + vec2(0.4, 0.1)).g;
       float clump = sdRead(uGrain, sdXZ * 0.31 + vec2(0.17, 0.59), 0.31).r;
-      float rakeAt = (vTrap.y + trapSway * 1.9 + (clump - 0.5) * 0.1) / 0.46;
-      float rakeSeen = 1.0 - smoothstep(0.1, 0.42, trapFoot / 0.46);
+      float rakeAt = (vTrap.y + trapSway * 1.9 + (clump - 0.5) * 0.14) / 0.36;
+      float rakeSeen = 1.0 - smoothstep(0.1, 0.42, trapFoot / 0.36);
       float furrow = sin(rakeAt * 6.2832);
       // The rake was lifted here and there, and it has been walked on since.
       float rakeDeep = smoothstep(0.3, 0.62, texture2D(uGrain, sdXZ * 0.047 + vec2(0.7, 0.2)).g + 0.12);
-      float bed = furrow * 0.017 * rakeDeep;
+      float bed = furrow * 0.011 * rakeDeep;
       float rut = 0.0, thrown = 0.0;
       for (int k = 0; k < 2; k++) {
         float every = k == 0 ? 47.0 : 71.0, cell = floor(vTrap.x / every);
@@ -1318,14 +1318,14 @@ export class SurfaceDetail {
       }
       bed = mix(bed, -0.05 + (clump - 0.5) * 0.02, rut) + thrown * 0.03;
       trapBed = bed;
-      dMix *= mix(1.0, 0.9 + 0.17 * furrow, rakeSeen * rakeDeep * (1.0 - rut) * 0.85);
+      dMix *= mix(1.0, 0.93 + 0.13 * furrow, rakeSeen * rakeDeep * (1.0 - rut) * 0.85);
       dMix *= mix(1.0, 0.7, rut) * (1.0 + 0.13 * thrown);
       dMix *= 0.8 + 0.4 * clump;
       dMix *= mix(0.86, 1.13, smoothstep(0.34, 0.66, load));
       vec3 trapTint = mix(vec3(0.95, 0.98, 1.05), vec3(1.05, 1.0, 0.92), smoothstep(0.38, 0.62, load));
       // Each stone its own grey, buff or slate, while one can be told from the next.
       vec2 stone = sdRead(uGrain, sdXZ * 5.3, 5.3).rb;
-      trapTint *= mix(vec3(1.0), mix(vec3(0.8, 0.84, 0.92), vec3(1.16, 1.07, 0.94), stone.x) * (0.8 + 0.4 * stone.y), detailResolve(5.3 * 24.0) * 0.75);
+      trapTint *= mix(vec3(1.0), mix(vec3(0.8, 0.84, 0.92), vec3(1.16, 1.07, 0.94), stone.x) * (0.8 + 0.4 * stone.y), detailResolve(5.3 * 9.0) * 0.9);
       // Dust off the road, and what the cars dragged out of it and back.
       trapTint *= mix(vec3(0.76, 0.76, 0.78), vec3(1.0), smoothstep(0.05, 1.1, vTrap.y + (clump - 0.5) * 0.9));
       float lipAt = min(vTrap.z, vTrap.w) + (clump - 0.5) * 0.75 + trapSway * 0.5;
@@ -1646,7 +1646,7 @@ export class SurfaceDetail {
           // under the water, because that is the order the real materials are
           // stacked in: asphalt, then rubber laid on it, then water on top.
           ${photoColourCode}
-          ${!profile.raked ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb * trapTint, vBeside * (0.62 + 0.7 * dFine) * (0.75 + 0.5 * clump), lip);'}
+          ${!profile.raked ? '' : 'diffuseColor.rgb = mix(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.62) * trapTint, vBeside * (0.62 + 0.7 * dFine) * (0.75 + 0.5 * clump), lip);'}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.655, 0.70), rub);
           ${rubber <= 0 ? '' : /* glsl */`
             // Marbles darken like the band but stay NEUTRAL: laid rubber is

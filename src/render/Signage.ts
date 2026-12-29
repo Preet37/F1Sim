@@ -90,6 +90,7 @@ export function makeHoardingTexture(quality: 'low' | 'high' = 'high'): THREE.Tex
     let size = Math.round(h * 0.8);
     const font = (): void => { ctx.font = `900 ${size}px "Arial Black", "Helvetica Neue", Helvetica, Arial, sans-serif`; };
     for (font(); ctx.measureText(brand.text).width > w * 0.84 && size > h * 0.3; font()) size -= 2;
+    ctx.fillStyle = brand.fg;
     ctx.fillText(brand.text, w * 0.535, y + h * 0.54);
   });
   const tex = new THREE.CanvasTexture(canvas);
@@ -124,10 +125,10 @@ export function makeGantryTexture(circuitName: string): THREE.Texture {
   }
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 56px Helvetica, Arial, sans-serif';
+  ctx.font = '800 76px Helvetica, Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(circuitName.toUpperCase(), 512, 60);
+  ctx.fillText(circuitName.toUpperCase(), 512, 62, 790);
 
   ctx.fillStyle = '#35d0e0';
   ctx.fillRect(sq * 6, 118, 1024 - sq * 12, 6);
