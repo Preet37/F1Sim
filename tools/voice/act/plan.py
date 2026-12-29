@@ -2,6 +2,7 @@
 import json,sys,hashlib,re,os
 from where import REFS; from words import norm
 THROAT={'ivan':.88}    # who: a bigger person than their clip
+WARMER={'walt':1.08}    # who: further from the likeliest way to say it
 JOIN={'owen':100}   # Hz at every place where a line is cut and another is put in
 def h(j,n): return int(hashlib.sha1((j['text']+j['clip'].rsplit('-',1)[0]).encode()).hexdigest()[:8],16)%n
 def put(text,tag,where):
@@ -24,6 +25,7 @@ def plan(J):
         if who in THROAT: o['throat']=THROAT[who]
         if j.get('cuts'): o.update(cuts=j['cuts'],join=JOIN[who],temp=.8); o.pop('say',None)
         if j['pack'].startswith(('names','at-')): o['names']=sum((norm(b) for b,k in zip(j['bits'],j['parts']) if k and len(j['bits'])>1 and len(b)<30),[])
+        if who in WARMER and not j.get('cuts'): o['temp']=WARMER[who]
         out.append(o)
     return out
 if __name__=='__main__':
