@@ -80,6 +80,9 @@ export const RADIO = book({
   'lap1.done': [
     ['E| First lap done. Tyres are coming in nicely. Breathe out.'],
     ["E| That's the messy part over. Find your rhythm now.", 'D| Copy, finding it.'],
+    ["E| One lap down, and the car is in one piece. Good job.", "D| That was busy."],
+    ["E| Okay, first lap is behind you. {pos}. Now we race.", "D| Copy. Now we race."],
+    ["E calm| Good first lap. Settle in, and look after the tyres.", "D| Settling in."],
   ],
 
   // --- Places ----------------------------------------------------------------
@@ -101,6 +104,8 @@ export const RADIO = book({
     ["E| Okay, lost that one to {who}. {pos}. We'll get it back.", 'D flat| Copy.'],
     ['E| {pos}. Tuck in behind {who} and take a breath.', 'D| I had nothing on the straight.'],
     ["E calm| That's {who} past. {pos}. Don't fight it, plan it.", 'D| Copy that.'],
+    ["E| {who} got you there. {pos}. Look for where they're slow.", "D flat| On it."],
+    ["E| That's the place gone, {pos}. {who} had better tyres. It's not over.", "D| No, it isn't."],
   ],
   'pass.lost~': [
     ["E| Okay, lost that one. {pos}. We'll get it back.", 'D flat| Copy.'],
@@ -127,6 +132,8 @@ export const RADIO = book({
     ["E| {who} is {gap} ahead, and you're taking {rate} a lap out of them. You catch them in {laps} laps.", 'D| Copy. I can see them.'],
     ["E| Gap to {who}, {gap}. You're {rate} a lap quicker. Keep doing whatever that is.", 'D| Understood.'],
     ["E| You're closing on {who}. {gap} now, and coming down by {rate}.", 'D| Do they have a problem?', 'E dry| Yes. You.'],
+    ["E| {gap} to {who}. You're finding {rate} every lap.", "D| I can smell their brakes."],
+    ["E firm| {who} is next. {gap}. {rate} a lap is coming your way.", "D| Good. Keep telling me."],
   ],
   'gap.ahead.closing~': [
     ["E| The car ahead is {gap} up the road, and you're {rate} a lap quicker.", 'D| Copy. I can see them.'],
@@ -135,6 +142,8 @@ export const RADIO = book({
     ['E| {who} is {gap} behind, and taking {rate} a lap out of you. We need a bit more.', "D| I'm giving you what I have."],
     ['E firm| {who} behind, {gap}. Coming at {rate} a lap. Tidy up the exits.', 'D| Copy, tidy exits.'],
     ["E| Watch {who}. {gap} back, and gaining {rate} every lap. That's about {laps} laps until they arrive.", "D| Understood. I'll be ready."],
+    ["E| Company soon. {who}, {gap} back, and quicker by {rate}.", "D| Let them come."],
+    ["E firm| {who} is closing. {gap}. Use the battery on the way out of the corners.", "D| Copy, using it."],
   ],
   'gap.behind.closing~': [
     ['E firm| Car behind, {gap}. Coming at {rate} a lap. Tidy up the exits.', 'D| Copy, tidy exits.'],
@@ -219,6 +228,8 @@ export const RADIO = book({
   'tyres.good': [
     ['E| Tyres look good from here. How do they feel?', 'D| Yes, happy with them.'],
     ['E| No complaints from your tyres. None from me either.', 'D| Can I have that in writing?'],
+    ["E| Your tyres look better than I expected. Keep that up.", "D| They feel good. I can push."],
+    ["E| Tyres are in good shape. We can go longer if you like it out there.", "D| I like it out here."],
   ],
   'tyres.better': [
     ['E| Your tyres are in better shape than everybody around you. Lovely driving.', 'D| Finally, a compliment.', "E dry| Don't get used to it."],
@@ -592,6 +603,8 @@ export const RADIO = book({
   ],
   'fuel.short': [
     ["E| We're {drop} laps short on fuel. Lift early into the slow corners from here.", 'D| Copy, saving fuel.'],
+    ["E| We've used too much fuel. {drop} laps too much. Lift a little before the big stops.", "D| Okay, lifting."],
+    ["E| I need some fuel back from you. We're {drop} laps down on it. Come off the throttle early, please.", "D| Copy. How long for?", "E dry| Until I stop asking."],
   ],
 
   // --- Weather -----------------------------------------------------------------
@@ -826,10 +839,14 @@ export const RADIO = book({
   'half': [
     ["E| Halfway. You're {pos}. More of the same, please.", 'D| Copy, more of the same.'],
     ["E| That's half of it done. {pos}. The second half is the one they remember.", 'D| Then I had better make it good.'],
+    ["E| We're at half distance. {pos}. You're doing this very nicely.", "D| Tell me that again at the end."],
+    ["E| Half the laps are gone. {pos}. Have a drink, and keep your head.", "D| Drinking. It's warm."],
   ],
   'laps.five': [
     ["E firm| Five laps to go. {pos}. Whatever you've been saving, use it.", 'D| Copy. Using it.'],
     ['E| Five to go, {me}. Clean and quick. No heroes.', 'D| Not even a small one?'],
+    ["E firm| Five more. {pos}. Everything you've got, but keep it on the road.", "D| Copy, five more."],
+    ["E| Five laps left. You know what to do. I'll be quiet.", "D| You? Quiet?"],
   ],
   'laps.last': [
     ['E firm| Last lap, last lap. {pos}. Bring it home.', 'D| Bringing it home.'],
@@ -847,6 +864,7 @@ export const RADIO = book({
   'flag.win': [
     ["E happy| You've won it! You've won the race! {pos}!", 'D happy| Yes! Yes! Oh, thank you, everybody!', 'E warm| No. Thank you. That was beautiful, {me}.'],
     ['D happy| Did we do it? Owen, did we do it?', 'E happy| {pos}! You did it! You did it!', "D happy| I can't believe it!", "E warm| I can. I've been telling them all year."],
+    ["E happy| {pos}! {pos}! You've won it, {me}!", "D happy| Come on! Yes! What a car! What a car!", "E happy| What a driver."],
   ],
   'flag.win~': [
     ['D happy| Did we do it? Owen, did we do it?', 'E happy| {pos}! You did it! You did it!', "D happy| I can't believe it!", "E warm| I can. I've been telling them all year."],
