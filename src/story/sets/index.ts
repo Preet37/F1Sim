@@ -124,6 +124,8 @@ async function repaint(sheet: THREE.Texture, boards: readonly number[][], team: 
 const lightOf = (n: number): number => { const c = new THREE.Color(n); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
 const readable = (a: number, b: number): boolean => { const x = lightOf(a) + 0.05, y = lightOf(b) + 0.05; return Math.max(x, y) / Math.min(x, y) > 3; };
 
+/** The steps they stand on: the winner's, the second one's and the third one's. */
+const STEPS = (x: number): number => Math.abs(x) < 0.8 ? 0.765 : x < 0 ? 0.545 : 0.385;
 const markOf = (m: number[], sit?: Seat): Mark => ({ x: m[0], z: -m[1], facing: Math.PI - (m[2] * Math.PI) / 180, ...(sit && { sit }) });
 
 /** What there is to sit on where somebody sits: in the office a dining chair and a deep armchair, in the medical centre the bed. */
@@ -186,11 +188,12 @@ export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'm
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, new DataView(raw).getUint32(0, true)))) as Head;
   const { meshes } = build(head, raw), m = { ...head.marks, ...MARKS[id] }, seat = SEATS[id];
   if (id === 'office') shift(meshes, ARMCHAIR);
+  const on = (mark: Mark): Mark => id === 'podium' ? { ...mark, up: STEPS(mark.x) } : mark;
   return {
     head, meshes,
     solid: meshes.filter((q) => q.group.kind !== 'glow').map((q) => q.mesh),
-    marks: { driver: markOf(m.driver, seat?.driver), a: markOf(m.a, seat?.a), b: markOf(m.b), door: markOf(m.door) },
-    third: markOf(THIRD[id]),
+    marks: { driver: on(markOf(m.driver, seat?.driver)), a: on(markOf(m.a, seat?.a)), b: on(markOf(m.b)), door: markOf(m.door) },
+    third: on(markOf(THIRD[id])),
     chair: ({ x, z, facing }) => {
       if (id !== 'garage') return null;
       const { r, top, bar } = STOOL, back = 0.32;
