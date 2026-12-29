@@ -1378,7 +1378,18 @@ function shellMaterial(
      */
     const dirtUniform = { value: 0 };
     (mat.userData as { dirt?: { value: number } }).dirt = dirtUniform;
+    /**
+     * 1 while the paint reflects nothing but a photographed sky.
+     *
+     * Those pictures have haze below the horizon, half as bright as the sky itself.
+     * A car over it was lit from underneath like a lamp, and with nothing round it
+     * to reflect its colour drowned in white. A road gives back about a sixth, and
+     * what stands beside it hides the bottom of the sky.
+     */
+    const skyUniform = { value: 0 };
+    mat.userData.bareSky = skyUniform;
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uBareSky = skyUniform;
       // The uniform OBJECT the renderer writes must be the one the program
       // reads, so the shared record is aliased in rather than recreated.
       shader.uniforms.uDirt = dirtUniform as { value: number };
@@ -1388,7 +1399,7 @@ function shellMaterial(
           '#include <begin_vertex>\nvShellY = transformed.y;\nvShellP = transformed;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>',
-          '#include <common>\nvarying float vShellY;\nuniform float uDirt;\n' + FLAKE_PARS)
+          '#include <common>\nvarying float vShellY;\nuniform float uDirt;\nuniform float uBareSky;\n' + FLAKE_PARS)
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
           // Heavy below the floor line, gone by the cockpit rim. The noise-free
@@ -1407,6 +1418,22 @@ function shellMaterial(
         .replace('#include <lights_physical_fragment>', /* glsl */`
           #include <lights_physical_fragment>
           material.clearcoat *= mix(0.12, 1.0, smoothstep(0.010, 0.045, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
+        `)
+        .replace('#include <lights_fragment_maps>', /* glsl */`
+          #include <lights_fragment_maps>
+          #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+          {
+            vec3 seen = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+            float soft = material.roughness * 0.5;
+            radiance *= mix(1.0, mix(0.18, 0.8, smoothstep(-0.05 - soft, 0.5 + soft, seen.y)), uBareSky);
+            #ifdef USE_CLEARCOAT
+              seen = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix);
+              clearcoatRadiance *= mix(1.0, mix(0.18, 0.8, smoothstep(-0.05, 0.5, seen.y)), uBareSky);
+            #endif
+            float up = inverseTransformDirection(geometryNormal, viewMatrix).y * 0.5 + 0.5;
+            iblIrradiance *= mix(1.0, mix(0.35, 0.92, up), uBareSky);
+          }
+          #endif
         `)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (detail ? FLAKE_GLINT : ''));
     };

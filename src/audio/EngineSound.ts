@@ -207,7 +207,7 @@ export class EngineSound {
     // Inside the car the gears and the turbo are as loud as the exhaust behind.
     const running = !(followed.retired);
     this.ramp(this.mechGain.gain, running && ear.onboard ? 1.5 : running ? 0.25 : 0, 0.08);
-    this.feel(dt, followed);
+    this.feel(dt, followed, engine.weather.wetness);
     const away = ear.onboard ? 0
       : Math.hypot(followed.physics.position.x - ear.x, followed.physics.position.y - ear.z);
     this.ramp(this.bodyGain.gain, running ? BODY_LEVEL * (ear.onboard ? 1 : 9 / (9 + away)) : 0, 0.05);
@@ -314,8 +314,8 @@ export class EngineSound {
     m[at + 5] = holding ? 0 : clamp((p.ersDeployW - p.ersHarvestW) / MOTOR_FULL_W, -1, 1);
   }
 
-  /** The kerbs under the followed car's wheels, and its floor on the road. */
-  private feel(dt: number, car: CarEntry): void {
+  /** What the road is doing to the followed car: its wheels, its tyres and its floor. */
+  private feel(dt: number, car: CarEntry, wetness: number): void {
     const p = car.physics;
     const m = this.message, at = VOICES * CONTROL_STRIDE;
     m[at] = p.speedMs;
@@ -325,6 +325,15 @@ export class EngineSound {
     this.plankSlow += (p.plankLoad - this.plankSlow) * (1 - Math.exp(-dt / PLANK_MEAN_TAU_S));
     const bite = Math.max(0, p.plankLoad - this.plankSlow * 0.85) + 0.12 * p.plankLoad;
     m[at + 5] = clamp01(bite * 1.3) * clamp01((p.speedMs - 20) / 30);
+    for (let w = 0; w < 4; w++) {
+      m[at + 6 + w] = p.wheelSurface[w] === 'gravel' ? 1 : 0;
+      // The tyre model keeps one flat spot for an axle. Two wheels are never as flat as each other.
+      m[at + 10 + w] = (w < 2 ? p.frontTires : p.rearTires).flatSpotDepth * (w & 1 ? 0.55 : 1);
+      m[at + 14 + w] = car.tyreLeak[w] > 0 ? clamp01(1 - p.tyreAir[w] / 0.6) : 0;
+    }
+    // Water under a locked tyre takes the grip away, and most of the noise with it.
+    m[at + 18] = p.frontLockup * (1 - 0.8 * wetness);
+    m[at + 19] = p.rearLockup * (1 - 0.8 * wetness);
   }
 
   /** Puts a voice where its car is. */

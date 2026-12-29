@@ -197,6 +197,8 @@ export interface SurfaceProfile {
   rubber?: number;
   /** This is the circuit itself: it knows how far along and across it is (`aLane`), and shows what has been driven on it. */
   driven?: true;
+  /** Paint that cars run over: it knows how far along the lap it is and how far out from the road (`aWay`), and is smeared that way. */
+  scuffed?: true;
   /**
    * A gravel trap. It knows how far along the lap and across the trap it is, and
    * what colour the ground beside it is (`aTrap`, `aBeside`), and is raked, driven
@@ -383,6 +385,7 @@ export const SURFACES: Record<string, SurfaceProfile> = {
     roughnessVariation: 0.18,
     aggregate: 0.2, aggregateScale: 6.5,
     rubber: 0.5,
+    scuffed: true,
   },
   /** Gravel and tarmac run-off: coarse, matte, strongly broken up. */
   runoff: {
@@ -1261,10 +1264,10 @@ export class SurfaceDetail {
       float broad = exp(-off * off * 0.16);
       float wheel = abs(abs(off) - 0.82);
       float groove = broad * 0.55 + exp(-wheel * wheel * 7.0) * 0.45;
-      dMix *= 1.0 - groove * (0.13 + 0.16 * streak);
+      dMix *= 1.0 - groove * (0.25 + 0.2 * streak);
       // Off it, the dust is paler than the road.
-      dMix *= 1.0 + (1.0 - broad) * 0.07;
-      dMix *= 0.9 + 0.2 * mix(streak, thread, 0.4);
+      dMix *= 1.0 + (1.0 - broad) * 0.13;
+      dMix *= 0.83 + 0.34 * mix(streak, thread, 0.45);
       if (vLane.w > 0.01) {
         float which = floor(off / 0.42), within = abs(fract(off / 0.42) - 0.5) * 0.42;
         vec2 dice = fract(sin(vec2(which * 12.9898, which * 78.233)) * 43758.5453);
@@ -1276,9 +1279,21 @@ export class SurfaceDetail {
       float strip = floor(vLane.y / 4.1 + 0.5);
       float laid = floor(vLane.x / 310.0 + 0.6 * sin(vLane.x / 610.0));
       float tone = fract(sin(strip * 41.7 + laid * 17.3) * 9375.5453);
-      dMix *= 0.955 + 0.09 * tone;
+      dMix *= 0.92 + 0.16 * tone;
       float join = min(fract(vLane.y / 4.1 + 0.5), 1.0 - fract(vLane.y / 4.1 + 0.5)) * 4.1;
-      dMix *= 1.0 - 0.2 * (1.0 - smoothstep(0.012, 0.03 + laneW, join)) * clamp(0.05 / laneW, 0.0, 1.0);
+      dMix *= 1.0 - 0.32 * (1.0 - smoothstep(0.012, 0.03 + laneW, join)) * clamp(0.05 / laneW, 0.0, 1.0);
+    `;
+
+    /**
+     * Rubber on the kerbs. Every tyre that slides over the paint leaves a smear along
+     * the way it went, thickest by the road and only where they do run over it.
+     */
+    const scuffedCode = !profile.scuffed ? '' : /* glsl */`
+      float here = smoothstep(0.36, 0.62, texture2D(uGrain, vec2(vWay.x * 0.0047, 0.23)).g);
+      float smear = texture2D(uGrain, vec2(vWay.x * 0.011, vWay.y * 0.9)).b;
+      float smearFine = texture2D(uGrain, vec2(vWay.x * 0.041 + 0.31, vWay.y * 4.1)).b;
+      float smeared = smoothstep(0.55, 0.74, mix(smear, smearFine, 0.45)) * (0.45 + 0.55 * here) * exp(-max(vWay.y, 0.0) * 0.55);
+      dMix *= (1.0 - 0.74 * smeared) * (0.66 + 0.2 * smearFine);
     `;
 
     /**
@@ -1326,6 +1341,8 @@ export class SurfaceDetail {
       // Each stone its own grey, buff or slate, while one can be told from the next.
       vec2 stone = sdRead(uGrain, sdXZ * 5.3, 5.3).rb;
       trapTint *= mix(vec3(1.0), mix(vec3(0.8, 0.84, 0.92), vec3(1.16, 1.07, 0.94), stone.x) * (0.8 + 0.4 * stone.y), detailResolve(5.3 * 9.0) * 0.9);
+      // In full sun a bed of stones is a little paler than old tarmac, not white: half of it is shadow.
+      trapTint *= 0.76;
       // Dust off the road, and what the cars dragged out of it and back.
       trapTint *= mix(vec3(0.76, 0.76, 0.78), vec3(1.0), smoothstep(0.05, 1.1, vTrap.y + (clump - 0.5) * 0.9));
       float lipAt = min(vTrap.z, vTrap.w) + (clump - 0.5) * 0.75 + trapSway * 0.5;
@@ -1492,12 +1509,13 @@ export class SurfaceDetail {
       }
 
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}${profile.raked ? '\nattribute vec4 aTrap;\nattribute vec3 aBeside;\nvarying vec4 vTrap;\nvarying vec3 vBeside;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}${profile.scuffed ? '\nattribute vec2 aWay;\nvarying vec2 vWay;' : ''}${profile.raked ? '\nattribute vec4 aTrap;\nattribute vec3 aBeside;\nvarying vec4 vTrap;\nvarying vec3 vBeside;' : ''}`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           vDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
           ${profile.driven ? 'vLane = aLane;' : ''}
+          ${profile.scuffed ? 'vWay = aWay;' : ''}
           ${profile.raked ? 'vTrap = aTrap; vBeside = aBeside;' : ''}
           ${!profile.upright ? '' : /* glsl */`
             vec3 sdFace = mat3(modelMatrix) * objectNormal;
@@ -1513,6 +1531,7 @@ export class SurfaceDetail {
           varying vec3 vDetailPos;
           ${profile.upright ? 'varying vec2 vUpright;' : ''}
           ${profile.driven ? 'varying vec4 vLane;' : ''}
+          ${profile.scuffed ? 'varying vec2 vWay;' : ''}
           ${profile.raked ? 'varying vec4 vTrap;\n          varying vec3 vBeside;\n          float trapBed = 0.0;' : ''}
           uniform sampler2D uGrain;
           uniform sampler2D uGrainNormal;
@@ -1639,6 +1658,7 @@ export class SurfaceDetail {
           ${patchCode}
           ${rubberCode}
           ${drivenCode}
+          ${scuffedCode}
           ${rakedCode}
           ${wetCode}
           diffuseColor.rgb *= dMix;
@@ -1662,7 +1682,7 @@ export class SurfaceDetail {
           // a wet road picks up the sky, and a purely neutral darkening reads
           // as a shadow rather than as water.
           diffuseColor.rgb = mix(
-            diffuseColor.rgb, diffuseColor.rgb * vec3(0.40, 0.42, 0.47), wetAmount);
+            diffuseColor.rgb, diffuseColor.rgb * ${profile.raked ? 'vec3(0.20, 0.20, 0.21)' : 'vec3(0.40, 0.42, 0.47)'}, wetAmount);
           diffuseColor.rgb *= mix(sdShade, 1.0, wetAmount);
         `)
         // Rougher where the grain is high. Gives the road patches of sheen that
@@ -1672,6 +1692,8 @@ export class SurfaceDetail {
         // Rubber goes the other way. A rubbered-in line is polished by the
         // tyres that laid it, so it is smoother than the asphalt around it and
         // catches a low sun as a broad sheen. Fresh patch repairs are rougher.
+        // Only a little smoother, though: seen along the road a smooth band gives
+        // back so much sky that the darkest part of the circuit came out the palest.
         //
         // `sdPatch` rather than `patch`: `patch` is a reserved word in GLSL and
         // declaring it fails to compile with a message that does not mention
@@ -1691,7 +1713,7 @@ export class SurfaceDetail {
           roughnessFactor = clamp(
             roughnessFactor + (dFine - 0.5) * uRoughVar * resolveA
               + (1.0 - resolveN) * uRoughVar * 0.5
-              - rub * 0.26 + sdPatch * 0.07
+              - rub * 0.09 + sdPatch * 0.07
               // The band is polished smooth; the marbles beside it go the
               // other way. A marble strip catching a floodlight as a dull
               // matte break in the sheen is exactly how it reads on a real
@@ -1705,7 +1727,9 @@ export class SurfaceDetail {
           // 0.92 — ending up rougher than wet asphalt, which would be exactly
           // backwards.
           ${photoRoughCode}
-          roughnessFactor = mix(roughnessFactor, 0.06, wetAmount * 0.92);
+          // Not on loose stones: the water runs down between them, and what is left
+          // is a dark heap of wet pebbles and no mirror for the sky.
+          roughnessFactor = mix(roughnessFactor, ${profile.raked ? '0.5' : '0.06'}, wetAmount * 0.92);
         `)
         // Bump last, so it perturbs the normal three.js has already resolved.
         // The projection is planar in XZ, so the map's x and y drive world x
@@ -1796,7 +1820,7 @@ export class SurfaceDetail {
     // or three.js hands the second one the first one's compiled shader and
     // every surface silently gets the asphalt profile.
     material.customProgramCacheKey = () =>
-      `sd:h${reliefM}${profile.driven ? 'd' : ''}${profile.raked ? 'r' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
+      `sd:h${reliefM}${profile.driven ? 'd' : ''}${profile.scuffed ? 's' : ''}${profile.raked ? 'r' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
       `:${patches}:${profile.patchScale ?? 0}:${rubber}` +

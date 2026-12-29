@@ -191,6 +191,7 @@ export class RainCurtain {
         uniform float uShutter;
         varying float vFade;
         varying float vSide;
+        varying float vEnd;
 
         const float BOX = ${boxM.toFixed(1)};
         const float BOXH = ${boxH.toFixed(1)};
@@ -235,11 +236,12 @@ export class RainCurtain {
           vFade = smoothstep(uNear * 0.21, uNear, near)
             * (1.0 - smoothstep(BOX * 0.34, BOX * 0.5, d));
           vSide = aSide;
+          vEnd = aEnd;
           if (vFade <= 0.0 || near < 0.2) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec4 ca = projectionMatrix * a, cb = projectionMatrix * b;
           vec2 along = (cb.xy / cb.w - ca.xy / ca.w) * uView;
           along = length(along) > 1e-4 ? normalize(along) : vec2(0.0, 1.0);
-          float wide = uPx * (1.0 + 2.2 * (1.0 - smoothstep(uNear * 0.4, uNear * 1.6, d)));
+          float wide = uPx * (1.0 + 0.9 * (1.0 - smoothstep(uNear * 0.4, uNear * 1.6, d)));
           gl_Position = aEnd > 0.5 ? cb : ca;
           gl_Position.xy += vec2(-along.y, along.x) * aSide * wide / uView * gl_Position.w;
         }
@@ -249,8 +251,11 @@ export class RainCurtain {
         uniform float uOpacity;
         varying float vFade;
         varying float vSide;
+        varying float vEnd;
         void main() {
-          gl_FragColor = vec4(uColour, uOpacity * vFade * (1.0 - vSide * vSide * 0.7));
+          // A drop crosses the shutter: it is brightest half way, and has no ends.
+          float along = 4.0 * vEnd * (1.0 - vEnd);
+          gl_FragColor = vec4(uColour, uOpacity * vFade * (1.0 - vSide * vSide * 0.7) * along);
         }
       `,
       transparent: true,

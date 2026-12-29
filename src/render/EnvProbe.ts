@@ -456,7 +456,10 @@ export class EnvProbe {
     scene.environment = this.sky;
     scene.background = this.sky;
     scene.backgroundBlurriness = 0;
-    scene.environmentIntensity = scene.backgroundIntensity = dry.gain + (wet.gain - dry.gain) * cloud;
+    scene.environmentIntensity = dry.gain + (wet.gain - dry.gain) * cloud;
+    // The deck of cloud is brightest overhead, and at its full strength the camera
+    // sees a white sheet up there with no cloud in it.
+    scene.backgroundIntensity = scene.environmentIntensity * (1 - 0.32 * cloud);
     const turn = dry.sunAzimuth === null || wantAzimuth === null ? 0 : wantAzimuth - dry.sunAzimuth;
     scene.environmentRotation.set(0, turn, 0);
     scene.backgroundRotation.set(0, turn, 0);

@@ -135,6 +135,10 @@ export class NearArcs {
       a.at.needsUpdate = true;
       const [f, r] = seat ? [Math.cos(angle) * reach * 1.12, Math.sin(angle) * reach * 1.12] : oval(angle, behind ? 0.1 : 0.55);
       a.label.position.set(x + sin * f - cos * r, ground(f, r) + (behind && !seat ? 0.1 : seat ? reach * 0.07 : 0.3), z + cos * f + sin * r);
+      // On the far side of its arc, so that the one never covers the other; behind the car
+      // that would be off the bottom of the screen, and it goes on the near side.
+      if (seat) a.label.center.set(0.5, 0.5);
+      else a.label.center.set(0.5 - 0.6 * Math.sin(angle), 0.5 - 0.6 * Math.abs(Math.cos(angle)));
       const said = c.gapM.toFixed(c.gapM < 10 ? 1 : 0) + ' m' + (c.gapM < 1.2 ? '!' : '') + (seat && behind ? ' ▼' : '');
       if (said === a.said) return;
       a.said = said;
