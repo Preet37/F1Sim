@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Mark, Seat, StorySet } from '../contracts';
+import { loadExtras, type Extra } from '../people/extras';
 import type { Light, SetId } from '../types';
 import { glowMaterial, flatMaterial, propMaterial, signMaterial, tileMaterial, type Lit } from './surfaces';
 
@@ -154,6 +155,29 @@ function shift(meshes: readonly { mesh: THREE.Mesh; group: Group }[], { lo, hi, 
   }
 }
 
+/** The people the file of the paddock has in it: seven of them in one row down the middle, arms down, and one with their back to whoever talks. They are taken out, and others with something to do come in. */
+const ROW: readonly (readonly [x: number, z: number])[] = [[-0.69, -15.0], [-0.75, -17.1], [-0.69, -19.2], [-0.27, -21.3], [0.24, -23.4], [0.80, -25.5], [0.76, -27.6], [3.40, -10.0], [-3.40, -12.2], [3.40, -14.4]];
+function without(meshes: readonly { mesh: THREE.Mesh; group: Group }[], them: typeof ROW): void {
+  for (const { mesh, group } of meshes) {
+    if (group.kind !== 'flat' || group.lm) continue;
+    const p = mesh.geometry.getAttribute('position').array, index = mesh.geometry.index!, i = index.array as Uint16Array | Uint32Array, far = new Uint8Array(p.length / 3).fill(255);
+    for (let v = 0; v < far.length; v++) { const n = them.findIndex(([x, z]) => Math.abs(p[v * 3] - x) < 0.33 && Math.abs(p[v * 3 + 2] - z) < 0.31 && p[v * 3 + 1] < 1.80); if (n >= 0) far[v] = n; }
+    const left = i.slice(); let to = 0; for (let t = 0; t < i.length; t += 3) { const a = far[i[t]]; if (a !== 255 && a === far[i[t + 1]] && a === far[i[t + 2]]) continue; left[to] = i[t]; left[to + 1] = i[t + 1]; left[to + 2] = i[t + 2]; to += 3; }
+    mesh.geometry.setIndex(new THREE.BufferAttribute(left.slice(0, to), 1));
+  }
+}
+
+/** Who else is about in the paddock. Nobody stands where the cast comes in, and those who cross go from behind one motorhome to behind another. */
+const ABOUT: readonly Extra[] = [
+  { at: [2.60, -9.05], turn: -Math.PI / 2 + 0.25, does: 'cup', colour: 0x56606b }, { at: [1.60, -9.30], turn: Math.PI / 2 - 0.10, does: 'talk', colour: 0x6a2320 },
+  { at: [-4.62, -11.3], turn: Math.PI / 2 + 0.2, does: 'lean', colour: 0x2b3038 },
+  { at: [-2.55, -12.3], turn: 2.25, does: 'listen', colour: 0x1c2f52 }, { at: [-1.75, -13.0], turn: -0.85, does: 'talk', colour: 0x6d757e }, { at: [-2.75, -13.3], turn: 1.25, does: 'phone', colour: 0x5a1a18 },
+  { at: [1.35, -18.9], turn: 0.9, does: 'talk', colour: 0x30353c }, { at: [2.20, -18.4], turn: -2.1, does: 'listen', colour: 0xa84a18 },
+  { at: [-8.5, -16.4], to: [8.5, -16.5], turn: 0, does: 'walk', colour: 0x223a63 }, { at: [8.5, -26.6], to: [-8.5, -26.4], turn: 0, does: 'walk', colour: 0x8d9299 },
+];
+/** At one in the morning most of them have gone home. */
+const LATE = [6, 7, 8];
+
 /** Somebody else who has to fit in, for the one scene with three people in it. */
 const THIRD: Record<SetId, number[]> = {
   garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 131], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180],
@@ -188,6 +212,7 @@ export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'm
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, new DataView(raw).getUint32(0, true)))) as Head;
   const { meshes } = build(head, raw), m = { ...head.marks, ...MARKS[id] }, seat = SEATS[id];
   if (id === 'office') shift(meshes, ARMCHAIR);
+  if (id === 'paddock') without(meshes, ROW);
   const on = (mark: Mark): Mark => id === 'podium' ? { ...mark, up: STEPS(mark.x) } : mark;
   return {
     head, meshes,
@@ -250,11 +275,13 @@ export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRe
   }
   if (at !== lights.length) console.warn(`${id}: ${lights.length} bytes of light for ${at}`);
 
+  const about = id === 'paddock' ? loadExtras(light === 'night' ? LATE.map((n) => ABOUT[n]) : ABOUT) : null; if (about) root.add(about.object);
   const textures = [lm, sky, propD, propN, propA, sign, ...tileMaps];
   return {
     id, object: root, sky, lamps, around: around.texture, solid, marks, third, chair,
-    light: () => {}, update: () => {},
+    light: () => {}, update: (dt) => about?.update(dt),
     dispose: () => {
+      about?.dispose();
       for (const q of meshes) q.mesh.geometry.dispose();
       for (const q of materials) q.dispose();
       for (const t of textures) t?.dispose();
