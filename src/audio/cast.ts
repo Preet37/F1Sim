@@ -82,7 +82,9 @@ const acts = (who: string, other: Partial<Record<Mood, string>> = {}): Record<st
 
 /** Who is acted, and in which files. Everything else is read, by the older model, until it is recorded again. */
 export const ACTED: Readonly<Record<string, RegExp>> = {
+  'driver-f': /./,
   engineer: /./,
+  'driver-m': /./,
   'you-m': /^story-/,
   ruth: /^story-/,
   walt: /^story-/,
