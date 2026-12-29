@@ -169,9 +169,20 @@ export function crowdMaterial(sheet: CrowdSheet, quality: 'low' | 'high', night:
         figure.a *= 1.0 + max(0.0, log2(max(texel.x, texel.y))) * 0.22;
         vec3 dyed = figure.rgb * mix(vec3(vTop.a), vTop.rgb * 1.5, worn.r);
         diffuseColor = vec4(diffuse * mix(dyed, figure.rgb * vCap * 1.5, worn.g), figure.a);`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(vUpright);');
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(vUpright);${quality === 'high' ? /* glsl */`
+        // A body is round: near its outline it faces away to that side. The outline is
+        // the edge of the picture, blurred by reading it a few sizes smaller.
+        if (max(texel.x, texel.y) < 5.0) {
+          vec2 step2 = vec2(5.0) / vec2(${SHEET_W.toFixed(1)}, ${SHEET_H.toFixed(1)});
+          vec2 slope = vec2(
+            texture2D(uFigures, vSheet + vec2(step2.x, 0.0), 2.0).a - texture2D(uFigures, vSheet - vec2(step2.x, 0.0), 2.0).a,
+            texture2D(uFigures, vSheet + vec2(0.0, step2.y), 2.0).a - texture2D(uFigures, vSheet - vec2(0.0, step2.y), 2.0).a);
+          slope.x *= dFdx(vSheet.x) < 0.0 ? -1.0 : 1.0;
+          normal = normalize(normal - vec3(slope * 1.5, 0.0));
+        }` : ''}`);
   };
-  mat.customProgramCacheKey = () => 'crowd';
+  mat.customProgramCacheKey = () => 'crowd' + quality;
   return mat;
 }
 
