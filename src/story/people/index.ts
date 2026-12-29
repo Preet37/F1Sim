@@ -50,6 +50,9 @@ async function pictures(id: string, clothes: string, figure: Figure): Promise<Re
   return Object.fromEntries(await Promise.all(Object.entries(wanted).map(async ([k, name]) => [k, await loadPicture(...file(name))] as const)));
 }
 
+/** How much their clothes fall in folds, below the belt and above it. Ruth's coat is cut to hang; Ivan's race suit is off his shoulders, and what he has under it is thin. */
+const CLOTH: Record<string, [number, number]> = { ruth: [0.45, 0.35], ivan: [1, 1.25], rory: [1, 0.8], you: [1, 0.8], walt: [1, 0.6], dominic: [0.85, 0.45], hanne: [0.85, 0.45], owen: [1, 0.5] };
+
 /** Anybody in `BUILT`: the cast of the story by their `CastId`, and the career's own people. */
 export async function loadActor(id: string, options: PersonOptions = {}): Promise<Actor> {
   const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
@@ -63,7 +66,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
     head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut }, lips: { value: figure.lips } }; return m; },
     eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, dye),
     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
-    wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, ...(own ? { tone: own.skin } : {}) }),
+    wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, folds: { at: [body.hipHeight, body.standing('shinL').y, body.standing('foreL').y], by: CLOTH[id] ?? [1, 0.6] }, ...(own ? { tone: own.skin } : {}) }),
   };
   const morphs: Skin['morphs'] = [], lap: Skin['lap'] = [], materials: THREE.Material[] = [];
   for (const [name, part] of figure.parts) {

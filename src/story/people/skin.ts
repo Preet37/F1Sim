@@ -26,6 +26,39 @@ const RELIEF = /* glsl */`
   normal = normalize( tbn * mapN );
 `;
 
+/**
+ * How cloth falls: metres in or out of its own surface, by where it is on somebody who stands. It gathers over the shoe,
+ * breaks behind the knee and inside the elbow, is pulled to the top of the legs, and crumples over the belt.
+ * `foldAt`: how high the hips, the knee and the elbow are. `foldBy`: how much of it there is below the belt and above.
+ */
+const FOLDS = /* glsl */`
+  varying vec3 atRest; uniform vec3 foldAt; uniform vec2 foldBy; float foldHigh;
+  float crease( float u ) { float s = 0.5 + 0.5 * sin( u ); return s * s * ( 3.0 - 2.0 * s ) - 0.5; }
+  float bump( float x, float wide ) { x /= wide; return exp( - x * x ); }
+  float folds( vec3 p ) {
+    float side = clamp( p.x * 30.0, -1.0, 1.0 ), x = abs( p.x );
+    vec3 w = p + 0.013 * sin( p.yzx * vec3( 23.0, 31.0, 19.0 ) + side * 1.7 ) + 0.006 * sin( p.zxy * vec3( 57.0, 47.0, 66.0 ) + side );
+    float patchy = 0.62 + 0.38 * sin( p.y * 17.0 + p.z * 29.0 + p.x * 21.0 + side );
+    float leg = ( 1.0 - smoothstep( foldAt.x - 0.05, foldAt.x + 0.01, p.y ) ) * smoothstep( 0.10, 0.14, p.y ), arm = smoothstep( 0.195, 0.225, x ) * ( 1.0 - leg );
+    float knee = p.y - foldAt.y, elbow = p.y - foldAt.z, h = 0.0;
+    h += 0.0036 * smoothstep( 0.36, 0.14, p.y ) * crease( ( w.y + 0.9 * p.z * side + 0.5 * x ) * 80.0 + 2.2 * sin( p.z * 38.0 + p.x * 26.0 ) );
+    h += 0.0042 * bump( knee - 0.01, 0.10 ) * ( 0.45 + 0.75 * smoothstep( 0.05, -0.04, p.z ) ) * crease( ( w.y - 0.75 * p.z ) * 104.0 + 1.0 );
+    h += 0.0040 * bump( p.y - foldAt.x + 0.12, 0.075 ) * smoothstep( 0.19, 0.05, x ) * crease( ( w.y - 1.05 * x ) * 92.0 );
+    h += 0.0024 * crease( ( w.x * side + 0.7 * w.z ) * 62.0 + 3.0 * sin( p.y * 6.0 + side ) );
+    h *= leg * foldBy.x * 1.7;
+    float t = 0.0040 * bump( p.y - foldAt.x - 0.11, 0.075 ) * crease( ( w.y + 0.5 * p.x + 0.4 * p.z ) * 96.0 );
+    t += 0.0026 * crease( ( w.y + 1.3 * x ) * 47.0 + 2.0 * sin( p.y * 9.0 ) ) * bump( p.y - foldAt.z - 0.05, 0.16 );
+    float s = 0.0044 * bump( elbow, 0.10 ) * crease( ( w.y + 0.9 * p.z ) * 108.0 ) + 0.0034 * smoothstep( -0.10, -0.20, elbow ) * crease( ( w.y - 0.4 * p.z ) * 112.0 ) + 0.0018 * crease( ( w.y + 1.4 * p.z ) * 60.0 );
+    return ( h + mix( t, s, arm ) * ( 1.0 - leg ) * foldBy.y ) * patchy;
+  }
+`;
+const FOLDED = /* glsl */`
+  { // Too far off to be seen, they would only glitter.
+    vec3 px = dFdx( - vViewPosition ), py = dFdy( - vViewPosition ), across = cross( py, normal ), up = cross( normal, px );
+    float det = dot( px, across ) * faceDirection; vec3 slope = sign( det ) * ( dFdx( foldHigh ) * across + dFdy( foldHigh ) * up );
+    normal = normalize( abs( det ) * normal - slope ); }
+`;
+
 const SKIN_DIRECT = /* glsl */`
   float bare = kind.x;
   // Red travels furthest under the skin, so it goes furthest round into the shade.
@@ -55,6 +88,8 @@ export interface PersonOptions {
   dye?: { map: THREE.Texture; tone: number[]; stubble: number };
   /** Hands that were painted once, for faces of every colour. */
   tone?: number[];
+  /** On clothes: see `FOLDS`. */
+  folds?: { at: [number, number, number]; by: [number, number] };
 }
 
 /** Skin and clothes. On clothes `extra.x` says where the hands are. On a face it is the lids: how far each part slides, their edge, and what is behind the eye. */
@@ -93,7 +128,8 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
         }
         #else
         kind = extra;
-        #endif`);
+        #endif${o.folds ? '\n        atRest = position;' : ''}`);
+    if (o.folds) { s.vertexShader = 'varying vec3 atRest;\n' + s.vertexShader; s.uniforms.foldAt = { value: new THREE.Vector3(...o.folds.at) }; s.uniforms.foldBy = { value: new THREE.Vector2(...o.folds.by) }; }
     let f = s.fragmentShader;
     f = f.replace('#include <common>', `#include <common>
       varying vec4 kind; uniform sampler2D fineMap; uniform float fineScale; uniform float fineAmount; vec3 softNormal; float cavity;
@@ -104,7 +140,11 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
       diffuseColor.rgb = mix( diffuseColor.rgb, dyeTone.rgb * 0.75 + 0.008, saturate( grown.r * 1.05 ) );
       diffuseColor.rgb = mix( diffuseColor.rgb, dyeTone.rgb * 0.80 + 0.012, saturate( grown.g * dyeTone.w ) * 0.9 );`);
     if (o.tone) f = 'uniform vec3 handTone;\n' + f.replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb *= mix( vec3( 1.0 ), handTone, step( 0.5, kind.x ) );');
-    f = f.replace('#include <normal_fragment_maps>', RELIEF);
+    f = f.replace('#include <normal_fragment_maps>', RELIEF + (o.folds ? FOLDED : ''));
+    if (o.folds) f = FOLDS + f.replace('#include <map_fragment>', `#include <map_fragment>
+      foldHigh = folds( atRest ) * ( 1.0 - step( 0.5, kind.x ) ) * ( 1.0 - smoothstep( 0.005, 0.014, length( fwidth( atRest ) ) ) );
+      // Less of the room gets into the bottom of a fold.
+      diffuseColor.rgb *= 1.0 + 95.0 * min( foldHigh, 0.0005 );`);
     // Where the lashes grow, a lid that is down ends in a dark line.
     if (o.skin) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n      diffuseColor.rgb *= 1.0 - 0.80 * smoothstep( 0.62, 0.95, kind.w ) * vec3( 0.92, 1.0, 1.0 );');
     // The bottom of a pore neither shines nor sees much sky.
@@ -125,7 +165,7 @@ export function personMaterial(p: PersonPictures, o: PersonOptions): THREE.MeshS
     f = swap(f, '#include <lights_physical_pars_fragment>', chunk.slice(0, a) + SKIN_DIRECT + chunk.slice(b));
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'person' + (o.skin ? 1 : 0) + (o.dye ? 'd' : '') + (o.tone ? 't' : '');
+  m.customProgramCacheKey = () => 'person' + (o.skin ? 1 : 0) + (o.dye ? 'd' : '') + (o.tone ? 't' : '') + (o.folds ? 'f' : '');
   return m;
 }
 
