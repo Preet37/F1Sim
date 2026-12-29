@@ -394,6 +394,28 @@ export function tapOnce(opts: {
  * response is not. Mixing the car in would fold turn-in, load transfer and tyre
  * build-up into a number whose whole purpose is to isolate the keyboard.
  */
+/** Metres a car that stands still moves, forward being plus, with one key held down. */
+export function holdFromRest(key: string, seconds: number, car: VehiclePhysics): number {
+  windowListeners.clear();
+  const input = new InputController();
+  input.attach(stubElement());
+  const clock = new SimClock();
+  const controls = freshControls();
+  let nowMs = 0;
+  input.timeSourceMs = () => nowMs;
+  clock.advance(0);
+  car.placeAt(0, 0, 0, 0);
+  fireKey('keydown', key, 0);
+  while (nowMs < seconds * 1000) {
+    nowMs += 1000 / 60;
+    const steps = clock.advance(nowMs);
+    input.update(clock.frameDt, controls, car.speedMs, car.brakeLimitFraction, car.tractionLimitFraction);
+    for (let i = 0; i < steps; i++) car.step(PHYSICS_DT, controls, RIG_ENV);
+  }
+  fireKey('keyup', key, nowMs);
+  return car.position.y;
+}
+
 export interface StepResponse {
   /** Published lock a long hold settles on at this speed (the rack limit). */
   fullLock: number;
