@@ -227,6 +227,12 @@ def make(mouth, job: dict, spec: dict, written: list, key: str) -> list:
         a = 0 if first else quietest(audio, *join(phones, owner, i))
         b = len(audio) if last else quietest(audio, *join(phones, owner, i + 1))
         a, b = trimmed(audio, a, b, hush_in, hush_out)
+        if job.get('acted'):    # somebody who acts breathes, and the room is never quite silent
+            heard = [ph for ph, o in zip(phones, owner) if o == i and ph[0] not in ' .,!?;:—…"“”()ˈˌː']
+            if heard and hush_in and not first:
+                a = max(a, min(int(heard[0][1] - 0.07 * RATE), b - 1))
+            if heard and hush_out and not last:
+                b = min(b, max(int(heard[-1][2] + 0.11 * RATE), a + 1))
         cut = faded(audio[a:b], 0.004, 0.03 if hush_out else 0.004)
         data, pre = encode(cut, spec)
         mine = [ph for ph, o in zip(phones, owner) if o == i]

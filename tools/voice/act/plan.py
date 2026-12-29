@@ -2,8 +2,11 @@
 import json,sys,hashlib,re,os
 from where import REFS; from words import norm
 THROAT={'ivan':.88}    # who: a bigger person than their clip
+TURNS={'owen-talk':['owen-talk','owen-wry','owen-talk','owen-calm','owen-warm'],'walt-wry':['walt-wry','walt-talk','walt-warm'],'dominic-wry':['dominic-wry','dominic-talk'],
+ 'hanne-talk':['hanne-talk','hanne-wry'],'nuno-warm':['nuno-warm','nuno-talk'],'boss-m-talk':['boss-m-talk','boss-m-wry'],'boss-f-talk':['boss-f-talk','boss-f-wry'],'priya-talk':['priya-talk','priya-wry']}
+# In a career nearly everything a person says has one delivery. They take turns between clips that are as easy as each other, or they would say it all alike.
 WARMER={'walt':1.08}    # who: further from the likeliest way to say it
-JOIN={'owen':100}   # Hz at every place where a line is cut and another is put in
+JOIN={'owen-calm':105,'owen-wry':105,'owen-warm':105,'owen-firm':110,'owen-joy':190,'owen-hot':180}   # Hz wherever a line is cut and another is put in
 def h(j,n): return int(hashlib.sha1((j['text']+j['clip'].rsplit('-',1)[0]).encode()).hexdigest()[:8],16)%n
 def put(text,tag,where):
     """A laugh goes between two sentences when there are two, or in front."""
@@ -20,10 +23,10 @@ def say(j):
 def plan(J):
     out=[]
     for j in J:
-        who=j['clip'].rsplit('-',1)[0]; f=REFS+j['clip']+'.mp3'; o=dict(id=j['id'],text=j['text'],ipa=j['ipa'],ref=f,face=f,anchor=REFS+f'{who}-talk.mp3',seed=int(j['id'][:8],16)%90000+1)
+        who=j['clip'].rsplit('-',1)[0]; f=REFS+(TURNS[j['clip']][h(j,len(TURNS[j['clip']]))] if j['pack'].startswith('talk') and j['clip'] in TURNS else j['clip'])+'.mp3'; o=dict(id=j['id'],text=j['text'],ipa=j['ipa'],ref=f,face=f,anchor=REFS+f'{who}-talk.mp3',seed=int(j['id'][:8],16)%90000+1)
         if say(j)!=j['text']: o['say']=say(j)
         if who in THROAT: o['throat']=THROAT[who]
-        if j.get('cuts'): o.update(cuts=j['cuts'],join=JOIN[who],temp=.8); o.pop('say',None)
+        if j.get('cuts'): o.update(cuts=j['cuts'],join=JOIN[j['clip']],temp=.8); o.pop('say',None)
         if j['pack'].startswith(('names','at-')): o['names']=sum((norm(b) for b,k in zip(j['bits'],j['parts']) if k and len(j['bits'])>1 and len(b)<30),[])
         if who in WARMER and not j.get('cuts'): o['temp']=WARMER[who]
         out.append(o)

@@ -74,7 +74,7 @@ def main():
             for r,h in zip([r for r in {j.get('anchor') or j['ref'] for j,_,_ in files} if r not in anchors],heard[len(files):]): anchors[r]=np.array(h[1])
             for (j,p,a),(h,e) in zip(files,heard):
                 r=alive.live(a,SR,len(W.norm(j['text']))); wr,tail=W.wrong(j['text'],h,j.get('names',())); bad=alive.broken(a,SR); like=float(np.array(e)@anchors[j.get('anchor') or j['ref']]); s=grade(j,r,bad,wr,tail,like)
-                if j.get('cuts'): off,sure=joins(j,a,A); r['off']=off; s-=.16*max(0,off-1)+.12*max(0,-4-sure)
+                if j.get('cuts'): off,sure=joins(j,a,A); r['off']=off; s-=.22*max(0,off-1)+.12*max(0,-4-sure)
                 if j['id'] not in best or s>best[j['id']]['s']: best[j['id']]=dict(s=s,wrong=wr,tail=tail,bad=bad,like=like,heard=h,r=r,a=a,take=p,round=round_)
             for _,p,_ in files: os.remove(p) if not os.environ.get('KEEP') else None
         for j in g:
