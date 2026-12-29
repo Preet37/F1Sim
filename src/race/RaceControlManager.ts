@@ -10,6 +10,9 @@ import { SafetyCar } from './SafetyCar';
 import type { Offence } from './DrivingStandards';
 import type { OfferAbout } from './StrategyWatch';
 
+/** The road into the pits leaves the circuit this far before the line where the lane begins. */
+const PIT_ROAD_IN_M = 20;
+
 /**
  * Race Control: flags, track limits, and penalties.
  *
@@ -2482,6 +2485,9 @@ export class RaceControlManager {
   private checkTrackLimits(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
     // The road out of the pits runs outside the white line all the way to the merge.
     if (car.inPitLane || car.blendRemainingM > 0) return;
+    // So does the last of the road in, and nobody gains anything on it at that speed.
+    const pit = this.track.def.pitLane, toEntry = loopDelta(car.s, pit.entryS, this.track.length);
+    if (toEntry >= 0 && toEntry < PIT_ROAD_IN_M && car.lateral * pit.lateralOffsetM > 0 && car.physics.speedMs * 3.6 < pit.speedLimitKph) return;
 
     const halfWidth = this.track.halfWidthAt(car.s);
     this.measureContactSpan(car);
