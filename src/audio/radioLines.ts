@@ -104,6 +104,9 @@ function told(note: TeamNote, ctx: TeamContext): Told[] {
     }
     case 'retired': return either('retired', 'warn', 'urgent');
     case 'failure': return either('failure', 'warn', 'urgent', { cause: failureFill(note.cause) });
+    case 'puncture': return either(!mate && note.slow ? 'puncture.slow' : 'puncture', 'warn', 'urgent');
+    case 'hot': return mate ? [] : [{ key: 'engine.hot', tone: 'warn' }];
+    case 'dirty': return mate ? [] : [{ key: 'tyres.dirty', tone: 'info' }];
     case 'stranded': return either(note.onTrack ? 'stranded.road' : 'stranded', 'warn', 'urgent');
     case 'recovered': return either('recovered', 'info', 'info');
     case 'stop': return mate
@@ -311,6 +314,7 @@ const ADVICE: Readonly<Record<string, readonly [key: string, tone: AlertTone]>> 
   'DAMAGE — PIT FOR REPAIRS': ['advice.damage', 'urgent'],
   'RAIN — WET TYRES': ['advice.rain', 'urgent'],
   'TRACK DRY — SLICKS': ['advice.dry', 'warn'],
+  PUNCTURE: ['advice.puncture', 'urgent'],
   'TYRES GONE': ['advice.gone', 'urgent'],
   'SECOND COMPOUND REQUIRED': ['advice.second', 'warn'],
   'TYRES WORN — PIT WINDOW OPEN': ['advice.window', 'info'],

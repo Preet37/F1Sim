@@ -581,6 +581,10 @@ export const RADIO = book({
   'advice.damage': [
     ['E firm| The {part} is broken. Box this lap and we put a new one on.', 'D| Copy, box.'],
   ],
+  'advice.puncture': [
+    ["E urgent| You still have a puncture. Box, box, before the tyre takes the car with it.", 'D| Coming in.'],
+    ['E firm| That tyre has no air in it. Come in now, slowly.', 'D flat| Copy. Slowly.'],
+  ],
   'advice.damage.no': [
     ["E firm| There's damage to the {part}, and we cannot fix it in a stop. Bring it in and we do what we can.", 'D flat| Copy.'],
   ],
@@ -717,6 +721,24 @@ export const RADIO = book({
     ['D| Something let go. I can feel it in the fast corners.', "E| It's the {part}. We can live with it.", 'D| Easy for you to say.'],
     ['E| We can see something on the {part}. How does it feel?', 'D| Loose. It moves under braking.', "E| Stay off the kerbs. We're watching it."],
   ],
+  'puncture': [
+    ["E urgent| Puncture, puncture! Slow down and bring it in.", "D sharp| I feel it! It's pulling to one side!", 'E firm| Keep it off the kerbs. We are ready for you.'],
+    ['D sharp| Something is wrong with a tyre!', 'E urgent| You have a puncture. Box now, and take it easy on the way.', 'D flat| Copy. Coming in.'],
+    ["E urgent| One of your tyres has gone down. Box, box. Don't race anybody.", 'D flat| Unbelievable. Okay.'],
+  ],
+  'puncture.slow': [
+    ["E firm| We're losing air from one tyre. It's a slow one. Box this lap.", 'D| I thought it felt lazy. Copy.'],
+    ["E firm| You have a slow puncture. You can make it back, so make it back.", 'D| Copy, box this lap.'],
+  ],
+  'engine.hot': [
+    ["E firm| The engine is getting hot. Get out of the air behind that car when you can.", 'D| Copy, looking for clean air.'],
+    ['E| Temperatures are high. Lift early on the straights for a bit, and let it breathe.', 'D| Okay, lifting.'],
+    ["E firm| It's too hot in the back of the car. Give it some air, please.", 'D| Copy. Cooling it down.'],
+  ],
+  'tyres.dirty': [
+    ["E| You have half the gravel trap on your tyres. Careful for the next few corners.", 'D| I can feel every stone.'],
+    ['E| Your tyres are dirty now. Give them a few corners to clean up.', 'D| Copy, taking it easy.'],
+  ],
   'failure': [
     ["E firm| {cause}. Pull off the road and stop the car. I'm sorry, that's our race.", 'D flat| No. No, no, no.'],
   ],
@@ -798,6 +820,7 @@ export const RADIO = book({
   // --- Your teammate ---------------------------------------------------------------
   'mate.off.big': [["E| {who} has had a big one at {corner}. We're waiting to hear. Lift through there.", 'D| Copy. Let me know, please.']],
   'mate.off.small': [['E| {who} went off at {corner}, and is back on. Careful through there.']],
+  'mate.puncture': [['E| {who} has a puncture, and is coming in.']],
   'mate.damage': [["E| {who} has some damage. They'll drop back from here."]],
   'mate.damage.some': [['E| {who} has a scratch or two on the car, and is still going.']],
   'mate.retired': [["E| {who} is out of the race. You're the only car we have now, so be nice to it.", 'D| No pressure, then.']],

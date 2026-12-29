@@ -299,7 +299,7 @@ function followRoad(
 /** What following the road takes, as a share of the grip there is. Over 1 the car runs wide. */
 function turnAsked(car: VehiclePhysics, road: RoadHold, s: number, demand: number): number {
   const v = Math.max(car.speedMs, 6);
-  const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
+  const grip = USABLE_GRIP * car.spec.baseMu * car.tyreGripNow
     * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
   return turnWanted(car, road, s, demand, v) / Math.max(grip, 1);
 }
@@ -395,7 +395,7 @@ export function createAidState(): AidState { return { steer: 0, brake: 0, heldSl
 function brakingNeed(car: VehiclePhysics, track: TrackSpline, s: number, commitment: number): number {
   const v = car.speedMs;
   const cap = CAP;
-  cap.mu = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip) * car.surfaceGripNow;
+  cap.mu = USABLE_GRIP * car.spec.baseMu * car.tyreGripNow * car.surfaceGripNow;
   cap.cl = car.spec.clBase * car.dirtyAirDownforceMult;
   cap.cd = car.spec.cdBase;
   cap.massKg = car.totalMassKg;
@@ -440,7 +440,7 @@ function trafficNeed(car: VehiclePhysics, track: TrackSpline, them: { gapM: numb
   const room = them.gapM - (v - them.speedMs) * 0.2;
   const decel = requiredDecelMs2(v, room, them.speedMs, TRAFFIC_STANDOFF_M);
   if (decel === 0) return 0;
-  CAP.mu = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip) * car.surfaceGripNow;
+  CAP.mu = USABLE_GRIP * car.spec.baseMu * car.tyreGripNow * car.surfaceGripNow;
   CAP.cl = car.spec.clBase * car.dirtyAirDownforceMult;
   CAP.cd = car.spec.cdBase;
   CAP.massKg = car.totalMassKg;
