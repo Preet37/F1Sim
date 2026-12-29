@@ -6358,6 +6358,9 @@ table.standings tr.me td.who { font-weight: 700; }
 
   /* With mirrors in shot there is only room for the words of it. */
   .hud.is-touch[data-mirrors] .hud-damage svg { display: none; }
+
+  /* Between the thumbs. */
+  .hud.is-touch[data-camera] .hud-near { right: auto; left: 50%; bottom: calc(4px + var(--safe-b)); width: 96px; margin-left: -48px; font-size: 10.5px; line-height: 1.2; padding-bottom: 3px; }
   .hud.is-touch:is([data-camera='cockpit'], [data-camera='onboard-t']).is-hurt .hud-gaps { display: none; }
   .hud.is-touch:is([data-camera='cockpit'], [data-camera='onboard-t']) .hud-damage {
     left: calc(13px + var(--safe-l) + var(--col-l) * 0.57); bottom: calc(var(--pad-top) + 6px); width: calc(var(--col-l) * 0.43 - 3px); box-sizing: border-box;
@@ -6466,6 +6469,21 @@ table.standings tr.me td.who { font-weight: 700; }
 /* ===================================================================== */
 /* The commentary, in writing                                             */
 /* ===================================================================== */
+
+/* The cars around the player: beside the map, and in its corner where there is no map. */
+.hud-near {
+  position: absolute; right: calc(14px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); width: 150px;
+  padding: 2px 0 7px; border-radius: 10px; background: rgba(8, 10, 15, 0.55); text-align: center; pointer-events: none;
+  font-size: 12.5px; font-weight: 650; line-height: 1.35; opacity: 0;
+}
+.hud:not([data-camera='driver'], [data-camera='cockpit']) .hud-near { right: calc(212px + var(--safe-r)); }
+.hud-near svg { display: block; width: 100%; }
+.hud-near text { font: 700 13px var(--font-data, system-ui); }
+.hud-near.is-words { padding: 6px 0; }
+.hud-near.is-words svg { display: none; }
+.near-tow { color: #7fd4ff; }
+.near-way { color: #5fe08a; }
+.near-way.is-shut { color: #ff8d80; }
 
 /* At the top, in the sky between the two columns and under whatever else is up there:
    the lights, or race control. See `Hud.placeSubtitle`. */

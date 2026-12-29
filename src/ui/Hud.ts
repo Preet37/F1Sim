@@ -2,7 +2,9 @@ import { KEYBOARD, type ControlList } from '../input/controls';
 import { clamp01, formatDelta, formatGap, formatLapTime, MS_TO_KPH } from '../core/MathUtils';
 import { getCompound, compoundInk } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
-import type { RaceEngine } from '../race/RaceEngine';
+import { punctured, type RaceEngine } from '../race/RaceEngine';
+import { NearView } from './NearView';
+import { ENGINE_HOT_C } from '../race/Mishaps';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
 import {
   BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, newCarEnergy, readCarEnergy, tyreHeat, type TyreHeat,
@@ -821,6 +823,7 @@ export class Hud {
   private buildNotices(): void {
     // What the commentators are saying, one sentence at a time. Not in the rail: that is
     // the team's, and these two are not talking to the driver.
+    this.near = new NearView(this.root);
     this.subtitleEl = this.el('hud-subtitle', this.root);
     this.subtitleEl.dataset.probe = 'subtitle';
     this.subtitleEl.style.display = 'none';
@@ -1141,6 +1144,19 @@ export class Hud {
     // driver actually has to make — whether this is worth pitting for.
     const worst = d.worst();
     const band = bandOf(worst.health);
+    // A tyre going down and an engine cooking are on no part of the drawing.
+    const p = player.physics;
+    let flat = -1;
+    for (let w = 0; w < 4; w++) if (player.tyreLeak[w] > 0 && (flat < 0 || p.tyreAir[w] < p.tyreAir[flat])) flat = w;
+    const trouble = flat >= 0 ? 'Puncture (' + ['FL', 'FR', 'RL', 'RR'][flat] + ')'
+      : player.engineC > ENGINE_HOT_C ? 'Engine ' + Math.round(player.engineC) + '°'
+        : p.tyreDirt.some((d) => d > 0.3) && band === 'ok' ? 'Dirty tyres' : '';
+    if (trouble) {
+      setText(this.damageSummary, trouble);
+      setClass(this.damageSummary, 'hud-damagesummary dmg-text-' + (flat >= 0 ? 'critical' : 'worn'));
+      this.root.classList.toggle('is-hurt', true);
+      return;
+    }
     const text = band === 'ok'
       ? 'OK'
       : COMPONENT_NAMES[worst.id] + ' ' + Math.round(worst.health * 100) + '%';
@@ -2703,6 +2719,8 @@ export class Hud {
     this.placeSubtitle();
   }
 
+  /** The cars around the player. */
+  near!: NearView;
   /** For whoever has the screen while the display is hidden. */
   onSubtitle: ((s: { speaker: string; text: string } | null) => void) | null = null;
 
@@ -4747,6 +4765,9 @@ const NOTE_VALID: Readonly<Record<TeamNote['kind'], (s: DriverState) => boolean>
   damage: () => true,
   retired: () => true,
   failure: () => true,
+  puncture: (s) => !s.retired && !s.sessionOver,
+  hot: (s) => s.running,
+  dirty: (s) => s.running,
   stranded: () => true,
   recovered: () => true,
   stop: (s) => !s.retired,
@@ -4815,6 +4836,7 @@ const PIT_CUE: Readonly<Record<string, string>> = {
   'DAMAGE — PIT FOR REPAIRS': 'DAMAGE ON THE CAR',
   'RAIN — WET TYRES': 'RAIN · WETS',
   'TRACK DRY — SLICKS': 'TRACK DRYING · SLICKS',
+  PUNCTURE: 'PUNCTURE',
   'TYRES GONE': 'TYRES GONE',
   'SECOND COMPOUND REQUIRED': 'SECOND COMPOUND OWED',
   'TYRES WORN — PIT WINDOW OPEN': 'WINDOW OPEN',
@@ -5044,7 +5066,7 @@ const FIXED_CAPS = new Set([
  */
 export function pitReason(engine: RaceEngine, player: CarEntry): PitReason {
   if (player.pendingServePenalty() !== null) return 'penalty';
-  if (player.damage.worst().health < 0.7) return 'damage';
+  if (player.damage.worst().health < 0.7 || punctured(player)) return 'damage';
   const onSlicks = !getCompound(player.compound).isWetWeather;
   if (engine.weather.wetness > 0.4 && onSlicks) return 'weather';
   if (engine.weather.wetness < 0.12 && !onSlicks) return 'weather';

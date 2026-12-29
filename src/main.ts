@@ -1,3 +1,4 @@
+import { nearby } from './race/Nearby';
 import {
   AID_PRESET_IDS, AID_PRESETS, aidPreset, resolveAids, type AidPresetId, type DriverAids,
 } from './physics/DriverAids';
@@ -3400,6 +3401,12 @@ class Game {
               this.renderer.setRacingLineVisible(v);
               save(); repaint();
             },
+          });
+          k.toggle(panel, {
+            name: 'How near other cars are',
+            note: 'An arc on the side a car is, with the metres to it, if you are in a slipstream, and if there is room to go by.',
+            value: s.nearCars,
+            onChange: (v) => { s.nearCars = v; save(); repaint(); },
           });
           k.toggle(panel, {
             name: 'Show before the race',
@@ -8052,6 +8059,10 @@ class Game {
       );
 
       if (player) {
+        const close = this.settings.nearCars && focus === player && !player.inPitLane && !player.retired && !player.finished && !this.show;
+        const near = close ? nearby(player, engine.cars, engine.track) : null;
+        this.renderer.nearCars = near?.cars ?? null;
+        this.hud.near.update(near, this.renderer.director.aboard || this.renderer.director.mode === 'bumper', this.clock.frameDt);
         this.hud.update(engine, player, this.input, this.renderer.fps, this.renderer.drawCalls);
         if (this.career) updatePlayerGrip(engine, this.career.ready);
         this.updatePitPrompt(engine, player);

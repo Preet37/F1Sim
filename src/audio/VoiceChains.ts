@@ -28,7 +28,7 @@ export class BroadcastChain {
     comp.attack.value = 0.005;
     comp.release.value = 0.14;
     const out = ctx.createGain();
-    out.gain.value = 1.4;
+    out.gain.value = 2.3;
     low.connect(near).connect(comp).connect(out).connect(destination);
 
     const room = ctx.createConvolver();

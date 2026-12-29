@@ -698,7 +698,8 @@ export class ParticleSystem {
    * Titanium skids at 300 km/h over a compression, which is why sparks appear
    * under braking and at the bottom of dips and not in a slow corner. They
    * leave the block at part of the car's own speed, so whoever is behind has
-   * them coming at them, low over the road and skipping off it.
+   * them coming at them, low over the road and skipping off it. Low is what says they
+   * come from the floor: thrown two metres up they look like something on the car burning.
    */
   emitSparks(
     x: number, y: number, z: number,
@@ -709,11 +710,11 @@ export class ParticleSystem {
     for (let i = 0; i < n; i++) {
       const spread = 2.5 + intensity * 4;
       this.bright.spawn(
-        x + (Math.random() - 0.5) * 0.5,
-        y + 0.05,
-        z + (Math.random() - 0.5) * 0.5,
+        x + (Math.random() - 0.5) * 0.3,
+        y + 0.03,
+        z + (Math.random() - 0.5) * 0.3,
         vx * (0.3 + Math.random() * 0.45) + (Math.random() - 0.5) * spread,
-        0.6 + Math.random() * Math.random() * 6,
+        0.3 + Math.random() * Math.random() * 2.6,
         vz * (0.3 + Math.random() * 0.45) + (Math.random() - 0.5) * spread,
         this.time,
         0.3 + Math.random() * 0.55,
@@ -727,7 +728,7 @@ export class ParticleSystem {
 
   /** Exhaust flame on a downshift or the overrun. */
   emitFlame(x: number, y: number, z: number, vx: number, vz: number, intensity: number): void {
-    const n = Math.round(6 * intensity * this.density);
+    const n = Math.round(3 * intensity * this.density);
     for (let i = 0; i < n; i++) {
       this.bright.spawn(
         x, y, z,
@@ -735,8 +736,8 @@ export class ParticleSystem {
         vx * 0.85 + (Math.random() - 0.5) * 1.2,
         0.2 + Math.random() * 0.5,
         vz * 0.85 + (Math.random() - 0.5) * 1.2,
-        this.time, 0.14 + Math.random() * 0.12,
-        0.28, 0.05,
+        this.time, 0.07 + Math.random() * 0.06,
+        0.16, 0.04,
         1.0, 0.42, 0.1,
         1.5, 3,
         1.0, 9,
