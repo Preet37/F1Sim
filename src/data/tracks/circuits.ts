@@ -63,6 +63,8 @@ interface CircuitSpec {
    * cancel. Suzuka is the only figure-eight on the calendar.
    */
   turningNumber: -1 | 0 | 1;
+  /** Where the corners are on the surveyed road, where the authored layout has them elsewhere. */
+  cornersAt?: readonly (readonly [name: string, s: number])[];
   /** Detection point for each DRS zone, as metres *before* the zone start. */
   drsDetectionOffsets?: number[];
 }
@@ -284,7 +286,7 @@ const MONACO: CircuitSpec = {
     sector2EndS: 2250,
     pitLane: {
       entryS: 3130, exitS: 150, lateralOffsetM: -12,
-      boxS: 3240, speedLimitKph: 60, transitLossS: 25.5,
+      boxS: 3240, speedLimitKph: 60, transitLossS: 24,
     },
     baseAirTempC: 22, baseTrackTempC: 34,
     rainChance: 0.2, surfaceAbrasion: 0.72,
@@ -294,12 +296,18 @@ const MONACO: CircuitSpec = {
     referencePoleTimeS: 70.3,
     ambience: 'day', scenery: 'street',
     elevationPoints: [
-      { s: 0, y: 0 }, { s: 260, y: 4 }, { s: 620, y: 32 },
-      { s: 900, y: 34 }, { s: 1150, y: 12 }, { s: 1500, y: 2 },
-      { s: 2400, y: 3 }, { s: 3100, y: 1 },
+      { s: 0, y: 1 }, { s: 200, y: 3 }, { s: 700, y: 31 },
+      { s: 920, y: 34 }, { s: 1160, y: 22 }, { s: 1290, y: 13 }, { s: 1440, y: 5 },
+      { s: 1700, y: 2 }, { s: 2400, y: 1 }, { s: 3100, y: 0.5 },
     ],
   },
   turningNumber: 1,
+  cornersAt: [
+    ['Sainte Devote', 220], ['Massenet', 705], ['Casino', 925], ['Mirabeau Haute', 1160],
+    ['Grand Hotel Hairpin', 1290], ['Mirabeau Bas', 1365], ['Portier', 1445], ['Nouvelle Chicane', 2140],
+    ['Tabac', 2405], ['Piscine Entry', 2560], ['Piscine Exit', 2725], ['La Rascasse', 2950],
+    ['Anthony Noghes', 3025],
+  ],
   segments: [
     str(200, { drs: true, name: 'Boulevard Albert 1er' }),
     right(70, 24, 'Sainte Devote'),
@@ -871,7 +879,8 @@ function materialise(spec: CircuitSpec): TrackDefinition {
     controlPoints,
     // Kept so scripts/probeCurvature.ts can compare the two side by side.
     authoredControlPoints: Array.from(built.controlPoints),
-    corners: built.corners.map((c) => ({ s: c.s * k, name: c.name })),
+    corners: real && spec.cornersAt ? spec.cornersAt.map(([name, s]) => ({ s, name }))
+      : built.corners.map((c) => ({ s: c.s * k, name: c.name })),
     drsZones,
     widthOverrides: built.widthRanges.map((w) => ({
       startS: w.startS * k,
