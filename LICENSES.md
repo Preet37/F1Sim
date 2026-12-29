@@ -229,18 +229,37 @@ The chapter pictures in `public/assets/story/cards/` are photographs of the game
 
 ## Voices
 
-Everybody who talks in the game is a computer voice. No actor was recorded, and no voice is meant
-to sound like a real person. The words are our own. `tools/voice/` turns them into the files in
-`public/assets/voice/`, and every character is a mix of several of the reference voices below.
+Everybody who talks in the game is a computer voice. No actor was recorded, no real person's voice was
+copied, and none is meant to sound like one. The words are our own. `tools/voice/` turns them into the
+files in `public/assets/voice/`. Who is acted, and in which files, is in `ACTED` in `src/audio/cast.ts`.
+None of the models is in this repository.
 
-- **Used for:** the race engineer, the driver, the two commentators and the people in the story
+### Acted
+
+Each person was invented from a written description, and speaks after short clips of that invention in
+`tools/voice/refs/`, which are machine-made too.
+
+- **Inventing the people:** Qwen3-TTS 12Hz 1.7B VoiceDesign, by the Qwen team —
+  <https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign>, Apache License 2.0
+- **Speaking the lines:** Chatterbox Turbo, by Resemble AI —
+  <https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX>, MIT License
+- **Checking them, and finding where each sound is:** wav2vec2 lv-60 espeak, by Meta AI, exported by
+  onnx-community — <https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX>, Apache
+  License 2.0 — and Whisper base.en, by OpenAI, MIT License. Nothing they made is in the game.
+- **Modifications:** none to anything that was learned. The language model of Chatterbox Turbo runs in
+  code of our own, `tools/voice/act/turbo.py`. This way of running it does not put in the inaudible
+  watermark that Resemble AI's own program adds.
+
+### Read
+
+- **Used for:** the commentators, and everybody else who is not acted yet
 - **Model:** Kokoro 82M, version 1.0, and its reference voices, by hexgrad —
   <https://huggingface.co/hexgrad/Kokoro-82M>
 - **Licence:** Apache License 2.0 — <https://www.apache.org/licenses/LICENSE-2.0>
 - **ONNX build:** `kokoro-v1.0.onnx` and `voices-v1.0.bin`, packed by thewh1teagle —
   <https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0>
-- **Modifications:** none to anything that was learned. The tool blends the reference voices and
-  sets the speed, the pitch and the tone. The model itself is not in this repository.
+- **Modifications:** none to anything that was learned. Every character is a mix of several of the
+  reference voices, and the tool sets the speed, the pitch and the tone.
 
 ## Everything else
 

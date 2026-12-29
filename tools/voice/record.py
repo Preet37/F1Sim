@@ -34,6 +34,7 @@ RATE = 24000
 MAGIC = b'F1VX'
 LOUDNESS = -20.0     # dB below full scale, of the parts where somebody is talking
 PEAK = 0.89
+ACT = 1              # Raise it when a change in act/ should make every acted line again.
 
 # Which shape the mouth makes for each sound. See `Mouth` in src/story/contracts.ts.
 SHAPES = {
@@ -210,7 +211,7 @@ def mouth_of(phones: list, t0: float, t1: float) -> str:
 
 def make(mouth, job: dict, spec: dict, written: list, key: str) -> list:
     style = spec['styles'][job['style']]
-    raw, marks, phones, owner = said(mouth, written, spec, style)
+    raw, marks, phones, owner = performed(job, spec) if job.get('acted') else said(mouth, written, spec, style)
     audio = level(raw, style.get('gain', 0))
     parts, out = job['parts'], []
     stop = re.compile(r'[.,!?;:]\s*$')
@@ -234,11 +235,30 @@ def make(mouth, job: dict, spec: dict, written: list, key: str) -> list:
     return out
 
 
+def script(job: dict, spec: dict) -> str:
+    """The name of one line as one person acts it: the clip it is played after and the words."""
+    return digest('act', ACT, spec['acted'][job['style']], [p['text'] for p in job['parts']], job['written'])
+
+
+def performed(job: dict, spec: dict) -> tuple:
+    """A line that was acted. `act/speak.py` has written it down already, with the time of every sound."""
+    with np.load(os.path.join(CACHE, 'acted', script(job, spec) + '.npz')) as f:
+        a, phones = f['a'].astype(np.float32) / 32767 * float(f['top']), json.loads(str(f['phones']))
+    owner = [i for i, s in enumerate(job['written']) for _ in s]
+    assert len(owner) == len(phones), job
+    phones = [(c, t0 * RATE, t1 * RATE) for c, t0, t1 in phones]
+    marks = []
+    for i in range(len(job['written'])):
+        mine = [ph for ph, o in zip(phones, owner) if o == i and ph[0] not in ' .,!?;:—…"“”()ˈˌː']
+        marks.append((mine[0][1], mine[-1][2]) if mine else None)
+    return a, marks, phones, owner
+
+
 def said(mouth, written: list, spec: dict, style: dict) -> tuple:
     """The voice itself, before it is cut up and made small. Kept, so that only a change to
     the words or to the voice costs the slow part again."""
     import speech
-    voice = {k: v for k, v in spec.items() if k not in ('styles', 'kbps', 'rate', 'low', 'effort')}
+    voice = {k: v for k, v in spec.items() if k not in ('styles', 'acted', 'kbps', 'rate', 'low', 'effort')}
     key = digest(speech.VERSION, voice, {k: v for k, v in style.items() if k != 'gain'}, written)
     path = os.path.join(CACHE, 'raw', key[:2], key + '.npz')
     if os.path.exists(path):
@@ -255,7 +275,11 @@ def said(mouth, written: list, spec: dict, style: dict) -> tuple:
 
 
 def recipe(job: dict, spec: dict, written: list, version: int) -> str:
-    voice = {k: v for k, v in spec.items() if k != 'styles'}
+    if job.get('acted'):
+        size = {k: spec.get(k) for k in ('kbps', 'rate', 'low', 'effort')}
+        return digest(script(job, spec), size, spec['styles'][job['style']].get('gain', 0), [bool(p.get('clip')) for p in job['parts']],
+                      bool(job.get('mouth')))
+    voice = {k: v for k, v in spec.items() if k not in ('styles', 'acted')}
     return digest(version, voice, spec['styles'][job['style']], written, [bool(p.get('clip')) for p in job['parts']],
                   bool(job.get('mouth')))
 
@@ -341,6 +365,7 @@ def main() -> None:
     ap.add_argument('--threads', type=int, default=2)
     ap.add_argument('--pack-only', action='store_true')
     ap.add_argument('--no-pack', action='store_true')
+    ap.add_argument('--script', help='write what is still to be acted to this file, for act/speak.py, and stop')
     ap.add_argument('--loose', help='also write each line as an mp3 of its own in this folder, to listen to')
     o = ap.parse_args()
 
@@ -376,10 +401,27 @@ def main() -> None:
             continue
         done.add(j['key'])
         todo.append(j)
-    todo = todo[mine::of]
+    if o.script:
+        rows = {}
+        for j in todo:
+            spec = voices[j['voice']]
+            if j.get('acted') and not os.path.exists(os.path.join(CACHE, 'acted', script(j, spec) + '.npz')):
+                rows[script(j, spec)] = {'id': script(j, spec), 'clip': spec['acted'][j['style']], 'mood': j['style'], 'pack': j['pack'],
+                                         'text': ''.join(p['text'] for p in j['parts']), 'ipa': ''.join(j['written']),
+                                         'parts': [bool(p.get('clip')) for p in j['parts']],
+                                         'cuts': [sum(map(len, j['written'][:i])) for i in range(1, len(j['parts']))],
+                                         'bits': [p['text'] for p in j['parts']]}
+        with open(o.script, 'w') as f:
+            json.dump(list(rows.values()), f, indent=0, ensure_ascii=False)
+        print(f'{len(rows)} lines to act')
+        return
+    waiting = [j for j in todo if j.get('acted') and not os.path.exists(os.path.join(CACHE, 'acted', script(j, voices[j['voice']]) + '.npz'))]
+    if waiting:
+        print(f'{len(waiting)} lines have not been acted yet: --script, then act/speak.py')
+    todo = [j for j in todo if j not in waiting][mine::of]
     print(f'{len(jobs)} lines, {len(todo)} to record', flush=True)
     if todo and not o.pack_only:
-        if not mouth:
+        if not mouth and not all(j.get('acted') for j in todo):
             raise SystemExit('Lines have changed. Give --model and --voices to record them.')
         t0, secs = time.time(), 0.0
         for i, j in enumerate(todo):

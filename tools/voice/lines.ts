@@ -1,4 +1,4 @@
-import { CAREER, CAST, HEADSET, type VoiceSpec } from '../../src/audio/cast';
+import { ACTED, CAREER, CAST, HEADSET, type VoiceSpec } from '../../src/audio/cast';
 import { FIRST_NAMES, SURNAMES } from '../../src/audio/names';
 import { PLACES, clipOf, slotClip, slug, type Phrase, type Reading, type SlotKind, type Speaker } from '../../src/audio/phrases';
 import { CIRCUIT_NAMES, TEAM_NAMES, CORNERS, PARTS, WHYS } from '../../src/audio/said';
@@ -31,6 +31,8 @@ export interface Job {
   headset?: true;
   /** Said in a career, where there is a great deal of it. */
   career?: true;
+  /** Played after a clip of the same person in the same mood, by `act/`, and not read. */
+  acted?: true;
 }
 
 const jobs: Job[] = [];
@@ -177,5 +179,6 @@ for (const l of [...talkLines(), ...railLines(), ...headLines()]) add({ pack: l.
 const voices: Readonly<Record<string, VoiceSpec>> = CAST;
 for (const j of jobs) for (const p of j.parts) if (typeof p.text !== 'string') throw new Error(j.pack + ': a part with no words');
 for (const j of jobs) if (!voices[j.voice]?.styles[j.style]) throw new Error(`${j.voice} cannot speak "${j.style}": ${j.parts.map((p) => p.text).join('')}`);
+for (const j of jobs) if (ACTED[j.voice]?.test(j.pack) && voices[j.voice].acted?.[j.style]) j.acted = true;
 void clipOf; void slug;
 process.stdout.write(JSON.stringify({ voices, headset: HEADSET, career: CAREER, jobs }));
