@@ -146,8 +146,10 @@ export class GridShow {
     // Along the road and over the tightest corner of it.
     circuit: (eye, look, t) => {
       const s = this.corner - 210 + Math.min(t, 14) * 17;
-      this.put(s, 0, 30, eye);
-      this.put(s + 95, 0, 0, look);
+      // Between the houses of a town rather than over them, where they stand in the picture.
+      const town = this.spec.engine.track.def.scenery === 'street';
+      this.put(s, 0, town ? 9 : 30, eye);
+      this.put(s + (town ? 38 : 95), 0, town ? 1 : 0, look);
       return 52;
     },
     // Low, across the front row from the first car to the second.
