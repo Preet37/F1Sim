@@ -110,7 +110,7 @@ export class Shots {
     const [e, a, lens] = WIDE[this.place.id];
     const eye = new THREE.Vector3(e[0], e[2], -e[1]), aim = new THREE.Vector3(a[0], a[2], -a[1]);
     const m = this.place.marks.a;
-    return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 4, creep: 0.35 };
+    return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 11, creep: 0.35 };
   }
 
   /** The face of `who`, from near where `to` is. `take` counts how often they have been looked at: the camera does not go back to the same spot every time. */

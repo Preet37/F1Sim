@@ -303,7 +303,7 @@ def extras(name, it, lights, out):
         import cv2
         px = cv2.resize(px, (SKY, SKY // 2), interpolation=cv2.INTER_AREA) * bg.inputs[1].default_value
         # Turned here, so that the game can hang it straight.
-        px = np.roll(px, int(round(turn / (2 * math.pi) * SKY)), 1); squash(px, f'{out}/{name}-{light}-sky.webp', 84); print(name, light, 'sky', flush=True)
+        px = np.roll(px, int(round(turn / (2 * math.pi) * SKY)), 1); squash(px, f'{out}/{name}-{light}-sky.webp', 93); print(name, light, 'sky', flush=True)
 
 
 def around(s, it, path, samples):
