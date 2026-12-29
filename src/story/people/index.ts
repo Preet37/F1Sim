@@ -75,7 +75,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   }
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest, shut,
-    props: makeProp, hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
+    props: (p) => makeProp(p, options.papers), hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
   }, body, options);

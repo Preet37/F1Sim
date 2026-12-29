@@ -1,4 +1,5 @@
 import type { Arm } from './body';
+import type { Gait, Stance } from './steps';
 
 /** Places for a hand. See `Arm` for the numbers; across is always away from the body. */
 
@@ -6,14 +7,14 @@ const A = (at: [number, number, number], fingers: [number, number, number], palm
 
 /** Ways to stand with nothing to say. */
 export const IDLE = {
-  hang: A([0.12, -0.965, 0.07], [-0.05, -1, 0.16], [-1, 0, -0.22], 0.10, 0.30, 0.42, 0.35),
+  hang: A([0.085, -0.975, 0.06], [-0.03, -1, 0.15], [-0.93, 0, -0.36], 0.0, 0.30, 0.42, 0.50),
   clasp: A([-0.235, -0.80, 0.34], [-0.70, -0.62, 0.34], [-0.15, -0.35, -1], 0.75, 0.42, 0.50, 0.30),
   claspOver: A([-0.20, -0.74, 0.34], [-0.78, -0.50, 0.30], [-0.20, -0.40, -0.90], 0.75, 0.40, 0.46, 0.30),
   hip: A([0.04, -0.665, 0.10], [-0.55, -0.45, 0.72], [-0.85, 0.1, -0.50], 1.6, 0.30, 0.36, 0.10),
   belt: A([-0.10, -0.715, 0.24], [-0.50, -0.80, 0.30], [-0.62, 0.05, -0.80], 1.25, 0.34, 0.42, 0.08),
-  behind: A([-0.16, -0.86, -0.36], [-0.80, -0.55, -0.10], [0, 0.1, -1], 0.6, 0.40, 0.46, 0.3),
+  behind: A([-0.16, -0.84, -0.36], [-0.80, -0.55, -0.10], [0, 0.1, -1], 2.6, 0.40, 0.46, 0.3),
   /** The other one, over it. */
-  behindOver: A([-0.12, -0.68, -0.36], [-0.95, -0.25, -0.10], [0, 0.1, -1], 0.6, 0.30, 0.36, 0.3),
+  behindOver: A([-0.12, -0.68, -0.36], [-0.95, -0.25, -0.10], [0, 0.1, -1], 2.6, 0.30, 0.36, 0.3),
   under: A([-0.50, -0.46, 0.34], [-1, 0.12, -0.20], [-0.05, -0.30, -0.95], 3.0, 0.20, 0.22, 0.25),
   over: A([-0.42, -0.36, 0.46], [-0.90, 0.10, -0.42], [-0.35, -0.30, -0.90], 2.0, 0.34, 0.38, 0.25),
   /** Sitting: on the thighs, and loosely together. */
@@ -41,6 +42,20 @@ export type Stand = 'hang' | 'clasp' | 'hip' | 'hipLeft' | 'belt' | 'behind' | '
 export const STANDS: Record<Stand, [Arm, Arm]> = {
   hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], hipLeft: [IDLE.hip, IDLE.hang], belt: [IDLE.belt, IDLE.hang], behind: [IDLE.behind, IDLE.behindOver], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot],
 };
+
+const walks = (speed: number, step: number, swing: number, roll: number, stoop: number, bounce: number, wide: number, toe: number): Gait => ({ speed, step, swing, roll, stoop, bounce, wide, toe });
+/** Nobody walks like anybody else. Owen: long and loose, with his mind elsewhere. Ruth: small straight steps, hands that hardly move. Ivan: slow, wide, all shoulders. Rory: long steps with a spring in them. Walt: short ones, bent, with his toes out. Dominic: as if there were a mirror. */
+const GAITS: Record<string, Gait> = {
+  owen: walks(1.24, 1.03, 0.85, 0.9, 0.05, 1, 1, 0.12), ruth: walks(1.17, 0.88, 0.50, 0.75, 0, 0.7, 0.70, 0.06), ivan: walks(1.16, 1.0, 0.95, 1.5, 0.02, 0.9, 1.5, 0.22), rory: walks(1.36, 1.10, 1.25, 1.25, -0.01, 1.4, 0.9, 0.10),
+  walt: walks(0.98, 0.84, 0.60, 1.2, 0.10, 1.1, 1.35, 0.26), dominic: walks(1.26, 1.0, 0.85, 0.7, -0.02, 0.8, 0.9, 0.16), hanne: walks(1.30, 0.94, 0.80, 1.1, 0.03, 1, 0.65, 0.05), you: walks(1.25, 1.0, 1.0, 1.2, 0.02, 1, 1.15, 0.12),
+};
+export const gaitOf = (id: string): Gait => GAITS[id] ?? walks(1.26, 0.98, 0.9, 1, 0.02, 1, 1, 0.13);
+/** And how their feet are when they stand: hardly ever side by side. */
+const FEET: Record<string, Stance> = {
+  owen: { wide: 0.105, toe: [0.10, 0.30], ahead: [-0.02, 0.045] }, ruth: { wide: 0.072, toe: [0.08, 0.20], ahead: [0.03, -0.02] }, ivan: { wide: 0.140, toe: [0.24, 0.28], ahead: [0.01, -0.02] }, rory: { wide: 0.115, toe: [0.36, 0.08], ahead: [0.055, -0.03] },
+  walt: { wide: 0.110, toe: [0.30, 0.24], ahead: [-0.02, 0.03] }, dominic: { wide: 0.090, toe: [0.14, 0.26], ahead: [0.04, -0.03] }, hanne: { wide: 0.075, toe: [0.06, 0.30], ahead: [-0.03, 0.04] }, you: { wide: 0.125, toe: [0.16, 0.30], ahead: [-0.02, 0.05] },
+};
+export const feetOf = (id: string): Stance => FEET[id] ?? { wide: 0.10, toe: [0.12, 0.26], ahead: [-0.02, 0.035] };
 
 /** Which of them suit whom, and how each likes to stand. `loose` puts the weight well over one leg, and looks round now and then. */
 export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: number; loose?: boolean }> = {
