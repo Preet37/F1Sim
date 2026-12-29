@@ -723,11 +723,12 @@ export const RADIO = book({
   'rescue.lost': [
     ["E| You're back on the road. That lap won't count, so start again.", 'D| Understood. Again.'],
   ],
+  // The driver first, before the car and the cause, in a race and in qualifying.
   'retired': [
     ['E warm| Are you okay? Talk to me.', "D flat| I'm okay. Sorry, everybody.", 'E warm| Never mind the car. Switch it off, and come back to us.', 'D flat| Copy that.'],
-    ["E| We have to stop the car here. I'm sorry.", 'D flat| There was nothing I could do.', "E warm| I know there wasn't. We go again."],
-    ["E warm| That's our race. Are you all right?", "D flat| I'm fine. I'm just angry.", 'E dry| Good. Keep it for next time.'],
-    ['E firm| Stop the car, stop the car.', "D flat| Stopping. That's it, then.", "E warm| That's it for today. Not for us."],
+    ['E warm| Are you okay?', 'D flat| Yes. There was nothing I could do.', "E warm| I know there wasn't. We go again."],
+    ['E warm| Are you okay in there?', "D flat| I'm fine. I'm just angry.", 'E dry| Good. Keep it for next time.'],
+    ['E firm| Are you okay? Then stop the car. Stop the car.', "D flat| Stopping. That's it, then.", "E warm| That's it for today. Not for us."],
   ],
   'black-flag': [
     ["E| Black flag. We didn't serve the penalty, and we're out of the race. Pull off and stop.", "D flat| I don't believe it."],
