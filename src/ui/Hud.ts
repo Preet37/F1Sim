@@ -1316,7 +1316,10 @@ export class Hud {
     const bias = p.brakeBiasFront;
     if (this.lastBias >= 0 && Math.abs(bias - this.lastBias) > 1e-6) this.biasShownAt = performance.now();
     this.lastBias = bias;
-    if (performance.now() - this.biasShownAt < BIAS_SHOWN_MS) {
+    const showBias = performance.now() - this.biasShownAt < BIAS_SHOWN_MS;
+    // A Formula 2 or 3 car has no battery to read, only the brake knob.
+    setStyle(this.ersBadge, 'display', showBias || p.spec.ersPowerW > 0 ? '' : 'none');
+    if (showBias) {
       setText(this.ersLabel, 'Brakes');
       setText(this.ersMode, (bias * 100).toFixed(1) + '% front');
     } else {
@@ -3247,6 +3250,7 @@ export class Hud {
       : override === 'on' ? 'Override\non' : override === 'ready' ? 'Override\nready' : 'Full\npower');
     setText(this.batteryPad, 'Battery ' + Math.round(p.ersChargePercent * 100) + '%\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
+    setStyle(this.batteryPad, 'display', p.spec.ersPowerW > 0 ? '' : 'none');
   }
 
   /** Shows the current camera mode on the button. */
