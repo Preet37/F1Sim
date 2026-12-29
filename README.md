@@ -67,7 +67,7 @@ is about what you did.
 
 | | |
 |---|---|
-| ![The eight chapters](docs/images/story-menu.jpg) | ![The front page after a chapter](docs/images/story-paper.jpg) |
+| ![The first eight chapters](docs/images/story-menu.jpg) | ![The front page after a chapter](docs/images/story-paper.jpg) |
 | ![The Kestrel garage](docs/images/story-garage.jpg) | ![Owen, the race engineer](docs/images/story-owen.jpg) |
 
 ### Career

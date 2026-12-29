@@ -4591,6 +4591,11 @@ export { principalNameOf as principalOf } from './people/Cast';
 export function lapClock(
   engine: RaceEngine, player: CarEntry,
 ): { text: string; timed: boolean } {
+  // Past the flag nothing is being timed: hold the lap just finished rather
+  // than run a stopwatch through the lap back to the pits.
+  if (player.finished) {
+    return { text: player.lastLapTime > 0 ? formatLapTime(player.lastLapTime) : 'FINISHED', timed: false };
+  }
   if (player.onOutLap) return { text: 'OUT LAP', timed: false };
   // Called in and still on track: this lap ends in the pit lane.
   if (player.pitRequested && !player.inPitLane && !engine.pitCallTooLate(player)) return { text: 'IN LAP', timed: false };
