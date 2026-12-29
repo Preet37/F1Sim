@@ -9,7 +9,7 @@
     "build": "npm run check:conflicts && tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json && vite build",
     "preview": "vite preview --host",
     "typecheck": "npm run check:conflicts && tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
-    "check:conflicts": "! grep -rIlE '^(<{7}|>{7}) ' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=audit-out --exclude-dir=reference --exclude-dir=dist . || (echo 'ERROR: merge conflict markers left in the files above' && exit 1)",
+    "check:conflicts": "! grep -rIlE '^(<{7}|>{7}) ' --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.claude --exclude-dir=.cache --exclude-dir=audit-out --exclude-dir=reference --exclude-dir=dist . || (echo 'ERROR: merge conflict markers left in the files above' && exit 1)",
     "validate:tracks": "tsx scripts/validateTracks.ts",
     "calibrate": "tsx scripts/calibrateSolver.ts",
     "validate:physics": "tsx scripts/validatePhysics.ts",
