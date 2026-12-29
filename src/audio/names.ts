@@ -27,7 +27,7 @@ const FAMILIES: Readonly<Record<string, string>> = {
     + 'Malik Mathur Mehra Mehta Menon Mishra Mittal Modi Mukherjee Naidu Nair Narayan Pandey Parikh Patel Patil Pawar '
     + 'Pillai Prasad Puri Rai Raj Randhawa Rao Reddy Roy Saini Saxena Sandhu Sen Sethi Shah Sharma Shetty Shukla '
     + 'Sidhu Singh Sinha Srinivasan Srivastava Subramanian Thakur Tiwari Trivedi Varma Venkatesh Verma Yadav',
-  westIndia: 'Bajwa Bhavsar Chavda Dhaliwal Dholakia Doshi Ganatra Gohil Jadeja Kotecha Lad Lakhani Mistry Modha Panchal '
+  westIndia: 'Bajwa Bhavsar Chavda Dhaliwal Dholakia Doshi Ganatra Gohil Jadeja Karia Kotecha Lad Lakhani Mistry Modha Panchal '
     + 'Parmar Popat Raichura Rathod Raval Sanghvi Sekhon Sodha Sohal Solanki Tailor Tanna Thakkar Vaghela Vora Zala',
   southAsia: 'Ahmed Akhtar Ali Ansari Aziz Butt Chowdhury Fernando Hossain Hussain Iqbal Islam Khan Mahmood Perera '
     + 'Qureshi Rahman Raza Shaikh Sheikh Shrestha Siddiqui Silva Thapa',

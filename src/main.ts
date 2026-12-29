@@ -8062,7 +8062,7 @@ class Game {
         const close = this.settings.nearCars && focus === player && !player.inPitLane && !player.retired && !player.finished && !this.show;
         const near = close ? nearby(player, engine.cars, engine.track) : null;
         this.renderer.nearCars = near?.cars ?? null;
-        this.hud.near.update(near, this.renderer.director.aboard || this.renderer.director.mode === 'bumper', this.clock.frameDt);
+        this.hud.near.update(near, this.clock.frameDt);
         this.hud.update(engine, player, this.input, this.renderer.fps, this.renderer.drawCalls);
         if (this.career) updatePlayerGrip(engine, this.career.ready);
         this.updatePitPrompt(engine, player);

@@ -6473,14 +6473,10 @@ table.standings tr.me td.who { font-weight: 700; }
 /* The cars around the player: beside the map, and in its corner where there is no map. */
 .hud-near {
   position: absolute; right: calc(14px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); width: 150px;
-  padding: 2px 0 7px; border-radius: 10px; background: rgba(8, 10, 15, 0.55); text-align: center; pointer-events: none;
+  padding: 6px 0; border-radius: 10px; background: rgba(8, 10, 15, 0.55); text-align: center; pointer-events: none;
   font-size: 12.5px; font-weight: 650; line-height: 1.35; opacity: 0;
 }
 .hud:not([data-camera='driver'], [data-camera='cockpit']) .hud-near { right: calc(212px + var(--safe-r)); }
-.hud-near svg { display: block; width: 100%; }
-.hud-near text { font: 750 14px var(--font-data, system-ui); paint-order: stroke; stroke: rgba(8, 10, 15, 0.9); stroke-width: 4px; }
-.hud-near.is-words { padding: 6px 0; }
-.hud-near.is-words svg { display: none; }
 .near-tow { color: #7fd4ff; }
 .near-way { color: #5fe08a; }
 .near-way.is-shut { color: #ff8d80; }
