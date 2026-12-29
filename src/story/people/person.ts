@@ -352,7 +352,8 @@ export class Person implements Actor {
     // From behind the back to the front, and the other way, hands go round by the sides.
     if (next !== this.stood) { if ((next === 'behind') !== (this.stood === 'behind')) this.round = t + 0.75; this.stood = next; }
     const how: Stand = t < this.round ? 'hang' : next, base = STANDS[how];
-    this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch');
+    // One hand takes the other when it is in front, and not from the hip straight through the stomach.
+    this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch' && (this.holding.folded || this.armNow[1][2] > base[1][2] * 0.7));
     // Gestures come and go with the talk.
     const size = T.hands * (0.6 + 0.4 * H.lively);
     if (this.gesture && t > this.gesture.until) { const more = this.speaking && this.r() < 0.35 + 0.45 * size; if (more) this.gesturing(t, size); else { this.gesture = null; this.restUntil = t + (0.5 + this.r() * 3.2) / (0.4 + size); } } else if (!this.gesture && this.speaking && t > this.restUntil && f.stressed && !this.doing && w < 0.3) { if (this.r() < 0.25 + 0.7 * size) this.gesturing(t, size); else this.restUntil = t + 0.8 + this.r(); }
