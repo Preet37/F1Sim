@@ -26,7 +26,7 @@ export const RADIO = book({
   'school.line': [["E| See the coloured line on the road? Green, you go. Yellow, you lift. Red, you brake. Follow it round a corner for me."]],
   'school.brake': [["E| This is the one that matters. When the line goes red, brake hard. Harder than you think. Then turn.", 'D| Brake first, then turn. Copy.']],
   'school.battery': [["E| There's an electric motor behind you as well. Give it more and you're quicker, until the battery is empty. Then you're a passenger."]],
-  'school.drs': [["E| When you're within a second of somebody, the rear wing can open on the straights. There's nobody out here today, so just remember it."]],
+  'school.override': [["E| When you're within a second of somebody, you have more electric power than they do. Hold it down and go past. There's nobody out here today, so just remember it."]],
   'school.view': [["E| Try another camera. Some like it from behind, some want to see their own hands. I won't tell anybody which."]],
   'school.pit': [["E| Those tyres won't last for ever. Tell me when you want new ones, and I'll have the crew ready.", "D| I'd like new ones, please."]],
   'school.box': [["E| Pick your tyres, then follow the arrows in. Stop in the box and keep your foot on the brake. The crew does the rest."]],
@@ -150,6 +150,14 @@ export const RADIO = book({
     ['E firm| {gap} to {who}. Show them the nose, and make them think about it.', "D sharp| They're thinking about it."],
     ['E firm| {who} is right there, {me}. Pick your corner.', 'D| Picked.'],
     ["E firm| You're quicker than {who}. Set it up on the exit, and go on the straight.", 'D sharp| Copy. Next straight.'],
+  ],
+  // The 2026 car: more electric power for whoever is within a second.
+  'override': [
+    ["E| You're close enough to {who}. You have Override.", 'D| Copy, using it.'],
+    ['E| You have Override this lap. Save it for the long straight.', 'D| Saving it.'],
+  ],
+  'override~': [
+    ['E| You have Override this lap. Save it for the long straight.', 'D| Saving it.'],
   ],
   'attack.tyres': [
     ['E firm| {gap} to {who}. You have the better tyres. Go and get them.', 'D sharp| On it.'],
