@@ -11,10 +11,12 @@
 
 Light is stored as its square root over RANGE, so eight bits are enough.
 """
+import gzip
 import math
 
 from kit import *
 
+SKY = 3072                                  # wide enough that a harbour is still a harbour in a wide shot
 RANGE, LM, AROUND = 8., 1024, (256, 128)
 
 
@@ -153,11 +155,11 @@ def bake(name, it, lights, out, samples):
             bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); C.view_layer.objects.active = o; s.cycles.samples = samples * 3
             bpy.ops.object.bake(type='DIFFUSE')
             c = np.empty(len(o.data.loops) * 4, 'f4'); a.data.foreach_get('color', c); buf += store(even(o, c.reshape(-1, 4)[:, :3])[order[k]]).tobytes()
-        open(f'{out}/{name}-{light}.bin', 'wb').write(buf)
+        open(f'{out}/{name}-{light}.bin', 'wb').write(gzip.compress(bytes(buf), 9, mtime=0))
         around(s, it, f'{out}/{name}-{light}-around.webp', samples)
         said('lit', name, light)
     raw = json.dumps(head, separators=(',', ':')).encode(); raw += b' ' * (-len(raw) % 4)
-    open(f'{out}/{name}.bin', 'wb').write(struct.pack('<I', len(raw)) + raw + bytes(blob))
+    open(f'{out}/{name}.bin', 'wb').write(gzip.compress(struct.pack('<I', len(raw)) + raw + bytes(blob), 9, mtime=0))
 
 
 def dims_of(it):
@@ -179,7 +181,6 @@ def lamps_of(it):
 
 def lamps_only(name, it, path):
     """Writes the marks and the lamps again, into a place that is already lit."""
-    import gzip
     raw = open(path, 'rb').read(); packed = raw[:2] == b'\x1f\x8b'; raw = gzip.decompress(raw) if packed else raw; n = struct.unpack('<I', raw[:4])[0]; head = json.loads(raw[4:4 + n])
     head['lights'] = lamps_of(it); head['dims'] = dims_of(it); head['boards'] = [signs_picture(os.path.dirname(path), name)[i] for i in BOARDS]; head['marks'] = {k: list(v) for k, v in it['marks'].items()}
     new = json.dumps(head, separators=(',', ':')).encode(); new += b' ' * (-len(new) % 4); new = struct.pack('<I', len(new)) + new + raw[4 + n:]
@@ -296,12 +297,13 @@ def extras(name, it, lights, out):
         dark(); it['light'](light); t = C.scene.world.node_tree; e = next((n for n in t.nodes if n.type == 'TEX_ENVIRONMENT'), None); bg = next(n for n in t.nodes if n.type == 'BACKGROUND')
         if e is None:
             print(name, light, 'no sky', [round(v, 4) for v in bg.inputs[0].default_value[:3]], flush=True); continue
-        im = e.image; w, h = im.size; px = np.array(im.pixels[:], 'f4').reshape(h, w, 4)[::-1, :, :3]
+        # `h.hdr` is the same photo four times as sharp: too much to light a room with, right for looking at.
+        fine = bpy.path.abspath(e.image.filepath).replace('/l.hdr', '/h.hdr'); im = bpy.data.images.load(fine, check_existing=True) if os.path.exists(fine) else e.image; w, h = im.size; px = np.array(im.pixels[:], 'f4').reshape(h, w, 4)[::-1, :, :3]
         turn = next(n for n in t.nodes if n.type == 'MAPPING').inputs[2].default_value[2]
         import cv2
-        px = cv2.resize(px, (1024, 512), interpolation=cv2.INTER_AREA) * bg.inputs[1].default_value
+        px = cv2.resize(px, (SKY, SKY // 2), interpolation=cv2.INTER_AREA) * bg.inputs[1].default_value
         # Turned here, so that the game can hang it straight.
-        px = np.roll(px, int(round(turn / (2 * math.pi) * 1024)), 1); squash(px, f'{out}/{name}-{light}-sky.webp', 84); print(name, light, 'sky', flush=True)
+        px = np.roll(px, int(round(turn / (2 * math.pi) * SKY)), 1); squash(px, f'{out}/{name}-{light}-sky.webp', 84); print(name, light, 'sky', flush=True)
 
 
 def around(s, it, path, samples):

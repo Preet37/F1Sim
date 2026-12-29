@@ -100,7 +100,6 @@ def person(x, y, z, tone, r):
             rod((x + sx * .17, y, z + .36), (x + sx * .26, y - .03, z + .80), .045, skin, 5)
 
 
-tones_hair = [(.03, .02, .015), (.10, .05, .025), (.02, .06, .20), (.45, .03, .02)]
 
 
 # --- the garage ---------------------------------------------------------
@@ -377,21 +376,10 @@ def paddock():
             if last:
                 rod(last, p, .008, paint(BLACK, .5), 4)
             last = p; ball(p[0], p[1], z - .06, .045, glow(WARM, 30, 6), detail=1)
-    for i in range(7):
-        y = 15 + i * 2.1; x = r.uniform(-1.2, 1.2); walker(x, y, r)
-    for i in range(3):
-        walker(r.choice((-3.4, 3.4)), 10 + i * 2.2, r)
+    # Nobody walks here: the people are the game's, and one baked in leaves a shadow behind.
     box(0, 34.2, 0, 24, .1, .9, paint(WHITE, .5)); box(0, 60, -.6, 160, 50, .1, paint((.03, .08, .11), .12), big=True)
     for i in range(9):
         x = -28 + i * 7 + r.uniform(-1, 1); y = 44 + r.uniform(0, 8); box(x, y, -.4, 2.2, 7, 1.6, paint(WHITE, .3)); box(x, y + 1, 1.2, 1.6, 3.4, 1.1, paint((.06, .07, .09), .2)); tube(x, y, 1.2, .05, 9, paint(PALE, .4), sides=5)
-
-
-def walker(x, y, r):
-    """Somebody else, on their way somewhere."""
-    top = paint(((.65, .66, .68), (.02, .05, .12), (.05, .05, .06), (.45, .12, .02), (.30, .02, .02))[r.randrange(5)], .85); leg = paint(((.02, .025, .04), (.03, .03, .033), (.12, .10, .07))[r.randrange(3)], .9); skin = paint(((.46, .28, .20), (.20, .11, .07))[r.random() < .3], .7); a = r.uniform(-.14, .14)
-    for s in (-1, 1):
-        rod((x + s * .085, y + s * a, .03), (x + s * .095, y, .88), .068, leg, 8); rod((x + s * .235, y - s * a * 1.3, .86), (x + s * .20, y, 1.42), .042, top, 7); ball(x + s * .235, y - s * a * 1.3, .82, .045, skin, detail=1); box(x + s * .085, y + s * a - .04, 0, .095, .26, .07, paint(BLACK, .6))
-    tube(x, y, .84, .150, .34, top, sides=12, top=.165); tube(x, y, 1.18, .165, .22, top, sides=12, top=.20); tube(x, y, 1.40, .20, .09, top, sides=12, top=.065); tube(x, y, 1.47, .052, .09, skin, sides=8); ball(x, y - .01, 1.64, .098, skin, 1.22); ball(x, y + .015, 1.675, .103, paint(tones_hair[r.randrange(4)], .9), 1.08)
 
 
 def paddock_light(kind):
