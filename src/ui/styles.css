@@ -6478,7 +6478,7 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .hud:not([data-camera='driver'], [data-camera='cockpit']) .hud-near { right: calc(212px + var(--safe-r)); }
 .hud-near svg { display: block; width: 100%; }
-.hud-near text { font: 700 13px var(--font-data, system-ui); }
+.hud-near text { font: 750 14px var(--font-data, system-ui); paint-order: stroke; stroke: rgba(8, 10, 15, 0.9); stroke-width: 4px; }
 .hud-near.is-words { padding: 6px 0; }
 .hud-near.is-words svg { display: none; }
 .near-tow { color: #7fd4ff; }

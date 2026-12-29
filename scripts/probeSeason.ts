@@ -129,6 +129,8 @@ function checkWorld(world: CareerWorld, where: string): void {
     for (const t of state.teams) {
       const p = performanceOf(t);
       for (const [k, v] of Object.entries(p)) {
+        // Which rule book the car is built to. Not a quantity.
+        if (k === 'rules') continue;
         checkOnce(Number.isFinite(v) && v >= 0, 'perf-range',
           `${where}: ${tier}/${t.id} performance.${k} = ${v}`);
       }

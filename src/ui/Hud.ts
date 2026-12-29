@@ -1214,6 +1214,7 @@ export class Hud {
       if (wasCounting) {
         this.startLights.classList.add('hidden');
         this.litCount = -1;
+        this.placeSubtitle();
         // The release is the lights going OUT, not a green light. Getting that
         // wrong is the fastest way to tell someone you have never watched a
         // Grand Prix.

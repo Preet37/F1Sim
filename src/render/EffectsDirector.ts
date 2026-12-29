@@ -321,7 +321,11 @@ export class EffectsDirector {
       const y = bankedCarGroundY(track, car.renderS, car.renderLateral);
 
       const dist = Math.hypot(x - cameraPos.x, z - cameraPos.z);
-      if (!car.isPlayer && dist > CULL_DISTANCE) continue;
+      if (!car.isPlayer && dist > CULL_DISTANCE) {
+        // Or it comes back into sight still throwing the sparks it left with.
+        fx.compression = 0; fx.sparkBudget = 0;
+        continue;
+      }
       // Linear thinning between full rate and the cull distance.
       const lod = car.isPlayer ? 1 : clamp01((CULL_DISTANCE - dist) / (CULL_DISTANCE - FULL_RATE_DISTANCE));
       if (lod <= 0.001) continue;

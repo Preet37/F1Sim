@@ -10,7 +10,7 @@ import { NEAR_M, type Nearby } from '../race/Nearby';
  */
 
 /** Pixels a metre, and the size of the picture. */
-const PX = 5.2;
+const PX = 7.2;
 const W = 150, H = 150;
 /** The player's car sits below the middle: what is ahead matters sooner. */
 const CX = W / 2, CY = 92;
@@ -73,13 +73,13 @@ export class NearView {
         const colour = nearColour(c.gapM);
         box.setAttribute('transform', `translate(${(CX + c.right * PX).toFixed(1)} ${(CY - c.ahead * PX).toFixed(1)}) rotate(${(c.turn * 57.3).toFixed(1)})`);
         box.setAttribute('color', c.gapM < 1.2 ? '#ff3b30' : '#8d99a8');
-        const [rx, ry] = [15, 23];
+        const [rx, ry] = [16, 27];
         const half = 0.62, at = (a: number, grow = 0): string =>
           `${(CX + Math.sin(a) * (rx + grow)).toFixed(1)} ${(CY - Math.cos(a) * (ry + grow)).toFixed(1)}`;
         arc.setAttribute('d', `M ${at(c.bearing - half)} Q ${at(c.bearing, 5)} ${at(c.bearing + half)}`);
         arc.setAttribute('stroke', colour);
         arc.setAttribute('stroke-width', (c.gapM < 1.2 ? 5 : c.gapM < 4 ? 3.5 : 2).toString());
-        const [tx, ty] = at(c.bearing, 15).split(' ');
+        const [tx, ty] = at(c.bearing, 13).split(' ');
         text.setAttribute('x', tx); text.setAttribute('y', ty);
         text.setAttribute('fill', colour);
         const said = c.gapM.toFixed(c.gapM < 10 ? 1 : 0);
