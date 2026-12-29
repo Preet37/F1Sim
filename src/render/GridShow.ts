@@ -39,6 +39,7 @@ export class GridShow {
   private readonly card: HTMLElement;
   private readonly title: HTMLElement;
   private readonly rows: HTMLElement;
+  private readonly said = document.createElement('div');
   private readonly corner: number;
   private readonly p = new Vec2();
 
@@ -71,12 +72,21 @@ export class GridShow {
     skip.style.cssText = 'position:absolute;right:calc(20px + env(safe-area-inset-right,0px));'
       + 'bottom:calc(20px + env(safe-area-inset-bottom,0px));min-height:44px;padding:10px 22px;border-radius:9px;'
       + 'border:1px solid rgba(255,255,255,0.3);background:rgba(8,10,15,0.7);color:#f4f6f8;font:600 15px system-ui,sans-serif';
-    this.root.append(this.card, skip);
+    this.said.style.cssText = 'position:absolute;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translateX(-50%);'
+      + 'width:max-content;max-width:min(760px,86vw);box-sizing:border-box;padding:8px 18px;border-radius:8px;text-align:center;text-wrap:balance;'
+      + 'background:rgba(8,10,15,0.62);color:#fff;font:500 clamp(15px,1.7vw,20px)/1.35 var(--font-ui, system-ui, sans-serif);opacity:0;transition:opacity .15s';
+    this.root.append(this.card, this.said, skip);
     this.root.addEventListener('click', () => { if (this.t >= GUARD_S && !spec.paused()) this.finish(true); });
     window.addEventListener('keydown', this.onKey, true);
     spec.host.append(this.root);
     skip.focus({ preventScroll: true });
     this.next();
+  }
+
+  /** What they are saying, in writing. The race display is hidden, so it is here. */
+  caption(s: { speaker: string; text: string } | null): void {
+    this.said.style.opacity = s ? '1' : '0';
+    if (s) this.said.textContent = s.text;
   }
 
   private readonly onKey = (e: KeyboardEvent): void => {

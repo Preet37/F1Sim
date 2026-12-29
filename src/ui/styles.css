@@ -6347,10 +6347,9 @@ table.standings tr.me td.who { font-weight: 700; }
     top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); bottom: auto !important; padding: 6px 12px !important;
   }
   .hud.is-touch .hud-subtitle {
-    top: auto; bottom: calc(3px + var(--safe-b)); left: var(--strip-l); right: calc(var(--pad-r) + 94px);
-    transform: none; width: auto; max-width: none; font-size: 11.5px; line-height: 1.25;
+    top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); left: var(--strip-l); right: var(--strip-r);
+    transform: none; width: auto; max-width: none; font-size: 12.5px; line-height: 1.25; padding: 4px 8px;
   }
-  .hud.is-touch[data-steer='stick'] .hud-subtitle { right: calc(var(--pad-r) + 8px); }
 
   /* The driver's own eye has its mirrors half way up, one under each column. */
   .hud.is-touch[data-camera='driver'] :is(.hud-carstate, .hud-gaps) { display: none; }
@@ -6392,7 +6391,6 @@ table.standings tr.me td.who { font-weight: 700; }
   .hud.is-touch .hud-fuelrow > :first-child::before { content: 'Fuel'; font-size: 11px; }
   .hud.is-touch .help-grid { font-size: 11px; line-height: 1.15; gap: 3px 6px; }
   .hud.is-touch .help-grid .k { min-width: 0; padding: 1px 5px; }
-  .hud.is-touch .hud-subtitle, .hud.is-touch[data-steer='stick'] .hud-subtitle { top: max(var(--strip-top, 0px), calc(6px + var(--safe-t))); bottom: auto; right: var(--strip-r); }
 }
 
 /* --- Held upright ----------------------------------------------------- */
@@ -6417,8 +6415,8 @@ table.standings tr.me td.who { font-weight: 700; }
     top: var(--strip-rail, 242px); bottom: 48vh;
   }
   .hud.is-touch .hud-subtitle {
-    left: calc(10px + var(--safe-l)); right: calc(74px + var(--safe-r)); top: var(--strip-top, 242px); bottom: auto;
-    transform: none; width: auto; max-width: none; font-size: 11.5px; line-height: 1.25;
+    left: calc(10px + var(--safe-l)); right: calc(74px + var(--safe-r)); top: var(--strip-top, 242px);
+    transform: none; width: auto; max-width: none; font-size: 12.5px; line-height: 1.25; padding: 4px 8px;
   }
   .hud.is-touch ~ .render-tier-notice {
     left: 10px !important; right: 74px; top: var(--strip-top, 242px); bottom: auto !important;
@@ -6469,14 +6467,14 @@ table.standings tr.me td.who { font-weight: 700; }
 /* The commentary, in writing                                             */
 /* ===================================================================== */
 
-/* One small line along the bottom edge, below the car in every camera. It has no box,
-   because a box down there is a stripe across the road. */
+/* At the top, in the sky between the two columns and under whatever else is up there:
+   the lights, or race control. See `Hud.placeSubtitle`. */
 .hud-subtitle {
-  position: absolute; left: 50%; bottom: calc(8px + var(--safe-b));
-  transform: translateX(-50%); width: max-content; max-width: min(720px, 54vw);
+  position: absolute; left: 50%; top: max(var(--said-top, 0px), calc(12px + var(--safe-t)));
+  transform: translateX(-50%); width: max-content; max-width: min(620px, 40vw); box-sizing: border-box;
   text-align: center; text-wrap: balance; pointer-events: none;
-  font-size: 13px; line-height: 1.35; color: #fff;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.95), 0 1px 6px rgba(0, 0, 0, 0.8);
+  padding: 6px 14px; border-radius: 8px; background: rgba(8, 10, 15, 0.62);
+  font-size: 16px; line-height: 1.35; color: #fff;
 }
 .subtitle-who { display: inline; margin-right: 6px; font-weight: 700; color: #aeb8c5; }
 .subtitle-text { display: inline; font-weight: 500; }

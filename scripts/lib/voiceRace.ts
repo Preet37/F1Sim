@@ -278,7 +278,7 @@ export async function voiceRace(o: VoiceRaceOptions): Promise<VoiceRace> {
   card.lastEngine = engine;
   card.keepCaps = new Set(engine.cars.map((c) => c.driver.code));
   const voices = new RaceVoices({ radio, booth, voices: bank } as unknown as AudioEngine, hud);
-  voices.set({ radio: true, driver: 'man', commentary: true, subtitles: true, called: 'name' });
+  voices.set({ radio: true, driver: 'man', commentary: true, captions: true, called: 'name' });
 
   const { speak } = radio;
   const about = new Map<number, Said | undefined>();

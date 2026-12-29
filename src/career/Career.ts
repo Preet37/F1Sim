@@ -6,7 +6,7 @@ import { getTeam, type Driver } from '../data/teams';
 import { REAL_ROSTER, TIER_ORDER, type TierId } from '../data/roster';
 import {
   TIER_CAR, UPGRADE_LIMIT, createWorld, emptyUpgrades, findDriver, findTeam, installWorld,
-  performanceOf, raceSeats, toDriver, transfer,
+  claimNumber, performanceOf, raceSeats, toDriver, transfer,
   type CareerWorld, type TeamUpgrades, type WorldDriver, type WorldTeam,
 } from './World';
 import {
@@ -225,18 +225,16 @@ export class Career {
     const rng = new Rng(seed ^ 0x11f0a7d3);
 
     /**
-     * The code and the number are taken against the grid the player is joining,
-     * not in isolation. Two cars in one championship cannot carry the same
-     * number, and two drivers sharing three letters on the timing tower is the
-     * kind of detail that quietly tells somebody the game is not really theirs.
+     * The code is taken against the grid the player is joining: two drivers sharing
+     * three letters on the timing tower is the kind of detail that quietly tells
+     * somebody the game is not really theirs. The number is the player's, and whoever
+     * had it moves. It used to be the player who did, without a word about it.
      */
     const f3Drivers = world.tiers.F3.drivers;
     const code = uniqueDriverCode(opts.lastName, f3Drivers.map((d) => d.code));
     const wanted = opts.raceNumber ?? 47;
-    const numbersTaken = new Set(f3Drivers.map((d) => d.raceNumber));
-    const raceNumber = numbersTaken.has(wanted)
-      ? (availableNumbers(numbersTaken)[0] ?? wanted)
-      : wanted;
+    claimNumber(world, 'F3', wanted);
+    const raceNumber = wanted;
 
     const player: PlayerProfile = {
       firstName: opts.firstName,
@@ -390,9 +388,9 @@ export class Career {
 
     const code = uniqueDriverCode(opts.lastName, f1.drivers.map((d) => d.code));
     const wanted = opts.raceNumber ?? 47;
-    const taken = new Set(f1.drivers.map((d) => d.raceNumber));
-    const raceNumber = taken.has(wanted) ? (availableNumbers(taken)[0] ?? wanted) : wanted;
-    taken.add(raceNumber);
+    claimNumber(world, 'F1', wanted);
+    const raceNumber = wanted;
+    const taken = new Set([...f1.drivers.map((d) => d.raceNumber), raceNumber]);
 
     const player: PlayerProfile = {
       firstName: opts.firstName,
@@ -1116,20 +1114,16 @@ export class Career {
     this.moveSelfTo(seat.tier, seat.teamId);
     s.tier = seat.tier;
     s.teamId = seat.teamId;
-    this.uniqueNumber();
+    this.setRaceNumber(s.player.raceNumber);
   }
 
-  /**
-   * Keeps the player's race number, unless somebody in the new championship is
-   * already on it.
-   */
-  private uniqueNumber(): void {
+  /** The player's race number, from now on. Whoever has it in this championship takes another. */
+  setRaceNumber(number: number): void {
     const s = this.state;
-    const taken = new Set(raceSeats(s.world, s.tier)
-      .filter((d) => d.id !== s.playerDriverId).map((d) => d.raceNumber));
-    if (taken.has(s.player.raceNumber)) {
-      s.player.raceNumber = availableNumbers(taken)[0] ?? s.player.raceNumber;
-    }
+    claimNumber(s.world, s.tier, number, s.playerDriverId);
+    s.player.raceNumber = number;
+    const me = findDriver(s.world, s.playerDriverId);
+    if (me) me.raceNumber = number;
   }
 
   /** Moves the player's world record into a new tier and team. */

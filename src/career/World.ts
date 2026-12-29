@@ -537,6 +537,20 @@ export function findDriver(world: CareerWorld, id: string): WorldDriver | undefi
  * live in — and every bug in a transfer market is one of those three being
  * updated without the others.
  */
+/**
+ * Gives a car number to one driver of a championship. Whoever had it takes the first one
+ * that is free: the player picks a number once and races with it, as a real driver does.
+ */
+export function claimNumber(world: CareerWorld, tier: TierId, number: number, driverId = ''): void {
+  const racing = world.tiers[tier].drivers.filter((d) => !d.retired);
+  const other = racing.find((d) => d.raceNumber === number && d.id !== driverId);
+  if (!other) return;
+  const taken = new Set(racing.map((d) => d.raceNumber));
+  let free = 2;
+  while (taken.has(free)) free++;
+  other.raceNumber = free;
+}
+
 export function transfer(
   world: CareerWorld, driverId: string, toTeamId: string, toTier: TierId,
 ): void {

@@ -2695,10 +2695,25 @@ export class Hud {
 
   /** One sentence of the commentary, or null to clear it. */
   setSubtitle(s: { speaker: string; text: string } | null): void {
+    this.onSubtitle?.(s);
     setStyle(this.subtitleEl, 'display', s ? 'block' : 'none');
     if (!s) return;
     setText(this.subtitleWho, s.speaker);
     setText(this.subtitleText, s.text);
+    this.placeSubtitle();
+  }
+
+  /** For whoever has the screen while the display is hidden. */
+  onSubtitle: ((s: { speaker: string; text: string } | null) => void) | null = null;
+
+  /** Under the start lights and race control, when they are up there. */
+  private placeSubtitle(): void {
+    let low = 0;
+    for (const el of [this.startLights, this.controlStack]) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top < window.innerHeight * 0.4) low = Math.max(low, r.bottom / this.scale);
+    }
+    this.root.style.setProperty('--said-top', (low > 0 ? Math.round(low) + 8 : 0) + 'px');
   }
 
   /** Who is on the other end of the radio. In a career it is somebody you know. */
@@ -3208,7 +3223,6 @@ export class Hud {
       wide && inSchool ? null : app.querySelector('.school')));
     app.style.setProperty('--strip-top', (above > 0 ? above + 6 : 0) + 'px');
     const said = app.querySelector<HTMLElement>('.render-tier-notice');
-    // The commentary is up here only where there is no room for it under the car.
     const line = this.subtitleEl;
     const under = Math.max(above, low(app.querySelector('.moment-words.is-racing'),
       said && said.style.opacity !== '0' ? said : null,

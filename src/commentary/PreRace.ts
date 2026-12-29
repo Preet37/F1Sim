@@ -108,8 +108,8 @@ export function reasons(engine: RaceEngine, season: SeasonFacts | null): Beat[] 
   return out;
 }
 
-/** The whole show, in order. A short race gets a shorter one. */
-export function preRace(engine: RaceEngine, season: SeasonFacts | null): Beat[] {
+/** The whole show, in order. A short race gets a shorter one. `gridNote` says why the player starts where they do. */
+export function preRace(engine: RaceEngine, season: SeasonFacts | null, gridNote = ''): Beat[] {
   const def = engine.track.def, me = engine.playerCar, grid = engine.standings, [a, b] = grid;
   const short = engine.config.laps > 0 && engine.config.laps <= 5;
   const out: Beat[] = [{
@@ -137,7 +137,7 @@ export function preRace(engine: RaceEngine, season: SeasonFacts | null): Beat[] 
     const at = me.position, f = { who: whoFill(me), place: fill.place(at) };
     out.push({
       say: [[at <= 4 ? 'show.you.near' : at <= 13 ? 'show.you.middle' : 'show.you.far', f]], shot: 'car', car: me,
-      card: { title: name(me), rows: [`Starts P${at}`] },
+      card: { title: name(me), rows: [`Starts P${at}`, ...(gridNote ? [gridNote] : [])] },
     });
   }
   out.push({ say: [['show.go']], shot: 'line' });

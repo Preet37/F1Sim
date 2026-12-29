@@ -39,8 +39,6 @@ export interface CreatedIdentity {
 }
 
 export interface CareerCreateOptions {
-  /** Numbers already on the grid this player is joining. */
-  takenNumbers?: Iterable<number>;
   /** Seed for the opening helmet, so two careers do not start identical. */
   seed?: number;
   /** The seat being offered: team name, colours, championship. */
@@ -77,12 +75,9 @@ export function buildCareerCreate(
   root: HTMLElement, opts: CareerCreateOptions,
 ): CareerCreateHandle {
   const seed = opts.seed ?? ((Math.random() * 0x7fffffff) | 0);
-  const numbers = availableNumbers(opts.takenNumbers ?? []);
+  const numbers = availableNumbers([]);
 
   const from = opts.initial;
-  // The number has to survive the taken-numbers filter: a driver who already
-  // races as 63 must still be 63 when they open this screen, even though 63 is
-  // "taken" — by them.
   const wanted = from?.raceNumber;
   const state: CreatedIdentity = {
     firstName: from?.firstName || DEFAULT_FIRST,

@@ -40,7 +40,7 @@ const WAIT_MS = 2500;
 
 export class RaceVoices {
   private readonly picker = new Picker([RACE, CIRCUIT_TALK, TOLD, SHOW], Math.floor(Math.random() * 0x7fffffff), 'f1sim.booth.said');
-  private settings: VoiceSettings = { radio: false, driver: 'off', commentary: false, subtitles: false, called: 'name' };
+  private settings: VoiceSettings = { radio: false, driver: 'off', commentary: false, captions: false, called: 'name' };
   private watch: RaceWatch | null = null;
   private talk: RadioTalk | null = null;
   private commentary: Commentary | null = null;
@@ -58,7 +58,7 @@ export class RaceVoices {
     booth.holdOff = (big) => radio.isEnabled && (big ? radio.onAir : radio.busy || screen.radioWaiting);
     screen.boothTalking = () => radio.isEnabled && booth.speaking;
     radio.addListener((e) => { if (e.type === 'open' && radio.isEnabled && booth.speaking) booth.stop(0.12); });
-    booth.onSubtitle = (s) => screen.setSubtitle(s && this.settings.subtitles ? { speaker: BOOTH_NAMES[s.speaker], text: s.text } : null);
+    booth.onSubtitle = (s) => screen.setSubtitle(s && this.settings.captions ? { speaker: BOOTH_NAMES[s.speaker], text: s.text } : null);
   }
 
   set(v: VoiceSettings): void {
@@ -68,7 +68,7 @@ export class RaceVoices {
     booth.enabled = v.commentary;
     this.screen.driverSpeaks = v.driver !== 'off';
     if (!v.commentary) booth.stop();
-    if (!v.subtitles) this.screen.setSubtitle(null);
+    if (!v.captions) this.screen.setSubtitle(null);
     if (this.engine) {
       callByNumber(v.called === 'number' ? this.engine.config.playerIndex : -1);
       void this.fetch(this.engine);
