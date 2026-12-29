@@ -360,13 +360,13 @@ export function buildGrandstandGeometry(o: GrandstandOptions, people = true): TH
   for (const side of [-1, 1]) {
     const end = new THREE.ExtrudeGeometry(new THREE.Shape([
       new THREE.Vector2(0, front - 0.3), new THREE.Vector2(deckDepth, topY - 0.3),
-      new THREE.Vector2(deckDepth, topY + 1.05), new THREE.Vector2(0.1, front + rise + 0.95), new THREE.Vector2(0, front + rise + 0.95),
+      new THREE.Vector2(deckDepth, topY + 0.72), new THREE.Vector2(0.1, front + rise + 0.62), new THREE.Vector2(0, front + rise + 0.62),
     ]), { depth: 0.1, bevelEnabled: false });
     end.translate(0, 0, side * (width / 2 + 0.06) - 0.05);
     end.deleteAttribute('uv');
     bin.addRaw(end, CONCRETE_DARK);
     const rail = chamferBox(Math.hypot(deckDepth, topY - front - rise + 0.1), 0.09, 0.16, 0);
-    bin.addAt(rail, o.trimColour ?? STEEL, new THREE.Matrix4().makeTranslation(deckDepth / 2, (topY + 1.05 + front + rise + 0.95) / 2 + 0.03, side * (width / 2 + 0.06))
+    bin.addAt(rail, o.trimColour ?? STEEL, new THREE.Matrix4().makeTranslation(deckDepth / 2, (topY + 0.72 + front + rise + 0.62) / 2 + 0.03, side * (width / 2 + 0.06))
       .multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(topY + 0.1 - front - rise, deckDepth))));
     rail.dispose();
   }

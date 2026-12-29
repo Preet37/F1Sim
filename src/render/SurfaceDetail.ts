@@ -1645,7 +1645,10 @@ export class SurfaceDetail {
           // The photograph goes on the DRY surface, under the rubber tint and
           // under the water, because that is the order the real materials are
           // stacked in: asphalt, then rubber laid on it, then water on top.
+          ${profile.raked ? 'vec3 unscanned = diffuseColor.rgb;' : ''}
           ${photoColourCode}
+          // A metre of scanned stones over and over is a cobbled street from a car. It is for close by.
+          ${!profile.raked ? '' : 'diffuseColor.rgb = mix(unscanned, diffuseColor.rgb, 1.0 - 0.85 * smoothstep(0.006, 0.035, max(fwidth(vDetailPos.x), fwidth(vDetailPos.z))));'}
           ${!profile.raked ? '' : 'diffuseColor.rgb = mix(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.62) * trapTint, vBeside * (0.62 + 0.7 * dFine) * (0.75 + 0.5 * clump), lip);'}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.655, 0.70), rub);
           ${rubber <= 0 ? '' : /* glsl */`

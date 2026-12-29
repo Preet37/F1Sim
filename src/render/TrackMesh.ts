@@ -2713,7 +2713,7 @@ export function buildTrackMeshes(
   // sensation of speed than any amount of surface detail.
   {
     const inPaddock = paddockYard(track), onRunoff = frontOfBarrier(track, world);
-    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, (x, z) => inPaddock(x, z) || onRunoff(x, z, 0.8));
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, (x, z) => inPaddock(x, z) || onRunoff(x, z, 2.6));
     const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
     const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
