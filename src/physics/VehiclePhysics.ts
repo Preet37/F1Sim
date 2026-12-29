@@ -186,15 +186,23 @@ const SURFACE_WET_KEEP: Record<WheelSurface, number> = {
   track: 1, curb: 0.85, runoff: 1, grass: 0.55, gravel: 1, pitlane: 1, astroturf: 0.5,
 };
 
+/** Grip left in a tyre with no air in it, and what it costs to drag it along, N. */
+const FLAT_GRIP = 0.62;
+const FLAT_DRAG_N = 1100;
+/** Grip lost to a tyre covered in stones. */
+const DIRT_LOSS = 0.22;
+
 /** Rolling resistance, as a multiple of a tyre on tarmac. */
 const SURFACE_ROLL_DRAG: Record<WheelSurface, number> = {
-  track: 1.0, curb: 1.6, runoff: 1.9, grass: 5.5, gravel: 9.0, pitlane: 1.0, astroturf: 1.9,
+  track: 1.0, curb: 1.6, runoff: 1.9, grass: 5.5, gravel: 5.0, pitlane: 1.0, astroturf: 1.9,
 };
 /** Rolling resistance of a whole car on tarmac, N. */
 const ROLL_DRAG_N = 220;
 /**
  * Gravel at speed, same units. The stones have to be thrown out of the way, so
- * a trap costs about 1 g fast and little at a crawl. A car can creep out of one.
+ * a trap costs about 1 g fast and little at a crawl. A car can creep out of one:
+ * at a standstill the drag has to be well under what two spinning tyres push with
+ * there, or it never moves again. It was 9 above, and a Formula 3 car never did.
  */
 const GRAVEL_PLOUGH_DRAG = 36;
 /** Half the distance between the wheels of one axle, metres. */
@@ -560,6 +568,9 @@ export class VehiclePhysics {
 
   // --- Tires ---------------------------------------------------------------
   readonly frontTires = new TireState();
+  /** Air left in each tyre, and stones and grass stuck to it, 0..1. Wheel order as `WHEEL_FL`. */
+  readonly tyreAir = [1, 1, 1, 1];
+  readonly tyreDirt = [0, 0, 0, 0];
   readonly rearTires = new TireState();
 
   // --- Aero / environment inputs, set by the race sim each step ------------
@@ -1070,6 +1081,20 @@ export class VehiclePhysics {
     this.fuelL = Math.min(this.spec.fuelCapacityL, this.fuelL + addFuelL);
     this.frontTires.fit(compound, blanketTempC);
     this.rearTires.fit(compound, blanketTempC);
+    this.tyreAir.fill(1);
+    this.tyreDirt.fill(0);
+  }
+
+  /** Grip of the worse axle, with what is wrong with its tyres. What anybody who plans a corner needs. */
+  get tyreGripNow(): number {
+    return Math.min(
+      this.frontTires.grip * (this.tyreState(WHEEL_FL) + this.tyreState(WHEEL_FR)) * 0.5,
+      this.rearTires.grip * (this.tyreState(WHEEL_RL) + this.tyreState(WHEEL_RR)) * 0.5,
+    );
+  }
+
+  private tyreState(w: number): number {
+    return (FLAT_GRIP + (1 - FLAT_GRIP) * this.tyreAir[w]) * (1 - DIRT_LOSS * this.tyreDirt[w]);
   }
 
   /** A second or less behind somebody at the line: full power higher up, and some to do it with. */
@@ -1800,8 +1825,9 @@ export class VehiclePhysics {
   /** Surface grip of one axle, its two wheels weighted by the load they carry. */
   private axleSurfaceGrip(left: number, rightShare: number, wetness: number): number {
     const l = this.wheelSurface[left], r = this.wheelSurface[left + 1];
-    if (l === r) return surfaceGripOf(l, wetness);
-    return surfaceGripOf(l, wetness) * (1 - rightShare) + surfaceGripOf(r, wetness) * rightShare;
+    const lt = this.tyreState(left), rt = this.tyreState(left + 1);
+    if (l === r && lt === rt) return surfaceGripOf(l, wetness) * lt;
+    return surfaceGripOf(l, wetness) * lt * (1 - rightShare) + surfaceGripOf(r, wetness) * rt * rightShare;
   }
 
   private wheelRollDragN(wheel: number, speed: number): number {
@@ -1810,7 +1836,7 @@ export class VehiclePhysics {
     if (kind === 'gravel') {
       mult += (GRAVEL_PLOUGH_DRAG - mult) * clamp01((speed - 4) / 18) * this.wheelSink[wheel];
     }
-    return ROLL_DRAG_N * 0.25 * mult;
+    return ROLL_DRAG_N * 0.25 * mult + (1 - this.tyreAir[wheel]) * FLAT_DRAG_N * clamp01(speed / 8);
   }
 
   /** Moves the four wheel speeds towards what each tyre is doing. */

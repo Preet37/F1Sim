@@ -214,10 +214,8 @@ export function nationOf(nationality: string): Nation {
  * Numbers a driver may choose.
  *
  * 2 to 99, because 1 belongs to the reigning World Champion and 0 and negative
- * numbers are not numbers a car carries. Whatever is already on the grid is
- * excluded — two cars in one championship cannot share a number, and finding
- * out that yours was taken after the season started is not a discovery anybody
- * enjoys.
+ * numbers are not numbers a car carries. The player may have any of them: see
+ * `claimNumber`. A driver the game makes up gets one that nobody has.
  */
 export function availableNumbers(taken: Iterable<number>): number[] {
   const used = new Set<number>(taken);

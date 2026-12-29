@@ -324,6 +324,10 @@ export class CarDamage {
     if (rpmFraction > 0.93) this.wear('engine', 0.00002 * dt);
   }
 
+  /** An engine running too hot, and a floor being filed away by the road. */
+  cook(amount: number): void { this.wear('engine', amount); }
+  scrape(amount: number): void { this.wear('floor', amount); }
+
   private wear(id: ComponentId, amount: number): void {
     if (amount <= 0) return;
     const before = this.health[id];

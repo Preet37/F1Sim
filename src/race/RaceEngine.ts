@@ -19,6 +19,7 @@ import {
   PART_SIZE_M, type BodyPartId, type ImpactZone, type DamageSource,
 } from './DamageModel';
 import { DebrisField } from './DebrisField';
+import { ENGINE_HARM_C, Mishaps } from './Mishaps';
 import { classificationTier } from './Classification';
 import { DRIVERS, getTeam, type Driver } from '../data/teams';
 import { DRY_COMPOUNDS, getCompound, type CompoundId } from '../data/tires';
@@ -564,6 +565,8 @@ const PULL_AWAY_S = 1.5;
 const CREW_CLASH_S = 8;
 /** Tyre left at which it is finished, and the furthest a missed stop is put back. */
 const TYRE_GONE = 0.24;
+/** Floor lost to each metre dragged hard along the road. A race of it is a few per cent. */
+const FLOOR_FILED_PER_M = 0.0000012;
 const REPLAN_LAPS = 4;
 
 /** Two cars further apart than this round the lap cannot be touching. */
@@ -750,6 +753,7 @@ export class RaceEngine {
    * `DebrisField.ts`.
    */
   readonly debris = new DebrisField();
+  private readonly mishaps: Mishaps;
 
   /**
    * The environment the physics reads, rewritten PER CAR before that car steps.
@@ -834,6 +838,8 @@ export class RaceEngine {
     this.pitGeom = pitLaneGeometry(def, this.track.length);
     this.surfaces = new SurfaceMap(this.track, this.world, this.pitGeom);
     this.rng = new Rng(config.seed ^ 0x1f2e3d4c);
+    // Numbers of its own, so a race with nothing gone wrong in it is the race it always was.
+    this.mishaps = new Mishaps(new Rng(config.seed ^ 0x3c91e7), !config.noBreakdowns);
     // Race control draws from its own stream so that adding a decision there
     // cannot shift the sequence the rest of the simulation sees. A replayed
     // race has to neutralise identically.
@@ -1721,6 +1727,12 @@ export class RaceEngine {
       }
 
       car.damage.applyWear(dt, car.physics.surface, car.physics.speedMs, car.physics.rpmFraction);
+      if (car.physics.plankLoad > 0.15) car.damage.scrape(car.physics.plankLoad * car.physics.speedMs * dt * FLOOR_FILED_PER_M);
+      const trouble = this.mishaps.step(car, dt, this.weather.airTempC, this.debris.piles);
+      if (trouble && this.config.kind !== 'practice') {
+        this.raceControl.log(car.driver.code + ': ' + trouble.kind, trouble.kind === 'puncture' ? 'critical' : 'info',
+          this.time, car.index, { feed: 'team', team: trouble });
+      }
       if (car.damage.specDirty) car.physics.spec = car.damage.applyTo(car.physics.baseSpec);
 
       const crossedLine = car.updateProjection(this.track);
@@ -3262,6 +3274,8 @@ export class RaceEngine {
       return pen.kind === 'drive-through' ? 'DRIVE-THROUGH TO SERVE' : 'PENALTY TO SERVE';
     }
 
+    if (punctured(car)) return 'PUNCTURE';
+
     // What can end the race comes first, and damage only if the crew can mend it.
     const totalLaps = this.config.laps || this.track.def.raceLaps;
     const lapsLeft = totalLaps - car.lap;
@@ -3429,6 +3443,7 @@ export class RaceEngine {
 
     // Serving a drive-through is not optional.
     if (car.pendingServePenalty() !== null) return true;
+    if (punctured(car)) return true;
 
     // Wet-weather crossover. Worth many seconds a lap in either direction, so
     // it overrides any planned stop — and it is now the same arithmetic the
@@ -4900,6 +4915,7 @@ export class RaceEngine {
   ): void {
     // A solid hit has been scaled already, where its write-off was decided.
     const severity = impact * (car.isPlayer && source === 'contact' ? this.playerAids.damage : 1);
+    if (!writeOff) this.mishaps.struck(car, severity, zone, source === 'solid');
     const broken = car.damage.applyImpact(zone, severity, writeOff, source);
 
     // Rebuild the spec from the PRISTINE baseline every time. Deriving it from
@@ -5455,9 +5471,11 @@ export class RaceEngine {
     // anything out, and one circulating behind a safety car is wearing it out
     // at the rate it is actually travelling.
     const metres = car.physics.speedMs * dt;
-    if (this.rng.next() < perMetre * metres) {
+    const hot = Math.max(0, car.engineC - ENGINE_HARM_C);
+    if (this.rng.next() < perMetre * metres * (1 + hot * 1.5)) {
       const causes = ['Power unit failure', 'Gearbox failure', 'Hydraulics', 'Overheating', 'Loss of drive'];
-      const cause = this.rng.pick(causes);
+      const drawn = this.rng.pick(causes);
+      const cause = hot > 0 ? 'Overheating' : drawn;
       // The power goes; the car does not stop dead. It rolls, pulls off the
       // line and retires where it comes to rest. See `applyFailure`.
       car.failing = cause;
@@ -5644,6 +5662,9 @@ function copyControls(from: VehicleControls, to: VehicleControls): void {
  * wing, and a car tapped from behind would lose its front wing rather than its
  * rear one.
  */
+/** Is any tyre losing its air? */
+export const punctured = (car: CarEntry): boolean => car.tyreLeak.some((l) => l > 0);
+
 function zoneFor(heading: number, nx: number, nz: number): ImpactZone {
   const sinH = Math.sin(heading);
   const cosH = Math.cos(heading);

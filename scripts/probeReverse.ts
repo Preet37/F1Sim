@@ -1,8 +1,11 @@
+import { holdFromRest } from './lib/keyboardRig';
 import * as THREE from 'three';
 import { CameraDirector, CAMERA_MODES, type CameraMode } from '../src/render/CameraDirector';
 import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
 import { CIRCUITS } from '../src/data/tracks/circuits';
 import { PHYSICS_DT } from '../src/core/SimClock';
+import { VehiclePhysics } from '../src/physics/VehiclePhysics';
+import { BASE_F1_SPEC, BASE_JUNIOR_SPEC } from '../src/physics/VehicleSpec';
 
 /**
  * "The backup camera is jittering when I try to back up."
@@ -193,6 +196,21 @@ function drive(engine: RaceEngine, dirs: Map<CameraMode, CameraDirector>): Map<C
 }
 
 const failures: string[] = [];
+
+// The keys somebody stuck in the stones reaches for. Forward has to climb out too: once it
+// could not, and the car sat in the gravel with the throttle down until the race was over.
+for (const [tier, spec] of [['F3', BASE_JUNIOR_SPEC], ['F1', BASE_F1_SPEC]] as const) {
+  for (const ground of ['track', 'gravel'] as const) {
+    for (const [key, way] of [['s', -1], ['arrowdown', -1], ['w', 1], ['arrowup', 1]] as const) {
+      const car = new VehiclePhysics(spec, 'medium');
+      car.surface = ground; car.wheelSurface.fill(ground);
+      const m = holdFromRest(key, 5, car);
+      console.log(`${m * way > 3 ? 'ok   ' : 'FAIL '} ${tier} on ${ground}, ${key} held for 5 s: ${m.toFixed(1)} m`);
+      if (m * way <= 3) failures.push(`${tier} on ${ground}: holding ${key} moves the car ${m.toFixed(1)} m`);
+    }
+  }
+}
+console.log('');
 
 console.log(
   'Reversing, on every circuit, through the real physics and the real camera rig.\n' +

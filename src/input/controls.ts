@@ -10,7 +10,7 @@ export const KEYBOARD: ControlList = [
   ['↑ / W', 'Accelerate'],
   ['↓ / S / B / Space', 'Brake'],
   ['← → / A D', 'Steer'],
-  ['↓ when stopped', 'Reverse'],
+  ['↓ or S, once stopped', 'Reverse: keep holding it'],
   ['Shift (hold)', 'Full power. Best when you are close: that is Override. In Formula 2 and 3 it is DRS'],
   ['E', 'Battery: charge, balanced, attack, full power'],
   ['Q (hold)', 'Full battery power'],

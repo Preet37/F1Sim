@@ -1,3 +1,4 @@
+import { nearby } from './race/Nearby';
 import {
   AID_PRESET_IDS, AID_PRESETS, aidPreset, resolveAids, type AidPresetId, type DriverAids,
 } from './physics/DriverAids';
@@ -1704,7 +1705,6 @@ class Game {
         colour: startTeam.colour,
         accent: startTeam.accent,
       },
-      takenNumbers: f3.drivers.map((d) => d.raceNumber),
       // No seat panel: this screen is making a person, not signing a contract.
       // The contract is `showCareerCreate`, and it is a different question.
       showSeat: false,
@@ -1732,7 +1732,11 @@ class Game {
             helmet: id.helmet,
             face: id.face,
           });
-          if (this.career && this.profiles.active?.id === editing.id) this.career.state.player.face = id.face;
+          if (this.career && this.profiles.active?.id === editing.id) {
+            this.career.state.player.face = id.face;
+            this.career.setRaceNumber(id.raceNumber);
+            this.saveCareer();
+          }
           (opts.back ?? (() => this.showDrivers()))();
           return;
         }
@@ -1807,10 +1811,6 @@ class Game {
           colour: startTeam.colour,
           accent: startTeam.accent,
         },
-      // Numbers already on this grid. Choosing 22 and then discovering in the
-      // first session that somebody else has it is not a discovery anybody
-      // enjoys.
-      takenNumbers: (owner ? f1 : f3).drivers.map((d) => d.raceNumber),
       // PREFILLED FROM THE DRIVER WHO IS PLAYING. A player who made a helmet
       // ten minutes ago and is now told to make one again has been asked the
       // same question twice, and the second answer is the one that ends up on
@@ -3403,6 +3403,12 @@ class Game {
             },
           });
           k.toggle(panel, {
+            name: 'How near other cars are',
+            note: 'An arc on the side a car is, with the metres to it, if you are in a slipstream, and if there is room to go by.',
+            value: s.nearCars,
+            onChange: (v) => { s.nearCars = v; save(); repaint(); },
+          });
+          k.toggle(panel, {
             name: 'Show before the race',
             note: 'The commentators welcome everybody, talk about the weather and the grid, and say why today matters. You can always skip it.',
             value: s.raceShow,
@@ -3677,9 +3683,9 @@ class Game {
           });
           k.toggle(panel, {
             name: 'Commentary in writing',
-            note: 'What they say, in one small line under the race.',
-            value: s.voices.subtitles,
-            onChange: (v) => voice({ subtitles: v }),
+            note: 'What they say, in one line at the top of the screen.',
+            value: s.voices.captions,
+            onChange: (v) => voice({ captions: v }),
           });
           const surname = this.career?.state.player.lastName ?? this.quickSeat.lastName;
           k.choice(panel, {
@@ -6714,6 +6720,13 @@ class Game {
     return q.has('circuit') ? q.get('show') === '1' : this.settings.raceShow;
   }
 
+  /** Second in qualifying and eleventh on the grid needs a word. */
+  private gridNote(config: SessionConfig): string {
+    const reversed = TIER_CAR[this.career?.tier ?? 'F1'].sprintReversed, at = this.qualifyingGrid.indexOf('PLAYER') + 1;
+    return config.sprint && at > 0 && at <= reversed
+      ? `Qualified P${at}. In the sprint the first ${reversed} start in reverse order. The main race does not.` : '';
+  }
+
   private openShow(engine: RaceEngine): void {
     const { director } = this.renderer;
     this.hud.setVisible(false);
@@ -6722,12 +6735,13 @@ class Game {
     this.show = new GridShow({
       host: this.canvas.parentElement ?? document.body,
       engine,
-      beats: preRace(engine, this.career ? seasonFacts(this.career, engine.track.def.country) : null),
+      beats: preRace(engine, this.career ? seasonFacts(this.career, engine.track.def.country) : null, this.gridNote(engine.config)),
       say: (b) => this.voices.showing(b),
       talking: () => this.voices.talking,
       paused: () => this.clock.paused,
       onDone: (skipped) => {
         this.show = null;
+        this.hud.onSubtitle = null;
         if (skipped) this.voices.hush();
         director.shot = null;
         director.setMode(this.settings.cameraMode as CameraMode);
@@ -6740,6 +6754,7 @@ class Game {
       },
     });
     director.shot = this.show.shot;
+    this.hud.onSubtitle = (s) => this.show?.caption(s);
   }
 
   /** The grid, waiting. Nothing in the race moves until the show is over. */
@@ -8044,6 +8059,10 @@ class Game {
       );
 
       if (player) {
+        const close = this.settings.nearCars && focus === player && !player.inPitLane && !player.retired && !player.finished && !this.show;
+        const near = close ? nearby(player, engine.cars, engine.track) : null;
+        this.renderer.nearCars = near?.cars ?? null;
+        this.hud.near.update(near, this.renderer.director.aboard || this.renderer.director.mode === 'bumper', this.clock.frameDt);
         this.hud.update(engine, player, this.input, this.renderer.fps, this.renderer.drawCalls);
         if (this.career) updatePlayerGrip(engine, this.career.ready);
         this.updatePitPrompt(engine, player);

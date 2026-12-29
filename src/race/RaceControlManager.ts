@@ -270,6 +270,10 @@ export type TeamNote =
   | { kind: 'damage'; part: string; health: number }
   | { kind: 'retired'; reason: string }
   | { kind: 'failure'; cause: string }
+  /** See `Mishaps`: a tyre losing air, an engine too hot, stones on the tyres. */
+  | { kind: 'puncture'; slow: boolean }
+  | { kind: 'hot' }
+  | { kind: 'dirty' }
   /**
    * The car has stopped and is not restarting. `onTrack` is the difference
    * between "you are in the gravel, stay behind the barrier" and "you are

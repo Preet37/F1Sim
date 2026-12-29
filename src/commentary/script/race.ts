@@ -28,6 +28,9 @@ export const RACE = book({
     ['L lively| Here come the red lights.'],
     ['L lively| Engines up. Everybody waiting.'],
     ['L lively| The grid is ready. Watch the lights.'],
+    ["L lively| All of them in place. Here we go."],
+    ["L lively| It goes very quiet in here just before this."],
+    ["L lively| Five lights, and then it's up to them."],
   ],
   'go': [
     ["L roar| And they're racing!"],
@@ -49,6 +52,9 @@ export const RACE = book({
   'start.lead.new': [
     ['L roar| {who} takes the lead! {whom} has lost it at the start!'],
     ["L roar| And it's {who} in front! What a launch!", 'C lively| All in the first fifty yards. Everybody else was still spinning their wheels.'],
+    ["L roar| {whom} is slow away, and {who} is through! {who} leads!"],
+    ["L roar| {who} gets there first! A new leader into the first corner!", "C lively| That's the whole grid's hard work, gone in three seconds. Somebody is going to be quiet at dinner."],
+    ["L roar| Look at that start! {who} goes from the grid to the lead!"],
   ],
   'start.up': [
     ['L excited| Look at {who}! Up to {place} already!'],
@@ -61,6 +67,9 @@ export const RACE = book({
   'start.order': [
     ['L lively| So, {who} leads, from {whom}, with {third} in third.'],
     ['L| The order at the front: {who}, {whom}, and {third}.'],
+    ["L| Let's see how that shook out. {who}, then {whom}, then {third}."],
+    ["L lively| Everybody breathe. {who} is in front, {whom} is second, and {third} is third."],
+    ["L| So that's the start done. It's {who}, {whom}, {third}."],
   ],
   'start.clean': [
     ['L lively| And everybody is through.', "C| That's harder than it looks, Miles. You're blind in there. It's all smoke and elbows."],
@@ -72,6 +81,9 @@ export const RACE = book({
     ["L| Time to say hello properly. I'm Miles Renshaw, and next to me is Dex Calloway.", "C| Hello, everybody. I have a warm coffee and a good chair, so for once I'm happier than the drivers."],
     ["L| If you've just joined us, I'm Miles Renshaw, and this is Dex Calloway, who used to do this for a living.", 'C| Used to. My neck still sends me letters about it.'],
     ['L| Miles Renshaw with you for this one, and Dex Calloway is here to tell us what it really feels like.', 'C| Loud, Miles. It feels loud.'],
+    ["L| Miles Renshaw here, and beside me, the only one of us who has ever done this, Dex Calloway.", "C| Done it, crashed it, paid for it. Hello."],
+    ["L| Hello again. I'm Miles Renshaw. Dex Calloway is next to me, and is already standing up.", "C| I can't sit down for the first lap. I never could."],
+    ["L| With you all the way to the flag, Miles Renshaw and Dex Calloway.", "C| And if it gets boring, I'll tell you about my knees."],
   ],
   'weather.dry': [
     ['L| A dry track, Dex. What are they thinking about?', 'C| Tyres. Always tyres. You start thinking about them on Thursday and you stop on Monday.'],
@@ -117,6 +129,9 @@ export const RACE = book({
     ['L excited| And straight back at them! {who} takes it back!', "C lively| I love that. They haven't even had time to enjoy it."],
     ["L excited| No, {who} isn't having it! Back in front!"],
     ["L excited| Hold on, {who} comes back! {whom} had it for a moment, and it's gone!"],
+    ["L excited| Not so fast! {who} is back ahead of {whom}!"],
+    ["L excited| And {who} answers! What a fight!"],
+    ["L excited| They've swapped again! {who} from {whom}!", "C lively| Don't stop! Let them do this all day!"],
   ],
   'why.tyres': [
     ['C| Look at the age of the tyres. One of them has grip and the other one has hope.'],
@@ -143,6 +158,12 @@ export const RACE = book({
     ['L| Further back, {who} is reeling in {whom}.'],
     ["L| {who} is quicker than {whom} at the moment, and it's only {gap}."],
     ["L| Don't lose sight of {who}. {whom} is next on the list, {gap} up the road."],
+    ["L| There's something building here. {who}, {gap} away from {whom}."],
+    ["L| {whom} will know all about {who} by now. {gap}, and shrinking.", "C| Your engineer tells you the number. You don't want the number. You want them to go away."],
+    ["L| Eyes on {place}. {who} wants it, and {whom} has it."],
+    ["L| {who} is having a good spell here. {whom} is getting closer every corner."],
+    ["L| Is there a move coming from {who}? {whom} is only {gap} ahead.", "C| Not yet. First you follow. You find out where they're weak, and you keep it to yourself."],
+    ["L| Here comes {who}. {gap}, and {whom} can hear it."],
   ],
   // Only where a flap still opens for whoever is close: Formula 2 and 3.
   'battle.drs': [
@@ -171,6 +192,9 @@ export const RACE = book({
     ["L| There's a queue behind {whom}.", "C| That's what we call a train. Nobody can pass, everybody is angry, and the driver at the front feels terrible about none of it."],
     ['L| {whom} has a line of cars behind, and nobody can find a way by.', "C| The second one can't pass, so the third one can't either. You're not racing now. You're queueing."],
     ['L lively| Look how many cars {whom} is holding up!', 'C| And doing it well. Put the car in the middle of the road, be quick where it counts, and let them get angry.'],
+    ["L| {whom} is at the front of a long line of cars.", "C| Somebody back there will lose patience. It's never the one you think."],
+    ["L| It's a traffic jam behind {whom}.", "C| Your brakes get hot, your tyres get hot, you get hot. And you're going nowhere."],
+    ["L| Everybody is stuck behind {whom}.", "C| This is where you stop and get new tyres, if you're clever. If you're not, you sit there and shout."],
   ],
 
   // --- The front of the race ---------------------------------------------------------------
@@ -181,6 +205,10 @@ export const RACE = book({
     ['L| Nothing wrong at the front. {who} has {gap} in hand.'],
     ['L| {whom} is second, {gap} down on {who}.'],
     ["L| And out in front it's still {who}, by {gap}."],
+    ["L| {who} is having a quiet time of it in front. {gap} seconds clear."],
+    ["L| No change at the top. {who} from {whom}, by {gap}.", "C| It looks easy from here. It never is. You start listening for noises that aren't there."],
+    ["L| {gap}. That's the gap from {who} to {whom}."],
+    ["L| {whom} is chasing, but {who} is still {gap} away."],
   ],
   'leader.away': [
     ['L| {who} is getting away out there. {gap} seconds now.', "C| It's lovely when it's like that. Clear road, clean air, and the engineer only calls to say well done."],
@@ -194,6 +222,9 @@ export const RACE = book({
     ['L| The top three: {who}, {whom}, {third}.'],
     ['L| {who} leads from {whom}. {third} is third.'],
     ['L| As they run: {who}, then {whom}, then {third}.'],
+    ["L| Let's go through them. {who} leads, {whom} is second, and {third} has third."],
+    ["L| At the front, {who}. Behind them, {whom} and {third}."],
+    ["L| If it ended now, it would be {who}, {whom} and {third} on the podium."],
   ],
   'fastest': [
     ['L| Fastest lap of the race, and it goes to {who}.'],
@@ -242,6 +273,8 @@ export const RACE = book({
   ],
   'off~': [
     ['L excited| {who} is off the road!'],
+    ["L excited| Oh, {who} has gone off!"],
+    ["L excited| {who} is in trouble! Off the road!"],
   ],
   'spin': [
     ['L excited| {who} has spun! {who} is facing the wrong way!'],
@@ -360,6 +393,8 @@ export const RACE = book({
     ['L excited| This is the last lap! {who} leads!'],
     ['L excited| One lap to go! Can anybody stop {who}?'],
     ['L excited| The last lap for {who}!'],
+    ["L excited| Last time round! {who} is nearly there!"],
+    ["L excited| This is it, the final lap, and it's {who} in front!"],
   ],
   'laps.last.close': [
     ['L roar| Last lap! And {whom} is right behind {who}!'],
@@ -388,12 +423,18 @@ export const RACE = book({
   'win.player': [
     ['L roar| {who} has won it! {who} wins at {circuit}!', 'C lively| Oh, what a drive! I have coffee all over my notes!'],
     ["L roar| It's {who}! They've done it! They've won the race!", "C lively| That's what it's all for. Every cold morning, every bad day. Right there."],
+    ["L roar| They've done it! {who} wins!", "C lively| I'm standing up. I'm standing up, and I don't know why!"],
+    ["L roar| {who} crosses the line, and it's a win!", "C lively| Look at that. You dream about this one your whole life, and it's over in an hour."],
   ],
   'one.two': [
     ['L| {team} are first and second at the moment.', 'C| Nice problem to have. Now somebody has to tell both of them to be sensible.'],
+    ["L| {team} have both cars at the front.", "C| Lovely for the team. Horrible for whoever is second."],
+    ["L| First and second, and they're both {team}.", "C| The same car, the same tyres, the same garage. Now there's no excuse left."],
   ],
   'one.two.win': [
     ["L lively| And it's first and second for {team}!"],
+    ["L lively| Both of the {team} cars at the front! First and second!"],
+    ["L lively| And {team} have the lot today! First and second!"],
   ],
   'win.team': [
     ['L lively| A win for {team}.'],
@@ -402,6 +443,8 @@ export const RACE = book({
   'podium': [
     ['L lively| {who} is second, and {whom} takes third.'],
     ['L lively| {who} and {whom} join them on the podium.'],
+    ["L lively| Second place, {who}. And third, {whom}."],
+    ["L lively| {who} comes home second, with {whom} right there in third."],
   ],
   'player.finish': [
     ['L| {who} comes home in {place}.'],
@@ -443,6 +486,9 @@ export const RACE = book({
   'talk.spread': [
     ['L| The field is spreading out a little.', "C| Give it time. Somebody stops, somebody is late on the brakes, and we're all friends again."],
     ['L| Gaps opening up all the way down the order.', "C| This is when you talk to yourself. Brake there, turn there, don't be clever."],
+    ["L| A bit of calm out there now.", "C| It isn't calm in the car. In the car you're having an argument with your own back tyres."],
+    ["L| They've settled into a rhythm.", "C| Same corner, same mark, every lap. It's like brushing your teeth, but at two hundred miles an hour."],
+    ["L| It's gone a little quiet.", "C| Don't say that, Miles. Every time you say that, somebody hits something."],
   ],
 
   // --- Qualifying, which is quieter ----------------------------------------------------------------------------------------------

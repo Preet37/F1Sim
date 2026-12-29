@@ -41,6 +41,13 @@ export class CarEntry {
 
   setup: CarSetup;
 
+  // --- What has gone wrong: see `Mishaps` -------------------------------------
+  /** Share of its air each tyre loses a second. Wheel order as `WHEEL_FL`. */
+  readonly tyreLeak = [0, 0, 0, 0];
+  /** Coolant, degrees. */
+  engineC = 100;
+  readonly mishapSaid = new Set<string>();
+
   // --- Track-space position ------------------------------------------------
   readonly projection: TrackProjection = createProjection();
   /** Distance along the current lap, metres. */
@@ -941,6 +948,7 @@ export class CarEntry {
   /** Fits a new set of tyres and adds fuel. */
   serviceInBox(compound: CompoundId, fuelToAddL: number, blanketTempC: number): void {
     this.physics.serviceCar(compound, fuelToAddL, blanketTempC);
+    this.tyreLeak.fill(0);
     this.compound = compound;
     this.usedCompounds.push(compound);
     this.pitStops++;

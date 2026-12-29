@@ -61,6 +61,11 @@ export interface InputConfig {
    * an analogue source has one sample per frame and no trajectory to average.
    */
   keyboardSteerPublish: SteerPublishMode;
+  /**
+   * How gently a key's lock comes on and goes off, seconds. Hands do not start
+   * and stop a wheel dead, which is what a straight ramp does at both ends. 0 is off.
+   */
+  keyboardSteerSoftS: number;
   /** Pedal ramp rates for digital input. */
   keyboardThrottleRate: number;
   keyboardBrakeRate: number;
@@ -90,6 +95,7 @@ export const DEFAULT_INPUT_CONFIG: InputConfig = {
   keyboardSteerRate: STEERING_FEELS[DEFAULT_STEERING_FEEL].keyboardSteerRate,
   keyboardCentreRate: STEERING_FEELS[DEFAULT_STEERING_FEEL].keyboardCentreRate,
   keyboardSteerPublish: STEERING_FEELS[DEFAULT_STEERING_FEEL].keyboardSteerPublish,
+  keyboardSteerSoftS: STEERING_FEELS[DEFAULT_STEERING_FEEL].keyboardSteerSoftS,
   keyboardThrottleRate: 4.5,
   /**
    * Brake pedal ramp, pedal-fraction per second.
@@ -328,6 +334,8 @@ export class InputController {
   /** The gear last asked for. Only published while `gearMode` is 'manual'. */
   gearRequest = 0;
   /** Set for one frame when the player asks to be put back on the road. */
+private softSteer = 0;
+  private softRate = 0;
   resetPressed = false;
   /** Set for one frame when the player asks to pit. */
   pitRequestToggled = false;
@@ -924,6 +932,7 @@ export class InputController {
      * which is what every source has always done.
      */
     let publishSteer: number | null = null;
+    let soft = false;
 
     let gamepadSteer = 0;
     let gamepadThrottle = 0;
@@ -1135,6 +1144,16 @@ export class InputController {
       if (this.config.keyboardSteerPublish === 'mean' && span > 1e-9) {
         publishSteer = area / span;
       }
+      if (this.config.keyboardSteerSoftS > 0) {
+        // A critically damped follow: no overshoot, and the same path at any frame rate.
+        const to = publishSteer ?? this.targetSteer;
+        const w = 2 / this.config.keyboardSteerSoftS, x = this.softSteer - to;
+        const k = this.softRate + w * x, fade = Math.exp(-w * dt);
+        this.softSteer = to + (x + k * dt) * fade;
+        this.softRate = (this.softRate - w * k * dt) * fade;
+        publishSteer = this.softSteer;
+        soft = true;
+      }
 
       /** One pedal, same chronological ordering. */
       const pedal = (cur: number, tHeld: number, rate: number, downAtEnd: boolean): number => {
@@ -1158,6 +1177,7 @@ export class InputController {
     // Real steering racks are geared so full lock at speed is not available.
     // Applying it here rather than in the physics keeps the vehicle model honest
     // and makes the assist something the player can turn off.
+    if (!soft) { this.softSteer = this.targetSteer; this.softRate = 0; }
     let steer = clamp(publishSteer ?? this.targetSteer, -1, 1);
     if (this.config.speedSensitiveSteering) {
       // Gentle, and deliberately much weaker than it looks like it should be.
@@ -1196,7 +1216,7 @@ export class InputController {
     if (out.reverse && out.throttle < 0.35 && out.brake < 0.35) out.brake = 0.6;
     // A thumb on the brake, or a pad's own brake, is its own pedal: as hard as it is pressed.
     if (this.brakeIntoReverse(dt,
-      gamepadActive ? gamepadBrake > PAD_BRAKE_HELD : touchBrake > 0.1,
+      gamepadActive ? gamepadBrake > PAD_BRAKE_HELD : touchBrake > 0.1 || this.holds.brake.isDown,
       gamepadActive ? gamepadThrottle > 0.05 : this.throttleHeld, speedMs)) out.reverse = true;
     // pitLimiter is owned by the race engine, which knows where the pit lane is.
   }

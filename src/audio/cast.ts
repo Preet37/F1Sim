@@ -82,8 +82,10 @@ const acts = (who: string, other: Partial<Record<Mood, string>> = {}): Record<st
 
 /** Who is acted, and in which files. Everything else is read, by the older model, until it is recorded again. */
 export const ACTED: Readonly<Record<string, RegExp>> = {
+  colour: /^(show$|at-)/,
   'driver-f': /./,
   engineer: /./,
+  lead: /^(show$|at-)/,
   'driver-m': /./,
   'you-m': /^story-/,
   ruth: /^story-/,
@@ -144,6 +146,7 @@ export const CAST = {
   /** Miles Renshaw, who calls the race. */
   lead: {
     mix: { bm_fable: 0.65, bm_daniel: 0.35 }, accent: 'en-gb', ...BOOTH,
+    acted: { talk: 'lead-talk', lively: 'lead-lively', excited: 'lead-excited', roar: 'lead-roar' },
     styles: {
       talk: st(1.12, 1.02, 1.1),
       lively: st(1.18, 1.1, 1.2, 0.5),
@@ -154,6 +157,7 @@ export const CAST = {
   /** Dex Calloway, who used to drive and explains why. */
   colour: {
     mix: { am_michael: 0.55, am_onyx: 0.45 }, accent: 'en-us', ...BOOTH,
+    acted: { talk: 'colour-talk', lively: 'colour-lively' },
     styles: { talk: st(1.14, 1.02, 1.15), lively: st(1.18, 1.1, 1.3, 0.5) },
   },
 

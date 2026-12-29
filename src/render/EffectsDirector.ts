@@ -321,7 +321,11 @@ export class EffectsDirector {
       const y = bankedCarGroundY(track, car.renderS, car.renderLateral);
 
       const dist = Math.hypot(x - cameraPos.x, z - cameraPos.z);
-      if (!car.isPlayer && dist > CULL_DISTANCE) continue;
+      if (!car.isPlayer && dist > CULL_DISTANCE) {
+        // Or it comes back into sight still throwing the sparks it left with.
+        fx.compression = 0; fx.sparkBudget = 0;
+        continue;
+      }
       // Linear thinning between full rate and the cull distance.
       const lod = car.isPlayer ? 1 : clamp01((CULL_DISTANCE - dist) / (CULL_DISTANCE - FULL_RATE_DISTANCE));
       if (lod <= 0.001) continue;
@@ -599,7 +603,7 @@ export class EffectsDirector {
     // throws everything the emitter has.
     fx.plankSlow += (p.plankLoad - fx.plankSlow) * (1 - Math.exp(-dt / PLANK_MEAN_TAU_S));
     const bite = Math.max(0, p.plankLoad - fx.plankSlow * 0.85);
-    const grinding = bite * clamp01((speed - 30) / 25);
+    const grinding = bite * clamp01((speed - 45) / 25);
     // Lightly low-passed, so the shower has some persistence over a crest
     // rather than switching off between two steps. Much shorter than the old
     // 0.86/0.14 filter, which took 13 frames to decay and smeared every strike
@@ -616,10 +620,10 @@ export class EffectsDirector {
       if (fx.sparkBudget >= 1) {
         const n = Math.min(6, Math.floor(fx.sparkBudget));
         fx.sparkBudget -= n;
-        // From the end that is actually down. A car on its front skids under
-        // braking throws sparks from under the nose; one bottoming at speed
-        // drags them from the back of the floor.
-        const along = p.frontPlankLoad > p.rearPlankLoad ? front * 0.5 : -rear * 0.4;
+        // From the skid that is actually down, under the middle of the car: the front one
+        // under braking, the back one at speed. Never as far back as the tail, where the
+        // exhaust is.
+        const along = p.frontPlankLoad > p.rearPlankLoad ? front * 0.45 : -rear * 0.15;
         this.particles.emitSparks(
           x + fwdX * along, y, z + fwdZ * along,
           vx, vz, fx.compression, n,
@@ -629,10 +633,10 @@ export class EffectsDirector {
     }
 
     // --- Exhaust flame ------------------------------------------------------
-    // On a downshift with the throttle shut, unburnt fuel lights in the
-    // exhaust. Same condition the audio uses for the overrun crackle, so the
-    // flame and the bang happen on the same frame.
-    if (p.gear < fx.lastGear && car.appliedControls.throttle < 0.15 && p.rpmFraction > 0.45) {
+    // Unburnt fuel lights in the exhaust now and then, on a shift down from high revs. It
+    // used to be every shift down, so every braking zone had orange coming out of the tail,
+    // and people took it for the sparks.
+    if (p.gear < fx.lastGear && car.appliedControls.throttle < 0.15 && p.rpmFraction > 0.75 && Math.random() < 0.12) {
       this.particles.emitFlame(
         x - fwdX * (rear + 0.62), y + 0.455, z - fwdZ * (rear + 0.62),
         vx, vz, clamp01(p.rpmFraction),

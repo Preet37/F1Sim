@@ -325,7 +325,7 @@ export function corneringSpeedLimitMs(
 
   const radius = 1 / k;
   const m = car.totalMassKg;
-  const grip = Math.min(car.frontTires.grip, car.rearTires.grip);
+  const grip = car.tyreGripNow;
   const mu = car.spec.baseMu * grip * share;
   const cl = car.spec.clBase * car.dirtyAirDownforceMult;
 
@@ -1751,7 +1751,7 @@ export class AIVehicleController {
     // currency — a car's safe following speed is a fact about its brakes — and
     // the braking section reads them a second time unchanged.
     const mass = car.totalMassKg;
-    const tireGrip = Math.min(car.frontTires.grip, car.rearTires.grip);
+    const tireGrip = car.tyreGripNow;
     const dragForceN = spec.cdBase * speed * speed;
     const gripLimitN =
       spec.baseMu * tireGrip *
@@ -2406,7 +2406,7 @@ export class AIVehicleController {
     // What THIS car can do here on these tyres and this road — the same question
     // the coloured racing line and the player's braking aid ask.
     const cap = CORNER_CAP;
-    const balance = Math.min(car.frontTires.grip, car.rearTires.grip);
+    const balance = car.tyreGripNow;
     cap.mu = car.spec.baseMu * USABLE_GRIP * balance * car.weatherGripNow;
     cap.cl = car.spec.clBase * car.dirtyAirDownforceMult;
     cap.cd = car.spec.cdBase;
@@ -2472,7 +2472,7 @@ export class AIVehicleController {
     // The share is measured: in full it costs seven per cent of a lap, at 0.35 one,
     // and either keeps a wet field out of the barrier at La Source.
     // Finished tyres are the same story on a dry road.
-    const grip = Math.min(car.frontTires.grip, car.rearTires.grip);
+    const grip = car.tyreGripNow;
     const wet = Math.max(0.35 * clamp01(p.wetness / 0.3), 0.7 * clamp01((0.6 - grip) / 0.3));
     const was = this.brakingForCorner ? this.plannedDecel : 0;
     let lost = 0;

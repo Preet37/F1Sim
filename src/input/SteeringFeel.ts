@@ -64,6 +64,8 @@ export interface SteeringFeel {
   /** Units of lock per second the wheel springs back at when it is not. */
   keyboardCentreRate: number;
   keyboardSteerPublish: SteerPublish;
+  /** Seconds over which the lock eases on and off. 0 starts and stops it dead. */
+  keyboardSteerSoftS: number;
 }
 
 /**
@@ -77,11 +79,12 @@ export const STEERING_FEELS: Record<SteeringFeelId, SteeringFeel> = {
   settled: {
     id: 'settled',
     label: 'Settled',
-    note: 'The default. The wheel comes back at the speed it went on, and each '
-      + 'frame gives the car the lock it actually held. Holds a line; still flicks.',
+    note: 'The default. The wheel eases on and off with each press, as hands do, '
+      + 'and comes back slowly when you let go. Smooth, and it still flicks.',
     keyboardSteerRate: 3.4,
-    keyboardCentreRate: 2.8,
+    keyboardCentreRate: 2.2,
     keyboardSteerPublish: 'mean',
+    keyboardSteerSoftS: 0.06,
   },
   calm: {
     id: 'calm',
@@ -91,6 +94,7 @@ export const STEERING_FEELS: Record<SteeringFeelId, SteeringFeel> = {
     keyboardSteerRate: 3.4,
     keyboardCentreRate: 2.2,
     keyboardSteerPublish: 'mean',
+    keyboardSteerSoftS: 0,
   },
   'slow-return': {
     id: 'slow-return',
@@ -100,6 +104,7 @@ export const STEERING_FEELS: Record<SteeringFeelId, SteeringFeel> = {
     keyboardSteerRate: 3.4,
     keyboardCentreRate: 2.8,
     keyboardSteerPublish: 'end',
+    keyboardSteerSoftS: 0,
   },
   heavy: {
     id: 'heavy',
@@ -109,6 +114,7 @@ export const STEERING_FEELS: Record<SteeringFeelId, SteeringFeel> = {
     keyboardSteerRate: 2.2,
     keyboardCentreRate: 5.5,
     keyboardSteerPublish: 'end',
+    keyboardSteerSoftS: 0,
   },
   smoothed: {
     id: 'smoothed',
@@ -118,6 +124,7 @@ export const STEERING_FEELS: Record<SteeringFeelId, SteeringFeel> = {
     keyboardSteerRate: 3.4,
     keyboardCentreRate: 5.5,
     keyboardSteerPublish: 'mean',
+    keyboardSteerSoftS: 0,
   },
   classic: {
     id: 'classic',
@@ -127,6 +134,7 @@ export const STEERING_FEELS: Record<SteeringFeelId, SteeringFeel> = {
     keyboardSteerRate: 3.4,
     keyboardCentreRate: 5.5,
     keyboardSteerPublish: 'end',
+    keyboardSteerSoftS: 0,
   },
 };
 
@@ -152,6 +160,12 @@ export const STEERING_FEEL_IDS: SteeringFeelId[] = [
  * 60fps, unchanged), 16ms on a full direction change (367 -> 383ms), and 184ms
  * on letting the wheel unwind by itself from full lock (183 -> 367ms). The last
  * of those is the real handicap and it is the price of the fix.
+ *
+ * THE EDGES CAME OFF LATER. The numbers above are for a ramp that starts and stops dead,
+ * which the player felt as jerks: the car's sideways force changed by 4 to 5 g a second
+ * all the way round a held corner. Eased over 0.06 s, with the return at 2.2, that is 1.1
+ * to 1.5 at 60 and 144 fps, the 2.0 g corner is held as well as before and the chicane
+ * stays inside its bar. It costs 50 ms more to reach a corner's lock.
  */
 export const DEFAULT_STEERING_FEEL: SteeringFeelId = 'settled';
 
@@ -173,6 +187,7 @@ export function applySteeringFeel(
     keyboardSteerRate: number;
     keyboardCentreRate: number;
     keyboardSteerPublish: SteerPublish;
+    keyboardSteerSoftS: number;
   },
   id: string | undefined,
 ): SteeringFeel {
@@ -180,5 +195,6 @@ export function applySteeringFeel(
   cfg.keyboardSteerRate = f.keyboardSteerRate;
   cfg.keyboardCentreRate = f.keyboardCentreRate;
   cfg.keyboardSteerPublish = f.keyboardSteerPublish;
+  cfg.keyboardSteerSoftS = f.keyboardSteerSoftS;
   return f;
 }

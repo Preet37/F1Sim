@@ -9,6 +9,8 @@ import {
   type BodyPartId, type CarVisual,
   CONTACT_SHADOW_Y,
 } from './CarMesh';
+import { NearArcs } from './NearArcs';
+import type { NearCar } from '../race/Nearby';
 import { MIRROR_FAR, MIRROR_STRIDE_HIGH, MIRROR_STRIDE_LOW } from './CockpitMesh';
 import { Wreckage } from './Wreckage';
 import { lookOf, type CircuitLook } from '../data/tracks/looks';
@@ -316,6 +318,9 @@ export class Renderer {
   onQualityChange: ((r: ResolvedGraphics) => void) | null = null;
 
   /** Smoothed frame rate, exposed for the HUD's diagnostics. */
+  /** The cars close to the one being followed, or null to draw nothing about them. See `NearArcs`. */
+  nearCars: readonly NearCar[] | null = null;
+  private readonly nearArcs = new NearArcs();
   fps = 60;
 
   private trackMeshes: TrackMeshes | null = null;
@@ -1782,6 +1787,11 @@ export class Renderer {
     this.cascades.update(
       focusCar.renderX, engine.track.elevationAt(focusCar.renderS), focusCar.renderZ, focusCar.renderHeading);
     this.syncFx(sceneDt, engine, focusCar, cam);
+
+    if (this.nearArcs.root.parent !== this.scene) this.scene.add(this.nearArcs.root);
+    this.nearArcs.update(this.director.aboard || this.director.mode === 'bumper' ? null : this.nearCars,
+      focusCar.renderX, focusCar.renderZ, focusCar.renderHeading,
+      (forward, right) => bankedCarGroundY(engine.track, focusCar.renderS + forward, focusCar.renderLateral - right));
 
     // Mirror feeds, immediately before the frame that samples them.
     //

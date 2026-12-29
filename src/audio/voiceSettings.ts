@@ -4,11 +4,12 @@ export interface VoiceSettings {
   radio: boolean;
   driver: 'man' | 'woman' | 'off';
   commentary: boolean;
-  subtitles: boolean;
+  /** The commentary in writing. It was `subtitles`, and off, until people said they could not hear it. */
+  captions: boolean;
   /** What the commentators call the player. */
   called: 'name' | 'number';
 }
 
 export const DEFAULT_VOICES: Readonly<VoiceSettings> = {
-  radio: true, driver: 'man', commentary: true, subtitles: false, called: 'name',
+  radio: true, driver: 'man', commentary: true, captions: true, called: 'name',
 };

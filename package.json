@@ -46,6 +46,8 @@
     "probe:attrition": "tsx scripts/probeAttrition.ts",
     "probe:neutral": "tsx scripts/probeNeutralisation.ts",
     "probe:damage": "tsx scripts/probeDamage.ts",
+    "probe:nearby": "tsx scripts/probeNearby.ts",
+    "probe:mishaps": "tsx scripts/probeMishaps.ts",
     "probe:cascade": "tsx scripts/probeDamageCascade.ts",
     "probe:recovery": "tsx scripts/probeRecovery.ts",
     "probe:neutralplayer": "tsx scripts/probeNeutralPlayer.ts",

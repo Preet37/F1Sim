@@ -133,6 +133,8 @@ function checkEnvelope(career: Career, where: string): void {
   if (!team) { fail(`${where}: the player's team is not in the world`); return; }
   const p = performanceOf(team);
   for (const [k, v] of Object.entries(p)) {
+    // Which rule book the car is built to. Not a quantity.
+    if (k === 'rules') continue;
     checkOnce(Number.isFinite(v) && v > 0, 'perf-finite',
       `${where}: performance.${k} = ${v}`);
   }

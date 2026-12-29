@@ -159,7 +159,6 @@ function create(): void {
 
   const handle = buildCareerCreate(body, {
     seed: 4242,
-    takenNumbers: [1, 4, 12, 22, 44, 63, 81],
     seat: {
       teamName: 'AIX Racing',
       tierName: 'Formula 3',
