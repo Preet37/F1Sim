@@ -31,8 +31,9 @@ export class NearArcs {
       const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = 64;
       const ink = canvas.getContext('2d')!;
       const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
-      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false }));
-      label.scale.set(1.5, 0.6, 1); label.renderOrder = 4;
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false, sizeAttenuation: false }));
+      // The same size wherever it is: one behind the car is right under the camera.
+      label.scale.set(0.13, 0.052, 1); label.renderOrder = 4;
       this.root.add(mesh, label);
       this.arcs.push({ mesh, mat, at, label, tex, ink, said: '' });
     }
@@ -56,7 +57,7 @@ export class NearArcs {
       const close = Math.max(0, Math.min(1, 1 - c.gapM / 14));
       a.mat.color.copy(c.gapM < 1.2 ? RED : c.gapM < 4 ? AMBER : PALE);
       a.mat.opacity = 0.25 + 0.65 * close;
-      const thick = 0.1 + 0.2 * close;
+      const thick = 0.06 + 0.08 * close;
       // Right of the car is minus x when it looks along plus z.
       const put = (k: number, b: number, grow: number): void => {
         const r = Math.sin(b) * (ACROSS + grow), f = Math.cos(b) * ((Math.cos(b) < 0 ? BEHIND : ALONG) + grow);
@@ -68,9 +69,9 @@ export class NearArcs {
         put(k * 2, b, -w); put(k * 2 + 1, b, w);
       }
       a.at.needsUpdate = true;
-      const r = Math.sin(c.bearing) * (ACROSS + 0.95), f = Math.cos(c.bearing) * (Math.cos(c.bearing) < 0 ? BEHIND + 0.35 : ALONG + 0.95);
+      const r = Math.sin(c.bearing) * (ACROSS + 0.95), f = Math.cos(c.bearing) * (Math.cos(c.bearing) < 0 ? BEHIND + 0.1 : ALONG + 0.95);
       const lx = x + sin * f - cos * r, lz = z + cos * f + sin * r;
-      a.label.position.set(lx, ground(f, r) + 0.45, lz);
+      a.label.position.set(lx, ground(f, r) + (f < 0 ? 0.1 : 0.45), lz);
       const said = c.gapM.toFixed(c.gapM < 10 ? 1 : 0) + ' m' + (c.gapM < 1.2 ? '!' : '');
       if (said === a.said) return;
       a.said = said;
