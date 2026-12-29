@@ -9,6 +9,7 @@ import { CAST } from './cast';
 import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
 import { inSeasonTwo } from './index';
 import { loadActor, releasePictures, type DriverFace } from './people';
+import { papersOf, type Papers } from './people/papers';
 import { ALBION, KESTREL } from './people/team';
 import { allowed } from './only';
 import { plainScenes } from './plainScene';
@@ -106,6 +107,9 @@ type Entrance = 'on' | 'cut' | 'near';
 const REACH = 0.90;
 interface WayIn { mark: Mark; way: Route; at: number; how: Entrance }
 
+/** What is looked at past whoever holds it, because only they can read it. */
+const READ: ReadonlySet<Prop> = new Set<Prop>(['letter', 'post', 'phone']);
+
 const facingOf = (a: Actor): { x: number; z: number } => ({ x: Math.sin(a.object.rotation.y), z: Math.cos(a.object.rotation.y) });
 
 class ScenePlay {
@@ -188,7 +192,7 @@ class ScenePlay {
   // -------------------------------------------------------------------------
 
   async load(): Promise<void> {
-    const { scene } = this;
+    const { scene } = this; this.papers = papersOf(scene, this.flags);
     const { screen } = this.options, low = this.options.low?.() ?? false;
     const stage = this.stage = screen ? screen.stage(this.canvas, low) : new Stage(this.canvas, low);
     stage.resize();
@@ -264,11 +268,12 @@ class ScenePlay {
     stage.scene.add(car.root);
   }
 
+  private papers: Papers = {};
   private async cast(id: CastId): Promise<Actor | null> {
     const { team, helmet, face } = this.options;
     // In the second season his arm is better, and he and Rory have changed teams.
     const second = inSeasonTwo(this.scene.id), moved = second ? { rory: { ...KESTREL, number: ALBION.number }, ivan: { ...ALBION, number: 12 } }[id as string] : undefined;
-    const look = { sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined };
+    const look = { sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
     try {
       return await loadActor(id, look);
     } catch (err) {
@@ -288,7 +293,7 @@ class ScenePlay {
   private spot(m: Mark): THREE.Vector3 {
     // Somebody who sits down does it a step behind where they stand.
     const f = m.sit?.back ?? 0;
-    return new THREE.Vector3(m.x + Math.sin(m.facing) * f, 0, m.z + Math.cos(m.facing) * f);
+    return new THREE.Vector3(m.x + Math.sin(m.facing) * f, m.up ?? 0, m.z + Math.cos(m.facing) * f);
   }
 
   private put(id: CastId, m: Mark): void {
@@ -343,6 +348,8 @@ class ScenePlay {
   /** Those who talk most are looked at in more ways. */
   private take(who: CastId): number { const n = this.takes.get(who) ?? 0; this.takes.set(who, n + 1); return who === 'you' ? n : [0, 0, 1, 0, 2][n % 5]; }
 
+  /** What is shown is only on its way up when the shot begins. */
+  private raising = false;
   private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId, still = false, between?: CastId): void {
     const stage = this.stage!;
     const listener = this.listener && this.people.get(this.listener)?.here ? this.listener : this.scene.there[0];
@@ -365,10 +372,10 @@ class ScenePlay {
     else if (shot === 'insert') {
       const h = this.people.get(holder ?? who)!, yaw = h.actor.object.rotation.y;
       // Where it will be. It is on its way there, or is still in a drawer, when the shot begins.
-      const there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * 0.42, -0.42, Math.cos(yaw) * 0.42));
+      const reads = READ.has(this.holding.get(h.id)!), off = reads && !between ? 0.28 : 0.42, there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * off, off === 0.42 ? -0.42 : -0.39, Math.cos(yaw) * off));
       const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
-      const thing = find(new THREE.Vector3());
-      f = between ? this.shots.hands(this.eyes(h.id), this.eyes(between), this.others(h.id, between)) : this.shots.insert(thing, this.eyes(h.id), h.id === 'you' ? this.eyes(listener) : this.eyes('you'));
+      const thing = this.raising && reads ? there.clone() : find(new THREE.Vector3());
+      f = between ? this.shots.hands(this.eyes(h.id), this.eyes(between), this.others(h.id, between)) : reads ? this.shots.reading(thing, yaw) : this.shots.insert(thing, h.id === 'you' ? this.eyes(listener) : this.eyes('you'), this.holding.get(h.id) === 'box');
       follow = between ? null : find;
       facing = null;
     } else {
@@ -517,6 +524,7 @@ class ScenePlay {
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);
     this.face(l.who, l.who === 'you' ? this.listener! : to);
+    for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
     this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);
     p?.actor.feel(l.mood ?? 'plain');
@@ -590,7 +598,7 @@ class ScenePlay {
         const long = p.actor.act(a.act, a.prop);
         if (a.act === 'sit') p.down = this.clock + long;
         if (a.prop) this.holding.set(a.who, a.prop);
-        this.show(a.shot ?? 'two', a.who, null, a.who);
+        this.raising = a.act === 'show'; this.show(a.shot ?? 'two', a.who, null, a.who); this.raising = false;
         secs ||= Math.min(long, 2.2);
       }
     }
@@ -608,7 +616,7 @@ class ScenePlay {
     if (a.act === 'give' && a.prop) { this.holding.delete(p.id); this.holding.set(q.id, a.prop); }
     if (this.skipping) { if (a.prop) { p.actor.hold(null); q.actor.hold(a.prop); } return 0; }
     if (cut) this.part();
-    if (a.act === 'give' && a.prop) p.actor.hold(a.prop);
+    if (a.act === 'give' && a.prop) p.actor.hold(a.prop, true);
     const { spots, facing } = this.near(p, q);
     if (cut) both.forEach((r, i) => { r.actor.object.position.copy(spots[i]); r.actor.object.rotation.y = facing + i * Math.PI; for (let k = 0; k < 20; k++) r.actor.update(0.05); });
     this.show(shot, p.id, q.id, p.id, false, q.id);

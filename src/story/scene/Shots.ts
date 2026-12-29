@@ -20,6 +20,8 @@ export interface Framing {
   stop: number;
   /** Metres the camera creeps forward in ten seconds. */
   creep: number;
+  /** Which way is up in the picture, where that is not the ceiling. */
+  up?: THREE.Vector3;
 }
 
 /** The room as a whole: eye and aim in the set's units (x right, y away, z up), and the lens in millimetres. */
@@ -148,15 +150,23 @@ export class Shots {
 
   /** What goes from one person's hands to the other's, from the side: from the front there is always a back in the way. */
   hands(a: THREE.Vector3, b: THREE.Vector3, others: readonly THREE.Vector3[]): Framing {
-    const mid = a.clone().add(b).multiplyScalar(0.5); mid.y = Math.min(a.y, b.y) - 0.46;
-    const eye = this.pick(b, mid, [82, 70, -82, -70, 58, -58, 96].map((t) => t * this.side), [1.55, 1.35, 1.15], 0.30, others);
-    return { eye, aim: mid, fov: 27, focus: mid, stop: 3.4, creep: 0.05 };
+    // Their eyes are in it as well: half of a hand-over is where the two of them look.
+    const mid = a.clone().add(b).multiplyScalar(0.5); mid.y = Math.min(a.y, b.y) - 0.27;
+    const eye = this.pick(b, mid, [82, 70, -82, -70, 58, -58, 96].map((t) => t * this.side), [1.75, 1.55, 1.35], 0.16, others);
+    return { eye, aim: mid, fov: 34, focus: mid, stop: 3.4, creep: 0.05 };
   }
 
-  /** A thing in somebody's hands. */
-  insert(thing: THREE.Vector3, holder: THREE.Vector3, to: THREE.Vector3): Framing {
-    const eye = this.pick(to, thing, [16, -16, 34, -34, 60].map((t) => t * this.side), [0.62, 0.52], 0.26, []);
-    void holder;
+  /** What somebody reads, from beside their cheek: the page is written on their side of it. */
+  reading(thing: THREE.Vector3, yaw: number): Framing {
+    const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), at = (turn: number, rise: number, far: number): THREE.Vector3 => back.clone().applyAxisAngle(up, (turn * Math.PI) / 180).multiplyScalar(Math.cos(rise)).setY(Math.sin(rise)).multiplyScalar(far).add(thing);
+    const all = [36, -36, 46, -46].map((t) => at(t * this.side, 0.88, 0.53)), eye = all.find((e) => this.room.fits(e) && this.room.sees(e, thing)) ?? all[0];
+    // The words that are being read are above the ones on the screen.
+    return { eye, aim: thing.clone().addScaledVector(back, 0.030), fov: 29, focus: thing, stop: 9, creep: 0.04, up: back.clone().negate() };
+  }
+
+  /** A thing in somebody's hands. Into an open box one looks from higher up. */
+  insert(thing: THREE.Vector3, to: THREE.Vector3, open = false): Framing {
+    const eye = this.pick(to, thing, [16, -16, 34, -34, 60].map((t) => t * this.side), [0.62, 0.52], open ? 0.46 : 0.26, []);
     return { eye, aim: thing.clone(), fov: 24, focus: thing, stop: 2.8, creep: 0.05 };
   }
 }

@@ -191,9 +191,19 @@ export class Inside {
       }
     });
     // Beside an edge, where the cloth ends, is not under it.
-    return deep > 0 && deep < Math.sqrt(close) * 0.7 ? 0 : deep;
+    if (deep > 0 && deep < Math.sqrt(close) * 0.7) return 0;
+    // The lining of an armhole faces inwards, and is the nearest there is to an elbow that is well clear of the coat. Whatever is under cloth has cloth further out, or in front of it or behind it.
+    return deep > 0.01 && !this.covered(here) ? 0 : deep;
   }
   private near(x: number, y: number, z: number, wide: number, seen: (i: number, d: number) => void): void { const s = Inside.SIZE, { p } = this.skin; for (let a = -wide; a <= wide; a++) for (let b = -wide; b <= wide; b++) for (let c = -wide; c <= wide; c++) for (const i of this.cells.get(Inside.key(x + a * s, y + b * s, z + c * s)) ?? []) seen(i, (p[i] - x) ** 2 + (p[i + 1] - y) ** 2 + (p[i + 2] - z) ** 2); }
+  /** Whether there is any of the skin between a point and the open, going out from the middle: straight, to both sides, and slanting up and down. */
+  private covered(p: THREE.Vector3): boolean {
+    const { p: q, tris } = this.skin; if (!this.middle) { const m = this.middle = new THREE.Vector3(); for (let i = 0; i < q.length; i += 3) { m.x += q[i]; m.z += q[i + 2]; } m.multiplyScalar(3 / q.length); }
+    const out = new THREE.Vector3(p.x - this.middle.x, 0, p.z - this.middle.z).normalize(), hit = new THREE.Vector3(), rays = [0, -0.8, 0.8].flatMap((up) => [-1.5, -0.9, -0.3, 0.3, 0.9, 1.5].map((a) => new THREE.Ray(p, out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a).setY(up).normalize())));
+    for (let t = 0; t < tris.length; t += 3) { tri.a.fromArray(q, tris[t] * 3); tri.b.fromArray(q, tris[t + 1] * 3); tri.c.fromArray(q, tris[t + 2] * 3); for (const r of rays) if (r.intersectTriangle(tri.a, tri.b, tri.c, false, hit)) return true; }
+    return false;
+  }
+  private middle: THREE.Vector3 | null = null;
   worst(points: Float32Array): number { const { low, high } = this; let w = 0; for (let i = 0; i < points.length; i += 3) if (points[i] > low[0] && points[i] < high[0] && points[i + 1] > low[1] && points[i + 1] < high[1] && points[i + 2] > low[2] && points[i + 2] < high[2]) w = Math.max(w, this.depth(points[i], points[i + 1], points[i + 2])); return w; }
 }
 
