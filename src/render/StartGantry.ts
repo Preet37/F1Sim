@@ -1,5 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { trussGeometry } from './ChamferKit';
+import { makeGantryTexture } from './Signage';
+import { pitLaneGeometry } from '../track/PitGeometry';
+import type { WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { RaceEngine } from '../race/RaceEngine';
 
@@ -17,8 +21,9 @@ import type { RaceEngine } from '../race/RaceEngine';
  * them, every broadcast frames them, and a grid launching itself off a HUD
  * banner reads as a menu event rather than a race beginning.
  *
- * One structure: two posts either side of the road at the start line, a truss
- * across, five pods of two lamps. The lamps are unlit emissive geometry, the
+ * One structure: a truss from behind the barrier to the pit wall, the circuit's
+ * name on a board over the road, and five pods of two lamps hung under it. There
+ * used to be two, four metres apart, with their legs on the run-off. The lamps are unlit emissive geometry, the
  * same trick as the paddock's ceiling strips, so a lit pair glows through the
  * bloom pass — which at night is most of what a start gantry looks like.
  *
@@ -38,6 +43,11 @@ import type { RaceEngine } from '../race/RaceEngine';
  */
 
 const CLEARANCE_M = 5.85;
+/** The board with the circuit's name on it, eight to one like its picture. */
+const BOARD_W = 17.6, BOARD_H = 2.2;
+/** Middle of the span, over the road. */
+const SPAN_Y = CLEARANCE_M + 0.95;
+const LEG_M = 0.55;
 const POD_SPACING_M = 1.15;
 const LAMP_RADIUS_M = 0.135;
 
@@ -52,7 +62,7 @@ export interface StartGantryScene {
   dispose(): void;
 }
 
-export function buildStartGantry(track: TrackSpline): StartGantryScene {
+export function buildStartGantry(track: TrackSpline, world: WorldModel): StartGantryScene {
   const root = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
 
@@ -63,8 +73,14 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
   const pz = track.pz[i];
   const y0 = track.elevation[i];
   const heading = Math.atan2(track.tx[i], track.tz[i]);
-  const halfW = track.width[i] * 0.5 + 2.2;
-
+  /** Behind the barrier, or on the pit wall, whichever there is on that side. */
+  const pit = pitLaneGeometry(track.def, track.length), half = track.width[i] * 0.5;
+  const leg = (side: -1 | 1): number => {
+    const wall = (side > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[i];
+    if (side === pit.sign && pit.covers(track.dist[i])) return side * Math.max(half + 1.2, pit.wallMag);
+    return side * (half + (wall > 0 ? wall + 0.75 : 14));
+  };
+  const left = leg(1), right = leg(-1);
   root.position.set(px, y0, pz);
   root.rotation.y = heading;
 
@@ -73,24 +89,37 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
   });
   disposables.push(steel);
 
-  // Posts and truss.
-  const postGeo = trussGeometry(CLEARANCE_M + 0.9, 0.4, 0.5).rotateZ(Math.PI / 2);
-  for (const side of [-1, 1]) {
+  // Legs and truss. The legs go down past the ground, which is lower behind a barrier.
+  const tall = SPAN_Y + BOARD_H + 0.2, sunk = 1.6;
+  const postGeo = trussGeometry(tall + sunk, LEG_M, 1.1).rotateZ(Math.PI / 2);
+  for (const x of [left, right]) {
     const post = new THREE.Mesh(postGeo, steel);
-    post.position.set(side * halfW, (CLEARANCE_M + 0.9) / 2, 0);
+    post.position.set(x, (tall - sunk) / 2, 0);
+    post.castShadow = true;
     root.add(post);
   }
-  const beamGeo = trussGeometry(halfW * 2 + 0.4, 0.55, 0.7);
-  const beam = new THREE.Mesh(beamGeo, steel);
-  beam.position.set(0, CLEARANCE_M + 0.55, 0);
-  root.add(beam);
-  disposables.push(postGeo, beamGeo);
+  const beamGeo = trussGeometry(left - right + LEG_M, 0.6, 1.5);
+  for (const y of [SPAN_Y - 0.1, SPAN_Y + BOARD_H + 0.1]) {
+    const beam = new THREE.Mesh(beamGeo, steel);
+    beam.position.set((left + right) / 2, y, 0);
+    root.add(beam);
+  }
+  // The name, to be read from either side.
+  const faces = [0.34, -0.34].map((z) => new THREE.PlaneGeometry(BOARD_W, BOARD_H).rotateY(z > 0 ? 0 : Math.PI).translate(0, SPAN_Y + BOARD_H / 2, z));
+  const boardGeo = mergeGeometries(faces, false);
+  for (const g of faces) g.dispose();
+  const boardTex = makeGantryTexture(track.def.name);
+  const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.5, metalness: 0.1 });
+  const board = new THREE.Mesh(boardGeo, boardMat);
+  board.name = 'gantry-board';
+  root.add(board);
+  disposables.push(postGeo, beamGeo, boardGeo, boardTex, boardMat);
 
   // The panel the pods sit on, facing the grid (local -z is the approach).
   const panelGeo = new THREE.BoxGeometry(POD_SPACING_M * 5 + 0.5, 1.35, 0.14);
   const panelMat = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.8 });
   const panel = new THREE.Mesh(panelGeo, panelMat);
-  panel.position.set(0, CLEARANCE_M - 0.35, -0.18);
+  panel.position.set(0, CLEARANCE_M - 0.35, -0.42);
   root.add(panel);
   disposables.push(panelGeo, panelMat);
 
@@ -104,7 +133,7 @@ export function buildStartGantry(track: TrackSpline): StartGantryScene {
       // Left to right from the grid, which looks along +z with +x on its left.
       const x = (2 - col) * POD_SPACING_M;
       const y = CLEARANCE_M - 0.08 - row * 0.55;
-      m.setPosition(x, y, -0.28);
+      m.setPosition(x, y, -0.52);
       lamps.setMatrixAt(col * 2 + row, m);
       lamps.setColorAt(col * 2 + row, OFF);
     }

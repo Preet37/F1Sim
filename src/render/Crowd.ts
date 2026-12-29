@@ -209,12 +209,24 @@ export function onBalconies(ledges: readonly Ledge[], road: (x: number, z: numbe
   return out;
 }
 
+/** Nearer than this and two cards cut through each other as they turn to the eye, metres. */
+const ELBOW_M = 0.62;
+
 /** Those without a seat: along the fence, in knots, where the bank is open to anybody. */
 export function alongTheFence(
   track: TrackSpline, walls: { left: ArrayLike<number>; right: ArrayLike<number> }, groundAt: (x: number, z: number) => number,
   free: Free, fans: readonly number[], often: number,
 ): Spectator[] {
   const out: Spectator[] = [], w = new Wardrobe(83, fans, 0.45), step = 1.1;
+  /** Who is in each square of a metre, so that nobody stands inside anybody else. */
+  const squares = new Map<string, Spectator[]>();
+  const room = (x: number, z: number): boolean => {
+    const gx = Math.floor(x), gz = Math.floor(z);
+    for (let i = -1; i <= 1; i++) for (let k = -1; k <= 1; k++) {
+      if (squares.get(`${gx + i},${gz + k}`)?.some((p) => Math.hypot(p.x - x, p.z - z) < ELBOW_M)) return false;
+    }
+    return true;
+  };
   for (const side of [1, -1]) {
     for (let s = 0; s < track.length; s += step) {
       const crowdOf = lumps(s, side * 400, 46) * 0.7 + lumps(s, side * 900, 13) * 0.3;
@@ -222,9 +234,13 @@ export function alongTheFence(
       const i = track.indexAt(s), back = 4 + w.next() ** 1.6 * 11;
       const lat = side * (track.width[i] * 0.5 + (side > 0 ? walls.left : walls.right)[i] + back);
       const x = track.px[i] + track.nx[i] * lat + (w.next() - 0.5), z = track.pz[i] + track.nz[i] * lat + (w.next() - 0.5);
-      if (!free(x, z)) continue;
+      if (!room(x, z) || !free(x, z)) continue;
       const turn = (w.next() - 0.5) * 1.4, c = Math.cos(turn), sn = Math.sin(turn), fx = -track.nx[i] * side, fz = -track.nz[i] * side;
-      out.push({ x, y: groundAt(x, z) - 0.03, z, fx: fx * c - fz * sn, fz: fz * c + fx * sn, standing: back < 8 || w.next() < 0.45, light: 1, top: w.top() });
+      // On their feet: the seated figures sit on a seat, and out here there is none.
+      const p: Spectator = { x, y: groundAt(x, z) - 0.03, z, fx: fx * c - fz * sn, fz: fz * c + fx * sn, standing: true, light: 1, top: w.top() };
+      const key = `${Math.floor(x)},${Math.floor(z)}`, list = squares.get(key);
+      if (list) list.push(p); else squares.set(key, [p]);
+      out.push(p);
     }
   }
   return out;

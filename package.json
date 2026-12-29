@@ -112,6 +112,7 @@
     "probe:contact": "tsx scripts/probeContact.ts",
     "probe:wheelground": "tsx scripts/probeWheelGround.ts",
     "probe:surfaces": "tsx scripts/probeSurfaces.ts",
+    "probe:trackside": "tsx scripts/probeTrackside.ts",
     "probe:debris": "tsx scripts/probeDebris.ts",
     "probe:effects": "tsx scripts/probeEffects.ts",
     "probe:season": "tsx scripts/probeSeason.ts",

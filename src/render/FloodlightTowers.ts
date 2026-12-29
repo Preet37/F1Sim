@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildKeepOutField } from '../track/WorldObstacles';
+import { berths } from '../track/Berths';
+import { buildWorldModel, type WorldModel } from '../track/WorldObstacles';
 import type { TrackSpline } from '../track/TrackSpline';
 
 /**
@@ -50,16 +51,14 @@ const LAMPS_PER_HEAD = 8;
 /** Roughly every this many metres of lap distance, per side. */
 const SPACING_M = 115;
 /**
- * Clearance from anything drivable, metres.
- *
- * Much larger than a marshal post's 1.5m, and for the opposite reason: a marshal
- * post is meant to be close enough to read and a light mast is a structure that
- * would be behind the debris fence and the run-off on any real circuit. It is
- * also the reason these cannot simply be placed at a fixed offset — at Monaco
- * and Jeddah the "run-off" at one point on the lap is the road again at another,
- * which is the bug `buildKeepOutField` exists for.
+ * Behind the barrier, metres: the nearest side of the foot of a mast to the face
+ * of it. At twelve metres from the road, where they were, they stood in front of
+ * it in the run-off.
  */
-const MAST_CLEARANCE_M = 4.0;
+const MAST_BACK_M = 0.9;
+const MAST_FOOT_M = 2.1;
+/** The ground behind a barrier is lower than the road as often as not. */
+const SUNK_M = 3;
 
 /**
  * Lamp radiance, in linear light.
@@ -83,7 +82,7 @@ export class FloodlightTowers {
   private readonly materials: THREE.Material[] = [];
   private readonly meshes: THREE.InstancedMesh[] = [];
 
-  constructor(track: TrackSpline) {
+  constructor(track: TrackSpline, world: WorldModel = buildWorldModel(track)) {
     // One mast per spacing interval per side, alternating sides so a driver
     // looking down a straight sees them staggered rather than in one file.
     const n = Math.max(6, Math.floor(track.length / SPACING_M));
@@ -92,7 +91,7 @@ export class FloodlightTowers {
     // distances these are ever seen from — the nearest is 20m off the road and
     // most are hundreds of metres away — a lattice is sub-pixel and costs
     // several thousand triangles per mast to be invisible.
-    const mastGeo = new THREE.CylinderGeometry(0.40, 1.05, MAST_H, 6, 1, true);
+    const mastGeo = new THREE.CylinderGeometry(0.40, 1.05, MAST_H + SUNK_M, 6, 1, true).translate(0, -SUNK_M / 2, 0);
     const headGeo = new THREE.BoxGeometry(HEAD_W, 0.45, 0.8);
     const lampGeo = new THREE.BoxGeometry(0.85, 0.55, 0.34);
     this.geometries.push(mastGeo, headGeo, lampGeo);
@@ -124,7 +123,7 @@ export class FloodlightTowers {
       this.root.add(m);
     }
 
-    const keepOut = buildKeepOutField(track);
+    const places = berths(track, world);
     const mat = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const pos = new THREE.Vector3();
@@ -134,32 +133,15 @@ export class FloodlightTowers {
     let placed = 0;
     let lampIdx = 0;
     for (let i = 0; i < n; i++) {
-      const s = (i / n) * track.length;
-      const idx = track.indexAt(s);
-      const half = track.width[idx] * 0.5;
+      const from = (i / n) * track.length;
       // Alternate sides. On the outside of a corner where there is one, because
       // that is where the room is; `lineOffset` gives the inside for free.
-      const side = (i % 2 === 0 ? 1 : -1) * (Math.sign(track.lineOffset[idx]) || 1);
-
-      // The same outward walk the marshal posts and the set dressing use,
-      // against the same field, so that no two fixtures can disagree about
-      // where the circuit is.
-      let off: number | null = null;
-      for (let attempt = 0; attempt < 14; attempt++) {
-        const lat = (half + 12 + attempt * 4) * side;
-        const cx = track.px[idx] + track.nx[idx] * lat;
-        const cz = track.pz[idx] + track.nz[idx] * lat;
-        if (keepOut.clearOfBox(
-          cx, cz, track.tz[idx], track.tx[idx], HEAD_W * 0.5, 1.2, MAST_CLEARANCE_M,
-        )) {
-          off = lat;
-          break;
-        }
-      }
-      // A mast that cannot be placed clear of the circuit is not placed. On a
-      // street circuit that is most of them, which is correct: Monaco and
-      // Jeddah have no room for a 36m mast beside the road and do not have any.
-      if (off === null) continue;
+      const side = ((i % 2 === 0 ? 1 : -1) * (Math.sign(track.lineOffset[track.indexAt(from)]) || 1)) as -1 | 1;
+      const berth = places.find(from, side, MAST_BACK_M, MAST_FOOT_M, MAST_FOOT_M, SPACING_M * 0.45);
+      // A mast that cannot be placed clear of everything is not placed.
+      if (!berth) continue;
+      places.take(berth, MAST_BACK_M, MAST_FOOT_M, MAST_FOOT_M);
+      const { s, node: idx } = berth, off = berth.side * (berth.wall + MAST_BACK_M + MAST_FOOT_M / 2);
 
       const x = track.px[idx] + track.nx[idx] * off;
       const z = track.pz[idx] + track.nz[idx] * off;

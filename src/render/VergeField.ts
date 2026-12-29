@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { matte } from './Finish';
+import { lumps } from './Relief';
 
 /**
  * What lies beside the road: grass on the verges, loose stones on the gravel.
@@ -14,7 +15,8 @@ import { matte } from './Finish';
 const KIND = {
   /** `deep` is how far out from the inner edge is worth filling. */
   grass: { perM2: 9, deep: 7, near: 34, far: 62 },
-  stone: { perM2: 7, deep: 9, near: 16, far: 34 },
+  /** Those that stand proud of the bed. The bed itself is in the ground's own picture. */
+  stone: { perM2: 13, deep: 9, near: 9, far: 24 },
 } as const;
 const CHUNK_PATCHES = 14;
 const BLADES = 6;
@@ -51,7 +53,7 @@ export class VergeField {
           float r2 = fract(aTuft.w * 91.7);
           float turn = aTuft.w * 6.2832;
           float grow = 1.0 - smoothstep(${K.near.toFixed(1)}, ${K.far.toFixed(1)}, distance(aTuft.xyz, cameraPosition));
-          vec3 transformed = position * vec3(1.0, 0.65 + r1 * 0.8, 1.0) * ${grass ? '(0.85 + r2 * 0.5)' : '(0.35 + r2 * r2 * 1.0)'};
+          vec3 transformed = position * vec3(1.0, 0.65 + r1 * 0.8, 1.0) * ${grass ? '(0.85 + r2 * 0.5)' : '(0.42 + r2 * r2 * r2 * 1.0)'};
           transformed.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * transformed.xz;
           transformed.y *= grow;
           vUp = uv.y;
@@ -65,7 +67,7 @@ export class VergeField {
         .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
           diffuseColor.rgb *= ${grass
             ? 'mix(0.6, 1.55, vUp) * mix(vec3(0.85, 0.95, 0.9), vec3(1.25, 1.08, 0.8), vTone)'
-            : 'mix(vec3(0.7, 0.68, 0.66), vec3(1.3, 1.28, 1.24), vTone)'};`)
+            : 'mix(vec3(0.62, 0.62, 0.64), vec3(1.16, 1.1, 1.0), fract(vTone * 7.3)) * mix(vec3(1.05, 0.98, 0.88), vec3(0.95, 1.0, 1.06), fract(vTone * 23.1))'};`)
         // Lit as the ground it stands on, not as a thousand tiny cards.
         .replace('#include <normal_fragment_maps>', grass
           ? '#include <normal_fragment_maps>\nnormal = normalize(vNormal);' : '#include <normal_fragment_maps>');
@@ -92,6 +94,8 @@ export class VergeField {
             const at = (k: number): number =>
               (q[o + k] * (1 - u) + q[o + 3 + k] * u) * (1 - v) + (q[o + 9 + k] * (1 - u) + q[o + 6 + k] * u) * v;
             p.set(at(0), at(1), at(2));
+            // They lie where the last car threw them and the rake left them, in drifts.
+            if (!grass && lumps(p.x, p.z, 2.6) * 0.6 + lumps(p.x, p.z, 9) * 0.4 < 0.3 + rand() * 0.36) continue;
             box.expandByPoint(p);
             out.push(p.x, p.y, p.z, rand());
           }
@@ -164,12 +168,12 @@ function tuft(): THREE.BufferGeometry {
 
 /** A lump, half sunk. */
 function stone(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(0.034, 0);
+  const g = new THREE.OctahedronGeometry(0.02, 0);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + 0.25 * Math.sin(x * 190 + z * 70) * Math.cos(y * 150);
-    p.setXYZ(i, x * k * 1.25, y * k * 0.7 + 0.006, z * k);
+    const k = 1 + 0.25 * Math.sin(x * 310 + z * 130 + 0.6) * Math.cos(y * 250 + 0.4);
+    p.setXYZ(i, (x * 0.94 + z * 0.34) * k * 1.3, y * k * 0.75 + 0.004, (z * 0.94 - x * 0.34) * k);
   }
   g.setIndex(Array.from({ length: p.count }, (_, i) => i));
   return g;

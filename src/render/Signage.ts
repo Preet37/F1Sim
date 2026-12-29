@@ -41,102 +41,63 @@ const BRANDS: { text: string; bg: string; fg: string; accent?: string }[] = [
   { text: 'ORBITAL', bg: '#8f1826', fg: '#e6d2d5' },
 ];
 
-/**
- * How many boards in a row carry the same brand.
- *
- * Real circuits sell a sponsor a RUN of barrier, not one panel — the reference
- * footage has "RAMINOX RAMINOX RAMINOX" marching past for fifty metres at a
- * time. Cycling a different brand every single board is what made the barrier
- * read as a strip of confetti rather than as advertising, and it also destroys
- * the effect the boards exist for: a repeating unit is a ruler the eye can
- * measure speed against, and a random sequence is not.
- */
-const RUN = 2;
+/** Brands in the picture, one under the other. */
+export const HOARDING_BRANDS = BRANDS.length;
 
-/** Boards in one repeat of the strip. */
-export const HOARDING_BOARDS = BRANDS.length * RUN;
+/** One board, metres. Its picture has the same shape, so that no letter is pulled wide. */
+export const BOARD_HEIGHT_M = 1.05;
+export const BOARD_WIDTH_M = 6.3;
 
 /**
- * How wide one board is, in metres.
+ * How much barrier one brand has before the next, metres.
  *
- * This is the number that was actually wrong. The strip's texture repeated
- * every 11 metres and held twelve boards, which made each board 0.92m wide
- * against its 1.05m height — very nearly square. A real trackside hoarding is
- * about three metres by one. Square boards are why the barrier read as a strip
- * of confetti: the eye was seeing thirteen sponsor changes per car length,
- * every name squeezed into a panel narrower than it is tall.
+ * It was two boards of 2.8 metres, twelve colours in turn: a strip of confetti
+ * with names too small to read. Barrier is sold by the straight, and one name
+ * marching past at an even pace is also the best measure of speed there is.
  */
-export const BOARD_WIDTH_M = 2.8;
+export const BRAND_RUN_M = 57;
 
-/**
- * Draws the repeating hoarding strip.
- *
- * One wide texture holding every board in sequence, tiled along the barrier. That
- * way the whole circuit's signage is a single draw call and successive boards
- * differ, instead of one board repeating identically.
- */
+/** What is left off a brand's band at its top and foot, of its height, so that far off no neighbour shows. */
+export const HOARDING_INSET = 0.02;
+
+/** Every brand's board, one band each. It repeats along the barrier. */
 export function makeHoardingTexture(quality: 'low' | 'high' = 'high'): THREE.Texture {
-  // The strip is one texture, so its total width is bounded by what the weakest
-  // target can allocate — 4096 is the floor that is safe everywhere. Twenty
-  // four boards at 256 comes to 6144, which is fine on desktop and on any
-  // recent phone; the low tier halves it.
-  const perBoard = quality === 'high' ? 256 : 128;
-  const h = quality === 'high' ? 96 : 48;
-  const boards = HOARDING_BOARDS;
+  const w = quality === 'high' ? 1024 : 512, h = w / 6;
   const canvas = document.createElement('canvas');
-  canvas.width = perBoard * boards;
-  canvas.height = h;
+  canvas.width = w;
+  canvas.height = Math.round(h * BRANDS.length);
   const ctx = canvas.getContext('2d')!;
-
-  for (let i = 0; i < boards; i++) {
-    const brand = BRANDS[Math.floor(i / RUN) % BRANDS.length];
-    const x = i * perBoard;
+  BRANDS.forEach((brand, i) => {
+    const y = i * h;
     ctx.fillStyle = brand.bg;
-    ctx.fillRect(x, 0, perBoard, h);
-
-    // A darker band along the bottom: real boards sit on a plinth, and the band
-    // stops the colour field looking like a flat sticker.
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(x, h - h * 0.16, perBoard, h * 0.16);
-    // A shadow gap between adjacent boards, so a run reads as separate panels
-    // bolted up rather than as one long painted fence.
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
-    ctx.fillRect(x, 0, Math.max(1, perBoard * 0.012), h);
-
-    // Diagonal flash, a staple of racing signage.
+    ctx.fillRect(0, y, w, h);
+    // One accent and one name, as large as the board takes. That is all a board has on it.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(x, 0, perBoard, h);
+    ctx.rect(0, y, w, h);
     ctx.clip();
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillStyle = brand.fg;
     ctx.beginPath();
-    ctx.moveTo(x + perBoard * 0.62, 0);
-    ctx.lineTo(x + perBoard * 0.82, 0);
-    ctx.lineTo(x + perBoard * 0.62, h);
-    ctx.lineTo(x + perBoard * 0.42, h);
-    ctx.closePath();
+    for (const [x, wide] of [[0.012, 0.022], [0.043, 0.009]]) {
+      ctx.moveTo(w * (x + 0.024), y); ctx.lineTo(w * (x + wide + 0.024), y);
+      ctx.lineTo(w * (x + wide), y + h); ctx.lineTo(w * x, y + h);
+      ctx.closePath();
+    }
     ctx.fill();
     ctx.restore();
-
-    ctx.fillStyle = brand.fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // Condense long names so they fit rather than clipping.
-    const maxWidth = perBoard * 0.88;
-    let size = Math.round(h * 0.44);
-    ctx.font = '700 ' + size + 'px Helvetica, Arial, sans-serif';
-    while (ctx.measureText(brand.text).width > maxWidth && size > h * 0.16) {
-      size -= 1;
-      ctx.font = '700 ' + size + 'px Helvetica, Arial, sans-serif';
-    }
-    ctx.fillText(brand.text, x + perBoard * 0.5, h * 0.44);
-  }
-
+    let size = Math.round(h * 0.8);
+    const font = (): void => { ctx.font = `900 ${size}px "Arial Black", "Helvetica Neue", Helvetica, Arial, sans-serif`; };
+    for (font(); ctx.measureText(brand.text).width > w * 0.84 && size > h * 0.3; font()) size -= 2;
+    ctx.fillText(brand.text, w * 0.535, y + h * 0.54);
+  });
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  // Seen almost edge-on down every straight, where anything less boils.
+  tex.anisotropy = 16;
   return tex;
 }
 
@@ -173,34 +134,39 @@ export function makeGantryTexture(circuitName: string): THREE.Texture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 16;
   return tex;
 }
 
-/** Distance-marker board: the 100/50 boards on the approach to a corner. */
-export function makeMarkerTexture(): THREE.Texture {
-  const w = 128;
-  const h = 128;
-  const canvas = document.createElement('canvas');
-  // Three boards stacked vertically: 150, 100, 50.
-  canvas.width = w;
-  canvas.height = h * 3;
-  const ctx = canvas.getContext('2d')!;
+/** A braking board, metres each way, and how far over the ground its lower edge is: above a car. */
+export const MARKER_M = 1.5;
+export const MARKER_FOOT_M = 2.45;
 
-  const labels = ['150', '100', '50'];
-  const colours = ['#1b6ec8', '#e8a01c', '#c8102e'];
-  labels.forEach((label, i) => {
-    const y = i * h;
-    ctx.fillStyle = colours[i];
-    ctx.fillRect(0, y, w, h);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 72px Helvetica, Arial, sans-serif';
+/** Distance-marker boards for the approach to a corner: 150, 100 and 50, one under the other. */
+export function makeMarkerTexture(): THREE.Texture {
+  const w = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = w * 3;
+  const ctx = canvas.getContext('2d')!;
+  ['150', '100', '50'].forEach((label, i) => {
+    const y = i * w;
+    ctx.fillStyle = '#e9eaec';
+    ctx.fillRect(0, y, w, w);
+    // One bar for each fifty metres left, for whoever cannot read the number yet.
+    ctx.fillStyle = '#c8102e';
+    const bars = 3 - i, wide = 0.22, gap = 0.06, from = 0.5 - (bars * wide + (bars - 1) * gap) / 2;
+    for (let k = 0; k < bars; k++) ctx.fillRect(w * (from + k * (wide + gap)), y + w * 0.77, w * wide, w * 0.13);
+    ctx.fillStyle = '#101216';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, w / 2, y + h / 2);
+    let size = w * 0.66;
+    const font = (): void => { ctx.font = `900 ${size}px "Arial Black", "Helvetica Neue", Helvetica, Arial, sans-serif`; };
+    for (font(); ctx.measureText(label).width > w * 0.9; font()) size -= 2;
+    ctx.fillText(label, w / 2, y + w * 0.42);
   });
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
   return tex;
 }
