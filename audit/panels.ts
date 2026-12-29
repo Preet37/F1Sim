@@ -142,7 +142,7 @@ const hudInput = {
   // rather than left off: an absent field reads as AUTO by accident, and a
   // panel shoot that only ever photographs the default cannot show that MANUAL
   // fits in the box.
-  ersMode: 'balanced', gearMode: 'auto', showTouchOverlay: false, joystickActive: false,
+  ersMode: 'balanced', ersModeNow: 'balanced', gearMode: 'auto', showTouchOverlay: false, joystickActive: false,
   joystickCentreX: 0, joystickCentreY: 0, joystickOffset: { x: 0, y: 0, radius: 60 },
   throttleHeld: false, brakeHeld: false,
 } as never;

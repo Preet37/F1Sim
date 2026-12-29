@@ -5,16 +5,17 @@ import type { Act, CastId, Mood, Prop } from '../types';
 import { Body, mixArm, type Arm, type Pose } from './body';
 import { Face } from './face';
 import type { Figure } from './figure';
-import { DO, HABITS, LIFT, SPRAY, STANDS, TALK, type Gesture, type Stand } from './hands';
+import { DO, feetOf, gaitOf, HABITS, LIFT, SPRAY, STANDS, TALK, type Gesture, type Stand } from './hands';
 import { clamp, Drift, ease, Follow, lerp, seeded, toward, wrap, type Random } from './motion';
 import type { Shape } from './moods';
 import type { TeamLook } from './team';
 import type { DriverFace } from './driver';
 import type { HandShape } from './grasp';
 import { GIVE, Holding, SHAKE, type Meeting, type Spot } from './holding';
+import type { Papers } from './papers';
 import type { Carry, PropModel } from './props';
 import { makeSling } from './sling';
-import { beside, chain, feetAfter, footAt, through, turnTrip, walkTrip, type FootPose, type Place, type Trip } from './steps';
+import { beside, chain, feetAfter, footAt, shiftTrip, through, turnTrip, walkTrip, type FootPose, type Gait, type Place, type Stance, type Trip } from './steps';
 
 export interface PersonOptions {
   /** How high a chair is. */
@@ -29,6 +30,8 @@ export interface PersonOptions {
   seed?: string;
   /** For the driver: no helmet, but this face. See `driver.ts` for what there is. */
   face?: DriverFace;
+  /** What is written on the things they may hold. */
+  papers?: Papers;
 }
 
 /** What the outside of a person needs moved every frame. */
@@ -75,6 +78,8 @@ export class Person implements Actor {
   private place: Place = { x: 0, z: 0, yaw: 0 };
   private set = { x: 0, z: 0, yaw: 0 };
   private feet: [Place, Place];
+  /** A foot that is being put somewhere else while they stand. `feet` has it there already. */
+  private step: { trip: Trip; at: number } | null = null; private stepAt = 6;
   private readonly foot: [FootPose, FootPose] = [{ x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }, { x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }];
   private low: 'stand' | 'sit' | 'crouch' = 'stand'; private readonly sat = new Follow(); private readonly squat = new Follow();
   private doing: Doing | null = null;
@@ -97,7 +102,7 @@ export class Person implements Actor {
     this.r = seeded(options.seed ?? id); this.object = skin.object; this.body = body; this.face = new Face(this.r); this.seat = { high: options.seat ?? 0.46, back: 0.30 }; this.sling = options.sling ?? false; this.holding = new Holding(body, skin.hands, this.object);
     this.jaw = figure.header.jaw * Math.PI / 180;
     this.drift = Array.from({ length: 10 }, () => new Drift(this.r));
-    this.feet = [beside(this.place, 0), beside(this.place, 1)];
+    this.gait = gaitOf(id); this.stance = feetOf(id); this.feet = this.both(); this.stepAt = 4 + this.r() * 8;
     this.stand = this.stood = this.habit.stand[0]; this.standAt = 5 + this.r() * 8;
     this.armNow = STANDS[this.stand].map((a, i) => [...(this.sling && i === 0 ? SLUNG : a)]) as [Arm, Arm]; this.arms = this.armNow.map((a) => a.map((x) => new Follow(x)));
     this.pose = {
@@ -107,7 +112,8 @@ export class Person implements Actor {
     this.update(0);
     if (this.sling) body.bones[body.at.upper].add(makeSling(body));
   }
-  private readonly jaw: number;
+  private readonly jaw: number; private readonly gait: Gait; private readonly stance: Stance;
+  private both(): [Place, Place] { return [beside(this.place, 0, this.stance), beside(this.place, 1, this.stance)]; }
   private get habit(): (typeof HABITS)[string] { return HABITS[this.id] ?? HABITS.owen; }
 
   eyes(out: V): V {
@@ -119,16 +125,20 @@ export class Person implements Actor {
   private get held(): Holding['held'] { return this.holding.held; }
   /** Which hands are shut on what they hold. */
   on(): [boolean, boolean] { return this.holding.on(); }
-  look(at: V | null): void { if (!at) { this.target = null; return; } if (!this.target || this.target.distanceTo(at) > 0.35) { this.dart.off = false; this.dart.at = this.t + 0.8; if (this.r() < 0.5) this.face.blink(); } this.target = (this.target ?? vec()).copy(at); }
+  /** On their way out, with nobody left to stand about for: the hands stay down. */
+  private off = false;
+  look(at: V | null): void { this.off = !at && (this.off || !!this.target); if (!at) { this.target = null; return; } if (!this.target || this.target.distanceTo(at) > 0.35) { this.dart.off = false; this.dart.at = this.t + 0.8; if (this.r() < 0.5) this.face.blink(); } this.target = (this.target ?? vec()).copy(at); }
   feel(mood: Mood): void { this.face.feel(mood); }
   mouth(shape: Mouth): void { this.face.mouth(shape); }
   talking(on: boolean): void { if (on && !this.speaking) this.restUntil = this.t + 0.15 + this.r() * 0.5; if (!on && this.speaking) { this.nodAt = this.t + 1.5 + this.r() * 3; if (this.gesture) this.gesture.until = Math.min(this.gesture.until, this.t + 0.5); } this.speaking = on; }
 
   /** It is in their hands from this moment, or it is gone. For a cut: nobody sees where it came from. */
-  hold(prop: Prop | null): void {
-    if (this.held?.kind === prop) return;
-    this.finish(); if (prop) this.holding.have(prop, this.skin.props(prop)); else this.holding.drop();
+  hold(prop: Prop | null, offered = false): void {
+    if (this.held?.kind !== prop) { this.finish(); if (prop) this.holding.have(prop, this.skin.props(prop)); else this.holding.drop(); }
+    this.reading = false; if (offered) this.held?.model.face?.(true);
   }
+  private reading = false; private readAt = 0;
+  read(on: boolean): void { on &&= !!this.held?.model.read; if (on && !this.reading) this.readAt = this.t; this.reading = on; }
 
   act(act: Act['act'], prop?: Prop): number {
     const go = (seconds: number): number => this.begin(act, seconds);
@@ -136,7 +146,7 @@ export class Person implements Actor {
       case 'sit': this.settle(); this.low = 'sit'; return 1.5;
       case 'crouch': this.settle(); this.low = 'crouch'; return 1.3;
       case 'stand': { const was = this.low; this.low = 'stand'; return was === 'stand' ? 0.2 : 1.4; }
-      case 'turn': { const w = this.towardTarget(), by = Math.abs(w) > 0.35 ? w : Math.PI; return this.go(turnTrip(this.place, { ...this.place, yaw: this.place.yaw + by }, this.feet, this.pace())); }
+      case 'turn': { const w = this.towardTarget(), by = Math.abs(w) > 0.35 ? w : Math.PI; return this.go(turnTrip(this.place, { ...this.place, yaw: this.place.yaw + by }, this.feet, this.pace(), this.stance), this.rising()); }
       // With nobody to give it to, it is only held out.
       case 'give': if (prop) this.hold(prop); return go(2.1);
       case 'take': { const s = go(2.4); if (prop) this.holding.fetch(prop, this.skin.props(prop), this.low === 'sit'); return s; }
@@ -154,7 +164,7 @@ export class Person implements Actor {
 
   /** Hands what they hold to somebody who stands within reach. Both of them have hold of it for a moment. */
   give(to: Actor, prop?: Prop): number {
-    const other = to as Person; if (prop) this.hold(prop); if (!this.held) return 0; other.finish(); other.holding.drop();
+    const other = to as Person; if (prop) this.hold(prop, true); if (!this.held) return 0; this.held.model.face?.(!this.held.turned); this.reading = false; other.finish(); other.holding.drop();
     const m: Meeting = { at: this.between(other, this.held.model.offer), thing: { held: this.held, from: this.holding } };
     for (const p of [this, other]) { p.begin(p === this ? 'give' : 'take', GIVE.long); p.doing!.with = m; p.doing!.first = p === this; }
     this.holding.offers(m); return GIVE.long;
@@ -175,7 +185,7 @@ export class Person implements Actor {
     const m = this.skin.props(prop); this.holding.ready(prop, m); other?.holding.ready(prop, m, true); if (other) other.holding.ready(prop, m);
   }
   /** Whatever two people are in the middle of is done, at once. */
-  private finish(): void { const d = this.doing; this.doing = null; if (d?.with?.thing && !d.first && d.step < 2) this.holding.takesOver(d.with); }
+  private finish(): void { const d = this.doing; this.doing = null; if (d?.with?.thing && !d.first && d.step < 2) { this.holding.takesOver(d.with); this.read(true); } if (d?.with && !d.with.thing && d.step < 1) this.holding.leaves(1, 0.3); }
 
   /** The middle between two people, as high as both can reach, and looking from the first to the second. */
   private between(other: Person, how: Carry): Spot {
@@ -194,26 +204,26 @@ export class Person implements Actor {
     return { seconds: trip.seconds + up, at: (t) => trip.body(clamp(t - up, 0, trip.seconds)) };
   }
   ahead(seconds: number): Place { return this.trip ? this.trip.body(clamp(this.t - this.tripAt + seconds, 0, this.trip.seconds)) : this.place; }
-  /** Seconds before somebody who sits has got up. */
-  private rising(): number { return this.low === 'stand' ? 0 : 1.0; }
+  /** Seconds before somebody who sits has got up, and before both feet are on the floor. */
+  private rising(): number { return this.low !== 'stand' ? 1.0 : this.step ? Math.max(0, this.step.at + this.step.trip.seconds - this.t) : 0; }
 
   /** The whole of a walk, and nothing done about it yet. */
   private way(to: V, facing: number, by?: readonly { x: number; z: number }[]): Trip {
-    const from = this.place, goal: Place = { x: to.x, z: to.z, yaw: facing }, speed = (SPEED[this.face.feeling] ?? 1.28) * (this.id === 'walt' ? 0.76 : this.id === 'ruth' ? 0.92 : 1), tall = this.body.hipHeight / 0.92;
-    if (Math.hypot(to.x - from.x, to.z - from.z) < 0.45) return turnTrip(from, goal, this.feet, this.pace());
+    const from = this.place, goal: Place = { x: to.x, z: to.z, yaw: facing }, speed = (SPEED[this.face.feeling] ?? 1.28) / 1.28 * this.gait.speed, tall = this.body.hipHeight / 0.92;
+    if (Math.hypot(to.x - from.x, to.z - from.z) < 0.45) return turnTrip(from, goal, this.feet, this.pace(), this.stance);
     const track = through(by && by.length > 1 ? [from, ...by.slice(1, -1), goal] : [from, goal]), out = track.at(0).yaw, in_ = track.at(track.long).yaw, first = wrap(out - from.yaw), last = wrap(facing - in_);
     const before = Math.abs(first) > 0.9, after = Math.abs(last) > 0.9;
     const a: Place = before ? { ...from, yaw: from.yaw + first } : from, b: Place = after ? { ...goal, yaw: in_ } : goal;
-    const walk = (feet: [Place, Place]): Trip => walkTrip(a, b, feet, speed, tall, track);
-    let trip = before ? chain(turnTrip(from, a, this.feet, this.pace() * 1.15), walk) : walk(this.feet);
-    if (after) trip = chain(trip, (feet) => turnTrip(b, goal, feet, this.pace()));
+    const walk = (feet: [Place, Place]): Trip => walkTrip(a, b, feet, speed, tall, track, this.gait, this.stance);
+    let trip = before ? chain(turnTrip(from, a, this.feet, this.pace() * 1.15, this.stance), walk) : walk(this.feet);
+    if (after) trip = chain(trip, (feet) => turnTrip(b, goal, feet, this.pace(), this.stance));
     return trip;
   }
 
   private pace(): number { return clamp(this.face.temper.pace, 0.75, 1.4); }
   private go(trip: Trip, wait = 0): number { this.trip = trip; this.tripAt = this.t + wait; return trip.seconds + wait; }
   /** Ends a walk that is under way where it is. */
-  private settle(): void { if (!this.trip) return; const at = this.t - this.tripAt; if (at >= 0) { this.place = this.trip.body(at); this.feet = [beside(this.place, 0), beside(this.place, 1)]; } this.trip = null; }
+  private settle(): void { if (!this.trip) return; const at = this.t - this.tripAt; if (at >= 0) { this.place = this.trip.body(at); this.feet = this.both(); } this.trip = null; }
   private towardTarget(): number { if (!this.target) return 0; this.local(this.target, v0); return Math.atan2(v0.x, v0.z); }
   private local(world: V, out: V): V { this.object.updateWorldMatrix(true, false); return this.object.worldToLocal(out.copy(world)); }
 
@@ -221,7 +231,7 @@ export class Person implements Actor {
     dt = clamp(dt, 0, 0.1);
     const t = (this.t += dt), P = this.pose, B = this.body, T = this.face.temper, D = this.drift, o = this.object;
     // Put somewhere else from outside: the feet go too.
-    if (Math.abs(o.position.x - this.set.x) + Math.abs(o.position.z - this.set.z) > 1e-4 || Math.abs(wrap(o.rotation.y - this.set.yaw)) > 1e-4) { this.place = { x: o.position.x, z: o.position.z, yaw: o.rotation.y }; this.feet = [beside(this.place, 0), beside(this.place, 1)]; this.trip = null; }
+    if (Math.abs(o.position.x - this.set.x) + Math.abs(o.position.z - this.set.z) > 1e-4 || Math.abs(wrap(o.rotation.y - this.set.yaw)) > 1e-4) { this.place = { x: o.position.x, z: o.position.z, yaw: o.rotation.y }; this.feet = this.both(); this.trip = this.step = null; }
     let walking = 0;
     if (this.trip && t >= this.tripAt) {
       const u = t - this.tripAt; const was = this.place; this.place = this.trip.body(u);
@@ -229,34 +239,42 @@ export class Person implements Actor {
       walking = dt > 0 ? clamp(Math.hypot(this.place.x - was.x, this.place.z - was.z) / dt / 0.9, 0, 1) : 0;
       if (u >= this.trip.seconds) { this.feet = feetAfter(this.trip); this.trip = null; }
     }
-    if (!this.trip || t < this.tripAt) for (const i of [0, 1] as const) Object.assign(this.foot[i], this.feet[i], { lift: 0, tip: 0, down: true });
+    if (!this.trip || t < this.tripAt) for (const i of [0, 1] as const) { if (this.step) footAt(this.step.trip, i, t - this.step.at, B.heel, B.ball, B.ankle, this.foot[i]); else Object.assign(this.foot[i], this.feet[i], { lift: 0, tip: 0, down: true }); }
+    if (this.step && t > this.step.at + this.step.trip.seconds) this.step = null;
     o.position.x = this.place.x; o.position.z = this.place.z; o.rotation.set(0, this.place.yaw, 0); this.set = { x: o.position.x, z: o.position.z, yaw: o.rotation.y };
     const w = this.walkMix.step(walking, 7, dt), still = 1 - w;
 
-    const sat = this.sat.step(this.low === 'sit' ? 1 : 0, 4.2, dt), squat = this.squat.step(this.low === 'crouch' ? 1 : 0, 4.6, dt), low = Math.max(sat, squat);
+    const sat = this.sat.step(this.low === 'sit' ? 1 : 0, 4.2, dt), squat = this.squat.step(this.low === 'crouch' && !this.step ? 1 : 0, 4.6, dt), low = Math.max(sat, squat);
     const c = Math.cos(this.place.yaw), s = Math.sin(this.place.yaw), ahead = (f: FootPose): number => (f.x - this.place.x) * s + (f.z - this.place.z) * c, stride = clamp((ahead(this.foot[0]) - ahead(this.foot[1])) / 0.62, -1.2, 1.2) * w;
 
     // Standing: the weight goes from one leg to the other, never on a beat.
     if (t > this.weight.at) { this.weight.at = t + 3.5 + this.r() * 8; const side = Math.sign(this.weight.to) || 1; this.weight.to = this.r() < 0.72 ? -side * (0.45 + 0.55 * this.r()) : side * 0.2 * this.r(); }
-    const lean = this.weight.x.step(this.weight.to, 1.9 * this.pace(), dt) * still * (1 - low), breath = Math.sin(t * (1.45 + 0.35 * (T.pace - 1)) + D[0].value(t, 0.1) * 0.7) * (1 + 0.3 * (T.pace - 1));
+    // Now and then the foot that has nothing to carry is put somewhere else, once the weight is off it.
+    if (!this.trip && !this.step && low < 0.01 && this.low === 'stand' && t > this.stepAt && !this.doing && Math.abs(this.weight.to) > 0.4 && Math.sign(this.weight.x.x) === Math.sign(this.weight.to) && Math.abs(this.weight.x.x) > 0.35) {
+      this.stepAt = t + (6 + this.r() * 12) / this.pace(); this.weight.at = Math.max(this.weight.at, t + 1.6); const foot = this.weight.to > 0 ? 1 : 0, how = this.stance, by = (n: number): number => (this.r() - 0.5) * n, toe: [number, number] = [how.toe[0] + by(0.24), how.toe[1] + by(0.24)], was = this.feet;
+      const trip = shiftTrip(this.place, foot, was, { wide: how.wide * (0.85 + 0.45 * this.r()), toe, ahead: [how.ahead[0] + by(0.10), how.ahead[1] + by(0.10)] }, 0.1); this.step = { trip, at: t }; this.feet = feetAfter(trip);
+    }
+    const G = this.gait, lean = this.weight.x.step(this.weight.to, 1.9 * this.pace(), dt) * still * (1 - low), breath = Math.sin(t * (1.45 + 0.35 * (T.pace - 1)) + D[0].value(t, 0.1) * 0.7) * (1 + 0.3 * (T.pace - 1));
     const giggle = this.laugh.step(this.face.feeling === 'laugh' ? 1 : 0, 3, dt) * Math.max(0, Math.sin(t * 24)) * (0.55 + 0.45 * D[1].value(t, 0.6));
-    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.042 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low);
-    h.roll = -lean * 0.050 * over + this.sway(stride, w) * 1.2; h.yaw = lean * 0.05 - stride * 0.11; h.pitch = 0.02 * w;
+    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.050 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low) + 0.035 * w;
+    // The side that carries is the high one, standing and walking, and the shoulders go the other way.
+    h.roll = lean * 0.080 * over + this.sway(stride, w) * 2.6; h.yaw = -lean * 0.06 - stride * 0.12 * (0.6 + 0.4 * G.roll); h.pitch = 0.02 * w;
     P.knees = 0.05 + 0.16 * sat + 0.12 * squat; for (const l of this.skin.lap) l.influences[l.at] = low;
     if (low > 0) {
       const { high, back, feet } = this.seat, down = B.hipHeight - (high + 0.085), deep = B.hipHeight - 0.40; h.y = -down * sat - deep * squat * (1 - sat) + (feet ? 0.07 * Math.sin(Math.PI * sat) : 0); h.z += -back * ease(feet ? 0.2 : 0, feet ? 0.95 : 0.75, sat) - 0.16 * squat; h.pitch += -0.12 * sat + 0.10 * squat + 0.55 * Math.sin(Math.PI * sat) * 0.5;
       // On a high stool the feet go up to the bar, and on a bed they hang.
       if (feet && sat > 0.001) for (const f of this.foot) { const k = ease(0.05, 0.75, sat), by = (feet.ahead - back) * k; f.x += s * by; f.z += c * by; f.lift += feet.up * k; }
-      if (squat > 0.001) { const f = this.foot[1], k = squat; f.x -= s * 0.24 * k; f.z -= c * 0.24 * k; f.tip = -0.75 * k; f.lift = B.ball * Math.sin(0.75 * k) - B.ankle * (1 - Math.cos(0.75 * k)); }
+      if (squat > 0.001) { const f = this.foot[1], k = squat; f.x -= s * 0.24 * k; f.z -= c * 0.24 * k; f.tip = -0.75 * k; f.lift = B.ball * Math.sin(0.75 * k) - B.ankle * (1 - Math.cos(0.75 * k)) + 0.05 * Math.sin(Math.PI * Math.sqrt(k)); }
     } else h.y = 0;
     const most = B.reach(this.foot, this.place, { x: h.x, z: h.z, yaw: h.yaw, roll: h.roll }) - B.hipHeight;
-    h.y = Math.min(h.y - 0.004 - 0.012 * w, most - 0.0015);
+    // Walking, the knee that carries gives a little, and the hips follow a softer line than the legs allow.
+    const want = h.y - 0.004 - (0.034 - 0.012 * G.bounce) * w - G.stoop * 0.12 * w, soft = 0.0015 + 0.010 * w; h.y = Math.min(want, most) - soft * Math.log(1 + Math.exp(-Math.abs(want - most) / soft));
 
     this.gazeAt(dt);
     const f = this.face, talk = this.talk += ((this.speaking ? 1 : 0) - this.talk) * (1 - Math.exp(-5 * dt)), nod = this.nodding(t) + this.knock.step(f.beat * talk, 14, dt) * 0.14 * T.nod, b = P.back;
     // Whoever hands something over leans a little towards the other one, and to a drawer one leans down.
     const d = this.doing, drawer = d?.act === 'take' && !d.with && this.low === 'sit' && t < d.from + 0.85, bow = this.bow.step(d?.with?.thing && t < d.from + GIVE.home ? 0.13 : drawer ? 0.20 : 0, 6, dt);
-    b.pitch = T.back + bow + 0.02 * D[4].value(t, 0.17) + 0.03 * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.20 + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = lean * 0.055 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * 1.1;
+    b.pitch = T.back + bow + 0.02 * D[4].value(t, 0.17) + (0.03 + G.stoop) * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.21 * G.roll + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = -lean * 0.105 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * (3.0 - 1.2 * (G.roll - 1));
     P.breath = breath; const up = T.shoulders + 0.05 * D[7].value(t, 0.2) + giggle * 0.10; P.shrug[0] = up; P.shrug[1] = up;
     const hd = P.head; hd.yaw = this.look2.yaw.x - b.yaw - h.yaw * 1; hd.pitch = this.look2.pitch.x + T.head + nod - b.pitch * 0.85 - h.pitch + 0.02 * D[8].value(t, 0.35) - giggle * 0.05; hd.roll = this.look2.roll.step(T.tilt + (this.dart.off ? 0.05 : 0) * Math.sign(this.dart.yaw), 3, dt) + 0.030 * D[9].value(t, 0.3) * (1 + talk) - (b.roll + h.roll) * 0.7;
     if (this.helmeted) { hd.yaw = HELMET.yaw * Math.tanh(hd.yaw / HELMET.yaw); hd.pitch = clamp(hd.pitch, -HELMET.up, HELMET.down - HELMET.turned * Math.abs(hd.yaw)); hd.roll = clamp(hd.roll, -HELMET.roll, HELMET.roll); }
@@ -271,7 +289,7 @@ export class Person implements Actor {
   }
 
   /** The hips go over the foot that is down. */
-  private sway(stride: number, w: number): number { return w * 0.016 * (this.foot[0].down === this.foot[1].down ? 0 : this.foot[0].down ? 1 : -1) * (1 - Math.min(1, Math.abs(stride))); }
+  private sway(stride: number, w: number): number { return w * 0.021 * (0.5 + 0.5 * this.gait.roll) * (this.foot[0].down === this.foot[1].down ? 0 : this.foot[0].down ? 1 : -1) * (1 - Math.min(1, Math.abs(stride))); }
 
   private gazeAt(dt: number): void {
     const t = this.t, T = this.face.temper, d = this.dart;
@@ -285,15 +303,28 @@ export class Person implements Actor {
       const think = this.target && !this.trip && this.r() < T.away * (this.speaking ? 1.5 : 0.7) && !d.off; d.off = !!think;
       if (think) { d.yaw = (this.r() < 0.5 ? -1 : 1) * (0.16 + 0.24 * this.r()); d.pitch = this.r() < T.down ? -0.16 - 0.14 * this.r() : 0.05 + 0.10 * this.r(); d.at = t + 0.45 + this.r() * (0.7 + T.away * 2); } else { d.yaw = (this.r() - 0.5) * 0.050; d.pitch = (this.r() - 0.62) * 0.045; d.at = t + 0.35 + this.r() * 1.9; }
     }
-    const at = this.target ? this.local(this.target, v0) : v0.copy(this.wander), from = this.body.place('eyeL', v1).add(this.body.place('eyeR', v2)).multiplyScalar(0.5); at.sub(from);
+    const on = this.minding(t), at = on ? this.local(on, v0) : this.target ? this.local(this.target, v0) : v0.copy(this.wander), from = this.body.place('eyeL', v1).add(this.body.place('eyeR', v2)).multiplyScalar(0.5); at.sub(from);
     let yaw = Math.atan2(at.x, at.z), pitch = Math.atan2(at.y, Math.hypot(at.x, at.z)); if (at.lengthSq() < 0.04) { yaw = 0; pitch = 0; }
     const away = this.doing?.act === 'lookaway' ? ease(this.doing.from, this.doing.from + 0.5, t) * (1 - ease(this.doing.to - 0.5, this.doing.to, t)) : 0;
     yaw = lerp(yaw, clamp(yaw, -0.5, 0.5) + (this.doing?.away ?? 0), away); pitch = lerp(pitch, -0.30, away);
     // Too far round to see: give up and look ahead, rather than flick from one shoulder to the other.
     const lost = ease(2.5, 2.9, Math.abs(yaw)); yaw *= 1 - lost; if (Math.abs(this.look2.yaw.x) > 0.6 && Math.sign(yaw) !== Math.sign(this.look2.yaw.x) && Math.abs(yaw) > 2.0) yaw = 0;
+    // From line to line, and back to the left for the next one.
+    if (on) { d.off = false; d.yaw = d.pitch = 0; if (this.reading && !this.doing) { const u = (t - this.readAt) / 1.15, x = u % 1; d.yaw = 0.10 - 0.20 * ease(0, 0.82, x) + 0.20 * ease(0.86, 1, x); d.pitch = 0.05 - 0.016 * (Math.floor(u) % 7); } }
     this.want.yaw = yaw + d.yaw; this.want.pitch = pitch + d.pitch;
     const near = (x: number, dead: number): number => Math.sign(x) * Math.max(0, Math.abs(x) - dead), slow = 6.2 * this.pace() * (d.off ? 0.75 : 1);
     this.look2.yaw.step(clamp(near(yaw + d.yaw * (d.off ? 0.6 : 0), 0.05) * 0.94, -1.25, 1.25), slow, dt); this.look2.pitch.step(clamp(near(-pitch - d.pitch * (d.off ? 0.5 : 0), 0.05) * 0.72, -0.5, 0.5), slow * 0.9, dt);
+  }
+  /** What they do with their hands is what they look at, for as long as it matters: the page on its way across, and the words on it. */
+  private minding(t: number): V | null {
+    const d = this.doing, u = d ? t - d.from : 0, m = d?.with, thing = (): V | null => { const o = this.held?.model.object; return o ? o.getWorldPosition(va) : null; };
+    // Whoever gives it looks up at the other one while it goes across, and down again until it has gone.
+    if (m?.thing && d!.first) return u > 0.05 && u < 0.62 ? thing() ?? m.at.p : u > 1.05 && u < GIVE.off + 0.15 ? m.at.p : null;
+    if (m?.thing) return u < 0.22 ? null : u < GIVE.over ? m.at.p : thing();
+    if (m && d!.act === 'handshake') return u > 0.12 && u < SHAKE.met ? m.at.p : null;
+    if (d?.act === 'take' && u > 0.15) return thing();
+    if (d?.act === 'show' && this.held?.model.read) return u > 0.1 && u < 1.0 ? thing() : null;
+    return this.reading ? thing() : null;
   }
   private readonly want = { yaw: 0, pitch: 0 }; private readonly bow = new Follow();
 
@@ -317,17 +348,22 @@ export class Person implements Actor {
   private moveArms(dt: number, t: number, stride: number, w: number, sat: number): void {
     const H = this.habit, T = this.face.temper, f = this.face;
     if (t > this.standAt && !this.speaking) { this.standAt = t + 9 + this.r() * 14; this.stand = H.stand[Math.floor(this.r() * H.stand.length)]; }
-    const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.sling || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
+    const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.off || this.sling || this.doing?.with || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
     // From behind the back to the front, and the other way, hands go round by the sides.
     if (next !== this.stood) { if ((next === 'behind') !== (this.stood === 'behind')) this.round = t + 0.75; this.stood = next; }
     const how: Stand = t < this.round ? 'hang' : next, base = STANDS[how];
-    this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch');
+    // One hand takes the other when it is in front, and not from the hip straight through the stomach.
+    this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch' && (this.holding.folded || this.armNow[1][2] > base[1][2] * 0.7));
     // Gestures come and go with the talk.
     const size = T.hands * (0.6 + 0.4 * H.lively);
     if (this.gesture && t > this.gesture.until) { const more = this.speaking && this.r() < 0.35 + 0.45 * size; if (more) this.gesturing(t, size); else { this.gesture = null; this.restUntil = t + (0.5 + this.r() * 3.2) / (0.4 + size); } } else if (!this.gesture && this.speaking && t > this.restUntil && f.stressed && !this.doing && w < 0.3) { if (this.r() < 0.25 + 0.7 * size) this.gesturing(t, size); else this.restUntil = t + 0.8 + this.r(); }
     for (const i of [0, 1] as const) {
       let to = [...base[i]] as Arm, rate = 7.2 * this.pace();
-      if (how === 'hang') { const fwd = (i ? 1 : -1) * stride; to[2] += 0.40 * fwd * (fwd > 0 ? 1 : 0.8) + 0.05 * w; to[1] += 0.075 * fwd * fwd + 0.02 * w; to[0] -= 0.05 * w * Math.max(0, fwd); to[4] += 0; to[5] += 0.5 * Math.max(0, fwd); to[9] += 0.05 * w; if (w > 0.2) rate = 26; }
+      if (how === 'hang' && w > 0.01) {
+        // A pendulum from the shoulder: nearly straight behind, and the elbow gives as it comes forward.
+        const fwd = (i ? 1 : -1) * stride * this.gait.swing, on = Math.max(0, fwd), turn = 0.05 + (fwd > 0 ? 0.40 : 0.34) * fwd, long = 0.985 - 0.045 * on, hand = turn + 0.12 + 0.45 * on;
+        to[2] = lerp(to[2], long * Math.sin(turn), w); to[1] = lerp(to[1], -long * Math.cos(turn), w); to[0] -= 0.05 * w * on; to[4] = lerp(to[4], -Math.cos(hand), w); to[5] = lerp(to[5], Math.sin(hand), w); if (w > 0.2) rate = 26;
+      }
       to[0] += 0.012 * this.drift[i].value(t, 0.4); to[2] += 0.014 * this.drift[i + 2].value(t, 0.33); to[11] += 0.06 * this.drift[i + 4].value(t, 0.25); to[10] += 0.08 * this.drift[i + 6].value(t, 0.3);
       if (this.gesture?.hands[i] && !this.holding.busy(i)) {
         const g = TALK[this.gesture.kind], k = clamp(0.35 + 0.75 * (g.size ?? size), 0.4, 1.12), a = [...g.arm] as Arm; to = mixArm(to, a, 1); to[1] = lerp(-0.86, a[1], Math.min(1, k)); to[2] *= lerp(0.75, 1, k); to[0] *= k; rate = lerp(6, 9.5, clamp(size, 0, 1)) * this.pace();
@@ -352,7 +388,9 @@ export class Person implements Actor {
 
   /** The movement that was asked for, laid over whatever the arm was doing. */
   private asked(i: 0 | 1, to: Arm, rate: number, t: number): [Arm, number] {
-    if (this.held?.model.holds[0] && !this.holding.busy(i)) return [[...DO.beside], 9];
+    // A page is light: while it goes across, the other hand hangs, and only then comes to it from the side.
+    const across = this.doing?.with?.thing && (this.doing.first || t - this.doing.from < GIVE.over);
+    if (this.held?.model.holds[0] && !(this.held.model.read && across) && !this.holding.busy(i)) return [[...DO.beside], 9];
     const d = this.doing; if (!d) return [to, rate];
     const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u)), turnTo = clamp(this.look2.yaw.x, -0.9, 0.9);
     const aim = (a: Arm): Arm => { const b = [...a] as Arm, side = i ? -1 : 1, y = turnTo * 0.55 * side, c = Math.cos(y), s = Math.sin(y); for (const k of [0, 3, 6]) { const x = b[k], z = b[k + 2]; b[k] = x * c + z * s; b[k + 2] = z * c - x * s; } return b; };
@@ -373,7 +411,7 @@ export class Person implements Actor {
     if (m?.thing && d.first) {
       if (d.step === 0) { H.pinned(ease(0, GIVE.out, u)); if (u > 0.3) H.spares(); } if (due(0, GIVE.off)) H.lets(0.5);
     } else if (m?.thing) {
-      if (due(0, GIVE.reach)) H.reaches(m); if (due(1, GIVE.over)) H.takesOver(m); if (due(2, GIVE.home + 0.25)) H.joins(); if (d.step >= 2) H.pinned(1 - ease(GIVE.home, GIVE.home + 0.75, u));
+      if (due(0, GIVE.reach)) H.reaches(m); if (due(1, GIVE.over)) { H.takesOver(m); this.read(true); } if (due(2, GIVE.home + 0.25)) H.joins(); if (d.step >= 2) H.pinned(1 - ease(GIVE.home, GIVE.home + 0.75, u));
     } else if (m) { if (due(0, SHAKE.off)) H.leaves(1, 0.6); if (due(1, SHAKE.off + 0.62)) H.joins(); }
     else if (d.act === 'take' && due(0, 1.25)) H.joins();
     if (this.t >= d.to) { if (H.pinnedAt > 0) H.pinned(0); this.doing = null; }
@@ -381,11 +419,11 @@ export class Person implements Actor {
 
   /** Where the thing is, as long as nobody else has a hand on it. */
   private carried(t: number): Carry {
-    const m = this.held?.model, d = this.doing; if (!m) return HANDS; if (!d) return m.carry; const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u));
-    if (d.act === 'take' && !d.with) { if (this.low === 'sit' && u < 1.0) return u < 0.78 ? DRAWER : OUT; if (this.low !== 'sit' && u < 0.25) return POCKET; }
+    const m = this.held?.model, d = this.doing; if (!m) return HANDS; const rest = this.reading && m.read ? m.read : m.carry; if (!d) return rest; const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u));
+    if (d.act === 'take' && !d.with) { if (this.low === 'sit' && u < 1.0) return u < 0.78 ? DRAWER : OUT; if (this.low !== 'sit' && u < 0.95) return u < 0.30 ? POCKET : CLEAR; }
     // Not before the right hand is off it.
     if (d.act === 'handshake' && d.with && u > -0.35 && u < SHAKE.off + 0.45) return { ...m.carry, at: [m.carry.at[0] + 0.19, m.carry.at[1] - 0.05, m.carry.at[2]] };
-    if (d.act === 'show' || (d.act === 'give' && !d.with)) return inout > 0.5 ? m.show : m.carry;
+    if (d.act === 'show' || (d.act === 'give' && !d.with)) return inout > 0.5 ? (d.act === 'show' && m.read) || m.show : rest;
     if (d.act === 'lift') {
       // Out in front and then up: the straight way goes through the head.
       const k = ease(0, 1.0, u) * (1 - ease(n - 1.0, n, u)), a = m.carry, at = [0, 1, 2].map((j) => a.at[j] * (1 - k) ** 2 + 2 * k * (1 - k) * LIFT.over[j] + k * k * LIFT.up[j]) as [number, number, number];
@@ -395,7 +433,7 @@ export class Person implements Actor {
       const shake = ease(0.15, 0.4, u) * (1 - ease(1.15, 1.5, u)), go = ease(1.15, 1.6, u) * (1 - ease(n - 0.7, n, u)), a = m.carry, s = SPRAY, w = Math.sin(u * 21);
       return { at: [a.at[0] + (s.at[0] - a.at[0]) * go + 0.05 * Math.sin(u * 2.3) * go, a.at[1] + (s.at[1] - a.at[1]) * go + 0.028 * w * shake, a.at[2] + (s.at[2] - a.at[2]) * go + 0.014 * w * shake], turn: [a.turn[0] + (s.turn[0] - a.turn[0]) * go + 0.07 * Math.sin(u * 3.1) * go, 0.16 * Math.sin(u * 2.3) * go, a.turn[2] + (s.turn[2] - a.turn[2]) * go], out: s.out };
     }
-    return m.carry;
+    return rest;
   }
 
   private paint(): void {
@@ -413,5 +451,7 @@ const HANDS: Carry = { at: [0, 0, 0], turn: [0, 0, 0], out: 0.3 };
 /** Up and clear of the lap, before it comes across. */
 const OUT: Carry = { at: [-0.16, -0.28, 0.34], turn: [1.0, 0, 0.1], out: 0.25 };
 /** Where a thing comes from that somebody takes out: under the edge of the desk, or beside the coat. */
-const DRAWER: Carry = { at: [-0.20, -0.35, 0.34], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.27, -0.34, 0.14], turn: [1.3, 0, 0.3], out: 0.45 };
-const v0 = vec(), v1 = vec(), v2 = vec(), qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
+const DRAWER: Carry = { at: [-0.19, -0.345, 0.31], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.32, -0.34, 0.17], turn: [1.3, 0, 0.3], out: 0.45 };
+/** Past the front of the coat with it, before it is turned up to be read. */
+const CLEAR: Carry = { at: [-0.26, -0.27, 0.40], turn: [0.9, 0, 0.15], out: 0.40 };
+const v0 = vec(), v1 = vec(), v2 = vec(), va = vec(), qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');

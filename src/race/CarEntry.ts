@@ -191,6 +191,8 @@ export class CarEntry {
   pitExitLineCrossed = false;
   /** Lap on which the car most recently entered the pit lane. */
   lastPitLap = -1;
+  /** The story's doing: its driver does not believe in the rain until this lap. */
+  slicksUntilLap = 0;
   /**
    * This car's own pit box: its slot in the row, and where that slot sits.
    *

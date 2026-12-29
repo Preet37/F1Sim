@@ -2,11 +2,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { BUILT, DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, figureOf, HAIR_COLOURS, hasActor, loadActor, type DriverFace, type Person } from '../src/story/people';
+import { CHAPTERS } from '../src/story';
+import { allowed } from '../src/story/only';
+import { writable, YOURS } from '../src/story/people/letter';
+import { pageOf } from '../src/story/people/papers';
 import { SHAPES } from '../src/story/people/moods';
 import { LIMITS } from '../src/story/people/person';
 import { blinking, eyeOf } from './lib/eyelids';
 import { drawLine, lipLines, lipScore, type LipScore } from './lib/lips';
-import type { Act, CastId, Mood, Prop } from '../src/story/types';
+import { scenesOf, type Act, type CastId, type Flag, type Mood, type Prop } from '../src/story/types';
 
 /**
  * The people of the story and of the career: that everybody is there, that they
@@ -68,6 +72,20 @@ for (const id of BUILT) {
   }
 }
 ok(together <= MOST.cast, 'the cast of the story is small enough together', `${(together / 1024).toFixed(2)} MB`); console.log(`  the story's own cast: ${(together / 1024).toFixed(2)} MB`);
+
+section('What is on the paper');
+{
+  // Whatever is read out is written there, for every way the season may have gone, and no two letters are the same.
+  const plainWords = (t: string): string => t.toLowerCase().replace(/[^a-z']+/g, ' ').trim(), seen = new Map<string, string>(); let read = 0;
+  for (const c of CHAPTERS) for (const s of scenesOf(c)) for (const f of [[], ['pen'], ['drive-there'], ['pen', 'drive-there'], ['edie-rain'], ['edie-ninth'], ['edie-corner']] as Flag[][]) {
+    const flags = new Set(f), lines = s.beats.flatMap((b) => ('text' in b && b.prop && allowed(b.only, flags) ? [{ prop: b.prop, text: b.text }] : [])), page = pageOf(s, flags), post = lines.filter((l) => l.prop === 'post');
+    if (post.length === 0) continue;
+    ok(!!page, `${s.id}: the letter that is read out has a page`); if (!page) continue; read++;
+    const all = plainWords([...page.words, ...(page.foot ?? [])].join(' ')); for (const l of post) ok(all.includes(plainWords(l.text.replace(/^It says, /, ''))), `${s.id}: what is read out is on the page`, l.text);
+    ok(writable([...page.words, ...(page.foot ?? [])]) && page.words.length <= 12, `${s.id}: all of it can be written, and fits`); const had = seen.get(all); ok(!had || had === s.id, `${s.id}: it is not the letter of ${had}`); seen.set(all, s.id);
+  }
+  ok(writable(YOURS.words), 'and so can yours'); ok(new Set(seen.values()).size >= 4, 'there are four of them', [...seen.values()].join(' ')); console.log(`  ${read} pages, ${seen.size} of them different`);
+}
 
 section('Eyelids');
 /** What may show of an eye that is wrong, in pixels of a quarter of a millimetre: some ball beyond the lid, and share of a shut lid that is lit like something else or is not smooth. */

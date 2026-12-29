@@ -67,6 +67,8 @@ const HOME_S = 150;
 
 /** Quiet between two things on the radio, seconds. */
 const QUIET_S = 3.5;
+/** The computer, bringing the car to the hand-over, pays no attention to a car further ahead than this. */
+const LEAVE_IT_M = 30;
 /** The marshals' answer about the driver in the wall, seconds after the crash. */
 const CRASH_OK_S = 15;
 /** A touch lighter than this is paint. */
@@ -316,6 +318,7 @@ export class MomentDirector {
       car.totalDistance = along;
       car.lap = Math.floor(along / length) + 1;
       car.lapStartTime = 0;
+      car.slicksUntilLap = moment.near?.find((n) => n.car === car.driver.code)?.slicksUntilLap ?? 0;
       car.holdClock(engine.time - (s / length) * lapS);
       // Three equal shares are close enough for the lap that is half done.
       car.currentSectorIndex = track.sector[i] - 1;
@@ -472,7 +475,10 @@ export class MomentDirector {
     this.atWheel = true;
     // The aids are for the player's hands, and would correct the computer's.
     if (engine.playerAids !== NO_AIDS) { this.aids = engine.playerAids; engine.playerAids = NO_AIDS; }
-    const c = this.autopilot.update(dt, car.physics, car.s, car.lateral, car.perception);
+    // Passing somebody is the player's to do. The computer pulled out behind a car seventy metres
+    // ahead, and handed the wheel over on the wrong side of the road.
+    const { perception } = car, far = perception.ahead !== null && perception.ahead.gapM > LEAVE_IT_M;
+    const c = this.autopilot.update(dt, car.physics, car.s, car.lateral, far ? { ...perception, ahead: null } : perception);
     out.throttle = c.throttle; out.brake = c.brake; out.steer = c.steer;
     out.gearRequest = 0; out.reverse = false; out.drsRequested = false;
     out.pitLimiter = false; out.speedLimitMs = 0;
@@ -866,6 +872,9 @@ export class MomentDirector {
 
   private queue(r: RadioCue): void {
     if (this.fired.has(r)) return;
+    // Two ways of saying one thing: whichever came first was it, though the place may change after.
+    const { at } = r.cue;
+    if ((at === 'lastLap' || at === 'halfway') && [...this.fired].some((f) => f.cue.at === at)) return;
     if (!this.allowed(r.only)) {
       // At the flag there is no later. Anywhere else the flag may still turn.
       if (r.cue.at === 'flag') this.fired.add(r);

@@ -134,7 +134,8 @@ export default defineConfig({
   plugins: [brandManifest()],
   // Not Vite's own 5173: another copy of the game is often still running there,
   // and this one would then start next to it while the old page stays open.
-  server: { host: true, port: 5190 },
+  // Copies of the whole repo can sit in .claude: nothing in them is this game.
+  server: { host: true, port: 5190, watch: { ignored: ['**/.claude/**', '**/tools/voice/.cache/**'] } },
   build: {
     // Top-level await, which loads the car's shape: Safari 15, Chrome 89.
     target: 'es2022',

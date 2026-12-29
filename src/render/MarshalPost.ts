@@ -4,7 +4,8 @@ import { crewMaterial, standingCrew } from './CrewBody';
 import { CREW_BUILD_STOCK, CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, makeCrewJoints, poseCrew } from './CrewFigure';
 import { Model } from './Model';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildKeepOutField } from '../track/WorldObstacles';
+import { berths } from '../track/Berths';
+import { buildWorldModel, type WorldModel } from '../track/WorldObstacles';
 import type { FlagSignal, RaceControlManager } from '../race/RaceControlManager';
 import type { TrackSpline } from '../track/TrackSpline';
 import { wear } from './Wear';
@@ -141,25 +142,40 @@ function useCells(material: THREE.Material, clock: { value: number }, vertex = '
   };
 }
 
-const PANEL_W = 1.5;
-const PANEL_H = 0.85;
-const POST_H = 3.4;
+/** Larger than life by a third, because it hangs over the barrier and is read from the far side of a run-off. */
+const PANEL_W = 1.9;
+const PANEL_H = 1.05;
+const POST_H = 4.42;
+/** Up to the lower edge of the lower panel, which clears a car against the barrier. */
+const PANEL_FOOT_M = 2.15;
+/** The pole stands this far behind the face of the barrier, behind the fence. */
+const POLE_BACK_M = 0.5;
+/** And carries the panels in front of the wire, this far toward the road. */
+const PANEL_OUT_M = POLE_BACK_M + PANEL_W / 2 + 0.05;
 /** The marshal's platform, high enough to see and be seen over the barrier. */
 const STAND_H = 1.15;
-const STAND_ASIDE_M = 1.6;
+const STAND_ASIDE_M = 1.5;
+/** From the pole to the back of the platform, and its length along the road. */
+const DEEP_M = STAND_ASIDE_M + 0.75, LONG_M = 2;
+/** The ground behind a barrier is lower than the road as often as not. */
+const FOOT_M = 2.6;
 
 /** Pole and platform, in one piece. */
 function postGeometry(): THREE.BufferGeometry {
   const m = new Model(6);
-  m.box(0, 0, 0, 0.12, POST_H, 0.12, 0x8a9098);
-  m.box(0, 0, 0, 0.5, 0.22, 0.5, 0x8d8f8c);
+  m.box(0, -FOOT_M, 0, 0.14, POST_H + FOOT_M, 0.14, 0x8a9098);
+  m.box(0, -FOOT_M, 0, 0.5, FOOT_M + 0.22, 0.5, 0x8d8f8c);
+  // Two arms through the wire, with a panel hung on each pair.
+  for (let p = 0; p < 2; p++) for (const up of [0.2, PANEL_H - 0.2]) {
+    m.box(-(PANEL_OUT_M + PANEL_W / 2 - 0.1) / 2, PANEL_FOOT_M + p * (PANEL_H + 0.1) + up, 0, PANEL_OUT_M + PANEL_W / 2 - 0.1, 0.06, 0.06, 0x3a4048);
+  }
   // Beside the panels and not behind them. The whole post is turned about where
   // this would put the marshal between the panels and the road.
   m.at(STAND_ASIDE_M, 0, 0, 0, () => {
     // Two cast blocks, one on the other, a step up the back, and a rail of tube round the top.
-    m.box(0, 0, 0, 1.3, 0.58, 1.1, 0x8f918e);
+    m.box(0, -FOOT_M, 0, 1.3, FOOT_M + 0.58, 1.1, 0x8f918e);
     m.box(0, 0.6, 0, 1.26, STAND_H - 0.6, 1.06, 0x9b9d99);
-    m.box(0, 0, -0.68, 0.7, 0.55, 0.26, 0x83857f);
+    m.box(0, -FOOT_M, -0.68, 0.7, FOOT_M + 0.55, 0.26, 0x83857f);
     const pipe = 0xc4c9ce, x = 0.6, z = 0.5;
     for (const sx of [-x, x]) for (const sz of [-z, z]) m.box(sx, STAND_H, sz, 0.045, 1.02, 0.045, pipe);
     for (const y of [0.52, 0.98]) {
@@ -194,16 +210,6 @@ function flagGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-/**
- * Clearance a marshal post keeps from every part of the circuit, metres.
- *
- * Smaller than the margin a building gets, and deliberately so: a marshal post
- * is a 160mm pole and its whole purpose is to be read from the car, so pushing
- * it back behind the run-off would be solving the wrong problem. This is enough
- * that a car pinned against the barrier cannot reach it.
- */
-const POST_CLEARANCE_M = 1.5;
-
 export class MarshalPosts {
   readonly root = new THREE.Group();
 
@@ -227,7 +233,7 @@ export class MarshalPosts {
 
   readonly count: number;
 
-  constructor(track: TrackSpline, sectorCount: number, low = false) {
+  constructor(track: TrackSpline, sectorCount: number, low = false, world: WorldModel = buildWorldModel(track)) {
     this.count = sectorCount;
 
     const panelGeo = new THREE.PlaneGeometry(PANEL_W, PANEL_H);
@@ -287,9 +293,7 @@ export class MarshalPosts {
       return poseCrew(waving(hand), makeCrewJoints(), build).hand[hand > 0 ? 1 : 0].clone();
     });
 
-    // The drivable world, so a post can be checked against the WHOLE lap rather
-    // than against the piece of road it happens to be standing beside.
-    const keepOut = buildKeepOutField(track);
+    const places = berths(track, world);
 
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion(), turned = new THREE.Quaternion();
@@ -302,41 +306,22 @@ export class MarshalPosts {
       // The post stands at the START of the sector it signals, so a driver
       // reads it on the way in. A post at the exit would be telling you about
       // a hazard you have already hit.
-      const s = (i / sectorCount) * track.length;
-      const idx = track.indexAt(s);
-      const half = track.width[idx] * 0.5;
+      const from = (i / sectorCount) * track.length;
+      const near = track.indexAt(from);
 
       // Which side of the road? The outside of the corner, where the marshals
       // actually stand, because the inside is where the cars are. Sign of the
       // normal against the racing line offset gives that for free: the line
       // hugs the inside, so the far side from the line is the outside.
-      const side = Math.sign(track.lineOffset[idx]) || 1;
+      const wanted = Math.sign(track.lineOffset[near]) < 0 ? -1 : 1;
 
-      // Walked outward until the post is off the circuit.
-      //
-      // A fixed 4.2m from the track edge is right on a permanent circuit and
-      // wrong wherever the lap comes back on itself: at Monaco the post for
-      // sector 2 stood three metres INSIDE the racing surface, because the
-      // "run-off" it was placed in is the road again a few hundred metres later.
-      // The same walk-out the set dressing uses, against the same field, so a
-      // post and a grandstand cannot disagree about where the circuit is.
-      //
-      // The panels are what a driver reads, so this stays as close in as it
-      // legitimately can rather than starting from a safe distance.
-      let off = (half + 4.2) * side;
-      for (let attempt = 0; attempt < 10; attempt++) {
-        const lat = (half + 4.2 + attempt * 3) * side;
-        const cx = track.px[idx] + track.nx[idx] * lat;
-        const cz = track.pz[idx] + track.nz[idx] * lat;
-        // A slab wide enough to cover the post, both panels and the platform,
-        // oriented with the road: local +Z along the tangent, +X across it.
-        if (keepOut.clearOfBox(
-          cx, cz, track.tz[idx], track.tx[idx], PANEL_W * 0.5, PANEL_W * 0.5, POST_CLEARANCE_M,
-        )) {
-          off = lat;
-          break;
-        }
-      }
+      // Behind the barrier, with the panels held out over it. Never in front of it:
+      // out in the gravel is where the cars end up.
+      const berth = places.find(from, wanted, POLE_BACK_M - 0.25, DEEP_M, LONG_M)
+        ?? places.find(from, wanted, POLE_BACK_M - 0.25, DEEP_M, LONG_M, 400);
+      if (berth) places.take(berth, POLE_BACK_M - 0.25, DEEP_M, LONG_M);
+      const s = berth?.s ?? from, idx = berth?.node ?? near, side = berth?.side ?? wanted;
+      const off = side * ((berth?.wall ?? track.width[idx] * 0.5 + 14) + POLE_BACK_M);
 
       const x = track.px[idx] + track.nx[idx] * off;
       const z = track.pz[idx] + track.nz[idx] * off;
@@ -363,8 +348,9 @@ export class MarshalPosts {
       this.hands.push(new THREE.Matrix4().compose(reach[hand].clone().applyMatrix4(stood), turned, scale));
 
       for (let p = 0; p < 2; p++) {
-        // Clear of the pole, on the driver's side of it.
-        pos.set(x - track.tx[idx] * 0.1, y + POST_H - 0.15 - p * (PANEL_H + 0.12), z - track.tz[idx] * 0.1);
+        // In front of the wire, on the driver's side of the arms that carry it.
+        const hung = -side * PANEL_OUT_M;
+        pos.set(x + track.nx[idx] * hung - track.tx[idx] * 0.06, y + PANEL_FOOT_M + PANEL_H * (1.5 - p) + 0.1 * (1 - p), z + track.nz[idx] * hung - track.tz[idx] * 0.06);
         m.compose(pos, q, scale);
         this.panels.setMatrixAt(i * 2 + p, m);
       }

@@ -143,8 +143,8 @@ export interface Moment {
   /** What the timing tower says: this lap, of this many. */
   lap: number; of: number;
   place: number;
-  /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. */
-  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number; level?: number }[];
+  /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. `slicksUntilLap`: it stays out in the rain until then. */
+  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number; level?: number; slicksUntilLap?: number }[];
   /** Everybody else drives this much above (or below) the chosen difficulty, on its 0 to 100 scale. `level` is for one car. */
   rivals?: number;
   tyre?: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number };

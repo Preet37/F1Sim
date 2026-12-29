@@ -49,6 +49,13 @@ const CONTROL_SPACING_M = 26;
  * hairpins on what should be a straight.
  */
 const SMOOTH_PASSES = 6;
+/**
+ * Where a trace does not begin at the start line: how far round it the line is, as a share.
+ *
+ * Monaco's was begun between Casino and Mirabeau. Nobody noticed, so the grid stood there,
+ * the first corner was Mirabeau with the hairpin straight after it, and every name was wrong.
+ */
+const LINE_AT: Record<string, number> = { monaco: 2385 / 3337 };
 /** Spacing used for the intermediate smoothing pass, metres. */
 const SMOOTH_SPACING_M = 8;
 
@@ -79,6 +86,12 @@ function project(coords: number[][]): { xs: number[]; zs: number[] } {
     zs.push(-((lat - (lat0 * 180 / Math.PI)) * (Math.PI / 180)) * R);
   }
   return { xs, zs };
+}
+
+/** The same ring, beginning at the start line. */
+function fromLine(id: string, points: number[]): number[] {
+  const at = Math.round((LINE_AT[id] ?? 0) * points.length / 2) * 2;
+  return [...points.slice(at), ...points.slice(0, at)];
 }
 
 /** Removes consecutive duplicates, including the closing repeat. */
@@ -301,7 +314,7 @@ for (const file of readdirSync(SRC_DIR).filter((f) => f.endsWith('.geojson')).so
     name: props.Name,
     officialLengthM,
     altitudeM: props.altitude ?? 0,
-    points: points.map((v) => Math.round(v * 100) / 100),
+    points: fromLine(id, points).map((v) => Math.round(v * 100) / 100),
   });
 
   // Sanity: the traced length should land close to the official figure. A big

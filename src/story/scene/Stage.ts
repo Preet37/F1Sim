@@ -193,7 +193,7 @@ export class Stage {
     v1.copy(f.aim).add(this.follow);
     v1.x += n(0.63, 4.2) * sway * 1.4;
     v1.y += n(0.81, 1.1) * sway * 1.4;
-    cam.lookAt(v1);
+    cam.up.copy(f.up ?? UP); cam.lookAt(v1);
     // A picture narrower than 16:9 keeps its width; a wider one keeps its height.
     const narrow = Math.max(1, 1.62 / cam.aspect);
     cam.fov = (2 * Math.atan(Math.tan((f.fov * Math.PI) / 360) * narrow) * 180) / Math.PI;
@@ -227,3 +227,4 @@ export class Stage {
 }
 
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);

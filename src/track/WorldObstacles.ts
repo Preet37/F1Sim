@@ -666,6 +666,52 @@ export function footprintOf(item: SceneryItem): Footprint {
   };
 }
 
+/** Do two footprints overlap, or come nearer than `gap` metres along either's own sides? */
+export function clash(a: Footprint, b: Footprint, gap = 0): boolean {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const f of [a, b]) for (const across of [true, false]) {
+    const ux = across ? f.cos : f.sin, uz = across ? -f.sin : f.cos;
+    let half = gap;
+    for (const g of [a, b]) half += g.halfX * Math.abs(g.cos * ux - g.sin * uz) + g.halfZ * Math.abs(g.sin * ux + g.cos * uz);
+    if (Math.abs(dx * ux + dz * uz) > half) return false;
+  }
+  return true;
+}
+
+/** Room kept round a stand, metres: a gangway to the next one, and a tree's branches. */
+const STAND_GAP_M = 1.5;
+const TREE_GAP_M = 3.2;
+
+/**
+ * Leaves out what would be built into something else.
+ *
+ * Each slot along the lap was placed against the road and against nothing else, so
+ * the trackside stands opposite the pits stood inside the main ones, with rows of
+ * seats coming out through their side walls, and trees grew up through the roofs.
+ */
+function withoutClashes(layout: readonly SceneryItem[], mains: readonly SceneryItem[]): SceneryItem[] {
+  const stands = mains.map(footprintOf), blocks: Footprint[] = [];
+  const kept = new Set<SceneryItem>();
+  for (const item of layout) {
+    if (item.kind !== 'grandstand') continue;
+    const f = footprintOf(item);
+    if (stands.some((g) => clash(f, g, STAND_GAP_M))) continue;
+    stands.push(f);
+    kept.add(item);
+  }
+  for (const item of layout) {
+    if (item.kind !== 'building') continue;
+    const f = footprintOf(item);
+    if (!stands.some((g) => clash(f, g, STAND_GAP_M))) { kept.add(item); blocks.push(f); }
+  }
+  for (const item of layout) {
+    if (item.kind !== 'tree') continue;
+    const f = footprintOf(item);
+    if (![...stands, ...blocks].some((g) => clash(f, g, TREE_GAP_M))) kept.add(item);
+  }
+  return layout.filter((i) => kept.has(i));
+}
+
 /**
  * How far past the barrier line set dressing has to stand.
  *
@@ -1284,8 +1330,8 @@ export function buildWorldModel(track: TrackSpline): WorldModel {
   const pit = pitLaneGeometry(track.def, track.length);
   const offsets = barrierOffsets(track, keepOut, pit);
   const barrier = barrierSegments(track, offsets, BARRIER_STEP_NODES);
-  const scenery = buildSceneryLayout(track, keepOut);
-  scenery.push(...buildMainStands(track, keepOut));
+  const mains = buildMainStands(track, keepOut);
+  const scenery = [...withoutClashes(buildSceneryLayout(track, keepOut), mains), ...mains];
   const containment = containmentOffsets(track, offsets, pit);
   const { drawn, flyovers } = spanFlyovers(track, offsets, containment, pit);
   return {

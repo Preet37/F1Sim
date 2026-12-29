@@ -1090,11 +1090,8 @@ canvas#view {
 .timing-sector.purple { background: var(--violet); }
 .timing-sector.green  { background: var(--good); }
 .timing-sector.yellow { background: #e2cb3a; }
-.timing-sector.red    { background: var(--bad); }
 .timing-sector.purple .timing-sectortime,
 .timing-sector.purple .timing-sectorname,
-.timing-sector.red .timing-sectortime,
-.timing-sector.red .timing-sectorname { color: #fff; }
 .timing-sector.green .timing-sectortime,
 .timing-sector.green .timing-sectorname,
 .timing-sector.yellow .timing-sectortime,
@@ -6483,3 +6480,50 @@ table.standings tr.me td.who { font-weight: 700; }
 }
 .subtitle-who { display: inline; margin-right: 6px; font-weight: 700; color: #aeb8c5; }
 .subtitle-text { display: inline; font-weight: 500; }
+
+/* ==========================================================================
+   The left column where it is short of room. Every number here answers a line
+   `shoot:panels` printed.
+   ========================================================================== */
+
+/* A phone on its side while a stop is being chosen. The sheet had slid under the
+   running order, with its Cancel button and the tops of the tyres. The order goes
+   for those seconds, and the key names with it: on a phone the tiles are the keys. */
+@media (max-height: 470px) {
+  .hud.pit-open .hud-tower, .hud.pit-open .hud-weather { display: none; }
+  .hud .hud-notices.has-pit, .hud.pit-open[data-mirrors] .hud-notices { top: calc(6px + var(--safe-t)); }
+  .hud-notices.has-pit .pitprompt-hints,
+  .hud-notices.has-pit .pitprompt-noselabel { display: none; }
+  .hud-notices.has-pit .pitprompt-foot { justify-content: flex-end; }
+  .hud-notices.has-pit .pitprompt-status { font-size: 12px; }
+  .pitnose { flex: 1 1 auto; padding: 4px 5px; font-size: 12px; }
+  /* One line each: two of them did not fit over the driver's own mirrors. */
+  .hud-pit-cue, .hud-neutral-cue { letter-spacing: 0; gap: 5px; }
+  .cue-tag { letter-spacing: 0.02em; }
+  .hud-neutral-cue .cue-tag { display: none; }
+  .pitchip-name, .pitchip-used { font-size: 11.5px; }
+  .hud[data-camera='driver'] .hud-notices { gap: 4px; }
+  .hud[data-camera='driver'] .hud-pit-cue, .hud[data-camera='driver'] .hud-neutral-cue { padding-top: 2px; padding-bottom: 2px; }
+  /* Over the mirrors the gaps and the diagram met, as they did from the seat. */
+  .hud[data-mirrors] .hud-damage { display: none; }
+}
+
+/* A laptop: the live cues on one line, which is what the radio card was short of. */
+@media (min-width: 621px) and (min-height: 471px) and (max-height: 830px) {
+  .hud-pit-cue, .hud-neutral-cue { padding: 5px 10px; gap: 7px; font-size: 11px; letter-spacing: 0; }
+  .cue-tag { font-size: 11px; letter-spacing: 0.06em; }
+  .pitprompt-note { margin: 2px 0 5px; }
+  .pitprompt-status, .pitprompt-noselabel, .pitprompt-foot { margin-top: 5px; }
+}
+
+/* Portrait: the diagram is three lines taller with a broken wing named under it. */
+@media (max-width: 620px) and (orientation: portrait) {
+  .hud-notices { bottom: calc(202px + var(--safe-b)); }
+  .hud:not(.pit-open)[data-camera='cockpit'] .hud-notices,
+  .hud[data-camera='onboard-t'] .hud-notices { bottom: calc(163px + var(--safe-b) + var(--floor)); }
+}
+
+/* The cockpit's glass starts higher than the diagram ended. */
+@media (min-width: 901px) and (min-height: 831px) {
+  .hud[data-camera='cockpit'] .hud-damagesvg { width: auto; height: 100px; }
+}

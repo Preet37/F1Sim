@@ -144,6 +144,22 @@ export function pitEntryTargetMs(pit: PitLane): number {
 }
 
 /**
+ * The braking to plan the entry with, m/s².
+ *
+ * On a dry road `PIT_ENTRY_DECEL_MS2`, for everybody. Slicks in the rain do not
+ * have that much: planned with it, the car stood on the brakes, locked all four
+ * wheels and slid past the entry into the gravel. A driver brakes earlier there.
+ */
+export function pitEntryDecelMs2(car: {
+  capFrontN: number; capRearN: number; currentDownforceN: number; totalMassKg: number;
+}): number {
+  const mu = (car.capFrontN + car.capRearN) / (car.totalMassKg * 9.81 + car.currentDownforceN);
+  return Math.min(PIT_ENTRY_DECEL_MS2, Math.max(mu * 9.81 * PIT_ENTRY_GRIP_SHARE, 2));
+}
+/** What is left of the tyres' grip for this: the road bends before most pit entries. */
+const PIT_ENTRY_GRIP_SHARE = 0.6;
+
+/**
  * The fastest a car may be doing `toEntryM` before the entry line and still
  * make the limit, m/s.
  *
@@ -151,10 +167,10 @@ export function pitEntryTargetMs(pit: PitLane): number {
  * distance taken off the front so the car is at the limit before the line
  * rather than on it.
  */
-export function pitEntryCeilingMs(pit: PitLane, toEntryM: number): number {
+export function pitEntryCeilingMs(pit: PitLane, toEntryM: number, decel = PIT_ENTRY_DECEL_MS2): number {
   const vAtLine = pitEntryTargetMs(pit);
   const d = Math.max(toEntryM - PIT_ENTRY_SETTLE_M, 0);
-  return Math.sqrt(vAtLine * vAtLine + 2 * PIT_ENTRY_DECEL_MS2 * d);
+  return Math.sqrt(vAtLine * vAtLine + 2 * decel * d);
 }
 
 /**
@@ -164,10 +180,10 @@ export function pitEntryCeilingMs(pit: PitLane, toEntryM: number): number {
  * before the line at 280 km/h cannot be answered on this lap, and diving in
  * anyway earns a drive-through for speeding rather than a pit stop.
  */
-export function pitEntryRoomNeededM(pit: PitLane, speedMs: number): number {
+export function pitEntryRoomNeededM(pit: PitLane, speedMs: number, decel = PIT_ENTRY_DECEL_MS2): number {
   const vAtLine = pitEntryTargetMs(pit);
   return Math.max(speedMs * speedMs - vAtLine * vAtLine, 0) /
-    (2 * PIT_ENTRY_DECEL_MS2) + PIT_ENTRY_SETTLE_M;
+    (2 * decel) + PIT_ENTRY_SETTLE_M;
 }
 
 /**

@@ -2,10 +2,10 @@ import type { VergePatches } from './VergeField';
 import * as THREE from 'three';
 import { patchLightingChunks } from './Cascades';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { chamferBox, trussGeometry } from './ChamferKit';
+import { chamferBox } from './ChamferKit';
 import {
-  makeGantryTexture, makeHoardingTexture, makeMarkerTexture,
-  BOARD_WIDTH_M, HOARDING_BOARDS,
+  makeHoardingTexture, makeMarkerTexture,
+  BOARD_HEIGHT_M, BOARD_WIDTH_M, BRAND_RUN_M, HOARDING_BRANDS, HOARDING_INSET, MARKER_FOOT_M, MARKER_M,
 } from './Signage';
 import { byNeighbourhood } from './Neighbourhoods';
 import { buildGrandstandGeometry, FRONT_ROW_M, grandstandPreset } from './Grandstands';
@@ -46,6 +46,7 @@ import { drawFrond, makePalmGeometry } from './Palms';
 import { buildSurroundings } from './Surroundings';
 import { buildPlinths, buildTerraces, standFloor } from './Terraces';
 import { lookOf } from '../data/tracks/looks';
+import { frontOfBarrier } from '../track/Berths';
 import { CONTACT_POINTS, surfaceAttitude, type SurfacePose } from './CarAttitude';
 
 patchLightingChunks();
@@ -507,16 +508,6 @@ const START_LINE_W_M = 0.5;
 /** Width of a DRS detection or activation mark, along the track, metres. */
 const DRS_MARK_W_M = 0.4;
 
-/**
- * Clearance small trackside furniture keeps from every part of the circuit.
- *
- * Deliberately tight. A gantry post and a braking board are meant to be beside
- * the road — pushing them behind the run-off would make the boards unreadable
- * and put the start/finish gantry in a field. This is enough that a car pinned
- * against the barrier cannot reach them, and no more.
- */
-const FURNITURE_CLEARANCE_M = 1.2;
-
 const BASE_COLOUR = {
   // Asphalt's real albedo is around 0.10, which is sRGB 0x58 — not the near
   // black it is usually guessed at. The previous 0x1d survived daylight only
@@ -751,6 +742,11 @@ class StripBuilder {
     this.positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
     for (let i = 0; i < 3; i++) this.normals.push(nx, ny, nz);
     for (let i = 0; i < 3; i++) this.colours.push(colour.r, colour.g, colour.b);
+  }
+
+  /** The corners of the last quad laid down, as they were stored: six of them, x y z. */
+  get lastQuad(): number[] {
+    return this.positions.slice(-18);
   }
 
   get triangleCount(): number {
@@ -1191,41 +1187,11 @@ export function buildTrackMeshes(
     (side > 0 ? world.drawnOffsets.left : world.drawnOffsets.right)[node];
   const crossed = underFlyovers(track, world);
 
-  /**
-   * Pushes a piece of trackside furniture out until it is off the circuit.
-   *
-   * The gantry and the braking boards were placed at a fixed offset from the
-   * local node — the same mistake the set dressing was fixed for, left in two
-   * places because they are small. Small does not help: a 7.2m gantry post
-   * 1.6m off the edge of a street circuit, or a marker board 1.4m off it, sits
-   * inside the run-off, and wherever the lap folds back that run-off is another
-   * piece of road.
-   *
-   * @param i     node the object is anchored at
-   * @param side  which side of the road, +1 left
-   * @param from  starting distance beyond the track edge
-   * @param halfX half extent across the road
-   * @param halfZ half extent along it
-   * @returns the signed lateral offset to use
-   */
-  const clearLateral = (
-    i: number, side: -1 | 1, from: number, halfX: number, halfZ: number,
-  ): number => {
-    const hw = track.width[i] * 0.5;
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const lat = side * (hw + from + attempt * 2);
-      const x = track.px[i] + track.nx[i] * lat;
-      const z = track.pz[i] + track.nz[i] * lat;
-      if (world.keepOut.clearOfBox(
-        x, z, track.tz[i], track.tx[i], halfX, halfZ, FURNITURE_CLEARANCE_M,
-      )) return lat;
-    }
-    return side * (hw + from);
-  };
-
   const isStreet = track.def.scenery === 'street';
   const runoffW = isStreet ? STREET_RUNOFF_W : RUNOFF_W;
   const runoffColour = new THREE.Color(look.runoff);
+  /** For every corner of the gravel: along the lap, out from the road, in from its near and its far edge. And the ground beside it. */
+  const traps: number[] = [], beside: number[] = [];
   // Between the walls of a street circuit the ground is paved.
   const panel = new THREE.Color();
   const vergeColour = new THREE.Color(isStreet ? 0x5a5d61 : look.ground.base);
@@ -1943,7 +1909,22 @@ export function buildTrackMeshes(
             strip(verge, Math.min(from, from0), Math.min(from, from1), Math.min(to, from0), Math.min(to, from1), ground);
           }
           if (gravel && (to > from0 || to > from1)) {
-            strip(runoff, clamp(from, from0, in0), clamp(from, from1, in1), clamp(to, from0, in0), clamp(to, from1, in1), runoffColour);
+            const lie = [clamp(from, from0, in0), clamp(from, from1, in1), clamp(to, from0, in0), clamp(to, from1, in1)];
+            strip(runoff, lie[0], lie[1], lie[2], lie[3], runoffColour);
+            if (!isStreet) {
+              // Which corner went where was the builder's choice, so each is asked for by its place.
+              const ends = [[s0, lie[0]], [s1, lie[1]], [s0, lie[2]], [s1, lie[3]]] as const;
+              const spots = ends.map(([f, out]) => framePt(f, side * (f.hw + out), Y_RUNOFF));
+              const laid = runoff.lastQuad, lap = track.dist[a], nodeM = track.length / count;
+              for (let v = 0; v < 18; v += 3) {
+                const q = spots.reduce((best, sp, n) => (Math.hypot(sp[0] - laid[v], sp[2] - laid[v + 2])
+                  < Math.hypot(spots[best][0] - laid[v], spots[best][2] - laid[v + 2]) ? n : best), 0);
+                const out = ends[q][1], far = q % 2 === 1;
+                traps.push(lap + (far ? f1 : f0) * step * nodeM, out, (far ? from1 : from0) > 0.05 ? out - (far ? from1 : from0) : 9,
+                  (far ? w1 > in1 : w0 > in0) ? (far ? in1 : in0) - out : 9);
+                beside.push(vergeColour.r, vergeColour.g, vergeColour.b);
+              }
+            }
           }
         }
         if (w0 > in0 || w1 > in1) {
@@ -1969,7 +1950,9 @@ export function buildTrackMeshes(
         };
         if (grass && w0 > in0 && w1 > in1) scatter(grass, in0 - CREEP_M, in1 - CREEP_M, w0, w1);
         if (grass && Math.min(from0, from1) > 1) scatter(grass, 0.5, 0.5, from0 - (gravel ? 0 : CREEP_M), from1 - (gravel ? 0 : CREEP_M));
-        const c0 = Math.max(KERB_CLEAR_M, from0), c1 = Math.max(KERB_CLEAR_M, from1);
+        // Up to the road's edge, but not on a kerb.
+        const kerbed = (side > 0 ? track.isCurbLeft : track.isCurbRight), bareM = kerbed[a] || kerbed[b] ? KERB_CLEAR_M : 0.12;
+        const c0 = Math.max(bareM, from0), c1 = Math.max(bareM, from1);
         if (stones && gravel && in0 > c0 && in1 > c1) {
           scatter(stones, c0, c1, in0, in1);
         }
@@ -2396,7 +2379,12 @@ export function buildTrackMeshes(
   // millimetres say it should.
   addMesh(root, lines, false, geometries, materials, detail, SURFACES.paint, 2);
   addMesh(root, kerbs, false, geometries, materials, detail, SURFACES.kerb, 4);
-  addMesh(root, runoff, false, geometries, materials, detail, SURFACES.runoff);
+  addMesh(root, runoff, false, geometries, materials, detail, isStreet ? SURFACES.runoff : SURFACES.gravel, 0, '',
+    isStreet ? undefined : (geo) => {
+      geo.setAttribute('aTrap', new THREE.Float32BufferAttribute(traps, 4));
+      geo.setAttribute('aBeside', new THREE.Float32BufferAttribute(beside, 3));
+      return undefined;
+    });
   // Double-sided: the skirt is a vertical face and is seen from both sides —
   // from outside the circuit at ground level, and from above where the ground
   // falls away underneath a banked or elevated section.
@@ -2539,104 +2527,73 @@ export function buildTrackMeshes(
   }
 
   // --- Trackside hoardings -------------------------------------------------
-  // A continuous ribbon along the barrier line, UV-mapped by distance so the
-  // repeating texture shows a different board every ~11m. One draw call for the
-  // whole circuit's signage.
+  // One brand at a time, name after name for fifty metres, and then the next, as
+  // barrier is really sold. One draw call for the whole circuit's signage.
   {
-    const BOARD_H = 1.05;
-    // The distance over which the whole strip texture repeats: one board's real
-    // width times the number of boards in it. Derived rather than guessed,
-    // because the guess (11 metres for twelve boards) made every board narrower
-    // than it was tall.
-    const BOARD_EVERY_M = BOARD_WIDTH_M * HOARDING_BOARDS;
-
-    const positions: number[] = [];
-    const normals: number[] = [];
-    const uvs: number[] = [];
+    /** One length of board: from, to, its height, and which side of the road it is on. */
+    type Length = { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; h: number; side: number };
+    const positions: number[] = [], normals: number[] = [], uvs: number[] = [];
     /** Metres along and up, for the joints and the dirt. */
     const along: number[] = [];
-
-    const hoardStep = Math.max(step, 2);
-    for (let a2 = 0; a2 < count; a2 += hoardStep) {
-      const b2 = (a2 + hoardStep) % count;
-      const hwA2 = track.width[a2] * 0.5;
-      const hwB2 = track.width[b2] * 0.5;
-      const uA = track.dist[a2] / BOARD_EVERY_M;
-      const uB = (track.dist[a2] + hoardStep * (track.length / count)) / BOARD_EVERY_M;
-
-      for (const side of [-1, 1] as const) {
-        const offA = barrierAt(a2, side);
-        const offB = barrierAt(b2, side);
-        if (offA <= 0 || offB <= 0) continue;
-        const oA = side * (hwA2 + offA - 0.05);
-        const oB = side * (hwB2 + offB - 0.05);
-        const yA = py(a2, oA) + Y_RUNOFF;
-        const yB = py(b2, oB) + Y_RUNOFF;
-
-        const x0 = px(a2, oA), z0 = pz(a2, oA);
-        const x1 = px(b2, oB), z1 = pz(b2, oB);
-        // Face inward, toward the racing surface.
-        const nx = -track.nx[a2] * side;
-        const nz = -track.nz[a2] * side;
-
-        // The two barriers face opposite ways, so a u that increases with
-        // distance runs left-to-right across one of them and right-to-left
-        // across the other — and the one it runs backwards across renders every
-        // sponsor name mirrored. Negating u for that side is the fix.
-        //
-        // An earlier attempt at this concluded the UVs were not responsible,
-        // because negating u appeared to change nothing. It does change
-        // something: what it does not change is the OVERALL look of a long
-        // strip of repeating coloured boards, which is identical whichever
-        // direction you traverse it. The difference is only legible in the
-        // letterforms, and at the resolution the strip used to be drawn at
-        // there were no legible letterforms to check.
-        const fA = side > 0 ? uA : -uA;
-        const fB = side > 0 ? uB : -uB;
-
-        // v runs 1 at the TOP of the board and 0 at the bottom, and getting that
-        // the wrong way round is what was still left of the mirrored-signage bug
-        // after the u fix above.
-        //
-        // three uploads a CanvasTexture with flipY on, so v=1 is the top row of
-        // the canvas as it was drawn. The strip is drawn with the sponsor's name
-        // across the upper half and the plinth band along the bottom. Mapping
-        // v=1 to the board's bottom edge therefore hung every board upside down
-        // — and upside-down text is mirrored text plus a vertical flip, which at
-        // a glance is indistinguishable from the horizontal mirroring the u fix
-        // had just dealt with. That is why negating u looked like it had not
-        // worked, and why negating it the other way looked like it had: one of
-        // the two mirrorings cancelled and the other did not.
-        //
-        // Two triangles, wound so the inward face is front-facing on each side.
-        const v = side > 0
-          ? [[x0, yA, z0, fA, 0], [x1, yB, z1, fB, 0], [x1, yB + BOARD_H, z1, fB, 1],
-             [x0, yA, z0, fA, 0], [x1, yB + BOARD_H, z1, fB, 1], [x0, yA + BOARD_H, z0, fA, 1]]
-          : [[x0, yA + BOARD_H, z0, fA, 1], [x1, yB + BOARD_H, z1, fB, 1], [x1, yB, z1, fB, 0],
-             [x0, yA + BOARD_H, z0, fA, 1], [x1, yB, z1, fB, 0], [x0, yA, z0, fA, 0]];
-
-        for (const p of v) {
-          positions.push(p[0], p[1], p[2]);
-          normals.push(nx, 0, nz);
-          uvs.push(p[3], p[4]);
-          along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * BOARD_H);
+    let turn = 0;
+    /** Puts whole boards on an unbroken stretch, in runs of one brand. */
+    const letOut = (stretch: Length[], first: number): void => {
+      const lens = stretch.map((q) => Math.hypot(q.x1 - q.x0, q.z1 - q.z0)), all = lens.reduce((p, q) => p + q, 0);
+      const h = stretch[0]?.h ?? BOARD_HEIGHT_M, boardM = BOARD_WIDTH_M * (h / BOARD_HEIGHT_M);
+      // Too short to write a name on.
+      if (all < boardM * 0.86) return;
+      const runs = Math.max(1, Math.round(all / BRAND_RUN_M));
+      for (let r = 0, k = 0, gone = 0; r < runs; r++) {
+        const from = k, start = gone, until = r === runs - 1 ? Infinity : (all * (r + 1)) / runs;
+        while (k < stretch.length && (gone + lens[k] / 2 < until || k === from)) gone += lens[k++];
+        const long = gone - start, boards = Math.max(1, Math.round(long / boardM)), row = (first + turn++) % HOARDING_BRANDS;
+        const top = 1 - (row + HOARDING_INSET) / HOARDING_BRANDS, foot = 1 - (row + 1 - HOARDING_INSET) / HOARDING_BRANDS;
+        for (let n = from, at = 0; n < k; at += lens[n++]) {
+          const q = stretch[n], len = lens[n] || 1;
+          // Names are written the way the eye goes, which is with the lap on the
+          // left of the road and against it on the right.
+          const f0 = (q.side * at * boards) / long, f1 = (q.side * (at + lens[n]) * boards) / long;
+          const lo0 = [q.x0, q.y0, q.z0, f0, 0], lo1 = [q.x1, q.y1, q.z1, f1, 0];
+          const hi0 = [q.x0, q.y0 + h, q.z0, f0, 1], hi1 = [q.x1, q.y1 + h, q.z1, f1, 1];
+          for (const p of q.side > 0 ? [lo0, lo1, hi1, lo0, hi1, hi0] : [hi0, hi1, lo1, hi0, lo1, lo0]) {
+            positions.push(p[0], p[1], p[2]);
+            normals.push((-q.side * (q.z1 - q.z0)) / len, 0, (q.side * (q.x1 - q.x0)) / len);
+            uvs.push(p[3], p[4] ? top : foot);
+            along.push(Math.abs(p[3]) * BOARD_WIDTH_M + row * 40 * BOARD_WIDTH_M, p[4] * h);
+          }
         }
       }
-    }
+    };
 
-    for (const { a: [x0, yA, z0], b: [x1, yB, z1], sA, sB, side } of pitBoards) {
-      const h = 0.86;
-      const every = BOARD_EVERY_M * (h / BOARD_H);
-      const [fA, fB] = [(side * sA) / every, (side * sB) / every];
-      const lo0 = [x0, yA, z0, fA, 0], lo1 = [x1, yB, z1, fB, 0];
-      const hi0 = [x0, yA + h, z0, fA, 1], hi1 = [x1, yB + h, z1, fB, 1];
-      const len = Math.hypot(x1 - x0, z1 - z0) || 1;
-      for (const p of side > 0 ? [lo0, lo1, hi1, lo0, hi1, hi0] : [hi0, hi1, lo1, hi0, lo1, lo0]) {
-        positions.push(p[0], p[1], p[2]);
-        normals.push((-side * (z1 - z0)) / len, 0, (side * (x1 - x0)) / len);
-        uvs.push(p[3], p[4]);
-        along.push(Math.abs(p[3]) * BOARD_EVERY_M, p[4] * h);
+    const hoardStep = Math.max(step, 2);
+    for (const side of [-1, 1] as const) {
+      // Starts where there is a gap, if there is one, so that no run is cut by the line.
+      let open = 0;
+      for (let i = 0; i < count; i += hoardStep) if (barrierAt(i, side) <= 0) { open = i; break; }
+      let stretch: Length[] = [];
+      const flush = (): void => { if (stretch.length) letOut(stretch, side > 0 ? 0 : 5); stretch = []; };
+      for (let n = 0; n < count; n += hoardStep) {
+        const a2 = (open + n) % count, b2 = (open + Math.min(count, n + hoardStep)) % count;
+        const offA = barrierAt(a2, side), offB = barrierAt(b2, side);
+        if (offA <= 0 || offB <= 0) { flush(); continue; }
+        const oA = side * (track.width[a2] * 0.5 + offA - 0.05), oB = side * (track.width[b2] * 0.5 + offB - 0.05);
+        const x0 = px(a2, oA), z0 = pz(a2, oA), x1 = px(b2, oB), z1 = pz(b2, oB);
+        // Inside a hairpin the line folds back over itself for a length or two.
+        if ((x1 - x0) * track.tx[a2] + (z1 - z0) * track.tz[a2] < 0.2) continue;
+        stretch.push({ x0, z0, x1, z1, y0: py(a2, oA) + Y_RUNOFF, y1: py(b2, oB) + Y_RUNOFF, h: BOARD_HEIGHT_M, side });
       }
+      flush();
+    }
+    // The pit wall, both faces of it.
+    for (const side of [-1, 1]) {
+      let stretch: Length[] = [];
+      for (const w of pitBoards) {
+        if (w.side !== side) continue;
+        const last = stretch[stretch.length - 1];
+        if (last && Math.hypot(last.x1 - w.a[0], last.z1 - w.a[2]) > 0.3) { letOut(stretch, 3); stretch = []; }
+        stretch.push({ x0: w.a[0], y0: w.a[1], z0: w.a[2], x1: w.b[0], y1: w.b[1], z1: w.b[2], h: 0.86, side });
+      }
+      if (stretch.length) letOut(stretch, 3);
     }
 
     if (positions.length > 0) {
@@ -2646,18 +2603,11 @@ export function buildTrackMeshes(
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 2));
       const tex = makeHoardingTexture(quality);
-      // The hoardings measured 2.8 display levels of shimmer under a
-      // third-of-a-pixel camera move, second only to the fence, and for a
-      // duller reason: they are a 6144-pixel-wide strip of high-contrast
-      // lettering seen almost edge-on down the length of a straight, and the
-      // texture was going out at the default anisotropy of one. A trilinear
-      // sample of a footprint stretched thirty to one reads a handful of texels
-      // out of hundreds and picks a different handful every frame.
-      tex.anisotropy = 16;
       const mat = wearAlong(new THREE.MeshStandardMaterial({
         map: tex, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide,
       }), quality, 'boards', BOARD_WIDTH_M);
       const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = 'hoardings';
       mesh.frustumCulled = false;
       root.add(mesh);
       geometries.push(geo);
@@ -2666,161 +2616,64 @@ export function buildTrackMeshes(
     }
   }
 
-  // --- Start/finish gantry -------------------------------------------------
-  // A physical structure over the line. It is the single clearest signal of where
-  // a lap begins and ends, and a circuit without one looks like a closed road.
-  {
-    const i0 = track.indexAt(0);
-    const y = track.elevation[i0];
-    const heading = Math.atan2(track.tx[i0], track.tz[i0]);
-
-    const group = new THREE.Group();
-    const postGeo = trussGeometry(7.6, 0.5, 0.62).rotateZ(Math.PI / 2);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.45, metalness: 0.6 });
-    const footGeo = chamferBox(0.56, 0.7, 0.56, 0.04), footMat = new THREE.MeshStandardMaterial({ color: 0x8b8e90, roughness: 0.9 });
-    // Each post pushed out independently until it is off the circuit, then the
-    // beam spanned across whichever pair that produced. The beam itself is
-    // seven metres up and cannot be hit; the posts are the part a car reaches.
-    const postLat = {
-      left: clearLateral(i0, 1, 1.6, 0.28, 0.28),
-      right: clearLateral(i0, -1, 1.6, 0.28, 0.28),
-    };
-    for (const side of [-1, 1] as const) {
-      const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(side > 0 ? postLat.left : postLat.right, 3.8, 0);
-      const foot = new THREE.Mesh(footGeo, footMat);
-      foot.position.set(post.position.x, 0.3, 0);
-      group.add(post, foot);
-    }
-
-    const beamGeo = new THREE.BoxGeometry(postLat.left - postLat.right, 1.5, 0.5);
-    const gantryTex = makeGantryTexture(track.def.name);
-    const beamMat = new THREE.MeshStandardMaterial({
-      map: gantryTex, roughness: 0.5, metalness: 0.2,
-    });
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(0, 6.9, 0);
-    group.add(beam);
-    // What carries it, over and under the board.
-    const spanGeo = trussGeometry(postLat.left - postLat.right + 0.5, 0.5, 0.8), over = new THREE.Mesh(spanGeo, postMat), under = new THREE.Mesh(spanGeo, postMat);
-    over.position.y = 7.92;
-    under.position.y = 5.88;
-    group.add(over, under);
-
-    group.position.set(track.px[i0], y, track.pz[i0]);
-    group.rotation.y = heading;
-    root.add(group);
-    geometries.push(postGeo, beamGeo, footGeo, spanGeo);
-    materials.push(postMat, beamMat, footMat);
-    textures.push(gantryTex);
-  }
-
   // --- Braking distance markers -------------------------------------------
-  // The 150/100/50 boards on the approach to every named corner. They are what a
-  // driver actually uses to find a braking point, so they are functional, not
-  // decoration.
-  if (track.def.corners && track.def.corners.length > 0) {
+  // The 150/100/50 boards on the approach to every slow corner that has a name.
+  // They are what a driver finds a braking point by, so they are large, and hang
+  // over the barrier. They used to stand on legs four metres from the road, in
+  // the gravel, a metre high.
+  {
     const markerTex = makeMarkerTexture();
-    // The hoardings were measured at 2.8 display levels of shimmer and fixed by
-    // raising anisotropy to 16. These are the same thing — a high-contrast
-    // board seen almost edge-on down a straight — and were left at the default
-    // of 1, which is the state the hoardings were in when they were the second
-    // worst source of shimmer in the frame.
-    markerTex.anisotropy = 16;
-    const markerMat = new THREE.MeshStandardMaterial({
-      map: markerTex, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide,
-    });
     const distances = [150, 100, 50];
-    const boards: THREE.BufferGeometry[] = [];
-    /** Two legs and a rim, so that a board stands on the ground instead of hanging over it. */
-    const stands: THREE.BufferGeometry[] = [];
-
-    for (const corner of track.def.corners) {
-      // Only for corners slow enough to need a marker board.
+    const boards: THREE.BufferGeometry[] = [], brackets: THREE.BufferGeometry[] = [];
+    const corners = track.def.corners ?? [];
+    for (const corner of corners) {
       const ci = track.indexAt(corner.s);
       if (track.targetSpeed[ci] > 52) continue;
-
-      for (let d = 0; d < distances.length; d++) {
-        const s = corner.s - distances[d];
-        const i = track.indexAt(s);
-        const isStreetM = track.def.scenery === 'street';
+      distances.forEach((back, d) => {
+        const s = corner.s - back, i = track.indexAt(s);
+        // Another corner first, and the number would be read as that one's.
+        if (corners.some((o) => o !== corner && ((corner.s - o.s) % track.length + track.length) % track.length < back)) return;
         // Outside of the corner, which is where a real board goes: the inside
         // is where the cars are. Positive curvature is a right turn, whose
-        // outside is the track's left — positive lateral.
-        const side: -1 | 1 = track.curvature[ci] > 0 ? 1 : -1;
-        const lat = clearLateral(i, side, isStreetM ? 1.4 : 4.2, 0.15, 0.5);
-
-        const g = new THREE.PlaneGeometry(1.0, 1.0);
-        // Each board uses the matching third of the stacked texture.
+        // outside is the track's left, positive lateral.
+        const outer: -1 | 1 = track.curvature[ci] > 0 ? 1 : -1;
+        const side = barrierAt(i, outer) > 0 ? outer : barrierAt(i, -outer as -1 | 1) > 0 ? -outer as -1 | 1 : 0;
+        if (side === 0) return;
+        const wall = track.width[i] * 0.5 + barrierAt(i, side);
+        const lat = side * Math.max(track.width[i] * 0.5 + MARKER_M / 2 + 0.3, wall - MARKER_M / 2 - 0.12);
+        const up = py(i, side * wall) + MARKER_FOOT_M + MARKER_M / 2;
+        const g = new THREE.PlaneGeometry(MARKER_M, MARKER_M);
         const uv = g.attributes.uv as THREE.BufferAttribute;
-        for (let k = 0; k < uv.count; k++) {
-          uv.setY(k, (uv.getY(k) + (2 - d)) / 3);
-        }
-        uv.needsUpdate = true;
-
-        const m = new THREE.Matrix4();
-        // Facing BACK down the road, at the car that is about to read it.
-        //
-        // A `PlaneGeometry` faces local +Z, and yawing it by the track heading
-        // points that at the corner — so every braking board on the calendar
-        // was turned away from the traffic, and what an approaching driver saw
-        // was its back through a double-sided material: the number mirrored.
-        // Half a turn puts it the right way round.
-        //
-        // No probe can see this. Two independent sessions found it the same
-        // way — by reading a board in an audit screenshot and noticing that
-        // Silverstone's "150" said "0S".
-        const q = new THREE.Quaternion().setFromAxisAngle(
-          new THREE.Vector3(0, 1, 0), Math.atan2(track.tx[i], track.tz[i]) + Math.PI,
-        );
-        m.compose(
-          new THREE.Vector3(
-            track.px[i] + track.nx[i] * lat,
-            track.elevation[i] + 0.85,
-            track.pz[i] + track.nz[i] * lat,
-          ),
-          q,
-          new THREE.Vector3(1, 1, 1),
-        );
-        g.applyMatrix4(m);
-        boards.push(g);
-
-        // Legs long enough to go into the ground on the low side of a camber.
-        const parts: [number, number, number, number, number, number][] = [
-          [0.05, 1.75, 0.05, -0.36, -0.42, -0.045], [0.05, 1.75, 0.05, 0.36, -0.42, -0.045],
-          [1.08, 0.05, 0.05, 0, 0.515, -0.02], [1.08, 0.05, 0.05, 0, -0.515, -0.02],
-          [0.05, 1.08, 0.05, -0.515, 0, -0.02], [0.05, 1.08, 0.05, 0.515, 0, -0.02],
-        ];
-        for (const [w, h, d_, x, y, z] of parts) {
-          const part = new THREE.BoxGeometry(w, h, d_);
-          part.translate(x, y, z);
-          part.applyMatrix4(m);
-          stands.push(part);
-        }
-      }
+        for (let k = 0; k < uv.count; k++) uv.setY(k, (uv.getY(k) + (2 - d)) / 3);
+        // Facing BACK down the road at the car that is about to read it, and a
+        // little in toward it. A plane faces +Z, which is the way the car goes.
+        const m = new THREE.Matrix4().makeRotationY(Math.atan2(track.tx[i], track.tz[i]) + Math.PI + side * 0.2);
+        m.setPosition(px(i, lat), up, pz(i, lat));
+        boards.push(g.applyMatrix4(m));
+        // A dark back, and two arms to a pole behind the fence.
+        const out = wall + 0.36 - Math.abs(lat);
+        const bar = (w: number, h: number, deep: number, x: number, y: number, z: number): void => {
+          brackets.push(new THREE.BoxGeometry(w, h, deep).translate(x, y, z).applyMatrix4(m));
+        };
+        bar(MARKER_M + 0.08, MARKER_M + 0.08, 0.05, 0, 0, -0.04);
+        const reach = out + 0.1, mid = -side * (out - reach / 2);
+        for (const y of [-0.45, 0.45]) bar(reach, 0.07, 0.07, mid, y, -0.1);
+        bar(0.12, MARKER_FOOT_M + MARKER_M + 0.6, 0.12, -side * out, -(MARKER_FOOT_M + 0.6) / 2, -0.1);
+      });
     }
-
-    if (boards.length > 0) {
-      const merged = mergeGeometries(boards, false);
-      for (const g of boards) g.dispose();
-      if (merged) {
-        const mesh = new THREE.Mesh(merged, markerMat);
-        mesh.frustumCulled = false;
-        root.add(mesh);
-        geometries.push(merged);
-      }
-      const frames = mergeGeometries(stands, false);
-      for (const g of stands) g.dispose();
-      if (frames) {
-        const steel = new THREE.MeshStandardMaterial({ color: 0x8e9297, roughness: 0.5, metalness: 0.6 });
-        const mesh = new THREE.Mesh(frames, steel);
-        mesh.castShadow = true;
-        root.add(mesh);
-        geometries.push(frames);
-        materials.push(steel);
-      }
+    const steel = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.6, metalness: 0.4 });
+    const markerMat = new THREE.MeshStandardMaterial({ map: markerTex, roughness: 0.6, metalness: 0.05 });
+    for (const [parts, mat, name] of [[boards, markerMat, 'brake-boards'], [brackets, steel, 'brake-board-frames']] as const) {
+      const merged = parts.length ? mergeGeometries(parts, false) : null;
+      for (const g of parts) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      root.add(mesh);
+      geometries.push(merged);
     }
-    materials.push(markerMat);
+    materials.push(markerMat, steel);
     textures.push(markerTex);
   }
 
@@ -2859,7 +2712,8 @@ export function buildTrackMeshes(
   // the eye something to measure speed against, which matters far more for the
   // sensation of speed than any amount of surface detail.
   {
-    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, paddockYard(track));
+    const inPaddock = paddockYard(track), onRunoff = frontOfBarrier(track, world);
+    const planting = new Planting(track.def.id, look, (k) => treeSheet(k) !== null, (x, z) => inPaddock(x, z) || onRunoff(x, z, 2.6));
     const fronts = facadeSheet(), houses = fronts ? new Town(quality) : null;
     const around = buildSurroundings(track, world, quality, groundAt, treeCutout, planting, houses);
     root.add(around.root);
@@ -2899,7 +2753,7 @@ export function buildTrackMeshes(
         const free = (x: number, z: number): boolean => !yard(x, z) && toWater(look, x, z) < -4 && !around.taken(x, z, 1)
           && world.keepOut.clearOfBox(x, z, 1, 0, 0.5, 0.5, 6)
           && !built.some((f) => Math.abs((x - f.x) * f.cos - (z - f.z) * f.sin) < f.halfX + 1.5 && Math.abs((x - f.x) * f.sin + (z - f.z) * f.cos) < f.halfZ + 1.5);
-        people.push(...alongTheFence(track, world.barrierOffsets, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
+        people.push(...alongTheFence(track, world, groundAt, free, fans, track.def.scenery === 'desert' ? 0 : 0.5));
       }
       if (people.length > 0) {
         const mat = crowdMaterial(watching, quality, track.def.ambience === 'night'), all = scattered(people, mat);

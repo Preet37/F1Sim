@@ -43,7 +43,10 @@ export interface Actor {
   ahead(seconds: number): { x: number; z: number };
   /** What they sit down on, when they do. */
   seat: Seat;
-  hold(prop: Prop | null): void;
+  /** `offered`: with the writing towards somebody who is about to be given it. */
+  hold(prop: Prop | null, offered?: boolean): void;
+  /** Looks at what is written on the thing in their hands, and holds it up for that; or lowers it and looks at people again. */
+  read(on: boolean): void;
   /** Where the thing in the hand is, in the world. Null with empty hands. */
   thing(out: Vector3, top?: Vector3): Vector3 | null;
   update(dt: number): void;
@@ -55,7 +58,8 @@ export interface Actor {
 export interface Seat { high: number; back: number; feet?: { ahead: number; up: number } }
 
 /** Where somebody can stand or sit in a set. */
-export interface Mark { x: number; z: number; facing: number; sit?: Seat }
+/** `up`: how high the floor is there, on the steps of a podium. */
+export interface Mark { x: number; z: number; facing: number; up?: number; sit?: Seat }
 
 /** A place: `src/story/sets/`. */
 export interface StorySet {

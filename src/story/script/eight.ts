@@ -22,7 +22,7 @@ export const EIGHT: Chapter = {
       { who: 'ivan', text: 'I have one arm and nothing to do. Give me a headset.', shot: 'close', mood: 'dry' },
       { who: 'owen', text: 'You are not allowed to touch the button.', shot: 'two', on: 'ivan', mood: 'dry' },
       { who: 'ivan', text: 'Of course not.', shot: 'close', mood: 'plain', wait: 0.3 },
-      { act: 'take', who: 'ruth', prop: 'letter', shot: 'insert' },
+      { act: 'take', who: 'ruth', prop: 'letter', shot: 'two' },
       { who: 'ruth', text: 'You asked me for this once.', shot: 'over', mood: 'warm', only: { has: 'asked-back' } },
       { who: 'ruth', text: 'I think that you should have this now.', shot: 'over', mood: 'warm', only: { not: 'asked-back' } },
       { ask: [

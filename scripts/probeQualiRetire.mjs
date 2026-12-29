@@ -201,6 +201,10 @@ async function waitFor(fn, ms, what) {
   return false;
 }
 
+// The card writes a sentence at the speed it is spoken, so its first words take a moment.
+await waitFor(() => page.evaluate(() => window.__said.radio.some((t) => /“\S+( \S+){2}/.test(t))),
+  15_000, 'the first sentence on the radio');
+
 // ===========================================================================
 // 1. What is on the screen
 // ===========================================================================

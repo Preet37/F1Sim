@@ -43,7 +43,7 @@ import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import { buildWorldModel, type Obstacle, type WorldModel } from '../track/WorldObstacles';
 import {
   PIT_ENTRY_DECEL_MS2, PIT_ENTRY_RESCUE_M, PIT_ENTRY_SCAN_M, PIT_ENTRY_SETTLE_M,
-  PIT_LIMITER_ARM_M, brakeFor, pitEntryCeilingMs, pitEntryRoomNeededM,
+  PIT_LIMITER_ARM_M, brakeFor, pitEntryCeilingMs, pitEntryDecelMs2, pitEntryRoomNeededM,
   pitEntryTargetMs, pitLimiterShedDistanceM,
 } from '../physics/PitLimiter';
 import {
@@ -3434,6 +3434,7 @@ export class RaceEngine {
     // it overrides any planned stop — and it is now the same arithmetic the
     // player's pit wall reasons with rather than a threshold that happened to
     // be in the same neighbourhood.
+    if (car.slicksUntilLap > 0 && this.weather.hasRained && !isWetCompound(car.compound)) return car.lap >= car.slicksUntilLap;
     if (this.wetCrossoverWantsStop(car)) return true;
 
     // Planned stop, or an emergency stop because the tyres are gone.
@@ -3909,14 +3910,17 @@ export class RaceEngine {
     // profile has `roomNeeded` exactly equal to `toEntry`, so once the assist
     // is working it stays working with the whole of the slack in hand.
     const speed = car.physics.speedMs;
-    if (pitEntryRoomNeededM(pit, speed) > toEntry + PIT_ENTRY_RESCUE_M) return;
+    const decel = pitEntryDecelMs2(car.physics);
+    if (pitEntryRoomNeededM(pit, speed, decel) > toEntry + PIT_ENTRY_RESCUE_M) return;
 
-    if (speed > pitEntryCeilingMs(pit, toEntry)) {
-      const pedal = brakeFor(
+    if (speed > pitEntryCeilingMs(pit, toEntry, decel)) {
+      let pedal = brakeFor(
         speed, pitEntryTargetMs(pit),
         Math.max(toEntry - PIT_ENTRY_SETTLE_M, 0.01),
-        PIT_ENTRY_DECEL_MS2,
+        decel,
       );
+      // Short of grip it brakes for longer, not harder. See `pitEntryDecelMs2`.
+      if (decel < PIT_ENTRY_DECEL_MS2) pedal = Math.min(pedal, car.physics.brakeLimitFraction * 0.97);
       if (pedal > c.brake) {
         c.brake = pedal;
         c.throttle = 0;

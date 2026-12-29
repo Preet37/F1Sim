@@ -381,7 +381,7 @@ export function checkCues(m: Moment, report: Report): void {
 }
 
 /** What was said in a race that was driven. */
-export function checkSaid(m: Moment, said: { at: string; atS: number; id?: string; n?: number }[], report: Report): void {
+export function checkSaid(m: Moment, said: { at: string; atS: number; id?: string; n?: number }[], report: Report, out = ''): void {
   const say = (ok: boolean, what: string): void => report(ok, m.id + ': ' + what);
   // Two lines for two moments of the same kind are two lines.
   const names = said.map((s) => [s.at, s.id, s.n].filter((x) => x !== undefined).join(' '));
@@ -391,7 +391,8 @@ export function checkSaid(m: Moment, said: { at: string; atS: number; id?: strin
   const before = (a: string, b: string): void => say(at(a) < 0 || at(b) < 0 || at(a) < at(b), b + ' is said before ' + a);
   before('grid', 'firstCorner'); before('halfway', 'lastLap'); before('box', 'released'); before('rain', 'box');
   if (m.radio.some((r) => r.cue.at === 'flag')) say(at('flag') === said.length - 1 || at('flag') < 0, 'something is said after the flag');
-  if (m.crash) {
+  // A race that ended for the player before the crash has no crash to talk about.
+  if (m.crash && !(out && !said.some((s) => s.id === 'crash'))) {
     const a = said.find((s) => s.id === 'crash'), b = said.find((s) => s.id === 'crash-ok');
     say(!!a && !!b, 'nobody says anything about the crash');
     if (a && b) say(b.atS - a.atS > 11 && b.atS - a.atS < 24, 'the word that they are all right comes after ' + (b.atS - a.atS).toFixed(0) + ' s');

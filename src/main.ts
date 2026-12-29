@@ -1333,7 +1333,7 @@ class Game {
     const story: MenuTile = {
       name: STORY_TITLE,
       figure: this.story.progress,
-      description: 'A story in eight races',
+      description: 'A story in two seasons and sixteen races',
       lead: !current,
       onSelect: () => this.askFace(() => this.story.enter()),
     };
@@ -5461,6 +5461,7 @@ class Game {
     if (this.askHowToSteer(() => this.launchSession(circuitId))) return;
     this.building = true;
     this.visiting = false;
+    this.keepPace();
 
     // `Restart session` is reachable from the retirement sheet and from the
     // pause menu, and either can be pressed while the previous session is being
@@ -5507,6 +5508,11 @@ class Game {
       const def = getCircuit(circuitId);
       const field = run ? run.field : this.fieldFor(config);
       if (!run) this.seatPlayer(config, field);
+      // A weekend is written down before it starts, and practice may have moved the field since.
+      if (!run && config.matchPace !== undefined) {
+        config.matchPace = this.settings.matchPace;
+        config.aiDifficulty = this.settings.aiDifficulty;
+      }
 
       this.engine = new RaceEngine(def, config, field);
       this.hud.driverSaid.length = 0;
@@ -5714,6 +5720,7 @@ class Game {
     const aids = resolveAids(this.settings.aids, this.settings.aidOverrides);
     // The circuit goes too. It stayed loaded behind the menu.
     const leave = (go: () => void): void => {
+      this.keepPace();
       this.renderer.unloadSession();
       this.engine = null;
       this.forgetWeekend();
@@ -6061,6 +6068,7 @@ class Game {
     const engine = this.engine;
     if (engine && this.restartsLeft(engine) === 0) return;
     this.setPaused(false);
+    this.keepPace();
     this.renderer.unloadSession();
     this.engine = null;
     this.pitPrompt.close();
@@ -6777,14 +6785,18 @@ class Game {
     this.leaveWeekend();
   }
 
+  /** Saves the level the field was moved to, for the next session to start from. */
+  private keepPace(): void {
+    const pace = this.engine?.paceMatch;
+    if (!pace?.moved) return;
+    const level = Math.round(pace.level);
+    this.settings.aiDifficulty = level < 2 ? 0 : level;
+    this.saves.saveSettings(this.settings);
+  }
+
   /** Lets go of the session on the canvas, and of everything that was drawn over it. */
   private closeSession(): void {
-    const pace = this.engine?.paceMatch;
-    if (pace?.moved) {
-      const level = Math.round(pace.level);
-      this.settings.aiDifficulty = level < 2 ? 0 : level;
-      this.saves.saveSettings(this.settings);
-    }
+    this.keepPace();
     // Leaving in the middle of the finish shots took them along to the menu.
     this.finish?.dispose();
     this.finish = null;
@@ -7208,6 +7220,7 @@ class Game {
     }
 
     const go = (where: () => void) => (): void => {
+      this.keepPace();
       this.renderer.unloadSession();
       this.engine = null;
       where();

@@ -59,7 +59,7 @@ rather not tilt, there is a thumb stick on the left with both pedals on the righ
 
 ### Nineteen Letters, the story
 
-A small team, an old letter, and the only seat left. Eight chapters. Each one is a scene,
+A small team, an old letter, and the only seat left. Sixteen chapters over two seasons. Each one is a scene,
 then a piece of a race you drive yourself, then what came of it. The people are acted out in
 3D rooms with voices and music, they remember what you said to them, and how the race goes
 changes what happens next. After every chapter there is the front page of the local paper, and it
@@ -67,7 +67,7 @@ is about what you did.
 
 | | |
 |---|---|
-| ![The eight chapters](docs/images/story-menu.jpg) | ![The front page after a chapter](docs/images/story-paper.jpg) |
+| ![The first eight chapters](docs/images/story-menu.jpg) | ![The front page after a chapter](docs/images/story-paper.jpg) |
 | ![The Kestrel garage](docs/images/story-garage.jpg) | ![Owen, the race engineer](docs/images/story-owen.jpg) |
 
 ### Career
@@ -132,6 +132,19 @@ the story and on the podium. If you would rather stay a mystery, choose "Helmet 
 ![Choosing a face](docs/images/face.jpg)
 
 ## How the racing works
+
+### How fast the others are
+
+They drive at your pace. After a clean lap the game compares it with the middle of the field
+and moves the field towards you, by lap time only: a place you win is yours, and nobody slows
+down to be caught. What it learns in practice counts in the race. To choose a level yourself,
+move the slider in Settings, Opposition.
+
+### If you go off
+
+Nobody puts you back. Drive out if you can: brake until you stop, keep holding, and the car
+reverses. If it is stuck, call the marshals from the pause menu. They push the car to the edge
+of the road, and it takes them a while.
 
 ### Tyres
 

@@ -127,11 +127,6 @@ export class Hud {
   /** Sector tiles, top right: one per sector, coloured by the rules above. */
   private sectorCells: HTMLElement[] = [];
   private sectorTimes: HTMLElement[] = [];
-  /**
-   * The driver's slowest time in each sector this session, and the last
-   * completed value seen, so each sector is folded in exactly once.
-   */
-  private readonly worstSector = [0, 0, 0];
   private readonly seenSector = [0, 0, 0];
 
   /** The session the accumulated state belongs to. */
@@ -1098,7 +1093,6 @@ export class Hud {
       const done = player.currentSectors[i];
       if (done > 1 && done !== this.seenSector[i]) {
         this.seenSector[i] = done;
-        if (done > this.worstSector[i]) this.worstSector[i] = done;
       }
 
       // Show the sector being driven live, the rest as last set.
@@ -1118,10 +1112,8 @@ export class Hud {
       if (live) cls += ' live';
       else if (time > 0) {
         const best = player.bestSectors[i];
-        const worst = this.worstSector[i];
         if (engine.isSessionBestSector(i, time)) cls += ' purple';
         else if (best > 0 && time <= best + 1e-4) cls += ' green';
-        else if (worst > 0 && time >= worst - 1e-4) cls += ' red';
         else cls += ' yellow';
       }
       setClass(this.sectorCells[i], cls);
@@ -1235,7 +1227,6 @@ export class Hud {
     // race that follows.
     if (engine !== this.lastEngine) {
       this.lastEngine = engine;
-      this.worstSector[0] = this.worstSector[1] = this.worstSector[2] = 0;
       this.seenSector[0] = this.seenSector[1] = this.seenSector[2] = 0;
       // Everything already in the log belongs to the session that just ended,
       // or to the part of this one that happened before the HUD was pointed at
@@ -1325,7 +1316,10 @@ export class Hud {
     const bias = p.brakeBiasFront;
     if (this.lastBias >= 0 && Math.abs(bias - this.lastBias) > 1e-6) this.biasShownAt = performance.now();
     this.lastBias = bias;
-    if (performance.now() - this.biasShownAt < BIAS_SHOWN_MS) {
+    const showBias = performance.now() - this.biasShownAt < BIAS_SHOWN_MS;
+    // A Formula 2 or 3 car has no battery to read, only the brake knob.
+    setStyle(this.ersBadge, 'display', showBias || p.spec.ersPowerW > 0 ? '' : 'none');
+    if (showBias) {
       setText(this.ersLabel, 'Brakes');
       setText(this.ersMode, (bias * 100).toFixed(1) + '% front');
     } else {
@@ -3256,6 +3250,7 @@ export class Hud {
       : override === 'on' ? 'Override\non' : override === 'ready' ? 'Override\nready' : 'Full\npower');
     setText(this.batteryPad, 'Battery ' + Math.round(p.ersChargePercent * 100) + '%\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
+    setStyle(this.batteryPad, 'display', p.spec.ersPowerW > 0 ? '' : 'none');
   }
 
   /** Shows the current camera mode on the button. */
@@ -3577,17 +3572,20 @@ export interface PaneRect {
  * the rectangles are wide rather than tall. Run `npm run probe:framing` and read
  * the MEASURED PANE ENVELOPE table at the end of it: these numbers are that
  * table plus a point, and nothing else.
+ *
+ * Widened once more on 2026-12-29, when the head turn at Interlagos, COTA and
+ * Monaco carried the panes up to 4 points past the table. Edges only moved out.
  */
 export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
   // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
-    { x0: 0, y0: 52.7, x1: 30.5, y1: 72.7 },
-    { x0: 63.9, y0: 51.0, x1: 100, y1: 69.1 },
+    { x0: 0, y0: 52.7, x1: 32.8, y1: 73.0 },
+    { x0: 63.9, y0: 51.0, x1: 100, y1: 70.9 },
   ],
   // Just over the helmet.
   cockpit: [
-    { x0: 5.0, y0: 69.7, x1: 32.7, y1: 83.6 },
-    { x0: 65.5, y0: 68.6, x1: 89.8, y1: 80.5 },
+    { x0: 5.0, y0: 69.3, x1: 33.8, y1: 83.6 },
+    { x0: 65.5, y0: 68.5, x1: 94.8, y1: 83.5 },
   ],
   // The T-cam, on the airbox: it does not turn its head, so these hardly move.
   'onboard-t': [
@@ -4596,6 +4594,11 @@ export { principalNameOf as principalOf } from './people/Cast';
 export function lapClock(
   engine: RaceEngine, player: CarEntry,
 ): { text: string; timed: boolean } {
+  // Past the flag nothing is being timed: hold the lap just finished rather
+  // than run a stopwatch through the lap back to the pits.
+  if (player.finished) {
+    return { text: player.lastLapTime > 0 ? formatLapTime(player.lastLapTime) : 'FINISHED', timed: false };
+  }
   if (player.onOutLap) return { text: 'OUT LAP', timed: false };
   // Called in and still on track: this lap ends in the pit lane.
   if (player.pitRequested && !player.inPitLane && !engine.pitCallTooLate(player)) return { text: 'IN LAP', timed: false };
