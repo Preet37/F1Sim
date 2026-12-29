@@ -251,6 +251,10 @@ const BARRIER_ROAD_CLEARANCE_M = 2.0;
 const BARRIER_SAME_ROAD_M = 70;
 /** Most a barrier may step in or out between adjacent nodes, metres. */
 const BARRIER_SLOPE_M = 0.35;
+/** Further round the lap than this and a road alongside is another road, metres. */
+const NEXT_ROAD_M = 40;
+/** The kerb, at least, is always the driver's own. */
+const NEXT_ROAD_MIN_M = 1.4;
 
 /**
  * True where the trackside barrier gives way to the paddock or the pit lane.
@@ -271,6 +275,30 @@ export function barrierSuppressed(
   // roads, and suppressing it there leaves the track edge running into space.
   const u = pit.u(track.dist[node]);
   return u > pit.entryOpenU - 25 && u < pit.exitU + 25;
+}
+
+/**
+ * Half the ground between this road and the next one over on that side, edge to edge.
+ *
+ * Monaco's hairpin has three metres between its legs and up to nine of height, so
+ * no wall fits, and the limit let a car out onto the road below. Roads that cross
+ * are not beside each other, and are left alone.
+ */
+function halfwayToNextRoad(track: TrackSpline, i: number, side: -1 | 1): number {
+  const { count, px, pz, nx, nz, tx, tz, width } = track;
+  const step = track.length / count;
+  let best = Infinity;
+  for (let j = 0; j < count; j++) {
+    const apart = Math.abs(i - j);
+    if (Math.min(apart, count - apart) * step < NEXT_ROAD_M) continue;
+    const dx = px[j] - px[i], dz = pz[j] - pz[i];
+    const across = (dx * nx[i] + dz * nz[i]) * side;
+    if (across <= 0 || Math.abs(dx * tx[i] + dz * tz[i]) > step) continue;
+    if (Math.abs(tx[i] * tx[j] + tz[i] * tz[j]) < 0.7) continue;
+    const gap = across - (width[i] + width[j]) * 0.5;
+    if (gap > 0) best = Math.min(best, gap);
+  }
+  return Math.max(best * 0.5, NEXT_ROAD_MIN_M);
 }
 
 /** How far out the inside of a bend goes before it folds over itself; no limit on the outside. */
@@ -476,9 +504,11 @@ export function containmentOffsets(
     for (let i = 0; i < count; i++) if (src[i] > 0) { anyWall = true; break; }
     if (!anyWall) continue;
 
-    // Where no wall fits, the inside of a bend is still the inside of a bend.
+    // Where no wall fits, the inside of a bend is still the inside of a bend, and
+    // the next piece of road along is still somebody else's.
     for (let i = 0; i < count; i++) {
-      arr[i] = src[i] > 0 ? src[i] : insideOfBend(track.curvature[i], side, track.width[i] * 0.5);
+      arr[i] = src[i] > 0 ? src[i] : Math.min(
+        insideOfBend(track.curvature[i], side, track.width[i] * 0.5), halfwayToNextRoad(track, i, side));
     }
 
     // Two wrapped sweeps, forward then back: the standard way to take a

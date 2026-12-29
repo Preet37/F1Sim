@@ -108,7 +108,8 @@ for (const def of CIRCUITS) {
     const half = track.widthAt(s) * 0.5;
     const side = rng.next() < 0.5 ? -1 : 1;
     const i = track.indexAt(s);
-    const wall = (side > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[i];
+    // As far out as the game lets a car go, wall or no wall.
+    const wall = (side > 0 ? world.containment.left : world.containment.right)[i];
     const reach = Math.min(BEYOND_M, wall > 0 ? wall - 0.5 : BEYOND_M);
     // Half the samples on the first four metres beyond the line, where it matters.
     const out = rng.next() < 0.5 ? -1.5 + rng.next() * 5.5 : rng.next() * reach;
