@@ -3572,17 +3572,20 @@ export interface PaneRect {
  * the rectangles are wide rather than tall. Run `npm run probe:framing` and read
  * the MEASURED PANE ENVELOPE table at the end of it: these numbers are that
  * table plus a point, and nothing else.
+ *
+ * Widened once more on 2026-12-29, when the head turn at Interlagos, COTA and
+ * Monaco carried the panes up to 4 points past the table. Edges only moved out.
  */
 export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
   // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
-    { x0: 0, y0: 52.7, x1: 30.5, y1: 72.7 },
-    { x0: 63.9, y0: 51.0, x1: 100, y1: 69.1 },
+    { x0: 0, y0: 52.7, x1: 32.8, y1: 73.0 },
+    { x0: 63.9, y0: 51.0, x1: 100, y1: 70.9 },
   ],
   // Just over the helmet.
   cockpit: [
-    { x0: 5.0, y0: 69.7, x1: 32.7, y1: 83.6 },
-    { x0: 65.5, y0: 68.6, x1: 89.8, y1: 80.5 },
+    { x0: 5.0, y0: 69.3, x1: 33.8, y1: 83.6 },
+    { x0: 65.5, y0: 68.5, x1: 94.8, y1: 83.5 },
   ],
   // The T-cam, on the airbox: it does not turn its head, so these hardly move.
   'onboard-t': [
