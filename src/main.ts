@@ -496,6 +496,7 @@ class Game {
     this.hud.onMenuPressed = () => this.openPauseMenu();
     this.hud.onDrsHeld = (held) => this.input.touchDrs(held);
     this.hud.onBatteryPressed = () => this.input.cycleErsMode();
+    this.hud.onRadioAnswered = () => this.pressWheel('OK');
     this.renderer.setComfort(this.comfort);
     applySafeColours(this.comfort.safeColours);
     // A graphics card that resets takes the picture and not the race.
@@ -5849,6 +5850,11 @@ class Game {
     }
   }
 
+  /** The player's own thumb, on a button that the car itself would not show. */
+  private pressWheel(word: 'R' | 'BOX' | 'OK'): void {
+    if (this.engine) this.renderer.pressWheel(this.engine.config.playerIndex, word);
+  }
+
   /**
    * Calls the player in, or waves off the call.
    *
@@ -5862,6 +5868,7 @@ class Game {
     // In the box, or on the way out of it, there is nothing left to call or call off.
     if (car.inPitBox || (car.inPitLane && car.servicedThisVisit)) return;
     const on = !car.pitRequested;
+    this.pressWheel('BOX');
     engine.requestPit(car, on);
     // Waved off on the way down the lane: straight through and out.
     if (car.inPitLane && !car.pendingServePenalty()) car.pitTransitOnly = !on;
@@ -7851,7 +7858,7 @@ class Game {
           else if (!this.storyRun?.over) this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
-        if (this.input.askPressed) this.voices.ask();
+        if (this.input.askPressed) { this.pressWheel('R'); this.voices.ask(); }
         if (this.input.resetPressed && !this.storyRun?.busy) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
@@ -7874,7 +7881,7 @@ class Game {
             const lesson = this.school ?? this.practice;
             if (this.input.lastSource !== 'gamepad' || this.pitPrompt.choosing) this.pitPrompt.confirm();
             else if (lesson) lesson.press();
-            else this.voices.ask();
+            else { this.pressWheel('R'); this.voices.ask(); }
           }
         }
 

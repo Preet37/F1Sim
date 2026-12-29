@@ -2,6 +2,7 @@ import { RunOn } from './RunOn';
 import { flashStrength, loadComfort, type ComfortLevels } from './Comfort';
 import { releaseTyreTextures } from './TyreTexture';
 import * as THREE from 'three';
+import type { Pressed } from './DriverArms';
 import { clamp, clamp01, damp } from '../core/MathUtils';
 import {
   buildCar, disposeCarGeometryCache, actuationForTeam, BODY_PART_IDS,
@@ -2023,6 +2024,9 @@ export class Renderer {
 
   /** Somebody is watching rather than driving. */
   watching = false;
+
+  /** A car's driver puts a thumb on a button. Seen only from inside it. */
+  pressWheel(car: number, word: Pressed): void { this.carVisuals[car]?.cockpit?.press(word); }
 
   /** The next picture is of another moment, or from somewhere else altogether. */
   jump(): void {

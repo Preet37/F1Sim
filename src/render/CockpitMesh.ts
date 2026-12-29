@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildDriverArms } from './DriverArms';
+import { buildDriverArms, reachFor, reachToward, resting, type Pressed, type Reach } from './DriverArms';
 import { loft, section, strut } from './Loft';
 import { buildWheelShapes, plainPart, wheelMaterial, type WheelDetail } from './SteeringWheel';
 import { PADDLE_HINGE } from './WheelLayout';
@@ -233,6 +233,67 @@ export const WHEEL = {
 /** How far a paddle is pulled, so long after the start of it: quick in, quick out. */
 const pulled = (t: number): number => t < 0.04 ? t / 0.04 : t < 0.10 ? 1 : t < 0.20 ? 1 - (t - 0.10) / 0.10 : 0;
 
+/** One press of a button, seconds from the start of it: over it, on it, off it, and away. */
+const OVER_S = 0.12, ON_S = 0.24, OFF_S = 0.31;
+
+/** Which buttons a driver has touched, worked out from what they do, and where each thumb is because of it. */
+class Thumbs {
+  readonly left = resting();
+  readonly right = resting();
+  private readonly hands = [{ now: this.left, word: null as Pressed | null, t: 9, next: null as Pressed | null },
+    { now: this.right, word: null as Pressed | null, t: 9, next: null as Pressed | null }];
+  private readonly poses = new Map<string, Reach>();
+  private readonly rest = resting();
+  private was: { mode: string; bias: number; x: boolean; limiter: boolean } | null = null;
+
+  press(word: Pressed): void {
+    const hand = this.hands[LEFT_THUMB.has(word) ? 0 : 1];
+    // The same button again: from just over it, not from the grip. Another: once this one is down.
+    if (hand.word === word && hand.t < 0.7) hand.t = hand.t < OVER_S ? hand.t : OVER_S * 0.55;
+    else if (hand.t < ON_S) hand.next = word;
+    else { hand.word = word; hand.t = 0; }
+  }
+
+  /** What has changed since the last frame, as the button that changes it. */
+  watch(s: ScreenState): void {
+    const d = s.data;
+    if (!d) return;
+    const now = { mode: d.ersMode, bias: d.brakeBias, x: s.drsOpen, limiter: d.alert === 'pit-limiter' };
+    const { was } = this;
+    this.was = now;
+    if (!was) return;
+    // Full power is a button held down, unless it was reached the long way round, one mode at a time.
+    if (now.mode !== was.mode) {
+      if (now.mode === 'overtake') this.press(was.mode === 'push' ? 'ERS' : 'OT');
+      else if (was.mode !== 'overtake' || now.mode === 'harvest') this.press('ERS');
+    }
+    if (Math.abs(now.bias - was.bias) > 1e-4) this.press(now.bias > was.bias ? '+1' : '−1');
+    if (now.x && !was.x) this.press('X·Z');
+    if (now.limiter !== was.limiter) this.press('PIT');
+  }
+
+  /** Nobody was looking: what changed meanwhile is not news. */
+  forget(): void { this.was = null; }
+
+  update(dt: number, wheel: typeof WHEEL): void {
+    for (const h of this.hands) {
+      h.t += dt;
+      if (h.next && h.t >= ON_S) { h.word = h.next; h.next = null; h.t = 0; }
+      const to = !h.word || h.t > OFF_S ? this.rest : this.pose(wheel, h.word, h.t >= OVER_S && h.t < ON_S);
+      // Quick on to the button, a little slower home.
+      reachToward(h.now, to, 1 - Math.exp(-dt * (to === this.rest ? 15 : 30)));
+    }
+  }
+
+  private pose(wheel: typeof WHEEL, word: Pressed, down: boolean): Reach {
+    const key = word + down;
+    let p = this.poses.get(key);
+    if (!p) this.poses.set(key, p = reachFor(wheel, word, down));
+    return p;
+  }
+}
+const LEFT_THUMB: ReadonlySet<Pressed> = new Set<Pressed>(['−1', 'BOX', 'OK', 'X·Z']);
+
 /**
  * Steering rack ratio.
  *
@@ -245,6 +306,8 @@ export const RACK_RATIO = 5.5;
 
 export interface CockpitVisual {
   root: THREE.Group;
+  /** A thumb goes to a button that nothing on the car would show: the radio, a call answered. */
+  press(word: Pressed): void;
   setVisible(v: boolean): void;
   update(state: CockpitState): void;
   /**
@@ -493,6 +556,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
   /** The gear last seen, and how long ago each paddle was pulled, seconds: left down, right up. */
   let gear = 0, last = performance.now();
   const since = [9, 9];
+  const thumbs = new Thumbs();
 
   // --- Live mirror feeds ---------------------------------------------------
   //
@@ -561,6 +625,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
 
   return {
     root,
+    press: (word) => { if (root.visible) thumbs.press(word); },
     renderMirrors(renderer, scene, eye, stride): void {
       if (!root.visible) return;
       if (mirrorTargets.length === 0) initMirrors();
@@ -643,7 +708,9 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       return mirrorTargets[side > 0 ? 1 : 0] ?? null;
     },
     setVisible(v: boolean): void {
-      if (root.visible !== v) root.visible = v;
+      if (root.visible === v) return;
+      root.visible = v;
+      thumbs.forget();
     },
     update(state: CockpitState): void {
       if (!root.visible) return;
@@ -651,6 +718,8 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       // which points away from the driver.
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      thumbs.watch(state);
+      thumbs.update(dt, WHEEL);
       const next = state.gearLabel === 'R' ? -1 : Number(state.gearLabel) || 0;
       if (next !== gear) { since[next > gear ? 1 : 0] = 0; gear = next; }
       const pull = since.map((t, i) => { since[i] = t + dt; return pulled(t); });
@@ -659,7 +728,7 @@ export function buildCockpit(accentColour: number, suitColour: number, detail: W
       const buzz = Math.min(1, state.buzz ?? 0), shiver = buzz * (Math.sin(now * 0.157) + 0.6 * Math.sin(now * 0.263 + 1));
       const angle = state.steerRad * RACK_RATIO + shiver * 0.007;
       wheelSpin.rotation.z = angle;
-      arms.update(angle, pull[0], pull[1], shiver * 0.0018);
+      arms.update(angle, pull[0], pull[1], shiver * 0.0018, thumbs.left, thumbs.right);
       screen.update(state);
     },
     dispose(): void {

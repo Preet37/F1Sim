@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { carPieces } from '../src/render/CarModel';
 import { RACK_RATIO, WHEEL } from '../src/render/CockpitMesh';
-import { ARM_BONES, armsGeometry, poseArms } from '../src/render/DriverArms';
+import { ARM_BONES, armsGeometry, poseArms, reachFor, type Pressed, type Reach } from '../src/render/DriverArms';
 import { buildWheelShapes } from '../src/render/SteeringWheel';
 import { WHEEL_TILT, WHEEL_X, WHEEL_Y, WHEEL_Z } from '../src/render/CockpitMesh';
-import { PADDLE_HINGE } from '../src/render/WheelLayout';
+import { BUTTONS, PADDLE_HINGE } from '../src/render/WheelLayout';
 
 /**
  * Do the driver's hands and arms pass through anything?
@@ -32,8 +32,8 @@ const rest = {
 const COUNT = rest.p.length / 3, HALF = ARM_BONES / 2;
 const matrices = Array.from({ length: ARM_BONES }, () => new THREE.Matrix4());
 
-function pose(angle: number, pull: number): Skin {
-  poseArms(matrices, WHEEL, angle, pull, pull);
+function pose(angle: number, pull: number, thumb: Reach | null = null): Skin {
+  poseArms(matrices, WHEEL, angle, pull, pull, 0, thumb, thumb);
   const p = new Float32Array(COUNT * 3), n = new Float32Array(COUNT * 3);
   const seat = new Uint8Array(COUNT), left = new Uint8Array(COUNT), glove = new Uint8Array(COUNT);
   for (let i = 0; i < COUNT; i++) {
@@ -178,6 +178,38 @@ for (let i = -STEPS; i <= STEPS; i++) {
   console.log(`  a fingertip travels ${mm(moved).trim()}mm on the paddle and is ${mm(Math.max(0, deep)).trim()}mm into the wheel`);
   if (moved < 0.005) fail('no finger pulls the paddle');
   if (deep > 0.004) fail('a pulling finger goes into the wheel');
+}
+// ---- a thumb on every button it presses: on the cap, and not through the wheel on the way
+console.log('\n  button   over the cap   on the cap   into the wheel   hand rolls');
+{
+  const back = place(0).invert(), v = new THREE.Vector3(), nearCap = 0.0035;
+  for (const word of ['ERS', 'OT', 'R', 'PIT', '+1', '−1', 'BOX', 'OK', 'X·Z'] as Pressed[]) {
+    const b = BUTTONS.find((x) => x.word === word)!, gap: number[] = [];
+    let deep = 0;
+    const down = reachFor(WHEEL, word, true);
+    for (const t of [reachFor(WHEEL, word, false), down]) {
+      const s = pose(0, 0, t);
+      // The lowest glove over the middle of the cap, against the top of it.
+      let low = Infinity;
+      for (let k = 0; k < COUNT; k++) {
+        if (!s.glove[k]) continue;
+        v.set(s.p[k * 3], s.p[k * 3 + 1], s.p[k * 3 + 2]).applyMatrix4(back);
+        // The wheel's own frame has the driver's left on +x and looks away from the driver.
+        if (Math.hypot(-v.x - b.x / 1000, v.y - b.y / 1000) < nearCap) low = Math.min(low, -v.z - 0.006);
+      }
+      gap.push(low);
+      const arms = new Near(s, (k) => !s.seat[k]);
+      for (const w of onWheel) {
+        // The cap goes in under the thumb: that is what a button is.
+        if (Math.hypot(-w.x - b.x / 1000, w.y - b.y / 1000) < b.r / 1000 + 0.003) continue;
+        deep = Math.max(deep, arms.depth(...v.copy(w).applyMatrix4(place(0)).toArray()));
+      }
+    }
+    console.log(`  ${word.padEnd(6)} ${mm(gap[0])}       ${mm(gap[1])}        ${mm(deep)}          ${(Math.abs(down.roll) * 180 / Math.PI).toFixed(0)} deg`);
+    if (!(gap[0] > 0.002)) fail(`${word}: the thumb is not over it before it presses`);
+    if (!(gap[1] < 0.0015 && gap[1] > -0.004)) fail(`${word}: the thumb is ${mm(gap[1]).trim()}mm from the cap when it presses`);
+    if (deep > 0.004) fail(`${word}: the hand goes ${mm(deep).trim()}mm into the wheel`);
+  }
 }
 console.log(failed ? `\n${failed} failure(s)` : '\nNothing passes through anything.');
 process.exit(failed ? 1 : 0);

@@ -413,6 +413,8 @@ export class Hud {
   /** The two on-screen buttons a phone has for DRS and the battery. */
   onDrsHeld: ((held: boolean) => void) | null = null;
   onBatteryPressed: (() => void) | null = null;
+  /** The driver has answered the engineer, with either answer. */
+  onRadioAnswered: (() => void) | null = null;
 
   constructor(parent: HTMLElement, radio?: TeamRadio) {
     this.root = document.createElement('div');
@@ -2634,6 +2636,7 @@ export class Hud {
     if (!q || !engine) return;
     this.question = null;
     setStyle(this.radioChoice, 'display', 'none');
+    this.onRadioAnswered?.();
     const outcome = q.answer(yes);
     const player = engine.playerCar;
     if (!player) return;

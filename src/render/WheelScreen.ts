@@ -55,12 +55,18 @@ const FLAG_COLOUR: Record<WheelAlert, [string, string]> = {
 };
 const OFF = '#15181d';
 const clamp01 = (v: number): number => v < 0 ? 0 : v > 1 ? 1 : v;
+/** Long enough to read at a glance, short enough not to hide the gear for a corner. */
+const NOTICE_MS = 1100;
 const signed = (v: number, digits: number): string => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(digits);
 
 export class WheelScreen {
   readonly texture: THREE.CanvasTexture;
   private readonly c: CanvasRenderingContext2D;
   private last = '';
+  /** A setting the driver has just changed, across the whole screen for a moment. */
+  private notice: { name: string; word: string; colour: string; until: number } | null = null;
+  private mode: ErsMode | null = null;
+  private bias = 0;
 
   constructor() {
     const canvas = document.createElement('canvas');
@@ -79,7 +85,14 @@ export class WheelScreen {
     // The shift lights flash on the limiter and the flags at a marshal's pace.
     const now = performance.now();
     const quick = !limiter || Math.floor(now / 70) % 2 === 0, slow = !d?.alert || Math.floor(now / 260) % 2 === 0;
-    const key = [s.gearLabel, Math.round(s.speedKph), limiter ? 'L' + quick : lit, s.drsOpen, Math.round(s.ersPercent * 100), slow,
+    if (d) {
+      const bias = d.brakeBias, until = now + NOTICE_MS;
+      if (this.mode && d.ersMode !== this.mode) this.notice = { name: 'ERS', word: BATTERY_MODES[d.ersMode].toUpperCase(), colour: MODE_COLOUR[d.ersMode], until };
+      else if (this.bias && Math.abs(bias - this.bias) > 1e-4) this.notice = { name: 'BRAKE BALANCE', word: (bias * 100).toFixed(1), colour: '#ffffff', until };
+      this.mode = d.ersMode; this.bias = bias;
+    }
+    if (this.notice && now > this.notice.until) this.notice = null;
+    const key = [this.notice?.word, s.gearLabel, Math.round(s.speedKph), limiter ? 'L' + quick : lit, s.drsOpen, Math.round(s.ersPercent * 100), slow,
       ...(d ? [d.ersMode, d.position, d.lap, d.totalLaps, d.tyreFront, d.tyreRear, Math.round(d.tyreFrontC), Math.round(d.tyreRearC), d.alert,
         d.lapDeltaS?.toFixed(2), d.fuelSpareLaps?.toFixed(1), (d.brakeBias * 100).toFixed(1)] : [])].join('|');
     if (key === this.last) return;
@@ -167,6 +180,14 @@ export class WheelScreen {
     this.text('FUEL', R + 20, 404, 36, PALE, 'left');
     this.text(d.fuelSpareLaps === null ? '--' : signed(d.fuelSpareLaps, 1), W - 20, 402, 70,
       d.fuelSpareLaps !== null && d.fuelSpareLaps < 0 ? RED : '#ffffff', 'right', 170);
+
+    if (this.notice) {
+      const { name, word, colour } = this.notice;
+      c.fillStyle = '#05070a'; c.fillRect(60, 132, W - 120, 292);
+      c.lineWidth = 12; c.strokeStyle = colour; c.strokeRect(66, 138, W - 132, 280);
+      this.text(name, cx, 192, 60, PALE);
+      this.text(word, cx, 310, 176, colour, 'center', W - 200);
+    }
 
     // Across the foot of it: what the driver has to know now.
     const alert = d.alert ? ALERTS[d.alert] : null;
