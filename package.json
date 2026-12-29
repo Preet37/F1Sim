@@ -83,6 +83,7 @@
     "probe:strategy": "tsx scripts/probeStrategy.ts",
     "probe:weather": "tsx scripts/probeWeather.ts",
     "probe:pitstop": "tsx scripts/probePitStop.ts",
+    "probe:pacematch": "tsx scripts/probePaceMatch.ts",
     "probe:fairplay": "tsx scripts/probeFairPlay.ts",
     "probe:pitrules": "tsx scripts/probePitRules.ts",
     "probe:pitaid": "tsx scripts/probePitAid.ts",

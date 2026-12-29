@@ -30,6 +30,7 @@ import {
 } from '../physics/CarContact';
 import { SurfaceMap, bodySurfaceOf } from './SurfaceMap';
 import type { Neighbour, AIDifficultyId } from '../ai/AIVehicleController';
+import { PaceMatch } from './PaceMatch';
 import { corneringSpeedLimitMs, createNeighbour } from '../ai/AIVehicleController';
 import {
   CONTACT_GAP_M, CONTACT_WIDTH_M, HAZARD_CORRIDOR_M, isAlongside, lateralOverlap, safeFollowSpeedMs,
@@ -136,6 +137,8 @@ export interface SessionConfig {
    * the validation harness measures the same field it always did.
    */
   aiDifficulty?: AIDifficultyId;
+  /** Move that level to the player's pace as the session goes on. */
+  matchPace?: boolean;
   seed: number;
 }
 
@@ -827,6 +830,7 @@ export class RaceEngine {
     this.track = new TrackSpline(def);
     this.world = buildWorldModel(this.track);
     this.config = config;
+    if (config.matchPace) this.setMatchPace(true, config.aiDifficulty ?? 'medium');
     this.pitGeom = pitLaneGeometry(def, this.track.length);
     this.surfaces = new SurfaceMap(this.track, this.world, this.pitGeom);
     this.rng = new Rng(config.seed ^ 0x1f2e3d4c);
@@ -1731,7 +1735,10 @@ export class RaceEngine {
 
       if (crossedLine) this.onCrossLine(car);
       this.checkReliability(car, dt);
-      if (car.isPlayer) this.watchForStuckPlayer(car, dt);
+      if (car.isPlayer) {
+        this.watchForStuckPlayer(car, dt);
+        if (this.paceMatch && (car.inPitLane || car.stuckTimer > 0 || this.raceControl.neutralisation !== 'none')) this.paceMatch.spoil();
+      }
       this.checkStranded(car, dt);
     }
 
@@ -2805,6 +2812,10 @@ export class RaceEngine {
     if (this.clockOut && !car.onFinalLap) return;
 
     car.completeLap(this.time);
+    if (car.isPlayer && this.paceMatch) {
+      const level = this.paceMatch.onPlayerLap(car, this.cars);
+      if (level !== null) for (const c of this.cars) c.ai?.setDifficulty(level);
+    }
     // The flag at the end of a timed session: that was the last one.
     if (car.onFinalLap) { car.onFinalLap = false; car.finished = true; car.finishTime = this.time; }
 
@@ -5036,6 +5047,10 @@ export class RaceEngine {
    * it is finished. Nothing about the recovery is declared here; that is
    * `Recovery.ts`'s job and it does it from where the car is.
    */
+  /** Moves the field to the player's pace, or null where that is switched off. */
+  paceMatch: PaceMatch | null = null;
+  setMatchPace(on: boolean, level: AIDifficultyId): void { this.paceMatch = on ? new PaceMatch(level) : null; }
+
   /** Seconds the player has been asking a stationary car to go. */
   private playerStuckS = 0;
   private playerStuckSaid = false;

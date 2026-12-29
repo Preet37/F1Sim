@@ -449,8 +449,8 @@ export function difficultyFor(id: AIDifficultyId): AIDifficulty {
   };
 }
 
-/** What a new player gets. */
-export const DEFAULT_AI_DIFFICULTY: AIDifficultyId = 'medium';
+/** What a new player gets, until their own laps say better: see `PaceMatch`. */
+export const DEFAULT_AI_DIFFICULTY: AIDifficultyId = 20;
 
 /**
  * What a session that does not specify a level gets.
