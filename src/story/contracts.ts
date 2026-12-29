@@ -1,5 +1,5 @@
 import type { AnimationClip, Object3D, Vector3 } from 'three';
-import type { Act, CastId, Chapter, Flag, Light, Line, Mood, Moment, Prop, SetId } from './types';
+import type { Act, CastId, Chapter, Flag, Light, Line, Mood, Moment, Prop, SetId, Which } from './types';
 
 /**
  * How the parts of the story mode meet: people, places, voices, races.
@@ -27,18 +27,39 @@ export interface Actor {
   talking(on: boolean): void;
   /** Plays a movement once, and settles where it ends. Resolves in seconds. */
   act(act: Act['act'], prop?: Prop): number;
-  /** Walks to a place, and turns to face a way. Seconds it will take. */
-  walkTo(to: Vector3, facing: number): number;
-  hold(prop: Prop | null): void;
+  /** Hands somebody within reach what they hold, or this. Seconds until it is over. */
+  give(to: Actor, prop?: Prop): number;
+  /** Shakes the hand of somebody within reach. */
+  shake(who: Actor): number;
+  /** Works out beforehand how to hold a thing, and how to hand it to somebody; or without a thing, how to shake their hand. */
+  practise(prop: Prop | null, who?: Actor): void;
+  /** A hand is on its way to a thing that nobody sees yet. */
+  readonly fetching: boolean;
+  /** Walks to a place, and turns to face a way. `by` are points to go through, the first where they are now. Seconds it will take. */
+  walkTo(to: Vector3, facing: number, by?: readonly { x: number; z: number }[]): number;
+  /** The same walk, only thought about: where it has got to after so many seconds, and how long it takes. */
+  wouldWalk(to: Vector3, facing: number, by?: readonly { x: number; z: number }[]): { seconds: number; at(seconds: number): { x: number; z: number } };
+  /** Where they will be so many seconds from now, if they go on as they are. */
+  ahead(seconds: number): { x: number; z: number };
+  /** What they sit down on, when they do. */
+  seat: Seat;
+  /** `offered`: with the writing towards somebody who is about to be given it. */
+  hold(prop: Prop | null, offered?: boolean): void;
+  /** Looks at what is written on the thing in their hands, and holds it up for that; or lowers it and looks at people again. */
+  read(on: boolean): void;
   /** Where the thing in the hand is, in the world. Null with empty hands. */
-  thing(out: Vector3): Vector3 | null;
+  thing(out: Vector3, top?: Vector3): Vector3 | null;
   update(dt: number): void;
   dispose(): void;
   readonly clips?: readonly AnimationClip[];
 }
 
+/** Something to sit on: how high it is, how far behind their feet, and where the feet go when they are off the floor. */
+export interface Seat { high: number; back: number; feet?: { ahead: number; up: number } }
+
 /** Where somebody can stand or sit in a set. */
-export interface Mark { x: number; z: number; facing: number; sit?: boolean }
+/** `up`: how high the floor is there, on the steps of a podium. */
+export interface Mark { x: number; z: number; facing: number; up?: number; sit?: Seat }
 
 /** A place: `src/story/sets/`. */
 export interface StorySet {
@@ -64,7 +85,7 @@ export type Speak = (line: Line) => Promise<Spoken | null>;
 export interface StorySave {
   version: 1;
   chapter: number;
-  stage: 'before' | 'moment' | 'after' | 'done';
+  stage: 'before' | 'moment' | 'after' | 'coda' | 'done';
   flags: Flag[];
   /** Points for the team since the story began. */
   points: number;
@@ -80,4 +101,4 @@ export interface MomentResult { place: number | null; goal: boolean; extra: bool
 /** Drives one moment in the race engine: `src/story/MomentDirector.ts`. */
 export type RunMoment = (moment: Moment, save: StorySave) => Promise<MomentResult>;
 /** Plays one scene and says which flags the answers set: `src/story/ScenePlayer.ts`. */
-export type PlayScene = (chapter: Chapter, which: 'before' | 'after', save: StorySave) => Promise<Flag[]>;
+export type PlayScene = (chapter: Chapter, which: Which, save: StorySave, /** Everything is made ready, and nobody moves until this is over. */ hold?: Promise<void>) => Promise<Flag[]>;

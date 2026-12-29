@@ -16,6 +16,9 @@
 /* The dots of a printed photograph. */
 .paper-frame::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgba(28, 26, 23, .26) 0 .8px, transparent 1px) 0 0 / 3px 3px; mix-blend-mode: multiply; pointer-events: none; }
 .paper-photo figcaption { margin-top: 7px; font-size: 14.5px; line-height: 1.35; font-style: italic; }
+.paper-aside { margin-top: 11px; padding-top: 9px; border-top: 1px solid #1c1a17; }
+.paper-aside h3 { margin: 0 0 4px; font-family: var(--news); font-size: 20px; font-weight: 700; line-height: 1.2; color: inherit; }
+.paper-aside p { margin: 0; font-size: 16px; line-height: 1.38; text-wrap: pretty; }
 .paper-text p { margin: 0 0 12px; font-size: 20px; line-height: 1.4; text-wrap: pretty; }
 .paper-text p:first-child { font-weight: 700; }
 .paper-by { font-size: 14.5px; font-style: italic; }

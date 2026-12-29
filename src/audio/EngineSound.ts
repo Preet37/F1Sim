@@ -3,7 +3,7 @@ import type { CarEntry } from '../race/CarEntry';
 import { clamp, clamp01 } from '../core/MathUtils';
 import { V6 } from './EngineVoice';
 import {
-  CONTROL_STRIDE, EngineBank, EVENT_DOWN, EVENT_NONE, EVENT_UP,
+  BODY_NUMBERS, CONTROL_STRIDE, EngineBank, EVENT_DOWN, EVENT_NONE, EVENT_UP, EXTRA_OUTPUTS,
 } from './EngineBank';
 
 /** Where the microphone is. World metres, the camera's own axes. */
@@ -19,7 +19,13 @@ export interface Listener {
 
 const RIVALS = 5;
 const VOICES = RIVALS + 1;
-const OUTPUTS = VOICES + 1;
+const OUTPUTS = VOICES + EXTRA_OUTPUTS;
+/** The most the electric motor can give or take under the rules, watts. */
+const MOTOR_FULL_W = 350_000;
+/** Level of the kerbs and the floor inside the car. */
+const BODY_LEVEL = 0.5;
+/** Seconds the load on the floor is averaged over; the one in `EffectsDirector`. */
+const PLANK_MEAN_TAU_S = 1.4;
 /** Beyond this a rival is under the noise floor of the car being driven. */
 const RIVAL_RANGE_M = 230;
 const C_SOUND = 340;
@@ -70,8 +76,11 @@ export class EngineSound {
   private post: ((m: Float32Array) => void) | null = null;
   private readonly paths: Path[] = [];
   private mechGain!: GainNode;
+  private bodyGain!: GainNode;
+  /** Recent mean of the load on the floor, as `EffectsDirector` keeps for the sparks. */
+  private plankSlow = 0;
   private readonly slots: Slot[] = [];
-  private readonly message = new Float32Array(VOICES * CONTROL_STRIDE);
+  private readonly message = new Float32Array(VOICES * CONTROL_STRIDE + BODY_NUMBERS);
   /** 'worklet', 'main-thread', or 'none' until one of them is running. */
   backend: 'none' | 'worklet' | 'main-thread' = 'none';
 
@@ -83,6 +92,8 @@ export class EngineSound {
     /** What the walls give back of each, after the same volumes. */
     private readonly reverb: AudioNode,
     private readonly rivalsReverb: AudioNode,
+    /** Kerbs and the road, which have a volume of their own. */
+    private readonly road: AudioNode,
   ) {
     for (let i = 0; i < VOICES; i++) {
       this.slots.push({ car: -1, gear: 0, event: EVENT_NONE, rpm: 4000, hush: 0 });
@@ -136,6 +147,13 @@ export class EngineSound {
     this.mechGain.gain.value = 0;
     outputs[1].connect(this.mechGain, outputOf[1]);
     this.mechGain.connect(this.out);
+
+    const ears = ctx.createChannelMerger(2);
+    outputs[VOICES + 1].connect(ears, outputOf[VOICES + 1], 0);
+    outputs[VOICES + 2].connect(ears, outputOf[VOICES + 2], 1);
+    this.bodyGain = ctx.createGain();
+    this.bodyGain.gain.value = 0;
+    ears.connect(this.bodyGain).connect(this.road);
   }
 
   private path(from: AudioNode, output: number, out: AudioNode, reverb: AudioNode): Path {
@@ -189,6 +207,10 @@ export class EngineSound {
     // Inside the car the gears and the turbo are as loud as the exhaust behind.
     const running = !(followed.retired);
     this.ramp(this.mechGain.gain, running && ear.onboard ? 1.5 : running ? 0.25 : 0, 0.08);
+    this.feel(dt, followed);
+    const away = ear.onboard ? 0
+      : Math.hypot(followed.physics.position.x - ear.x, followed.physics.position.y - ear.z);
+    this.ramp(this.bodyGain.gain, running ? BODY_LEVEL * (ear.onboard ? 1 : 9 / (9 + away)) : 0, 0.05);
     this.post(this.message);
     for (const s of this.slots) s.event = EVENT_NONE;
   }
@@ -199,6 +221,7 @@ export class EngineSound {
       this.ramp(p.bounceGain.gain, 0, 0.12);
     }
     if (this.mechGain) this.ramp(this.mechGain.gain, 0, 0.12);
+    if (this.bodyGain) this.ramp(this.bodyGain.gain, 0, 0.12);
     this.message.fill(0);
     this.post?.(this.message);
   }
@@ -288,6 +311,20 @@ export class EngineSound {
     m[at + 2] = p.rpmFraction > 0.988 && throttle > 0.4 ? 1 : 0;
     m[at + 3] = slot.event;
     m[at + 4] = car.retired && p.speedMs < 1 ? 0 : 1;
+    m[at + 5] = holding ? 0 : clamp((p.ersDeployW - p.ersHarvestW) / MOTOR_FULL_W, -1, 1);
+  }
+
+  /** The kerbs under the followed car's wheels, and its floor on the road. */
+  private feel(dt: number, car: CarEntry): void {
+    const p = car.physics;
+    const m = this.message, at = VOICES * CONTROL_STRIDE;
+    m[at] = p.speedMs;
+    for (let w = 0; w < 4; w++) m[at + 1 + w] = p.wheelSurface[w] === 'curb' ? 1 : 0;
+    // The rule the sparks go by: a floor that is steadily down is polishing the
+    // road, and one that has just arrived on it is grinding.
+    this.plankSlow += (p.plankLoad - this.plankSlow) * (1 - Math.exp(-dt / PLANK_MEAN_TAU_S));
+    const bite = Math.max(0, p.plankLoad - this.plankSlow * 0.85) + 0.12 * p.plankLoad;
+    m[at + 5] = clamp01(bite * 1.3) * clamp01((p.speedMs - 20) / 30);
   }
 
   /** Puts a voice where its car is. */

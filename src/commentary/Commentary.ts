@@ -111,6 +111,15 @@ export class Commentary {
     await this.mouth.started?.();
   }
 
+  /**
+   * One subject of the show before the race, said now. The show does the welcoming, so
+   * `welcome` has nothing left to do.
+   */
+  show(lines: readonly Try[], then?: string): boolean {
+    this.greeted = true;
+    return this.tell({ weight: 6, until: 0, lines: () => lines, then: () => then ?? null });
+  }
+
   /** The radio cut in before anybody could hear what this was about. It is still news. */
   private again(): void {
     const s = this.saying;
@@ -623,7 +632,7 @@ export class Commentary {
       const spread = engine.standings.slice(1, 10).filter((x) => x.interval > 1.5).length >= 7;
       if (lap > 2 && spread && rc.neutralisation === 'none') topic('spread', 1e6, 1.5, () => ({ lines: () => [['talk.spread']] }));
       const slow = rc.neutralisation === 'safety-car';
-      if (lap > 2 && (slow || engine.lapsRemaining > 2)) topic('talk', slow ? 40 : 75, 1.6, () => ({ lines: () => [['talk']] }));
+      if (slow ? lap > 1 : lap > 2 && engine.lapsRemaining > 2) topic('talk', slow ? 28 : 75, 1.6, () => ({ lines: () => [['talk']] }));
     }
     topics.sort((x, y) => y[0] - x[0]);
     for (const [, name, call] of topics) {
@@ -653,7 +662,8 @@ export class Commentary {
       ...(train ? [['battle.train', { whom: whoFill(head) }] as const] : []),
       ...(long && this.random() < 0.6 ? [['battle.long', fills] as const] : []),
       ...(close ? [['battle.close', fills] as const] : []),
-      ...(!close && (this.watch.closing[f.back.index] ?? 0) < 0 ? [['battle', fills] as const] : []),
+      ...(!close && (this.watch.closing[f.back.index] ?? 0) < 0
+        ? [[f.back.physics.spec.rules === 'junior' && this.random() < 0.12 ? 'battle.drs' : 'battle', fills] as const] : []),
       ['battle.close', fills], ...(long ? [['battle.long', fills] as const] : []),
     ];
   }

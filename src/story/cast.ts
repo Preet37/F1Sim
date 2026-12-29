@@ -17,12 +17,12 @@ export const CAST: Record<CastId, CastMember> = {
     voice: 'Twenty-two. Quick, a bit nervous, funny when nervous. One recording as a man and one as a woman.',
   },
   owen: {
-    name: 'Owen Calder', role: 'Race engineer',
+    name: 'Owen Calder', role: 'Your race engineer',
     look: 'Thirty-seven, Welsh, lean, tired eyes, short dark hair going grey, stubble, team shirt, headset round the neck.',
     voice: 'A man. Low, dry, calm, close to the microphone. He says the kind thing as if it were a tyre pressure.',
   },
   ruth: {
-    name: 'Ruth Kestrel', role: 'Owns the team',
+    name: 'Ruth Kestrel', role: 'Owns Kestrel',
     look: 'Sixty-one, upright, silver hair cut to the jaw, dark navy coat over a team shirt, reading glasses on a cord.',
     voice: 'A woman of sixty. Exact, unhurried, English. Never raises it.',
   },
@@ -37,17 +37,17 @@ export const CAST: Record<CastId, CastMember> = {
     voice: 'A bright, easy young man who has never had to ask twice.',
   },
   walt: {
-    name: 'Walt Hargreaves', role: 'Ran your karting team',
+    name: 'Walt Hargreaves', role: 'Runs your old kart track',
     look: 'Seventy-three, grey hair, weathered face, his one good coat over a striped shirt, a pass round his neck.',
     voice: 'An old man, warm, a little hoarse, takes his time.',
   },
   hanne: {
-    name: 'Hanne Lund', role: 'Writes the long ones',
-    look: 'Thirty-eight, Danish, blonde fringe, dark jacket, a notebook.',
+    name: 'Hanne Lund', role: 'Journalist',
+    look: 'Thirty-eight, Danish, blonde hair to the jaw, dark jacket, a notebook.',
     voice: 'A woman, level and curious, speaks as if she is already writing it down.',
   },
   dominic: {
-    name: 'Dominic Vale', role: 'Looks after people',
+    name: 'Dominic Vale', role: 'Rory\'s manager',
     look: 'Forty-five, dark hair combed back, charcoal suit, no tie, very nice shoes.',
     voice: 'A smooth man. Every sentence sounds like good news.',
   },

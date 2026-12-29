@@ -108,7 +108,8 @@ def pose(v, turns):
 
 def skin(p, w, mats):
     h = np.c_[p, np.ones(len(p))]
-    return np.einsum('vb,bij,vj->vi', w, mats, h)[:, :3]
+    q = np.einsum('vb,bij,vj->vi', w, np.asarray(mats), h)[:, :3]; tailor = getattr(mats, 'tailor', None)
+    return q if tailor is None else tailor(q)
 
 
 def to_world(p):

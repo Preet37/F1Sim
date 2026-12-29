@@ -1,4 +1,4 @@
-import { CHAPTERS, GAP_AT_START } from './index';
+import { CHAPTERS, GAP_AT_START, SEASON_TWO } from './index';
 import type { MomentResult, StorySave } from './contracts';
 import { gapAfter } from './season';
 import type { Flag } from './types';
@@ -35,7 +35,7 @@ export const newStory = (): StoryFile => ({ version: 1, save: newSave(), starts:
 const isSave = (s: unknown): s is StorySave => {
   const x = s as StorySave | null;
   return !!x && x.version === 1 && Number.isInteger(x.chapter) && x.chapter >= 0 && x.chapter < CHAPTERS.length
-    && ['before', 'moment', 'after', 'done'].includes(x.stage) && Array.isArray(x.flags) && x.flags.every((f) => typeof f === 'string')
+    && ['before', 'moment', 'after', 'coda', 'done'].includes(x.stage) && Array.isArray(x.flags) && x.flags.every((f) => typeof f === 'string')
     && Number.isFinite(x.points) && Number.isFinite(x.gap) && Array.isArray(x.places);
 };
 
@@ -48,10 +48,13 @@ export function loadStory(): StoryFile | null {
     const f = JSON.parse(text) as StoryFile;
     if (f.version !== 1 || !isSave(f.save)) return null;
     const starts = Array.isArray(f.starts) ? f.starts.filter(isSave) : [];
-    return {
+    const file: StoryFile = {
       version: 1, save: f.save, starts: starts.length ? starts : [newSave()],
       best: CHAPTERS.map((_, i) => (Array.isArray(f.best) ? f.best[i] ?? null : null)),
     };
+    // It was finished when there was one season. There are two now, and the next chapter is open.
+    if (file.save.stage === 'done' && file.save.chapter === SEASON_TWO - 1) turnPage(file);
+    return file;
   } catch {
     return null;
   }

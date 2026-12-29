@@ -121,7 +121,7 @@ export class PauseMenu {
 
     const resume = add('Resume', info.story ?? 'Back to the car', actions.onResume);
     if (actions.onRecover) {
-      add('Put me back on track', 'Lifts the car onto the road where you are',
+      add('Call the marshals', 'They push a stuck car back to the edge of the road, and it takes them a while',
         actions.onRecover, 'btn secondary');
     }
     if (actions.onEndPractice) {

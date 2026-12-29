@@ -76,7 +76,7 @@ export class Stage {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.lens = new Lens(this.renderer, low ? 0 : 4);
+    this.lens = new Lens(this.renderer, low ? 2 : 4);
 
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
@@ -159,6 +159,9 @@ export class Stage {
   /** How long the shot on now has lasted. */
   get held(): number { return this.time - this.shotAt; }
 
+  /** How wide the picture is for its height. A narrow one shows as much as this, and more above and below. */
+  get wide(): number { return Math.max(1.62, this.camera.aspect); }
+
   resize(): void {
     const w = Math.max(2, this.canvas.clientWidth), h = Math.max(2, this.canvas.clientHeight);
     const ratio = Math.max(SOFTEST, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MOST / (w * h))) * this.scaler.scale);
@@ -190,7 +193,7 @@ export class Stage {
     v1.copy(f.aim).add(this.follow);
     v1.x += n(0.63, 4.2) * sway * 1.4;
     v1.y += n(0.81, 1.1) * sway * 1.4;
-    cam.lookAt(v1);
+    cam.up.copy(f.up ?? UP); cam.lookAt(v1);
     // A picture narrower than 16:9 keeps its width; a wider one keeps its height.
     const narrow = Math.max(1, 1.62 / cam.aspect);
     cam.fov = (2 * Math.atan(Math.tan((f.fov * Math.PI) / 360) * narrow) * 180) / Math.PI;
@@ -224,3 +227,4 @@ export class Stage {
 }
 
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);

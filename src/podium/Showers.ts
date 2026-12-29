@@ -73,12 +73,8 @@ export class Champagne {
     this.object.add(this.drops, this.mist);
   }
 
-  /** Where a bottle is, and which way whoever holds it is turned. */
-  from(i: number, at: THREE.Vector3, yaw: number): void {
-    const n = this.necks[i];
-    n.way.set(Math.sin(yaw) * 0.80, 0.60, Math.cos(yaw) * 0.80);
-    n.at.copy(at).addScaledVector(n.way, 0.24);
-  }
+  /** Where the middle of a bottle is, and which way its neck points. */
+  from(i: number, at: THREE.Vector3, neck: THREE.Vector3): void { const n = this.necks[i]; n.way.copy(neck); n.at.copy(at).addScaledVector(neck, NECK); }
   open(i: number): void { this.necks[i].on = true; this.necks[i].force = 1; }
   shut(i: number): void { this.necks[i].on = false; }
 
@@ -125,3 +121,5 @@ export class Champagne {
   dispose(): void { this.drops.geometry.dispose(); (this.drops.material as THREE.Material).dispose(); this.drops.dispose(); this.mist.geometry.dispose(); const k = this.mist.material as THREE.PointsMaterial; k.map?.dispose(); k.dispose(); }
 }
 const FOG = 420;
+/** Metres from the middle of a bottle to its mouth. */
+const NECK = 0.246;

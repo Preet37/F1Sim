@@ -143,6 +143,9 @@ export const RACE = book({
     ['L| Further back, {who} is reeling in {whom}.'],
     ["L| {who} is quicker than {whom} at the moment, and it's only {gap}."],
     ["L| Don't lose sight of {who}. {whom} is next on the list, {gap} up the road."],
+  ],
+  // Only where a flap still opens for whoever is close: Formula 2 and 3.
+  'battle.drs': [
     ['L| {gap} now from {who} to {whom}.', "C| Inside a second it all changes. They get the wing open and it's a different game."],
   ],
   'battle.close': [

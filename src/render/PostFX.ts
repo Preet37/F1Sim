@@ -994,10 +994,9 @@ export class PostFX {
    * composer's target instead and the context attribute does nothing at all —
    * the samples that matter are this one. Before three tiers existed the two
    * could not disagree, because the only configuration with a chain was also
-   * the only configuration with `antialias`. `medium` is post-with-no-MSAA and
-   * would have silently paid for four samples a pixel without it.
+   * the only configuration with `antialias`.
    */
-  private msaa = true;
+  private samples: number;
   /** How much motion blur the player wants, 0 to 1. */
   blurScale = 1;
   private flash = 0;
@@ -1010,12 +1009,12 @@ export class PostFX {
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
-    opts: { post: boolean; msaa: boolean },
+    opts: { post: boolean; samples: number },
   ) {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
-    this.msaa = opts.msaa;
+    this.samples = opts.samples;
     if (opts.post) this.build();
   }
 
@@ -1029,9 +1028,9 @@ export class PostFX {
    * racing on. Idempotent, so the caller can push its whole state every time
    * rather than tracking which fields moved.
    */
-  setEnabled(on: boolean, msaa = this.msaa): void {
-    if (on === this.enabled && msaa === this.msaa) return;
-    this.msaa = msaa;
+  setEnabled(on: boolean, samples = this.samples): void {
+    if (on === this.enabled && samples === this.samples) return;
+    this.samples = samples;
     this.dispose();
     if (on) this.build();
   }
@@ -1073,11 +1072,11 @@ export class PostFX {
     // MSAA resolves geometric edges properly, which no post-process filter
     // can, and it is the only antialiasing in the chain — but it is now a
     // separate switch, because it is also the single most expensive thing in
-    // the chain to leave on. See `msaa` above for why the context's own
+    // the chain to leave on. See `samples` above for why the context's own
     // `antialias` attribute cannot be the one that decides here.
     const target = new THREE.WebGLRenderTarget(size.x, size.y, {
       type: THREE.HalfFloatType,
-      samples: this.msaa ? 4 : 0,
+      samples: this.samples,
       stencilBuffer: false,
     });
 

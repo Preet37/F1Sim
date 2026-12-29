@@ -2,10 +2,15 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { BUILT, DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, figureOf, HAIR_COLOURS, hasActor, loadActor, type DriverFace, type Person } from '../src/story/people';
+import { CHAPTERS } from '../src/story';
+import { allowed } from '../src/story/only';
+import { writable, YOURS } from '../src/story/people/letter';
+import { pageOf } from '../src/story/people/papers';
 import { SHAPES } from '../src/story/people/moods';
 import { LIMITS } from '../src/story/people/person';
 import { blinking, eyeOf } from './lib/eyelids';
-import type { Act, CastId, Mood, Prop } from '../src/story/types';
+import { drawLine, lipLines, lipScore, type LipScore } from './lib/lips';
+import { scenesOf, type Act, type CastId, type Flag, type Mood, type Prop } from '../src/story/types';
 
 /**
  * The people of the story and of the career: that everybody is there, that they
@@ -41,6 +46,14 @@ const sizeOf = (id: string): number => readdirSync(FILES).filter((f) => f === id
 
 section('Files');
 let together = 0;
+/** What is seen when somebody opens their mouth: teeth and the dark, not the scrap of an older mouth that every head was made with. */
+function mouthIsClean(who: string, figure: Awaited<ReturnType<typeof figureOf>>): void {
+  const g = figure.parts.get('head')!.geometry, uv = g.getAttribute('uv'), at = g.getAttribute('position'), eye = figure.header.bones.find((b) => b[0] === 'eyeL')!, under = (eye[3] - figure.lips) * 1000, index = g.index!;
+  ok(under > 55 && under < 75, `${who}'s lips are found under the eyes`, `${under.toFixed(1)} mm`);
+  let scraps = 0; for (let i = 0; i < index.count; i++) { const v = index.getX(i); if (uv.getX(v) > 0.7 && uv.getX(v) < 0.764 && uv.getY(v) > 0.89 && uv.getY(v) < 0.917 && at.getZ(v) < eye[4]) scraps++; }
+  ok(scraps === 0, `${who} has nothing loose in the mouth`, `${scraps} corners of it`);
+}
+
 for (const id of CAST) ok(hasActor(id), `${id} is built`);
 for (const id of BUILT) {
   const figure = await figureOf(id), most = (CAST as readonly string[]).includes(id) ? MOST.story : NEAR.includes(id) ? MOST.near : MOST.career, kb = sizeOf(id), tris = [...figure.parts.values()].reduce((a, p) => a + p.tris, 0);
@@ -50,7 +63,7 @@ for (const id of BUILT) {
   const names = figure.header.bones.map((b) => b[0]); for (const b of BONES) ok(names.includes(b), `${id} has the bone ${b}`);
   ok(figure.parts.has('wear'), `${id} is dressed`);
   if (id === 'you') ok(!figure.parts.has('head') && figure.parts.has('lid'), 'the player has a helmet and no face');
-  else { const head = figure.parts.get('head'); for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `${id} can make the shape ${s}`); for (const p of ['eyes', 'mouth', 'fur']) ok(figure.parts.has(p), `${id} has ${p}`); }
+  else { const head = figure.parts.get('head'); for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `${id} can make the shape ${s}`); mouthIsClean(id, figure); for (const p of ['eyes', 'mouth', 'fur']) ok(figure.parts.has(p), `${id} has ${p}`); }
   for (const [name, part] of figure.parts) {
     const p = part.geometry.getAttribute('position').array as Float32Array, w = part.geometry.getAttribute('skinWeight'), index = part.geometry.index!; let bad = 0, low = Infinity, light = 0, out = 0;
     for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) bad++; for (let i = 1; i < p.length; i += 3) low = Math.min(low, p[i]);
@@ -59,6 +72,20 @@ for (const id of BUILT) {
   }
 }
 ok(together <= MOST.cast, 'the cast of the story is small enough together', `${(together / 1024).toFixed(2)} MB`); console.log(`  the story's own cast: ${(together / 1024).toFixed(2)} MB`);
+
+section('What is on the paper');
+{
+  // Whatever is read out is written there, for every way the season may have gone, and no two letters are the same.
+  const plainWords = (t: string): string => t.toLowerCase().replace(/[^a-z']+/g, ' ').trim(), seen = new Map<string, string>(); let read = 0;
+  for (const c of CHAPTERS) for (const s of scenesOf(c)) for (const f of [[], ['pen'], ['drive-there'], ['pen', 'drive-there'], ['edie-rain'], ['edie-ninth'], ['edie-corner']] as Flag[][]) {
+    const flags = new Set(f), lines = s.beats.flatMap((b) => ('text' in b && b.prop && allowed(b.only, flags) ? [{ prop: b.prop, text: b.text }] : [])), page = pageOf(s, flags), post = lines.filter((l) => l.prop === 'post');
+    if (post.length === 0) continue;
+    ok(!!page, `${s.id}: the letter that is read out has a page`); if (!page) continue; read++;
+    const all = plainWords([...page.words, ...(page.foot ?? [])].join(' ')); for (const l of post) ok(all.includes(plainWords(l.text.replace(/^It says, /, ''))), `${s.id}: what is read out is on the page`, l.text);
+    ok(writable([...page.words, ...(page.foot ?? [])]) && page.words.length <= 12, `${s.id}: all of it can be written, and fits`); const had = seen.get(all); ok(!had || had === s.id, `${s.id}: it is not the letter of ${had}`); seen.set(all, s.id);
+  }
+  ok(writable(YOURS.words), 'and so can yours'); ok(new Set(seen.values()).size >= 4, 'there are four of them', [...seen.values()].join(' ')); console.log(`  ${read} pages, ${seen.size} of them different`);
+}
 
 section('Eyelids');
 /** What may show of an eye that is wrong, in pixels of a quarter of a millimetre: some ball beyond the lid, and share of a shut lid that is lit like something else or is not smooth. */
@@ -94,7 +121,7 @@ const shared = readdirSync(FILES).filter((f) => /^you-(open|hair|tint)/.test(f))
 for (const id of DRIVER_FACES) {
   const own = readdirSync(FILES).filter((f) => new RegExp(`^you-${id}[-.]`).test(f)).reduce((a, f) => a + statSync(join(FILES, f)).size, 0) / 1024, figure = await figureOf('you-' + id); faces += own;
   const head = figure.parts.get('head'); console.log(`  ${id.padEnd(14)}${String([...figure.parts.values()].reduce((a, p) => a + p.tris, 0)).padStart(6)} triangles ${own.toFixed(0).padStart(5)} KB`);
-  for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `face ${id} can make the shape ${s}`);
+  for (const s of SHAPES) if (s !== 'closed') ok(!!head?.shapes.includes(s), `face ${id} can make the shape ${s}`); mouthIsClean(`face ${id}`, figure);
   ok(existsSync(join(process.cwd(), 'public', facePicture(id))), `face ${id} has a picture`); ok(!!DRIVER_LOOKS[id], `face ${id} has hair to start with`);
 }
 ok(faces <= MOST.faces, 'all of it together is small enough', `${(faces / 1024).toFixed(2)} MB`); console.log(`  all of it: ${(faces / 1024).toFixed(2)} MB, of which ${shared.toFixed(0)} KB are the suit, the hair and the tint`);
@@ -128,6 +155,22 @@ for (const id of ['you', 'owen', 'ruth']) {
   ok(most < 0.3, `${id}: the head does not twitch`, `${most.toFixed(2)} degrees in one frame`); console.log(`  ${id}: ${most.toFixed(2)} degrees where the talk starts or stops, ${else_.toFixed(2)} at most in any other frame`);
 }
 
+section('Lips');
+{
+  // Once every syllable opened the same small bit, exactly on time, and it looked like chewing.
+  const lines = lipLines(), all = lipScore(lines, (l) => drawLine(l)), slow = lipScore(lines, (l) => drawLine(l, undefined, 30)), of = (who: string): number => lipScore(lines.filter((l) => l.who === who), (l) => drawLine(l, 'plain')).strong;
+  const say = (n: string, s: LipScore): void => console.log(`  ${n.padEnd(12)}a stressed word opens ${s.strong.toFixed(2)}, a weak one ${s.weak.toFixed(2)}; louder is wider ${s.goesWith.toFixed(2)}; lips shut on ${(100 * s.shut).toFixed(0)} % of M, B and P; EE ${s.wide.toFixed(2)}, OO ${s.round.toFixed(2)}; shut ${(1000 * s.after).toFixed(0)} ms after the end`);
+  say('all moods', all); say('30 a second', slow);
+  ok(all.strong > 0.45 && all.strong < 0.72, 'a stressed word opens the mouth', all.strong.toFixed(2)); ok(all.weak < 0.14, 'a weak one hardly does', all.weak.toFixed(2)); ok(all.goesWith > 0.65, 'a louder syllable is a bigger one', all.goesWith.toFixed(2));
+  for (const [n, s] of [['', all], [', at 30 pictures a second', slow]] as const) ok(s.shut >= 0.95, 'lips meet on an M, a B and a P' + n, `${(100 * s.shut).toFixed(0)} %`);
+  ok(all.wide > 0.55 && all.round > 0.55, 'an EE and an OO have a shape of their own', `${all.wide.toFixed(2)} ${all.round.toFixed(2)}`); ok(all.after < 0.1, 'the mouth shuts when the words end', `${(1000 * all.after).toFixed(0)} ms`); ok(all.jump < 0.34, 'the jaw does not jump', all.jump.toFixed(2));
+  for (const m of MOODS) {
+    const s = lipScore(lines, (l) => drawLine(l, m)); if (m === 'quiet' || m === 'shout') say(m, s);
+    ok(s.shut >= 0.95, `lips meet whatever they feel: ${m}`, `${(100 * s.shut).toFixed(0)} %`); ok(s.goesWith > 0.6, `and the words can be seen: ${m}`, s.goesWith.toFixed(2)); ok(s.strong > 0.36 && s.strong < 0.92, `no gaping and no mumbling: ${m}`, s.strong.toFixed(2));
+  }
+  ok(of('ruth') < of('owen') - 0.04 && of('rory') > of('owen') + 0.04, 'Ruth hardly opens her mouth, and Rory does', `${of('ruth').toFixed(2)} ${of('owen').toFixed(2)} ${of('rory').toFixed(2)}`);
+}
+
 section('A minute each');
 const everybody: [string, string, DriverFace?][] = [...BUILT].map((id) => [id, id]); DRIVER_FACES.forEach((id, i) => everybody.push(['you', 'face ' + id, { id, hair: DRIVER_HAIR[i % DRIVER_HAIR.length], hairColour: HAIR_COLOURS[i % HAIR_COLOURS.length] }]));
 const at = new THREE.Vector3(), eye = new THREE.Vector3();
@@ -157,6 +200,10 @@ for (const [id, called, face] of everybody) {
     p.feel(MOODS[Math.floor(t) % MOODS.length]); const s = p.walkTo(new THREE.Vector3(x, 0, z), facing); walked += s; ok(s > 0.3 && s < 14, `${name} a walk takes a sensible time`, s.toFixed(1)); run(s + 0.4); const o = p.object;
     ok(Math.hypot(o.position.x - x, o.position.z - z) < 0.02 && Math.abs(Math.atan2(Math.sin(o.rotation.y - facing), Math.cos(o.rotation.y - facing))) < 0.03, `${name} arrives, and faces the right way`, `${o.position.x.toFixed(2)} ${o.position.z.toFixed(2)} ${o.rotation.y.toFixed(2)}`);
   }
+  // Round a desk and past somebody: the way bends as sharply as `Floor.way` lets it, and the thought of a walk is the walk.
+  const from = p.object.position.clone(), round = [...Array(17)].map((_, i) => { const u = i / 16 * Math.PI * 0.9; return { x: from.x + 0.55 * (1 - Math.cos(u)) + i * 0.02, z: from.z - 0.55 * Math.sin(u) - i * 0.05 }; }), end = round[16], to = new THREE.Vector3(end.x, 0, end.z);
+  const thought = p.wouldWalk(to, 1, round), took = p.walkTo(to, 1, round); walked += took; let off = 0; for (let i = 0; i < took * 60; i++) { step(1 / 60); const g = thought.at((i + 1) / 60); off = Math.max(off, Math.hypot(g.x - p.object.position.x, g.z - p.object.position.z)); } run(0.4);
+  ok(Math.abs(thought.seconds - took) < 1e-6 && off < 0.002, `${name} walks round a corner as they said they would`, `${(off * 100).toFixed(1)} cm off`); ok(p.object.position.distanceTo(to) < 0.02, `${name} and gets there`);
   const smooth = reach; reach = 0; p.talking(true); p.feel('shout'); down[0] = down[1] = null; run(Math.max(4, 62 - t), 0.1);
   ok(t >= 60, `${name} a whole minute`, t.toFixed(0)); ok(bad === 0, `${name} no numbers that are not numbers`, String(bad)); ok(Math.max(smooth, reach) < 1.06, `${name} the arms stay on, at any frame rate`, `${smooth.toFixed(2)} ${reach.toFixed(2)}`);
   ok(deep < FLOOR && high < FLOOR, `${name} a foot is on the floor, and none is in it`, `${(deep * 100).toFixed(1)} cm deep, ${(high * 100).toFixed(1)} cm up`); ok(slid < SLIDE, `${name} a foot that is down stays`, `${(slid * 1000).toFixed(0)} mm`);

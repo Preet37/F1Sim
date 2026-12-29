@@ -978,6 +978,8 @@ export interface MarketEntry {
   marketValueUsd: number;
   buyoutUsd: number;
   teamName: string;
+  /** The lowest and highest they could be, for somebody nobody has watched yet. */
+  guess?: readonly [number, number];
   /** True for the player's own record. */
   isPlayer: boolean;
 }

@@ -20,6 +20,8 @@ export interface Framing {
   stop: number;
   /** Metres the camera creeps forward in ten seconds. */
   creep: number;
+  /** Which way is up in the picture, where that is not the ceiling. */
+  up?: THREE.Vector3;
 }
 
 /** The room as a whole: eye and aim in the set's units (x right, y away, z up), and the lens in millimetres. */
@@ -31,6 +33,18 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
   podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
 };
+
+/** Whether a cut from one to the other would show the same picture again. */
+export const alike = (a: Framing, b: Framing): boolean => a.eye.distanceTo(b.eye) < 0.4 && a.aim.clone().sub(a.eye).angleTo(b.aim.clone().sub(b.eye)) < 0.3;
+
+/** Whether somebody who stands here can be seen in it, from their shoes to their hair, or is this close to it. */
+export function shows(f: Framing, x: number, z: number, wide = 1.78, edge = 0.3): boolean {
+  const look = f.aim.clone().sub(f.eye), far = look.length(), side = look.clone().cross(up).normalize(), over = side.clone().cross(look).normalize(), high = Math.tan((f.fov * Math.PI) / 360);
+  return [0.1, 0.9, 1.65].some((y) => {
+    const d = new THREE.Vector3(x, y, z).sub(f.eye), ahead = d.dot(look) / far;
+    return ahead > 0.1 && Math.abs(d.dot(side)) < ahead * high * wide + edge && Math.abs(d.dot(over)) < ahead * high;
+  });
+}
 
 const up = new THREE.Vector3(0, 1, 0);
 const fovOf = (lens: number): number => (2 * Math.atan(10.1 / lens) * 180) / Math.PI;
@@ -96,7 +110,7 @@ export class Shots {
     const [e, a, lens] = WIDE[this.place.id];
     const eye = new THREE.Vector3(e[0], e[2], -e[1]), aim = new THREE.Vector3(a[0], a[2], -a[1]);
     const m = this.place.marks.a;
-    return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 4, creep: 0.35 };
+    return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 11, creep: 0.35 };
   }
 
   /** The face of `who`, from near where `to` is. `take` counts how often they have been looked at: the camera does not go back to the same spot every time. */
@@ -122,13 +136,37 @@ export class Shots {
   two(a: THREE.Vector3, b: THREE.Vector3, others: readonly THREE.Vector3[]): Framing {
     const mid = a.clone().add(b).multiplyScalar(0.5), far = a.distanceTo(b);
     const eye = this.pick(b, mid, [78, 66, 92, 54, -78, -62, 40].map((t) => t * this.side), [far * 0.9 + 1.3, far * 0.8 + 0.9, far * 0.7 + 0.6], -0.05, others);
-    return { eye, aim: mid.clone().add(new THREE.Vector3(0, -0.22, 0)), fov: 27, focus: a.clone().lerp(b, 0.4), stop: 2.8, creep: 0.2 };
+    const aim = mid.clone().add(new THREE.Vector3(0, -0.22, 0));
+    // One who stands and one who sits need more room than two who stand, and so do two in a corner.
+    return { eye, aim, fov: Math.min(44, Math.max(27, this.holds(eye, aim, [a, b]))), focus: a.clone().lerp(b, 0.4), stop: 2.8, creep: 0.2 };
   }
 
-  /** A thing in somebody's hands. */
-  insert(thing: THREE.Vector3, holder: THREE.Vector3, to: THREE.Vector3): Framing {
-    const eye = this.pick(to, thing, [16, -16, 34, -34, 60].map((t) => t * this.side), [0.62, 0.52], 0.26, []);
-    void holder;
+  /** The angle of view that has all of these heads in it, and some air round them. */
+  private holds(eye: THREE.Vector3, aim: THREE.Vector3, heads: readonly THREE.Vector3[]): number {
+    const look = aim.clone().sub(eye).normalize(), side = look.clone().cross(up).normalize(), over = side.clone().cross(look), v = new THREE.Vector3();
+    const most = Math.max(...heads.map((h) => { v.copy(h).sub(eye); const far = v.dot(look); return Math.max((Math.abs(v.dot(over)) + 0.24) / far, (Math.abs(v.dot(side)) + 0.3) / far / 1.7); }));
+    return (2 * Math.atan(most) * 180) / Math.PI;
+  }
+
+  /** What goes from one person's hands to the other's, from the side: from the front there is always a back in the way. */
+  hands(a: THREE.Vector3, b: THREE.Vector3, others: readonly THREE.Vector3[]): Framing {
+    // Their eyes are in it as well: half of a hand-over is where the two of them look.
+    const mid = a.clone().add(b).multiplyScalar(0.5); mid.y = Math.min(a.y, b.y) - 0.27;
+    const eye = this.pick(b, mid, [82, 70, -82, -70, 58, -58, 96].map((t) => t * this.side), [1.75, 1.55, 1.35], 0.16, others);
+    return { eye, aim: mid, fov: 34, focus: mid, stop: 3.4, creep: 0.05 };
+  }
+
+  /** What somebody reads, from beside their cheek: the page is written on their side of it. */
+  reading(thing: THREE.Vector3, yaw: number): Framing {
+    const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), at = (turn: number, rise: number, far: number): THREE.Vector3 => back.clone().applyAxisAngle(up, (turn * Math.PI) / 180).multiplyScalar(Math.cos(rise)).setY(Math.sin(rise)).multiplyScalar(far).add(thing);
+    const all = [36, -36, 46, -46].map((t) => at(t * this.side, 0.88, 0.53)), eye = all.find((e) => this.room.fits(e) && this.room.sees(e, thing)) ?? all[0];
+    // The words that are being read are above the ones on the screen.
+    return { eye, aim: thing.clone().addScaledVector(back, 0.030), fov: 29, focus: thing, stop: 9, creep: 0.04, up: back.clone().negate() };
+  }
+
+  /** A thing in somebody's hands. Into an open box one looks from higher up. */
+  insert(thing: THREE.Vector3, to: THREE.Vector3, open = false): Framing {
+    const eye = this.pick(to, thing, [16, -16, 34, -34, 60].map((t) => t * this.side), [0.62, 0.52], open ? 0.46 : 0.26, []);
     return { eye, aim: thing.clone(), fov: 24, focus: thing, stop: 2.8, creep: 0.05 };
   }
 }

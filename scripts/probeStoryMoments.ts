@@ -1,5 +1,5 @@
 /**
- * Do the eight moments of the story start as written, and can they be won?
+ * Do the sixteen moments of the story start as written, and can they be won?
  *
  *   npm run probe:storymoments                 the checks, and one race of each moment
  *   RUNS=7 MOMENTS=3,5 PAIRS=0,1 npm run probe:storymoments -- table    how often the goals are met
@@ -130,7 +130,7 @@ async function main(): Promise<void> {
     return;
   }
   const list = (s: string): number[] => s.split(',').map(Number);
-  const which = list(process.env.MOMENTS ?? '1,2,3,4,5,6,7,8');
+  const which = list(process.env.MOMENTS ?? CHAPTERS.map((_, i) => i + 1).join(','));
   if (mode === 'table') {
     const gap = process.env.GAP ? Number(process.env.GAP) : undefined;
     const jobs: Job[] = [];
@@ -152,7 +152,7 @@ async function main(): Promise<void> {
   const rows = await play(which.map((moment, i) => ({ moment, pair: 0, run: i % 7 })));
   for (const r of rows) {
     const { moment } = CHAPTERS[r.moment - 1];
-    checkSaid(moment, r.cues, report);
+    checkSaid(moment, r.cues, report, r.out);
     // The story has the radio: no talk about strategy over it, and no stop offered that its script does not know of.
     const over = r.wall.filter((k) => STRATEGY.includes(k) || (k === 'question' && moment.rainInS === undefined));
     report(over.length === 0, moment.id + ': the pit wall talks over the story: ' + over.join(', '));

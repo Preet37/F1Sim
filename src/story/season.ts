@@ -1,8 +1,8 @@
-import { GAP_AT_START } from './index';
+import { GAP_AT_START, SEASON_TWO } from './index';
 import type { StorySave } from './contracts';
 
 /**
- * The sum on Ruth's kitchen table: Kestrel against the team in eighth.
+ * The sum on Ruth's kitchen table: Kestrel against Lumen, the team in eighth.
  *
  * Kestrel's points come from how the player drives, and from Ivan while he is
  * racing. The other team is not simulated. It scores what a team down there
@@ -17,8 +17,11 @@ export const pointsFor = (place: number | null): number =>
 /** What the team in eighth scores in each chapter. The first one is before the sum starts. */
 export const RIVAL_POINTS = [0, 1, 2, 4, 6, 2, 1, 2] as const;
 
-/** Races Ivan drives in. He crashes in the fourth, and one car goes on. */
+/** Races Ivan drives for Kestrel. He crashes in the fourth, and one car goes on until the season ends. */
 export const IVAN_RACES = 4;
+
+/** Whether a chapter, counted from one, is in the second season, when only a win counts. */
+export const secondSeason = (chapter: number): boolean => chapter > SEASON_TWO;
 
 /**
  * Chapter seven is a qualifying lap, and there is a race after it that nobody
@@ -33,7 +36,7 @@ export type NeedPlace = (typeof NEED_PLACES)[number];
 /** Behind eighth place after this many chapters, with this many points scored since the first. */
 export function gapAfter(chapters: number, points: number): number {
   let rival = 0;
-  for (let i = 1; i < chapters; i++) rival += RIVAL_POINTS[i];
+  for (let i = 1; i < Math.min(chapters, SEASON_TWO); i++) rival += RIVAL_POINTS[i];
   return GAP_AT_START + rival - points;
 }
 
@@ -54,6 +57,14 @@ export const needOf = (save: StorySave): NeedPlace => needPlace(save.gap);
 export function settleNeed(save: StorySave): void {
   save.flags = save.flags.filter((f) => !NEED_PLACES.some((p) => f === 'need-' + p));
   save.flags.push('need-' + needOf(save));
+}
+
+/** What is known at the start of a chapter, for the people who talk about it in the scene: who is in eighth, and whether a race was won in the first season. */
+export function settleTable(save: StorySave): void {
+  save.flags = save.flags.filter((f) => f !== 'eighth-now' && f !== 'won-one');
+  // Chapter seven is a lap, and pole is not a win.
+  if (save.chapter >= SEASON_TWO && save.places.slice(0, SEASON_TWO).some((p, i) => p === 1 && i !== 6)) save.flags.push('won-one');
+  if (save.gap < 0) save.flags.push('eighth-now');
 }
 
 export const ORDINALS: Record<NeedPlace, string> = { 4: '4th', 5: '5th', 6: '6th', 8: '8th' };

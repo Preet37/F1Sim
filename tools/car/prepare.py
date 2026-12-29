@@ -72,7 +72,7 @@ bt = cut(bt, lambda Q: np.abs(Q[:, 1]) - .10)[0]; emit('bare', 'under the sidepo
 
 # ---- everything else
 sides('core', 'shark fin', get('Fin'), True)
-for n, tag in (('Floor', 'carbon'), ('EdgeWing', 'carbon'), ('Fences', 'carbon'), ('Diffuser', 'carbon'), ('Plank', 'plank'), ('MirrorArm', 'carbon'), ('Glass', 'glass'), ('Antenna', 'trim'), ('Mirror', 'body'), ('Headrest', 'dark')): emit('core', n, tag, get(n))
+for n, tag in (('Floor', 'carbon'), ('EdgeWing', 'carbon'), ('Fences', 'carbon'), ('Diffuser', 'carbon'), ('Plank', 'plank'), ('MirrorArm', 'carbon'), ('Glass', 'glass'), ('Antenna', 'trim'), ('Mirror', 'body')): emit('core', n, tag, get(n))
 for n, corner, arms in (('SuspF', 'front', ('upper-front', 'upper-rear', 'lower-front', 'lower-rear', 'pushrod', 'trackrod')), ('SuspR', 'rear', ('upper-front', 'upper-rear', 'lower-front', 'lower-rear', 'pullrod', 'toelink', 'driveshaft'))):
     V_, F_ = G(n, 'V'), G(n, 'F'); half = len(V_) // 2; at_ = 0
     for a in arms:
@@ -86,23 +86,7 @@ path = np.array([(.075, .262, .742), (.32, .292, .812), (.58, .272, .862), (.80,
 q_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]; dense = CubicSpline(q_, path)(np.linspace(0, q_[-1], 400)); from scipy.spatial import cKDTree
 near, k = cKDTree(dense).query(h[..., :3]); h[..., :3] += np.where(near < .048, .33, 0)[..., None] * (dense[k] - h[..., :3])
 crown, under = cut(h, lambda Q: np.minimum(Q[:, 5] - .55, .925 - Q[:, 0])); emit('core', 'halo crown', 'halo', crown); emit('core', 'halo', 'trim', under)
-POD = np.array([.33, 0, .772])
-def at(T, o): T = T.copy(); T[..., :3] += o; return T
-helm = get('Helmet'); helm = np.concatenate(cut(helm, lambda Q: Q[:, 1])); c = helm[..., :3] / [.138, .118, .132]; r = np.linalg.norm(c, axis=-1); a = np.arctan2(c[..., 1], c[..., 0]); s = np.where(helm[..., 1].mean(1) > 0, 1, -1)[:, None]; a = np.where(np.abs(helm[..., 1]) < 1e-6, np.where(c[..., 0] < 0, np.pi * s, 0), a)
-emit('core', 'helmet', 'helmet', at(helm, POD), np.stack([.5 + a / 2 / np.pi, .5 + np.arcsin(np.clip(c[..., 2] / r, -1, 1)) / np.pi], -1))
-# the visor's outer skin only: the driver's own camera is inside
-vis = get('Visor'); vis = vis[(vis[..., :2] * vis[..., 3:5]).sum((1, 2)) > 0]; emit('core', 'visor', 'glass', at(vis, POD)); emit('core', 'shoulders', 'suit', at(get('Collar'), POD))
-emit('onboardHidden', 'steering wheel', 'dark', get('Wheel')); emit('onboardHidden', 'gloves', 'glove', get('Gloves')); emit('onboardHidden', 'camera pod', 'accent', get('TCam'))
-def limb(pts, rad, n=12):
-    P = np.array(pts, float); a = np.linspace(0, 2 * np.pi, n, endpoint=False); R = []
-    for i in range(len(P)):
-        d = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]; d /= np.linalg.norm(d); u = np.cross(d, [0, 0, 1.]); u /= np.linalg.norm(u); w = np.cross(u, d); R.append(P[i] + rad[i] * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w))
-    V = np.concatenate(R); F = np.array([(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(P) - 1) for j in range(n)]); T = corners(V, tris(F))
-    c = T[:, 0, :3] - P[np.argmin(((T[:, 0, None, :3] - P) ** 2).sum(-1), 1)]
-    if (np.cross(T[:, 1, :3] - T[:, 0, :3], T[:, 2, :3] - T[:, 0, :3]) * c).sum() < 0: T = T[:, ::-1]; T[..., 3:] *= -1
-    return T
-for s in (1, -1): emit('onboardHidden', 'arms', 'suit', limb([(.26, .15 * s, .59), (.36, .165 * s, .555), (.48, .17 * s, .535), (.62, .15 * s, .565), (.77, .125 * s, .60)], [.055, .050, .047, .041, .034]))
-emit('onboardHidden', 'steering column', 'dark', limb([(.79, 0, .60), (1.10, 0, .60)], [.024, .024]))
+emit('onboardHidden', 'camera pod', 'accent', get('TCam'))
 # 2026: a flap that opens needs a slot to open, and the whole assembly has to sit under y = 0.945. The main plane comes
 # down, the flap goes behind and above its trailing edge with a 12 mm gap, five degrees steeper than it was sculpted.
 DROP, LE, STEEP = .074, np.array([-2.2905, 0, .800]), np.radians(5)
@@ -127,6 +111,8 @@ emit('uprightF', 'brow and drum', 'carbon', reach(get('Brow'))); emit('uprightR'
 src = open(os.path.join(ROOT, 'film/src/car_shape.py')).read(); toolbox = {'__file__': os.path.join(ROOT, 'film/src/car_shape.py'), '__name__': 'toolbox'}; exec(compile(src[:src.index("xs, ys, zs =")], 'car_shape', 'exec'), toolbox)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from details import parts
 for bucket, name, tag, V_, F_ in parts(toolbox, G): emit(bucket, name, tag, corners(V_, tris(F_)))
+import driver
+for piece in driver.parts(toolbox, cut, corners, tris): emit(*piece)
 at0 = 0; idx = []
 with open(os.path.join(B, 'car_parts.bin'), 'wb') as f:
     for o in OUT: d = o.pop('data'); f.write(d.tobytes()); idx.append(dict(o, start=at0, count=len(d))); at0 += len(d)

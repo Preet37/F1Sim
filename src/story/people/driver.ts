@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rolled } from './collar';
 import type { Figure } from './figure';
 import type { HairLook } from './skin';
 
@@ -59,6 +60,6 @@ function dyed(g: THREE.BufferGeometry, dye: Dye, brows: boolean): THREE.BufferGe
 export function assembled(suit: Figure, face: Figure, hair: Figure, dye: Dye): Figure {
   const parts: Figure['parts'] = new Map(face.parts); const fur = face.parts.get('fur')!, edge = hair.parts.get('edge')!;
   parts.set('fur', { ...fur, geometry: dyed(fur.geometry, dye, true) }); parts.set('edge', { ...edge, geometry: dyed(edge.geometry, dye, false) });
-  parts.set('hair', hair.parts.get('hair')!); parts.set('wear', suit.parts.get('wear')!);
-  return { header: { ...face.header, team: suit.header.team, hair: dye }, parts, bytes: suit.bytes + face.bytes + hair.bytes };
+  parts.set('hair', hair.parts.get('hair')!); { const wear = suit.parts.get('wear')!; parts.set('wear', { ...wear, geometry: rolled(wear.geometry, face.parts.get('head')!.geometry, face.header.bones.find((b) => b[0] === 'neck')![3]) }); }
+  return { header: { ...face.header, team: suit.header.team, hair: dye }, parts, lips: face.lips, bytes: suit.bytes + face.bytes + hair.bytes };
 }

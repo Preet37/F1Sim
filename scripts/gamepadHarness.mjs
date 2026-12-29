@@ -579,7 +579,8 @@ const controls = () => page.evaluate(() => {
   const c = g.engine.playerControls;
   return {
     steer: c.steer, throttle: c.throttle, brake: c.brake,
-    drs: c.drsRequested, ers: c.ersMode, gear: c.gearRequest,
+    // A 2026 car works its own wings, and the same button is full power.
+    drs: c.drsRequested || c.ersMode === 'overtake', ers: c.ersMode, gear: c.gearRequest,
     source: g.input.lastSource,
     gearNow: g.engine.playerCar.physics.gear,
     screen: g.screen, over: g.engine.over,

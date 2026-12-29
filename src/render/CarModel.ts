@@ -82,15 +82,28 @@ export function carBucket(level: CarLevel, bucket: Bucket): THREE.BufferGeometry
 }
 
 /** Everything that gets out of the car with the driver. */
-const DRIVER = new Set(['helmet', 'visor', 'shoulders', 'gloves', 'arms', 'harness']);
+const DRIVER = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'visor pivots', 'neck collar', 'collar straps',
+  'shoulders', 'gloves', 'arms', 'legs', 'harness', 'harness buckle']);
+/** Everything round the driver's own eye. The chest is a hand's width under it, and a hard nod would cut into it. */
+const ROUND_THE_EYE = new Set(['helmet', 'visor', 'visor seal', 'visor strip', 'neck collar', 'collar straps', 'Headrest',
+  'shoulders', 'harness', 'harness buckle']);
 
 /** The triangles of a bucket with nobody in the seat, for a car that is parked. */
 export function emptySeat(level: CarLevel, bucket: Bucket): number[] {
+  return leavingOut(level, bucket, DRIVER);
+}
+
+/** The triangles of the shell as seen from inside the helmet. */
+export function fromInside(level: CarLevel): number[] {
+  return leavingOut(level, 'core', ROUND_THE_EYE);
+}
+
+function leavingOut(level: CarLevel, bucket: Bucket, names: ReadonlySet<string>): number[] {
   const { geometry, piece } = decode(level, bucket);
   const index = geometry.index!.array;
   const out: number[] = [];
   for (let i = 0; i < index.length; i += 3) {
-    if (!DRIVER.has(header.pieces[piece[index[i]]]?.[0])) out.push(index[i], index[i + 1], index[i + 2]);
+    if (!names.has(header.pieces[piece[index[i]]]?.[0])) out.push(index[i], index[i + 1], index[i + 2]);
   }
   return out;
 }
@@ -142,7 +155,11 @@ function decode(level: CarLevel, bucket: Bucket): { geometry: THREE.BufferGeomet
     position[i * 3 + 1] = v[o + 2] * k;
     position[i * 3 + 2] = v[o] * k;
     piece[i] = v[o + 3];
-    const [s, t] = sheetUV(header.pieces[v[o + 3]][1], v[o + 4] * k, v[o + 5] * k, v[o] * k, v[o + 2] * k);
+    const [name, tag] = header.pieces[v[o + 3]];
+    // The flap's underside is the face the car behind sees, and the team writes its name on it.
+    const [s, t] = name === 'DRS flap' && tag === 'carbon'
+      ? viewUV('wingBack', v[o + 1] * k, v[o + 2] * k)
+      : sheetUV(tag, v[o + 4] * k, v[o + 5] * k, v[o] * k, v[o + 2] * k);
     uv[i * 2] = s;
     uv[i * 2 + 1] = t;
     // Octahedral normal.

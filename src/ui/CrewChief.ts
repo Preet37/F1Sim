@@ -130,6 +130,7 @@ export function buildCrewChief(
       accent: opts.accent,
       number: opts.number,
       code: opts.code,
+      wing: opts.teamName,
       crewTimeS: opts.crewTimeS,
       teamId: opts.teamId,
       quality: opts.quality,
@@ -174,7 +175,7 @@ export function buildCrewChief(
   playBtn.addEventListener('click', () => {
     const v = stage.view();
     if (v.playing) stage.pause();
-    else if (stage.durationS - (v.t + 0.8) < 0.05) stage.restart();
+    else if (stage.durationS - (v.t + PitStopStage.LEAD_S) < 0.05) stage.restart();
     else stage.play();
   });
 
@@ -277,7 +278,7 @@ export function buildCrewChief(
   stage.onTick = (v: StopView): void => {
     const r = v.result;
     clockNum.textContent = Math.min(v.t, r.stationaryS).toFixed(2);
-    scrub.value = String(v.t + 0.8);
+    scrub.value = String(v.t + PitStopStage.LEAD_S);
     playBtn.textContent = v.playing ? 'Pause' : 'Play';
 
     // The release light, as four lamps: one per corner, lit as that corner's

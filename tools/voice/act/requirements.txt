@@ -1,0 +1,9 @@
+torch==2.6.0
+onnxruntime==1.32.0
+numpy==2.4.6
+scipy==1.17.1
+soundfile==0.14.0
+tokenizers==0.22.2
+qwen-tts==0.1.1
+transformers==4.57.3
+# convert.py also wants onnx, and ear.py runs in a Python of its own with sherpa-onnx==2.0.4

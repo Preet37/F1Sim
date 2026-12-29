@@ -576,6 +576,9 @@ export interface PitStopProgress {
   elapsedS: number;
   /** How far the car is off the ground, 0..1. */
   jack: number;
+  /** The two ends of it: the back goes up and comes down a moment before the front. */
+  jackFront: number;
+  jackRear: number;
   /** Per corner, in `WHEEL_CORNERS` order. */
   corners: readonly CornerProgress[];
   /** The front wing crew's work, 0..1, or 0 when there is none. */
@@ -598,17 +601,74 @@ export interface PitStopProgress {
  * per wheel is worth it at all.
  */
 const CORNER_PLAN: { from: number; to: number }[] = [
-  { from: 0.00, to: 0.34 },  // loosening
-  { from: 0.30, to: 0.55 },  // removing
-  { from: 0.48, to: 0.72 },  // fitting
-  { from: 0.66, to: 1.00 },  // tightening
+  { from: 0.00, to: 0.30 },  // loosening
+  { from: 0.29, to: 0.53 },  // removing
+  { from: 0.47, to: 0.71 },  // fitting
+  { from: 0.69, to: 1.00 },  // tightening
 ];
+
+/** The gun is on the nut before the jacks have finished: this far into the lift. */
+const GUN_ON_S = JACKS_UP_S * 0.6;
+/** No two guns start together. The most one is behind another, seconds. */
+const GUN_STAGGER_S = 0.07;
+
+/** When each part of one corner's work starts and ends, seconds after the car stopped. */
+export interface CornerClock {
+  start: number;
+  loosened: number;
+  offFrom: number; offTo: number;
+  onFrom: number; onTo: number;
+  tightFrom: number; done: number;
+  /** Seconds this corner's own trouble put into it, and what it was. */
+  lostS: number; problem: PitProblem | null;
+}
+
+export const makeCornerClock = (): CornerClock => ({
+  start: 0, loosened: 0, offFrom: 0, offTo: 0, onFrom: 0, onTo: 0, tightFrom: 0, done: 0, lostS: 0, problem: null,
+});
+
+/**
+ * One corner's own times.
+ *
+ * Trouble is put where it happens and the rest of the corner goes on at its own
+ * pace: a gun that slips is longer getting the nut off, a wheel that is late
+ * leaves the hub bare, a crossed nut is on and off and on again.
+ */
+export function cornerClock(r: PitStopResult, i: number, into: CornerClock): CornerClock {
+  const c = r.corners[i];
+  const hold = r.holdBeforeWorkS;
+  // Out of the time itself, so that asking twice, or in a replay, is the same answer.
+  const late = (c.doneS * 13.7) % 1 * GUN_STAGGER_S;
+  const start = Math.min(hold + GUN_ON_S + late, c.doneS);
+  const work = c.doneS - start;
+  let clean = work;
+  if (c.problem) {
+    let sum = 0, n = 0;
+    for (const o of r.corners) if (!o.problem) { sum += o.doneS - start; n++; }
+    clean = Math.min(work * 0.92, n ? sum / n : work * 0.6);
+  }
+  const lost = work - clean;
+  const at = (k: number): number => start + clean * k;
+  const slip = c.problem === 'gun-slip' ? lost : 0;
+  const wait = slip + (c.problem === 'wheel-late' ? lost : 0);
+  into.start = start;
+  into.loosened = at(CORNER_PLAN[0].to) + slip;
+  into.offFrom = at(CORNER_PLAN[1].from) + slip; into.offTo = at(CORNER_PLAN[1].to) + slip;
+  into.onFrom = at(CORNER_PLAN[2].from) + wait; into.onTo = at(CORNER_PLAN[2].to) + wait;
+  into.tightFrom = at(CORNER_PLAN[3].from) + wait;
+  into.done = c.doneS;
+  into.lostS = lost;
+  into.problem = c.problem;
+  return into;
+}
+const _clock = makeCornerClock();
 
 const span = (t: number, from: number, to: number): number => {
   if (t <= from) return 0;
   if (t >= to) return 1;
   return (t - from) / (to - from);
 };
+const ease = (t: number): number => t * t * (3 - 2 * t);
 
 /**
  * Where a resolved stop has got to `elapsedS` after the car stopped.
@@ -632,17 +692,17 @@ export function pitStopProgress(
   const up = span(elapsedS, hold, hold + JACKS_UP_S);
   const down = span(elapsedS, dropStart, dropEnd);
   into.jack = up * (1 - down);
+  into.jackRear = ease(span(elapsedS, hold + 0.12, hold + 0.36)) * (1 - span(elapsedS, dropStart, dropEnd - 0.03) ** 2);
+  into.jackFront = ease(span(elapsedS, hold + 0.14, hold + 0.38)) * (1 - span(elapsedS, dropStart + 0.03, dropEnd) ** 2);
 
   for (let i = 0; i < r.corners.length; i++) {
-    const c = r.corners[i];
-    const work = c.doneS - hold - JACKS_UP_S;
-    const t = work <= 0 ? 1 : span(elapsedS, hold + JACKS_UP_S, c.doneS);
+    const c = cornerClock(r, i, _clock);
     const p = into.corners[i] as CornerProgress;
-    p.loosening = span(t, CORNER_PLAN[0].from, CORNER_PLAN[0].to);
-    p.removing = span(t, CORNER_PLAN[1].from, CORNER_PLAN[1].to);
-    p.fitting = span(t, CORNER_PLAN[2].from, CORNER_PLAN[2].to);
-    p.tightening = span(t, CORNER_PLAN[3].from, CORNER_PLAN[3].to);
-    p.done = elapsedS >= c.doneS;
+    p.loosening = span(elapsedS, c.start, c.loosened);
+    p.removing = span(elapsedS, c.offFrom, c.offTo);
+    p.fitting = span(elapsedS, c.onFrom, c.onTo);
+    p.tightening = span(elapsedS, c.tightFrom, c.done);
+    p.done = elapsedS >= c.done;
   }
 
   // The nose crew work through the whole stop when there is a nose to change,
@@ -677,6 +737,8 @@ export function makePitStopProgress(): PitStopProgress {
     phase: 'waiting',
     elapsedS: 0,
     jack: 0,
+    jackFront: 0,
+    jackRear: 0,
     corners: WHEEL_CORNERS.map(() => ({
       loosening: 0, removing: 0, fitting: 0, tightening: 0, done: false,
     })),

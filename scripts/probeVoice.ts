@@ -6,6 +6,10 @@ import { PLACES } from '../src/audio/phrases';
 import type { Book } from '../src/audio/script/build';
 import { RADIO } from '../src/audio/script/radio';
 import { CIRCUIT_TALK, RACE } from '../src/commentary/script/race';
+import { preRace, reasons, type SeasonFacts } from '../src/commentary/PreRace';
+import { SHOW } from '../src/commentary/script/show';
+import { CIRCUITS, getCircuit } from '../src/data/tracks/circuits';
+import { RaceEngine } from '../src/race/RaceEngine';
 import { TOLD } from '../src/commentary/script/told';
 import type { CarEntry } from '../src/race/CarEntry';
 import { RaceWatch, type RaceEvent } from '../src/commentary/RaceWatch';
@@ -16,6 +20,7 @@ import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, t
  *
  *   FILES      every line in the script has a recording, no recording is for a line that
  *              is gone, and all of it together is small enough to send.
+ *   SHOW       what is said before a race has words, has every name filled in, and is true.
  *   COVERAGE   every kind of thing that happens in a race is talked about by somebody.
  *   TRUTH      the place, the name and the lap in a line are what they were when it was
  *              said, and nobody talks about a car that is out as if it were racing. The
@@ -34,7 +39,7 @@ import { diskBank, recorded, transcript, voiceRace, type Line, type VoiceRace, t
  */
 const AGAIN_S = 180;
 /** All of the files together, and one file of a career, which is fetched while somebody waits. */
-const MOST_MB = 52;
+const MOST_MB = 65;
 const MOST_CAREER_MB = 2;
 
 let bad = 0;
@@ -99,10 +104,56 @@ function files(): void {
   console.log('        ' + sizes.slice(0, 12).map(([n, b]) => `${n} ${(b / 1e3).toFixed(0)} kB`).join(', '));
 }
 
+// --- The show before a race ----------------------------------------------------------------------
+
+/** Every circuit and every kind of season: each beat has words, each hole is filled, and what is claimed is so. */
+function show(): void {
+  console.log('\nSHOW');
+  const none: string[] = [], open: string[] = [], wrong: string[] = [], used = new Set<string>();
+  let beats = 0;
+  const books = [SHOW, CIRCUIT_TALK];
+  const season = (engine: RaceEngine, o: Partial<SeasonFacts>): SeasonFacts => {
+    const [a, b] = engine.standings;
+    return { before: 5, after: 5, leader: a.driver.id, second: b.driver.id, gap: 40, last: 6, debut: false, home: false, ...o };
+  };
+  for (const { id } of CIRCUITS) for (const [laps, wet] of [[5, 0], [20, 0.8], [44, 0]]) {
+    const engine = new RaceEngine(getCircuit(id), { kind: 'race', name: 'Grand Prix', durationS: 0, laps, playerIndex: (laps * 7 + id.length) % 20, standingStart: true, pitLaneStart: false, seed: 5 });
+    if (wet) engine.weather.forceRain(wet, true);
+    const me = engine.playerCar!, mine = me.driver.id;
+    const seasons: [SeasonFacts | null, string | null][] = [
+      [null, null],
+      [season(engine, { before: 0, leader: null, second: null, gap: 0, last: null }), 'first'],
+      [season(engine, { before: 0, leader: null, second: null, gap: 0, last: null, debut: true }), 'debut'],
+      [season(engine, { after: 0, gap: 25 }), 'final'], [season(engine, { after: 0, gap: 26 }), 'last'],
+      [season(engine, { leader: mine, gap: 40 }), 'leading'],
+      [season(engine, { leader: engine.standings.find((c) => c !== me)!.driver.id, second: mine, gap: 4 }), 'close'],
+      [season(engine, { last: 1 }), 'won'], [season(engine, { last: 0 }), 'stopped'], [season(engine, { home: true }), 'home'],
+    ];
+    for (const [facts, first] of seasons) {
+      const why = reasons(engine, facts).map((b) => b.say[0][0].slice('show.why.'.length));
+      if (first && !why.includes(first) || first === 'last' && why.includes('final')) wrong.push(`${id}: ${first} is not among ${why.join(', ')}`);
+      for (const b of preRace(engine, facts)) {
+        beats++;
+        for (const [key, fills] of [...b.say, ...(b.then ? [[b.then] as const] : [])] as [string, Record<string, unknown>?][]) {
+          const ways = books.map((x) => x.get(key)).find(Boolean);
+          if (!ways) { none.push(key); continue; }
+          used.add(key);
+          for (const w of ways) for (const t of w.turns) for (const [, hole] of t.text.matchAll(/\{(\w+)\}/g)) if (!fills?.[hole]) open.push(`${t.id} {${hole}}`);
+        }
+      }
+    }
+  }
+  check(none.length === 0, 'every subject has words', `${beats} subjects${some(none)}`);
+  check(open.length === 0, 'every hole in them is filled', open.length ? some(open) : '');
+  check(wrong.length === 0, 'the reason today matters is the true one', wrong.length ? some(wrong) : '');
+  const never = [...SHOW.keys()].filter((k) => !used.has(k) && !k.startsWith('show.weather.') && !k.startsWith('show.front') && k !== 'show.why.any');
+  check(never.length === 0, 'nothing is written that is never said', never.join(', '));
+}
+
 // --- Reading a line back ---------------------------------------------------------------------------
 
 const PHRASES = new Map<string, Phrase>();
-for (const book of [RADIO, RACE, CIRCUIT_TALK, TOLD] as Book[]) for (const ways of book.values()) for (const w of ways) for (const p of w.turns) PHRASES.set((book === RADIO ? 'radio ' : '') + p.id, p);
+for (const book of [RADIO, RACE, CIRCUIT_TALK, TOLD, SHOW] as Book[]) for (const ways of book.values()) for (const w of ways) for (const p of w.turns) PHRASES.set((book === RADIO ? 'radio ' : '') + p.id, p);
 const phraseOf = (l: Line): Phrase | undefined => PHRASES.get((l.who === 'engineer' || l.who === 'driver' ? 'radio ' : '') + l.key);
 
 /** What was in the holes, read from the words that were said. */
@@ -205,8 +256,9 @@ const RACES: (VoiceRaceOptions & { name: string })[] = [
     name: 'Monza, six laps, the player on pole', circuit: 'monza', laps: 6, seed: 4, player: 0,
     stage: once([
       // As if somebody had driven into it, because it is the hit that the wall talks about.
-      [170, (e, me) => { (e as unknown as { applyContactDamage(c: CarEntry, impact: number, zone: 'front'): void }).applyContactDamage(me, 0.8, 'front'); }],
-      [220, (_, me) => { me.penalties.push({ kind: 'time-5s', reason: 'Speeding in the pit lane', lap: 3, timeS: 5, served: false }); me.penaltySeconds += 5; }],
+      // After the first quiet lap: that comes at 179 s with the 2026 car, and came at 168 before.
+      [190, (e, me) => { (e as unknown as { applyContactDamage(c: CarEntry, impact: number, zone: 'front'): void }).applyContactDamage(me, 0.8, 'front'); }],
+      [240, (_, me) => { me.penalties.push({ kind: 'time-5s', reason: 'Speeding in the pit lane', lap: 3, timeS: 5, served: false }); me.penaltySeconds += 5; }],
     ]),
   },
   { name: 'Spa, five laps, and it rains', circuit: 'spa', laps: 5, seed: 23, player: 6, rainAt: 200 },
@@ -239,6 +291,7 @@ function manners(r: VoiceRace): { booth: number; radio: number; quiet: number; c
 
 async function main(): Promise<void> {
   files();
+  show();
   if (process.argv.includes('--files')) return;
 
   const seen = new Set<string>();

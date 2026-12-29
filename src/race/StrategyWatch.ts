@@ -232,6 +232,9 @@ export class StrategyWatch {
     }
     if (which === 2) {
       if (!mate || mate.retired || mate.inPitLane) return null;
+      // In the middle of a fight the place is not a fact yet: it can change while it is being said.
+      const chaser = standings[mate.position];
+      if ((mate.position > 1 && mate.interval < 1) || (chaser && chaser !== car && !chaser.retired && chaser.interval < 1)) return null;
       return { kind: 'mate', who: mate.driver.lastName, position: mate.position, ahead: mate.position < car.position, gapS: Math.abs(mate.gapToLeader - car.gapToLeader), stops: mate.pitStops };
     }
     if (!ctx.fullPoints) return null;

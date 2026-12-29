@@ -32,7 +32,7 @@ export function buildRanges(
 ): THREE.Mesh | null {
   const layers = look.skyline.filter((l) => l.kind === 'ridge');
   if (layers.length === 0) return null;
-  const pos: number[] = [], col: number[] = [], cap: number[] = [], haze: number[] = [], lean: number[] = [], uv: number[] = [], index: number[] = [];
+  const pos: number[] = [], col: number[] = [], cap: number[] = [], haze: number[] = [], lean: number[] = [], uv: number[] = [], tall: number[] = [], index: number[] = [];
   const N = sheet.size, H = sheet.height;
   const at = (u: number, v: number): number => {
     const x = (((u % 1) + 1) % 1) * N - 0.5, y = (((v % 1) + 1) % 1) * N - 0.5;
@@ -66,9 +66,10 @@ export function buildRanges(
         const dr = (l.height * k * (rise(r + 4) - rise(r - 4))) / 8 * (flat + (1 - flat) * land);
         lean.push(Math.sin(a) * dr, -Math.cos(a) * dr, (high * (1 - flat) * 1.25) / wide / TILT);
         uv.push(u, v);
+        tall.push(y);
         col.push(base.r * dim, base.g * dim, base.b * dim);
         cap.push(top.r * dim, top.g * dim, top.b * dim, l.cap ? y / l.height - l.cap.above : -1);
-        haze.push((l.haze ?? 700) * (1.35 - 0.42 * Math.min(1, y / l.height)));
+        haze.push((l.haze ?? 700) * (0.92 - 0.38 * Math.min(1, y / l.height)));
         if (i < n && j < rows) {
           const o = first + i * (rows + 1) + j;
           index.push(o, o + rows + 1, o + 1, o + 1, o + rows + 1, o + rows + 2);
@@ -86,16 +87,17 @@ export function buildRanges(
   geo.setAttribute('aHaze', new THREE.Float32BufferAttribute(haze, 1));
   geo.setAttribute('aLean', new THREE.Float32BufferAttribute(lean, 3));
   geo.setAttribute('aSquare', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('aTall', new THREE.Float32BufferAttribute(tall, 1));
   geo.setIndex(index);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uSlopes = { value: sheet.slopes };
     s.uniforms.uNight = { value: night ? 1 : 0 };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aHaze; attribute vec4 aCap; attribute vec3 aLean; attribute vec2 aSquare; varying vec4 vCap; varying vec3 vLean; varying vec2 vSquare;')
-      .replace('#include <fog_vertex>', '#ifdef USE_FOG\nvFogDepth = aHaze;\n#endif\nvCap = aCap; vLean = aLean; vSquare = aSquare;');
+      .replace('#include <common>', '#include <common>\nattribute float aHaze; attribute vec4 aCap; attribute vec3 aLean; attribute vec2 aSquare; attribute float aTall; varying float vTall; varying vec4 vCap; varying vec3 vLean; varying vec2 vSquare;')
+      .replace('#include <fog_vertex>', '#ifdef USE_FOG\nvFogDepth = aHaze;\n#endif\nvCap = aCap; vLean = aLean; vSquare = aSquare; vTall = aTall;');
     s.fragmentShader = matte(s.fragmentShader)
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uSlopes; uniform float uNight; varying vec4 vCap; varying vec3 vLean; varying vec2 vSquare; vec3 gSlope = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uSlopes; uniform float uNight; varying float vTall; varying vec4 vCap; varying vec3 vLean; varying vec2 vSquare; vec3 gSlope = vec3(0.0, 1.0, 0.0);')
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         vec3 land = texture2D(uSlopes, vSquare).xyz, grain = texture2D(uSlopes, vSquare * 7.0 + 0.31).xyz, wide = texture2D(uSlopes, vSquare.yx * 0.63 + 0.17).xyz;
@@ -103,12 +105,14 @@ export function buildRanges(
         vec2 tip = land.xy * 2.0 - 1.0;
         tip /= sqrt(max(0.06, 1.0 - dot(tip, tip)));
         vec2 fine = (grain.xy * 2.0 - 1.0) * 0.32;
-        gSlope = normalize(vec3(-vLean.xy + tip * vLean.z + fine * min(1.0, vLean.z + 0.15), 1.0).xzy);
+        // Trees fill the small gullies in: a wooded slope is rounder than the ground under it.
+        gSlope = normalize(vec3(-vLean.xy + tip * vLean.z * 0.5 + fine * min(1.0, vLean.z + 0.15), 1.0).xzy);
         float steep = 1.0 - gSlope.y, gully = land.z;
         // Woods, crown by crown, and meadows on the easy ground.
         // A wood ends at a line, and is darker than grass by half: without that a mountain is a green cloth.
-        vec3 wood = diffuseColor.rgb * vec3(0.5, 0.56, 0.55) * (0.45 + 1.1 * leaf) * (0.75 + 0.5 * grain.z);
-        float open = smoothstep(0.49, 0.53, wide.z * 0.5 + grain.z * 0.32 + (1.0 - gully) * 0.18 + (leaf - 0.5) * 0.16 + 0.02) * smoothstep(0.5, 0.2, steep);
+        vec3 wood = diffuseColor.rgb * mix(vec3(0.24, 0.31, 0.27), vec3(0.42, 0.45, 0.3), smoothstep(0.4, 0.62, wide.z * 0.6 + grain.z * 0.4)) * (0.35 + 1.3 * leaf) * (0.7 + 0.6 * grain.z);
+        // Fields lie at the foot of it. Let up along the crests, they were pale lines that made it cloth again.
+        float open = smoothstep(0.49, 0.53, wide.z * 0.56 + grain.z * 0.36 + (leaf - 0.5) * 0.16 + 0.06) * smoothstep(0.34, 0.14, steep) * smoothstep(150.0, 60.0, vTall + (wide.z - 0.5) * 90.0);
         wood = mix(wood, diffuseColor.rgb * vec3(1.35, 1.22, 0.92) * (0.85 + 0.3 * leaf), open);
         if (vCap.a > -0.9) {
           float snow = smoothstep(0.55, 0.75, vCap.g / (1.0 - 0.93 * uNight));
@@ -118,7 +122,7 @@ export function buildRanges(
           wood = mix(wood, stone, smoothstep(-0.34, 0.12, up + (steep - 0.3) * 0.5));
           wood = mix(wood, vCap.rgb, snow * smoothstep(-0.05, 0.12, up) * smoothstep(0.92, 0.34, steep));
         }
-        diffuseColor.rgb = wood * (0.7 + 0.3 * smoothstep(0.1, 0.62, gully));`)
+        diffuseColor.rgb = wood * (0.78 + 0.22 * smoothstep(0.1, 0.62, gully));`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mat3(viewMatrix) * gSlope);')
       // Miles of air are bluer than the haze over the next field.
       .replace('#include <fog_fragment>', `#ifdef USE_FOG

@@ -338,6 +338,22 @@ const SHAFT_FRAG = /* glsl */`
       if (disc <= 0.0) continue;
       float t0 = max(along - sqrt(disc), 0.0);
       float t1 = min(along + sqrt(disc), end);
+      // And of that only what is inside the cone. Walked across the whole sphere the
+      // few steps mostly missed it, and a beam came out as a pattern of dots.
+      vec3 o = eye - lamp;
+      float da = dot(ray, aim), oa = dot(o, aim);
+      const float EDGE = 0.84 * 0.84;
+      float qa = da * da - EDGE, qb = oa * da - EDGE * dot(o, ray), qc = oa * oa - EDGE * dot(o, o);
+      float root = qb * qb - qa * qc;
+      if (qa < 0.0) {
+        if (root <= 0.0) continue;
+        root = sqrt(root);
+        float in_ = (-qb + root) / qa, out_ = (-qb - root) / qa;
+        if (oa + da * 0.5 * (in_ + out_) < 0.0) continue;
+        t0 = max(t0, in_);
+        t1 = min(t1, out_);
+      } else if (da > 0.0) t0 = max(t0, (-qb + sqrt(max(root, 0.0))) / qa);
+      else t1 = min(t1, (-qb - sqrt(max(root, 0.0))) / qa);
       if (t1 <= t0) continue;
       float dt = (t1 - t0) / 7.0;
       float glow = 0.0;
@@ -346,7 +362,7 @@ const SHAFT_FRAG = /* glsl */`
         float d = length(v) + 0.01;
         glow += smoothstep(0.84, 0.97, dot(v, aim) / d) / (1.0 + d * d * 0.012) * (1.0 - smoothstep(30.0, 44.0, d));
       }
-      sum += vec3(1.0, 0.96, 0.85) * glow * dt * uMist * uBeam[b].w * 9.0;
+      sum += vec3(1.0, 0.96, 0.85) * glow * dt * uMist * uBeam[b].w * 5.5;
     }
     return sum;
   }

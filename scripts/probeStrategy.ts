@@ -54,7 +54,11 @@ for (const def of CIRCUITS) {
       `${def.id}/${driver.code}: medium life ${life.medium.toFixed(1)} is outside the model's clamp`);
     check(life.soft < life.medium && life.medium < life.hard,
       `${def.id}/${driver.code}: compounds are not ordered by life`);
-    check(loss > 9 && loss < 15,
+    // The lane's own cost is driven and timed by `probe:pitloss`, to a second and a half. This used to
+    // ask for 9 to 15 s, from before anybody had driven it. What is left to check here is that the
+    // strategist adds a believable stop to the measured lane, and nothing else.
+    const standing = loss - def.pitLane.transitLossS;
+    check(standing > 1.8 && standing < 4 && loss > 17 && loss < 32,
       `${def.id}/${driver.code}: a stop costs ${loss.toFixed(1)}s, which is not a pit stop`);
 
     const options = strategyOptions(team, driver, def, laps);

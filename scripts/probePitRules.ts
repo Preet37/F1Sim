@@ -11,6 +11,7 @@ import type { CarEntry } from '../src/race/CarEntry';
 import { PHYSICS_DT } from '../src/core/SimClock';
 import { makePitStopProgress, pitStopProgress, resolvePitStop } from '../src/race/PitStopChoreography';
 import { Rng } from '../src/core/MathUtils';
+import { pitLaneGeometry } from '../src/track/PitGeometry';
 
 const failures: string[] = [];
 const check = (ok: boolean, msg: string): void => {
@@ -52,6 +53,37 @@ function deploy(e: RaceEngine): void {
 function notes(e: RaceEngine, car: CarEntry): string[] {
   return e.raceControl.messages
     .filter((m) => m.carIndex === car.index && m.team).map((m) => m.team!.kind);
+}
+
+// --- The line at the exit -------------------------------------------------
+console.log('The solid line at the pit exit');
+{
+  const swerve = (cross: boolean): RaceEngine => {
+    const e = race('silverstone', 20, 0);
+    const me = e.cars[0], road = pitLaneGeometry(e.track.def, e.track.length);
+    only(e, [me]);
+    const out = (road.splitS + road.exitU + 12) % e.track.length;
+    const { inner, outer } = road.edgesAt(road.exitU + 12, e.track.halfWidthAt(out));
+    me.placeOnTrack(e.track, out, road.sign * (cross ? inner - 1.6 : (inner + outer) / 2), 22);
+    me.blendRemainingM = 250;
+    for (let t = 0; t < 0.5; t += PHYSICS_DT) e.step();
+    return e;
+  };
+  const mine = (e: RaceEngine): number => e.cars[0].penalties.filter((p) => /pit exit/.test(p.reason)).length;
+  const over = swerve(true), kept = swerve(false);
+  check(mine(over) === 1 && over.cars[0].penaltySeconds === 5, `all of the car over it: ${mine(over)} penalty, ${over.cars[0].penaltySeconds} s`);
+  check(mine(kept) === 0, `in the middle of the road out: ${mine(kept)} penalties`);
+
+  // The rest of the field must be able to do what the player is punished for.
+  let stops = 0, crossed = 0;
+  for (const id of ['monaco', 'silverstone', 'suzuka']) {
+    const e = race(id, 20, -1), some = e.cars.filter((_, i) => i % 5 === 0);
+    only(e, some);
+    some.forEach((c, i) => { put(e, c, e.track.def.pitLane.entryS - 700 - i * 70); c.physics.rearTires.wear = c.physics.frontTires.wear = 0.23; });
+    for (let t = 0; t < 100; t += PHYSICS_DT) e.step();
+    for (const c of some) { stops += c.pitStops; crossed += c.penalties.filter((p) => /pit exit/.test(p.reason)).length; }
+  }
+  check(stops >= 6 && crossed === 0, `${stops} stops by computer-driven cars, ${crossed} over the line`);
 }
 
 // --- Two cars, one crew ---------------------------------------------------

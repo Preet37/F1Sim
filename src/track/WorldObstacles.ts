@@ -251,6 +251,10 @@ const BARRIER_ROAD_CLEARANCE_M = 2.0;
 const BARRIER_SAME_ROAD_M = 70;
 /** Most a barrier may step in or out between adjacent nodes, metres. */
 const BARRIER_SLOPE_M = 0.35;
+/** Further round the lap than this and a road alongside is another road, metres. */
+const NEXT_ROAD_M = 40;
+/** The kerb, at least, is always the driver's own. */
+const NEXT_ROAD_MIN_M = 1.4;
 
 /**
  * True where the trackside barrier gives way to the paddock or the pit lane.
@@ -271,6 +275,36 @@ export function barrierSuppressed(
   // roads, and suppressing it there leaves the track edge running into space.
   const u = pit.u(track.dist[node]);
   return u > pit.entryOpenU - 25 && u < pit.exitU + 25;
+}
+
+/**
+ * Half the ground between this road and the next one over on that side, edge to edge.
+ *
+ * Monaco's hairpin has three metres between its legs and up to nine of height, so
+ * no wall fits, and the limit let a car out onto the road below. Roads that cross
+ * are not beside each other, and are left alone.
+ */
+function halfwayToNextRoad(track: TrackSpline, i: number, side: -1 | 1): number {
+  const { count, px, pz, nx, nz, tx, tz, width } = track;
+  const step = track.length / count;
+  let best = Infinity;
+  for (let j = 0; j < count; j++) {
+    const apart = Math.abs(i - j);
+    if (Math.min(apart, count - apart) * step < NEXT_ROAD_M) continue;
+    const dx = px[j] - px[i], dz = pz[j] - pz[i];
+    const across = (dx * nx[i] + dz * nz[i]) * side;
+    if (across <= 0 || Math.abs(dx * tx[i] + dz * tz[i]) > step) continue;
+    if (Math.abs(tx[i] * tx[j] + tz[i] * tz[j]) < 0.7) continue;
+    const gap = across - (width[i] + width[j]) * 0.5;
+    if (gap > 0) best = Math.min(best, gap);
+  }
+  return Math.max(best * 0.5, NEXT_ROAD_MIN_M);
+}
+
+/** How far out the inside of a bend goes before it folds over itself; no limit on the outside. */
+function insideOfBend(kappa: number, side: -1 | 1, halfWidth: number): number {
+  if (side * kappa >= 0 || Math.abs(kappa) <= 1e-4) return Infinity;
+  return Math.max(BARRIER_MIN_OFFSET_M, 0.7 / Math.abs(kappa) - halfWidth);
 }
 
 /**
@@ -368,12 +402,11 @@ export function barrierOffsets(
       }
 
       const kappa = track.curvature[i];
-      // Positive curvature turns toward positive lateral, i.e. toward the left
-      // side, so the LEFT barrier is the inner one there.
-      const inner = (side > 0 && kappa > 0) || (side < 0 && kappa < 0);
-      if (inner && Math.abs(kappa) > 1e-4) {
-        cap = Math.min(cap, Math.max(BARRIER_MIN_OFFSET_M, 0.7 / Math.abs(kappa) - hw));
-      }
+      // Positive curvature is a RIGHT turn and positive lateral is the LEFT, so the
+      // inner barrier is the one on the other side of the sign. This was the wrong
+      // way round for months: every tight corner had its outside wall squeezed up
+      // against the kerb, and its inside one left out where it folds over itself.
+      cap = Math.min(cap, insideOfBend(kappa, side, hw));
 
       // Walk outward and keep the largest offset that is still clear.
       for (let d = cap; d >= BARRIER_MIN_OFFSET_M; d -= 1) {
@@ -471,7 +504,12 @@ export function containmentOffsets(
     for (let i = 0; i < count; i++) if (src[i] > 0) { anyWall = true; break; }
     if (!anyWall) continue;
 
-    for (let i = 0; i < count; i++) arr[i] = src[i] > 0 ? src[i] : Infinity;
+    // Where no wall fits, the inside of a bend is still the inside of a bend, and
+    // the next piece of road along is still somebody else's.
+    for (let i = 0; i < count; i++) {
+      arr[i] = src[i] > 0 ? src[i] : Math.min(
+        insideOfBend(track.curvature[i], side, track.width[i] * 0.5), halfwayToNextRoad(track, i, side));
+    }
 
     // Two wrapped sweeps, forward then back: the standard way to take a
     // minimum over "value at j, plus the cost of walking from j to i".
@@ -664,6 +702,52 @@ export function footprintOf(item: SceneryItem): Footprint {
     halfX: item.spanX * 0.5,
     halfZ: item.spanZ * 0.5,
   };
+}
+
+/** Do two footprints overlap, or come nearer than `gap` metres along either's own sides? */
+export function clash(a: Footprint, b: Footprint, gap = 0): boolean {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const f of [a, b]) for (const across of [true, false]) {
+    const ux = across ? f.cos : f.sin, uz = across ? -f.sin : f.cos;
+    let half = gap;
+    for (const g of [a, b]) half += g.halfX * Math.abs(g.cos * ux - g.sin * uz) + g.halfZ * Math.abs(g.sin * ux + g.cos * uz);
+    if (Math.abs(dx * ux + dz * uz) > half) return false;
+  }
+  return true;
+}
+
+/** Room kept round a stand, metres: a gangway to the next one, and a tree's branches. */
+const STAND_GAP_M = 1.5;
+const TREE_GAP_M = 3.2;
+
+/**
+ * Leaves out what would be built into something else.
+ *
+ * Each slot along the lap was placed against the road and against nothing else, so
+ * the trackside stands opposite the pits stood inside the main ones, with rows of
+ * seats coming out through their side walls, and trees grew up through the roofs.
+ */
+function withoutClashes(layout: readonly SceneryItem[], mains: readonly SceneryItem[]): SceneryItem[] {
+  const stands = mains.map(footprintOf), blocks: Footprint[] = [];
+  const kept = new Set<SceneryItem>();
+  for (const item of layout) {
+    if (item.kind !== 'grandstand') continue;
+    const f = footprintOf(item);
+    if (stands.some((g) => clash(f, g, STAND_GAP_M))) continue;
+    stands.push(f);
+    kept.add(item);
+  }
+  for (const item of layout) {
+    if (item.kind !== 'building') continue;
+    const f = footprintOf(item);
+    if (!stands.some((g) => clash(f, g, STAND_GAP_M))) { kept.add(item); blocks.push(f); }
+  }
+  for (const item of layout) {
+    if (item.kind !== 'tree') continue;
+    const f = footprintOf(item);
+    if (![...stands, ...blocks].some((g) => clash(f, g, TREE_GAP_M))) kept.add(item);
+  }
+  return layout.filter((i) => kept.has(i));
 }
 
 /**
@@ -1284,8 +1368,8 @@ export function buildWorldModel(track: TrackSpline): WorldModel {
   const pit = pitLaneGeometry(track.def, track.length);
   const offsets = barrierOffsets(track, keepOut, pit);
   const barrier = barrierSegments(track, offsets, BARRIER_STEP_NODES);
-  const scenery = buildSceneryLayout(track, keepOut);
-  scenery.push(...buildMainStands(track, keepOut));
+  const mains = buildMainStands(track, keepOut);
+  const scenery = [...withoutClashes(buildSceneryLayout(track, keepOut), mains), ...mains];
   const containment = containmentOffsets(track, offsets, pit);
   const { drawn, flyovers } = spanFlyovers(track, offsets, containment, pit);
   return {

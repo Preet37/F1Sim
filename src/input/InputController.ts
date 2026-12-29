@@ -268,7 +268,13 @@ export class InputController {
   targetThrottle = 0;
   targetBrake = 0;
 
-  /** True while the player is asking for DRS. */
+  /**
+   * What the wing button does, which goes with the car. 'drs' opens the flap of
+   * a junior car. On a 2026 car 'hand' opens both wings, and 'auto' leaves them
+   * to the car, so the same button gives full electric power instead.
+   */
+  wings: 'drs' | 'auto' | 'hand' = 'drs';
+  /** True while the wing button is held. */
   drsHeld = false;
   /** True while reverse is being requested from the keyboard/gamepad. */
   reverseHeld = false;
@@ -358,7 +364,9 @@ export class InputController {
   /** Full battery power for as long as the button is held. */
   private overtakeHeld = false;
   /** What the battery is being asked for this frame. */
-  get ersModeNow(): ErsMode { return this.overtakeHeld ? 'overtake' : this.ersMode; }
+  get ersModeNow(): ErsMode {
+    return this.overtakeHeld || (this.wings === 'auto' && this.drsHeld) ? 'overtake' : this.ersMode;
+  }
 
   /** Which source produced the most recent meaningful input. */
   lastSource: InputSource = 'keyboard';
@@ -1173,7 +1181,8 @@ export class InputController {
     out.steer = steer;
     out.throttle = throttle;
     out.brake = brake;
-    out.drsRequested = this.drsHeld;
+    out.drsRequested = this.drsHeld && this.wings !== 'auto';
+    out.wingsByHand = this.wings === 'hand';
     out.ersMode = this.ersModeNow;
     // 0 is "automatic", and it is published from the MODE rather than from the
     // number. Publishing the raw number is what made the old request a latch:

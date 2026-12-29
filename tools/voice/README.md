@@ -34,6 +34,37 @@ takes minutes and not hours.
 A line that has been changed and not been recorded again is not played with the old words. The game
 picks another one, or shows it as text.
 
+## Acting
+
+Two models speak in the game. The older one, above, reads. The other acts: it hears a clip of ten
+seconds of a person in a mood, in `refs/`, and says the line the way that clip was said. `ACTED` in
+`cast.ts` has who is acted and in which files, and `acted` in a voice has which clip each style is
+played after. An acted line is made in two steps, and only the second needs nothing but this folder:
+
+    ve/bin/python tools/voice/record.py --script story.json     # the lines nobody has acted yet
+    qw/bin/python tools/voice/act/plan.py story.json plan.json ivan,hanne
+    qw/bin/python tools/voice/act/speak.py plan.json tools/voice/.cache/acted
+    ve/bin/python tools/voice/record.py --only 'story-*'         # cuts, mouths, packs
+
+`speak.py` makes four takes of a line and keeps one: the words have to be right to somebody who only
+hears them, it has to be the same person, nothing may click or be cut off, no silence is longer than
+three quarters of a second, and of what is left the liveliest wins. It takes about three to five
+seconds for each second of speech on two threads, needs 5 GB, and goes on where it stopped.
+
+| `act/` | |
+|---|---|
+| `people.py`, `design.py` | who everybody is, in words, and the model that invents a clip from that |
+| `same.py` | gives all the clips of one person one voice, because the inventor makes a new one each time |
+| `alive.py` | how much a line moves in pitch, loudness and tempo, and whether it is broken |
+| `align.py` | when every sound is said, for the mouth and the cuts |
+| `words.py`, `ear.py` | what was heard, and whether that is what was written |
+| `turbo.py`, `convert.py` | the model that speaks, and what makes its weights ready |
+| `where.py` | where the models are |
+
+**To have something said again**, add one to its number in `act/again.json`: under `clips` for everything
+that is played after a clip, which is needed when the clip changes, and under `lines` for one line, by
+its `id` in what `--script` writes.
+
 ## Where the words are
 
 | What | Where |

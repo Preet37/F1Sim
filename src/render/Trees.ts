@@ -54,6 +54,10 @@ const DITHER = /* glsl */`
 /** The low side of a crown sees more sky than a solid ball's would. */
 const OPEN = 'normal = normalize(normal + mat3(viewMatrix) * vec3(0.0, 0.55 * (1.0 - normal.y * 0.5), 0.0));';
 
+/** A cherry's pink is for its blossom. On its grey bark the same tint is violet. */
+const TINTED = /* glsl */`
+  vec3 tinted(vec3 c, vec3 tint) { return c * mix(min(tint, vec3(1.0)), tint, smoothstep(0.3, 0.55, 1.0 - c.b / max(c.g, 0.001))); }`;
+
 /** Leaves let light through: brighter and yellower toward the sun. */
 const THROUGH = /* glsl */`
   #include <lights_fragment_end>
@@ -121,10 +125,10 @@ function farMaterials(sheet: TreeSheet, shared: Uniforms, smooth: boolean): [THR
     s.vertexShader = s.vertexShader.replace('#include <common>', FAR_HEAD).replace('#include <begin_vertex>', FAR_VERTEX);
     s.fragmentShader = matte(s.fragmentShader)
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uSheet, uBumps; varying vec4 vSheet; varying float vMix, vShown; varying vec3 vFacing, vRight, vTint;${DITHER}`)
+        uniform sampler2D uSheet, uBumps; varying vec4 vSheet; varying float vMix, vShown; varying vec3 vFacing, vRight, vTint;${DITHER}${TINTED}`)
       .replace('#include <color_fragment>', `if (vShown < 0.999 && grain() >= vShown) discard;
         ${FAR_SAMPLE}
-        diffuseColor = vec4(leaves.rgb * vTint, leaves.a);`)
+        diffuseColor = vec4(tinted(leaves.rgb, vTint), leaves.a);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 across = normalize(vRight), toward = normalize(vFacing), over = cross(toward, across);
         #ifdef BUMPS
@@ -173,10 +177,10 @@ function nearMaterial(sheet: TreeSheet, shared: Uniforms, smooth: boolean): THRE
         transformed.xz += vec2(0.8, 0.5) * sway * 0.0045 * uTall * up * up;
         transformed = aAt.xyz + transformed * aAt.w * step(0.001, vShown);`);
     s.fragmentShader = matte(s.fragmentShader)
-      .replace('#include <common>', `#include <common>\nvarying float vShown; varying vec3 vTint;${DITHER}`)
+      .replace('#include <common>', `#include <common>\nvarying float vShown; varying vec3 vTint;${DITHER}${TINTED}`)
       .replace('#include <color_fragment>', `if (vShown < 0.999 && grain() < 1.0 - vShown) discard;
         #include <color_fragment>
-        diffuseColor.rgb *= vTint;
+        diffuseColor.rgb = tinted(diffuseColor.rgb, vTint);
         vec2 texel = fwidth(vMapUv) * 1024.0;
         diffuseColor.a *= 1.0 + max(0.0, log2(max(texel.x, texel.y))) * 0.1;
         // A card seen from its edge is a line. Bark is the strip down the side of the sheet, and is solid.

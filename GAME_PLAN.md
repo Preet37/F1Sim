@@ -4,7 +4,7 @@ Every problem found by going through the whole game, each written as a prompt th
 (or a person) on its own: what the player sees, why it happens and where, exactly what to change, and how to
 know it is right. Items are ticked as they land.
 
-**210 problems found. 209 done, 1 to go.**
+**213 problems found. 212 done, 1 to go.**
 
 | Part | Problems | Done |
 |---|---|---|
@@ -14,7 +14,7 @@ know it is right. Items are ticked as they land.
 | Career, story, My Team and the people | 28 | 28 |
 | Menus and the screen while you drive | 25 | 25 |
 | Sound, scenery, weather and speed | 28 | 27 |
-| Found later, by playing it | 63 | 63 |
+| Found later, by playing it | 66 | 66 |
 
 ## How to use a prompt
 
@@ -1880,6 +1880,33 @@ No `requestFullscreen`, `wakeLock`, service worker or web manifest. Tilt and con
 - **Why it happens.** The nod was driven by a number that jumps to one, and the slow drift of the head changed speed with the talk.
 - **Do this.** Let the nod start at rest and swing in and out, ease the talk in, and keep the drift at one speed (`src/story/people/person.ts`).
 - **It is right when.** `npm run probe:storypeople`, "Starting to speak". Watch any scene in slow motion.
+
+### [x] NEW-64. Everybody is faster than you, always
+
+> **Done.** At Silverstone, Spa, Monza, COTA and Monaco the middle of the field settles within about a second of the player.
+
+- **What the player sees.** On the setting everybody starts with, a careful lap on the keyboard is three to nine seconds slower than the middle of the field.
+- **Why it happens.** One fixed level cannot suit both a keyboard and a wheel, and the one it started on was too hard.
+- **Do this.** Move the field to the lap times of the player, never to the position (`src/race/PaceMatch.ts`), start lower, and remember the level between sessions. Moving the slider turns it off.
+- **It is right when.** `npm run probe:pacematch`, then a whole weekend: the level of one session is where the next one starts.
+
+### [x] NEW-65. Heavy rain cannot be seen
+
+> **Done.** It does.
+
+- **What the player sees.** The badge says heavy rain and the picture looks dry.
+- **Why it happens.** The drops were pale lines one pixel wide, and most were too far away.
+- **Do this.** Fewer metres, more drops, a streak with a width, pointing along its path past the camera (`src/render/Rain.ts`).
+- **It is right when.** Open Spa with `&wet=0.9` on the low setting. It rains, and at speed it comes out of the road ahead.
+
+### [x] NEW-66. A Formula 3 car shows a battery
+
+> **Done.** Gone.
+
+- **What the player sees.** The panel says Battery, 100 per cent, all race long.
+- **Why it happens.** The panel was drawn for every car.
+- **Do this.** Leave it out where the motor has no power (`src/ui/Hud.ts`).
+- **It is right when.** Start a career and drive the first practice.
 
 ---
 

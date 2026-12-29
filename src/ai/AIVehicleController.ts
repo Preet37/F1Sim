@@ -7,7 +7,7 @@ import {
   UNLAP_PACE_MULT, applyNeutralisedLimit, neutralisedLimit, queueHoldMs,
 } from '../physics/NeutralisedLimiter';
 import {
-  PIT_ENTRY_DECEL_MS2, PIT_ENTRY_SCAN_M, PIT_ENTRY_SETTLE_M, PIT_ENTRY_TARGET_SHARE,
+  PIT_ENTRY_DECEL_MS2, pitEntryDecelMs2, PIT_ENTRY_SCAN_M, PIT_ENTRY_SETTLE_M, PIT_ENTRY_TARGET_SHARE,
   PIT_LIMITER_ARM_M, brakeFor, pitEntryTargetMs, pitLimiterSetpointMs,
 } from '../physics/PitLimiter';
 import {
@@ -225,6 +225,14 @@ export interface AIPerception {
   pitBoxAheadM: number;
   /** Where across the pit lane this car belongs: the fast lane, or over by its box. */
   pitLaneLat: number;
+  /** On the road into or out of the pits: where across it to be, how much that moves for each metre, and how fast the way out can be driven. 0 anywhere else. */
+  pitRoadLat: number;
+  pitRoadSlope: number;
+  /** How hard it bends a moment ahead, over and above the bend of the circuit, 1/m to the left. */
+  pitRoadBend: number;
+  /** That road is the one in. */
+  pitArriving: boolean;
+  pitExitCapMs: number;
   /** 0 dry .. 1 standing water, AT THIS CAR'S POSITION. */
   wetness: number;
   /**
@@ -269,7 +277,7 @@ export function createPerception(): AIPerception {
     queueGapM: 0, queueAheadM: -1, safetyCarAheadM: -1, safetyCarSpeedMs: 0,
     queueAheadSpeedMs: 0, mustUnlap: false,
     holdRacingLine: false, holdUntilLine: false,
-    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, wetness: 0, lineAvoidance: 0,
+    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, pitRoadLat: 0, pitArriving: false, pitRoadSlope: 0, pitRoadBend: 0, pitExitCapMs: Infinity, wetness: 0, lineAvoidance: 0,
     fuelPaceScale: 1,
   };
 }
@@ -298,6 +306,8 @@ export function createPerception(): AIPerception {
  */
 export function corneringSpeedLimitMs(
   track: TrackSpline, car: VehiclePhysics, sAt: number,
+  /** How much of the grip to count on. In a fast corner this is worth far more than a share of the speed. */
+  share = 1,
 ): number {
   // The worst curvature over the next stretch, so the limit is set by the
   // tightest part of the corner rather than by wherever the sample landed.
@@ -316,7 +326,7 @@ export function corneringSpeedLimitMs(
   const radius = 1 / k;
   const m = car.totalMassKg;
   const grip = Math.min(car.frontTires.grip, car.rearTires.grip);
-  const mu = car.spec.baseMu * grip;
+  const mu = car.spec.baseMu * grip * share;
   const cl = car.spec.clBase * car.dirtyAirDownforceMult;
 
   const denom = m / radius - mu * cl;
@@ -439,8 +449,8 @@ export function difficultyFor(id: AIDifficultyId): AIDifficulty {
   };
 }
 
-/** What a new player gets. */
-export const DEFAULT_AI_DIFFICULTY: AIDifficultyId = 'medium';
+/** What a new player gets, until their own laps say better: see `PaceMatch`. */
+export const DEFAULT_AI_DIFFICULTY: AIDifficultyId = 20;
 
 /**
  * What a session that does not specify a level gets.
@@ -692,6 +702,10 @@ const BLOCKAGE_PAST_M = 2.35;
 const BLOCKAGE_PASS_MS = 24;
 /** Straight, in seconds, that is worth starting a move on. */
 const PASS_STRAIGHT_S = 2.2;
+/** Speed from which Override gives more than every car has, m/s: 290 km/h. */
+const OVERRIDE_FROM_MS = 80.6;
+/** A car this close behind has earned Override, or is about to, seconds. */
+const OVERRIDE_GAP_S = 1;
 /** The share of the brakes a car ahead has to need before anybody brakes for it. */
 const CAR_BRAKE_SHARE = 0.55;
 /** Closer than half of this there is no waiting, and past one and a half all of it, seconds. */
@@ -998,6 +1012,13 @@ export class AIVehicleController {
     // Without this, cars leaving the garage merge onto the racing line at a
     // third of racing speed and are collected by the field — which in testing
     // retired five of the ten runners in Q3 before anyone set a lap.
+    // The road out is beyond the edge of the circuit, and is not off it: the
+    // solid line between the two is not to be crossed.
+    if (p.pitRoadLat !== 0 && !spun) {
+      if (!p.pitArriving) this.setState('LINE_FOLLOWER');
+      this.targetLateral = p.pitRoadLat;
+      return;
+    }
     if (p.blendRemainingM > 0 && !offTrack && !spun) {
       this.setState('LINE_FOLLOWER');
       const pitSide = Math.sign(track.def.pitLane.lateralOffsetM || 1);
@@ -1107,7 +1128,7 @@ export class AIVehicleController {
       const vAtLine = pitEntryTargetMs(pit);
       const v = car.speedMs;
       const roomNeeded =
-        Math.max(v * v - vAtLine * vAtLine, 0) / (2 * PIT_ENTRY_DECEL_MS2) + PIT_ENTRY_SETTLE_M;
+        Math.max(v * v - vAtLine * vAtLine, 0) / (2 * pitEntryDecelMs2(car)) + PIT_ENTRY_SETTLE_M;
       if (toEntry > 0 && toEntry < PIT_ENTRY_SCAN_M && toEntry > roomNeeded * 1.08) {
         this.setState('PIT_APPROACH');
         this.pitCrossing = false;
@@ -1808,6 +1829,7 @@ export class AIVehicleController {
     // It is 1 for almost every car in almost every race. When it is not, the
     // alternative is not a slow car, it is a stopped one: see `FuelPlan.ts`.
     targetSpeed *= p.fuelPaceScale;
+    targetSpeed = Math.min(targetSpeed, p.pitExitCapMs);
 
     // --- Yellow flags ------------------------------------------------------
     // Two different instructions, so two different lifts.
@@ -1954,7 +1976,7 @@ export class AIVehicleController {
           const d = Math.max(toEntryNow - PIT_ENTRY_SETTLE_M, 0);
           targetSpeed = Math.min(
             targetSpeed,
-            Math.sqrt(vAtLine * vAtLine + 2 * PIT_ENTRY_DECEL_MS2 * d),
+            Math.sqrt(vAtLine * vAtLine + 2 * pitEntryDecelMs2(car) * d),
           );
         }
       }
@@ -2317,7 +2339,10 @@ export class AIVehicleController {
         // no driver has ever chosen the tyre. Capping it held the pedal at 0.21
         // on a car that needed everything it had, and the car crossed the line
         // at 159 km/h against a limit of 80.
-        const pedal = brakeFor(speed, vAtLine, settled, PIT_ENTRY_DECEL_MS2);
+        // Slicks in the rain are the exception: there it brakes earlier instead.
+        const decel = pitEntryDecelMs2(car);
+        let pedal = brakeFor(speed, vAtLine, settled, decel);
+        if (decel < PIT_ENTRY_DECEL_MS2) pedal = Math.min(pedal, car.brakeLimitFraction * AI_TUNING.brakeShare);
         if (pedal > c.brake) { c.brake = pedal; c.throttle = 0; }
       }
     }
@@ -2496,8 +2521,8 @@ export class AIVehicleController {
 
     // --- The path: the racing line plus however far off it we want to be -----
     const lineNow = this.lineAt(s);
-    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0) ||
-      (!inLane && ((this.state === 'PIT_APPROACH' && !this.pitCrossing) || this.state === 'PIT_EXIT'));
+    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0 && p.pitRoadLat === 0) ||
+      (!inLane && !p.pitArriving && ((this.state === 'PIT_APPROACH' && !this.pitCrossing) || this.state === 'PIT_EXIT'));
     const wantBias = free ? 0 : this.smoothedLateral - lineNow;
     if (inLane) {
       this.pathBias = wantBias;
@@ -2522,6 +2547,13 @@ export class AIVehicleController {
       this.biasRate += clamp(want - this.biasRate, -grab, grab);
       this.pathBias += this.biasRate * dt;
     }
+    // The road out of the pits is a lane as well, and one that moves over.
+    const roadOut = !inLane && p.pitRoadLat !== 0;
+    if (roadOut) {
+      this.smoothedLateral = p.pitRoadLat;
+      this.pathBias = p.pitRoadLat - lineNow;
+      this.biasRate = 0;
+    }
     let path = inLane ? this.smoothedLateral : lineNow + this.pathBias;
     if (!inLane) {
       // Somebody is alongside, on the side the line wants to go. Following it
@@ -2537,7 +2569,7 @@ export class AIVehicleController {
       }
       path = limited;
       const edge = halfWidth - 1.05;
-      if (this.state !== 'PIT_APPROACH' && p.pullOverLat === 0) path = clamp(path, -edge, edge);
+      if (this.state !== 'PIT_APPROACH' && p.pullOverLat === 0 && !roadOut) path = clamp(path, -edge, edge);
     }
 
     // --- Lateral error, as an acceleration -----------------------------------
@@ -2545,7 +2577,7 @@ export class AIVehicleController {
     const latRate = car.velocity.x * track.nx[n] + car.velocity.y * track.nz[n];
     const along = car.velocity.x * track.tx[n] + car.velocity.y * track.tz[n];
     const H = 6;
-    let pathRate = inLane ? 0 : along
+    let pathRate = inLane ? 0 : roadOut ? along * p.pitRoadSlope : along
       * (this.pathAt(s + H) - this.pathAt(s - H)) / (2 * H) + this.biasRate;
     // The line may sweep across the road faster than a car beside us leaves room
     // for. Move over no quicker than the gap allows.
@@ -2573,7 +2605,7 @@ export class AIVehicleController {
       + this.lineCurvAt(s + lead + 2)) / 3;
     // Curvature is positive to the RIGHT; everything below is positive LEFT.
     const off = clamp01(Math.abs(this.pathBias) / 1.2);
-    const kLeft = (inLane ? -this.sample(track.curvature, s + lead)
+    const kLeft = (inLane || roadOut ? -this.sample(track.curvature, s + lead) + (roadOut ? p.pitRoadBend : 0)
       : off < 0.05 ? -kPath : lerp(-kPath, this.pathCurvLeft(s + lead), off))
       + fix / Math.max(speed * speed, 9);
 
@@ -2612,6 +2644,8 @@ export class AIVehicleController {
    */
   private chooseErsMode(car: VehiclePhysics, s: number, p: AIPerception): ErsMode {
     if (p.neutralised || this.controls.pitLimiter) return 'harvest';
+    // What came with Override goes where the others have no electric power left.
+    if (car.overrideExtraJ > 0 && car.speedMs > OVERRIDE_FROM_MS) return 'overtake';
     if (car.ersChargePercent < 0.12) return 'harvest';
 
     const attacking = this.state === 'OVERTAKE' && !(p.ahead?.limping ?? false);
@@ -2619,8 +2653,14 @@ export class AIVehicleController {
     if (attacking) return 'overtake';
     if (defending) return car.ersChargePercent > 0.4 ? 'push' : 'balanced';
     // Close behind with a straight to come is what a full battery is saved for.
-    if (p.ahead !== null && p.ahead.gapS < 1 && car.ersChargePercent > 0.35
-      && this.straightLeftS(s, Math.max(car.speedMs, 20)) > PASS_STRAIGHT_S) return 'push';
+    const run = (p.ahead !== null && p.ahead.gapS < 1) || (p.behind !== null && p.behind.gapS < OVERRIDE_GAP_S)
+      ? this.straightLeftS(s, Math.max(car.speedMs, 20)) : 0;
+    if (p.ahead !== null && p.ahead.gapS < 1 && car.ersChargePercent > 0.35 && run > PASS_STRAIGHT_S) {
+      return car.overrideReady ? 'overtake' : 'push';
+    }
+    // And with somebody that close behind, who has more power than you have at the end of it.
+    if (car.spec.rules === 'f1' && p.behind !== null && p.behind.gapS < OVERRIDE_GAP_S
+      && car.ersChargePercent > 0.25 && run > PASS_STRAIGHT_S) return 'push';
 
     // Deploy on the exit of a corner onto a straight, which is where energy
     // converts most efficiently into lap time.

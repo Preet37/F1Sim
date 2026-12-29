@@ -70,7 +70,7 @@ def blend(a, b, k):
     return np.array(Matrix(a.tolist()).to_quaternion().slerp(Matrix(b.tolist()).to_quaternion(), k).to_matrix())
 
 
-def settle(v, arm=(.17, -1, -.03), fore=(.045, -1, .27), stance=1.12):
+def settle(v, arm=(.17, -1, -.03), fore=(.045, -1, .27), stance=1.12, build=(.16, .17, .05)):
     """Matrix per bone that brings the standing T of the data to the pose we bind in."""
     J, turn = joints(v), {}
     for s, x in (('L', 1), ('R', -1)):
@@ -95,7 +95,26 @@ def settle(v, arm=(.17, -1, -.03), fore=(.045, -1, .27), stance=1.12):
                 m = np.eye(4); m[:3, :3] = turn[name]; m[:3, 3] = (up @ np.r_[h, 1])[:3] - turn[name] @ h
             done[name] = m
         return done[name]
-    return np.array([world(n) for n in NAMES])
+    pose = np.array([world(n) for n in NAMES]).view(Pose); pose.tailor = shoulders(pose, J, *build); return pose
+
+
+class Pose(np.ndarray):
+    """Matrix per bone, and what is put right afterwards on everything that hangs from them."""
+    def __array_finalize__(self, o):
+        self.tailor = getattr(o, 'tailor', None)
+
+
+def shoulders(M, J, lower, inward, slim=0., bent=0.):
+    """Arms brought down from a T leave the shoulder standing up as a round pad. This lets it slope from the neck and turn down over the arm, for body and clothes alike; no joint moves. In decimetres, as the data is: how far the point of the shoulder comes down, how far the outside of the arm comes in, and how much of that stays as far as the elbow; and how `bent` the back is with age."""
+    a, b = ((M[NAMES.index(n + '.L')] @ np.r_[J[n + '.L____head'], 1])[:3] for n in ('upperarm01', 'lowerarm01')); lean = (b - a)[0] / (b - a)[1]; long = a[1] - b[1]
+    def tailor(p):
+        x, h = np.abs(p[:, 0]), p[:, 1] - a[1]; q = np.array(p); s = np.sign(p[:, 0])
+        down = np.interp(x - a[0], (-.95, -.60, -.25, .10, .40), (0, .50, .80, 1., 1.15)); q[:, 1] -= lower * down * smooth(-.75, .45, h) * smooth(1.9, 1.2, h)
+        out = x - a[0] - lean * np.minimum(h, 0); arm = smooth(-long * 1.02, -long * .45, h); k = (inward * arm + slim * (1 - arm) * smooth(-long * 1.9, -long * 1.6, h)) * smooth(.05, .50, out); q[:, 0] -= s * k
+        if bent:
+            q[:, 2] += bent * (.5 * smooth(.9, 1.6, x) * np.exp(-(h / 1.6) ** 2) - np.exp(-((h + .2) / 1.2) ** 2) * smooth(.1, -.7, p[:, 2] - a[2]) * smooth(2., 1., x))
+        return q
+    return tailor
 
 
 # --- faces -------------------------------------------------------------------
@@ -458,11 +477,12 @@ def head(spec, v, w, M):
     part = Part('head', P[src], nrm, both[:, :2], tri, ww[src], {k: d[src] for k, d in deltas.items()}, src=src)
     part.rest, part.ouv, part.J = rest[src], both[:, 2:], J
     row, slid = np.maximum(lid_depth('L'), lid_depth('R')), np.maximum(*(np.linalg.norm(deltas['blink' + x], axis=1) for x in 'LR')); part.grid, part.under = lid_grid(f, fine, tri, row, slid[:len(v)], P + deltas['blinkL'] + deltas['blinkR'])
+    part.lashes = np.concatenate([np.concatenate([a + (b - a) * np.linspace(0, 1, 6)[:, None] for a, b in zip(q, np.roll(q, -1, 0)) if np.linalg.norm(b - a) < .02]) for x in 'LR' for q in [v[np.array([i for i in lid_edge(x) if deltas['blink' + x][i, 1] < -.0015])] * .1]])
     inner, outer = fine.least(row), fine.most(row); part.extra = np.c_[smooth(.0004, .0026, slid), (inner == 0) & (outer == 0) & (slid > .0010), inner >= 2, np.zeros(len(P))][src].astype(float)
     return part
 
 
-def paint_head(spec, part, low, tree, size=1024):
+def paint_head(spec, part, low, tree, over_=None, size=1024):
     """Colour and relief: the data's photograph, and over it everything a photograph this small has lost."""
     who, bary = raster(part.uv, part.tri, size); on = who >= 0; k = part.tri[who.clip(0)]
     mix = lambda a: (a[k] * bary[..., None]).sum(-2) if a.ndim > 1 else (a[k] * bary).sum(-1)
@@ -499,6 +519,10 @@ def paint_head(spec, part, low, tree, size=1024):
     sky[idx] += (rays(closed[idx], vertex_normals(closed, part.tri)[idx], tree_of((closed, part.tri))) - sky[idx]) * smooth(.0006, .0025, far[idx]) * .85; ao = mix(sky).clip(0, 1); part.ao = ao
     lids_ = mix(np.where(up, smooth(.0008, .0030, far), 0.)); tone = aim * [1.0, .88, .84] * (1 + .10 * mottle[..., None]); col = col + (tone - col) * (lids_ * .88)[..., None]
     col = col * np.stack([ao ** .55, ao ** .85, ao ** .9], -1)
+    from mathutils.kdtree import KDTree
+    near_ = KDTree(len(part.lashes)); [near_.insert(z, i) for i, z in enumerate(part.lashes.tolist())]; near_.balance(); root = np.zeros(len(flat)); by = np.flatnonzero((np.abs(m['x']).ravel() < .055) & (np.abs(m['y']).ravel() < .020) & (m['front'].ravel() > .2)); root[by] = smooth(.0019, .0004, np.array([near_.find(z)[2] for z in flat[by].tolist()])); col = col * (1 - spec.get('lash', .7) * .75 * root.reshape(q.shape[:2])[..., None] * [.80, .88, .90])      # where the lashes stand it is dark
+    if over_ is not None:                                         # where hair hangs over skin
+        bare = np.flatnonzero(hair_masks(part.rest, part.J, spec.get('hairline', 0.))[2] < .5); shade = np.ones(len(part.p)); shade[bare] = rays(part.p[bare], part.n[bare], over_, 32, .05); col = col * (1 - (1 - mix(shade))[..., None] * [.42, .56, .60])
     col[inside] = col[inside] * np.array([.42, .20, .20])
     # Relief: what the photograph shows dark is a pore or a crease, then finer pores of our own.
     big = sample(base, guv).mean(-1); fine = big - blur(big[..., None], 5)[..., 0]

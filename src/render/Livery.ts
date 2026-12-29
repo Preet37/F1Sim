@@ -62,6 +62,8 @@ export interface LiverySpec {
    * makes the artwork boundary the same boundary the names already use.
    */
   team?: string;
+  /** What the team calls itself across the back of the rear wing. Absent, its main sponsor is there. */
+  wing?: string;
 }
 
 // ===========================================================================
@@ -1203,6 +1205,14 @@ function paintCar(
     wing.text(0, 0.395, sponsor(2), { heightM: 0.062, colour: onDeep, weight: 900, maxM: 0.62 });
   });
 
+  const back = new View(ctx, 'wingBack', size);
+  back.clip(() => {
+    back.fill(c.deep);
+    back.text(0, 0.868, (spec.wing || sponsor(0)).toUpperCase(), {
+      heightM: 0.082, colour: onDeep, weight: 900, maxM: 0.80, tracking: 0.06,
+    });
+  });
+
   // Artwork dropped into `public/brand/<team>/`. A replacement livery is a whole
   // sheet, laid out as `CarSheet` says; the badge and the sponsor go over it, so
   // a downloaded one still carries this team's badge where the game puts badges.
@@ -1218,29 +1228,15 @@ function paintCar(
 /**
  * The driver's helmet.
  *
- * A helmet is one of the most recognisable objects in the sport and ours was a
- * flat-coloured egg with a dark band across it. The roster is real now, so these
- * belong to named people — and for exactly that reason NONE of them reproduces
- * any real driver's design. What they do is generate a distinct, plausible
- * livery per driver out of the team's own palette plus black and white, which is
- * where a real helmet's colours mostly come from anyway.
+ * None of these is a real driver's design: each is made from the team's own colours plus
+ * black and white, and a driver keeps the same one for a whole career.
  *
- * THE UNWRAP. `helmetUV` in DriverMesh projects the shell and the jaw through a
- * spherical map about the head centre, so in this painter:
- *
- *   l = 0.5 is the FRONT of the helmet, l = 0 and l = 1 are both the back, and
- *       the seam between them is where the shell's own seam already is;
- *   g = 0 is the CROWN and g = 1 is under the chin, so the equator is g = 0.5.
- *
- * Everything converges as g goes to zero, which is what a projection does at a
- * pole: a shape drawn across the whole of l at small g is a cap on the crown,
- * and a vertical bar is a ray running down from it. Both of those are how real
- * helmet graphics are actually laid out, which is why this unwrap is the right
- * one rather than merely the cheap one.
+ * The sheet is laid out as the helmet is seen from above. The crown is the middle, the
+ * front is towards l = 1, the driver's left is towards g = 0, and distance from the middle
+ * is distance down the shell. So nothing pinches at the crown, which is the part the
+ * onboard cameras look at.
  */
 function paintHelmet(p: Panel, spec: LiverySpec, flash: number): void {
-  // Deterministic per driver, so a driver's helmet is his for the whole career
-  // and two team-mates never turn up in the same one.
   let h = (spec.number * 2654435761) >>> 0;
   for (let i = 0; i < spec.code.length; i++) {
     h = (Math.imul(h, 31) + spec.code.charCodeAt(i)) >>> 0;
@@ -1250,81 +1246,93 @@ function paintHelmet(p: Panel, spec: LiverySpec, flash: number): void {
   const white = 0xeef1f6;
   const black = 0x14171d;
   const palette = [spec.colour, flash, white, black, shade(spec.colour, 0.45)];
-  const base = pick(palette, 0);
+  let base = pick(palette, 0);
   // The mark has to be legible ON the base, which two colours out of the same
   // team palette very often are not.
   let mark = pick(palette, 5);
-  if (Math.abs(luminance(mark) - luminance(base)) < 0.22) {
-    mark = luminance(base) > 0.5 ? black : white;
-  }
+  if (Math.abs(luminance(mark) - luminance(base)) < 0.22) mark = luminance(base) > 0.5 ? black : white;
+  const design = (h >>> 11) % 6;
+  // The onboard cameras look straight down on the crown: a colour there, never a plain white dome.
+  const beside = (other: number): number =>
+    [flash, spec.colour, black].find((x) => Math.abs(luminance(x) - luminance(other)) > 0.22) ?? black;
+  if (design === 0 || design === 2 || design === 5) { if (mark === white) mark = beside(base); }
+  else if (base === white) base = beside(mark);
   const third = luminance(base) > 0.5 ? black : white;
-  const ink = readable(base);
-
+  const c = p.ctx;
+  c.save();
+  c.beginPath(); c.rect(p.x, p.y, p.w, p.h); c.clip();
   p.fill(css(base));
+  c.translate(p.x, p.y);
+  c.scale(p.w, p.h);
 
-  switch ((h >>> 11) % 6) {
+  /** A shape and its mirror image across the car: move, then curves of [control, end]. */
+  const pair = (colour: number, from: [number, number], ...curves: [number, number, number, number][]): void => {
+    c.fillStyle = css(colour);
+    for (const s of [1, -1]) {
+      c.beginPath(); c.moveTo(from[0], 0.5 + from[1] * s);
+      for (const [a, b, x, y] of curves) c.quadraticCurveTo(a, 0.5 + b * s, x, 0.5 + y * s);
+      c.fill();
+    }
+  };
+  const ring = (r0: number, r1: number, colour: number, a0 = 0, a1 = Math.PI * 2): void => {
+    c.beginPath(); c.arc(0.5, 0.5, r1, a0, a1); c.arc(0.5, 0.5, r0, a1, a0, true); c.closePath();
+    c.fillStyle = css(colour); c.fill();
+  };
+  switch (design) {
     case 0:
-      // Crown cap over a ring: the commonest arrangement there is.
-      p.band(0, 1, 0, 0.30, css(mark));
-      p.band(0, 1, 0.30, 0.335, css(third));
-      p.band(0, 1, 0.46, 0.53, css(third));
+      // A stripe from brow to nape, edged.
+      c.fillStyle = css(third); c.fillRect(0, 0.376, 1, 0.248);
+      c.fillStyle = css(mark); c.fillRect(0, 0.396, 1, 0.208);
+      ring(0.34, 0.352, third);
       break;
     case 1:
-      // Rays down from the crown.
-      for (let i = 0; i < 6; i++) {
-        p.poly([
-          [i / 6 + 0.012, 0], [(i + 1) / 6 - 0.012, 0],
-          [(i + 1) / 6 - 0.055, 0.62], [i / 6 + 0.055, 0.62],
-        ], css(i % 2 === 0 ? mark : third));
-      }
+      // Two blades swept back from the brow round each side.
+      pair(mark, [0.80, 0], [0.62, 0.10, 0.10, 0.20], [0.10, 0.34, 0.20, 0.44], [0.55, 0.30, 0.80, 0]);
+      pair(third, [0.90, 0.06], [0.66, 0.26, 0.20, 0.44], [0.60, 0.34, 0.90, 0.06]);
       break;
     case 2:
-      // A blaze over the front, pointing down between the eyes.
-      p.poly([[0.28, 0], [0.72, 0], [0.62, 0.44], [0.5, 0.60], [0.38, 0.44]], css(mark));
-      p.band(0, 1, 0.62, 0.665, css(third));
+      // A crown of one colour inside a ring.
+      ring(0, 0.20, mark); ring(0.215, 0.235, third); ring(0.31, 0.32, mark);
       break;
     case 3:
-      // Diagonal split, which on a projection is a wave: the boundary has to
-      // meet itself at the seam or the back of the helmet shows a step.
-      p.poly([
-        [0, 0.18], [0.25, 0.42], [0.5, 0.20], [0.75, 0.42], [1, 0.18], [1, 0], [0, 0],
-      ], css(mark));
-      p.band(0, 1, 0.70, 0.74, css(third));
+      // Front one colour and back another, met in a sweep.
+      pair(mark, [0.44, 0], [0.52, 0.20, 0.72, 0.5], [0.30, 0.55, 0, 0.5], [0, 0.2, 0, 0], [0.2, 0, 0.44, 0]);
+      pair(third, [0.47, 0], [0.55, 0.20, 0.75, 0.5], [0.735, 0.5, 0.72, 0.5], [0.52, 0.20, 0.44, 0], [0.455, 0, 0.47, 0]);
       break;
     case 4:
-      // Quartered. Reads as four panels of two colours from any angle.
-      for (let i = 0; i < 4; i++) {
-        if (i % 2 === 0) p.band(i / 4, (i + 1) / 4, 0, 0.58, css(mark));
-      }
-      p.band(0, 1, 0.58, 0.62, css(third));
+      // An arrowhead pointing forward, and its echo behind.
+      pair(mark, [0.86, 0], [0.60, 0.18, 0.40, 0.42], [0.34, 0.30, 0.52, 0], [0.7, 0, 0.86, 0]);
+      pair(third, [0.44, 0], [0.30, 0.16, 0.20, 0.40], [0.14, 0.26, 0.30, 0], [0.38, 0, 0.44, 0]);
       break;
     default:
-      // A chequered band round the shell, over a coloured crown.
-      p.band(0, 1, 0, 0.26, css(mark));
-      for (let i = 0; i < 12; i++) {
-        p.band(i / 12, (i + 0.5) / 12, 0.34, 0.44, css(third));
-        p.band((i + 0.5) / 12, (i + 1) / 12, 0.44, 0.54, css(third));
+      // Two rows of chequers round a coloured crown.
+      ring(0, 0.18, mark);
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * Math.PI * 2, w = Math.PI / 16;
+        ring(0.225, 0.262, third, a, a + w); ring(0.262, 0.299, third, a + w, a + w * 2);
       }
       break;
   }
+  // The edge trim at the bottom of the shell.
+  ring(0.452, 0.72, black);
 
-  // The visor aperture's shadow. The glass and its surround are separate
-  // geometry, but the paint under them is what stops a hard-edged black band
-  // from reading as a decal stuck on a ball.
-  p.shadeBand(0.30, 0.70, 0.72, 0.62, 0.45);
-
-  // The race number, on both sides. After the design itself this is the thing
-  // that identifies a helmet at any distance, and it is on every real one.
-  const num = String(spec.number);
-  p.text(0.25, 0.50, num, { heightM: 0.055, colour: ink, weight: 800, slant: 0.14 });
-  p.text(0.75, 0.50, num, { heightM: 0.055, colour: ink, weight: 800, slant: 0.14 });
-  // And the code across the back, where a real one carries the driver's name.
-  p.text(0.06, 0.40, spec.code, {
-    heightM: 0.032, colour: ink, weight: 700, tracking: 0.06,
-  });
-  p.text(0.94, 0.40, spec.code, {
-    heightM: 0.032, colour: ink, weight: 700, tracking: 0.06,
-  });
+  /** Lettering that stands upright on the shell, `round` radians from the front, `r` down from the crown. */
+  const write = (text: string, round: number, r: number, size: number, ink: number, edge: number | null): void => {
+    c.save();
+    const ox = Math.cos(round), oy = -Math.sin(round);
+    c.translate(0.5 + ox * r, 0.5 + oy * r);
+    c.rotate(Math.atan2(-ox, oy));
+    c.scale(0.001, 0.001);
+    c.font = `800 ${size}px "Titillium Web", "Archivo", Arial, sans-serif`;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (edge !== null) { c.lineWidth = size * 0.16; c.lineJoin = 'round'; c.strokeStyle = css(edge); c.strokeText(text, 0, 0); }
+    c.fillStyle = css(ink); c.fillText(text, 0, 0);
+    c.restore();
+  };
+  const ink = luminance(base) > 0.5 ? black : white, edge = ink === white ? black : white;
+  for (const s of [1, -1]) write(String(spec.number), s * 1.95, 0.30, 92, ink, edge);
+  write(spec.code, Math.PI, 0.185, 60, ink, edge);
+  c.restore();
 }
 
 /** Colour for each flat swatch, derived from the team's three colours. */
@@ -1506,7 +1514,7 @@ function buildSurfaceMap(size: number, finish: LiveryFinish): THREE.Texture {
   // read as grey plastic.
   const CARBON = set(0.40, 0.02);
 
-  for (const view of ['sideL', 'sideR', 'top', 'rearWing'] as const) {
+  for (const view of ['sideL', 'sideR', 'top', 'rearWing', 'wingBack'] as const) {
     const v = new View(ctx, view, size);
     v.fill(PAINT);
     // Nearly level, and facing the brightest of the sky over its whole area.
@@ -1714,7 +1722,7 @@ export function buildLivery(spec: LiverySpec, size = 512): LiveryTextures {
   // is every probe and both audit harnesses, so no existing key moves.
   const key = `${spec.colour}:${spec.accent}:${spec.number}:${spec.code}:${size}`
     + `:${design.family}:${design.trim}:${design.finish}:${design.mark}:${designEpoch}`
-    + `:${spec.team ?? ''}`;
+    + `:${spec.team ?? ''}:${spec.wing ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
 

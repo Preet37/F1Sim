@@ -224,7 +224,7 @@ export const PALM_ROWS: Record<string, readonly (readonly [number, number, numbe
 /** The same beside the road: from, to, side, metres off it, and metres between trees. */
 export const PALM_AVENUES: Record<string, readonly (readonly [number, number, 1 | -1, number, number])[]> = {
   jeddah: [[2560, 5400, -1, 25, 15], [600, 2230, -1, 25, 15]],
-  monaco: [[1250, 1990, 1, 17, 13]],
+  monaco: [[2220, 2960, 1, 17, 13]],
 };
 
 const SLATE: HouseStyle = { walls: [0xe9e4d8, 0xd8cdb8, 0xb9a48a, 0xf0ede4], roofs: [0x4a4f57, 0x3f444c, 0x5a5650], size: [8, 12], height: [5, 7], pitch: 0.5 };
@@ -235,7 +235,7 @@ const JAPAN: HouseStyle = { walls: [0xe8e4da, 0xd9d2c4, 0xc7c2b8], roofs: [0x465
 
 export const LANDMARKS: Record<string, (site: Site) => void> = {
   monaco(site) {
-    gallery(site, 640, 940, 1);
+    gallery(site, 1610, 1910, 1);
     const level = site.look.water![0].level;
     // Berths along the harbour wall, and a few boats lying off.
     site.place('yachts-north', (m) => {

@@ -125,7 +125,8 @@ for (const def of CIRCUITS) {
       const half = track.widthAt(s) * 0.5;
       const i = track.indexAt(s);
       for (const side of [-1, 1]) {
-        const wall = (side > 0 ? world.barrierOffsets.left : world.barrierOffsets.right)[i];
+        // As far out as the game lets a car go. The barriers of the plan have a gap where one road crosses another.
+        const wall = (side > 0 ? world.containment.left : world.containment.right)[i];
         const offsets = place === 'road' ? [0.15, 0.55, 0.8] : place === 'kerb' ? [-0.8, -0.3, 0.2] : [1.5, 4];
         for (const o of offsets) {
           const lateral = side * (place === 'road' ? o * (half - 1.1) : half + o);

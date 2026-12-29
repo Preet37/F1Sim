@@ -6,7 +6,7 @@ import {
   buildLivery, disposeLiveryCache, suitColour, panelDetailMap,
 } from './Livery';
 import { clamp01 } from '../core/MathUtils';
-import { carBucket, carPieces, emptySeat, type Bucket, type CarLevel } from './CarModel';
+import { carBucket, carPieces, emptySeat, fromInside, type Bucket, type CarLevel } from './CarModel';
 import {
   BODY_PART_IDS as DAMAGE_BODY_PART_IDS, type BodyPartId as DamageBodyPartId,
 } from '../race/DamageModel';
@@ -15,7 +15,8 @@ import {
   buildSidewallBands, sidewallMaterial, tyreProfile, wheelPhase,
 } from './TyreTexture';
 import type { CompoundId } from '../data/tires';
-import { buildCockpit, type CockpitVisual } from './CockpitMesh';
+import { buildCockpit, MIRROR_GLASS_Z, MIRROR_X, MIRROR_Y, type CockpitVisual } from './CockpitMesh';
+import type { WheelDetail } from './SteeringWheel';
 import { carbonWeaveMap, disposeDetailMaps } from './DetailMaps';
 
 patchLightingChunks();
@@ -105,6 +106,8 @@ export interface CarVisual {
    * not here and not by the caller. See that file for the articles.
    */
   setRainLight(on: boolean, brightness: number): void;
+  /** The amber lights on the mirrors of a 2026 car. */
+  setMirrorLights(on: boolean): void;
   /** The bodywork that can be knocked off, by name. */
   bodyParts: Record<BodyPartId, BodyPart>;
   /** Rolling radius, so the renderer knows the wheel's resting height. */
@@ -153,6 +156,8 @@ export interface CarVisual {
    * the camera is actually inside. The renderer owns that, via `onboardHidden`.
    */
   setCockpitVisible(v: boolean): void;
+  /** The camera is the driver's own eye, so their helmet and headrest are not drawn. */
+  setSeenFromInside(on: boolean): void;
   /**
    * Swaps the tyres to a compound.
    *
@@ -205,6 +210,8 @@ export interface CarOptions {
    * dash is a live canvas texture per car.
    */
   withCockpit?: boolean;
+  /** How finely that interior is made. It is nearer the camera than anything else in the game. */
+  cockpitDetail?: WheelDetail;
   /** Nobody in it: the driver is standing beside it. For a parked car, which is always near. */
   empty?: boolean;
   /** Compound to fit at build time. Changed later via `setCompound`. */
@@ -221,6 +228,8 @@ export interface CarOptions {
    * which is what every probe and both audit harnesses get.
    */
   team?: string;
+  /** What is written across the back of the rear wing: the team's own name. */
+  wing?: string;
 }
 
 // --- Active aero, and how teams differ ------------------------------------
@@ -921,6 +930,13 @@ function without(g: THREE.BufferGeometry, index: number[]): THREE.BufferGeometry
   return out;
 }
 
+const insideCache = new Map<CarLevel, THREE.BufferGeometry>();
+function shellFromInside(level: CarLevel): THREE.BufferGeometry {
+  let g = insideCache.get(level);
+  if (!g) insideCache.set(level, g = without(geometryFor(level).shell, fromInside(level)));
+  return g;
+}
+
 function geometryFor(level: CarLevel): CachedGeometry {
   const hit = geometryCache.get(level);
   if (hit) return hit;
@@ -1090,6 +1106,8 @@ export function frontCornerForProbe(quality: CarTier, side: 1 | -1, steerRad: nu
   ];
 }
 
+/** Just clear of the road it is on. */
+export const CONTACT_SHADOW_Y = 0.026;
 let shadowTexture: THREE.CanvasTexture | null = null;
 
 /**
@@ -1206,11 +1224,11 @@ const FLAKE_GLINT = /* glsl */`
 
 function shellMaterial(
   colour: number, accent: number, number: number, code: string, size: number,
-  detail: boolean, team: string,
+  detail: boolean, team: string, wing: string,
 ): THREE.Material {
-  const key = `shell:${colour}:${accent}:${number}:${code}:${size}:${detail ? 'd' : ''}:${team}`;
+  const key = `shell:${colour}:${accent}:${number}:${code}:${size}:${detail ? 'd' : ''}:${team}:${wing}`;
   return material(key, () => {
-    const livery = buildLivery({ colour, accent, number, code, team }, size);
+    const livery = buildLivery({ colour, accent, number, code, team, wing }, size);
     /**
      * PAINT, NOT PLASTIC — and the difference is one layer.
      *
@@ -1418,7 +1436,7 @@ export function buildCar(
   // afford either, for a surface break-up nobody sees on a phone screen.
   const shellMat = shellMaterial(
     bodyColour, accentColour, opts.number ?? 0, opts.code ?? '', sheet,
-    quality === 'high', opts.team ?? '',
+    quality === 'high', opts.team ?? '', opts.wing ?? '',
   );
   const shadowMat = material('shadow', () => new THREE.MeshBasicMaterial({
     color: 0x000000,
@@ -1470,6 +1488,8 @@ export function buildCar(
     onboardHidden.geometry = without(geo.onboardHidden, emptySeat(lod[0][0], 'onboardHidden'));
   } else swappable.push({ mesh: shell, key: 'shell' }, { mesh: onboardHidden, key: 'onboardHidden' });
 
+  let insideOut = false;
+
   // What a lost sidepod uncovers. Drawn only once one has gone.
   const bare = new THREE.Mesh(geo.bare, shellMat);
   bare.visible = false;
@@ -1482,7 +1502,7 @@ export function buildCar(
   // by 0.4, see `swatchColour` in Livery — because the cockpit's articulated
   // arms stand in for the shell's static pair and the camera swaps between them.
   const cockpit = opts.withCockpit
-    ? buildCockpit(accentColour, suitColour(bodyColour))
+    ? buildCockpit(accentColour, suitColour(bodyColour), opts.cockpitDetail ?? quality)
     : null;
   if (cockpit) root.add(cockpit.root);
 
@@ -1495,7 +1515,7 @@ export function buildCar(
   // Above the road surface, not below it. Y_ROAD is 0.02 in TrackMesh, so the
   // old 0.012 put the whole thing inside the tarmac and left it to z-fighting
   // to decide whether any of it was visible.
-  shadow.position.y = 0.026;
+  shadow.position.y = CONTACT_SHADOW_Y;
   shadow.renderOrder = -1;
   const planted = new THREE.Group();
   root.add(planted);
@@ -1710,6 +1730,17 @@ export function buildCar(
     rainLights.push(m);
   }
 
+  const amberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.0, 0.05) });
+  const amberGeo = new THREE.BoxGeometry(0.018, 0.05, 0.012);
+  const mirrorLights = new THREE.Group();
+  for (const side of [1, -1]) {
+    const m = new THREE.Mesh(amberGeo, amberMat);
+    m.position.set(side * (MIRROR_X + 0.075), MIRROR_Y, MIRROR_GLASS_Z);
+    mirrorLights.add(m);
+  }
+  mirrorLights.visible = false;
+  root.add(mirrorLights);
+
   return {
     paint: shellMat as THREE.MeshPhysicalMaterial,
     updateDetail(distance: number, intact = false): void {
@@ -1724,10 +1755,17 @@ export function buildCar(
       step = want;
       const set = geometryFor(level);
       for (const s of swappable) s.mesh.geometry = set[s.key];
+      if (insideOut) shell.geometry = shellFromInside(level);
       for (const id of BODY_PART_IDS) bodyParts[id].mesh.geometry = set.bodyParts[id];
       // The heat ring and the lamps' housings are under a pixel by now.
       const near = level !== 'l3';
       for (const d of brakeGlow) d.visible = near;
+    },
+    setSeenFromInside(on: boolean): void {
+      if (on === insideOut || opts.empty) return;
+      insideOut = on;
+      const level = lod[step][0];
+      shell.geometry = on ? shellFromInside(level) : geometryFor(level).shell;
     },
     setMirrored(on: boolean): void {
       if (on) {
@@ -1757,6 +1795,7 @@ export function buildCar(
     brakeGlow,
     actuation: act,
     rainLights,
+    setMirrorLights(on: boolean): void { mirrorLights.visible = on; },
     setRainLight(on: boolean, brightness: number): void {
       // One material, three lenses — they are one circuit on a real car too.
       //
@@ -1823,12 +1862,26 @@ export function buildCar(
       // counts live geometries across a session teardown and caught this the
       // moment it was added, which is exactly what it is for.
       rainLightMat.dispose();
+      amberMat.dispose();
+      amberGeo.dispose();
       for (const g of lensCache.values()) g.dispose();
       // The band materials are shared across the whole field and owned by
       // TyreTexture's cache, so they are emphatically NOT disposed here.
     },
   };
 }
+
+/** A wheel off the car: the same one, so that nothing changes as it comes off or goes on. Shared; do not dispose. */
+export function looseWheel(rear: boolean, quality: CarTier): { wheel: THREE.BufferGeometry; band: THREE.BufferGeometry; px: number } {
+  const g = geometryFor(quality === 'high' ? 'l0' : 'l2');
+  return { wheel: rear ? g.rearWheel : g.frontWheel, band: rear ? g.rearBand : g.frontBand, px: WHEEL_PX[quality] };
+}
+
+/** Where the wheels are on the car, metres: out from the middle, and along. */
+export const WHEEL_AT = {
+  frontX: FRONT_HUB_X, rearX: REAR_HUB_X, frontZ: FRONT_AXLE_Z, rearZ: REAR_AXLE_Z,
+  frontW: FRONT_TYRE_W, rearW: REAR_TYRE_W,
+} as const;
 
 export function disposeCarGeometryCache(): void {
   for (const w of wholeCache.values()) for (const g of Object.values(w) as THREE.BufferGeometry[]) g.dispose();
@@ -1838,6 +1891,8 @@ export function disposeCarGeometryCache(): void {
     for (const g of [...Object.values(meshes), ...Object.values(bodyParts)]) g.dispose();
   }
   geometryCache.clear();
+  for (const g of insideCache.values()) g.dispose();
+  insideCache.clear();
   for (const key of Object.keys(sharedMaterials)) {
     sharedMaterials[key].dispose();
     delete sharedMaterials[key];

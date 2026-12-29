@@ -71,7 +71,7 @@ export const BUTTON_ACTIONS: readonly ButtonAction[] = [
 export const BUTTON_LABELS: Record<ButtonAction, string> = {
   shiftUp: 'Shift up',
   shiftDown: 'Shift down',
-  drs: 'DRS',
+  drs: 'Override, or DRS',
   ers: 'Battery',
   pit: 'Come into the pits',
   camera: 'Change camera',

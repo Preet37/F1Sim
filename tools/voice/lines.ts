@@ -1,13 +1,14 @@
-import { CAREER, CAST, HEADSET, type VoiceSpec } from '../../src/audio/cast';
+import { ACTED, CAREER, CAST, HEADSET, type VoiceSpec } from '../../src/audio/cast';
 import { FIRST_NAMES, SURNAMES } from '../../src/audio/names';
 import { PLACES, clipOf, slotClip, slug, type Phrase, type Reading, type SlotKind, type Speaker } from '../../src/audio/phrases';
 import { CIRCUIT_NAMES, TEAM_NAMES, CORNERS, PARTS, WHYS } from '../../src/audio/said';
 import { RADIO } from '../../src/audio/script/radio';
 import type { Book } from '../../src/audio/script/build';
 import { CIRCUIT_TALK, RACE } from '../../src/commentary/script/race';
+import { SHOW, showPack } from '../../src/commentary/script/show';
 import { TOLD } from '../../src/commentary/script/told';
 import { storyLines } from '../../src/audio/story';
-import { talkLines } from '../../src/audio/career';
+import { headLines, talkLines } from '../../src/audio/career';
 import { railLines } from '../../src/audio/rail';
 
 /**
@@ -31,6 +32,8 @@ export interface Job {
   headset?: true;
   /** Said in a career, where there is a great deal of it. */
   career?: true;
+  /** Played after a clip of the same person in the same mood, by `act/`, and not read. */
+  acted?: true;
 }
 
 const jobs: Job[] = [];
@@ -75,6 +78,7 @@ lines(RADIO, (p) => (p.voice === 'driver' ? 'driver' : 'radio'),
 lines(RACE, () => 'booth', (p) => [p.voice]);
 lines(CIRCUIT_TALK, (p) => p.key.replace('at.', 'at-'), (p) => [p.voice]);
 lines(TOLD, () => 'told', (p) => [p.voice]);
+lines(SHOW, (p) => showPack(p.key), (p) => [p.voice]);
 
 // --- What goes in the holes --------------------------------------------------
 
@@ -115,11 +119,13 @@ for (const [key, { name, pack }] of SURNAMES) {
   });
   if (grid) {
     slot(pack, 'engineer', 'who', key, name, {
-      on: ['calm', '', ' begins to pass.'], end: ['calm', go(name), '.'],
+      on: ['calm', '', ' begins to pass.'], end: ['calm', go(name), '.'], ON: ['happy', '', ' begins to pass!'],
     });
   }
 }
-for (const [key, name] of FIRST_NAMES) slot('radio-you', 'engineer', 'me', key, name, { end: ['calm', 'Good work, ', '.'] });
+for (const [key, name] of FIRST_NAMES) slot('radio-you', 'engineer', 'me', key, name, {
+  end: ['calm', 'Good work, ', '.'], END: ['happy', 'Good work, ', '!'],
+});
 
 for (let n = 1; n <= 99; n++) {
   slot('radio', 'engineer', 'n', String(n), number(n), n > 80 ? {} : {
@@ -129,7 +135,7 @@ for (let n = 1; n <= 99; n++) {
 }
 for (let n = 1; n <= 30; n++) {
   slot('radio', 'engineer', 'pos', String(n), 'P ' + number(n), {
-    on: ['calm', '', ' by now.'], end: ['calm', 'We go ', '.'],
+    on: ['calm', '', ' by now.'], end: ['calm', 'We go ', '.'], ON: ['happy', '', ' by now!'], END: ['happy', 'We go ', '!'],
   });
   slot('booth', 'lead', 'place', String(n), PLACES[n - 1], {
     on: ['talk', go(PLACES[n - 1]), ' by now.'], end: ['talk', go(PLACES[n - 1]), '.'], END: ['excited', go(PLACES[n - 1]), '!'],
@@ -139,7 +145,9 @@ const gaps: [string, string][] = [];
 for (let t = 1; t <= 49; t++) gaps.push([(t / 10).toFixed(1), number(Math.floor(t / 10)) + ' point ' + number(t % 10)]);
 for (let s = 5; s <= 60; s++) gaps.push(['w' + s, number(s)]);
 for (const [key, text] of gaps) {
-  slot('radio', 'engineer', 'dec', key, text, { on: ['calm', '', ' behind them.'], end: ['calm', go(text), '.'] });
+  slot('radio', 'engineer', 'dec', key, text, {
+    on: ['calm', '', ' behind them.'], end: ['calm', go(text), '.'], ON: ['happy', '', ' behind them!'],
+  });
   slot('booth', 'lead', 'dec', key, text, { on: ['talk', '', ' behind them.'] });
 }
 for (const t of ['soft', 'medium', 'hard', 'inter', 'wet', 'slick']) {
@@ -173,9 +181,10 @@ for (const { circuit, key, text } of CORNERS) {
 
 for (const l of storyLines()) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], ...(l.headset ? { headset: true } : { mouth: true }) });
 
-for (const l of [...talkLines(), ...railLines()]) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], mouth: true, career: true });
+for (const l of [...talkLines(), ...railLines(), ...headLines()]) add({ pack: l.pack, voice: l.voice, style: l.style, parts: [{ text: l.text, clip: l.clip }], mouth: true, career: true });
 const voices: Readonly<Record<string, VoiceSpec>> = CAST;
 for (const j of jobs) for (const p of j.parts) if (typeof p.text !== 'string') throw new Error(j.pack + ': a part with no words');
 for (const j of jobs) if (!voices[j.voice]?.styles[j.style]) throw new Error(`${j.voice} cannot speak "${j.style}": ${j.parts.map((p) => p.text).join('')}`);
+for (const j of jobs) if (ACTED[j.voice]?.test(j.pack) && voices[j.voice].acted?.[j.style]) j.acted = true;
 void clipOf; void slug;
 process.stdout.write(JSON.stringify({ voices, headset: HEADSET, career: CAREER, jobs }));

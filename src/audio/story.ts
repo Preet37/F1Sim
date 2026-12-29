@@ -1,5 +1,5 @@
 import { CHAPTERS } from '../story/index';
-import type { Beat, CastId, Line, Mood } from '../story/types';
+import { scenesOf, type Beat, type CastId, type Line, type Mood } from '../story/types';
 import { clipOf } from './phrases';
 
 /**
@@ -34,7 +34,7 @@ export const storyPack = (chapter: string, who: CastId, you: 'm' | 'f'): string 
 export function storyIndex(): Map<string, string> {
   const out = new Map<string, string>();
   for (const c of CHAPTERS) {
-    for (const l of linesOf([...c.before.beats, ...c.after.beats, ...c.moment.radio.flatMap((r) => r.lines)])) {
+    for (const l of linesOf([...scenesOf(c).flatMap((s) => s.beats), ...c.moment.radio.flatMap((r) => r.lines)])) {
       const id = storyClip(l.who, l.mood, l.text);
       if (!out.has(id)) out.set(id, c.id);
     }
@@ -45,10 +45,10 @@ export function storyIndex(): Map<string, string> {
 export function storyLines(): StoryLine[] {
   const out: StoryLine[] = [];
   const seen = new Set<string>();
-  const inRoom = new Set(CHAPTERS.flatMap((c) => linesOf([...c.before.beats, ...c.after.beats]))
+  const inRoom = new Set(CHAPTERS.flatMap((c) => linesOf(scenesOf(c).flatMap((s) => s.beats)))
     .map((l) => storyClip(l.who, l.mood, l.text)));
   for (const c of CHAPTERS) {
-    for (const l of linesOf([...c.before.beats, ...c.after.beats, ...c.moment.radio.flatMap((r) => r.lines)])) {
+    for (const l of linesOf([...scenesOf(c).flatMap((s) => s.beats), ...c.moment.radio.flatMap((r) => r.lines)])) {
       const clip = storyClip(l.who, l.mood, l.text);
       if (seen.has(clip)) continue;
       seen.add(clip);

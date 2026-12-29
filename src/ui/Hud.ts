@@ -4,7 +4,9 @@ import { getCompound, compoundInk } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
 import type { RaceEngine } from '../race/RaceEngine';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
-import { BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, tyreHeat, type TyreHeat } from '../race/WheelData';
+import {
+  BATTERY_MODES, fuelSpareLaps, lapDeltaS, LIMITER_SHARE, newCarEnergy, readCarEnergy, tyreHeat, type TyreHeat,
+} from '../race/WheelData';
 import type { CarEntry } from '../race/CarEntry';
 import type { OfferAbout } from '../race/StrategyWatch';
 import type { InputController } from '../input/InputController';
@@ -90,7 +92,7 @@ interface Row {
   tyre: HTMLElement;
   badges: HTMLElement;
   seen: {
-    pos: string; code: string; tyre: string; gap: string; time: string;
+    pos: string; code: string; tyre: string; stops: string; gap: string; time: string;
     markTeam: string; colour: string; badges: string; state: string;
   };
 }
@@ -125,11 +127,6 @@ export class Hud {
   /** Sector tiles, top right: one per sector, coloured by the rules above. */
   private sectorCells: HTMLElement[] = [];
   private sectorTimes: HTMLElement[] = [];
-  /**
-   * The driver's slowest time in each sector this session, and the last
-   * completed value seen, so each sector is folded in exactly once.
-   */
-  private readonly worstSector = [0, 0, 0];
   private readonly seenSector = [0, 0, 0];
 
   /** The session the accumulated state belongs to. */
@@ -211,6 +208,10 @@ export class Hud {
   /** The control that changes the battery, or nothing on a touch screen. */
   private batteryKey = 'E';
   private drsKey = 'Shift';
+  private overrideKey = 'Shift';
+  private readonly energy = newCarEnergy();
+  private overrideRow!: HTMLElement;
+  private overrideState!: HTMLElement;
   /** What to press to pit, in the words of whatever the player is holding. */
   pitAction = 'PRESS L';
   private answerKeys: { yes: string; no: string } | null = null;
@@ -218,6 +219,10 @@ export class Hud {
   private heldCard: { at: number; raise: () => void } | null = null;
   private neutralCue!: HTMLElement;
   private neutralCueText!: HTMLElement;
+  private neutralCueTag!: HTMLElement;
+  /** The hint about Override, and how long it stands. It borrows race control's strip. */
+  private overrideHint = '';
+  private overrideHintUntil = -1;
 
   private subtitleEl!: HTMLElement;
   private subtitleWho!: HTMLElement;
@@ -316,6 +321,7 @@ export class Hud {
   private lastAdvice = '';
   private readonly advisedAt = new Map<string, number>();
   private scratchedAt = -1e9;
+  private mateScratchedAt = -1e9;
   /** Signature of what is pinned to the rail, for `enforceRailBudget`. */
   private lastPinned = '';
   /** Which team the portraits and the radio mark were drawn for. */
@@ -407,6 +413,8 @@ export class Hud {
   /** The two on-screen buttons a phone has for DRS and the battery. */
   onDrsHeld: ((held: boolean) => void) | null = null;
   onBatteryPressed: (() => void) | null = null;
+  /** The driver has answered the engineer, with either answer. */
+  onRadioAnswered: (() => void) | null = null;
 
   constructor(parent: HTMLElement, radio?: TeamRadio) {
     this.root = document.createElement('div');
@@ -655,6 +663,9 @@ export class Hud {
     this.ersPercent = this.el('hud-erspercent', this.ersBadge, '0%');
     const ersBar = this.el('hud-ersbar', this.ersBadge);
     this.ersFill = this.el('hud-ersfill', ersBar);
+    this.overrideRow = this.el('hud-override', this.ersBadge);
+    this.el('hud-overridename', this.overrideRow, 'Override');
+    this.overrideState = this.el('hud-overridestate', this.overrideRow, '');
 
     // --- Bottom left: tyres and fuel --------------------------------------
     const carPanel = this.el('hud-panel hud-carstate', this.root);
@@ -912,7 +923,7 @@ export class Hud {
 
     // --- The two live cards, pinned to the bottom -------------------------
     this.neutralCue = this.el('hud-neutral-cue', this.notices);
-    this.el('cue-tag', this.neutralCue, 'Control');
+    this.neutralCueTag = this.el('cue-tag', this.neutralCue, 'Control');
     this.neutralCueText = this.el('cue-text', this.neutralCue, '');
     this.neutralCue.dataset.probe = 'neutral';
     this.neutralCue.style.display = 'none';
@@ -948,7 +959,7 @@ export class Hud {
       this.rows.push({
         root, bar, pos, mark, code, time, gap, tyre, badges,
         seen: {
-          pos: '', code: '', tyre: '', gap: '', time: '',
+          pos: '', code: '', tyre: '', stops: '', gap: '', time: '',
           markTeam: '', colour: '', badges: '', state: '',
         },
       });
@@ -1084,7 +1095,6 @@ export class Hud {
       const done = player.currentSectors[i];
       if (done > 1 && done !== this.seenSector[i]) {
         this.seenSector[i] = done;
-        if (done > this.worstSector[i]) this.worstSector[i] = done;
       }
 
       // Show the sector being driven live, the rest as last set.
@@ -1104,10 +1114,8 @@ export class Hud {
       if (live) cls += ' live';
       else if (time > 0) {
         const best = player.bestSectors[i];
-        const worst = this.worstSector[i];
         if (engine.isSessionBestSector(i, time)) cls += ' purple';
         else if (best > 0 && time <= best + 1e-4) cls += ' green';
-        else if (worst > 0 && time >= worst - 1e-4) cls += ' red';
         else cls += ' yellow';
       }
       setClass(this.sectorCells[i], cls);
@@ -1221,7 +1229,6 @@ export class Hud {
     // race that follows.
     if (engine !== this.lastEngine) {
       this.lastEngine = engine;
-      this.worstSector[0] = this.worstSector[1] = this.worstSector[2] = 0;
       this.seenSector[0] = this.seenSector[1] = this.seenSector[2] = 0;
       // Everything already in the log belongs to the session that just ended,
       // or to the part of this one that happened before the HUD was pointed at
@@ -1232,6 +1239,7 @@ export class Hud {
       this.lastAdvice = '';
       this.advisedAt.clear();
       this.scratchedAt = -1e9;
+      this.mateScratchedAt = -1e9;
       this.lastBias = -1;
       this.lastNeutral = 'none';
       this.lastSessionFlag = 'green';
@@ -1279,11 +1287,12 @@ export class Hud {
       setClass(this.leds[i], 'hud-led led-' + band + (on ? ' on' : ''));
     }
 
-    // --- DRS --------------------------------------------------------------
-    const drsClass = p.drsOpen ? 'hud-drs drs-open'
-      : p.drsAvailable ? 'hud-drs drs-armed' : 'hud-drs';
-    setClass(this.drsBadge, drsClass);
-    setText(this.drsBadge, p.drsOpen ? 'DRS open' : p.drsAvailable && this.drsKey ? 'DRS · ' + this.drsKey : 'DRS');
+    // --- Wings ------------------------------------------------------------
+    const mine = p.drsAvailable && input.wings !== 'auto';
+    const wingKey = mine && this.drsKey ? ' · ' + this.drsKey : '';
+    setClass(this.drsBadge, 'hud-drs' + (p.drsOpen ? ' drs-open' : mine ? ' drs-armed' : ''));
+    setText(this.drsBadge, input.wings === 'drs' ? (p.drsOpen ? 'DRS open' : 'DRS' + wingKey)
+      : p.drsOpen ? 'Wings\nopen' : mine ? 'Wings' + wingKey.replace(' · ', '\n') : 'Wings\nshut');
 
     // --- ERS --------------------------------------------------------------
     setStyle(this.ersFill, 'width', (p.ersChargePercent * 100).toFixed(1) + '%');
@@ -1291,15 +1300,28 @@ export class Hud {
     setText(this.ersMode, BATTERY_MODES[mode] + (this.batteryKey ? ' · ' + this.batteryKey : ''));
     // An arrow while energy is going in: under braking, and off the throttle.
     const charging = p.ersHarvestW > CHARGING_W && p.ersChargePercent < 0.995;
-    setText(this.ersPercent, (charging ? '▲ ' : '') + Math.round(p.ersChargePercent * 100) + '%');
-    setStyle(this.ersPercent, 'color', charging ? 'var(--good)' : '');
-    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode);
+    const energy = readCarEnergy(p, this.energy);
+    setText(this.ersPercent, energy.clipping ? 'Empty' : (charging ? '▲ ' : '') + Math.round(p.ersChargePercent * 100) + '%');
+    setStyle(this.ersPercent, 'color', charging ? 'var(--good)' : energy.clipping ? 'var(--bad)' : '');
+
+    // Override: earned by being close, and one word for where the driver is with it.
+    const { override } = energy;
+    setStyle(this.overrideRow, 'display', override === null ? 'none' : '');
+    if (override !== null) {
+      setClass(this.overrideRow, 'hud-override is-' + override);
+      setText(this.overrideState, override === 'on' ? 'On' : override === 'used' ? 'Used'
+        : override === 'off' ? 'Under 1 second' : this.overrideKey ? 'Hold ' + this.overrideKey : 'Ready');
+    }
+    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode + (override === null ? '' : ' has-override'));
 
     // The brake knob, shown in place of the battery for a moment after a click.
     const bias = p.brakeBiasFront;
     if (this.lastBias >= 0 && Math.abs(bias - this.lastBias) > 1e-6) this.biasShownAt = performance.now();
     this.lastBias = bias;
-    if (performance.now() - this.biasShownAt < BIAS_SHOWN_MS) {
+    const showBias = performance.now() - this.biasShownAt < BIAS_SHOWN_MS;
+    // A Formula 2 or 3 car has no battery to read, only the brake knob.
+    setStyle(this.ersBadge, 'display', showBias || p.spec.ersPowerW > 0 ? '' : 'none');
+    if (showBias) {
       setText(this.ersLabel, 'Brakes');
       setText(this.ersMode, (bias * 100).toFixed(1) + '% front');
     } else {
@@ -1548,12 +1570,21 @@ export class Hud {
     }
   }
 
+  /** Says once more what Override is for, beside the running order and never over the car. */
+  tellOverride(text: string, forMs: number): void {
+    this.overrideHint = text;
+    this.overrideHintUntil = performance.now() + forMs;
+  }
+
   private updateNeutralCue(engine: RaceEngine, player: CarEntry): void {
-    const cue = neutralisationCue(engine, player);
+    let cue = neutralisationCue(engine, player);
+    const hint = !cue && performance.now() < this.overrideHintUntil && player.physics.overrideReady && !player.physics.overrideActive;
+    if (hint) cue = { text: this.overrideHint, cls: 'hud-neutral-cue cue-warn' };
     if (!cue) {
       setStyle(this.neutralCue, 'display', 'none');
       return;
     }
+    setText(this.neutralCueTag, hint ? 'Override' : 'Control');
     setText(this.neutralCueText, cue.text);
     setClass(this.neutralCue, cue.cls);
     setStyle(this.neutralCue, 'display', 'flex');
@@ -1680,6 +1711,9 @@ export class Hud {
         row.tyre.style.color = compoundInk(car.compound);
         seen.tyre = cells.tyre;
       }
+      // How often it has stopped, small beside the compound.
+      const stops = engine.config.kind === 'race' && car.pitStops > 0 ? String(car.pitStops) : '';
+      if (seen.stops !== stops) { row.tyre.dataset.stops = stops; seen.stops = stops; }
 
       const colour = '#' + car.team.colour.toString(16).padStart(6, '0');
       if (seen.colour !== colour) { row.bar.style.background = colour; seen.colour = colour; }
@@ -1810,9 +1844,10 @@ export class Hud {
         // Places still change after the flag, as the others come in. Nobody passed anybody.
         if (m.team.kind === 'position' && player.finished) continue;
         // One bang can mark four parts of the car. That is one sentence.
-        if (m.team.kind === 'damage' && about === player && m.team.health >= 0.5) {
-          if (engine.time - this.scratchedAt < SCRATCH_AGAIN_S) continue;
-          this.scratchedAt = engine.time;
+        if (m.team.kind === 'damage' && m.team.health >= 0.5) {
+          const mine = about === player;
+          if (engine.time - (mine ? this.scratchedAt : this.mateScratchedAt) < (mine ? SCRATCH_AGAIN_S : MATE_AGAIN_S)) continue;
+          if (mine) this.scratchedAt = engine.time; else this.mateScratchedAt = engine.time;
         }
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
         this.raiseCard(player, said.turns, said.tone, false, false, noteHolds(m.team, engine, player, said.turns));
@@ -2585,9 +2620,10 @@ export class Hud {
   get asked(): boolean { return this.question !== null && !this.pitSheetOpen; }
 
   /** Tells the player what their own controls are called. */
-  setControlNames(name: string, touch: boolean, yes: string, no: string, battery: string, drs: string): void {
+  setControlNames(name: string, touch: boolean, yes: string, no: string, battery: string, drs: string, override: string): void {
     this.batteryKey = touch ? '' : battery;
     this.drsKey = touch ? '' : drs;
+    this.overrideKey = touch ? '' : override;
     this.pitAction = (touch ? 'TAP ' : 'PRESS ') + name;
     const label = touch ? 'Pit' : 'Pit · ' + name;
     setText(this.pitButton, label);
@@ -2600,6 +2636,7 @@ export class Hud {
     if (!q || !engine) return;
     this.question = null;
     setStyle(this.radioChoice, 'display', 'none');
+    this.onRadioAnswered?.();
     const outcome = q.answer(yes);
     const player = engine.playerCar;
     if (!player) return;
@@ -3206,10 +3243,17 @@ export class Hud {
     setClass(this.brakePad, 'touch-pad touch-brake' + (input.brakeHeld ? ' active' : ''));
     // The two buttons say what the wheel's own lights and bar say on a bigger screen.
     const p = player.physics;
-    setClass(this.drsPad, 'touch-pad touch-drs' + (p.drsOpen ? ' active' : p.drsAvailable ? ' armed' : ''));
-    setText(this.drsPad, p.drsOpen ? 'DRS\nopen' : p.drsAvailable ? 'DRS\nready' : 'DRS');
+    // The wing button, or Override where the wings look after themselves.
+    const mine = input.wings !== 'auto';
+    const { override } = readCarEnergy(p, this.energy);
+    const lit = mine ? p.drsOpen : p.overrideActive || (input.drsHeld && override !== null);
+    const armed = mine ? p.drsAvailable : override === 'ready';
+    setClass(this.drsPad, 'touch-pad touch-drs' + (lit ? ' active' : armed ? ' armed' : ''));
+    setText(this.drsPad, mine ? (input.wings === 'drs' ? 'DRS' : 'Wings') + (p.drsOpen ? '\nopen' : p.drsAvailable ? '\nready' : '')
+      : override === 'on' ? 'Override\non' : override === 'ready' ? 'Override\nready' : 'Full\npower');
     setText(this.batteryPad, 'Battery ' + Math.round(p.ersChargePercent * 100) + '%\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
+    setStyle(this.batteryPad, 'display', p.spec.ersPowerW > 0 ? '' : 'none');
   }
 
   /** Shows the current camera mode on the button. */
@@ -3524,29 +3568,32 @@ export interface PaneRect {
  *     per cent of frame height depending on the gradient, and no rectangle can
  *     enclose a 22-point range without swallowing a third of the picture.
  *
- * With the camera bolted to the car the panes stop moving vertically at all: the
- * cockpit's left pane now starts between 78.5 and 81.3 per cent on all eleven
- * circuits, a three-point range, and what is left of the spread is the HEAD
- * TURN, which slides both panes the same way across the frame and is the reason
+ * With the camera bolted to the car the panes hardly move vertically: the
+ * cockpit's left pane starts between 70.7 and 73.1 per cent on all eleven
+ * circuits, and what is left of the spread is the HEAD TURN, which slides both
+ * panes the same way across the frame and is the reason
  * the rectangles are wide rather than tall. Run `npm run probe:framing` and read
  * the MEASURED PANE ENVELOPE table at the end of it: these numbers are that
  * table plus a point, and nothing else.
+ *
+ * Widened once more on 2026-12-29, when the head turn at Interlagos, COTA and
+ * Monaco carried the panes up to 4 points past the table. Edges only moved out.
  */
 export const MIRROR_PANES: Readonly<Record<MirrorView, readonly PaneRect[]>> = {
   // The driver's own eye: nearest and largest, reaching the frame edge.
   driver: [
-    { x0: 0, y0: 52.7, x1: 30.5, y1: 72.7 },
-    { x0: 63.9, y0: 51.0, x1: 100, y1: 67.2 },
+    { x0: 0, y0: 52.7, x1: 32.8, y1: 73.0 },
+    { x0: 63.9, y0: 51.0, x1: 100, y1: 70.9 },
   ],
-  // The roll-hoop pod, 0.7m behind and above the eye.
+  // Just over the helmet.
   cockpit: [
-    { x0: 0, y0: 78.4, x1: 38.6, y1: 92.5 },
-    { x0: 56.1, y0: 76.7, x1: 100, y1: 90.4 },
+    { x0: 5.0, y0: 69.3, x1: 33.8, y1: 83.6 },
+    { x0: 65.5, y0: 68.5, x1: 94.8, y1: 83.5 },
   ],
   // The T-cam, on the airbox: it does not turn its head, so these hardly move.
   'onboard-t': [
-    { x0: 19.0, y0: 67.0, x1: 34.4, y1: 75.6 },
-    { x0: 65.6, y0: 67.0, x1: 81.0, y1: 75.6 },
+    { x0: 19.0, y0: 71.8, x1: 34.3, y1: 79.9 },
+    { x0: 65.7, y0: 71.8, x1: 81.0, y1: 79.9 },
   ],
 };
 
@@ -3687,6 +3734,8 @@ const POLITE_MS = 4500;
 /** Before the same advice about stopping is worth saying again. */
 const ADVICE_AGAIN_S = 45;
 const SCRATCH_AGAIN_S = 25;
+/** About the teammate there is one sentence, and it names no part of the car. */
+const MATE_AGAIN_S = 200;
 /** Which of the calls that are waiting goes first, and which is dropped last. */
 const RANK: Readonly<Record<AlertTone, number>> = { info: 0, go: 1, warn: 1, urgent: 2 };
 
@@ -3704,6 +3753,8 @@ const TALK: ReadonlySet<TeamNote['kind']> = new Set<TeamNote['kind']>([
 
 /** Whether something from the wall is still so when there is room to say it. */
 function noteHolds(n: TeamNote, engine: RaceEngine, player: CarEntry, ex: readonly RadioTurn[]): () => boolean {
+  // The place can have changed again since the wall saw it change.
+  if (n.kind === 'position') return () => player.position === n.position;
   const place = placeHolds(player, ex);
   if (!TALK.has(n.kind)) return place;
   const mate = n.kind === 'mate' ? engine.cars.find((c) => c !== player && c.team === player.team) : undefined;
@@ -4546,6 +4597,11 @@ export { principalNameOf as principalOf } from './people/Cast';
 export function lapClock(
   engine: RaceEngine, player: CarEntry,
 ): { text: string; timed: boolean } {
+  // Past the flag nothing is being timed: hold the lap just finished rather
+  // than run a stopwatch through the lap back to the pits.
+  if (player.finished) {
+    return { text: player.lastLapTime > 0 ? formatLapTime(player.lastLapTime) : 'FINISHED', timed: false };
+  }
   if (player.onOutLap) return { text: 'OUT LAP', timed: false };
   // Called in and still on track: this lap ends in the pit lane.
   if (player.pitRequested && !player.inPitLane && !engine.pitCallTooLate(player)) return { text: 'IN LAP', timed: false };

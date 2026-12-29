@@ -187,8 +187,12 @@ export class CarEntry {
   /** Remaining stationary time, seconds. */
   pitBoxTimer = 0;
   pitSpeedingFlagged = false;
+  /** Already punished for the line on this way out of the pits. */
+  pitExitLineCrossed = false;
   /** Lap on which the car most recently entered the pit lane. */
   lastPitLap = -1;
+  /** The story's doing: its driver does not believe in the rain until this lap. */
+  slicksUntilLap = 0;
   /**
    * This car's own pit box: its slot in the row, and where that slot sits.
    *
@@ -544,6 +548,10 @@ export class CarEntry {
    * speed. While this is positive the car holds the pit side of the track.
    */
   blendRemainingM = 0;
+  /** The curve it is following into, along or out of the pit lane: see `RaceEngine.followPitPath`. */
+  readonly pitPath = { on: false, fromU: 0, lengthM: 1, from: 0, slope: 0, to: 0 };
+  /** Where that has the steering wheel, -1..1. */
+  pitSteer = 0;
   /** The stop was called with the entry already behind the car: next time round. */
   pitCalledPastEntry = false;
   /** The stop was called to serve a drive-through, and not for tyres. */

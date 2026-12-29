@@ -267,8 +267,8 @@ export class EffectsDirector {
   }
 
   /** Contact between cars, or with a barrier. */
-  reportImpact(x: number, y: number, z: number, severity: number): void {
-    this.particles.emitImpact(x, y, z, severity);
+  reportImpact(x: number, y: number, z: number, severity: number, vx = 0, vz = 0): void {
+    this.particles.emitImpact(x, y, z, severity, vx, vz);
   }
 
   /**
@@ -448,6 +448,30 @@ export class EffectsDirector {
             tel.smoke += n;
           }
         }
+      }
+    }
+
+    // --- In the pits --------------------------------------------------------
+    if (car.inPitLane && lod > 0.3) {
+      if (car.inPitBox) {
+        // Hot brakes with no air going through them, and then with no wheels over them.
+        fx.smokeBudget += 9 * dt;
+        while (fx.smokeBudget >= 1) {
+          fx.smokeBudget -= 1;
+          const k = Math.floor(Math.random() * 4), along = k > 1 ? -rear : front, side = k & 1 ? 1 : -1;
+          this.particles.emitBrakeSmoke(x + fwdX * along + rightX * halfTrack * 0.86 * side, y + spec.tireRadiusM * 1.1, z + fwdZ * along + rightZ * halfTrack * 0.86 * side);
+        }
+      } else if (car.servicedThisVisit && speed > 0.05 && speed < 13 && car.appliedControls.throttle > 0.1) {
+        // Away on new tyres over a floor that is polished by them.
+        const hard = clamp01(1.2 - speed / 13) * (1 - localWet * 0.8);
+        fx.smokeBudget += hard * 90 * lod * dt;
+        const n = Math.min(4, Math.floor(fx.smokeBudget));
+        fx.smokeBudget -= n;
+        for (let j = 0; j < n; j++) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          this.particles.emitLaunchSmoke(x - fwdX * (rear + 0.25) + rightX * halfTrack * 0.86 * side, y, z - fwdZ * (rear + 0.25) + rightZ * halfTrack * 0.86 * side, -fwdX, -fwdZ, hard);
+        }
+        tel.smoke += n;
       }
     }
 

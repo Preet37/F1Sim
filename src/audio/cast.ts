@@ -32,6 +32,11 @@ export interface VoiceSpec {
   /** An accent, as sounds said in place of others. Patterns, in IPA. */
   sounds?: readonly (readonly [string, string])[];
   styles: Readonly<Record<string, Style>>;
+  /**
+   * For a voice that is acted: which clip of this person, in which mood, each style is played after.
+   * The clips are in `tools/voice/refs/`, all of the same invented person. See `tools/voice/act/`.
+   */
+  acted?: Readonly<Record<string, string>>;
   /** Kilobits a second, on average. */
   kbps: number;
   /** Samples a second, and where the recording stops, Hz. A radio needs very little. */
@@ -66,6 +71,31 @@ function moods(speed: number, pitch: number, range: number): Record<Mood, Style>
     st(speed * m.speed, pitch * m.pitch, range * m.range, m.gain)])) as Record<Mood, Style>;
 }
 
+/** What each mood of the story is played after. A person has a clip for every name on the right that they use. */
+const PLAYED: Readonly<Record<Mood, string>> = {
+  plain: 'talk', dry: 'wry', amused: 'wry', laugh: 'joy', warm: 'warm', proud: 'warm', worried: 'worried',
+  sad: 'low', tired: 'low', quiet: 'low', hard: 'hard', urgent: 'hot', shout: 'joy',
+};
+/** What a mood is played after for this person, with what is different about them. */
+const acts = (who: string, other: Partial<Record<Mood, string>> = {}): Record<string, string> =>
+  Object.fromEntries(Object.entries({ ...PLAYED, ...other }).map(([mood, clip]) => [mood, who + '-' + clip]));
+
+/** Who is acted, and in which files. Everything else is read, by the older model, until it is recorded again. */
+export const ACTED: Readonly<Record<string, RegExp>> = {
+  'driver-f': /./,
+  engineer: /./,
+  'driver-m': /./,
+  'you-m': /^story-/,
+  ruth: /^story-/,
+  walt: /^story-/,
+  rory: /^story-/,
+  owen: /^story-/,
+  dominic: /^story-/,
+  'you-f': /^story-/,
+  hanne: /^story-/,
+  ivan: /^story-/,
+};
+
 /** Owen Calder. One man everywhere: low, calm, a little dry. */
 const OWEN = { bm_lewis: 0.6, bm_george: 0.4 };
 /** The two drivers the player can be. */
@@ -85,6 +115,8 @@ export const CAREER = { kbps: 17, rate: 16000, low: 5000, effort: 5 } as const;
 const TALK = { accent: 'en-gb', ...CAREER } as const;
 const SCENE = { accent: 'en-gb', kbps: 32, rate: 24000 } as const;
 
+/** The player, in the helmet, is the same person as in the story: `you-m` or `you-f`. */
+const helmeted = (who: string): Record<string, string> => ({ calm: who + '-helmet', sharp: who + '-sharp', flat: who + '-flat', dry: who + '-wry', happy: who + '-joy' });
 const helmet = (up: number) => ({
   flat: st(1.08, 0.97, 0.85),
   dry: st(1.12, 0.98, 0.9),
@@ -97,6 +129,7 @@ export const CAST = {
   // --- In a race
   engineer: {
     mix: OWEN, ...RADIO,
+    acted: { calm: 'owen-calm', dry: 'owen-wry', warm: 'owen-warm', firm: 'owen-firm', urgent: 'owen-hot', happy: 'owen-joy' },
     styles: {
       calm: st(1.1, 1, 1),
       dry: st(1.07, 0.97, 0.85),
@@ -106,8 +139,8 @@ export const CAST = {
       happy: st(1.14, 1.14, 1.4, 1),
     },
   },
-  'driver-m': { mix: MAN, ...RADIO, styles: helmet(1.14) },
-  'driver-f': { mix: WOMAN, ...RADIO, throat: 1.02, styles: helmet(1.11) },
+  'driver-m': { mix: MAN, ...RADIO, acted: helmeted('you-m'), styles: helmet(1.14) },
+  'driver-f': { mix: WOMAN, ...RADIO, throat: 1.02, acted: helmeted('you-f'), styles: helmet(1.11) },
   /** Miles Renshaw, who calls the race. */
   lead: {
     mix: { bm_fable: 0.65, bm_daniel: 0.35 }, accent: 'en-gb', ...BOOTH,
@@ -125,46 +158,61 @@ export const CAST = {
   },
 
   // --- In the story
-  owen: { mix: OWEN, ...SCENE, styles: moods(1.04, 1, 1.05) },
-  'you-m': { mix: MAN, ...SCENE, styles: moods(1.12, 1.03, 1.1) },
-  'you-f': { mix: WOMAN, ...SCENE, throat: 1.02, styles: moods(1.1, 1.03, 1.1) },
+  owen: { mix: OWEN, ...SCENE, acted: acts('owen'), styles: moods(1.04, 1, 1.05) },
+  'you-m': { mix: MAN, ...SCENE, acted: acts('you-m'), styles: moods(1.12, 1.03, 1.1) },
+  'you-f': { mix: WOMAN, ...SCENE, throat: 1.02, acted: acts('you-f'), styles: moods(1.1, 1.03, 1.1) },
   /** Sixty-one, exact, never in a hurry. */
-  ruth: { mix: { bf_isabella: 0.6, bf_alice: 0.4 }, ...SCENE, throat: 0.95, age: 0.25, styles: moods(0.98, 0.88, 0.95) },
+  ruth: { mix: { bf_isabella: 0.6, bf_alice: 0.4 }, ...SCENE, throat: 0.95, age: 0.25, acted: acts('ruth', { worried: 'talk' }), styles: moods(0.98, 0.88, 0.95) },
   /** A big slow man from Sofia. */
   ivan: {
-    mix: { am_onyx: 0.5, im_nicola: 0.5 }, ...SCENE, throat: 0.92, styles: moods(0.94, 0.85, 0.85),
+    mix: { am_onyx: 0.5, im_nicola: 0.5 }, ...SCENE, throat: 0.92, acted: acts('ivan'), styles: moods(0.94, 0.85, 0.85),
     sounds: [['ɹ', 'ɾ'], ['ð', 'd'], ['ɪŋ', 'iŋk'], ['ɜː', 'ɛɾ']],
   },
   /** Twenty-four, and never had to ask twice. */
-  rory: { mix: { am_eric: 0.6, am_fenrir: 0.4 }, ...SCENE, throat: 1.04, styles: moods(1.1, 1.05, 1.15) },
+  rory: { mix: { am_eric: 0.6, am_fenrir: 0.4 }, ...SCENE, throat: 1.04, acted: acts('rory', { worried: 'low' }), styles: moods(1.1, 1.05, 1.15) },
   /** Seventy-three. Warm, hoarse, takes his time. */
-  walt: { mix: { am_santa: 0.6, bm_george: 0.4 }, ...SCENE, throat: 0.98, age: 1, styles: moods(0.93, 1, 1.05) },
+  walt: { mix: { am_santa: 0.6, bm_george: 0.4 }, ...SCENE, throat: 0.98, age: 1, acted: acts('walt', { worried: 'low', urgent: 'joy', hard: 'talk' }), styles: moods(0.93, 1, 1.05) },
   /** Level. She is writing it down already. */
-  hanne: { mix: { ff_siwis: 0.65, af_kore: 0.35 }, ...SCENE, styles: moods(1.04, 0.96, 0.8) },
+  hanne: { mix: { ff_siwis: 0.65, af_kore: 0.35 }, ...SCENE, acted: acts('hanne', { warm: 'talk', proud: 'talk', laugh: 'wry' }), styles: moods(1.04, 0.96, 0.8) },
   /** Every sentence is good news. */
-  dominic: { mix: { hm_psi: 0.35, am_adam: 0.25, zm_yunyang: 0.4 }, ...SCENE, styles: moods(1.02, 1, 1.15) },
+  dominic: { mix: { hm_psi: 0.35, am_adam: 0.25, zm_yunyang: 0.4 }, ...SCENE, acted: acts('dominic', { warm: 'talk', laugh: 'wry', worried: 'low', proud: 'talk' }), styles: moods(1.02, 1, 1.15) },
 
   // --- In a career. Owen, Walt, Dominic and Hanne are the same people there.
   /** Joss Pell, twenty-four, from Leeds. Says sorry before he says anything else. */
-  joss: { mix: { am_echo: 0.5, bm_daniel: 0.5 }, ...TALK, throat: 1.05, styles: moods(1.13, 1.08, 1.15) },
+  joss: { mix: { am_echo: 0.5, bm_daniel: 0.5 }, ...TALK, acted: acts('joss', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.05, styles: moods(1.13, 1.08, 1.15) },
   /** Nuno Sá, fifty-two, from Porto. Quiet, and up at five. */
   nuno: {
-    mix: { pm_alex: 0.6, em_alex: 0.4 }, ...TALK, throat: 0.94, age: 0.15, styles: moods(0.92, 0.93, 0.95),
+    mix: { pm_alex: 0.6, em_alex: 0.4 }, ...TALK, acted: acts('nuno', { dry: 'talk', amused: 'talk', laugh: 'talk', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 0.94, age: 0.15, styles: moods(0.92, 0.93, 0.95),
     sounds: [['ɹ', 'ɾ'], ['θ', 't']],
   },
   /** Teo Lindqvist, thirty-four, from Gothenburg. Her sentences are ahead of her. */
-  teo: { mix: { af_nova: 0.5, bf_lily: 0.5 }, ...TALK, throat: 1.03, styles: moods(1.15, 1.04, 1.2) },
+  teo: { mix: { af_nova: 0.5, bf_lily: 0.5 }, ...TALK, acted: acts('teo', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.03, styles: moods(1.15, 1.04, 1.2) },
   /** Marguerite Osei, sixty-eight, from Kumasi. Direct, and never late. */
-  marguerite: { mix: { af_sarah: 0.45, af_alloy: 0.55 }, ...TALK, throat: 0.92, age: 0.35, styles: moods(0.96, 0.9, 1.05) },
+  marguerite: { mix: { af_sarah: 0.45, af_alloy: 0.55 }, ...TALK, acted: acts('marguerite', { dry: 'talk', amused: 'talk', laugh: 'talk', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 0.92, age: 0.35, styles: moods(0.96, 0.9, 1.05) },
   /** Priya Raman, thirty-six, from Leicester. Makes films, and has a day to make this one in. */
-  priya: { mix: { hf_beta: 0.45, bf_emma: 0.55 }, ...TALK, throat: 1.01, styles: moods(1.12, 1, 1.25) },
+  priya: { mix: { hf_beta: 0.45, bf_emma: 0.55 }, ...TALK, acted: acts('priya', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.01, styles: moods(1.12, 1, 1.25) },
   /** Gordon Pike, fifty-five. Writes for the paper that people read on the train. */
-  gordon: { mix: { am_adam: 0.5, hm_omega: 0.5 }, ...TALK, throat: 0.91, age: 0.3, styles: moods(1.06, 0.97, 1.2) },
+  gordon: { mix: { am_adam: 0.5, hm_omega: 0.5 }, ...TALK, acted: acts('gordon', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 0.91, age: 0.3, styles: moods(1.06, 0.97, 1.2) },
   /** Tomasz Wren, twenty-one. It is his first season, and he has written his questions down. */
-  tomasz: { mix: { am_liam: 0.35, bm_lewis: 0.25, jm_kumo: 0.4 }, ...TALK, throat: 1.07, styles: moods(1.09, 1.12, 1.1) },
+  tomasz: { mix: { am_liam: 0.35, bm_lewis: 0.25, jm_kumo: 0.4 }, ...TALK, acted: acts('tomasz', { dry: 'talk', amused: 'talk', laugh: 'talk', warm: 'talk', proud: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 1.07, styles: moods(1.09, 1.12, 1.1) },
+  // The four who run the departments of your own team, in `src/career/Heads.ts`.
+  /** Sumi Hartog, thirty-eight, from Eindhoven. Quick and exact. She does not guess, and she does not like to wait. */
+  sumi: { mix: { jf_alpha: 0.35, bf_emma: 0.4, af_river: 0.25 }, ...TALK, acted: acts('sumi', { laugh: 'wry', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', urgent: 'hard', shout: 'wry' }), throat: 1.03, styles: moods(1.1, 1.03, 1.05) },
+  /** Dele Morgan, forty-five, from Cardiff. Big and cheerful, and never far from a laugh. He used to build rally cars. */
+  dele: { mix: { bm_fable: 0.3, am_fenrir: 0.4, bm_george: 0.3 }, ...TALK, acted: acts('dele', { warm: 'wry', proud: 'wry', worried: 'low', hard: 'talk', urgent: 'joy' }), throat: 0.94, styles: moods(1.08, 1, 1.25) },
+  /** Anselm Kreutz, fifty-nine, from Graz. Slow, dry and proud. An engine is the only part of a car that he can see. */
+  anselm: {
+    mix: { bm_daniel: 0.35, im_nicola: 0.4, em_santa: 0.25 }, ...TALK, acted: acts('anselm', { laugh: 'wry', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', urgent: 'hard', shout: 'wry' }), throat: 0.9, age: 0.3, styles: moods(0.94, 0.88, 0.85),
+    sounds: [['ð', 'd']],
+  },
+  /** Morag Tennant, sixty-two, from Aberdeen. She tested oil rigs for thirty years. Gloomy, and enjoying it. */
+  morag: {
+    mix: { bf_lily: 0.45, if_sara: 0.3, bf_isabella: 0.25 }, ...TALK, acted: acts('morag', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', urgent: 'hard', shout: 'wry' }), throat: 0.95, age: 0.4, styles: moods(0.99, 0.9, 1),
+    sounds: [['ɹ', 'ɾ']],
+  },
   /** Whoever runs a team: the men, and the women. */
-  'boss-m': { mix: { bm_daniel: 0.45, am_michael: 0.55 }, ...TALK, throat: 0.96, styles: moods(1.02, 0.95, 0.95) },
-  'boss-f': { mix: { af_aoede: 0.5, bf_alice: 0.5 }, ...TALK, styles: moods(1.02, 0.98, 1) },
+  'boss-m': { mix: { bm_daniel: 0.45, am_michael: 0.55 }, ...TALK, acted: acts('boss-m', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 0.96, styles: moods(1.02, 0.95, 0.95) },
+  'boss-f': { mix: { af_aoede: 0.5, bf_alice: 0.5 }, ...TALK, acted: acts('boss-f', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), styles: moods(1.02, 0.98, 1) },
 } as const satisfies Record<string, VoiceSpec>;
 
 export type VoiceId = keyof typeof CAST;

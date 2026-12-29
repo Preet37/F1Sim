@@ -2,10 +2,12 @@ import { RunOn } from './RunOn';
 import { flashStrength, loadComfort, type ComfortLevels } from './Comfort';
 import { releaseTyreTextures } from './TyreTexture';
 import * as THREE from 'three';
+import type { Pressed } from './DriverArms';
 import { clamp, clamp01, damp } from '../core/MathUtils';
 import {
   buildCar, disposeCarGeometryCache, actuationForTeam, BODY_PART_IDS,
   type BodyPartId, type CarVisual,
+  CONTACT_SHADOW_Y,
 } from './CarMesh';
 import { MIRROR_FAR, MIRROR_STRIDE_HIGH, MIRROR_STRIDE_LOW } from './CockpitMesh';
 import { Wreckage } from './Wreckage';
@@ -19,9 +21,10 @@ import {
 } from './CarAttitude';
 import { buildPaddock, type PaddockScene } from './Paddock';
 import { ResolutionScaler } from './ResolutionScaler';
-import { CameraDirector, isOnboardMode } from './CameraDirector';
+import { CameraDirector } from './CameraDirector';
+import { HelmetView } from './HelmetView';
 import { EffectsDirector } from './EffectsDirector';
-import { rearLightState, rearLightLevel } from './RearLight';
+import { electricWarning, rearLightState, rearLightLevel } from './RearLight';
 import { EnvProbe } from './EnvProbe';
 import { setSurfaceWetness } from './SurfaceDetail';
 import { PostFX } from './PostFX';
@@ -37,7 +40,10 @@ import {
 } from './QualityTiers';
 import { RacingLine, capabilityOf } from './RacingLine';
 import { buildPitBoxMarker, type PitBoxMarker } from './PitBoxMarker';
-import { buildPitCrew, PIT_JACK_LIFT_M, type PitCrewScene } from './PitCrew';
+import { buildPitCrew, type PitCrewScene } from './PitCrew';
+import { PIT_APRON_HEIGHT_M } from '../track/PitGeometry';
+import { SETTLE_S, carOnJacks, makeOnJacks, type CarOnJacks } from './CarOnJacks';
+import { RELEASE_REACTION_S } from '../race/PitStopChoreography';
 import { buildStartGantry, type StartGantryScene } from './StartGantry';
 import { MarshalPosts } from './MarshalPost';
 import { FloodlightTowers } from './FloodlightTowers';
@@ -158,7 +164,10 @@ const SUSPENSION_BEND_HEALTH = 0.62;
  * RAISED TO 0.4 when the captures moved into the repository, with a softer
  * `GRADES.day`: 0.333 left the inside of the car and shaded tarmac black.
  */
-const EXPOSURE = { day: 0.56, dusk: 0.37, night: 1.7 };
+const EXPOSURE = { day: 0.66, dusk: 0.37, night: 1.7 };
+
+/** What comes through a rain cloud: no sun left in it, and a little blue. */
+const CLOUD_LIGHT = new THREE.Color(0.93, 0.97, 1.0);
 
 /**
  * The same, under the generated sky.
@@ -316,6 +325,7 @@ export class Renderer {
   private pitCrews: PitCrewScene[] = [];
   private readonly crewed = new Set<number>();
   private readonly wheelData = newWheelData();
+  private readonly helmetView: HelmetView;
   private startGantry: StartGantryScene | null = null;
   private marshalPosts: MarshalPosts | null = null;
   /** Light masts. Night circuits only; null everywhere else. Issue #78. */
@@ -331,6 +341,10 @@ export class Renderer {
    * nobody can prove is working, which is how this one stayed broken.
    */
   readonly carVisuals: CarVisual[] = [];
+  /** How each car stands on the jacks, and when it was last let down. */
+  readonly onJacks: CarOnJacks[] = [];
+  private readonly downAt: number[] = [];
+  private readonly discHeat: number[] = [];
   /**
    * The damped body lean, per car, kept OUT of the car root's own rotation.
    *
@@ -496,6 +510,8 @@ export class Renderer {
 
     this.effects = new EffectsDirector(this.features.detail);
     this.scene.add(this.effects.root);
+    this.helmetView = new HelmetView(this.quality !== 'low');
+    this.scene.add(this.helmetView.mesh);
 
     // Capture the scene's real cost the instant it finishes drawing.
     //
@@ -512,7 +528,7 @@ export class Renderer {
 
     this.post = new PostFX(this.renderer, this.scene, this.director.camera, {
       post: this.features.post,
-      msaa: this.features.msaa,
+      samples: this.features.samples,
     });
 
     // A stated resolution ceiling applies to the very first frame, not from
@@ -567,7 +583,7 @@ export class Renderer {
     this.envProbe.reset();
     this.dressedWetness = -1;
     this.post.setEnabled(false);
-    this.post.setEnabled(this.features.post, this.features.msaa);
+    this.post.setEnabled(this.features.post, this.features.samples);
     this.post.setCamera(this.director.camera, this.scene);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
@@ -666,8 +682,8 @@ export class Renderer {
       });
     }
 
-    if (next.post !== prev.post || next.msaa !== prev.msaa) {
-      this.post.setEnabled(next.post, next.msaa);
+    if (next.post !== prev.post || next.samples !== prev.samples) {
+      this.post.setEnabled(next.post, next.samples);
       // The chain was rebuilt at the default size and has to be told the size
       // the game is actually running at, including the scaler's current
       // position. `applySize` is the one place that arithmetic lives.
@@ -884,7 +900,8 @@ export class Renderer {
     // made later in the session cannot alter it — see `builtDetail`.
     this.builtDetail = this.features.detail;
 
-    this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world);
+    this.trackMeshes = buildTrackMeshes(engine.track, this.features.detail, engine.world,
+      engine.cars[0]?.physics.spec.rules === 'junior');
     this.scene.add(this.trackMeshes.root);
     this.director.groundAt = this.trackMeshes.groundAt;
     if (this.quality !== 'low') {
@@ -917,12 +934,14 @@ export class Renderer {
         code: car.driver.code,
         quality: this.features.detail,
         withCockpit: car === cockpitCar,
+        cockpitDetail: this.quality,
         compound: car.compound,
         // Per TEAM, not per car: a team's two cars run the same rear wing.
         actuation: actuationForTeam(car.team.id),
         // The key to `public/brand/<team-id>/` — the badge, sponsor and livery
         // asset slots (issue #36). Absent artwork, this changes nothing.
         team: car.team.id,
+        wing: car.team.shortName,
       });
       this.scene.add(visual.root);
       this.carVisuals.push(visual);
@@ -937,7 +956,7 @@ export class Renderer {
     // The flag panels, one per marshalling sector. Built from race control's own
     // sector count rather than a constant of the renderer's, so the panel a
     // driver sees and the sector the simulation is flagging are the same object.
-    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount, this.quality === 'low');
+    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount, this.quality === 'low', engine.world);
     this.scene.add(this.marshalPosts.root);
 
     // The light masts, at a circuit that races under lights. Issue #78: the
@@ -948,7 +967,7 @@ export class Renderer {
     // scene fixture of the ambience, not of the road, and because `TrackMesh`
     // is held by the road-surface work.
     if (engine.track.def.ambience === 'night') {
-      this.floodlights = new FloodlightTowers(engine.track);
+      this.floodlights = new FloodlightTowers(engine.track, engine.world);
       this.scene.add(this.floodlights.root);
     }
 
@@ -967,13 +986,13 @@ export class Renderer {
     // a quiet pit lane costs a visibility test. A second one, off the lowest
     // tier, is for the car stopping next to yours. See `PitCrew.ts`.
     const crews = this.features.detail === 'low' ? 1 : 2;
-    this.pitCrews = Array.from({ length: crews }, () => buildPitCrew(this.features.detail));
+    this.pitCrews = Array.from({ length: crews }, (_, i) => buildPitCrew(this.features.detail, i > 0));
     for (const c of this.pitCrews) this.scene.add(c.root);
 
     // The start-light gantry over the line. Present for every session — a
     // practice out-lap passes under a dark one, which is correct — and driven
     // by the same `startLights` countdown the HUD reads.
-    this.startGantry = buildStartGantry(engine.track);
+    this.startGantry = buildStartGantry(engine.track, engine.world);
     this.scene.add(this.startGantry.root);
 
     // The safety car, parked in its garage until race control sends it out.
@@ -1671,6 +1690,8 @@ export class Renderer {
     this.syncCars(sceneDt, engine, focusCar);
     this.syncGhost(sceneDt, engine, focusCar);
     this.wreckage?.advance(sceneDt);
+    const ridden = this.onJacks[engine.cars.indexOf(focusCar)];
+    if (ridden) this.director.onJacks = ridden;
     this.director.update(dt, focusCar, engine.track, engine.world);
 
     const cam = this.director.camera;
@@ -1706,12 +1727,13 @@ export class Renderer {
     if (this.pitBox) {
       const p = engine.playerCar;
       this.pitBox.setVisible(!!p && (p.inPitLane || p.pitRequested));
+      if (p) this.pitBox.approach(p.perception.pitBoxAheadM, p.inPitLane);
     }
 
     // The crew. Poses twenty-one figures from the engine's own resolved stop
     // while a car is in its box, and returns after one branch when none is.
     this.crewed.clear();
-    for (const c of this.pitCrews) c.update(engine, this.director.camera.position, this.crewed);
+    for (const c of this.pitCrews) c.update(engine, this.carVisuals, this.director.camera.position, this.crewed);
     this.startGantry?.update(engine);
 
     // The marshal panels. Cheap: the colour buffer is only touched on the frame
@@ -1792,7 +1814,7 @@ export class Renderer {
     // quarter rate — which is most of a race, because most of a race is spent
     // alone. The moment a car closes to within that range it goes back to full
     // rate, so the refresh is fastest exactly when something is happening.
-    if (isOnboardMode(this.director.mode)) {
+    if (this.director.aboard) {
       const base = this.quality === 'low' ? MIRROR_STRIDE_LOW : MIRROR_STRIDE_HIGH;
       const stride = base * (this.trafficBehind(engine, focusCar) ? 1 : 4);
       for (const v of this.carVisuals) {
@@ -1800,6 +1822,8 @@ export class Renderer {
       }
     }
 
+    this.helmetView.update(this.director.aboard && this.director.mode === 'driver', cam, this.sunDir,
+      this.ambience === 'night' ? 0.3 : 1 - 0.6 * engine.weather.wetness);
     this.post.render(this.scene, cam);
 
     // Work, as opposed to waiting for the screen. The page's own clock reads the
@@ -1933,7 +1957,7 @@ export class Renderer {
     this.post.setFrame({
       camera: cam,
       sun: this.sunDir,
-      sunColor: this.fxColor.copy(this.sun.color).multiplyScalar(night ? 0.55 : 1 - cover * 0.7),
+      sunColor: this.fxColor.copy(this.sun.color).lerp(CLOUD_LIGHT, night ? 0 : cover).multiplyScalar(night ? 0.55 : 1 - cover * 0.7),
       shafts: night ? 0 : (this.ambience === 'dusk' ? 0.5 : 0.32) * (1 - cover),
       wetness: w.wetness,
       reflections: high,
@@ -2001,6 +2025,9 @@ export class Renderer {
   /** Somebody is watching rather than driving. */
   watching = false;
 
+  /** A car's driver puts a thumb on a button. Seen only from inside it. */
+  pressWheel(car: number, word: Pressed): void { this.carVisuals[car]?.cockpit?.press(word); }
+
   /** The next picture is of another moment, or from somewhere else altogether. */
   jump(): void {
     this.director.jump();
@@ -2030,7 +2057,8 @@ export class Renderer {
       const car = engine.cars[ev.carIndex];
       if (!car) continue;
       const y = engine.track.elevationAt(car.renderS);
-      this.effects.reportImpact(car.physics.position.x, y, car.physics.position.y, ev.severity);
+      this.effects.reportImpact(car.physics.position.x, y, car.physics.position.y, ev.severity,
+        car.physics.velocity.x, car.physics.velocity.y);
 
       this.onImpact?.(car.physics.position.x, car.physics.position.y, ev.severity, car === engine.playerCar);
 
@@ -2101,7 +2129,7 @@ export class Renderer {
       );
       // Carbon shattering is bright. The burst is the moment; the shards are
       // what is left of it.
-      if (pile.source > 0) this.effects.reportImpact(x, pile.y, z, 0.75);
+      if (pile.source > 0) this.effects.reportImpact(x, pile.y, z, 0.75, pile.vx, pile.vz);
     }
     field.spawned.length = 0;
 
@@ -2253,7 +2281,7 @@ export class Renderer {
     // applies to it: the camera pod it is itself inside must not be drawn, and
     // the cockpit interior — wheel, hands, dash, and the mirror panes that are
     // the only ones with a live feed on them — must be.
-    const cockpitView = isOnboardMode(this.director.mode);
+    const cockpitView = this.director.aboard;
     // One shared wheel-spin phase: individual wheel speeds are indistinguishable
     // at speed and this avoids twenty separate integrations.
     this.wheelSpin += dt;
@@ -2323,6 +2351,7 @@ export class Renderer {
       // every other car on track should still have a camera pod on it.
       const inside = cockpitView && car === focusCar;
       v.onboardHidden.visible = !inside;
+      v.setSeenFromInside(inside && this.director.mode === 'driver');
 
       const p = car.physics;
       // On the DRAWN asphalt, not on the bare elevation. The road mesh sits
@@ -2340,16 +2369,21 @@ export class Renderer {
       // a car crossing Eau Rouge climbed 2, 2, 3, 2, 3 steps per frame at
       // 50fps. Both halves of the pose now come from the same instant.
       let y = bankedCarGroundY(track, car.renderS, car.renderLateral);
-      // A car in its pit box is ON JACKS, and for two and a half seconds it is
-      // the most-looked-at car in the game. Both jacks go in the instant it
-      // stops, lift it together, and drop it when the last gun reports — so the
-      // height comes straight from the same choreography the crew are animated
-      // from rather than from a timer of the renderer's own. Added ON TOP of
-      // the banked ground height rather than replacing it: a car on jacks is
-      // still standing on a road with a camber. See `PitStopChoreography.ts`.
+      // On the jacks in its box, one end at a time, and down again on its
+      // springs: the same clock the crew work to. See `CarOnJacks.ts`.
+      const jacked = this.onJacks[i] ??= makeOnJacks();
       if (car.inPitBox) {
-        y += engine.pitStopOf(car).progress.jack * PIT_JACK_LIFT_M;
+        const { progress, result, elapsedS } = engine.pitStopOf(car);
+        const down = result ? elapsedS - (result.stationaryS - result.heldS - RELEASE_REACTION_S) : 0;
+        this.downAt[i] = engine.time - down;
+        carOnJacks(progress.jackFront, progress.jackRear, down, jacked);
+      } else {
+        const down = engine.time - (this.downAt[i] ?? -Infinity);
+        carOnJacks(0, 0, down < SETTLE_S ? down : 0, jacked);
       }
+      // The apron in front of the garages is a coat of concrete above the lane.
+      const apron = car.inPitLane ? PIT_APRON_HEIGHT_M * clamp01((Math.abs(car.lateral) - engine.pitGeom.divider - 0.5) / 1.1) : 0;
+      jacked.lift += apron;
       v.root.position.set(car.renderX, y, car.renderZ);
 
       // Geometry LOD, from the camera's position at the END of the previous
@@ -2434,8 +2468,9 @@ export class Renderer {
       const heave = this.bodyHeave[i] = damp(this.bodyHeave[i] ?? 0, g.heaveM, 22, dt);
       this.bodyRoll[i] = damp(this.bodyRoll[i] ?? 0, g.rollRad, 22, dt);
       this.bodyPitch[i] = damp(this.bodyPitch[i] ?? 0, g.pitchRad, 22, dt);
-      v.root.position.y += heave;
-      v.planted.position.y = -heave;
+      v.root.position.y += heave + jacked.lift;
+      v.planted.position.y = -heave - jacked.droop;
+      v.shadow.position.y = CONTACT_SHADOW_Y - (jacked.lift - apron) + jacked.droop;
       this.leanRoll[i] = damp(this.leanRoll[i], roll, 8, dt);
       this.leanPitch[i] = damp(this.leanPitch[i], pitch, 8, dt);
 
@@ -2448,7 +2483,7 @@ export class Renderer {
       // same Euler and both were wrong together, which is why it never showed
       // up as a mismatch. Issue #71.
       v.root.rotation.set(
-        surf.pitch + this.leanPitch[i] + this.bodyPitch[i],
+        surf.pitch + this.leanPitch[i] + this.bodyPitch[i] + jacked.pitch,
         car.renderHeading,
         surf.roll + this.leanRoll[i] + this.bodyRoll[i],
         'YXZ',
@@ -2457,7 +2492,8 @@ export class Renderer {
       if (car.retired) {
         v.planted.quaternion.identity();
       } else {
-        this.roadEuler.set(surf.pitch, car.renderHeading, surf.roll, 'YXZ');
+        // On the jacks the wheels hang from the car and go up with it.
+        this.roadEuler.set(surf.pitch + jacked.pitch, car.renderHeading, surf.roll, 'YXZ');
         v.planted.quaternion.copy(v.root.quaternion).invert()
           .multiply(this.roadQuat.setFromEuler(this.roadEuler));
       }
@@ -2508,10 +2544,13 @@ export class Renderer {
       // "left" wheels are on the driver's right.
       const hub = v.tyreRadiusM;
       const turn = p.wheelRateRadS;
+      // Off its marks on cold rubber: the rear wheels run ahead of the car.
+      const launch = car.inPitLane && car.servicedThisVisit && !car.inPitBox && car.appliedControls.throttle > 0.3
+        ? 34 * clamp01(p.speedMs * 3) * clamp01(1 - p.speedMs / 11) : 0;
       v.frontLeftSpin.rotation.x += turn[WHEEL_FR] * dt;
       v.frontRightSpin.rotation.x += turn[WHEEL_FL] * dt;
-      v.rearLeftSpin.rotation.x += turn[WHEEL_RR] * dt;
-      v.rearRightSpin.rotation.x += turn[WHEEL_RL] * dt;
+      v.rearLeftSpin.rotation.x += (turn[WHEEL_RR] + launch) * dt;
+      v.rearRightSpin.rotation.x += (turn[WHEEL_RL] + launch) * dt;
       v.frontLeftSteer.position.y = hub + g.travelM[WHEEL_FR];
       v.frontRightSteer.position.y = hub + g.travelM[WHEEL_FL];
       v.rearLeftSteer.position.y = hub + g.travelM[WHEEL_RR];
@@ -2538,6 +2577,7 @@ export class Renderer {
             rpmFraction: p.rpmFraction,
             drsOpen: p.drsOpen,
             ersPercent: p.ersChargePercent,
+            buzz: p.vibration,
             data: readWheelData(engine, car, car.appliedControls.ersMode, this.wheelData),
           });
         }
@@ -2611,8 +2651,13 @@ export class Renderer {
         lowVisibility: engine.raceControl.lowVisibility,
         harvestFrac: clamp01(p.ersHarvestW / Math.max(1, p.spec.maxHarvestW)),
         running: !(car.retired && car.recovered),
+        warning: p.spec.rules === 'f1'
+          ? electricWarning(car.appliedControls.throttle, p.speedMs, p.ersDeployW, p.ersHarvestW, p.spec.ersPowerW) : null,
       });
       v.setRainLight(lit.on, rearLightLevel(lit, this.wheelSpin));
+      // Amber on both mirrors, flashing, for a car that is nearly standing on the track.
+      v.setMirrorLights(p.spec.rules === 'f1' && p.speedKph < 20 && engine.started && !car.inPitLane
+        && !(car.retired && car.recovered) && this.wheelSpin % 0.5 < 0.25);
 
       // The driver's own car, seen from inside it, is shaded by its real parts.
       const joined = !!shadows && intact && !inside;
@@ -2628,7 +2673,11 @@ export class Renderer {
       // hard on at speed to get there, so it stays an event rather than a
       // permanent glow.
       const heat = clamp01(car.appliedControls.brake * clamp01(p.speedMs / 45));
-      this.tmpColour.setRGB(0.10 + heat * 2.6, 0.055 + heat * 0.30, 0.045);
+      // In the pits it stays: nothing cools a disc on a car that is standing
+      // still, and with its wheel off there it is.
+      const kept = car.inPitLane ? (this.discHeat[i] ?? 0) * Math.exp(-dt / 3.5) : 0;
+      const shown = this.discHeat[i] = Math.max(car.inPitLane ? heat * 0.75 : heat, kept);
+      this.tmpColour.setRGB(0.10 + shown * 2.6, 0.055 + shown * 0.30, 0.045);
       for (const disc of v.brakeGlow) {
         (disc.material as THREE.MeshBasicMaterial).color.copy(this.tmpColour);
       }

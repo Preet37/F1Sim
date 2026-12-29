@@ -1,6 +1,7 @@
 import { clamp01, loopDelta } from '../core/MathUtils';
 import { NEUTRAL_FLOOR_MS, SC_QUEUE_TARGET_SHARE } from '../physics/NeutralisedLimiter';
 import type { TrackSpline } from '../track/TrackSpline';
+import { pitLaneGeometry, PIT_EXIT_JOIN_M, type PitLaneGeometry } from '../track/PitGeometry';
 import type { CarEntry } from './CarEntry';
 import { RECOVERY_FAST_SECTION_MS, RECOVERY_TRACKSIDE_M } from './Recovery';
 import type { DebrisField } from './DebrisField';
@@ -8,6 +9,9 @@ import { Stewards, type StewardsNotice } from './Stewards';
 import { SafetyCar } from './SafetyCar';
 import type { Offence } from './DrivingStandards';
 import type { OfferAbout } from './StrategyWatch';
+
+/** The road into the pits leaves the circuit this far before the line where the lane begins. */
+const PIT_ROAD_IN_M = 20;
 
 /**
  * Race Control: flags, track limits, and penalties.
@@ -293,7 +297,7 @@ export type TeamNote =
   /** A flat spot the driver will be feeling until the tyres are changed. */
   | { kind: 'flat-spot'; axle: 'front' | 'rear' }
   /** The car is stuck and the marshals are waiting for a gap, or it is back. */
-  | { kind: 'rescue'; state: 'waiting' | 'back'; lapLost: boolean }
+  | { kind: 'rescue'; state: 'stuck' | 'alone' | 'waiting' | 'back'; lapLost: boolean }
   /** The faster car behind has been kept waiting. */
   | { kind: 'blue' }
   /** The clock has run out with a timed lap in progress. */
@@ -729,6 +733,9 @@ export const MEASURED_CONTROLLER_OVERSHOOT = 1.05;
  */
 const SC_CATCHUP_MULT = DELTA_REFERENCE_MARGIN / CATCHUP_HEADROOM;
 
+/** How far past the near edge of the pit exit line a wheel's middle is when all of it is over. */
+const PIT_LINE_WHEEL_M = 0.35;
+
 /**
  * The invariant, checked rather than described.
  *
@@ -949,8 +956,11 @@ export class RaceControlManager {
     return this.stewardsBench;
   }
 
+  private readonly pitRoad: PitLaneGeometry;
+
   constructor(track: TrackSpline, rng?: () => number) {
     this.track = track;
+    this.pitRoad = pitLaneGeometry(track.def, track.length);
     this.safetyCar = new SafetyCar(track);
     // Deterministic by default: a replayed race must neutralise identically.
     this.rng = rng ?? (() => 0.5);
@@ -1176,6 +1186,7 @@ export class RaceControlManager {
       if (car.holdUntilLine) holding = true;
       this.checkTrackLimits(car, i, sessionTime, isRace);
       this.checkPitLaneSpeed(car, i, sessionTime, isRace);
+      if (isRace) this.checkPitExitLine(car, i, sessionTime);
       this.checkNeutralisationDelta(car, i, dt, sessionTime);
       if (isRace && car.isPlayer) this.checkBlueFlags(car, cars, sessionTime);
     }
@@ -1952,8 +1963,9 @@ export class RaceControlManager {
     const want = limit * SC_QUEUE_TARGET_SHARE;
     let toLeader = loopDelta(leader.s, sc.s, len);
     if (toLeader < 0) toLeader += len;
-    this.leaderHoldsPace = this.scPhase === 'picking-up'
-      && toLeader > LEADER_HOLDS_UNTIL_M && tail - toLeader > want;
+    // Not only while it is being picked up: that phase gives up after three minutes, and a
+    // leader still two kilometres back then hurried off and stretched the queue out again.
+    this.leaderHoldsPace = toLeader > LEADER_HOLDS_UNTIL_M && tail - toLeader > want;
     const t = clamp01((tail - want) / limit);
     return Math.max(pace * (1 - t * (1 - SC_BUNCHING_PACE_SHARE)), floor);
   }
@@ -2474,6 +2486,9 @@ export class RaceControlManager {
   private checkTrackLimits(car: CarEntry, index: number, sessionTime: number, isRace: boolean): void {
     // The road out of the pits runs outside the white line all the way to the merge.
     if (car.inPitLane || car.blendRemainingM > 0) return;
+    // So does the last of the road in, and nobody gains anything on it at that speed.
+    const pit = this.track.def.pitLane, toEntry = loopDelta(car.s, pit.entryS, this.track.length);
+    if (toEntry >= 0 && toEntry < PIT_ROAD_IN_M && car.lateral * pit.lateralOffsetM > 0 && car.physics.speedMs * 3.6 < pit.speedLimitKph) return;
 
     const halfWidth = this.track.halfWidthAt(car.s);
     this.measureContactSpan(car);
@@ -2675,6 +2690,39 @@ export class RaceControlManager {
         } },
       );
     }
+  }
+
+  /**
+   * The solid line at the pit exit.
+   *
+   * It keeps a car that is still getting up to speed off the racing line. All of
+   * a wheel over it, before the road out has met the circuit, is five seconds.
+   */
+  private checkPitExitLine(car: CarEntry, index: number, sessionTime: number): void {
+    if (car.blendRemainingM <= 0) {
+      car.pitExitLineCrossed = false;
+      return;
+    }
+    if (car.pitExitLineCrossed || car.inPitLane) return;
+    const road = this.pitRoad;
+    const u = road.u(car.s) - road.exitU;
+    if (u < 0 || u > PIT_EXIT_JOIN_M) return;
+    this.measureContactSpan(car);
+    const nearest = road.sign > 0 ? this.contactSpan.min : -this.contactSpan.max;
+    if (nearest > road.edgesAt(road.exitU + u, this.track.halfWidthAt(car.s)).inner - PIT_LINE_WHEEL_M) return;
+    car.pitExitLineCrossed = true;
+    car.penalties.push({
+      kind: 'time-5s', reason: 'Crossing the line at the pit exit', lap: car.lap, timeS: 5, served: false,
+    });
+    car.penaltySeconds += 5;
+    this.log(
+      car.driver.code + ' — 5 second time penalty, crossed the line at the pit exit',
+      'critical', sessionTime, index,
+      { notice: {
+        parties: [car.driver.code], where: 'PIT EXIT',
+        offence: 'CROSSING THE PIT EXIT LINE', status: '5 SECOND TIME PENALTY',
+      } },
+    );
   }
 
   // =========================================================================

@@ -114,7 +114,7 @@ console.log('\nTOP SPEED (drag-limited)');
     check('top speed, ' + label, car.speedKph, lo, hi, 'kph');
   }
 
-  // DRS should be worth a real chunk of top speed.
+  // Opening the wings should be worth a real chunk of top speed.
   const car = makeCar(0.5);
   car.placeAt(0, 0, 0, 70);
   const closed = controls({ throttle: 1, ersMode: 'overtake' });
@@ -125,7 +125,7 @@ console.log('\nTOP SPEED (drag-limited)');
   const open = controls({ throttle: 1, ersMode: 'overtake', drsRequested: true });
   for (let i = 0; i < 120 * 60; i++) car.step(PHYSICS_DT, open, ENV);
   const vOpen = car.speedKph;
-  check('DRS top-speed gain', vOpen - vClosed, 8, 30, 'kph');
+  check('straight mode, top speed', vOpen - vClosed, 8, 30, 'kph');
 }
 
 // ===========================================================================
@@ -220,7 +220,8 @@ console.log('\nFUEL AND MASS');
 {
   const car = makeCar(0.5, 100);
   const startMass = car.totalMassKg;
-  check('mass with 100L', startMass, 860, 890, 'kg');
+  // 768 kg in 2026 (724 without tyres, FIA Section C Art. C4.1) where it was 798, and 75 of fuel.
+  check('mass with 100L', startMass, 830, 860, 'kg');
 
   const ctl = controls({ throttle: 0.85, ersMode: 'balanced' });
   car.placeAt(0, 0, 0, 70);

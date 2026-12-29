@@ -2,9 +2,13 @@ import * as THREE from 'three';
 import type { Actor } from '../contracts';
 import type { CastId } from '../types';
 import { Body } from './body';
+import { Clothes } from './clothes';
 import { assembled, dyeOf, settled, type DriverFace } from './driver';
 import { lidMaterial, PLAIN_LID } from './lid';
 import { loadFigure, loadPicture, type Figure } from './figure';
+import { jointed } from './fingers';
+import { handsOf } from './grasp';
+import { fitted } from './helmet';
 import { SHAPES, type Shape } from './moods';
 import { Person, type PersonOptions, type Skin } from './person';
 import { makeProp } from './props';
@@ -34,8 +38,8 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
 
 /** Somebody whole, and their pictures. */
 async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
-  if (id !== 'you' || !face) { const figure = await figureOf(id); return { figure, look: await pictures(id, id, figure) }; }
-  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = assembled(suit, own, hair, dyeOf(f.hairColour, f.hair));
+  if (id !== 'you' || !face) { const figure = fitted(jointed(await figureOf(id))); return { figure, look: await pictures(id, id, figure) }; }
+  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = jointed(assembled(suit, own, hair, dyeOf(f.hairColour, f.hair)));
   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
 }
 
@@ -46,18 +50,23 @@ async function pictures(id: string, clothes: string, figure: Figure): Promise<Re
   return Object.fromEntries(await Promise.all(Object.entries(wanted).map(async ([k, name]) => [k, await loadPicture(...file(name))] as const)));
 }
 
+/** How much their clothes fall in folds, below the belt and above it. Ruth's coat is cut to hang; Ivan's race suit is off his shoulders, and what he has under it is thin. */
+const CLOTH: Record<string, [number, number]> = { ruth: [0.45, 0.35], ivan: [1, 1.25], rory: [1, 0.8], you: [1, 0.8], walt: [1, 0.6], dominic: [0.85, 0.45], hanne: [0.85, 0.45], owen: [1, 0.5] };
+
 /** Anybody in `BUILT`: the cast of the story by their `CastId`, and the career's own people. */
 export async function loadActor(id: string, options: PersonOptions = {}): Promise<Actor> {
   const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
   const wear = figure.header.team ? await teamCloth(own ? 'you-open' : id, plain, wearM, figure.header.team, look) : plain;
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
+  body.clothes = Clothes.of(figure.parts.get('wear')!.geometry, figure.header.bones);
   const eyes = figure.header.eyes, balls = { value: ['eyeL', 'eyeR'].map((n) => { const p = body.standing(n); return new THREE.Vector4(p.x, p.y, p.z, eyes.r + 0.0003); }) };
   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone()), shut = new THREE.Vector2();
+  const dye = figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 };
   const make: Record<string, () => THREE.Material> = {
-    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut } }; return m; },
-    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 }),
+    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut }, lips: { value: figure.lips } }; return m; },
+    eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, dye),
     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
-    wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, ...(own ? { tone: own.skin } : {}) }),
+    wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, folds: { at: [body.hipHeight, body.standing('shinL').y, body.standing('foreL').y], by: CLOTH[id] ?? [1, 0.6] }, ...(own ? { tone: own.skin } : {}) }),
   };
   const morphs: Skin['morphs'] = [], lap: Skin['lap'] = [], materials: THREE.Material[] = [];
   for (const [name, part] of figure.parts) {
@@ -65,10 +74,11 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
     s.bind(body.skeleton, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = name === 'head' || name === 'hair' || name === 'wear' || name === 'lid'; s.receiveShadow = name !== 'fur' && name !== 'edge' && name !== 'mouth'; if (name === 'fur' || name === 'edge') s.renderOrder = 1;
     if (part.shapes.length > 0) { s.morphTargetInfluences = part.shapes.map(() => 0); if (part.shapes.includes('seat')) lap.push({ influences: s.morphTargetInfluences, at: part.shapes.indexOf('seat') }); else morphs.push({ influences: s.morphTargetInfluences, at: Object.fromEntries(part.shapes.flatMap((n, i) => (SHAPES as readonly string[]).includes(n) ? [[n as Shape, i]] : [])) }); }
     object.add(s);
+    if (name === 'hair') { const over = new THREE.SkinnedMesh(part.geometry, hairMaterial(hair, dye, true)); materials.push(over.material); over.name = 'hair-ends'; over.bind(body.skeleton, new THREE.Matrix4()); over.frustumCulled = false; over.receiveShadow = true; over.renderOrder = 1; object.add(over); }
   }
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest, shut,
-    props: (p) => { const m = makeProp(p); if (!m.both) { m.object.quaternion.copy(body.grip); } return m; },
+    props: (p) => makeProp(p, options.papers), hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
   }, body, options);

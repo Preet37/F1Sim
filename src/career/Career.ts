@@ -10,20 +10,30 @@ import {
   type CareerWorld, type TeamUpgrades, type WorldDriver, type WorldTeam,
 } from './World';
 import {
-  AMBITION, COST_CAP_USD, DEPARTMENT_IDS, MAX_FACILITY_LEVEL, MAX_STAFF,
+  AMBITION, DEPARTMENT_IDS, MAX_FACILITY_LEVEL, MAX_STAFF,
   MIN_STAFF, NEW_TEAM_CHASSIS, PIT_CREW_STEP_USD, STAFF_WAGE_USD,
-  STARTING_BUDGET_USD, applyUpgrade, breachPenaltyFor, capSpent,
+  applyUpgrade, breachPenaltyFor, capSpent,
   commercialIncomePerRound, defaultDepartments, emptyLedger, engineBreakFeeUsd,
-  engineOffers, facilityUpgradeCostUsd, facilityUpkeepUsd, factoryAnnualCostUsd,
-  generateFreeAgents, investInPitCrew, prizeMoneyFor, projectCostUsd,
+  engineOffers, facilityWorkRounds, type BuildingWork, facilityUpgradeCostUsd, facilityUpkeepUsd, factoryAnnualCostUsd,
+  generateFreeAgents, investInPitCrew, openDepartments, prizeMoneyFor, projectCostUsd,
   projectGain, projectRounds, qcFailureChance,
   type Ambition, type BreachPenalty, type DepartmentId, type Ledger,
   teamObjectives, upgradeKey, type TeamObjective, type UpgradeProject,
 } from './MyTeam';
 import { averageLapWorth, lapGainS } from './CarPace';
 import {
+  COMPUTER_RUNS, FIRST_STAFF, PERIOD_RACES, TUNNEL_HOURS, aeroShare, aeroUse, buildingTooSmall, missing, nameOfJob, reopenTrees,
+  stepById, stepState, testFactor, type AeroUse, type TreeStep,
+} from './DevTree';
+import {
   ENGINE_SHARE, GRID_DROP, enginesAllowed, fitEngine, gridDrop, newEngines, nextEngineRound, runEngine, type EngineLog,
 } from './Engines';
+import {
+  LEAVES_UNDER, SCOUT_USD, TRIES, answerTo, sameDeal, beginner, guessOf, isBeginner, moodAfter, moodAfterRace, newDeal, payShareOf, wishOf,
+  type Answer, type DriverDeal, type Offer, type Talk, type Talks,
+} from './Contracts';
+import { REAL_SEASON, capOf, readRules, rivalFactor, rulesOf, type TeamRules } from './TeamRules';
+import { NEWS_KEPT, type HeadNews } from './Heads';
 import { getCircuit } from '../data/tracks/circuits';
 import { gripGainS, SIMULATOR_GRIP } from './OnTrack';
 import { readyFrom, type Ready } from './PracticeJobs';
@@ -57,7 +67,7 @@ import {
   ACCOLADES, HISTORY_LIMIT, RATING_KEYS, RECOGNITION_PERKS, accoladeProgress, accoladeReward,
   accoladeRewardText, applyMove, buildMarket,
   buyoutUsd, capsFor, emptyRatingsState, levelToPoints, moveForRound, newContractGoal,
-  ratingsFor, recognitionFor, recordRoundInRecord, recordSeasonInRecord, sortMarket,
+  marketRows, marketValueUsd, ratingsFor, recognitionFor, recordRoundInRecord, recordSeasonInRecord, sortMarket,
   type AccoladeProgress, type ContractGoal, type DriverRatings, type MarketEntry,
   type MarketSort, type PerkId, type RatingKey, type RatingMove, type RatingsState,
   type RecognitionSplit,
@@ -139,6 +149,9 @@ export interface SeasonOutcome {
 
 /** What a day of training adds to a rating. The closer to the top, the less. */
 export const trainingGain = (rating: number): number => 0.004 + (1 - rating) * 0.012;
+
+/** What one part gives another team, about six hundredths of a second a lap, and where their year runs dry. */
+const RIVAL_PART = 0.0011, RIVAL_LIMIT = 0.03;
 
 /**
  * The career, as one object the rest of the game talks to.
@@ -339,7 +352,10 @@ export class Career {
     teammate: WorldDriver;
     /** Chosen from `engineOffers`. Must be one the team is allowed to have. */
     powerUnitId: string;
+    /** The money and the rules. Left out, it is a real season. */
+    rules?: Readonly<TeamRules>;
   }): Career {
+    const rules = readRules(opts.rules ?? REAL_SEASON);
     const seed = opts.seed ?? Math.floor(Date.now() % 2147483647);
     const world = createWorld(seed, REAL_ROSTER);
     const rng = new Rng(seed ^ 0x11f0a7d3);
@@ -366,7 +382,7 @@ export class Career {
       development: 0,
       developmentRate: 0.6,
       prefersExperience: 0.4,
-      budgetUsd: STARTING_BUDGET_USD,
+      budgetUsd: rules.budgetUsd,
       upgrades: emptyUpgrades(),
       isPlayerTeam: true,
     };
@@ -412,7 +428,8 @@ export class Career {
       liveryFamily: opts.team.liveryFamily,
       liveryFinish: opts.team.liveryFinish,
       liveryMark: opts.team.liveryMark,
-      cashUsd: STARTING_BUDGET_USD,
+      cashUsd: rules.budgetUsd,
+      rules,
       ledger: emptyLedger(),
       departments,
       projects: [],
@@ -451,6 +468,7 @@ export class Career {
           aero: departments.aero.morale,
           chassis: departments.chassis.morale,
           powertrain: departments.powertrain.morale,
+          durability: departments.durability.morale,
         },
         rivalries: [],
         flags: {},
@@ -611,6 +629,7 @@ export class Career {
     this.applyRoundToRatings(result, this.standing().points - pointsBefore);
     delete this.state.narrative.flags.simulatorPrepared;
     this.state.prepSlotsLeft = this.prepSlotsForNextRound();
+    this.mateAfterRace(result);
     // The factory runs on the same clock as the championship.
     const deliveries = this.advanceFactory();
     const engineNews = this.wearEngine(result);
@@ -640,6 +659,7 @@ export class Career {
         efficiency: d.project.efficiency,
         passed: d.passed,
         gain: d.project.gain,
+        name: nameOfJob(d.project),
         costUsd: d.project.costUsd,
       })),
     });
@@ -929,8 +949,7 @@ export class Career {
       s.seasonsInTier = 0;
       this.nudgeStanding({ reputation: 10 });
     } else s.seasonsInTier++;
-    // An owner's second driver never leaves because nobody asked them to stay.
-    this.keepTeammate();
+    const left = this.keepTeammate();
     this.syncPlayerIntoWorld();
 
     const report = runOffSeason(s.world, s.season, this.chance('winter'), {
@@ -1017,7 +1036,7 @@ export class Career {
     // The winter, as news. `runOffSeason` has always returned every promotion,
     // retirement and signing it made; until now they were rendered as a list of
     // ids on one screen and thrown away.
-    this.recentStories = offSeasonStories(s, report);
+    this.recentStories = [...offSeasonStories(s, report), ...(left ? [left] : [])];
     return { report, summary, promoted, moved, team: teamReport, stories: this.recentStories };
   }
 
@@ -1594,6 +1613,9 @@ export class Career {
 
   get myTeam(): MyTeamState | null { return this.state.team; }
 
+  /** What the team was founded with. A driver's career has the usual ones. */
+  get rules(): Readonly<TeamRules> { return rulesOf(this.state.team); }
+
   /** Where the player's team is in the constructors' championship. */
   get constructorPosition(): number {
     return sortedConstructors(this.state.season.tiers[this.state.tier])
@@ -1682,9 +1704,9 @@ export class Career {
     return t ? capSpent(t.ledger) : 0;
   }
 
-  /** How much of the cost cap is left to commit. Can be negative after a breach. */
+  /** How much of the cost cap is left to commit. Negative after a breach, endless without a cap. */
   capHeadroomUsd(): number {
-    return COST_CAP_USD - this.capCommittedUsd();
+    return capOf(this.rules) - this.capCommittedUsd();
   }
 
   /**
@@ -1709,7 +1731,7 @@ export class Career {
       return {
         ok: true, overCap: true,
         reason: `Takes you $${fmtM(over)}M past the cost cap. `
-          + breachPenaltyFor(this.capCommittedUsd() + costUsd).summary,
+          + breachPenaltyFor(this.capCommittedUsd() + costUsd, this.rules).summary,
       };
     }
     return { ok: true, overCap: false, reason: '' };
@@ -1769,14 +1791,45 @@ export class Career {
     // years rather than offering the same eight people for a decade.
     const fresh = generateFreeAgents(
       new Rng((this.state.seed ^ 0x63a1d7f5) + this.state.season.year * 7919),
-      6, this.state.season.year)
+      15, this.state.season.year)
+      // Six of every kind, and then only more of the young ones.
+      .filter((d, i) => i < 6 || isBeginner(d))
       // The pool a new team picks from uses the same numbered ids. Sharing them made
       // whoever is number one here pass for the driver already in the second car.
-      .map((d) => ({ ...d, id: d.id.replace('agent-', 'free-') }));
+      .map((d) => ({ ...d, id: d.id.replace('agent-', 'free-') }))
+      .map((d) => isBeginner(d) ? beginner(d, this.state.seed) : d);
     const names = new Set(TIER_ORDER.flatMap((tier) => world.tiers[tier].drivers)
       .map((d) => d.firstName + ' ' + d.lastName));
     const unknown = fresh.filter((d) => !names.has(d.firstName + ' ' + d.lastName));
     return [...seatless, ...unknown].sort((a, b) => b.skill - a.skill);
+  }
+
+  /** True for somebody new whom nobody from this team has watched. */
+  unscouted(d: WorldDriver): boolean {
+    return !!this.state.team && d.id.startsWith('free-') && isBeginner(d)
+      && !this.state.team.scouted?.includes(d.id) && !findDriver(this.state.world, d.id);
+  }
+
+  /** The people who are free to sign. Of a beginner there is only a guess, and everything shown is worked out from it. */
+  freeDrivers(sort: MarketSort, where: (d: WorldDriver) => string): MarketEntry[] {
+    const rows = marketRows(this.driverMarket(), this.state.seed, where).map((row) => {
+      if (!this.unscouted(row.driver)) return row;
+      const guess = guessOf(row.driver, this.state.seed), ratings = { ...row.ratings, rtg: Math.round((guess[0] + guess[1]) / 2) };
+      return { ...row, ratings, guess, acclaim: 0, marketValueUsd: marketValueUsd(row.driver, ratings) };
+    });
+    return sortMarket(rows, sort);
+  }
+
+  /** Pays somebody to go and watch a beginner. */
+  scout(driver: WorldDriver): { ok: boolean; reason: string } {
+    const t = this.state.team;
+    if (!t || !this.unscouted(driver)) return { ok: false, reason: 'Everybody knows how good they are.' };
+    const check = this.canCommit(SCOUT_USD, { underCap: false });
+    if (!check.ok) return { ok: false, reason: check.reason };
+    t.cashUsd -= SCOUT_USD;
+    t.ledger.salariesUsd += SCOUT_USD;
+    (t.scouted ??= []).push(driver.id);
+    return { ok: true, reason: '' };
   }
 
   /** The circuits still to come this season, or all of them once it is over. */
@@ -1789,24 +1842,65 @@ export class Career {
    * What a project would cost and deliver, before it is commissioned.
    *
    * `lapS` is seconds a lap, averaged over the races that are left, worked out by
-   * putting the finished part on this car.
+   * putting the finished part on this car. `stops` is how often the car breaks down
+   * with it. A `step` of the tree finds more or less than an ordinary job of its size.
    */
-  quoteProject(department: DepartmentId, ambition: Ambition, efficiency = false): {
-    costUsd: number; rounds: number; gain: number; qcFailure: number; lapS: number;
+  quoteProject(department: DepartmentId, ambition: Ambition, efficiency = false, step?: TreeStep): {
+    costUsd: number; rounds: number; gain: number; qcFailure: number; lapS: number; stops: number; use: AeroUse | null;
   } {
     const t = this.state.team;
     const team = this.myTeamRecord();
     const spec = AMBITION[ambition];
     const dept = t?.departments[department]
       ?? { level: 1, staff: MIN_STAFF, morale: 50 };
-    const gain = projectGain(spec, dept, department, efficiency, team?.upgrades);
+    // Every step of the tree is a new idea, so nothing is lost by having done small ones before.
+    const gain = step ? projectGain(spec, { ...dept, smallSteps: 0 }, department, efficiency, team?.upgrades) * step.worth
+      : projectGain(spec, dept, department, efficiency, team?.upgrades);
+    const key = upgradeKey(department, efficiency);
     return {
       costUsd: projectCostUsd(spec, department, dept.morale, efficiency),
-      rounds: projectRounds(spec, dept),
+      rounds: projectRounds(spec, dept, this.rules),
       gain,
-      qcFailure: qcFailureChance(spec, dept),
-      lapS: this.lapGainOf(upgradeKey(department, efficiency), gain),
+      qcFailure: qcFailureChance(spec, dept, this.rules, testFactor(t?.departments.durability.level ?? 0)),
+      lapS: this.lapGainOf(key, gain),
+      stops: this.stopsWith(key, gain),
+      use: department === 'aero' ? aeroUse(ambition, step?.computer) : null,
     };
+  }
+
+  /** What a step of the tree would cost and deliver. */
+  quoteStep(s: TreeStep): ReturnType<Career['quoteProject']> { return this.quoteProject(s.department, s.size, !!s.efficiency, s); }
+
+  /** The chance that this car breaks down in a race, with a gain in one area. */
+  stopsWith(key: keyof TeamUpgrades, gain = 0): number {
+    const team = this.myTeamRecord();
+    if (!team) return 0;
+    const now = team.upgrades ?? emptyUpgrades();
+    return performanceOf({ ...team, upgrades: { ...now, [key]: Math.max(now[key], Math.min(UPGRADE_LIMIT[key], now[key] + gain)) } }).failureRate;
+  }
+
+  /**
+   * What is left of the wind tunnel and the computers until the next period begins.
+   *
+   * The first half of a season goes by last year's championship and the second by this one's.
+   */
+  aeroHours(): { share: number; place: number | null; hours: number; runs: number; hoursLeft: number; runsLeft: number; racesToNew: number } {
+    const t = this.state.team!, half = t.halfTime?.season === this.season.year ? t.halfTime.place : null;
+    const place = half ?? t.lastPosition ?? null, share = aeroShare(place);
+    const period = Math.floor(this.round / PERIOD_RACES);
+    const log = t.aeroLog?.season === this.season.year && t.aeroLog.period === period ? t.aeroLog : null;
+    const hours = Math.round(TUNNEL_HOURS * share), runs = Math.round(COMPUTER_RUNS * share);
+    return {
+      share, place, hours, runs, hoursLeft: Math.max(0, hours - (log?.hours ?? 0)), runsLeft: Math.max(0, runs - (log?.runs ?? 0)),
+      racesToNew: PERIOD_RACES - this.round % PERIOD_RACES,
+    };
+  }
+
+  /** Whether the rules still allow this much testing in the present period. */
+  hoursFor(use: AeroUse | null): boolean {
+    if (!use || !this.state.team) return true;
+    const a = this.aeroHours();
+    return a.hoursLeft >= use.hours && a.runsLeft >= use.runs;
   }
 
   /** Seconds a lap this car would find from a gain in one area, over the races left. */
@@ -1833,7 +1927,7 @@ export class Career {
    */
   startProject(
     department: DepartmentId, ambition: Ambition, efficiency = false,
-    opts: { allowBreach?: boolean } = {},
+    opts: { allowBreach?: boolean; step?: TreeStep } = {},
   ): { ok: boolean; reason: string; needsConfirmation?: boolean; project?: UpgradeProject } {
     const t = this.state.team;
     if (!t) return { ok: false, reason: 'Not a My Team career.' };
@@ -1850,8 +1944,13 @@ export class Career {
     if (t.projects.some((p) => p.department === department)) {
       return { ok: false, reason: `${department} is already working on something.` };
     }
+    if (t.departments[department].level < 1) return { ok: false, reason: 'There is no test house yet. Build it first.' };
 
-    const quote = this.quoteProject(department, ambition, efficiency);
+    const quote = this.quoteProject(department, ambition, efficiency, opts.step);
+    if (!this.hoursFor(quote.use)) {
+      const n = this.aeroHours().racesToNew;
+      return { ok: false, reason: `Not enough wind tunnel hours left. There are new ones in ${n} ${n === 1 ? 'race' : 'races'}.` };
+    }
     const check = this.gate(quote.costUsd, true, opts.allowBreach ?? false);
     if (!check.ok) {
       return { ok: false, reason: check.reason, needsConfirmation: check.needsConfirmation };
@@ -1866,14 +1965,34 @@ export class Career {
       costUsd: quote.costUsd,
       roundsLeft: quote.rounds,
       gain: quote.gain,
-      willFailQc: this.chance('quality', t.nextProjectId).chance(qcFailureChance(AMBITION[ambition], dept)),
+      willFailQc: this.chance('quality', t.nextProjectId).chance(quote.qcFailure),
       startedRound: this.round,
+      ...(opts.step ? { step: opts.step.id } : {}),
     };
-    dept.smallSteps = ambition === 'refinement' ? (dept.smallSteps ?? 0) + 1 : 0;
+    dept.smallSteps = ambition === 'refinement' && !opts.step ? (dept.smallSteps ?? 0) + 1 : 0;
+    if (quote.use) {
+      const a = this.aeroHours();
+      t.aeroLog = {
+        season: this.season.year, period: Math.floor(this.round / PERIOD_RACES),
+        hours: a.hours - a.hoursLeft + quote.use.hours, runs: a.runs - a.runsLeft + quote.use.runs,
+      };
+    }
     t.projects.push(project);
     t.cashUsd -= quote.costUsd;
     t.ledger.developmentUsd += quote.costUsd;
     return { ok: true, reason: '', project };
+  }
+
+  /** Starts a step of the development tree, when everything before it is on the car. */
+  startStep(id: string, opts: { allowBreach?: boolean } = {}): ReturnType<Career['startProject']> {
+    const t = this.state.team, s = stepById(id);
+    if (!t || !s) return { ok: false, reason: 'There is no such step.' };
+    const state = stepState(t, s);
+    if (state === 'done') return { ok: false, reason: 'It is on the car already.' };
+    if (state === 'locked') {
+      return { ok: false, reason: buildingTooSmall(t, s) ? 'The building is too small for it.' : 'First: ' + missing(t, s).map((m) => m.name).join(' and ') + '.' };
+    }
+    return this.startProject(s.department, s.size, !!s.efficiency, { ...opts, step: s });
   }
 
   /**
@@ -1900,6 +2019,7 @@ export class Career {
     const t = this.state.team;
     if (!t) return { ok: false, reason: 'Not a My Team career.' };
     const dept = t.departments[department];
+    if (dept.level < 1) return { ok: false, reason: 'There is no building for them yet.' };
     const target = clamp(dept.staff + delta, MIN_STAFF, MAX_STAFF);
     const change = target - dept.staff;
     if (change === 0) {
@@ -1928,7 +2048,7 @@ export class Career {
     return { ok: true, reason: '' };
   }
 
-  /** Builds the next level of a facility. Capital cost, under the cap. */
+  /** Starts building the next level of a facility. Capital cost, under the cap, paid on the first day. */
   upgradeFacility(
     department: DepartmentId, opts: { allowBreach?: boolean } = {},
   ): { ok: boolean; reason: string; needsConfirmation?: boolean } {
@@ -1938,7 +2058,10 @@ export class Career {
     if (dept.level >= MAX_FACILITY_LEVEL) {
       return { ok: false, reason: 'This facility is already at level ' + MAX_FACILITY_LEVEL + '.' };
     }
-    const cost = facilityUpgradeCostUsd(dept.level);
+    if (t.works?.some((w) => w.department === department)) {
+      return { ok: false, reason: 'They are still building there. One thing at a time.' };
+    }
+    const cost = facilityUpgradeCostUsd(dept.level), takes = facilityWorkRounds(dept.level);
     // The upkeep of the new level for the rest of this season, WORKED OUT
     // BEFORE THE GATE AND PUT THROUGH IT.
     //
@@ -1951,19 +2074,23 @@ export class Career {
     // headline price of the building. See `probe:myteam` invariant 3b, which
     // puts the cap in exactly that window on purpose.
     const rounds = this.calendar.length;
-    const remaining = Math.max(0, rounds - this.round) / Math.max(1, rounds);
+    const remaining = Math.max(0, rounds - this.round - takes) / Math.max(1, rounds);
     const extraUpkeep = Math.round(
       (facilityUpkeepUsd(dept.level + 1) - facilityUpkeepUsd(dept.level)) * remaining);
-    const check = this.gate(cost + extraUpkeep, true, opts.allowBreach ?? false);
+    // The first people of a new department are paid from the day it opens.
+    const wages = dept.level < 1 ? Math.round(FIRST_STAFF * STAFF_WAGE_USD * remaining) : 0;
+    const check = this.gate(cost + extraUpkeep + wages, true, opts.allowBreach ?? false);
     if (!check.ok) {
       return { ok: false, reason: check.reason, needsConfirmation: check.needsConfirmation };
     }
 
-    dept.level++;
+    (t.works ??= []).push({ department, roundsLeft: takes, total: takes });
     t.cashUsd -= cost;
     t.ledger.facilityUsd += cost;
     t.cashUsd -= extraUpkeep;
     t.ledger.facilityUsd += extraUpkeep;
+    t.cashUsd -= wages;
+    t.ledger.staffUsd += wages;
     // A department given a new building is a department that believes you.
     this.nudgeMorale(department, 9);
     return { ok: true, reason: '' };
@@ -2131,7 +2258,7 @@ export class Career {
   /** The whole factory at once. What a media day and a factory visit move. */
   nudgeEveryDepartment(by: number): void {
     if (this.state.team) {
-      for (const id of DEPARTMENT_IDS) this.nudgeMorale(id, by);
+      for (const id of openDepartments(this.state.team!)) this.nudgeMorale(id, by);
       return;
     }
     const n = this.state.narrative.departmentMorale;
@@ -2206,17 +2333,6 @@ export class Career {
     });
   }
 
-  /** Another deal for the driver in the second car, at what they are worth now. */
-  renewTeammate(years = 2): { ok: boolean; reason: string } {
-    const t = this.state.team;
-    const mate = this.teammate();
-    if (!t || !mate) return { ok: false, reason: 'There is nobody in the second car.' };
-    if (mate.contractYears > 1) return { ok: false, reason: 'They have ' + mate.contractYears + ' seasons left on their deal.' };
-    mate.contractYears = years + 1;
-    mate.salaryUsd = Math.round(mate.salaryUsd * 1.08);
-    return { ok: true, reason: '' };
-  }
-
   /** A longer deal with the engine supplier the team already has. */
   renewPowerUnit(years = 3): { ok: boolean; reason: string } {
     const t = this.state.team;
@@ -2229,45 +2345,118 @@ export class Career {
   }
 
   /**
-   * An owner's second driver stays on for a year when nobody has dealt with
-   * their contract, instead of being replaced by a stranger over the winter.
+   * An owner's second driver stays on for a year when nobody has dealt with their contract,
+   * unless they want to leave. Then the best of the free drivers who would come takes the seat,
+   * so that there are always two cars. Returns what the papers say about it.
    */
-  private keepTeammate(): void {
-    const mate = this.state.team ? this.teammate() : null;
-    if (mate && mate.contractYears <= 1) {
+  private keepTeammate(): Story | null {
+    const t = this.state.team, mate = t ? this.teammate() : null;
+    if (!t || !mate || mate.contractYears > 1) return null;
+    if (this.driverDeal()!.mood >= LEAVES_UNDER) {
       mate.contractYears = 2;
       mate.salaryUsd = Math.round(mate.salaryUsd * 1.08);
+      return null;
     }
+    const free = this.driverMarket().filter((d) => d.salaryUsd <= Math.max(4_000_000, mate.salaryUsd));
+    const next = free.find((d) => this.talksWith(d).short <= 0 && !this.unscouted(d))
+      ?? free.sort((a, b) => a.salaryUsd - b.salaryUsd)[0];
+    if (!next) { mate.contractYears = 2; return null; }
+    const signed = this.takeSecondSeat(next);
+    signed.contractYears = 2;
+    t.deal = newDeal(signed);
+    const name = (d: WorldDriver): string => d.firstName + ' ' + d.lastName;
+    return {
+      kind: 'transfer', weight: 'story', mine: true, headline: `${name(mate)} has left the team`,
+      detail: `The contract was over and the mood was low. ${name(signed)} drives the second car next season.`,
+      about: { driverIds: [mate.id, signed.id], teamIds: [t.teamId] },
+    };
   }
 
-  /**
-   * What it takes to put somebody in the second car, and whether they will come.
-   *
-   * A driver with a seat has to be bought out of it, and the better they are the
-   * better the team they want: results and reputation are what get a yes.
-   */
-  signingTerms(driver: WorldDriver): {
-    ok: boolean; reason: string; buyoutUsd: number; salaryUsd: number; totalUsd: number;
-  } {
-    const t = this.state.team;
-    const seated = !driver.reserve && driver.teamId !== '' && driver.teamId !== t?.teamId;
-    const rounds = this.calendar.length;
-    const left = Math.max(0.25, (rounds - this.round) / Math.max(1, rounds));
-    const buyout = seated ? buyoutUsd(driver) : 0;
-    const salary = Math.round(driver.salaryUsd * left);
-    const terms = { buyoutUsd: buyout, salaryUsd: salary, totalUsd: buyout + salary };
-    if (!t) return { ok: false, reason: 'Not a My Team career.', ...terms };
-    if (driver.id === t.teammateDriverId) return { ok: false, reason: 'Already in your second car.', ...terms };
+  /** How the second driver feels. One from before anybody asked is content with what they are paid. */
+  driverDeal(): DriverDeal | null {
+    const t = this.state.team, mate = t ? this.teammate() : null;
+    if (!t || !mate) return null;
+    if (t.deal?.driverId !== mate.id) t.deal = newDeal(mate);
+    return t.deal;
+  }
+
+  /** The race, as the second driver will remember it. */
+  private mateAfterRace(result: RoundResult): void {
+    const deal = this.driverDeal(), mate = this.teammate();
+    if (!deal || !mate || !result.order.includes(mate.id)) return;
+    const placeOf = (id: string): number | null =>
+      result.order.includes(id) && !result.retired.includes(id) && !result.disqualified?.includes(id) ? result.order.indexOf(id) + 1 : null;
+    const place = placeOf(mate.id), mine = placeOf(this.state.playerDriverId);
+    moodAfterRace(deal, {
+      place, behindOwner: place !== null && mine !== null && mine < place,
+      expected: teamsByPace(this.state.world, 'F1').findIndex((x) => x.id === this.state.teamId) * 2 + 1.5,
+      scoring: TIER_CAR.F1.points.length, payShare: payShareOf(deal, mate),
+    });
+  }
+
+  /** What there is to talk about with a driver, and how attractive this team is to them. */
+  private talksWith(driver: WorldDriver): Talks {
+    const t = this.state.team!, mine = driver.id === t.teammateDriverId;
+    const seated = !driver.reserve && driver.teamId !== '' && !mine;
     const teams = teamsByPace(this.state.world, 'F1');
     const share = 1 - teams.findIndex((x) => x.id === t.teamId) / Math.max(1, teams.length - 1);
     const pull = this.state.narrative.reputation * 0.35 + share * 40;
+    // The better they are the better the team they want. Whoever is here already knows this one.
     const need = (ratingsFor(driver).rtg - (seated ? 66 : 74)) * 1.7;
-    if (need > pull) {
-      return { ok: false, ...terms,
-        reason: driver.lastName + ' wants a faster car, or a team with a bigger name.' };
+    return {
+      driver, seed: this.state.seed, year: this.season.year, ownerRtg: this.ratings().rtg,
+      short: mine ? Math.min(0, need - pull) : need - pull, mood: mine ? this.driverDeal()!.mood : null,
+      atLeastUsd: mine && driver.contractYears > 1 ? driver.salaryUsd : undefined,
+    };
+  }
+
+  /** What an offer costs today if it is accepted. Somebody with a seat has to be bought out of it. */
+  offerCost(driver: WorldDriver, payUsd: number): { buyoutUsd: number; seasonUsd: number; totalUsd: number } {
+    const mine = driver.id === this.state.team?.teammateDriverId, rounds = this.calendar.length;
+    const seated = !driver.reserve && driver.teamId !== '' && !mine;
+    const left = mine ? Math.max(0, rounds - this.round) / Math.max(1, rounds) : Math.max(0.25, (rounds - this.round) / Math.max(1, rounds));
+    const buyout = seated ? buyoutUsd(driver) : 0;
+    // This season's pay was in the first bill of the year, so only a rise is new.
+    const season = Math.round(Math.max(0, mine ? payUsd - driver.salaryUsd : payUsd) * left);
+    return { buyoutUsd: buyout, seasonUsd: season, totalUsd: buyout + season };
+  }
+
+  /** Where the talks with a driver stand since the last race. */
+  talkWith(driver: WorldDriver): Talk | null {
+    const k = this.state.team?.talks;
+    return k && k.season === this.season.year && k.round === this.round ? k.with[driver.id] ?? null : null;
+  }
+
+  /**
+   * Makes an offer to the second driver, or to somebody who could take the seat.
+   *
+   * A yes is signed and paid at once. Every other answer uses up a try, and after three nobody
+   * listens until the next race. What they asked for themselves is accepted at any time.
+   */
+  makeOffer(driver: WorldDriver, offer: Offer): { ok: boolean; reason: string; answer?: Answer } {
+    const t = this.state.team;
+    if (!t) return { ok: false, reason: 'Not a My Team career.' };
+    const cost = this.offerCost(driver, offer.payUsd), check = this.canCommit(cost.totalUsd, { underCap: false });
+    if (!check.ok) return { ok: false, reason: check.reason };
+    const talks = this.talksWith(driver), before = this.talkWith(driver);
+    const asked = before?.answer.kind === 'counter' ? before.answer.offer : undefined;
+    if ((before?.tries ?? 0) >= TRIES && !(asked && sameDeal(offer, asked))) return { ok: false, reason: 'No more talks before the next race.' };
+    const answer = answerTo(talks, offer, asked);
+    if (t.talks?.season !== this.season.year || t.talks.round !== this.round) t.talks = { season: this.season.year, round: this.round, with: {} };
+    if (answer.kind !== 'yes') {
+      t.talks.with[driver.id] = { tries: (before?.tries ?? 0) + 1, offer: { ...offer }, answer };
+      return { ok: true, reason: '', answer };
     }
-    const check = this.canCommit(terms.totalUsd, { underCap: false });
-    return { ok: check.ok, reason: check.ok ? '' : check.reason, ...terms };
+    const mine = driver.id === t.teammateDriverId, mood = moodAfter(talks, offer), fair = wishOf(talks).payUsd;
+    const signed = mine ? driver : this.takeSecondSeat(driver);
+    signed.contractYears = mine ? offer.years + 1 : offer.years;
+    signed.salaryUsd = offer.payUsd;
+    t.cashUsd -= cost.totalUsd;
+    t.ledger.salariesUsd += cost.totalUsd;
+    t.deal = { ...newDeal(signed, fair, offer.numberOne, mood), why: [{ text: 'Signed a new deal', by: 0 }] };
+    delete t.talks.with[driver.id];
+    this.refreshGrid();
+    return { ok: true, reason: '', answer };
   }
 
   /** Finds somebody for a seat a rival team has just lost. */
@@ -2316,14 +2505,8 @@ export class Career {
    * arrival in Formula 3 follows, and the reason a career's world never quietly
    * loses people.
    */
-  signTeammate(driver: WorldDriver, years = 2): { ok: boolean; reason: string } {
-    const t = this.state.team;
-    if (!t) return { ok: false, reason: 'Not a My Team career.' };
-    const terms = this.signingTerms(driver);
-    if (!terms.ok) return { ok: false, reason: terms.reason };
-
-    const f1 = this.state.world.tiers.F1;
-    const current = this.teammate();
+  private takeSecondSeat(driver: WorldDriver): WorldDriver {
+    const t = this.state.team!, current = this.teammate();
     if (current) { current.reserve = true; current.contractYears = 0; }
 
     let signed = findDriver(this.state.world, driver.id);
@@ -2331,19 +2514,14 @@ export class Career {
     if (signed) transfer(this.state.world, driver.id, t.teamId, 'F1');
     else {
       signed = { ...driver, tier: 'F1', teamId: t.teamId };
-      f1.drivers.push(signed);
+      this.state.world.tiers.F1.drivers.push(signed);
     }
     signed.reserve = false;
-    signed.contractYears = years;
     this.giveNumber(signed);
     this.enterStandings(signed);
     if (from) this.refillSeat(from);
-
-    t.cashUsd -= terms.totalUsd;
-    t.ledger.salariesUsd += terms.totalUsd;
     t.teammateDriverId = signed.id;
-    this.refreshGrid();
-    return { ok: true, reason: '' };
+    return signed;
   }
 
   /** Repaints the car. Reaches `team.colour`, which is what `CarMesh` paints. */
@@ -2382,6 +2560,8 @@ export class Career {
       this.state.narrative.fanRating, this.calendar.length);
 
     if (t.developmentBanRounds > 0) t.developmentBanRounds--;
+    for (const w of t.works ?? []) w.roundsLeft--;
+    this.openBuildings((w) => w.roundsLeft <= 0);
 
     const team = this.myTeamRecord();
     const delivered: ProjectDelivery[] = [];
@@ -2391,17 +2571,77 @@ export class Career {
       if (p.roundsLeft > 0) { still.push(p); continue; }
       if (p.willFailQc || !team) {
         delivered.push({ project: p, passed: false });
+        this.tell({ from: p.department, kind: 'failed', what: nameOfJob(p) });
         // A part that failed is a department that knows it failed.
         this.nudgeMorale(p.department, -5);
       } else {
+        const lapS = this.lapGainOf(upgradeKey(p.department, p.efficiency), p.gain);
         applyUpgrade(team, p);
+        if (p.step && !t.done?.includes(p.step)) (t.done ??= []).push(p.step);
+        this.tell({ from: p.department, kind: 'ready', what: nameOfJob(p), ...(lapS > 0 ? { lapS } : {}) });
         delivered.push({ project: p, passed: true });
         this.nudgeMorale(p.department, 4);
       }
     }
     t.projects = still;
-    if (delivered.length > 0) this.refreshGrid();
+    // The real rules change the order of the hours in the middle of the year.
+    if (this.round === Math.ceil(this.calendar.length / 2)) t.halfTime = { season: this.season.year, place: Math.max(1, this.constructorPosition) };
+    const others = this.rivalsDevelop();
+    if (delivered.length > 0 || others) this.refreshGrid();
     return delivered;
+  }
+
+  /**
+   * The other teams bring parts too.
+   *
+   * A fair summary of the rules the player lives by: a part every five races or so, one in ten
+   * fails the check, a well-run team finds more, the hours in the wind tunnel go by the table,
+   * and the more a car has found the less there is left. The winter takes the same share back.
+   */
+  private rivalsDevelop(): boolean {
+    const t = this.state.team!, much = rivalFactor(this.rules);
+    if (much === 0) { delete t.rivalParts; return false; }
+    const rng = this.chance('rival-parts'), table = sortedConstructors(this.state.season.tiers.F1), brought: [string, number][] = [];
+    for (const team of this.state.world.tiers.F1.teams) {
+      if (team.id === t.teamId) continue;
+      const ready = rng.chance(0.2), passed = !rng.chance(0.1);
+      if (!ready || !passed) continue;
+      const share = aeroShare(table.findIndex((e) => e.teamId === team.id) + 1);
+      const gain = RIVAL_PART * much * (0.5 + team.developmentRate) * (0.5 + share / 2) * (1 - 0.65 * clamp01(team.development / RIVAL_LIMIT));
+      team.development += gain;
+      brought.push([team.id, gain]);
+    }
+    t.rivalParts = brought.sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    return brought.length > 0;
+  }
+
+  /** Somebody has news for the owner. The oldest is dropped when it was never heard. */
+  private tell(news: Omit<HeadNews, 'season' | 'round'>): void {
+    const t = this.state.team;
+    if (t) t.word = [...t.word ?? [], { ...news, season: this.season.year, round: this.round }].slice(-NEWS_KEPT);
+  }
+
+  /** The owner has heard the first of the news. */
+  heardNews(): void { this.state.team?.word?.shift(); }
+
+  /** A head has introduced themself. */
+  metHead(id: string): void {
+    const t = this.state.team;
+    if (t && !t.met?.includes(id)) (t.met ??= []).push(id);
+  }
+
+  /** The builders leave, and the department moves in. */
+  private openBuildings(ready: (w: BuildingWork) => boolean): void {
+    const t = this.state.team;
+    if (!t?.works) return;
+    for (const w of t.works) {
+      if (!ready(w)) continue;
+      const dept = t.departments[w.department];
+      if (dept.level < 1) dept.staff = FIRST_STAFF;
+      dept.level = Math.min(MAX_FACILITY_LEVEL, dept.level + 1);
+      this.tell({ from: w.department, kind: 'moved', what: 'Level ' + dept.level });
+    }
+    t.works = t.works.filter((w) => !ready(w));
   }
 
   /**
@@ -2420,7 +2660,7 @@ export class Career {
     const ts = this.state.season.tiers.F1;
     const position = Math.max(1, this.constructorPosition);
 
-    const prize = prizeMoneyFor(position);
+    const prize = prizeMoneyFor(position, this.rules);
     t.cashUsd += prize;
     t.ledger.prizeUsd = prize;
 
@@ -2432,7 +2672,7 @@ export class Career {
     }
 
     const spent = capSpent(t.ledger);
-    const penalty = breachPenaltyFor(spent);
+    const penalty = breachPenaltyFor(spent, this.rules);
     if (penalty.severity !== 'none') {
       ts.constructorPoints[t.teamId] = Math.max(
         0, (ts.constructorPoints[t.teamId] ?? 0) - penalty.pointsDeducted);
@@ -2441,7 +2681,7 @@ export class Career {
       t.developmentBanRounds = penalty.developmentBanRounds;
       t.pointsDeducted = penalty.pointsDeducted;
       // Being caught is felt across the whole factory.
-      for (const id of DEPARTMENT_IDS) this.nudgeMorale(id, -8);
+      for (const id of openDepartments(t)) this.nudgeMorale(id, -8);
     } else {
       t.pointsDeducted = 0;
     }
@@ -2476,11 +2716,11 @@ export class Career {
     const t = this.state.team;
     if (!t) return;
     t.ledger = emptyLedger();
-    // Projects do not survive a regulation change. Anything unfinished at the
-    // end of a season is written off, which is why a concept started in round
-    // ten is a bad idea and why the screen says how many rounds are left.
+    reopenTrees(t, DEPARTMENT_IDS);
     // Unfinished work carries on over the winter.
     if (t.powerUnitYearsLeft > 0) t.powerUnitYearsLeft--;
+    // Builders work through the winter, so every new hall is open for the first race.
+    this.openBuildings(() => true);
     this.beginTeamSeason();
   }
 

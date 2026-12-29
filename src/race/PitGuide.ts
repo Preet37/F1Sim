@@ -1,7 +1,7 @@
 import { loopDelta } from '../core/MathUtils';
 import { getCompound } from '../data/tires';
 import type { CarEntry } from './CarEntry';
-import type { RaceEngine } from './RaceEngine';
+import { PIT_MARKS_M, type RaceEngine } from './RaceEngine';
 
 /** The four things that happen, in order. */
 export const PIT_STEPS = ['Pit entry', 'Your box', 'New tyres', 'Pit exit'] as const;
@@ -22,6 +22,8 @@ export interface PitGuide {
 
 /** Comfortable braking for a driver stopping by hand, m/s2. */
 const BRAKE_NOW_MS2 = 11;
+/** How long before the light the driver is told to watch for it, seconds. */
+const GET_READY_S = 0.7;
 /** From this far out the entry is close enough to talk about. */
 const ENTRY_NEAR_M = 500;
 
@@ -85,6 +87,12 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
         sub: 'They are finishing your team-mate\'s car',
       };
     }
+    if (v.elapsedS < hold && v.penaltyS < hold) {
+      return {
+        step: 2, progress, tone: 'warn', title: 'Off the marks: +' + v.shuffleS.toFixed(1) + ' s',
+        sub: 'You stopped ' + v.offMarksM.toFixed(1) + ' m out, so the crew has to come to you',
+      };
+    }
     if (v.elapsedS < hold) {
       return {
         step: 2, progress, tone: 'warn', title: 'Penalty: ' + (hold - v.elapsedS).toFixed(1),
@@ -94,9 +102,13 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
     if (v.elapsedS >= planned) {
       return { step: 2, progress: 1, tone: 'warn', title: 'Wait', sub: 'Another car is coming past' };
     }
+    if (planned - v.elapsedS < GET_READY_S) {
+      return { step: 2, progress, tone: 'live', title: 'Get ready', sub: 'Accelerate when the light goes green' };
+    }
     return {
       step: 2, progress, tone: 'live', title: fitting + ' going on',
-      sub: v.elapsedS.toFixed(1) + ' seconds' + (car.pitNoseChanging ? '. New front wing as well.' : ''),
+      sub: v.elapsedS.toFixed(1) + ' seconds' + (car.pitNoseChanging ? '. New front wing as well.'
+        : v.offMarksM <= PIT_MARKS_M ? '. Right on your marks.' : ''),
     };
   }
 
@@ -107,8 +119,12 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
     return { step: 3, progress: 1, tone: 'warn', title: 'Red light', sub: 'Wait here. It turns green when the queue has gone past.' };
   }
   if (car.servicedThisVisit) {
+    const v = engine.pitStopOf(car);
     return exitProgress < 0.16
-      ? { step: 3, progress: exitProgress, tone: 'go', title: 'Go', sub: 'Hold the accelerator' }
+      ? {
+        step: 3, progress: exitProgress, tone: 'go', title: 'Go',
+        sub: v.reactionS < 0 ? 'Accelerate' : 'Stopped for ' + v.lastStationaryS.toFixed(1) + ' s. Your start: ' + v.reactionS.toFixed(2) + ' s',
+      }
       : { step: 3, progress: exitProgress, tone: 'live', title: 'Pit exit in ' + metres(toExit), sub: limit + ' until the line' };
   }
   if (car.pitTransitOnly) {
@@ -130,6 +146,6 @@ export function pitGuide(engine: RaceEngine, car: CarEntry): PitGuide | null {
   return {
     step: 1, progress: 1 - Math.min(1, toBox / boxRun), tone: brakeNow ? 'warn' : 'live',
     title: brakeNow ? 'Brake now' : 'Your box in ' + metres(toBox),
-    sub: aided ? 'The car stops itself' : 'Stop on the yellow marks, on the ' + side,
+    sub: aided ? 'It stops itself. You start it: accelerate on green.' : 'Stop on the marks, on the ' + side + '. Then go on the green light.',
   };
 }

@@ -69,14 +69,15 @@ export const PIT_EXIT_MERGE_M = 170;
 
 /**
  * The concrete apron at the garage mouth: how far it reaches out into the
- * working lane, and how far it stands proud of it.
+ * working lane, and how high its top is.
  *
- * The paddock builds the apron; the circuit builder paints the pit boxes on top
- * of it. Both need the same two numbers, and a box painted at road level would
- * simply disappear underneath a step twelve centimetres high.
+ * Level with the lane, give or take a coat of paint: a car stops with its wheels
+ * on it, and the twelve-centimetre step that used to be here was one it drove
+ * through and stood in. The paddock builds it and the circuit builder paints the
+ * boxes on it.
  */
 export const PIT_APRON_DEPTH_M = 3.3;
-export const PIT_APRON_HEIGHT_M = 0.12;
+export const PIT_APRON_HEIGHT_M = 0.034;
 
 /**
  * Depth of a garage bay, from the frontage to its back wall.

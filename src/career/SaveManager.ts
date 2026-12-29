@@ -103,8 +103,12 @@ export interface GameSettings {
   graphics: GraphicsSettings;
   /** The player changes gear, not the car. */
   manualGears: boolean;
+  /** The player opens and shuts the wings of a 2026 car, not the car. */
+  manualWings: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
+  /** Two people and a camera on the grid before a race. */
+  raceShow: boolean;
   /** Your best lap driving along with you, in practice and qualifying. */
   ghostCar: boolean;
   /**
@@ -116,6 +120,8 @@ export interface GameSettings {
    * being played against.
    */
   aiDifficulty: AIDifficultyId;
+  /** That level follows the player's own lap times. */
+  matchPace: boolean;
   /**
    * Controller bindings, calibration and tuning, keyed by device.
    *
@@ -178,9 +184,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quality: 'auto',
   graphics: { ...DEFAULT_GRAPHICS },
   manualGears: false,
+  manualWings: false,
   racingLine: true,
+  raceShow: true,
   ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
+  matchPace: true,
   introSeen: false,
   filmSeen: '',
   quickDriver: '',
@@ -391,6 +400,12 @@ export class SaveManager {
       // on disk to a valid level rather than letting a stale 0.85 reach the AI
       // and index the difficulty table with a miss.
       merged.aiDifficulty = toDifficultyId(parsed.aiDifficulty as unknown);
+      // From before the field came to meet the player. Whoever never touched the slider
+      // was on Medium, which was too fast for most. A level somebody chose is theirs.
+      if (typeof parsed.matchPace !== 'boolean') {
+        merged.matchPace = parsed.aiDifficulty === undefined || parsed.aiDifficulty === 'medium';
+        if (merged.matchPace) merged.aiDifficulty = DEFAULT_AI_DIFFICULTY;
+      }
       // Same reasoning for the steering feel. The shallow merge above only
       // covers a MISSING key; a key holding a preset this build does not have —
       // a save from a later build, or a hand-edited one — survives it. The

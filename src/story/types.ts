@@ -32,11 +32,12 @@ export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'troph
 /**
  * Something remembered: an answer, or how a race went.
  *
- * Four kinds are never written in the script. The race director sets
+ * Five kinds are never written in the script. The race director sets
  * `passed-<CODE>` while the player is ahead of a car it started behind,
  * `lost-<CODE>` while a car that started behind the player is not behind any
  * more, the goal's flags before the `flag` cue is read, and `need-<place>` for
- * the place the last race asks for.
+ * the place the last race asks for. `eighth-now` is set while the team is
+ * ahead of Lumen at the start of a chapter.
  */
 export type Flag = string;
 
@@ -127,7 +128,9 @@ export type Goal =
   /** Hit no other car; with `walls`, no wall either. On a flying lap: a lap that counts, first time. */
   | { kind: 'clean'; label: string; walls?: true }
   | { kind: 'boxBefore'; car: string; label: string }
-  | { kind: 'gridPlace'; place: number; label: string };
+  | { kind: 'gridPlace'; place: number; label: string }
+  /** The team wins the race: the player, or the other car. */
+  | { kind: 'team'; car: string; label: string };
 
 export interface Moment {
   id: string;
@@ -140,8 +143,8 @@ export interface Moment {
   /** What the timing tower says: this lap, of this many. */
   lap: number; of: number;
   place: number;
-  /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. */
-  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number; level?: number }[];
+  /** Cars around the player when it is rolling: gaps in seconds, minus is ahead. `slicksUntilLap`: it stays out in the rain until then. */
+  near?: { car: string; gapS: number; tyre?: 'soft' | 'medium' | 'hard'; ageLaps?: number; level?: number; slicksUntilLap?: number }[];
   /** Everybody else drives this much above (or below) the chosen difficulty, on its 0 to 100 scale. `level` is for one car. */
   rivals?: number;
   tyre?: { compound: 'soft' | 'medium' | 'hard'; ageLaps: number };
@@ -155,8 +158,8 @@ export interface Moment {
   goal: Goal;
   extra: Goal[];
   radio: RadioCue[];
-  /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. */
-  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar' | 'carOut'; car?: string }[];
+  /** Flags for how it went, first match wins in each group. `out`: the car did not get home by itself. `carPlace`: that car, in this place or better. */
+  after: { flag: Flag; when: 'goal' | 'missed' | 'out' | 'extra0' | 'extra1' | 'behindCar' | 'aheadOfCar' | 'carOut' | 'carPlace'; car?: string; place?: number }[];
 }
 
 export interface Chapter {
@@ -165,4 +168,11 @@ export interface Chapter {
   before: Scene;
   moment: Moment;
   after: Scene;
+  /** One more scene, somewhere else, when the chapter ends a story. */
+  coda?: Scene;
 }
+
+/** The scenes a chapter can have. */
+export type Which = 'before' | 'after' | 'coda';
+
+export const scenesOf = (c: Chapter): Scene[] => [c.before, c.after, ...(c.coda ? [c.coda] : [])];

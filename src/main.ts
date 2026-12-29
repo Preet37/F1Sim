@@ -25,6 +25,8 @@ import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './r
 import { setRubberLine } from './render/SurfaceDetail';
 import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
 import { FinishSequence } from './render/FinishSequence';
+import { GridShow } from './render/GridShow';
+import { preRace, seasonFacts } from './commentary/PreRace';
 import { PhotoMode } from './render/PhotoMode';
 import { Replay } from './race/Replay';
 import { GhostRun, loadGhost, saveGhost, type GhostPose } from './race/GhostLap';
@@ -57,6 +59,8 @@ import { playerIndexIn } from './career/Seat';
 import { buildCareerCreate, type CreatedIdentity } from './ui/CareerCreate';
 import { buildTeamCreate, type TeamCreateHandle } from './ui/TeamCreate';
 import { buildLiveryEditor, type LiveryEditorHandle } from './ui/LiveryEditor';
+import { factoryView } from './ui/FactoryView';
+import { factoryVoices } from './audio/heads';
 import { engineDeal, mountTeamHQ, type HqTab } from './ui/TeamHQ';
 import { nth, usd } from './ui/teamKit';
 import { buildStandings } from './ui/Standings';
@@ -82,6 +86,7 @@ import { isEngineFailure } from './career/Engines';
 import { playerHelmet, type SessionUnderWay, type WeekendProgress } from './career/CareerState';
 import { DrivingSchool } from './ui/DrivingSchool';
 import { MenuNav, pressable } from './ui/MenuNav';
+import { straightsWithWings } from './track/StraightZones';
 import { KEYBOARD, padControls, touchControls, type ControlList } from './input/controls';
 import { buildPodium } from './ui/Podium';
 import { playPodium, type PodiumGuest } from './podium/PodiumScene';
@@ -131,14 +136,15 @@ import { hasActor } from './story/people';
 import { effectNotes } from './story/pressScene';
 import { playPress } from './story/pressTalk';
 import { stagedScenes } from './story/ScenePlayer';
-import { StoryMode } from './story/StoryMode';
+import { StoryMode, type StoryHost } from './story/StoryMode';
 import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
 import { clearPitOrder } from './race/PitStop';
 import { ProfileStore } from './profile/ProfileStore';
 import { buildMainMenu, MENU_ICONS, type MenuTile } from './ui/MainMenu';
 import { buildDriversScreen } from './ui/DriversScreen';
-import { helmetForDriver } from './career/Identity';
+import { defaultHelmet, helmetForDriver } from './career/Identity';
+import { framed } from './ui/profileKit';
 import { DRIVER_STORIES } from './data/gridStories';
 import { buildSettingsScreen, type SettingsTab, type SettingsTabId } from './ui/SettingsScreen';
 import { applyIdentityColours, rigColours } from './ui/frontendKit';
@@ -492,6 +498,7 @@ class Game {
     this.hud.onMenuPressed = () => this.openPauseMenu();
     this.hud.onDrsHeld = (held) => this.input.touchDrs(held);
     this.hud.onBatteryPressed = () => this.input.cycleErsMode();
+    this.hud.onRadioAnswered = () => this.pressWheel('OK');
     this.renderer.setComfort(this.comfort);
     applySafeColours(this.comfort.safeColours);
     // A graphics card that resets takes the picture and not the race.
@@ -789,7 +796,7 @@ class Game {
    */
   private mountStage(
     mode: 'right' | 'full' | 'panel' | 'hero',
-    livery: { colour: number; accent: number; number?: number; code?: string },
+    livery: { colour: number; accent: number; number?: number; code?: string; wing?: string },
     into?: HTMLElement,
     /**
      * The light rig behind the car — the player's own helmet colours. Omitted
@@ -1329,7 +1336,7 @@ class Game {
     const story: MenuTile = {
       name: STORY_TITLE,
       figure: this.story.progress,
-      description: 'A story in eight races',
+      description: 'A story in two seasons and sixteen races',
       lead: !current,
       onSelect: () => this.askFace(() => this.story.enter()),
     };
@@ -1441,6 +1448,7 @@ class Game {
       this.mountStage('hero', {
         colour: showTeam.colour,
         accent: showTeam.accent,
+        wing: showTeam.shortName,
         number: profile?.raceNumber ?? showDriver?.raceNumber,
         code: profile?.code ?? showDriver?.code,
       }, hero, { streaks: rigColours(profile?.helmet ?? null) });
@@ -1661,7 +1669,7 @@ class Game {
    * frame around it: on a first run it says welcome and the button says "Start
    * driving"; from the rack it says edit and the button says "Save driver".
    */
-  private showDriverCreate(opts: { firstRun?: boolean; editing?: string }): void {
+  private showDriverCreate(opts: { firstRun?: boolean; editing?: string; back?: () => void }): void {
     this.setScreen('driver-create');
     const editing = opts.editing ? this.profiles.get(opts.editing) : null;
     const first = opts.firstRun === true;
@@ -1677,7 +1685,7 @@ class Game {
           ? 'Your name goes on the timing tower and your helmet goes in the car. '
             + 'There is no account, and nothing leaves this device.'
           : 'Somebody else to play as, with their own helmet, record and careers.',
-      back: first ? undefined : () => this.showDrivers(),
+      back: first ? undefined : opts.back ?? (() => this.showDrivers()),
     });
     this.screenRoot.classList.add('frontdoor');
     applyIdentityColours(this.screenRoot, editing?.helmet ?? null);
@@ -1725,7 +1733,7 @@ class Game {
             face: id.face,
           });
           if (this.career && this.profiles.active?.id === editing.id) this.career.state.player.face = id.face;
-          this.showDrivers();
+          (opts.back ?? (() => this.showDrivers()))();
           return;
         }
         this.profiles.create(id);
@@ -1734,7 +1742,7 @@ class Game {
         if (this.settings.introSeen) this.profiles.noteIntroSeen(this.profiles.active!.id);
         this.dropCareer();
         this.forgetWeekend();
-        this.showMenu();
+        (opts.back ?? (() => this.showMenu()))();
       },
     });
 
@@ -1895,6 +1903,7 @@ class Game {
           },
           teammate: team.teammate,
           powerUnitId: team.powerUnitId,
+          rules: team.rules,
         });
         this.adoptCareer(career, 'career-' + Date.now().toString(36));
         this.saveCareer();
@@ -1927,6 +1936,9 @@ class Game {
       ],
     });
     const cash = this.screenRoot.querySelector('.topbar-meta .meta-value');
+    // `page()` lets go of it, as of any other screen's own picture.
+    const factory = factoryView(career, this.renderer.menuQuality), voices = factoryVoices(this.people());
+    this.paintShop = { dispose: () => { voices.stop(); factory.dispose(); } };
 
     mountTeamHQ(body, {
       career,
@@ -1936,12 +1948,8 @@ class Game {
         if (cash) cash.textContent = bank();
       },
       onDriver: (id) => this.showPerson(id, () => this.showTeamHQ()),
-      mountCar: (host) => {
-        this.mountStage('panel', {
-          colour: t.colour, accent: t.accent,
-          number: career.state.player.raceNumber, code: career.state.player.code,
-        }, host);
-      },
+      factory,
+      voices,
       routes: {
         hq: () => this.showTeamHQ(),
         engine: () => this.showEngineDeal(),
@@ -2249,7 +2257,7 @@ class Game {
     this.button('Driver Details', actions, () => this.showDriverDetails(), 'btn ghost');
     this.spacer(actions);
     this.button(career.myTeam ? 'Back to the factory' : 'Back to the hub', actions,
-      () => (career.myTeam ? this.showTeamHQ() : this.showCareerHub()), 'btn primary');
+      () => (career.myTeam ? this.showTeamHQ() : this.showCareerHub()), career.myTeam ? 'btn' : 'btn primary');
   }
 
   /**
@@ -2414,6 +2422,7 @@ class Game {
     this.mountStage('panel', {
       colour: team.colour,
       accent: team.accent,
+      wing: team.shortName,
       number: s.player.raceNumber,
       code: s.player.code,
     }, bay);
@@ -2732,7 +2741,9 @@ class Game {
     fact('Grand Prix', circuit.raceLaps + ' laps');
     fact('Corners', String(circuit.turns));
     fact('Direction', circuit.clockwise ? 'Clockwise' : 'Anti-clockwise');
-    fact('DRS zones', String(circuit.drsZones.length));
+    const straights = straightsWithWings(circuit.id);
+    if (this.career && this.career.tier !== 'F1') fact('DRS zones', String(circuit.drsZones.length));
+    else fact('Wings open', straights === 0 ? 'Nowhere' : 'On ' + straights + ' straights');
     fact('Downforce', circuit.downforceDemand >= 0.66 ? 'High'
       : circuit.downforceDemand >= 0.4 ? 'Medium' : 'Low');
     fact('Rain risk', Math.round(circuit.rainChance * 100) + '%');
@@ -3043,7 +3054,7 @@ class Game {
     });
     body.classList.add('showcase-body');
 
-    const stage = this.mountStage('full', { colour: this.playerTeam().colour, accent: this.playerTeam().accent });
+    const stage = this.mountStage('full', { colour: this.playerTeam().colour, accent: this.playerTeam().accent, wing: this.playerTeam().shortName });
 
     const handle: PaddockHandle = buildPaddock(body, {
       driverId: this.quickSeat.id,
@@ -3054,7 +3065,7 @@ class Game {
       onShow: (team) => {
         const drivers = DRIVERS.filter((d) => d.teamId === team.id).sort((a, b) => a.raceNumber - b.raceNumber);
         const on = drivers.find((d) => d.id === this.quickSeat.id) ?? drivers[0];
-        stage?.setLivery({ colour: team.colour, accent: team.accent, number: on?.raceNumber, code: on?.code });
+        stage?.setLivery({ colour: team.colour, accent: team.accent, number: on?.raceNumber, code: on?.code, wing: team.shortName });
       },
     });
 
@@ -3176,6 +3187,7 @@ class Game {
     this.mountStage('panel', {
       colour: team.colour,
       accent: team.accent,
+      wing: team.shortName,
       number: drivers[0]?.raceNumber,
       code: drivers[0]?.code,
     }, hole);
@@ -3368,6 +3380,18 @@ class Game {
             },
           });
           k.toggle(panel, {
+            name: 'Open the wings yourself',
+            note: s.manualWings
+              ? 'Hold the wing button (Shift) on a straight, and let go before you brake. Open wings do not grip.'
+              : 'A Formula 1 car opens both wings on the straights and shuts them for the corner by itself.',
+            value: s.manualWings,
+            onChange: (v) => {
+              s.manualWings = v;
+              this.applyAids();
+              save(); repaint();
+            },
+          });
+          k.toggle(panel, {
             name: 'Racing line',
             note: 'The optimal line on the track, coloured green to red by '
               + 'approach speed.',
@@ -3377,6 +3401,12 @@ class Game {
               this.renderer.setRacingLineVisible(v);
               save(); repaint();
             },
+          });
+          k.toggle(panel, {
+            name: 'Show before the race',
+            note: 'The commentators welcome everybody, talk about the weather and the grid, and say why today matters. You can always skip it.',
+            value: s.raceShow,
+            onChange: (v) => { s.raceShow = v; save(); repaint(); },
           });
           k.toggle(panel, {
             name: 'Ghost of your best lap',
@@ -3393,9 +3423,21 @@ class Game {
         note: 'How hard the other nineteen cars are to race. It is the setting '
           + 'that changes this game most.',
         build: (panel, k) => {
+          k.toggle(panel, {
+            name: 'Match my pace',
+            note: 'The field speeds up or slows down to suit the laps you drive. It goes by lap times and never by '
+              + 'position, so a place you win is yours.',
+            value: s.matchPace,
+            onChange: (v) => {
+              s.matchPace = v;
+              this.engine?.setMatchPace(v, s.aiDifficulty);
+              save(); repaint();
+            },
+          });
           k.slider(panel, {
             name: 'Difficulty',
-            note: '0 is Beginner, 25 Easy, 50 Medium, 75 Hard, 100 Elite.',
+            note: (s.matchPace ? 'Where your laps have put it. Move it and it stays where you leave it. ' : '')
+              + '0 is Beginner, 25 Easy, 50 Medium, 75 Hard, 100 Elite.',
             value: aiLevelOf(s.aiDifficulty),
             min: 0, max: 100, step: 5,
             onInput: (level) => {
@@ -3406,12 +3448,14 @@ class Game {
             onCommit: (level) => {
               if (level === aiLevelOf(s.aiDifficulty)) return;
               s.aiDifficulty = level;
+              s.matchPace = false;
+              this.engine?.setMatchPace(false, level);
               // Applied live as well as saved, so a player who changes it
               // mid-weekend sees it immediately instead of wondering whether
               // it took.
               for (const car of this.engine?.cars ?? []) car.ai?.setDifficulty(level);
               this.storyRun?.director?.setLevel(level);
-              save();
+              save(); repaint();
             },
           });
           const mark = aiLevelMark(s.aiDifficulty);
@@ -3991,6 +4035,7 @@ class Game {
       // The opposition's level, chosen in Settings. Applied at construction, so
       // it takes effect from the next session rather than mid-lap.
       aiDifficulty: this.settings.aiDifficulty,
+      matchPace: this.settings.matchPace,
       conditions: this.career ? 'forecast' : this.settings.weekend.conditions,
       seed: (Math.random() * 0x7fffffff) | 0,
       ...extra,
@@ -4566,6 +4611,7 @@ class Game {
     this.mountStage('panel', {
       colour: bTeam.colour,
       accent: bTeam.accent,
+      wing: bTeam.shortName,
       number: bNumber,
       code: bCode,
     }, bay);
@@ -5424,6 +5470,7 @@ class Game {
     if (this.askHowToSteer(() => this.launchSession(circuitId))) return;
     this.building = true;
     this.visiting = false;
+    this.keepPace();
 
     // `Restart session` is reachable from the retirement sheet and from the
     // pause menu, and either can be pressed while the previous session is being
@@ -5470,6 +5517,11 @@ class Game {
       const def = getCircuit(circuitId);
       const field = run ? run.field : this.fieldFor(config);
       if (!run) this.seatPlayer(config, field);
+      // A weekend is written down before it starts, and practice may have moved the field since.
+      if (!run && config.matchPace !== undefined) {
+        config.matchPace = this.settings.matchPace;
+        config.aiDifficulty = this.settings.aiDifficulty;
+      }
 
       this.engine = new RaceEngine(def, config, field);
       this.hud.driverSaid.length = 0;
@@ -5500,10 +5552,13 @@ class Game {
       // Before the slow part, so somebody is already talking while the circuit is built.
       this.audio.setSuspended(false);
       const told = this.career && config.kind === 'race' && !config.sprint && !run ? toldBefore(this.career.state) : null;
-      await this.voices.begin(this.engine, this.storyRun !== null, told);
+      const show = this.wantsShow(config);
+      await this.voices.begin(this.engine, this.storyRun !== null, told, show);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;
+      this.show?.dispose();
+      this.show = null;
       this.finish?.dispose();
       this.finish = null;
       this.photo?.dispose();
@@ -5552,6 +5607,7 @@ class Game {
       this.building = false;
       this.setLoading(false);
       this.setScreen('racing');
+      if (show) this.openShow(this.engine);
     }).catch((err: unknown) => {
       console.error(err);
       this.building = false;
@@ -5579,6 +5635,25 @@ class Game {
   }
   private readonly speakStory: Speak = (line) => this.people().speak(line);
 
+  /** The player's own driver in Kestrel's colours, and the voice they speak with. */
+  private storyYou(): StoryHost['you'] {
+    const game = this;
+    return {
+      draw: (at) => {
+        const p = game.profiles.active, team = getTeam('kestrel');
+        const helmet = p?.helmet ?? defaultHelmet(19);
+        const look = { colour: team.colour, accent: team.accent, name: 'KESTREL', number: 19 };
+        buildDriverView(at, () => {
+          const picture = framed(driverPicture(helmet, { suit: team.colour, accent: team.accent, number: 19, pose: 'arms' }));
+          picture.classList.add('portrait');
+          return picture;
+        }).show(p?.face ?? null, look, helmet);
+      },
+      get voice() { return game.settings.voices.driver; },
+      setVoice: (v) => { game.settings.voices.driver = v; game.saves.saveSettings(game.settings); },
+    };
+  }
+
   /** Nineteen Letters. It knows its own order; this lends it the game. */
   private readonly story = new StoryMode({
     app: document.getElementById('app') as HTMLElement,
@@ -5588,6 +5663,11 @@ class Game {
     name: () => {
       const p = this.profiles.active;
       return p ? { firstName: p.firstName, lastName: p.lastName, code: p.code, nationality: p.nationality } : undefined;
+    },
+    you: this.storyYou(),
+    editDriver: (back) => {
+      const p = this.profiles.active;
+      this.showDriverCreate({ editing: p?.id, back });
     },
     paused: () => this.clock.paused,
     freeze: () => { this.clock.paused = true; this.input.menuOpen = true; this.syncAudio(); },
@@ -5610,6 +5690,7 @@ class Game {
   }, {
     playScene: stagedScenes(document.getElementById('app') as HTMLElement, {
       low: () => this.renderer.menuQuality === 'low', helmet: () => this.profiles.active?.helmet, face: () => this.profiles.active?.face, speak: this.speakStory, sound: this.audio.room,
+      you: () => { const p = this.profiles.active; return p ? p.firstName + ' ' + p.lastName : undefined; },
     }),
     speak: this.speakStory,
   });
@@ -5652,6 +5733,7 @@ class Game {
     const aids = resolveAids(this.settings.aids, this.settings.aidOverrides);
     // The circuit goes too. It stayed loaded behind the menu.
     const leave = (go: () => void): void => {
+      this.keepPace();
       this.renderer.unloadSession();
       this.engine = null;
       this.forgetWeekend();
@@ -5668,16 +5750,16 @@ class Game {
           return {
             ...(wheel ? { throttle: 'the accelerator', brake: 'the brake pedal', steer: 'Turn the wheel' }
               : { throttle: 'the right trigger', brake: 'the left trigger', steer: 'Use the left stick' }),
-            battery: pad('ers'), drs: pad('drs'), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'), skip: this.skipKey(),
+            battery: pad('ers'), drs: this.overrideKey(), camera: pad('camera'), pit: pad('pit'), tyre: pad('pitTyre'), confirm: pad('pitConfirm'), skip: this.skipKey(),
           };
         }
         if (from === 'touch' || from === 'tilt') {
           return {
             throttle: 'Throttle', brake: 'Brake', steer: from === 'tilt' ? 'Turn the phone like a steering wheel' : 'Slide your left thumb, anywhere on the left,',
-            battery: 'Battery', drs: 'DRS', camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
+            battery: 'Battery', drs: this.overrideKey(), camera: 'the camera button', pit: 'Pit', tyre: 'a tap', confirm: 'Fit these', skip: '',
           };
         }
-        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: 'Shift', camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
+        return { throttle: '↑', brake: '↓', steer: 'Use ← and →', battery: 'E', drs: this.overrideKey(), camera: 'C', pit: 'L', tyre: 'T', confirm: 'Enter', skip: 'K' };
       },
       speak: (key, waits) => {
         const me = this.engine?.playerCar, turns = radio(key);
@@ -5686,6 +5768,29 @@ class Game {
       onRace: () => leave(() => this.showSessionSelect(true)),
       onLeave: () => leave(() => this.showMenu()),
     });
+  }
+
+  /** What to hold for Override, in the words of whatever is in the player's hands. */
+  private overrideKey(): string {
+    const byHand = this.input.wings === 'hand';
+    const from = this.input.lastSource;
+    if (from === 'gamepad') return this.padButton(byHand ? 'overtake' : 'drs');
+    if (from === 'touch' || from === 'tilt') return byHand ? 'Battery' : 'Override';
+    return byHand ? 'Q' : 'Shift';
+  }
+
+  /** Times the player has been told what Override is for. Once they have used it they know. */
+  private overrideTold = 0;
+  private overrideWas = false;
+
+  private tellOverride(engine: RaceEngine, player: CarEntry): void {
+    const { overrideReady, overrideActive } = player.physics;
+    if (overrideActive) this.overrideTold = 3;
+    if (overrideReady && !this.overrideWas && this.overrideTold < 3 && engine.config.kind === 'race' && !this.finish) {
+      this.overrideTold++;
+      this.hud.tellOverride('You are close: hold ' + this.overrideKey() + ' for full power', 5000);
+    }
+    this.overrideWas = overrideReady;
   }
 
   /**
@@ -5702,6 +5807,8 @@ class Game {
     // The steering aid already scales itself to what the tyres have at speed.
     this.input.config.speedSensitiveSteering =
       aids.steering === 0 && this.settings.speedSensitiveSteering;
+    this.input.wings = this.engine?.playerCar?.physics.spec.rules === 'junior' ? 'drs'
+      : this.settings.manualWings ? 'hand' : 'auto';
   }
 
   /**
@@ -5755,6 +5862,11 @@ class Game {
     }
   }
 
+  /** The player's own thumb, on a button that the car itself would not show. */
+  private pressWheel(word: 'R' | 'BOX' | 'OK'): void {
+    if (this.engine) this.renderer.pressWheel(this.engine.config.playerIndex, word);
+  }
+
   /**
    * Calls the player in, or waves off the call.
    *
@@ -5768,6 +5880,7 @@ class Game {
     // In the box, or on the way out of it, there is nothing left to call or call off.
     if (car.inPitBox || (car.inPitLane && car.servicedThisVisit)) return;
     const on = !car.pitRequested;
+    this.pressWheel('BOX');
     engine.requestPit(car, on);
     // Waved off on the way down the lane: straight through and out.
     if (car.inPitLane && !car.pendingServePenalty()) car.pitTransitOnly = !on;
@@ -5974,10 +6087,12 @@ class Game {
     const engine = this.engine;
     if (engine && this.restartsLeft(engine) === 0) return;
     this.setPaused(false);
+    this.keepPace();
     this.renderer.unloadSession();
     this.engine = null;
     this.pitPrompt.close();
     this.hud.setPitSheetOpen(false);
+    this.showSeen = true;
     this.launchSession(circuitId);
   }
 
@@ -6586,6 +6701,58 @@ class Game {
     this.audio.cheer(player.position <= 3 ? 1 : 0.6);
   }
 
+  /** The two commentators and the cameras, before the lights. */
+  private show: GridShow | null = null;
+  /** The next session is one that is being started again, and its show has been on. */
+  private showSeen = false;
+
+  /** A race with a grid, and not one that is being run again. A link straight to a race has it only with `&show=1`. */
+  private wantsShow(config: SessionConfig): boolean {
+    const q = new URLSearchParams(window.location.search), seen = this.showSeen;
+    this.showSeen = false;
+    if (this.storyRun || config.school || config.kind !== 'race' || !config.standingStart || seen) return false;
+    return q.has('circuit') ? q.get('show') === '1' : this.settings.raceShow;
+  }
+
+  private openShow(engine: RaceEngine): void {
+    const { director } = this.renderer;
+    this.hud.setVisible(false);
+    // Seen from outside, so the car is drawn whole whatever the player sits in.
+    director.setMode('chase');
+    this.show = new GridShow({
+      host: this.canvas.parentElement ?? document.body,
+      engine,
+      beats: preRace(engine, this.career ? seasonFacts(this.career, engine.track.def.country) : null),
+      say: (b) => this.voices.showing(b),
+      talking: () => this.voices.talking,
+      paused: () => this.clock.paused,
+      onDone: (skipped) => {
+        this.show = null;
+        if (skipped) this.voices.hush();
+        director.shot = null;
+        director.setMode(this.settings.cameraMode as CameraMode);
+        this.renderer.jump();
+        this.hud.setVisible(true);
+        // The list of keys starts its few seconds now that it can be seen.
+        this.helpShownAt = performance.now();
+        // The press that ended the show is not the driver's.
+        this.input.endFrame();
+      },
+    });
+    director.shot = this.show.shot;
+  }
+
+  /** The grid, waiting. Nothing in the race moves until the show is over. */
+  private showFrame(engine: RaceEngine): void {
+    const car = engine.playerCar ?? engine.standings[0];
+    if (this.input.pausePressed) {
+      if (this.pauseMenu.visible) this.closePauseMenu(); else this.openPauseMenu();
+    }
+    this.show?.update(this.clock.frameDt);
+    this.renderer.render(this.clock.frameDt, 1, engine, car, this.clock.paused);
+    this.audio.update(this.clock.frameDt, engine, car, this.listener());
+  }
+
   private photo: PhotoMode | null = null;
 
   /** Walks round the stopped race with a camera. For the pause menu to call. */
@@ -6690,8 +6857,20 @@ class Game {
     this.leaveWeekend();
   }
 
+  /** Saves the level the field was moved to, for the next session to start from. */
+  private keepPace(): void {
+    const pace = this.engine?.paceMatch;
+    if (!pace?.moved) return;
+    const level = Math.round(pace.level);
+    this.settings.aiDifficulty = level < 2 ? 0 : level;
+    this.saves.saveSettings(this.settings);
+  }
+
   /** Lets go of the session on the canvas, and of everything that was drawn over it. */
   private closeSession(): void {
+    this.keepPace();
+    this.show?.dispose();
+    this.show = null;
     // Leaving in the middle of the finish shots took them along to the menu.
     this.finish?.dispose();
     this.finish = null;
@@ -7115,6 +7294,7 @@ class Game {
     }
 
     const go = (where: () => void) => (): void => {
+      this.keepPace();
       this.renderer.unloadSession();
       this.engine = null;
       where();
@@ -7671,6 +7851,8 @@ class Game {
 
     if (this.replayScreen && this.screen === 'racing') {
       this.replayScreen.frame(this.clock.frameDt);
+    } else if (engine && this.show && this.screen === 'racing') {
+      this.showFrame(engine);
     } else if (engine && this.screen === 'racing') {
       const player = engine.playerCar;
 
@@ -7706,6 +7888,7 @@ class Game {
         }
         if (this.practice && !this.clock.paused) this.practice.update(engine, now);
         this.noteSession(engine, player);
+        this.tellOverride(engine, player);
         if (this.input.helpToggled) {
           this.helpVisible = !this.helpVisible;
           this.helpShownAt = performance.now();
@@ -7744,7 +7927,7 @@ class Game {
           else if (!this.storyRun?.over) this.openPauseMenu();
         }
         if (this.input.pitRequestToggled) this.togglePitRequest();
-        if (this.input.askPressed) this.voices.ask();
+        if (this.input.askPressed) { this.pressWheel('R'); this.voices.ask(); }
         if (this.input.resetPressed && !this.storyRun?.busy) engine.rescuePlayer();
 
         // The pit sheet, operated without letting go of the wheel.
@@ -7767,7 +7950,7 @@ class Game {
             const lesson = this.school ?? this.practice;
             if (this.input.lastSource !== 'gamepad' || this.pitPrompt.choosing) this.pitPrompt.confirm();
             else if (lesson) lesson.press();
-            else this.voices.ask();
+            else { this.pressWheel('R'); this.voices.ask(); }
           }
         }
 
@@ -7917,7 +8100,7 @@ class Game {
     const touch = this.input.lastSource === 'touch' || this.input.lastSource === 'tilt';
     const pad = this.input.lastSource === 'gamepad';
     this.hud.setControlNames(hints.cancel, touch, pad ? hints.confirm : 'Y', pad ? hints.repair : 'N',
-      pad ? this.padButton('ers') : 'E', pad ? this.padButton('drs') : 'Shift');
+      pad ? this.padButton('ers') : 'E', pad ? this.padButton('drs') : 'Shift', this.overrideKey());
     this.pitSounds(engine, player);
 
     if (relevant) {

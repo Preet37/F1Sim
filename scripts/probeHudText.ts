@@ -1043,6 +1043,24 @@ for (const kind of ['practice', 'qualifying', 'race'] as const) {
     `out-lap shown: ${sawOutLap}, pit advice: ${advised > 0 ? 'yes' : 'none'}`);
 }
 
+// Past the flag the clock holds the last lap: it may not keep counting.
+{
+  const eng = new RaceEngine(getCircuit('silverstone'), {
+    kind: 'race', name: 'Grand Prix', durationS: 0, laps: 5,
+    playerIndex: 0, standingStart: true, pitLaneStart: false, seed: 8,
+  });
+  const car = eng.cars[0];
+  for (let i = 0; i < Math.round(20 / PHYSICS_DT); i++) eng.step();
+  check(lapClock(eng, car).timed, 'race: the lap clock is not running during the race');
+  car.finished = true;
+  car.lastLapTime = 91.234;
+  const at = lapClock(eng, car);
+  for (let i = 0; i < Math.round(5 / PHYSICS_DT); i++) eng.step();
+  const later = lapClock(eng, car);
+  check(!at.timed && at.text === later.text && at.text.includes('31.234'),
+    `race: after the flag the lap clock went from "${at.text}" to "${later.text}"`);
+}
+
 // And the exchange itself may not assert something the car contradicts. A stop
 // for a broken front wing on fresh tyres must not open with a tyre complaint.
 {

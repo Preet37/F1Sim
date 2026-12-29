@@ -3,7 +3,6 @@
  * `src/story/people/skin.ts`, drawn into a small picture of depths.
  */
 import * as THREE from 'three';
-import { Body } from '../../src/story/people/body';
 import { lids } from '../../src/story/people/face';
 import type { Figure } from '../../src/story/people/figure';
 import { MOST, SHAPES, TEMPERS, type Shape } from '../../src/story/people/moods';
@@ -38,7 +37,7 @@ function near(index: ArrayLike<number>, p: ArrayLike<number>, c: THREE.Vector3):
 
 /** One eye of somebody, left or right, to look at from `yaw` with the shapes of their face at `n`. */
 export function eyeOf(f: Figure, side: 0 | 1): (n: Record<Shape, number>, yaw: number) => Seen {
-  const c = new Body(f.header.bones).standing(side ? 'eyeR' : 'eyeL').clone(), r = f.header.eyes.r, out = r + 0.0003, [up, low] = f.header.eyes.lids[side];
+  const [, , x, y, z] = f.header.bones.find((b) => b[0] === (side ? 'eyeR' : 'eyeL'))!, c = new THREE.Vector3(x, y, z), r = f.header.eyes.r, out = r + 0.0003, [up, low] = f.header.eyes.lids[side];
   const head = f.parts.get('head')!, g = head.geometry, rest = g.getAttribute('position').array, bare = g.getAttribute('normal'), extra = g.getAttribute('extra'), skin = near(g.index!.array, rest, c), used = [...new Set(skin)];
   const eye = f.parts.get('eyes')!.geometry, b = eye.getAttribute('position').array, globe = near(eye.index!.array, b, c), slid = g.morphAttributes.position![head.shapes.indexOf(side ? 'blinkR' : 'blinkL')].array;
   const p = new Float32Array(rest.length), nor = new Float32Array(rest.length), o = new Float32Array(b.length), depth = new Float32Array(W * H), what = new Uint8Array(W * H), normal = new Float32Array(W * H * 3), far = new Float32Array(W * H), bend = new Float32Array(W * H);

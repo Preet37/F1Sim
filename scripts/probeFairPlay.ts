@@ -5,7 +5,7 @@
  *   2  Sitting on a blue flag is warned about first, and then costs five seconds.
  *   3  A stuck car is put back by the marshals, after a wait, and never on top of
  *      somebody. A car in a queue is not stuck.
- *   4  DRS opens in the zones on a lap alone in qualifying.
+ *   4  The wings open on every straight on a lap alone in qualifying.
  *   5  A lap of lifting and coasting ends with more battery than a flat-out one.
  *   6  Somebody still reading the controls when the lights go out keeps their race,
  *      even after a car behind has run into them.
@@ -18,6 +18,7 @@ import { getCircuit } from '../src/data/tracks/circuits';
 import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
 import type { CarEntry } from '../src/race/CarEntry';
 import { PHYSICS_DT } from '../src/core/SimClock';
+import { AID_PRESETS } from '../src/physics/DriverAids';
 
 const failures: string[] = [];
 const check = (ok: boolean, msg: string): void => {
@@ -48,6 +49,23 @@ function run(e: RaceEngine, seconds: number, each?: () => boolean | void): void 
 
 const teamNotes = (e: RaceEngine, car: CarEntry): string[] => e.raceControl.messages
   .filter((m) => m.carIndex === car.index && m.team).map((m) => m.team!.kind);
+
+/** Back and forth, as anybody turns a car round: reverse while it faces the wall, then drive. */
+function getOut(e: RaceEngine, me: CarEntry, forS = 30): void {
+  const c = e.playerControls, side = me.lateral >= 0 ? 1 : -1;
+  let back = true, moved = e.time, x = me.physics.position.x, z = me.physics.position.y;
+  run(e, forS, () => {
+    const p = me.physics, off = p.heading - e.track.headingAt(me.s);
+    const away = Math.atan2(Math.sin(off), Math.cos(off)) * side;
+    if (back && away < 0.1) back = false;
+    if (Math.hypot(p.position.x - x, p.position.y - z) > 1) { x = p.position.x; z = p.position.y; moved = e.time; }
+    if (e.time - moved > 1.5) { back = !back; moved = e.time; }
+    c.reverse = back; c.brake = back ? 1 : 0; c.throttle = back ? 0 : 0.6;
+    c.steer = back ? -side : away > -0.3 ? side : 0;
+    return Math.abs(me.lateral) < e.track.halfWidthAt(me.s) - 1 && p.speedMs > 3;
+  });
+  c.reverse = false; c.brake = c.steer = 0;
+}
 
 console.log('A flying lap when the clock runs out');
 {
@@ -99,6 +117,7 @@ console.log('\nA stuck car');
   only(e, [me, other]);
   other.eliminated = true;
   // Nose against the barrier.
+  e.playerAids = AID_PRESETS.rookie.aids;
   const s0 = 900;
   let lat = e.track.halfWidthAt(s0) + 30;
   put(e, me, s0, 0, lat);
@@ -106,17 +125,48 @@ console.log('\nA stuck car');
   lat = me.lateral;
   const s = me.s;
   me.damage.health.frontWingL = 0.6;
-  let backAt = -1;
+  const stuck = () => e.raceControl.messages.filter((x) => x.team?.kind === 'rescue' && x.carIndex === me.index).map((x) => (x.team as { state: string }).state);
+  // Held where it is: the wall does not move.
+  run(e, 15, () => { e.playerControls.throttle = 1; put(e, me, s, 0, lat); });
+  check(stuck().join() === 'stuck', `the team says once how to get out of it (${stuck().join()})`);
+  check(Math.abs(me.lateral - lat) < 0.5 && !me.retired, 'and nobody touches the car: it is where it stopped');
+  check(e.rescuePlayer(), 'the marshals come when they are called');
+  let backAt = -1; const called = e.time;
   run(e, 40, () => {
-    e.playerControls.throttle = 1;
-    // Held where it is: the wall does not move.
-    if (!teamNotes(e, me).includes('rescue')) put(e, me, s, 0, lat);
-    if (backAt < 0 && Math.abs(me.lateral) < e.track.halfWidthAt(me.s) && me.physics.speedMs > 3) backAt = e.time;
+    e.playerControls.throttle = 0;
+    if (Math.abs(me.lateral) < e.track.halfWidthAt(me.s)) backAt = e.time - called;
     return backAt > 0;
   });
-  check(teamNotes(e, me).filter((k) => k === 'rescue').length >= 2, 'the marshals said what they were doing');
-  check(backAt > 4, `it took them a while (${backAt.toFixed(1)} s)`);
+  check(backAt > 2.5, `it took them a while (${backAt.toFixed(1)} s)`);
+  check(me.physics.speedMs < 0.5 && Math.abs(me.lateral) > e.track.halfWidthAt(me.s) - 2.5, `they leave it standing at the edge of the road (${me.physics.speedMs.toFixed(1)} m/s)`);
   check(me.damage.health.frontWingL < 0.61, 'what was broken is still broken');
+}
+{
+  const e = session('silverstone', {});
+  const me = e.cars[0];
+  only(e, [me]);
+  e.playerAids = AID_PRESETS.pro.aids;
+  put(e, me, 900, 0, e.track.halfWidthAt(900) + 12);
+  e.rescuePlayer();
+  run(e, 40, () => me.retired);
+  check(me.retired, 'with no aids, a push from the marshals ends the race, as the rules have it');
+}
+{
+  // Into the wall, and out of it by the driver alone.
+  const e = session('silverstone', {});
+  const me = e.cars[0];
+  only(e, [me]);
+  e.playerAids = { ...AID_PRESETS.rookie.aids, damage: 0 };
+  const s0 = 504, half = e.track.halfWidthAt(s0);
+  put(e, me, s0, 0, half - 1);
+  const h = e.track.headingAt(s0) + 0.8;
+  me.physics.placeAt(me.physics.position.x, me.physics.position.y, h, 16);
+  e.playerControls.throttle = 0.5;
+  run(e, 3);
+  const deep = me.lateral - half, from = e.time;
+  getOut(e, me);
+  check(deep > 5 && !me.retired && Math.abs(me.lateral) < half,
+    `a driver nose first at the barrier backs out and drives home alone (${deep.toFixed(0)} m off, ${(e.time - from).toFixed(1)} s)`);
 }
 {
   const e = session('silverstone', {});
@@ -133,33 +183,26 @@ console.log('\nA stuck car');
     e.playerControls.throttle = 1;
   });
   check(!teamNotes(e, me).includes('rescue'), 'a car waiting in a queue is left alone');
-  // And one that is never going to move again is not a queue.
-  run(e, 12, () => {
-    put(e, blocker, s + 6, 0, 0);
-    if (!teamNotes(e, me).includes('rescue')) put(e, me, s, 0, 0);
-    e.playerControls.throttle = 1;
-    return teamNotes(e, me).includes('rescue');
-  });
-  check(teamNotes(e, me).includes('rescue'), 'behind a car that never moves again, somebody comes');
 }
 
-console.log('\nDRS alone in qualifying');
+console.log('\nWings alone in qualifying');
 {
   const e = session('monza', { kind: 'qualifying', laps: 0, durationS: 600, playerIndex: -1 });
   const car = e.cars[0];
   only(e, [car]);
-  const zones = e.track.def.drsZones.length;
+  // Every straight the FIA marks, 4 at Monza in 2026, where there were 2 DRS zones.
+  const zones = e.track.straightZones.length;
   const opened = new Set<number>();
   run(e, 400, () => {
-    if (car.lap >= 1 && !car.onOutLap && car.physics.drsOpen) opened.add(e.track.inDrsZone(car.s) ? zoneOf(e, car.s) : -1);
+    if (car.lap >= 1 && !car.onOutLap && car.physics.drsOpen) opened.add(zoneOf(e, car.s));
     return car.lap >= 3;
   });
   opened.delete(-1);
-  check(opened.size === zones, `opened in ${opened.size} of ${zones} zones`);
+  check(opened.size === zones, `opened on ${opened.size} of ${zones} straights`);
 }
 
 function zoneOf(e: RaceEngine, s: number): number {
-  return e.track.def.drsZones.findIndex((z) =>
+  return e.track.straightZones.findIndex((z) =>
     (z.startS <= z.endS ? s >= z.startS && s <= z.endS : s >= z.startS || s <= z.endS));
 }
 
@@ -196,8 +239,10 @@ for (const id of ['silverstone', 'bahrain', 'monaco']) {
     + (me.retired ? ` (${me.retirementReason})` : ''));
   check(e.cars.filter((c) => c !== me && c.retired).length <= 3, `and at most three others came to grief on it (${
     e.cars.filter((c) => c !== me && c.retired).length})`);
+  // Backing off the wall first, where that is where it was shoved.
+  e.playerAids = AID_PRESETS.rookie.aids;
+  if (shoved > 6) getOut(e, me);
   e.playerControls.throttle = 1;
-  // Long enough for the marshals to turn it round, where it was shoved into a wall.
   let top = 0;
   run(e, 8, () => { top = Math.max(top, me.physics.speedMs); });
   check(top > 10, `and it drives away when asked (${(top * 3.6).toFixed(0)} km/h)`);

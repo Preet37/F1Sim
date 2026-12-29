@@ -183,7 +183,13 @@ export function applyDriverAids(
     // Force is what the driver is asking for; invert the tyre curve for the
     // slip angle that makes it, so the response is linear in cornering force.
     let force = Math.min(shaped * share, 0.995) * (demand < 0 ? -1 : 1);
-    if (follow && road) force = followRoad(car, road, s, demand, share, force);
+    if (follow && road) {
+      const asked = turnAsked(car, road, s, demand);
+      force = followRoad(car, road, s, asked, share, force);
+      // It cannot turn as tightly as the road does, and more power only takes it wider.
+      // Not when slow: there it is a car against a wall, and power is what gets it away.
+      if (!led) c.throttle *= 1 - 0.8 * clamp01((Math.abs(asked) - 1) / 0.35) * clamp01((car.speedMs - 8) / 6);
+    }
     if (aids.stability) force = catchSlide(car, force);
     const alpha = Math.min(slipForForce(Math.abs(force), car.spec.corneringStiffnessFront), peak);
     // Positive steer is RIGHT, and a right turn needs positive front slip.
@@ -250,6 +256,8 @@ export interface RoadHold {
   lateral: number;
   /** Lateral the car is held at when nothing is asked, or null for wherever it is. */
   lane: number | null;
+  /** Metres across for each metre along, where that lane moves over. */
+  laneSlope: number;
   /** A lane with a wall down it, where the keys only nudge. */
   walled: boolean;
   /** Fastest the road ahead can be taken on that lane, m/s. Only read while led. */
@@ -281,16 +289,19 @@ const HEADING_GAIN = 2.6;
  * Returns the share of the front axle's peak to use, positive to the right.
  */
 function followRoad(
-  car: VehiclePhysics, road: RoadHold, s: number, demand: number, share: number, raw: number,
+  car: VehiclePhysics, road: RoadHold, s: number, asked: number, share: number, raw: number,
 ): number {
   const trust = trustIn(car, road, s);
   // Half round or more, this is a recovery and the wheel is the driver's.
-  if (trust === 0) return raw;
+  return trust === 0 ? raw : raw + (clamp(asked, -share, share) - raw) * trust;
+}
+
+/** What following the road takes, as a share of the grip there is. Over 1 the car runs wide. */
+function turnAsked(car: VehiclePhysics, road: RoadHold, s: number, demand: number): number {
   const v = Math.max(car.speedMs, 6);
   const grip = USABLE_GRIP * car.spec.baseMu * Math.min(car.frontTires.grip, car.rearTires.grip)
     * car.surfaceGripNow * (9.81 + car.spec.clBase * v * v / car.totalMassKg);
-  const help = clamp(turnWanted(car, road, s, demand, v) / Math.max(grip, 1), -share, share);
-  return raw + (help - raw) * trust;
+  return turnWanted(car, road, s, demand, v) / Math.max(grip, 1);
 }
 
 /** Share of the front axle given back for each radian the rear is past its best. */
@@ -336,7 +347,7 @@ function turnWanted(car: VehiclePhysics, road: RoadHold, s: number, demand: numb
   const travel = offRoad(car, road, s) + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
 
   let across = -demand * ACROSS_MS;
-  if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4);
+  if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4) + road.laneSlope * v;
   else if (!road.free) {
     // Never aimed off the road. A second ahead, and the kerbs are fair game.
     const room = track.halfWidthAt(s + v * 0.5) - 0.9;
@@ -397,14 +408,20 @@ function brakingNeed(car: VehiclePhysics, track: TrackSpline, s: number, commitm
   // a point the car will already have passed.
   const lead = v * 0.12;
   const available = track.brakingDecelForCar(v, cap) * 0.92;
-  const scan = Math.min(BRAKE_SCAN_M, (v * v) / (2 * available) + lead + 30);
+  // Some stops are made in a bend, and tyres that are turning have less left to stop
+  // with. `straight` is how much, taken over the road between here and the corner.
+  const scan = Math.min(BRAKE_SCAN_M, ((v * v) / (2 * available) + lead) * 1.4 + 30);
+  let straight = 0, points = 0;
   for (let d = 0; d <= scan; d += step) {
-    const vt = track.corneringSpeedForCar(track.indexAt(s + d), cap) * commitment;
-    if (!(vt < v)) continue;
+    const vc = track.corneringSpeedForCar(track.indexAt(s + d), cap);
+    const vt = vc * commitment;
+    const u = Math.min((v * v) / (vc * vc), 1);
+    if (!(vt < v)) { straight += Math.sqrt(1 - u * u); points++; continue; }
     const decel = (v * v - vt * vt) / (2 * Math.max(d - lead, 3));
     // Fraction of the stop this car has. Planned at the mean speed of the stop,
     // because downforce — and with it the braking — falls away on the way down.
-    const have = track.brakingDecelForCar((v + vt) * 0.5, cap) * 0.92;
+    const have = track.brakingDecelForCar((v + vt) * 0.5, cap) * 0.92
+      * (points > 0 ? Math.max(straight / points, 0.4) : 1);
     const need = decel / Math.max(have, 1);
     if (need > worst) worst = need;
   }

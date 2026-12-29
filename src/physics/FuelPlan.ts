@@ -167,6 +167,9 @@ export const FUEL_FIXED_S = 240;
  *                        a race goes with what is left, the two-thirds power.
  *                        Formula 3 has 0.49 of it, and laps Silverstone in 1.14
  *                        times as long where this rule allows for 1.27.
+ * @param flow            how much fuel this car's engine may burn against the one
+ *                        `RACE_BURN_L_PER_S` was measured on. A 2026 Formula 1
+ *                        car is held to 70 kg an hour where that one had 100.
  *
  * THE DISTANCE IS THE SESSION'S. The old formula used `def.raceLaps`
  * unconditionally, so a five-lap harness race and a quarter-distance career
@@ -179,9 +182,9 @@ export const FUEL_FIXED_S = 240;
  * kilos, which is what a real car starts a Grand Prix with. What covers the
  * shortfall is `fuelPaceScale`, exactly as it does in the real sport.
  */
-export function raceFuelLoadL(laps: number, referenceLapS: number, capacityL: number, power = 1): number {
+export function raceFuelLoadL(laps: number, referenceLapS: number, capacityL: number, power = 1, flow = 1): number {
   const planS = laps * referenceLapS * RACE_PACE_VS_REFERENCE + FUEL_FIXED_S;
-  const planL = planS * RACE_BURN_L_PER_S * (1 + FUEL_RESERVE_SHARE) * Math.pow(power, 2 / 3);
+  const planL = planS * RACE_BURN_L_PER_S * (1 + FUEL_RESERVE_SHARE) * Math.pow(power, 2 / 3) * flow;
   return Math.min(capacityL, planL);
 }
 

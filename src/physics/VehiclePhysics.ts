@@ -3,6 +3,9 @@ import { TireState } from './TireModel';
 import type { CompoundId } from '../data/tires';
 import type { VehicleSpec } from './VehicleSpec';
 import { PIT_LIMITER_MAX_DECEL_G, pitLimiterSetpointFromKph } from './PitLimiter';
+import {
+  MGU_K_MAX_W, OVERRIDE_EXTRA_J, electricLimitW, lowSpeedShare, spendShare,
+} from './HybridRules';
 
 /**
  * Vehicle dynamics.
@@ -49,8 +52,10 @@ export interface VehicleControls {
    * really does turn right.
    */
   steer: number;
-  /** Requests DRS. Only honoured if `drsAvailable` and in a zone. */
+  /** Asks for the wings open: DRS, or with `wingsByHand` both wings. Only honoured if `drsAvailable`. */
   drsRequested: boolean;
+  /** The driver works the wings of a 2026 car. Absent or false: they work by themselves. */
+  wingsByHand?: boolean;
   /** ERS deployment mode. */
   ersMode: ErsMode;
   /** Manual gear request, or 0 for automatic. */
@@ -81,13 +86,37 @@ export interface VehicleControls {
 
 export type ErsMode = 'harvest' | 'balanced' | 'push' | 'overtake';
 
-/** Deployment power fraction and harvest bias per mode. */
+/** Deployment power fraction and harvest bias per mode, for a car without the 2026 rules. */
 const ERS_MODES: Record<ErsMode, { deploy: number; harvest: number }> = {
   harvest: { deploy: 0.0, harvest: 1.4 },
   balanced: { deploy: 0.55, harvest: 1.0 },
   push: { deploy: 0.85, harvest: 0.8 },
   overtake: { deploy: 1.0, harvest: 0.6 },
 };
+
+/**
+ * The same modes on a 2026 car. `floor` is the charge it keeps back at top
+ * speed (see `spendShare`): 0 is a driver who spends all there is, and null one
+ * who spends nothing. `drain` is the share of the engine that goes into the
+ * battery at full throttle.
+ */
+const HYBRID_MODES: Record<ErsMode, { floor: number | null; drain: number }> = {
+  harvest: { floor: null, drain: 0.25 },
+  balanced: { floor: 0.45, drain: 0 },
+  push: { floor: 0.15, drain: 0 },
+  overtake: { floor: 0, drain: 0 },
+};
+/** Share of the engine's spare power that charges the battery at part throttle. */
+const PART_THROTTLE_HARVEST_SHARE = 0.8;
+/** Charge at which a driver is told that the battery is empty. */
+const EMPTY_BELOW = 0.12;
+/** Water on the road, 0..1, from which the wings stay shut and the motor is held back. */
+export const WET_WINGS = 0.25;
+const WET_ELECTRIC_W = 250_000;
+/** Cornering under which wings that work by themselves will open, g. */
+const WINGS_OPEN_BELOW_G = 2;
+/** Most a 2026 generator holds the car back off the throttle, N: about a quarter of a g. */
+const HYBRID_LIFT_FORCE_N = 1800;
 
 /** Environmental state the physics reads but does not own. */
 export interface EnvironmentState {
@@ -495,6 +524,17 @@ export class VehiclePhysics {
   batteryJ = 4_000_000;
   /** Energy deployed this lap, Joules — the regulation per-lap limit. */
   deployedThisLapJ = 0;
+  /** Energy put into the battery this lap, J, and the most a lap may. Set by the race sim. */
+  harvestedThisLapJ = 0;
+  harvestLimitJ = Infinity;
+  /** Whether this car has earned Override, until it is next measured. See `earnOverride`. */
+  overrideReady = false;
+  /** What is left of the energy that came with it, J. Spent before the battery is. */
+  overrideExtraJ = 0;
+  /** True while Override is giving more than the car would have without it. */
+  overrideActive = false;
+  /** Flat out at speed with nothing in the battery to help: the car stops gaining speed. */
+  clipping = false;
 
   private shiftTimer = 0;
   /** True while the gearbox is between gears and torque is cut. */
@@ -530,9 +570,12 @@ export class VehiclePhysics {
   dirtyAirDownforceMult = 1;
   /** Drag multiplier from slipstreaming. Below 1.0 = tow on the straight. */
   slipstreamDragMult = 1;
-  /** True when the car is within 1s at a detection point and in a DRS zone. */
+  /** True where the wings may be open: a DRS zone earned, or a straight for a 2026 car. */
   drsAvailable = false;
+  /** Where the wings have been told to go: the DRS flap, or both wings of a 2026 car. */
   drsOpen = false;
+  /** Where they are, 0 shut .. 1 open. */
+  wingOpen = 0;
 
   /** What the middle of the car is over. Writing it puts all four wheels there. */
   get surface(): SurfaceType { return this.bodySurface; }
@@ -1029,11 +1072,72 @@ export class VehiclePhysics {
     this.rearTires.fit(compound, blanketTempC);
   }
 
-  /** Resets the per-lap ERS deployment allowance. */
+  /** A second or less behind somebody at the line: full power higher up, and some to do it with. */
+  earnOverride(): void {
+    this.overrideReady = true;
+    this.overrideExtraJ = OVERRIDE_EXTRA_J;
+  }
+
+  loseOverride(): void {
+    this.overrideReady = false;
+    this.overrideExtraJ = 0;
+  }
+
+  /** Resets the per-lap energy allowances. */
   onLapComplete(): void {
     this.deployedThisLapJ = 0;
+    this.harvestedThisLapJ = 0;
     this.frontTires.onLapComplete();
     this.rearTires.onLapComplete();
+  }
+
+  /**
+   * Moves the wings. A DRS flap opens at once, for whoever holds the button. The
+   * two wings of a 2026 car take their time, which is what closing them late
+   * costs: the downforce comes back over the first metres of the braking.
+   */
+  private updateWings(dt: number, c: VehicleControls): void {
+    const spec = this.spec;
+    if (spec.rules !== 'f1' || c.wingsByHand) {
+      // By hand the wings do what the hand does. Only a DRS flap is let go by the
+      // brake: with both wings the driver finds out why they should have shut them.
+      this.drsOpen = c.drsRequested && this.drsAvailable
+        && (c.brake < 0.05 || spec.rules === 'f1');
+    } else {
+      // By themselves they wait until the car has stopped turning hard, and shut
+      // as soon as the driver lifts.
+      this.drsOpen = this.drsAvailable && c.brake < 0.05
+        && c.throttle > (this.drsOpen ? 0.2 : 0.6)
+        && (this.drsOpen || Math.abs(this.lateralG) < WINGS_OPEN_BELOW_G);
+    }
+    const target = this.drsOpen ? 1 : 0;
+    if (spec.wingTravelS <= 0) { this.wingOpen = target; return; }
+    const move = dt / spec.wingTravelS;
+    this.wingOpen = target > this.wingOpen
+      ? Math.min(target, this.wingOpen + move) : Math.max(target, this.wingOpen - move);
+  }
+
+  /** Banks what the generator makes, as far as there is room for it. */
+  private store(watts: number, roomW: number, dt: number): void {
+    const w = Math.min(watts, roomW);
+    if (w <= 0) return;
+    this.ersHarvestW = w;
+    this.batteryJ = Math.min(this.spec.batteryCapacityJ, this.batteryJ + w * dt);
+    this.harvestedThisLapJ += w * dt;
+  }
+
+  /**
+   * Most the electric motor of a 2026 car may give right now, W. Override lifts
+   * the limit at high speed, for a driver who has earned it and asks for it all.
+   */
+  private electricRoomW(c: VehicleControls, speed: number, wetness: number): number {
+    const share = this.spec.ersPowerW / MGU_K_MAX_W;
+    const without = electricLimitW(speed, false);
+    this.overrideActive = this.overrideReady && c.ersMode === 'overtake'
+      && c.throttle > 0.5 && this.batteryJ + this.overrideExtraJ > 0;
+    if (this.overrideActive) return electricLimitW(speed, true) * share;
+    // On a wet road the motor is held to 250 kW, whoever is close to whom.
+    return (wetness >= WET_WINGS ? Math.min(without, WET_ELECTRIC_W) : without) * share;
   }
 
   // =========================================================================
@@ -1070,9 +1174,9 @@ export class VehiclePhysics {
     // reaches a higher top speed.
     const q = speed * speed * env.airDensityRatio;
 
-    this.drsOpen = c.drsRequested && this.drsAvailable && c.brake < 0.05;
-    const drsDragMult = this.drsOpen ? 1 - spec.drsDragReduction : 1;
-    const drsDfMult = this.drsOpen ? 1 - spec.drsDownforceLoss : 1;
+    this.updateWings(dt, c);
+    const drsDragMult = 1 - spec.drsDragReduction * this.wingOpen;
+    const drsDfMult = 1 - spec.drsDownforceLoss * this.wingOpen;
 
     const downforceN = spec.clBase * q * drsDfMult * this.dirtyAirDownforceMult;
     const dragN = spec.cdBase * q * drsDragMult * this.slipstreamDragMult;
@@ -1306,22 +1410,41 @@ export class VehiclePhysics {
     // a whole braking zone at exactly the moment a corner exit needs it.
     const gearRatioNow = spec.gearRatios[this.gear - 1] ?? spec.gearRatios[0];
     const icePowerFull = spec.icePowerW * torqueCurve(this.rpm / spec.redlineRpm) * env.airDensityRatio;
+    const hybrid = spec.rules === 'f1';
     const ersModeNow = ERS_MODES[c.ersMode] ?? ERS_MODES.balanced;
-    let deployFull = spec.ersPowerW * ersModeNow.deploy;
-    if (this.batteryJ <= 0 || this.deployedThisLapJ >= spec.batteryCapacityJ) deployFull = 0;
-    // No point deploying at low speed where traction, not power, is the limit.
-    if (speed < 12) deployFull *= 0.35;
+    const hybridMode = HYBRID_MODES[c.ersMode] ?? HYBRID_MODES.balanced;
+    let deployFull: number;
+    if (hybrid) {
+      const limitW = this.electricRoomW(c, speed, env.wetness);
+      const share = this.overrideActive && this.overrideExtraJ > 0 ? 1
+        : hybridMode.floor === null || this.batteryJ <= 0 ? 0
+          : spendShare(this.batteryJ / spec.batteryCapacityJ, speed, hybridMode.floor);
+      deployFull = limitW * lowSpeedShare(speed) * share;
+      this.clipping = throttle > 0.9 && speed > 55 && limitW > 0 && this.ersChargePercent < EMPTY_BELOW
+        && deployFull < limitW * 0.4;
+    } else {
+      deployFull = spec.ersPowerW * ersModeNow.deploy;
+      if (this.batteryJ <= 0 || this.deployedThisLapJ >= spec.batteryCapacityJ) deployFull = 0;
+      // No point deploying at low speed where traction, not power, is the limit.
+      if (speed < 12) deployFull *= 0.35;
+    }
     /** Force from power, capped by the torque the gearbox can put down here. */
     const wheelForceFor = (p: number): number => Math.min(
       (p / Math.max(this.rpm * 0.10472, 1)) * gearRatioNow * spec.driveEfficiency / spec.tireRadiusM,
       (p * spec.driveEfficiency) / Math.max(absVx, 3),
     );
     const brake = clamp01(c.brake);
+    /** What the battery will still take, W. */
+    const batteryRoomW = Math.max(0, Math.min(
+      spec.batteryCapacityJ - this.batteryJ,
+      this.harvestLimitJ - this.harvestedThisLapJ,
+    )) / dt;
     /** What the generator may take at this speed with the brake off, W. */
     const harvestRoomW = !this.inReverse && brake < 0.05 && vx > 8
-      ? LIFT_HARVEST_FORCE_N * HARVEST_EFFICIENCY * vx : 0;
-    const flatOutHarvestW = c.ersMode !== 'harvest' || this.batteryJ >= spec.batteryCapacityJ ? 0
-      : Math.min(spec.maxHarvestW * ersModeNow.harvest * FLAT_OUT_HARVEST_SHARE, harvestRoomW);
+      ? (hybrid ? HYBRID_LIFT_FORCE_N : LIFT_HARVEST_FORCE_N) * HARVEST_EFFICIENCY * vx : 0;
+    const flatOutHarvestW = c.ersMode !== 'harvest' || batteryRoomW <= 0 ? 0
+      : Math.min(hybrid ? icePowerFull * hybridMode.drain
+        : spec.maxHarvestW * ersModeNow.harvest * FLAT_OUT_HARVEST_SHARE, harvestRoomW);
     this.driveForceFullN = wheelForceFor(icePowerFull + deployFull)
       - flatOutHarvestW / HARVEST_EFFICIENCY / Math.max(vx, 8);
 
@@ -1342,12 +1465,22 @@ export class VehiclePhysics {
       this.powerOutputW = totalPower;
       this.ersDeployW = deployW;
 
-      this.batteryJ = Math.max(0, this.batteryJ - deployW * dt);
+      const extraJ = this.overrideActive ? Math.min(this.overrideExtraJ, deployW * dt) : 0;
+      this.overrideExtraJ -= extraJ;
+      this.batteryJ = Math.max(0, this.batteryJ - (deployW * dt - extraJ));
       this.deployedThisLapJ += deployW * dt;
 
       driveForce = wheelForceFor(totalPower);
 
-      const burn = spec.peakFuelBurnLps * throttle * (0.35 + 0.65 * this.rpmFraction);
+      let burning = throttle;
+      // At part throttle the engine makes more than the driver asked for and the
+      // motor turns the rest into charge. The wheels feel none of it; the tank does.
+      if (hybrid && throttle > LIFTED_PEDAL && throttle < 0.9 && brake < 0.05 && vx > 8) {
+        const spareW = Math.min(spec.maxHarvestW, icePowerFull * (1 - throttle)) * PART_THROTTLE_HARVEST_SHARE;
+        this.store(spareW * HARVEST_EFFICIENCY, batteryRoomW, dt);
+        burning += this.ersHarvestW / HARVEST_EFFICIENCY / Math.max(icePowerFull, 1);
+      }
+      const burn = spec.peakFuelBurnLps * burning * (0.35 + 0.65 * this.rpmFraction);
       this.fuelL = Math.max(0, this.fuelL - burn * dt);
     }
 
@@ -1363,15 +1496,11 @@ export class VehiclePhysics {
 
       // Harvest under braking. The MGU-K recovers from the rear axle, which is
       // why harvesting reduces the rear brake's mechanical share.
-      const mode = ERS_MODES[c.ersMode] ?? ERS_MODES.balanced;
-      const harvestW = Math.min(
-        spec.maxHarvestW * mode.harvest * brake,
-        (spec.batteryCapacityJ - this.batteryJ) / dt,
-      );
-      if (harvestW > 0) {
-        this.ersHarvestW = harvestW;
-        this.batteryJ = Math.min(spec.batteryCapacityJ, this.batteryJ + harvestW * dt);
-      }
+      // The 2026 motor is strong enough to do most of that braking by itself, so
+      // it takes what the rear axle is slowing the car with, up to its limit.
+      this.store(hybrid
+        ? Math.min(spec.maxHarvestW, brakeForceRear * absVx) * HARVEST_EFFICIENCY
+        : spec.maxHarvestW * ersModeNow.harvest * brake, batteryRoomW, dt);
     }
 
     // Lifting off charges the battery too, less than braking does. The energy
@@ -1379,14 +1508,13 @@ export class VehiclePhysics {
     // engine also turns the generator while it pulls, which costs top speed.
     if (harvestRoomW > 0) {
       const lift = Math.max(0, 1 - throttle / LIFTED_PEDAL);
+      const liftW = hybrid ? spec.maxHarvestW
+        : spec.maxHarvestW * ersModeNow.harvest * LIFT_HARVEST_SHARE;
       const harvestW = Math.min(
-        lift * Math.min(spec.maxHarvestW * ersModeNow.harvest * LIFT_HARVEST_SHARE, harvestRoomW)
-          + throttle * flatOutHarvestW,
-        (spec.batteryCapacityJ - this.batteryJ) / dt,
+        lift * Math.min(liftW, harvestRoomW) + throttle * flatOutHarvestW, batteryRoomW,
       );
       if (harvestW > 1) {
-        this.ersHarvestW = harvestW;
-        this.batteryJ = Math.min(spec.batteryCapacityJ, this.batteryJ + harvestW * dt);
+        this.store(harvestW, batteryRoomW, dt);
         driveForce -= harvestW / HARVEST_EFFICIENCY / vx;
       }
     }
@@ -1588,7 +1716,7 @@ export class VehiclePhysics {
     // self-correcting and needs no help). A two-sided version measured better on
     // the skidpad and was worse to drive: it feeds yaw INTO an understeering car,
     // which is a rotation source the tires did not produce.
-    const yawDampRate = (YAW_DAMP_BASE + speed * YAW_DAMP_PER_V) * (1 + 2.5 * this.stabilityAid);
+    const yawDampRate = (YAW_DAMP_BASE + speed * YAW_DAMP_PER_V) * spec.slideDamping * (1 + 2.5 * this.stabilityAid);
     // Blended out at walking pace, where ay/speed is ill-conditioned.
     const pathYawRate = (ay / Math.max(speed, 6)) * clamp01((speed - 2) / 6);
     const yawTarget = clamp(this.yawRate, Math.min(0, pathYawRate), Math.max(0, pathYawRate));
@@ -1596,7 +1724,7 @@ export class VehiclePhysics {
 
     // At a standstill, kill residual lateral velocity and yaw so the car settles
     // instead of creeping.
-    if (speed < 0.35 && throttle < 0.02) {
+    if (speed < 0.35 && throttle < 0.02 && !this.inReverse) {
       vx = damp(vx, 0, 8, dt);
       vy = damp(vy, 0, 12, dt);
       this.yawRate = damp(this.yawRate, 0, 12, dt);

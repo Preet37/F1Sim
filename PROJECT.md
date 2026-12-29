@@ -194,7 +194,11 @@ src/
     TrackMesh.ts          Road, kerbs, shoulders, run-off. Owns Y_ROAD/carGroundY
     Terrain.ts            Height field beyond the circuit
     CameraDirector.ts     All camera modes incl. driver's eye
-    CockpitMesh.ts        Halo, wheel, mirrors, driver's eye constants
+    CockpitMesh.ts        Inside the car: wheel, arms, mirrors, driver's eye constants
+    SteeringWheel.ts      The wheel's shape (WheelLayout: where things are, WheelPrint: its lettering,
+                          WheelScreen: its live display)
+    DriverArms.ts         Gloves, sleeves and legs, posed to the wheel (see tools/car/README.md)
+    HelmetView.ts         The edge and tint of the visor, in the helmet view
     PostFX.ts             Bloom, grade, AO, FXAA
     Weather/Rain.ts, ParticleSystem.ts, SkidMarks.ts, SurfaceDetail.ts
   career/
@@ -282,6 +286,7 @@ Run `npm run` to list. The important ones:
 | `probe:autotier` | **Does the picture come back?** Drives the real `AutoTierPolicy` off synthetic frame costs — a load spike at minimum resolution, then the load removed — and asserts the tier *returns*, in node and again through the real `Renderer` in a browser reading `shadowMap.enabled` and the composer. Also: a transient is absorbed, repeated failure still latches, and a tier chosen in Settings survives five minutes of trouble untouched. **Not load sensitive** — every frame cost is stated, not measured. Issue #73 |
 | `probe:grain` | **High-frequency energy ON THE ROAD, by depth.** Mean absolute Laplacian of luma — #29's metric — but masked to the mesh named `ROAD_MESH_NAME` by a second, occlusion-correct render of the same frame, banded over the road's own extent so band 0 is always the most distant asphalt and band 5 the nearest, and shot at the scale the resolution scaler settled on. 11 circuits × day/night × 3 tiers × 2 cameras, and it **asserts**. `GRAIN_VIEWPORT=390x844x2` measures at a phone's pixel count |
 | `probe:framing` | Halo/mirror/wheel positions in frame, 11 circuits × 2 aspects |
+| `probe:hands` | The driver's gloves and sleeves go through nothing (wheel, cockpit, legs, each other) from lock to lock, and hold the grips |
 | `probe:halo` | **Is the halo PAINTED, and does it have an outline?** Not a geometry probe — `probe:carrig` already answers that and stays green either way. The crown of the hoop is found in a finished frame by its own swatch UV, drawn as an unlit mask over a black scene so it is occlusion correct, and its rendered luma and the world behind it are measured: 11 circuits × day/night × driver/cockpit, plus the same shot behind nine other teams' cars, plus the paint rule for all eleven teams in node. `HALO_BREAK=1` (`?haloUnpainted=1`) puts issue #34 back — one texel of the atlas — and takes it red on every row. Issue #34 |
 | `probe:carrig` | Every car part **bolted** — intersecting, not merely within 10mm; wheels at y=0; no member crossing bodywork in mid-span; the steered corner clear of the chassis at 13 angles across the lock |
 | `probe:framerate` | The car behaves the same at every frame rate — and the world is DRAWN smoothly at rates that do not divide 120: the camera's own height, real rig, real engine, a full lap of all eleven circuits |
@@ -408,8 +413,9 @@ Run `npm run` to list. The important ones:
   (stash, run, pop) while working issue #32, so it is pre-existing and not the pit-wall
   work. **Real bug, unfixed** — §6 claims the fast line moves off the dry groove and this
   says the grip difference driving that is currently zero.
-- `probe:framing` — **5 failures on the `framing-keepouts` tree, down from 113 on `main`, and
-  this entry had been wrong twice before that.** It said 56; merged `main` measured **51**;
+- `probe:framing` — **passes since the cockpit was rebuilt** (new onboard cameras, mirror table
+  measured again). What follows is the history: 5 failures on the `framing-keepouts` tree, down from 113 on `main`, and
+  this entry had been wrong twice before that. It said 56; merged `main` measured **51**;
   two instrument corrections took it to 113 (the car placed 20mm below where the renderer
   draws it, +49, and #71's surface attitude, +13). The 113 broke down as **99 `MIRROR_PANES`
   keep-out escapes, 3 rails leaving through the SIDE of the frame, 10 Monaco

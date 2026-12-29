@@ -158,13 +158,11 @@ The chapter pictures in `public/assets/story/cards/` are photographs of the game
 | Asphalt Pit Lane | surface | Dimitrios Savva | <https://polyhaven.com/a/asphalt_pit_lane> |
 | Clean Asphalt | surface | Dimitrios Savva | <https://polyhaven.com/a/clean_asphalt> |
 | Dirty Carpet | surface | Rohit Seervi | <https://polyhaven.com/a/dirty_carpet> |
-| Garage Floor | surface | Jenelle van Heerden | <https://polyhaven.com/a/garage_floor> |
 | Hangar Concrete Floor | surface | Dimitrios Savva | <https://polyhaven.com/a/hangar_concrete_floor> |
 | Herringbone Concrete Tile | surface | Charlotte Baglioni | <https://polyhaven.com/a/herringbone_concrete_tile> |
 | Leafy Grass | surface | Charlotte Baglioni | <https://polyhaven.com/a/leafy_grass> |
 | Oak Wood Planks | surface | Dimitrios Savva | <https://polyhaven.com/a/oak_wood_planks> |
 | Old Linoleum Flooring 01 | surface | Charlotte Baglioni | <https://polyhaven.com/a/old_linoleum_flooring_01> |
-| Painted Plaster Wall | surface | Amal Kumar | <https://polyhaven.com/a/painted_plaster_wall> |
 | Wood Planks Grey | surface | Rob Tuytel | <https://polyhaven.com/a/wood_planks_grey> |
 | Worn Corrugated Iron | surface | Jenelle van Heerden, Dimitrios Savva | <https://polyhaven.com/a/worn_corrugated_iron> |
 | Adjustable Wrench | model | Mateusz Sadek | <https://polyhaven.com/a/adjustable_wrench> |
@@ -229,18 +227,37 @@ The chapter pictures in `public/assets/story/cards/` are photographs of the game
 
 ## Voices
 
-Everybody who talks in the game is a computer voice. No actor was recorded, and no voice is meant
-to sound like a real person. The words are our own. `tools/voice/` turns them into the files in
-`public/assets/voice/`, and every character is a mix of several of the reference voices below.
+Everybody who talks in the game is a computer voice. No actor was recorded, no real person's voice was
+copied, and none is meant to sound like one. The words are our own. `tools/voice/` turns them into the
+files in `public/assets/voice/`. Who is acted, and in which files, is in `ACTED` in `src/audio/cast.ts`.
+None of the models is in this repository.
 
-- **Used for:** the race engineer, the driver, the two commentators and the people in the story
+### Acted
+
+Each person was invented from a written description, and speaks after short clips of that invention in
+`tools/voice/refs/`, which are machine-made too.
+
+- **Inventing the people:** Qwen3-TTS 12Hz 1.7B VoiceDesign, by the Qwen team —
+  <https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign>, Apache License 2.0
+- **Speaking the lines:** Chatterbox Turbo, by Resemble AI —
+  <https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX>, MIT License
+- **Checking them, and finding where each sound is:** wav2vec2 lv-60 espeak, by Meta AI, exported by
+  onnx-community — <https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX>, Apache
+  License 2.0 — and Whisper base.en, by OpenAI, MIT License. Nothing they made is in the game.
+- **Modifications:** none to anything that was learned. The language model of Chatterbox Turbo runs in
+  code of our own, `tools/voice/act/turbo.py`. This way of running it does not put in the inaudible
+  watermark that Resemble AI's own program adds.
+
+### Read
+
+- **Used for:** the commentators, and everybody else who is not acted yet
 - **Model:** Kokoro 82M, version 1.0, and its reference voices, by hexgrad —
   <https://huggingface.co/hexgrad/Kokoro-82M>
 - **Licence:** Apache License 2.0 — <https://www.apache.org/licenses/LICENSE-2.0>
 - **ONNX build:** `kokoro-v1.0.onnx` and `voices-v1.0.bin`, packed by thewh1teagle —
   <https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0>
-- **Modifications:** none to anything that was learned. The tool blends the reference voices and
-  sets the speed, the pitch and the tone. The model itself is not in this repository.
+- **Modifications:** none to anything that was learned. Every character is a mix of several of the
+  reference voices, and the tool sets the speed, the pitch and the tone.
 
 ## Everything else
 
@@ -256,6 +273,9 @@ No other image files are used by the game. Every other graphic in the game is ge
   `src/render/TyreTexture.ts`, `src/render/CarStage.ts`).
 - The car is our own shape, sculpted in code (`film/src/car_shape.py`) and packed
   into `src/render/car/car.bin` by `tools/car/`. No third-party model is in it.
+- The driver's gloves, sleeves and legs (`src/render/car/driver.bin`, `driver.webp`, `driverRelief.webp`) are
+  our own too: sculpted and painted by `tools/cockpit/driver.py`. The steering wheel, its lettering and its
+  screen are made and drawn in code (`src/render/SteeringWheel.ts`, `WheelPrint.ts`, `WheelScreen.ts`).
 - The opening film (`public/assets/film/`) was drawn by the game itself, picture by picture. Its music is
   written and played by our own code, without samples, and its voices are the game's own.
 - The engine, the tyres, the crowd and the noise of the radio are synthesised in code (`src/audio/`).

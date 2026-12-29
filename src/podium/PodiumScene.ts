@@ -30,6 +30,8 @@ export interface PodiumOptions {
   place: string; sub: string;
   light: Light; low: boolean;
   sound?: () => { ctx: BaseAudioContext; out: AudioNode } | null;
+  /** What draws it. A check plays it without a screen, and puts its own here. */
+  screen?: { stage: (canvas: HTMLCanvasElement, low: boolean) => Stage; place: typeof loadPlace };
 }
 
 /** Where the steps are: the winner's, then second on their right, then third. */
@@ -94,10 +96,10 @@ class Ceremony {
   private leave(): void { if (this.left) return; this.left = true; if (!this.done) return; this.ends = Math.min(this.ends, this.clock + 0.45); this.air?.fade(0.5); }
 
   async load(): Promise<void> {
-    const { top, light, low, place } = this.o, winner = top[0];
-    const stage = this.stage = new Stage(this.canvas, low);
+    const { top, light, low, place, screen } = this.o, winner = top[0];
+    const stage = this.stage = screen ? screen.stage(this.canvas, low) : new Stage(this.canvas, low);
     const [set, sheet, ...people] = await Promise.all([
-      loadPlace('podium', light, stage.renderer, { colour: winner.colour, accent: winner.accent, name: place }),
+      (screen?.place ?? loadPlace)('podium', light, stage.renderer, { colour: winner.colour, accent: winner.accent, name: place }),
       wantCrowd().catch(() => null),
       ...top.map((g) => loadActor('you', { team: { colour: g.colour, accent: g.accent, name: g.team.toUpperCase(), number: g.number }, helmet: g.helmet, face: g.face ?? undefined, seed: g.last + g.number })),
     ]);
@@ -236,7 +238,7 @@ class Ceremony {
     this.clock += dt;
     while (this.cues.length > 0 && this.cues[0].at <= this.clock) this.cues.shift()!.run();
     for (const a of this.actors) a.update(dt);
-    this.actors.forEach((a, i) => { const p = a.thing(v0); if (p) this.champagne.from(i, p, a.object.rotation.y); });
+    this.actors.forEach((a, i) => { if (a.thing(v0, v1)) this.champagne.from(i, v0, v1); });
     this.confetti.update(dt);
     this.champagne.update(dt);
     const s = this.stage!;
@@ -274,4 +276,4 @@ class Ceremony {
   }
 }
 
-const v0 = v(0, 0, 0);
+const v0 = v(0, 0, 0), v1 = v(0, 1, 0);

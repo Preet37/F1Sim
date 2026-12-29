@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WHEEL_AT } from './CarMesh';
 import type { TrackSpline } from '../track/TrackSpline';
 import type { CarEntry } from '../race/CarEntry';
 import {
@@ -37,6 +38,8 @@ export interface PitBoxMarker {
   root: THREE.Group;
   /** Shows or hides the marker. */
   setVisible(on: boolean): void;
+  /** Lets the mast fade once the car is close: it has said where the box is, and it is in front of the crew. */
+  approach(aheadM: number, inLane: boolean): void;
   dispose(): void;
 }
 
@@ -67,9 +70,9 @@ const CHEVRON_PITCH_M = 7;
 const CHEVRON_LEN_M = 2.4;
 const CHEVRON_W_M = 0.85;
 /** How far the paint floats above the apron, to stay out of a z-fight. */
-const PAINT_LIFT = 0.02;
+const PAINT_LIFT = 0.012;
 /** Width of the painted lines, metres. */
-const LINE_W = 0.3;
+const LINE_W = 0.14;
 
 export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxMarker {
   const root = new THREE.Group();
@@ -107,20 +110,21 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
   };
 
   const disposables: { dispose(): void }[] = [];
+  const standing: THREE.Material[] = [], onMast: THREE.Object3D[] = [];
 
   const teamMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(player.team.colour),
     roughness: 0.55, metalness: 0.03,
-    emissive: new THREE.Color(player.team.colour), emissiveIntensity: 0.4,
+    emissive: new THREE.Color(player.team.colour), emissiveIntensity: 0.06,
     side: THREE.DoubleSide,
   });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(player.team.accent),
-    roughness: 0.45, metalness: 0.05,
-    emissive: new THREE.Color(player.team.accent), emissiveIntensity: 0.75,
-    side: THREE.DoubleSide,
+  // Paint on the ground is paint: only the board, which has to be read from the
+  // pit entry, has any light of its own.
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(player.team.accent), roughness: 0.6, metalness: 0,
+    emissive: new THREE.Color(player.team.accent), emissiveIntensity: 0.12, side: THREE.DoubleSide,
   });
-  disposables.push(teamMat, accentMat);
+  disposables.push(teamMat, paintMat);
 
   // The marking goes on the garage apron, which stands proud of the working
   // lane. Paint laid at road level disappears underneath that step.
@@ -153,7 +157,16 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
   // The stop bar: the one line that actually has to be hit, so it is the
   // accent colour and it sits marginally higher to read cleanly over the
   // outline where they meet.
-  quad(accentVerts, boxS + 0.9, boxS + 1.5, inner + 0.35, outer - LINE_W, yPaint + 0.005);
+  // The front wheels stop on it.
+  quad(accentVerts, boxS + WHEEL_AT.frontZ - 0.15, boxS + WHEEL_AT.frontZ + 0.15, inner + 0.1, outer - LINE_W, yPaint + 0.005);
+  // And a corner for each wheel, which is what the crew stand to.
+  for (const [z, reach] of [[WHEEL_AT.frontZ, 1], [WHEEL_AT.rearZ, -1]] as const) {
+    for (const side of [-1, 1]) {
+      const mid = (g.divider + g.garageFace) / 2, m = mid + side * 1.12, at = boxS + z + reach * 0.48;
+      quad(accentVerts, at - 0.05, at + 0.05, m - side * 0.42, m, yPaint + 0.004);
+      quad(accentVerts, at - reach * 0.55, at, m - 0.05, m + 0.05, yPaint + 0.004);
+    }
+  }
 
   const mkMesh = (data: number[], mat: THREE.Material): void => {
     if (data.length === 0) return;
@@ -164,7 +177,7 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
     root.add(new THREE.Mesh(geo, mat));
   };
   mkMesh(verts, teamMat);
-  mkMesh(accentVerts, accentMat);
+  mkMesh(accentVerts, paintMat);
 
   // Chevrons up the working lane, pointing in.
   //
@@ -187,7 +200,7 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
       chevronVerts.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
     }
   }
-  mkMesh(chevronVerts, accentMat);
+  mkMesh(chevronVerts, paintMat);
 
   // The driver's own race number, painted in the box.
   //
@@ -244,26 +257,38 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
   // twenty-one people who are about to be working in the box — see the note on
   // `MAST_H` for what the previous arrangement did to the view.
   {
+    const mastMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.5, metalness: 0.4, transparent: true });
+    const boardMat = numberMat.clone();
+    boardMat.emissive.setHex(0xffffff); boardMat.emissiveMap = numberTex; boardMat.emissiveIntensity = 0.35;
+    disposables.push(mastMat, boardMat);
+    standing.push(mastMat, boardMat);
     const mastGeo = new THREE.CylinderGeometry(MAST_R, MAST_R * 1.3, MAST_H, 12);
     disposables.push(mastGeo);
     const base = W(boxS - half - 1.1, g.divider + 0.35, PIT_APRON_HEIGHT_M * 0.5);
-    const mast = new THREE.Mesh(mastGeo, accentMat);
+    const mast = new THREE.Mesh(mastGeo, mastMat);
     mast.position.set(base.x, base.y + MAST_H * 0.5, base.z);
+    onMast.push(mast);
     root.add(mast);
 
     // The board faces back up the lane, at the driver.
     const up = W(boxS - half - 1.1 - 0.5, g.divider + 0.35, 0);
     const geo = new THREE.PlaneGeometry(BOARD_W, BOARD_H);
     disposables.push(geo);
-    const board = new THREE.Mesh(geo, numberMat);
+    const board = new THREE.Mesh(geo, boardMat);
     board.position.set(base.x, base.y + MAST_H - BOARD_H * 0.55, base.z);
     board.lookAt(up.x, board.position.y, up.z);
+    onMast.push(board);
     root.add(board);
   }
 
   return {
     root,
     setVisible(on: boolean): void { root.visible = on; },
+    approach(aheadM: number, inLane: boolean): void {
+      const k = inLane ? Math.max(0, Math.min(1, (aheadM - 14) / 14)) : 1;
+      for (const m of standing) m.opacity = k;
+      for (const o of onMast) o.visible = k > 0.01;
+    },
     dispose(): void {
       for (const d of disposables) d.dispose();
       root.clear();

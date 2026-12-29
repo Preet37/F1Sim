@@ -75,11 +75,18 @@ peaks inside a window, falls away on both sides), wear (irreversible, nearly fla
 to 40% then an exponential cliff), and surface condition (flat spots and graining).
 
 **The AI drives the same car through the same physics.** Five inputs — throttle,
-brake, steer, DRS, ERS — no grip bonus, no rubber-banding, no scripted lap times.
+brake, steer, wings, battery — no grip bonus, no rubber-banding, no scripted lap times.
 When an AI car is quicker it is because its driver's skill parameters let it commit
 closer to the limit, and it computes that limit from its own live grip and
 downforce. A car on worn tyres in dirty air on a damp track slows down because the
 force balance says so, not because a difficulty slider said so.
+
+**The Formula 1 car is the 2026 one** (`HybridRules.ts`, `StraightZones.ts`): 400 kW of
+engine and 350 of electricity that fades out from 290 km/h, and wings that open at both
+ends on the straights, for everybody, on every lap. A car within a second at one line a lap
+has Override until it comes round again: full electric power to 337 km/h. The battery is
+charged by braking, by lifting and at part throttle, and a lap can empty it.
+`npm run probe:car2026` drives all of it. Formula 2 and 3 are other cars and keep their DRS.
 
 **Physics runs at a fixed 120Hz** on an accumulator, decoupled from rendering. A
 lap time is therefore identical on a 60Hz phone and a 144Hz monitor.
@@ -142,9 +149,9 @@ profile moves.
 ### `validate:physics`
 
 Runs the vehicle model through standard performance tests against published figures:
-0–100 in 2.32s, 0–200 in 4.51s, top speed 343 km/h in Monza trim and 292 in Monaco
-trim, peak braking 7.2g, lateral 2.8g at 100 km/h rising to 6.4g at 300, DRS worth
-20 km/h. It also asserts that locking up costs stopping distance, that a flat spot
+0–100 in 2.32s, 0–200 in 4.31s, top speed 348 km/h in Monza trim and 297 in Monaco
+trim, peak braking 6.9g, lateral 2.7g at 100 km/h rising to 6.4g at 300, open wings worth
+30 km/h. It also asserts that locking up costs stopping distance, that a flat spot
 is applied, and that `step()` allocates nothing.
 
 ### `validate:race`
