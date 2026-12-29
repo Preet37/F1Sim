@@ -9,7 +9,7 @@ import {
   type BodyPartId, type CarVisual,
   CONTACT_SHADOW_Y,
 } from './CarMesh';
-import { NearArcs } from './NearArcs';
+import { NearArcs, seatFor } from './NearArcs';
 import type { NearCar } from '../race/Nearby';
 import { MIRROR_FAR, MIRROR_STRIDE_HIGH, MIRROR_STRIDE_LOW } from './CockpitMesh';
 import { Wreckage } from './Wreckage';
@@ -1789,7 +1789,7 @@ export class Renderer {
     this.syncFx(sceneDt, engine, focusCar, cam);
 
     if (this.nearArcs.root.parent !== this.scene) this.scene.add(this.nearArcs.root);
-    this.nearArcs.update(this.director.aboard || this.director.mode === 'bumper' ? null : this.nearCars,
+    this.nearArcs.update(this.nearCars, seatFor(this.director.mode, this.director.aboard, this.director.lookBack), sceneDt,
       focusCar.renderX, focusCar.renderZ, focusCar.renderHeading,
       (forward, right) => bankedCarGroundY(engine.track, focusCar.renderS + forward, focusCar.renderLateral - right));
 
