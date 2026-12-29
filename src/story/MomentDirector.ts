@@ -318,6 +318,7 @@ export class MomentDirector {
       car.totalDistance = along;
       car.lap = Math.floor(along / length) + 1;
       car.lapStartTime = 0;
+      car.slicksUntilLap = moment.near?.find((n) => n.car === car.driver.code)?.slicksUntilLap ?? 0;
       car.holdClock(engine.time - (s / length) * lapS);
       // Three equal shares are close enough for the lap that is half done.
       car.currentSectorIndex = track.sector[i] - 1;

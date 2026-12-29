@@ -3434,6 +3434,7 @@ export class RaceEngine {
     // it overrides any planned stop — and it is now the same arithmetic the
     // player's pit wall reasons with rather than a threshold that happened to
     // be in the same neighbourhood.
+    if (car.slicksUntilLap > 0 && this.weather.hasRained && !isWetCompound(car.compound)) return car.lap >= car.slicksUntilLap;
     if (this.wetCrossoverWantsStop(car)) return true;
 
     // Planned stop, or an emergency stop because the tyres are gone.
