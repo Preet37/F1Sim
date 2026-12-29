@@ -2033,10 +2033,11 @@ export function buildTrackMeshes(
         else walls.quad(...lo0, ...lo1, ...hi1, ...hi0, COLOUR.wall);
         // And the strip of deck between the road and the parapet.
         const e0 = side * track.width[n] * 0.5, e1 = side * track.width[m] * 0.5;
-        const top0 = at(k, side, 0.03), top1 = at(k + 1, side, 0.03);
+        // Level with every other verge, but for a hair that keeps it from fighting with one where they overlap.
+        const top0 = at(k, side, DECK_SINK_M), top1 = at(k + 1, side, DECK_SINK_M);
         pit.quadFlat(
-          px(n, e0), py(n, e0) - 0.03, pz(n, e0), ...top0, ...top1,
-          px(m, e1), py(m, e1) - 0.03, pz(m, e1), COLOUR.asphalt);
+          px(n, e0), py(n, e0) - DECK_SINK_M, pz(n, e0), ...top0, ...top1,
+          px(m, e1), py(m, e1) - DECK_SINK_M, pz(m, e1), COLOUR.asphalt);
       }
     }
   }
@@ -2875,7 +2876,7 @@ function addMesh(
 const STAND_SQUARE_M = 160;
 
 /** The deck's half width beyond the parapet line, metres, and how deep it is. */
-const DECK_OUT_M = 0.55, DECK_DEEP_M = 1.25;
+const DECK_OUT_M = 0.55, DECK_DEEP_M = 1.25, DECK_SINK_M = 0.004;
 
 type P3 = [number, number, number];
 
