@@ -25,6 +25,8 @@ import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './r
 import { setRubberLine } from './render/SurfaceDetail';
 import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
 import { FinishSequence } from './render/FinishSequence';
+import { GridShow } from './render/GridShow';
+import { preRace, seasonFacts } from './commentary/PreRace';
 import { PhotoMode } from './render/PhotoMode';
 import { Replay } from './race/Replay';
 import { GhostRun, loadGhost, saveGhost, type GhostPose } from './race/GhostLap';
@@ -3401,6 +3403,12 @@ class Game {
             },
           });
           k.toggle(panel, {
+            name: 'Show before the race',
+            note: 'The commentators welcome everybody, talk about the weather and the grid, and say why today matters. You can always skip it.',
+            value: s.raceShow,
+            onChange: (v) => { s.raceShow = v; save(); repaint(); },
+          });
+          k.toggle(panel, {
             name: 'Ghost of your best lap',
             note: 'A glass car that drives your best lap at this circuit. In practice and qualifying. You cannot hit it.',
             value: s.ghostCar,
@@ -5544,10 +5552,13 @@ class Game {
       // Before the slow part, so somebody is already talking while the circuit is built.
       this.audio.setSuspended(false);
       const told = this.career && config.kind === 'race' && !config.sprint && !run ? toldBefore(this.career.state) : null;
-      await this.voices.begin(this.engine, this.storyRun !== null, told);
+      const show = this.wantsShow(config);
+      await this.voices.begin(this.engine, this.storyRun !== null, told, show);
       // A fresh session is a fresh chance to crash.
       this.retirementShown = false;
       this.flagShown = false;
+      this.show?.dispose();
+      this.show = null;
       this.finish?.dispose();
       this.finish = null;
       this.photo?.dispose();
@@ -5596,6 +5607,7 @@ class Game {
       this.building = false;
       this.setLoading(false);
       this.setScreen('racing');
+      if (show) this.openShow(this.engine);
     }).catch((err: unknown) => {
       console.error(err);
       this.building = false;
@@ -6080,6 +6092,7 @@ class Game {
     this.engine = null;
     this.pitPrompt.close();
     this.hud.setPitSheetOpen(false);
+    this.showSeen = true;
     this.launchSession(circuitId);
   }
 
@@ -6688,6 +6701,58 @@ class Game {
     this.audio.cheer(player.position <= 3 ? 1 : 0.6);
   }
 
+  /** The two commentators and the cameras, before the lights. */
+  private show: GridShow | null = null;
+  /** The next session is one that is being started again, and its show has been on. */
+  private showSeen = false;
+
+  /** A race with a grid, and not one that is being run again. A link straight to a race has it only with `&show=1`. */
+  private wantsShow(config: SessionConfig): boolean {
+    const q = new URLSearchParams(window.location.search), seen = this.showSeen;
+    this.showSeen = false;
+    if (this.storyRun || config.school || config.kind !== 'race' || !config.standingStart || seen) return false;
+    return q.has('circuit') ? q.get('show') === '1' : this.settings.raceShow;
+  }
+
+  private openShow(engine: RaceEngine): void {
+    const { director } = this.renderer;
+    this.hud.setVisible(false);
+    // Seen from outside, so the car is drawn whole whatever the player sits in.
+    director.setMode('chase');
+    this.show = new GridShow({
+      host: this.canvas.parentElement ?? document.body,
+      engine,
+      beats: preRace(engine, this.career ? seasonFacts(this.career, engine.track.def.country) : null),
+      say: (b) => this.voices.showing(b),
+      talking: () => this.voices.talking,
+      paused: () => this.clock.paused,
+      onDone: (skipped) => {
+        this.show = null;
+        if (skipped) this.voices.hush();
+        director.shot = null;
+        director.setMode(this.settings.cameraMode as CameraMode);
+        this.renderer.jump();
+        this.hud.setVisible(true);
+        // The list of keys starts its few seconds now that it can be seen.
+        this.helpShownAt = performance.now();
+        // The press that ended the show is not the driver's.
+        this.input.endFrame();
+      },
+    });
+    director.shot = this.show.shot;
+  }
+
+  /** The grid, waiting. Nothing in the race moves until the show is over. */
+  private showFrame(engine: RaceEngine): void {
+    const car = engine.playerCar ?? engine.standings[0];
+    if (this.input.pausePressed) {
+      if (this.pauseMenu.visible) this.closePauseMenu(); else this.openPauseMenu();
+    }
+    this.show?.update(this.clock.frameDt);
+    this.renderer.render(this.clock.frameDt, 1, engine, car, this.clock.paused);
+    this.audio.update(this.clock.frameDt, engine, car, this.listener());
+  }
+
   private photo: PhotoMode | null = null;
 
   /** Walks round the stopped race with a camera. For the pause menu to call. */
@@ -6804,6 +6869,8 @@ class Game {
   /** Lets go of the session on the canvas, and of everything that was drawn over it. */
   private closeSession(): void {
     this.keepPace();
+    this.show?.dispose();
+    this.show = null;
     // Leaving in the middle of the finish shots took them along to the menu.
     this.finish?.dispose();
     this.finish = null;
@@ -7784,6 +7851,8 @@ class Game {
 
     if (this.replayScreen && this.screen === 'racing') {
       this.replayScreen.frame(this.clock.frameDt);
+    } else if (engine && this.show && this.screen === 'racing') {
+      this.showFrame(engine);
     } else if (engine && this.screen === 'racing') {
       const player = engine.playerCar;
 

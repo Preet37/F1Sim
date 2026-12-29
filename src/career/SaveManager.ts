@@ -107,6 +107,8 @@ export interface GameSettings {
   manualWings: boolean;
   /** Draw the optimal line on the track, coloured by approach speed. */
   racingLine: boolean;
+  /** Two people and a camera on the grid before a race. */
+  raceShow: boolean;
   /** Your best lap driving along with you, in practice and qualifying. */
   ghostCar: boolean;
   /**
@@ -184,6 +186,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   manualGears: false,
   manualWings: false,
   racingLine: true,
+  raceShow: true,
   ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   matchPace: true,

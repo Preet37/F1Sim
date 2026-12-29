@@ -111,6 +111,15 @@ export class Commentary {
     await this.mouth.started?.();
   }
 
+  /**
+   * One subject of the show before the race, said now. The show does the welcoming, so
+   * `welcome` has nothing left to do.
+   */
+  show(lines: readonly Try[], then?: string): boolean {
+    this.greeted = true;
+    return this.tell({ weight: 6, until: 0, lines: () => lines, then: () => then ?? null });
+  }
+
   /** The radio cut in before anybody could hear what this was about. It is still news. */
   private again(): void {
     const s = this.saying;
