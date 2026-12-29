@@ -157,7 +157,7 @@ export const LOOKS: Record<string, CircuitLook> = {
       swell: [{ amp: 4.5, size: 150 }, { amp: 1.6, size: 46 }],
       hills: [[650, 620, 260, 26], [760, -380, 240, 20], [-900, 300, 300, 18], [120, 960, 260, 22]],
     },
-    nightSky: [0x03040a, 0x10142a, 0x5a4838],
+    nightSky: [0x03040a, 0x0f1328, 0x2c2630],
     skyline: [
       { kind: 'ridge', from: 60, to: 215, dist: 2100, height: 120, colour: 0x6b573f, rough: 0.35, haze: 760, seed: 11 },
       { kind: 'blocks', from: 285, to: 40, dist: 1900, height: 46, colour: 0x8a7f6c, haze: 900, seed: 6 },

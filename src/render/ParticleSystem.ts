@@ -557,10 +557,14 @@ export class ParticleSystem {
     x: number, y: number, z: number,
     vx: number, vz: number,
     intensity: number, count: number,
+    /** Seconds the wheel has been moving since the last lot, to lay these along the way it came. */
+    since = 0,
+    /** How thin each one is: many close together are the same smoke as a few thick ones. */
+    thin = 1,
   ): void {
     const n = Math.round(count * this.density);
     for (let i = 0; i < n; i++) {
-      const spread = 0.8 + intensity * 1.2;
+      const spread = 0.8 + intensity * 1.2, ago = Math.random() * since;
       // Smoke keeps a fraction of the car's velocity, then bleeds it off.
       const sx = vx * 0.16 + (Math.random() - 0.5) * spread;
       const sz = vz * 0.16 + (Math.random() - 0.5) * spread;
@@ -570,9 +574,9 @@ export class ParticleSystem {
       // into a blank sheet the moment more than one car is spinning up.
       const grey = 0.34 + Math.random() * 0.16;
       this.soft.spawn(
-        x + (Math.random() - 0.5) * 0.3,
+        x - vx * ago + (Math.random() - 0.5) * 0.3,
         y + 0.1,
-        z + (Math.random() - 0.5) * 0.3,
+        z - vz * ago + (Math.random() - 0.5) * 0.3,
         sx, sy, sz,
         this.time,
         1.1 + Math.random() * 0.9 + intensity * 0.5,
@@ -582,7 +586,7 @@ export class ParticleSystem {
         // Individually faint. Density has to come from many overlapping puffs
         // rather than from each one being opaque, or a single tyre locking
         // paints a solid wall across the camera.
-        0.16 + intensity * 0.12,
+        (0.16 + intensity * 0.12) * thin,
       );
     }
   }

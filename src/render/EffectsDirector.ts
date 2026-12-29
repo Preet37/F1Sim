@@ -444,11 +444,14 @@ export class EffectsDirector {
           // for one car locking up alone is twenty times too much here and
           // fills the pool in under a second — which whites out the screen and
           // starves every other effect of particles.
-          fx.smokeBudget += smokeAmount * 13 * lod * dt;
+          // It also has to keep up with the car. So many a second is one every three
+          // metres from a wheel locked at speed, and that is a row of balls, not smoke.
+          const rate = 13 + 1.3 * Math.max(0, speed - 8);
+          fx.smokeBudget += smokeAmount * rate * lod * dt;
           if (fx.smokeBudget >= 1) {
-            const n = Math.min(3, Math.floor(fx.smokeBudget));
-            fx.smokeBudget -= n;
-            this.particles.emitTyreSmoke(wx, y, wz, vx, vz, smokeAmount, n);
+            const n = Math.min(4, Math.floor(fx.smokeBudget));
+            fx.smokeBudget = Math.min(fx.smokeBudget - n, 4);
+            this.particles.emitTyreSmoke(wx, y, wz, vx, vz, smokeAmount, n, dt, Math.sqrt(13 / rate));
             tel.smoke += n;
           }
         }
