@@ -126,7 +126,7 @@ CAST.update({
     'backer': dict(
         light=True, sex='female', race=AF, old=.76, ideal=.1, muscle=.40, weight=.64, skin='old_african_female', seed=41, wear='patron', complexion=(.165, .072, .042),
         eyes='brownlight', eye_tone=.34, eye_sat=.8, brow='002', brow_rgb=(.17, .165, .16), brow_a=.8, lash=.7,
-        hair=dict(comb=bob(.004), cut=level(-.118, None, rise=.010), rgb=(.17, .167, .163), light=(.40, .395, .39), tone=two_tone(.45), fall=.62, cling=.55, turn=.40, puff=.010, drape=.7, root=1.1, layers=layers(
+        hair=dict(comb=bob(.004), cut=level(-.118, None, rise=.010), seam=(.004,), seam_full=7., rgb=(.17, .167, .163), light=(.40, .395, .39), tone=two_tone(.45), fall=.62, cling=.55, turn=.40, puff=.010, drape=.7, root=1.1, layers=layers(
             (290, .0180, 6, .0008, .6, .03, 1.), (230, .0145, 6, .0026, .85, .045, 1.), (140, .0082, 6, .0042, 1., .07, 1.)), edging=dict(count=240, long=.020)), gloss=1.6,
         hairline=-.004, hair_rgb=(.30, .29, .285), scalp=.7, tired=.25, lines=.9, flush=.6, glasses=dict(wide=.0225, tall=.0215, square=2., thick=.0013, rgb=(.020, .016, .014)),
         shape=face(head_round=.5, both_eye_height2_incr=.3, both_cheek_bones_incr=.3, mouth_angles_up=.45, mouth_laugh_lines_in=.3, eyebrows_angle_up=.3, neck_double_incr=.2)),
@@ -202,7 +202,7 @@ CAST.update({
     'alpine': boss('male', 59, dict(head_oval=.45, nose_width3_incr=.2, both_cheek_bones_incr=.4), race=mix(african=.5, caucasian=.5), old=.22, weight=.46, skin='young_african_male', wear='fleece', complexion=(.200, .096, .056),
                    eyes='brownlight', eye_tone=.45, eye_sat=.8, brow='004', brow_rgb=(.012, .010, .009), brow_a=.95, **{**short(JET, .05, top=.034, side=.013, back=.015, forward=.6, across=.9, lift=.80), 'gloss': .8}, beard=.55, beard_rgb=(.020, .015, .013), lines=.2),
     'haas': boss('male', 60, dict(head_square=.7, head_fat_incr=.45, nose_volume_incr=.35, neck_double_incr=.4, chin_width_incr=.4), old=.60, weight=.78, skin='middleage_caucasian_male', wear='staff', complexion=(.52, .295, .210),
-                 eyes='grey', brow='010', brow_rgb=(.19, .135, .085), brow_a=.9, **shaved(SAND, .011), beard=.18, beard_rgb=(.26, .19, .12), whiskers=dict(count=420, long=.017, beard=0., lip=1., rgb=(.19, .13, .075), light=(.44, .33, .20)), lines=.7, flush=1.7),
+                 eyes='grey', brow='010', brow_rgb=(.19, .135, .085), brow_a=.9, **short(SAND, lone=1.35, top=.022, side=.010, back=.013), beard=.18, beard_rgb=(.26, .19, .12), whiskers=dict(count=420, long=.017, beard=0., lip=1., rgb=(.19, .13, .075), light=(.44, .33, .20)), lines=.7, flush=1.7),
     'cadillac': boss('female', 61, dict(head_invertedtriangular=.35, nose_width2_incr=.3, mouth_lowerlip_volume_incr=.35, both_cheek_bones_incr=.5, both_eye_scale_incr=.12), race=mix(african=.45, caucasian=.55), old=.32, weight=.48, skin='middleage_african_female', wear='writer', suit=(.050, .012, .020), complexion=(.225, .104, .062),
                      eyes='brownlight', eye_tone=.42, eye_sat=.8, brow='002', brow_rgb=(.013, .011, .010), brow_a=.8, lash=.95, **falling(JET, bob(.006), level(-.180, None, rise=0.), .05, .007), lines=.3, flush=.6),
 })
