@@ -62,8 +62,8 @@ CAST = {
     'ivan': dict(
         build=(.14, .11, .0), sex='male', race=CA, old=.24, ideal=.3, muscle=.78, weight=.60, skin='young_caucasian_male', seed=7, wear='teammate', complexion=(.42, .245, .165),
         eyes='brownlight', eye_tone=.62, eye_sat=.75, brow='004', brow_rgb=(.020, .015, .012), brow_a=1., brow_heavy=.45,
-        hair=dict(comb=cropped(top=.0075, side=.0055, back=.006, lift=.9, across=.2, forward=1.), rgb=(.018, .013, .011), light=(.05, .04, .034), tone=two_tone(.05), fall=0., layers=layers(
-            (1300, .0060, 1, .0002, .70, .30, 1.), (1300, .0052, 1, .0004, .9, .36, 1.), fine=True), edging=dict(count=520, long=.006, a=.7)), gloss=.5,
+        hair=dict(comb=cropped(top=.024, side=.0095, back=.012, lift=.42, across=.45, forward=.75), rgb=(.018, .013, .011), light=(.10, .075, .060), tone=two_tone(.10, .10), fall=.06, layers=layers(
+            (760, .0092, 3, .0004, .62, .14, 1.), (700, .0076, 3, .0014, .95, .20, 1.)), edging=dict(count=640, long=.010, a=.6)), gloss=.7,
         hairline=-.002, hair_rgb=(.022, .017, .015), beard=.52, beard_rgb=(.040, .033, .029), scalp=.97, scalp_even=.86, tired=.35, lines=.5, flush=.8,
         shape=face(head_square=.65, head_scale_horiz_incr=.2, chin_width_incr=.55, chin_bones_incr=.6, nose_hump_incr=.35, nose_width2_incr=.4, nose_curve_convex=.2, nose_scale_horiz_incr=.2, eyebrows_trans_down=.35, both_eye_height2_incr=.42,
                    neck_scale_horiz_incr=.5, mouth_scale_horiz_incr=.3, mouth_angles_up=.35, mouth_lowerlip_volume_incr=.25, l_ear_flap_incr=.3)),

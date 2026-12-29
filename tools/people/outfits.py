@@ -25,11 +25,20 @@ def girdle(part, y, half, gap=.003, n=56, thick=.0035):
     return q
 
 
+def even(f, keep=3):
+    """The same line round a neck without its teeth: the edge a garment was cut along goes up and down from point to point."""
+    a = np.linspace(0, 2 * math.pi, 256, endpoint=False); k = np.fft.rfft(f(a)); k[keep + 1:] = 0; g = np.fft.irfft(k, 256); return lambda z: np.interp(z, a, g, period=2 * math.pi)
+
+
 def band_collar(shirt, neck, high=.032, hug=0.):
     """A stand of cloth round the neck, drawn in by `hug` on its way up."""
     loop = rim(shirt, lambda a: a[:, 1].mean() - 9 * (np.ptp(a[:, 0]) > .32)); c = np.array([0, 0, (loop[:, 2].max() + loop[:, 2].min()) / 2]); turn = np.arctan2(loop[:, 0], loop[:, 2] - c[2]); far = np.hypot(loop[:, 0], loop[:, 2] - c[2]); o = np.argsort(turn)
-    at = lambda val: (lambda a: (np.interp(a, turn[o], val[o], period=2 * math.pi) + np.interp(-a, turn[o], val[o], period=2 * math.pi)) / 2); radius, height = at(far), at(loop[:, 1]); a = np.linspace(0, 2 * math.pi, 48, endpoint=False); ring = lambda out, up: np.stack([np.sin(a) * (radius(a) + out), height(a) + up, c[2] + np.cos(a) * (radius(a) + out)], 1)
+    at = lambda val: (lambda a: (np.interp(a, turn[o], val[o], period=2 * math.pi) + np.interp(-a, turn[o], val[o], period=2 * math.pi)) / 2); radius, height = even(at(far)), even(at(loop[:, 1])); a = np.linspace(0, 2 * math.pi, 48, endpoint=False); ring = lambda out, up: np.stack([np.sin(a) * (radius(a) + out), height(a) + up, c[2] + np.cos(a) * (radius(a) + out)], 1)
     rows = [ring(.003, -.010), ring(.0045, .001), over(neck, ring(.0010 - hug * .55, high * .55), .0060), over(neck, ring(-.0030 - hug, high * .95), .0055), over(neck, ring(-.0050 - hug, high), .0030), over(neck, ring(-.0060 - hug * .9, high * .8), .0005)]
+    # Each point was pushed off the neck by itself. The edge is one line again, and as far out as its furthest point needs.
+    def calm(row, keep=5):
+        d, y = np.hypot(row[:, 0], row[:, 2] - c[2]), row[:, 1]; f = lambda z: np.fft.irfft(np.fft.rfft(z) * (np.arange(len(a) // 2 + 1) <= keep), len(a)); e = f(d); e += .7 * (d - e).max(); return np.stack([np.sin(a) * e, f(y), c[2] + np.cos(a) * e], 1)
+    rows[2:] = [calm(z) for z in rows[2:]]
     q = strip(rows, np.concatenate([shirt.w[nearest(shirt, np.r_[z, z[:1]])] for z in [rows[0]] * 6]), closed=True)
     if (q.n[49:98] * (q.p[49:98] - [0, 0, c[2]]))[:, [0, 2]].sum() < 0:
         q.tri, q.n = q.tri[:, ::-1], -q.n
