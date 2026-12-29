@@ -7,7 +7,7 @@ import {
   UNLAP_PACE_MULT, applyNeutralisedLimit, neutralisedLimit, queueHoldMs,
 } from '../physics/NeutralisedLimiter';
 import {
-  PIT_ENTRY_DECEL_MS2, PIT_ENTRY_SCAN_M, PIT_ENTRY_SETTLE_M, PIT_ENTRY_TARGET_SHARE,
+  PIT_ENTRY_DECEL_MS2, pitEntryDecelMs2, PIT_ENTRY_SCAN_M, PIT_ENTRY_SETTLE_M, PIT_ENTRY_TARGET_SHARE,
   PIT_LIMITER_ARM_M, brakeFor, pitEntryTargetMs, pitLimiterSetpointMs,
 } from '../physics/PitLimiter';
 import {
@@ -1128,7 +1128,7 @@ export class AIVehicleController {
       const vAtLine = pitEntryTargetMs(pit);
       const v = car.speedMs;
       const roomNeeded =
-        Math.max(v * v - vAtLine * vAtLine, 0) / (2 * PIT_ENTRY_DECEL_MS2) + PIT_ENTRY_SETTLE_M;
+        Math.max(v * v - vAtLine * vAtLine, 0) / (2 * pitEntryDecelMs2(car)) + PIT_ENTRY_SETTLE_M;
       if (toEntry > 0 && toEntry < PIT_ENTRY_SCAN_M && toEntry > roomNeeded * 1.08) {
         this.setState('PIT_APPROACH');
         this.pitCrossing = false;
@@ -1976,7 +1976,7 @@ export class AIVehicleController {
           const d = Math.max(toEntryNow - PIT_ENTRY_SETTLE_M, 0);
           targetSpeed = Math.min(
             targetSpeed,
-            Math.sqrt(vAtLine * vAtLine + 2 * PIT_ENTRY_DECEL_MS2 * d),
+            Math.sqrt(vAtLine * vAtLine + 2 * pitEntryDecelMs2(car) * d),
           );
         }
       }
@@ -2339,7 +2339,10 @@ export class AIVehicleController {
         // no driver has ever chosen the tyre. Capping it held the pedal at 0.21
         // on a car that needed everything it had, and the car crossed the line
         // at 159 km/h against a limit of 80.
-        const pedal = brakeFor(speed, vAtLine, settled, PIT_ENTRY_DECEL_MS2);
+        // Slicks in the rain are the exception: there it brakes earlier instead.
+        const decel = pitEntryDecelMs2(car);
+        let pedal = brakeFor(speed, vAtLine, settled, decel);
+        if (decel < PIT_ENTRY_DECEL_MS2) pedal = Math.min(pedal, car.brakeLimitFraction * AI_TUNING.brakeShare);
         if (pedal > c.brake) { c.brake = pedal; c.throttle = 0; }
       }
     }
