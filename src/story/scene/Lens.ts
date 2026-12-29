@@ -49,10 +49,11 @@ export class Lens {
         vec3 sum = vec3( 0.0 ); float weight = 0.0; float c = 0.0;
         for ( int i = 0; i < 4; i ++ ) {
           vec2 at = vUv + ( vec2( float( i % 2 ), float( i / 2 ) ) - 0.5 ) * uPx;
-          vec3 s = min( texture2D( tScene, at ).rgb, vec3( 40.0 ) );
+          vec3 s = texture2D( tScene, at ).rgb;
           float k = coc( metres( at ) ), w = 1.0 / ( 1.0 + max( s.r, max( s.g, s.b ) ) );
           // A pixel that is no colour at all is left out. Blurred, a single one is a black disc.
-          if ( ! ( s.r >= 0.0 && s.g >= 0.0 && s.b >= 0.0 ) ) { s = vec3( 0.0 ); w = 0.0; }
+          if ( ! ( s.r + s.g + s.b >= 0.0 ) ) { s = vec3( 0.0 ); w = 0.0; }
+          s = min( s, vec3( 40.0 ) );
           sum += s * w; weight += w;
           // The nearest thing in the block decides: a blurred edge must not eat a sharp one.
           c = i == 0 ? k : min( c, k );
@@ -99,7 +100,7 @@ export class Lens {
       uniform float uVignette; uniform float uWarmth; uniform float uContrast; uniform float uSaturation; uniform float uLift; uniform vec2 uPx;${COC}
       void main() {
         vec4 sharp = texture2D( tScene, vUv ), soft = texture2D( tSoft, vUv );
-        if ( ! ( sharp.r >= 0.0 && sharp.g >= 0.0 && sharp.b >= 0.0 ) ) sharp.rgb = soft.rgb;
+        if ( ! ( sharp.r + sharp.g + sharp.b >= 0.0 ) ) sharp.rgb = soft.rgb;
         float own = abs( coc( metres( vUv ) ) ), c = max( own, soft.a );
         vec3 col = mix( min( sharp.rgb, vec3( 40.0 ) ), soft.rgb, smoothstep( 0.0009, 0.0026, c ) );
         // The outermost pixel of somebody in focus is part them and part what is far behind, and its depth is that of what is behind.
@@ -111,7 +112,8 @@ export class Lens {
             if ( k < least ) { least = k; at = to; }
           }
           if ( least < 0.0009 ) {
-            vec3 them = min( texture2D( tScene, at ).rgb, vec3( 40.0 ) ) - col;
+            vec3 they = texture2D( tScene, at ).rgb;
+            vec3 them = they.r + they.g + they.b >= 0.0 ? min( they, vec3( 40.0 ) ) - col : vec3( 0.0 );
             col += them * clamp( dot( min( sharp.rgb, vec3( 40.0 ) ) - col, them ) / max( dot( them, them ), 1e-5 ), 0.0, 1.0 );
           }
         }
