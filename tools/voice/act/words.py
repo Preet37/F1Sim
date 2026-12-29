@@ -11,7 +11,7 @@ def num(n):
 NTH={'one':'first','two':'second','three':'third','five':'fifth','eight':'eighth','nine':'ninth','twelve':'twelfth'}
 def nth(t):
     *a,z=t.split(); return ' '.join([*a,NTH.get(z) or (z[:-1]+'ieth' if z.endswith('y') else z+'th')])
-SAME={'okay':'ok','alright':'all right','ill':'i will','im':'i am','its':'it is','thats':'that is','dont':'do not','cant':'cannot','wont':'will not','youre':'you are','theyre':'they are','hes':'he is','shes':'she is','ive':'i have','youve':'you have','weve':'we have','were':'were','didnt':'did not','isnt':'is not','couldnt':'could not','wouldnt':'would not','theres':'there is','whats':'what is','lets':'let us','havent':'have not','hasnt':'has not','wasnt':'was not','doesnt':'does not','id':'i would','youll':'you will','well':'well','theyll':'they will','mr':'mister','metre':'meter','metres':'meters','tyre':'tire','tyres':'tires','grey':'gray','colour':'color','favourite':'favorite','per cent':'percent','can not':'cannot','mum':'mom'}
+SAME={'okay':'ok','alright':'all right','ill':'i will','im':'i am','its':'it is','thats':'that is','dont':'do not','cant':'cannot','wont':'will not','youre':'you are','theyre':'they are','hes':'he is','shes':'she is','ive':'i have','youve':'you have','weve':'we have','were':'were','didnt':'did not','isnt':'is not','couldnt':'could not','wouldnt':'would not','theres':'there is','whats':'what is','lets':'let us','havent':'have not','hasnt':'has not','wasnt':'was not','doesnt':'does not','id':'i would','youll':'you will','well':'well','theyll':'they will','mr':'mister','metre':'meter','metres':'meters','tyre':'tire','tyres':'tires','grey':'gray','colour':'color','favourite':'favorite','per cent':'percent','can not':'cannot','mum':'mom','kerb':'curb','kerbs':'curbs','cheque':'check','buy':'by','bye':'by','write':'right','knew':'new','hear':'here','too':'to','two':'to','one':'won','brakes':'breaks','brake':'break'}
 def norm(t):
     t=re.sub(r'[\[(*].*?[\])*]',' ',t.lower()).replace('’',"'").replace("'",''); t=re.sub(r'\bp ?(\d+)\b',r'p \1',t); t=re.sub(r'£(\d+)',r'\1 pounds',t); t=re.sub(r'(\d+)%',r'\1 percent',t); t=re.sub(r'(\d),(\d{3})',r'\1\2',t); t=re.sub(r'(\d+)\.(\d+)',lambda m:num(m[1])+' point '+' '.join(ONES[int(c)] for c in m[2]),t); t=re.sub(r'(\d+)(st|nd|rd|th)\b',lambda m:nth(num(m[1][:6])),t); t=re.sub(r'\d+',lambda m:num(m[0][:6]),t)
     return ' '.join(SAME.get(w,w) for w in re.findall(r'[a-zà-ÿ]+',t)).split()
@@ -29,6 +29,9 @@ def names(t):
     return {x for m in re.finditer(r"(?<=[a-z,;:] )[A-Z][a-zà-ÿ]+(?:'s)?",t) for x in norm(m[0])}|NAMES
 NAMES=set('hanne walt nuno teo niall ivan kestrel dominic rory ruth owen whitfield okonkwo marguerite morag sumi dele anselm tomasz priya joss vale'.split())
 def wrong(said,heard,also=()):
+    """The same, for an ear that cannot spell: `your` and `you're` sound alike."""
+    return min((differ(said,h,also) for h in {heard,re.sub(r'\b([Yy])our\b',r"\1ou are",heard)}))
+def differ(said,heard,also=()):
     """Words that are wrong, missing or extra, and how many at the very end nobody wrote."""
     a,b=norm(said),norm(heard); N=names(said); X=set(also); A,B=''.join(a),''.join(b)
     if A==B: return 0.,0
