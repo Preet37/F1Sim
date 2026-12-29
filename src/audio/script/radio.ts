@@ -708,6 +708,12 @@ export const RADIO = book({
   'recovered': [
     ["E| They've taken your car away. The road is clear again."],
   ],
+  'rescue.stuck': [
+    ["E firm| You're stuck. Hold the brake, and back it out. If it won't come, call the marshals.", 'D sharp| Trying.'],
+  ],
+  'rescue.alone': [
+    ["E firm| You're stuck. Hold the brake, and back it out by yourself. If the marshals push you, our race is over.", 'D sharp| Trying. Come on!'],
+  ],
   'rescue.wait': [
     ["E| You're stuck. The marshals are waiting for a gap, and then they push you out.", 'D flat| Tell them I said please.'],
   ],

@@ -1090,11 +1090,8 @@ canvas#view {
 .timing-sector.purple { background: var(--violet); }
 .timing-sector.green  { background: var(--good); }
 .timing-sector.yellow { background: #e2cb3a; }
-.timing-sector.red    { background: var(--bad); }
 .timing-sector.purple .timing-sectortime,
 .timing-sector.purple .timing-sectorname,
-.timing-sector.red .timing-sectortime,
-.timing-sector.red .timing-sectorname { color: #fff; }
 .timing-sector.green .timing-sectortime,
 .timing-sector.green .timing-sectorname,
 .timing-sector.yellow .timing-sectortime,

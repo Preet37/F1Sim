@@ -546,6 +546,10 @@ export class CarEntry {
    * speed. While this is positive the car holds the pit side of the track.
    */
   blendRemainingM = 0;
+  /** The curve it is following into, along or out of the pit lane: see `RaceEngine.followPitPath`. */
+  readonly pitPath = { on: false, fromU: 0, lengthM: 1, from: 0, slope: 0, to: 0 };
+  /** Where that has the steering wheel, -1..1. */
+  pitSteer = 0;
   /** The stop was called with the entry already behind the car: next time round. */
   pitCalledPastEntry = false;
   /** The stop was called to serve a drive-through, and not for tyres. */

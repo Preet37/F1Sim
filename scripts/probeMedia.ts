@@ -542,8 +542,8 @@ let printed = 0;
       // The line at the foot.
       if (i < 7) {
         check(new RegExp(`${i === 6 ? 'is one race' : 'are ' + w(7 - i) + ' races'} left`).test(page.foot), 'a front page with the wrong number of races', at + ': ' + page.foot);
-        check(gap > 0 ? page.foot.includes('ninth, ' + w(gap) + ' point') : gap === 0 ? page.foot.includes('level') : page.foot.includes('eighth, by ' + w(-gap)), 'a front page with the wrong table', at + ': ' + page.foot);
-        if (i === 6) check(page.foot.includes(PLACE_WORDS[needOf(save)] + ' or better'), 'a front page with the wrong sum', page.foot);
+        check(gap > 0 ? page.foot.includes('ninth, ' + w(gap) + ' point') : gap === 0 ? page.foot.includes('level') : new RegExp(`are eighth, ${w(-gap)} points? ahead of Lumen`).test(page.foot), 'a front page with the wrong table', at + ': ' + page.foot);
+        if (i === 6) check(page.foot.includes('. ' + PLACE_WORDS[needOf(save)].replace(/^./, (c) => c.toUpperCase()) + ' or better'), 'a front page with the wrong sum', page.foot);
       } else if (i > 7 && i < 15) check(new RegExp(`${i === 14 ? 'is one race' : 'are ' + w(15 - i) + ' races'} left`).test(page.foot) && page.foot.includes('not won'), 'a front page with the wrong number of races', at + ': ' + page.foot);
       else if (i === 15) check(page.foot.includes(end.includes('team-won') ? 'one pound' : 'did not win'), 'a front page with the wrong ending', at);
       else check(page.foot.includes(end.includes('saved') ? 'eighth' : 'ninth'), 'a front page with the wrong ending', at);

@@ -256,6 +256,8 @@ export interface RoadHold {
   lateral: number;
   /** Lateral the car is held at when nothing is asked, or null for wherever it is. */
   lane: number | null;
+  /** Metres across for each metre along, where that lane moves over. */
+  laneSlope: number;
   /** A lane with a wall down it, where the keys only nudge. */
   walled: boolean;
   /** Fastest the road ahead can be taken on that lane, m/s. Only read while led. */
@@ -345,7 +347,7 @@ function turnWanted(car: VehiclePhysics, road: RoadHold, s: number, demand: numb
   const travel = offRoad(car, road, s) + Math.atan2(car.localVelY, Math.max(car.forwardSpeedMs, 1));
 
   let across = -demand * ACROSS_MS;
-  if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4);
+  if (road.lane !== null) across += clamp((road.lane - lateral) * 1.2, -4, 4) + road.laneSlope * v;
   else if (!road.free) {
     // Never aimed off the road. A second ahead, and the kerbs are fair game.
     const room = track.halfWidthAt(s + v * 0.5) - 0.9;

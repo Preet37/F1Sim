@@ -127,11 +127,6 @@ export class Hud {
   /** Sector tiles, top right: one per sector, coloured by the rules above. */
   private sectorCells: HTMLElement[] = [];
   private sectorTimes: HTMLElement[] = [];
-  /**
-   * The driver's slowest time in each sector this session, and the last
-   * completed value seen, so each sector is folded in exactly once.
-   */
-  private readonly worstSector = [0, 0, 0];
   private readonly seenSector = [0, 0, 0];
 
   /** The session the accumulated state belongs to. */
@@ -1098,7 +1093,6 @@ export class Hud {
       const done = player.currentSectors[i];
       if (done > 1 && done !== this.seenSector[i]) {
         this.seenSector[i] = done;
-        if (done > this.worstSector[i]) this.worstSector[i] = done;
       }
 
       // Show the sector being driven live, the rest as last set.
@@ -1118,10 +1112,8 @@ export class Hud {
       if (live) cls += ' live';
       else if (time > 0) {
         const best = player.bestSectors[i];
-        const worst = this.worstSector[i];
         if (engine.isSessionBestSector(i, time)) cls += ' purple';
         else if (best > 0 && time <= best + 1e-4) cls += ' green';
-        else if (worst > 0 && time >= worst - 1e-4) cls += ' red';
         else cls += ' yellow';
       }
       setClass(this.sectorCells[i], cls);
@@ -1235,7 +1227,6 @@ export class Hud {
     // race that follows.
     if (engine !== this.lastEngine) {
       this.lastEngine = engine;
-      this.worstSector[0] = this.worstSector[1] = this.worstSector[2] = 0;
       this.seenSector[0] = this.seenSector[1] = this.seenSector[2] = 0;
       // Everything already in the log belongs to the session that just ended,
       // or to the part of this one that happened before the HUD was pointed at
@@ -1325,7 +1316,10 @@ export class Hud {
     const bias = p.brakeBiasFront;
     if (this.lastBias >= 0 && Math.abs(bias - this.lastBias) > 1e-6) this.biasShownAt = performance.now();
     this.lastBias = bias;
-    if (performance.now() - this.biasShownAt < BIAS_SHOWN_MS) {
+    const showBias = performance.now() - this.biasShownAt < BIAS_SHOWN_MS;
+    // A Formula 2 or 3 car has no battery to read, only the brake knob.
+    setStyle(this.ersBadge, 'display', showBias || p.spec.ersPowerW > 0 ? '' : 'none');
+    if (showBias) {
       setText(this.ersLabel, 'Brakes');
       setText(this.ersMode, (bias * 100).toFixed(1) + '% front');
     } else {
@@ -3256,6 +3250,7 @@ export class Hud {
       : override === 'on' ? 'Override\non' : override === 'ready' ? 'Override\nready' : 'Full\npower');
     setText(this.batteryPad, 'Battery ' + Math.round(p.ersChargePercent * 100) + '%\n' + BATTERY_MODES[input.ersModeNow]);
     setClass(this.batteryPad, 'touch-pad touch-battery ers-' + input.ersModeNow);
+    setStyle(this.batteryPad, 'display', p.spec.ersPowerW > 0 ? '' : 'none');
   }
 
   /** Shows the current camera mode on the button. */

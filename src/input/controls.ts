@@ -24,7 +24,7 @@ export const KEYBOARD: ControlList = [
   ['G', 'Gears: automatic or manual'],
   ['1 to 8', 'Pick a gear yourself'],
   ['U · I', 'Brakes: more rear, more front'],
-  ['Backspace', 'Put the car back on the track'],
+  ['Backspace', 'Stuck: call the marshals to push you out'],
   ['P / Esc', 'Pause'],
   ['M', 'Sound off or on'],
   ['H', 'Show this list'],
