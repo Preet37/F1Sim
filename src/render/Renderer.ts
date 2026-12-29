@@ -955,7 +955,7 @@ export class Renderer {
     // The flag panels, one per marshalling sector. Built from race control's own
     // sector count rather than a constant of the renderer's, so the panel a
     // driver sees and the sector the simulation is flagging are the same object.
-    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount, this.quality === 'low');
+    this.marshalPosts = new MarshalPosts(engine.track, engine.raceControl.marshalSectorCount, this.quality === 'low', engine.world);
     this.scene.add(this.marshalPosts.root);
 
     // The light masts, at a circuit that races under lights. Issue #78: the
@@ -966,7 +966,7 @@ export class Renderer {
     // scene fixture of the ambience, not of the road, and because `TrackMesh`
     // is held by the road-surface work.
     if (engine.track.def.ambience === 'night') {
-      this.floodlights = new FloodlightTowers(engine.track);
+      this.floodlights = new FloodlightTowers(engine.track, engine.world);
       this.scene.add(this.floodlights.root);
     }
 
@@ -991,7 +991,7 @@ export class Renderer {
     // The start-light gantry over the line. Present for every session — a
     // practice out-lap passes under a dark one, which is correct — and driven
     // by the same `startLights` countdown the HUD reads.
-    this.startGantry = buildStartGantry(engine.track);
+    this.startGantry = buildStartGantry(engine.track, engine.world);
     this.scene.add(this.startGantry.root);
 
     // The safety car, parked in its garage until race control sends it out.

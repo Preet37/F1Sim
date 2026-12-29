@@ -197,6 +197,12 @@ export interface SurfaceProfile {
   rubber?: number;
   /** This is the circuit itself: it knows how far along and across it is (`aLane`), and shows what has been driven on it. */
   driven?: true;
+  /**
+   * A gravel trap. It knows how far along the lap and across the trap it is, and
+   * what colour the ground beside it is (`aTrap`, `aBeside`), and is raked, driven
+   * through and scattered at the edge accordingly.
+   */
+  raked?: true;
 }
 
 /** x: relief on or off. y: write how wet the road is into the frame's alpha. */
@@ -432,6 +438,15 @@ export const SURFACES: Record<string, SurfaceProfile> = {
 
 /** The same asphalt where it is raced on. The pit lane and the roads round it have not been. */
 SURFACES.track = { ...SURFACES.asphalt, driven: true };
+
+/** Loose round stones, 5 to 16 mm, raked along the trap. The scan is laid at life size and the rest is drawn in the shader. */
+SURFACES.gravel = {
+  ...SURFACES.runoff,
+  relief: 0.026,
+  strengthA: 0.24, strengthB: 0.2,
+  photo: { set: 'gravel', scale: 0.93, strength: 0.96, roughness: 0.4, normalStrength: 0.8 },
+  raked: true,
+};
 
 /* ---------------------------------------------------------------------------
  * THE BUMP BAND LIMIT — issue #48.
@@ -1267,6 +1282,60 @@ export class SurfaceDetail {
     `;
 
     /**
+     * What a trap looks like that has been looked after, and driven into.
+     *
+     *  - The tractor's rake leaves furrows a hand deep all the way along it. They
+     *    are what is seen of a trap from a car, and what gives it a scale.
+     *  - Stone comes by the lorry load, and no two loads are one colour. Where it
+     *    is deep it dries pale, and where it is thin it stays dark.
+     *  - Cars that went in left a pair of ruts, slanting outward.
+     *  - It ends where the stones stop, in tongues and stragglers, not at a line.
+     */
+    const rakedCode = !profile.raked ? '' : /* glsl */`
+      float trapFoot = max(fwidth(vTrap.y), 1e-4);
+      float trapSway = texture2D(uGrain, sdXZ * 0.021).g - 0.5;
+      float load = texture2D(uGrain, sdXZ * 0.0087 + vec2(0.4, 0.1)).g;
+      float clump = sdRead(uGrain, sdXZ * 0.31 + vec2(0.17, 0.59), 0.31).r;
+      float rakeAt = (vTrap.y + trapSway * 1.9 + (clump - 0.5) * 0.14) / 0.36;
+      float rakeSeen = 1.0 - smoothstep(0.1, 0.42, trapFoot / 0.36);
+      float furrow = sin(rakeAt * 6.2832);
+      // The rake was lifted here and there, and it has been walked on since.
+      float rakeDeep = smoothstep(0.3, 0.62, texture2D(uGrain, sdXZ * 0.047 + vec2(0.7, 0.2)).g + 0.12);
+      float bed = furrow * 0.011 * rakeDeep;
+      float rut = 0.0, thrown = 0.0;
+      for (int k = 0; k < 2; k++) {
+        float every = k == 0 ? 47.0 : 71.0, cell = floor(vTrap.x / every);
+        vec3 dice = fract(sin(vec3(cell * 12.9898, cell * 78.233, cell * 39.425) + float(k) * 4.7) * 43758.5453);
+        if (dice.x < 0.42) continue;
+        float slant = mix(0.9, 3.4, dice.y) * (k == 0 ? 1.0 : -1.0);
+        float mid = (0.5 + (dice.z - 0.5) * 0.4) * every, bend = trapSway * 1.4;
+        float away = ((vTrap.x - cell * every - mid) - vTrap.y * slant) / sqrt(1.0 + slant * slant) + bend;
+        float wheelAt = abs(abs(away) - 0.8);
+        float reach = 1.0 - smoothstep(4.0 + dice.y * 7.0, 5.5 + dice.y * 7.0, vTrap.y);
+        float w = fwidth(away) + 1e-4, seen = clamp(0.4 / w, 0.0, 1.0) * reach;
+        rut = max(rut, (1.0 - smoothstep(0.13, 0.22 + w, wheelAt)) * seen);
+        thrown = max(thrown, (1.0 - smoothstep(0.06, 0.16 + w, abs(wheelAt - 0.33))) * seen);
+      }
+      bed = mix(bed, -0.05 + (clump - 0.5) * 0.02, rut) + thrown * 0.03;
+      trapBed = bed;
+      dMix *= mix(1.0, 0.93 + 0.13 * furrow, rakeSeen * rakeDeep * (1.0 - rut) * 0.85);
+      dMix *= mix(1.0, 0.7, rut) * (1.0 + 0.13 * thrown);
+      dMix *= 0.8 + 0.4 * clump;
+      dMix *= mix(0.86, 1.13, smoothstep(0.34, 0.66, load));
+      vec3 trapTint = mix(vec3(0.95, 0.98, 1.05), vec3(1.05, 1.0, 0.92), smoothstep(0.38, 0.62, load));
+      // Each stone its own grey, buff or slate, while one can be told from the next.
+      vec2 stone = sdRead(uGrain, sdXZ * 5.3, 5.3).rb;
+      trapTint *= mix(vec3(1.0), mix(vec3(0.8, 0.84, 0.92), vec3(1.16, 1.07, 0.94), stone.x) * (0.8 + 0.4 * stone.y), detailResolve(5.3 * 9.0) * 0.9);
+      // Dust off the road, and what the cars dragged out of it and back.
+      trapTint *= mix(vec3(0.76, 0.76, 0.78), vec3(1.0), smoothstep(0.05, 1.1, vTrap.y + (clump - 0.5) * 0.9));
+      float lipAt = min(vTrap.z, vTrap.w) + (clump - 0.5) * 0.75 + trapSway * 0.5;
+      float straggle = (sdRead(uGrain, sdXZ * 1.7, 1.7).r - 0.5) * 0.5;
+      float lip = 1.0 - smoothstep(0.1 - trapFoot, 0.22 + trapFoot, lipAt + straggle);
+      // Its heap stands a little proud of the turf, and shades it.
+      trapTint *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.35, abs(lipAt + straggle - 0.16)));
+    `;
+
+    /**
      * The photograph's albedo, divided by its own mean.
      *
      * `uPhotoInvMean` is measured from the image at load time rather than
@@ -1423,12 +1492,13 @@ export class SurfaceDetail {
       }
 
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}`)
+        .replace('#include <common>', `#include <common>\nvarying vec3 vDetailPos;${profile.upright ? '\nvarying vec2 vUpright;' : ''}${profile.driven ? '\nattribute vec4 aLane;\nvarying vec4 vLane;' : ''}${profile.raked ? '\nattribute vec4 aTrap;\nattribute vec3 aBeside;\nvarying vec4 vTrap;\nvarying vec3 vBeside;' : ''}`)
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
           vDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
           ${profile.driven ? 'vLane = aLane;' : ''}
+          ${profile.raked ? 'vTrap = aTrap; vBeside = aBeside;' : ''}
           ${!profile.upright ? '' : /* glsl */`
             vec3 sdFace = mat3(modelMatrix) * objectNormal;
             float sdFlat = length(sdFace.xz);
@@ -1443,6 +1513,7 @@ export class SurfaceDetail {
           varying vec3 vDetailPos;
           ${profile.upright ? 'varying vec2 vUpright;' : ''}
           ${profile.driven ? 'varying vec4 vLane;' : ''}
+          ${profile.raked ? 'varying vec4 vTrap;\n          varying vec3 vBeside;\n          float trapBed = 0.0;' : ''}
           uniform sampler2D uGrain;
           uniform sampler2D uGrainNormal;
           uniform vec2 uScale;
@@ -1568,12 +1639,17 @@ export class SurfaceDetail {
           ${patchCode}
           ${rubberCode}
           ${drivenCode}
+          ${rakedCode}
           ${wetCode}
           diffuseColor.rgb *= dMix;
           // The photograph goes on the DRY surface, under the rubber tint and
           // under the water, because that is the order the real materials are
           // stacked in: asphalt, then rubber laid on it, then water on top.
+          ${profile.raked ? 'vec3 unscanned = diffuseColor.rgb;' : ''}
           ${photoColourCode}
+          // A metre of scanned stones over and over is a cobbled street from a car. It is for close by.
+          ${!profile.raked ? '' : 'diffuseColor.rgb = mix(unscanned, diffuseColor.rgb, 1.0 - 0.85 * smoothstep(0.006, 0.035, max(fwidth(vDetailPos.x), fwidth(vDetailPos.z))));'}
+          ${!profile.raked ? '' : 'diffuseColor.rgb = mix(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.62) * trapTint, vBeside * (0.62 + 0.7 * dFine) * (0.75 + 0.5 * clump), lip);'}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.655, 0.70), rub);
           ${rubber <= 0 ? '' : /* glsl */`
             // Marbles darken like the band but stay NEUTRAL: laid rubber is
@@ -1668,6 +1744,16 @@ export class SurfaceDetail {
           // tiling frequency is a different question, decided per surface by
           // the PhotoSpec rather than inherited from the procedural one.
           ${photoNormalCode}
+          ${!profile.raked ? '' : /* glsl */`
+          {
+            // Furrows and ruts tilt the ground, so that a low sun picks them out.
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+            float det = dot(sx, r1);
+            vec3 tilt = sign(det) * (dFdx(trapBed) * r1 + dFdy(trapBed) * r2);
+            float hold = 1.0 - smoothstep(0.03, 0.14, fwidth(vTrap.y));
+            normal = normalize(mix(normal, normalize(abs(det) * normal - tilt * 1.5), hold * (1.0 - wetAmount * 0.6)));
+          }`}
           // The rings rain makes on standing water, from the simulation.
           if (uRipple.x > 0.01 && wetAmount > 0.15) {
             float rRes = 1.0 - smoothstep(10.0, 34.0, length(vDetailPos - cameraPosition));
@@ -1710,7 +1796,7 @@ export class SurfaceDetail {
     // or three.js hands the second one the first one's compiled shader and
     // every surface silently gets the asphalt profile.
     material.customProgramCacheKey = () =>
-      `sd:h${reliefM}${profile.driven ? 'd' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
+      `sd:h${reliefM}${profile.driven ? 'd' : ''}${profile.raked ? 'r' : ''}${photo?.pack ? 'p' : ''}${profile.upright ? 'u' : ''}:${profile.scaleA}:${profile.scaleB}:${profile.strengthA}:${profile.strengthB}` +
       `:${profile.normalStrength}:${profile.roughnessVariation}` +
       `:${aggregate}:${profile.aggregateScale ?? 0}:${seams}:${profile.seamScale ?? 0}` +
       `:${patches}:${profile.patchScale ?? 0}:${rubber}` +
