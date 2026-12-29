@@ -5607,6 +5607,8 @@ class Game {
       this.hud.lesson = this.school !== null;
       this.practice?.dispose();
       this.practice = this.openPractice(config);
+      const first = this.engine.playerCar ?? this.engine.cars[0];
+      if (first) await this.renderer.prepare(this.engine, first);
       this.clock.reset();
       this.clock.paused = false;
       this.input.menuOpen = false;

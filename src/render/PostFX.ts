@@ -1031,6 +1031,14 @@ export class PostFX {
   setEnabled(on: boolean, samples = this.samples): void {
     if (on === this.enabled && samples === this.samples) return;
     this.samples = samples;
+    if (on && this.composer) {
+      // Only the edges change. Building the chain again would mean compiling it again,
+      // and that is a second of standing still in the middle of a race.
+      const scene = this.composer.renderTarget2;
+      scene.samples = samples;
+      scene.dispose();
+      return;
+    }
     this.dispose();
     if (on) this.build();
   }

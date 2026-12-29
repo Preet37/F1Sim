@@ -36,7 +36,7 @@ import { Ripples } from './Ripples';
 import { setAdvancedSurfaces, setGroundRush } from './SurfaceDetail';
 import {
   AutoTierPolicy, DEFAULT_GRAPHICS, applyOverrides, readDeviceSignals, resolveGraphics,
-  tierNoticeFor,
+  QUALITY_TIERS, tierNoticeFor,
   type AutoTierMove, type DeviceSignals, type GraphicsSettings, type QualityTier,
   type ResolvedGraphics, type TierNotice,
 } from './QualityTiers';
@@ -1531,15 +1531,24 @@ export class Renderer {
    *     HERE, from the scaler's own state, so the ordering "pixels first, then
    *     the picture" cannot drift out of step with the scaler itself.
    */
-  private updateAutoTier(dt: number, med: number): void {
-    if (!this.features.adaptive) return;
+  private updateAutoTier(dt: number, med: number, now = false): void {
+    if (!this.features.adaptive || this.waitingTier) return;
     const move = this.autoTier.update(this.features.tier, {
       dt,
       costMs: med,
       atMinScale: this.scaler.spent,
       atCeiling: this.scaler.atCeiling,
     });
-    if (move) this.moveTier(move);
+    if (!move) return;
+    if (now) { this.moveTier(move); return; }
+    // The picture carries on as it is while the other one's shaders are made.
+    this.waitingTier = true;
+    const scene = this.trackMeshes;
+    this.buildShaders(applyOverrides(move.to, this.features.detectedTier, true, this.prefs));
+    void this.shadersReady(15_000).then(() => {
+      this.waitingTier = false;
+      if (this.features.adaptive && this.features.tier === move.from && this.trackMeshes === scene) this.moveTier(move);
+    });
   }
 
   /**
@@ -1554,7 +1563,105 @@ export class Renderer {
    * scaler had got to; everything else is derived as it is in a live frame.
    */
   feedFrameCost(dt: number, costMs: number): void {
-    this.updateAutoTier(dt, costMs);
+    this.updateAutoTier(dt, costMs, true);
+  }
+
+  private waitingTier = false;
+  /** Which pictures the shaders of this scene exist for. */
+  private readonly shadersFor = new Set<string>();
+  /** Somewhere to say that the picture goes to a buffer: the shaders for that are different. */
+  private readonly buffer = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+
+  /**
+   * Has the shaders of everything in the scene made for a tier, seen or not, without waiting.
+   *
+   * A shader is otherwise made when something is first drawn with it, and the frame waits.
+   * One is a hitch. All of them, which is what turning the shadows off asks for, froze the
+   * picture for seconds with the sound going on, on the machines that had no time to spare.
+   */
+  private buildShaders(next: ResolvedGraphics): void {
+    const key = `${next.shadows}:${next.post}`;
+    if (this.shadersFor.has(key) || this.contextLost) return;
+    this.shadersFor.add(key);
+    this.asTier(next, () => this.renderer.compile(this.scene, this.director.camera));
+  }
+
+  /**
+   * Draws everything there is once, seen or not. Having a shader is half of it: the driver
+   * does the rest of its work the first time something is really drawn with it.
+   */
+  private drawAll(next: ResolvedGraphics): void {
+    const held: [THREE.Object3D, boolean, boolean][] = [];
+    this.scene.traverse((o) => {
+      held.push([o, o.visible, o.frustumCulled]);
+      o.visible = true; o.frustumCulled = false;
+    });
+    this.asTier(next, () => this.renderer.render(this.scene, this.director.camera));
+    for (const [o, visible, culled] of held) { o.visible = visible; o.frustumCulled = culled; }
+  }
+
+  /** Does something with the scene set up the way another tier draws it. */
+  private asTier(next: ResolvedGraphics, what: () => void): void {
+    const r = this.renderer, was = this.features.shadows, target = r.getRenderTarget();
+    const shadows = (on: boolean): void => { r.shadowMap.enabled = on; this.cascades.enabled = on; };
+    if (next.shadows !== was) shadows(next.shadows);
+    if (this.buffer.samples !== next.samples) { this.buffer.samples = next.samples; this.buffer.dispose(); }
+    r.setRenderTarget(next.post ? this.buffer : null);
+    what();
+    r.setRenderTarget(target);
+    if (next.shadows === was) return;
+    shadows(was);
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true;
+    });
+  }
+
+  /** When the graphics card has finished every shader it was given, or after `mostMs`. */
+  private async shadersReady(mostMs: number): Promise<void> {
+    const until = performance.now() + mostMs;
+    const waiting = (): boolean => (this.renderer.info.programs ?? [])
+      .some((p) => !(p as unknown as { isReady(): boolean }).isReady());
+    while (!this.contextLost && waiting() && performance.now() < until) await new Promise((r) => setTimeout(r, 25));
+  }
+
+  /**
+   * Everything that would stop a race the first time it is seen, done behind the loading
+   * screen: the sky, the shaders for this tier and for those the game may change to,
+   * and the pictures of what is not out yet, like the safety car.
+   */
+  async prepare(engine: RaceEngine, focus: CarEntry): Promise<void> {
+    const scene = this.trackMeshes;
+    await Promise.race([this.envProbe.settled(), new Promise((r) => setTimeout(r, 5000))]);
+    if (this.trackMeshes !== scene) return;
+    this.shadersFor.clear();
+    // The ones the game may change to by itself. A machine on the lowest is not sent to the top.
+    const others = !this.features.adaptive ? [] : QUALITY_TIERS.filter((t) =>
+      t !== this.features.tier && !(this.features.tier === 'low' && t === 'high'));
+    const tiers = [...others.map((t) => applyOverrides(t, this.features.detectedTier, true, this.prefs)), this.features];
+    for (const t of tiers) this.buildShaders(t);
+    await this.shadersReady(20_000);
+    if (this.trackMeshes !== scene) return;
+    const seen = new Set<THREE.Texture>();
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+        for (const t of Object.values(x)) {
+          if (!(t instanceof THREE.Texture) || seen.has(t) || t.isRenderTargetTexture || !t.image) continue;
+          seen.add(t);
+          this.renderer.initTexture(t);
+        }
+      }
+    });
+    for (const t of tiers) this.drawAll(t);
+    // Two frames nobody sees: the shadows, the mirrors and the reflections have shaders of their own.
+    // The view from the helmet has the visor and the mirrors as well.
+    const mode = this.director.mode;
+    for (const m of ['driver', mode] as const) {
+      this.director.setMode(m);
+      this.render(1 / 60, 1, engine, focus, true);
+    }
+    this.resetResolutionScaler();
   }
 
   private moveTier(m: AutoTierMove): void {
