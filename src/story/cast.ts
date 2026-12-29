@@ -43,7 +43,7 @@ export const CAST: Record<CastId, CastMember> = {
   },
   hanne: {
     name: 'Hanne Lund', role: 'Journalist',
-    look: 'Thirty-eight, Danish, blonde fringe, dark jacket, a notebook.',
+    look: 'Thirty-eight, Danish, blonde hair to the jaw, dark jacket, a notebook.',
     voice: 'A woman, level and curious, speaks as if she is already writing it down.',
   },
   dominic: {

@@ -70,7 +70,7 @@ CAST = {
     'hanne': dict(
         build=(.20, .25, .13), sex='female', race=CA, old=.32, ideal=.3, muscle=.42, weight=.44, skin='middleage_caucasian_female', seed=17, wear='writer', complexion=(.52, .325, .24),
         eyes='deepblue', eye_tone=1.1, eye_sat=.7, brow='002', brow_rgb=(.145, .096, .055), brow_a=.80, lash=1.,
-        hair=dict(comb=bob(.004, fringe=-.030), cut=level(-.128, .026, rise=.016), seam=(.004, -.036), rgb=(.27, .175, .080), light=(.56, .41, .235), tone=two_tone(.44, spread_=.05), fall=.62, cling=.62, turn=.34, puff=.0085, drape=.7, root=1.1, layers=layers(
+        hair=dict(comb=bob(.024), cut=level(-.136, None, rise=.018), seam=(.024,), seam_full=7., rgb=(.24, .155, .072), light=(.54, .39, .22), tone=two_tone(.42, spread_=.07), fall=.62, cling=.62, turn=.42, puff=.0080, drape=.7, root=1.1, layers=layers(
             (320, .0185, 7, .0008, .6, .03, 1.), (240, .0150, 8, .0026, .85, .045, 1.), (200, .0080, 7, .0042, 1., .08, 1.)), edging=dict(count=420, long=.022)), gloss=1.2,
         hairline=-.010, hair_rgb=(.46, .325, .175), scalp=.985, scalp_even=.95, tired=.3, lines=.45, flush=.9,
         shape=face(head_rectangular=.25, head_oval=.2, both_cheek_bones_incr=.35, chin_prominent_incr=.25, nose_scale_vert_incr=.2, nose_point_up=.2, nose_scale_horiz_decr=.2, both_eye_scale_incr=.12, both_eye_height2_incr=.3, mouth_angles_up=.35, mouth_scale_horiz_incr=.2, eyebrows_trans_up=.15, eyebrows_angle_up=.35)),

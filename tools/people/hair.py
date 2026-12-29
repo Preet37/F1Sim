@@ -95,7 +95,7 @@ def ribbons(spec, part, style, seed=2):
     """The hair of one head. `extra`: brightness, share of light strands, unused, how deep it lies."""
     r = np.random.RandomState(seed); S = Scalp(spec, part); parts = []; bare = style.get('bare', .004); k = smooth(.45, .95, S.mask); near = smooth(-.05, -.03, S.local(part.p)[:, 2]) * .5 + .5; grow = k * (1 + style.get('edge', 1.) * near * smooth(1., .7, k) * smooth(.05, .4, k))
     if 'seam' in style:                                             # it falls away to both sides there, and the skin would show
-        q = S.local(part.p); grow = grow * (1 + 1.6 * np.exp(-((q[:, 0] - style['seam'][0]) / .010) ** 2) * smooth(.06, .09, q[:, 1]) + (1.6 * np.exp(-((q[:, 2] - style['seam'][1]) / .010) ** 2) * smooth(.06, .09, q[:, 1]) if len(style['seam']) > 1 else 0))
+        q = S.local(part.p); full = style.get('seam_full', 1.6); grow = grow * (1 + full * np.exp(-((q[:, 0] - style['seam'][0]) / .010) ** 2) * smooth(.06, .09, q[:, 1]) + (full * np.exp(-((q[:, 2] - style['seam'][1]) / .010) ** 2) * smooth(.06, .09, q[:, 1]) if len(style['seam']) > 1 else 0))
     for layer in style['layers']:
         n = layer['count']; pos, m = S.roots(r, n, grow); comb, length, lift = style['comb'](S.local(pos), r, layer); far = lone(pos); ok = (length > .002) & (far < style.get('lone', 1.9) * np.median(far)) & (m > (.94 if layer is style['layers'][0] else .72)); pos, comb, length, lift = (z[ok] for z in (pos, comb, length, lift)); n = len(pos); steps = layer.get('steps', 3)
         layer = {**layer, 'rand': (style.get('wave', 0.) * r.uniform(.5, 1.4, n), r.uniform(0, 6.28, n), r.uniform(.6, 1., n), r.normal(size=(n, 3)) * layer.get('mess', .10))}
