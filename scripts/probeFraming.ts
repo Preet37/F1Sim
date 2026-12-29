@@ -439,10 +439,18 @@ function project(
   };
 }
 
-/** The horizon: the direction the camera is looking, flattened to level. */
-function horizonPct(cam: THREE.PerspectiveCamera): number {
+/**
+ * The horizon: the direction the camera is looking, laid along the road.
+ *
+ * Along the ROAD and not dead level, because the real horizon is a fact about
+ * the hill. Down Monaco's 4.8 per cent it stands at 31 per cent of the frame
+ * with the same rig that gives 36 on the flat; along the road all eleven
+ * circuits read 35 to 37. The slope comes from the track and not from the rig,
+ * so a camera that nods too far still shows.
+ */
+function horizonPct(cam: THREE.PerspectiveCamera, slope: number): number {
   const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-  const level = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
+  const level = new THREE.Vector3(fwd.x, 0, fwd.z).normalize().setY(slope).normalize();
   const view = level.applyQuaternion(cam.quaternion.clone().invert());
   const d = -view.z;
   if (d <= 0) return NaN;
@@ -497,7 +505,7 @@ interface Measured {
 function measure(
   cam: THREE.PerspectiveCamera, rest: THREE.PerspectiveCamera, w: number, h: number,
   carX: number, carY: number, carZ: number, heading: number,
-  roll: number, pitch: number,
+  roll: number, pitch: number, slope: number,
 ): Measured {
   const gw = GRID_W;
   const gh = Math.round((GRID_W * h) / w);
@@ -668,7 +676,7 @@ function measure(
     occludePct: (100 * filled) / (gw * gh),
     exits,
     pillarWidthPct: (100 * pw) / gw,
-    horizon: horizonPct(cam),
+    horizon: horizonPct(cam, slope),
     // The helmet's crown: centre 0.772, half height 0.132.
     helmet: at(new THREE.Vector3(0, 0.904, 0.33)),
     wheel: at(new THREE.Vector3(0, WHEEL_Y + 0.100, WHEEL_Z)),
@@ -779,6 +787,8 @@ for (const def of CIRCUITS) {
     ? engine.track.elevationAt(car.s)
     : bankedCarGroundY(engine.track, car.renderS, car.renderLateral) + carPose.lift;
 
+  const slope = (engine.track.elevationAt(car.renderS + 4) - engine.track.elevationAt(car.renderS - 4)) / 8;
+
   for (const [frameName, w, h] of FRAMES) {
     for (const mode of MODES) {
       const dir = new CameraDirector(w / h);
@@ -843,7 +853,7 @@ for (const def of CIRCUITS) {
         // last step and the interpolated one differ by up to a step of travel,
         // and the camera reads the interpolated pair.
         car.renderX, carY, car.renderZ, car.renderHeading,
-        dir.chassisRoll, dir.chassisPitch,
+        dir.chassisRoll, dir.chassisPitch, slope,
       );
 
       const TARGET = TARGETS[mode];
