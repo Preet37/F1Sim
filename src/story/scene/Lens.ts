@@ -51,11 +51,13 @@ export class Lens {
           vec2 at = vUv + ( vec2( float( i % 2 ), float( i / 2 ) ) - 0.5 ) * uPx;
           vec3 s = min( texture2D( tScene, at ).rgb, vec3( 40.0 ) );
           float k = coc( metres( at ) ), w = 1.0 / ( 1.0 + max( s.r, max( s.g, s.b ) ) );
+          // A pixel that is no colour at all is left out. Blurred, a single one is a black disc.
+          if ( ! ( s.r >= 0.0 && s.g >= 0.0 && s.b >= 0.0 ) ) { s = vec3( 0.0 ); w = 0.0; }
           sum += s * w; weight += w;
           // The nearest thing in the block decides: a blurred edge must not eat a sharp one.
           c = i == 0 ? k : min( c, k );
         }
-        gl_FragColor = vec4( sum / weight, c );
+        gl_FragColor = vec4( sum / max( weight, 1e-4 ), c );
       }`, { tScene: scene, uPx: { value: new THREE.Vector2() }, tDepth, uClip, uFocus });
     this.spread = quad(`uniform sampler2D tHalf; uniform float uShape; uniform float uMost;
       void main() {
@@ -97,6 +99,7 @@ export class Lens {
       uniform float uVignette; uniform float uWarmth; uniform float uContrast; uniform float uSaturation; uniform float uLift; uniform vec2 uPx;${COC}
       void main() {
         vec4 sharp = texture2D( tScene, vUv ), soft = texture2D( tSoft, vUv );
+        if ( ! ( sharp.r >= 0.0 && sharp.g >= 0.0 && sharp.b >= 0.0 ) ) sharp.rgb = soft.rgb;
         float own = abs( coc( metres( vUv ) ) ), c = max( own, soft.a );
         vec3 col = mix( min( sharp.rgb, vec3( 40.0 ) ), soft.rgb, smoothstep( 0.0009, 0.0026, c ) );
         // The outermost pixel of somebody in focus is part them and part what is far behind, and its depth is that of what is behind.
