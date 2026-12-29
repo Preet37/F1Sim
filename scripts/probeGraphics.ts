@@ -411,7 +411,7 @@ async function main(): Promise<void> {
     // promotion would leave every phone one tier short forever and every
     // assertion above would still be green.
     //
-    // `updateAutoTier` is driven directly with a frame cost rather than by
+    // `feedFrameCost` is driven directly with a frame cost rather than by
     // waiting for the machine to produce one. Waiting would make this probe a
     // measurement of the machine it happens to run on, which under swiftshader
     // is a machine that can never promote anything.
@@ -428,7 +428,7 @@ async function main(): Promise<void> {
       }));
       r.resolutionScale = 1; r.climbCeiling = 1;
       r.sessionTime = 1000; r.lastTierMoveAt = -1e9; r.comfortableFor = 0;
-      for (let i = 0; i < ${seconds} * 60; i++) r.updateAutoTier(1 / 60, ${med});
+      for (let i = 0; i < ${seconds} * 60; i++) r.feedFrameCost(1 / 60, ${med});
       return r.features.tier;
     })()`;
 
@@ -456,7 +456,7 @@ async function main(): Promise<void> {
       }));
       r.resolutionScale = 1; r.climbCeiling = 1;
       r.sessionTime = 1000; r.lastTierMoveAt = -1e9;
-      for (let i = 0; i < 1800; i++) r.updateAutoTier(1 / 60, 40);
+      for (let i = 0; i < 1800; i++) r.feedFrameCost(1 / 60, 40);
       return r.features.tier;
     })()`);
     check(heldAtCeiling === 'high',
@@ -480,7 +480,7 @@ async function main(): Promise<void> {
       const seen = [r.features.tier];
       for (let i = 0; i < 3600; i++) {
         r.sessionTime += 1 / 60;
-        r.updateAutoTier(1 / 60, 40);
+        r.feedFrameCost(1 / 60, 40);
         if (seen[seen.length - 1] !== r.features.tier) seen.push(r.features.tier);
       }
       return seen.join('>');
@@ -488,6 +488,29 @@ async function main(): Promise<void> {
     check(demoted === 'high>medium>low',
       '40ms frames WITH the scaler at its floor walk the tier all the way down',
       `saw ${demoted}`);
+
+    // The same move the way a race makes it. All the shaders made in one frame froze the
+    // picture for seconds with the sound going on: 47 of them, before they were made ahead.
+    await loadWith(page, url, { quality: 'auto', graphics: AUTO });
+    const made = await page.evaluate(`(async () => {
+      const r = window.__game.renderer, gl = r.renderer.getContext(), link = gl.linkProgram.bind(gl);
+      const next = { high: 'medium', medium: 'low', low: 'medium' }[r.features.tier], from = r.features.tier;
+      const decide = r.autoTier.update;
+      r.autoTier.update = () => ({ dir: 'down', from, to: next, latched: false, evidenceS: 6, restored: false });
+      r.updateAutoTier(1 / 60, 40);
+      r.autoTier.update = decide;
+      const same = r.features.tier === from;
+      let links = 0;
+      const until = performance.now() + 60000;
+      while (r.features.tier === from && performance.now() < until) await new Promise((go) => setTimeout(go, 5));
+      gl.linkProgram = (p) => { links++; return link(p); };
+      const before = r.renderer.info.render.frame;
+      while (r.renderer.info.render.frame < before + 4 && performance.now() < until) await new Promise((go) => setTimeout(go, 20));
+      gl.linkProgram = link;
+      return { same, tier: r.features.tier, next, links };
+    })()`) as { same: boolean; tier: string; next: string; links: number };
+    check(made.same && made.tier === made.next, 'in a race the picture carries on until the other one is ready', JSON.stringify(made));
+    check(made.links <= 12, 'and the change does not make the shaders of the whole scene in one frame', `${made.links} made`);
   }
 
   // -------------------------------------------------------------------------
