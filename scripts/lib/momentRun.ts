@@ -163,6 +163,8 @@ export async function runMoment(
         if (ahead && Math.abs(ahead.lateral - car.lateral) < 2.1 && ahead.gapM - 5.5 < closing * 0.7) { c.throttle = 0; c.brake = Math.max(c.brake, 0.35); }
       }
     }
+    // Stuck, a person calls the marshals. Nobody comes by themselves.
+    if (car.stuckTimer > 6) engine.rescuePlayer();
     engine.step();
     director.update(PHYSICS_DT);
     clock.say(PHYSICS_DT);

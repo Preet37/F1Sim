@@ -1333,7 +1333,7 @@ class Game {
     const story: MenuTile = {
       name: STORY_TITLE,
       figure: this.story.progress,
-      description: 'A story in eight races',
+      description: 'A story in two seasons and sixteen races',
       lead: !current,
       onSelect: () => this.askFace(() => this.story.enter()),
     };
@@ -3414,9 +3414,21 @@ class Game {
         note: 'How hard the other nineteen cars are to race. It is the setting '
           + 'that changes this game most.',
         build: (panel, k) => {
+          k.toggle(panel, {
+            name: 'Match my pace',
+            note: 'The field speeds up or slows down to suit the laps you drive. It goes by lap times and never by '
+              + 'position, so a place you win is yours.',
+            value: s.matchPace,
+            onChange: (v) => {
+              s.matchPace = v;
+              this.engine?.setMatchPace(v, s.aiDifficulty);
+              save(); repaint();
+            },
+          });
           k.slider(panel, {
             name: 'Difficulty',
-            note: '0 is Beginner, 25 Easy, 50 Medium, 75 Hard, 100 Elite.',
+            note: (s.matchPace ? 'Where your laps have put it. Move it and it stays where you leave it. ' : '')
+              + '0 is Beginner, 25 Easy, 50 Medium, 75 Hard, 100 Elite.',
             value: aiLevelOf(s.aiDifficulty),
             min: 0, max: 100, step: 5,
             onInput: (level) => {
@@ -3427,12 +3439,14 @@ class Game {
             onCommit: (level) => {
               if (level === aiLevelOf(s.aiDifficulty)) return;
               s.aiDifficulty = level;
+              s.matchPace = false;
+              this.engine?.setMatchPace(false, level);
               // Applied live as well as saved, so a player who changes it
               // mid-weekend sees it immediately instead of wondering whether
               // it took.
               for (const car of this.engine?.cars ?? []) car.ai?.setDifficulty(level);
               this.storyRun?.director?.setLevel(level);
-              save();
+              save(); repaint();
             },
           });
           const mark = aiLevelMark(s.aiDifficulty);
@@ -4012,6 +4026,7 @@ class Game {
       // The opposition's level, chosen in Settings. Applied at construction, so
       // it takes effect from the next session rather than mid-lap.
       aiDifficulty: this.settings.aiDifficulty,
+      matchPace: this.settings.matchPace,
       conditions: this.career ? 'forecast' : this.settings.weekend.conditions,
       seed: (Math.random() * 0x7fffffff) | 0,
       ...extra,
@@ -6764,6 +6779,12 @@ class Game {
 
   /** Lets go of the session on the canvas, and of everything that was drawn over it. */
   private closeSession(): void {
+    const pace = this.engine?.paceMatch;
+    if (pace?.moved) {
+      const level = Math.round(pace.level);
+      this.settings.aiDifficulty = level < 2 ? 0 : level;
+      this.saves.saveSettings(this.settings);
+    }
     // Leaving in the middle of the finish shots took them along to the menu.
     this.finish?.dispose();
     this.finish = null;

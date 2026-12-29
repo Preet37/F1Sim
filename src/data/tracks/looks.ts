@@ -118,8 +118,8 @@ export const LOOKS: Record<string, CircuitLook> = {
     skyline: [
       { kind: 'ridge', from: 205, to: 55, dist: 1500, height: 620, colour: 0x4c5638, cap: { above: 0.42, colour: 0x8f877a }, rough: 0.75, haze: 620, seed: 3 },
     ],
-    streetStands: [[1310, 1420, 1], [1530, 1700, 1], [1800, 1905, 1], [2120, 2240, 1], [2330, 2560, 1], [2790, 2960, 1], [130, 215, 1]],
-    open: [[630, 960, 1], [1300, 1990, 1]],
+    streetStands: [[2281, 2391, 1], [2501, 2671, 1], [2771, 2876, 1], [3091, 3211, 1], [2, 194, 1], [424, 594, 1], [1101, 1186, 1]],
+    open: [[1601, 1931, 1], [2271, 2961, 1]],
   },
   jeddah: {
     sun: NIGHT_SUN, sky: '',

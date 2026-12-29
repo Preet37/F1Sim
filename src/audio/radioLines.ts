@@ -120,7 +120,8 @@ function told(note: TeamNote, ctx: TeamContext): Told[] {
     case 'plan': return [note.lap > 0
       ? { key: 'plan.new', fills: { lap: fill.n(note.lap), ...tyreFills(note.compound) }, tone: 'info' }
       : { key: 'plan.none', tone: 'info' }];
-    case 'rescue': return [note.state === 'waiting' ? { key: 'rescue.wait', tone: 'warn' }
+    case 'rescue': return [note.state === 'stuck' || note.state === 'alone' ? { key: `rescue.${note.state}`, tone: 'warn' }
+      : note.state === 'waiting' ? { key: 'rescue.wait', tone: 'warn' }
       : note.lapLost ? { key: 'rescue.lost', tone: 'info' } : { key: 'rescue.back', tone: 'go' }];
     case 'blue': return [{ key: 'blue.you', fills: { ...me, n: fill.n(5) }, tone: 'urgent' }];
     case 'final-lap': return [{ key: 'final-lap', tone: 'go' }];
