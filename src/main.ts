@@ -1333,7 +1333,7 @@ class Game {
     const story: MenuTile = {
       name: STORY_TITLE,
       figure: this.story.progress,
-      description: 'A story in eight races',
+      description: 'A story in two seasons and sixteen races',
       lead: !current,
       onSelect: () => this.askFace(() => this.story.enter()),
     };

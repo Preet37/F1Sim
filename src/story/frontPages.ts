@@ -289,7 +289,7 @@ export const PAPERS: readonly Paper[] = [
     photo: 'ten', caption: 'Rory Whitfield, on somebody else\'s toolbox. He says that it is about the height.',
     pages: [
       { out: true, headline: 'One Kestrel gets home', pieces: [
-        'Number nineteen was fifth with four laps left, with Rory Whitfield right behind in the same car. Then there was only one of them.',
+        'Number nineteen was fifth with four laps left, with Rory Whitfield right behind in the same car. Number nineteen did not finish.',
         'It is a year since Niall O\'Shea fell off a bicycle in this car park. We have kept away from the car park.',
         MESSAGE ] },
       { has: 'ten-let', headline: 'Kestrel change places. Nobody says why.', pieces: [
