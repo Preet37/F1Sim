@@ -225,9 +225,13 @@ export interface AIPerception {
   pitBoxAheadM: number;
   /** Where across the pit lane this car belongs: the fast lane, or over by its box. */
   pitLaneLat: number;
-  /** On the road out of the pits: where across it to be, how much that moves for each metre, and how fast it can be driven. 0 anywhere else. */
-  pitExitLat: number;
-  pitExitSlope: number;
+  /** On the road into or out of the pits: where across it to be, how much that moves for each metre, and how fast the way out can be driven. 0 anywhere else. */
+  pitRoadLat: number;
+  pitRoadSlope: number;
+  /** How hard it bends a moment ahead, over and above the bend of the circuit, 1/m to the left. */
+  pitRoadBend: number;
+  /** That road is the one in. */
+  pitArriving: boolean;
   pitExitCapMs: number;
   /** 0 dry .. 1 standing water, AT THIS CAR'S POSITION. */
   wetness: number;
@@ -273,7 +277,7 @@ export function createPerception(): AIPerception {
     queueGapM: 0, queueAheadM: -1, safetyCarAheadM: -1, safetyCarSpeedMs: 0,
     queueAheadSpeedMs: 0, mustUnlap: false,
     holdRacingLine: false, holdUntilLine: false,
-    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, pitExitLat: 0, pitExitSlope: 0, pitExitCapMs: Infinity, wetness: 0, lineAvoidance: 0,
+    pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, pitRoadLat: 0, pitArriving: false, pitRoadSlope: 0, pitRoadBend: 0, pitExitCapMs: Infinity, wetness: 0, lineAvoidance: 0,
     fuelPaceScale: 1,
   };
 }
@@ -302,6 +306,8 @@ export function createPerception(): AIPerception {
  */
 export function corneringSpeedLimitMs(
   track: TrackSpline, car: VehiclePhysics, sAt: number,
+  /** How much of the grip to count on. In a fast corner this is worth far more than a share of the speed. */
+  share = 1,
 ): number {
   // The worst curvature over the next stretch, so the limit is set by the
   // tightest part of the corner rather than by wherever the sample landed.
@@ -320,7 +326,7 @@ export function corneringSpeedLimitMs(
   const radius = 1 / k;
   const m = car.totalMassKg;
   const grip = Math.min(car.frontTires.grip, car.rearTires.grip);
-  const mu = car.spec.baseMu * grip;
+  const mu = car.spec.baseMu * grip * share;
   const cl = car.spec.clBase * car.dirtyAirDownforceMult;
 
   const denom = m / radius - mu * cl;
@@ -1008,9 +1014,9 @@ export class AIVehicleController {
     // retired five of the ten runners in Q3 before anyone set a lap.
     // The road out is beyond the edge of the circuit, and is not off it: the
     // solid line between the two is not to be crossed.
-    if (p.pitExitLat !== 0 && !spun) {
-      this.setState('LINE_FOLLOWER');
-      this.targetLateral = p.pitExitLat;
+    if (p.pitRoadLat !== 0 && !spun) {
+      if (!p.pitArriving) this.setState('LINE_FOLLOWER');
+      this.targetLateral = p.pitRoadLat;
       return;
     }
     if (p.blendRemainingM > 0 && !offTrack && !spun) {
@@ -2512,8 +2518,8 @@ export class AIVehicleController {
 
     // --- The path: the racing line plus however far off it we want to be -----
     const lineNow = this.lineAt(s);
-    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0 && p.pitExitLat === 0) ||
-      (!inLane && ((this.state === 'PIT_APPROACH' && !this.pitCrossing) || this.state === 'PIT_EXIT'));
+    const free = (this.state === 'LINE_FOLLOWER' && p.pullOverLat === 0 && p.pitRoadLat === 0) ||
+      (!inLane && !p.pitArriving && ((this.state === 'PIT_APPROACH' && !this.pitCrossing) || this.state === 'PIT_EXIT'));
     const wantBias = free ? 0 : this.smoothedLateral - lineNow;
     if (inLane) {
       this.pathBias = wantBias;
@@ -2539,10 +2545,10 @@ export class AIVehicleController {
       this.pathBias += this.biasRate * dt;
     }
     // The road out of the pits is a lane as well, and one that moves over.
-    const roadOut = !inLane && p.pitExitLat !== 0;
+    const roadOut = !inLane && p.pitRoadLat !== 0;
     if (roadOut) {
-      this.smoothedLateral = p.pitExitLat;
-      this.pathBias = p.pitExitLat - lineNow;
+      this.smoothedLateral = p.pitRoadLat;
+      this.pathBias = p.pitRoadLat - lineNow;
       this.biasRate = 0;
     }
     let path = inLane ? this.smoothedLateral : lineNow + this.pathBias;
@@ -2568,7 +2574,7 @@ export class AIVehicleController {
     const latRate = car.velocity.x * track.nx[n] + car.velocity.y * track.nz[n];
     const along = car.velocity.x * track.tx[n] + car.velocity.y * track.tz[n];
     const H = 6;
-    let pathRate = inLane ? 0 : roadOut ? along * p.pitExitSlope : along
+    let pathRate = inLane ? 0 : roadOut ? along * p.pitRoadSlope : along
       * (this.pathAt(s + H) - this.pathAt(s - H)) / (2 * H) + this.biasRate;
     // The line may sweep across the road faster than a car beside us leaves room
     // for. Move over no quicker than the gap allows.
@@ -2596,7 +2602,7 @@ export class AIVehicleController {
       + this.lineCurvAt(s + lead + 2)) / 3;
     // Curvature is positive to the RIGHT; everything below is positive LEFT.
     const off = clamp01(Math.abs(this.pathBias) / 1.2);
-    const kLeft = (inLane ? -this.sample(track.curvature, s + lead)
+    const kLeft = (inLane || roadOut ? -this.sample(track.curvature, s + lead) + (roadOut ? p.pitRoadBend : 0)
       : off < 0.05 ? -kPath : lerp(-kPath, this.pathCurvLeft(s + lead), off))
       + fix / Math.max(speed * speed, 9);
 

@@ -86,7 +86,7 @@ const MONZA: CircuitSpec = {
     sector2EndS: 3900,
     pitLane: {
       entryS: 5400, exitS: 40, lateralOffsetM: -16,
-      boxS: 5650, speedLimitKph: 80, transitLossS: 26.5,
+      boxS: 5650, speedLimitKph: 80, transitLossS: 27.3,
     },
     baseAirTempC: 26, baseTrackTempC: 40,
     rainChance: 0.14, surfaceAbrasion: 0.86,
@@ -146,7 +146,7 @@ const SPA: CircuitSpec = {
     sector2EndS: 4900,
     pitLane: {
       entryS: 6650, exitS: 100, lateralOffsetM: -15,
-      boxS: 6870, speedLimitKph: 80, transitLossS: 15.2,
+      boxS: 6870, speedLimitKph: 80, transitLossS: 17.5,
     },
     baseAirTempC: 18, baseTrackTempC: 28,
     rainChance: 0.42, surfaceAbrasion: 0.95,
@@ -218,7 +218,7 @@ const SILVERSTONE: CircuitSpec = {
     sector2EndS: 3950,
     pitLane: {
       entryS: 5500, exitS: 40, lateralOffsetM: -16,
-      boxS: 5720, speedLimitKph: 80, transitLossS: 23.4,
+      boxS: 5720, speedLimitKph: 80, transitLossS: 23.8,
     },
     baseAirTempC: 19, baseTrackTempC: 29,
     rainChance: 0.38, surfaceAbrasion: 1.06,
@@ -284,7 +284,7 @@ const MONACO: CircuitSpec = {
     sector2EndS: 2250,
     pitLane: {
       entryS: 3130, exitS: 150, lateralOffsetM: -12,
-      boxS: 3240, speedLimitKph: 60, transitLossS: 24.8,
+      boxS: 3240, speedLimitKph: 60, transitLossS: 25.5,
     },
     baseAirTempC: 22, baseTrackTempC: 34,
     rainChance: 0.2, surfaceAbrasion: 0.72,
@@ -358,7 +358,7 @@ const SUZUKA: CircuitSpec = {
     sector2EndS: 4100,
     pitLane: {
       entryS: 5430, exitS: 50, lateralOffsetM: -15,
-      boxS: 5650, speedLimitKph: 80, transitLossS: 23.9,
+      boxS: 5650, speedLimitKph: 80, transitLossS: 25.5,
     },
     baseAirTempC: 21, baseTrackTempC: 32,
     rainChance: 0.35, surfaceAbrasion: 1.02,
@@ -446,7 +446,7 @@ const INTERLAGOS: CircuitSpec = {
     sector2EndS: 2900,
     pitLane: {
       entryS: 4000, exitS: 110, lateralOffsetM: 14,
-      boxS: 4150, speedLimitKph: 80, transitLossS: 24.6,
+      boxS: 4150, speedLimitKph: 80, transitLossS: 25.4,
     },
     baseAirTempC: 24, baseTrackTempC: 38,
     rainChance: 0.45, surfaceAbrasion: 1.12,
@@ -509,7 +509,7 @@ const BAHRAIN: CircuitSpec = {
     sector2EndS: 3700,
     pitLane: {
       entryS: 5050, exitS: 60, lateralOffsetM: -16,
-      boxS: 5230, speedLimitKph: 80, transitLossS: 23.8,
+      boxS: 5230, speedLimitKph: 80, transitLossS: 24.6,
     },
     baseAirTempC: 27, baseTrackTempC: 33,
     rainChance: 0.02, surfaceAbrasion: 1.28,
@@ -574,7 +574,7 @@ const ZANDVOORT: CircuitSpec = {
     sector2EndS: 2900,
     pitLane: {
       entryS: 3980, exitS: 140, lateralOffsetM: -13,
-      boxS: 4120, speedLimitKph: 80, transitLossS: 25.0,
+      boxS: 4120, speedLimitKph: 80, transitLossS: 25.3,
     },
     baseAirTempC: 18, baseTrackTempC: 27,
     rainChance: 0.34, surfaceAbrasion: 1.15,
@@ -645,7 +645,7 @@ const COTA: CircuitSpec = {
     sector2EndS: 3800,
     pitLane: {
       entryS: 5150, exitS: 60, lateralOffsetM: 16,
-      boxS: 5320, speedLimitKph: 80, transitLossS: 22.0,
+      boxS: 5320, speedLimitKph: 80, transitLossS: 23.4,
     },
     baseAirTempC: 25, baseTrackTempC: 36,
     rainChance: 0.22, surfaceAbrasion: 1.08,
@@ -716,7 +716,7 @@ const JEDDAH: CircuitSpec = {
     sector2EndS: 4200,
     pitLane: {
       entryS: 5800, exitS: 50, lateralOffsetM: 13,
-      boxS: 5960, speedLimitKph: 80, transitLossS: 23.7,
+      boxS: 5960, speedLimitKph: 80, transitLossS: 25.1,
     },
     baseAirTempC: 29, baseTrackTempC: 34,
     rainChance: 0.01, surfaceAbrasion: 0.82,
@@ -786,7 +786,7 @@ const RED_BULL_RING: CircuitSpec = {
     sector2EndS: 2900,
     pitLane: {
       entryS: 4000, exitS: 105, lateralOffsetM: -15,
-      boxS: 4140, speedLimitKph: 80, transitLossS: 22.9,
+      boxS: 4140, speedLimitKph: 80, transitLossS: 23.3,
     },
     baseAirTempC: 21, baseTrackTempC: 33,
     rainChance: 0.3, surfaceAbrasion: 0.98,

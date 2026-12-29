@@ -36,7 +36,7 @@ import {
 } from '../ai/TrafficAwareness';
 import { RECOVERY_CRANE_OFFROAD_M } from './Recovery';
 import {
-  pitLaneGeometry, PIT_EXIT_JOIN_M, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, PIT_GARAGE_SPACING_M, type PitLaneGeometry,
+  pitLaneGeometry, PIT_ENTRY_LEAD_M, PIT_EXIT_JOIN_M, PIT_EXIT_MERGE_M, PIT_GARAGE_PARK_INSET_M, PIT_GARAGE_SPACING_M, type PitLaneGeometry,
 } from '../track/PitGeometry';
 import type { TrackDefinition } from '../data/tracks/TrackDefinition';
 import { buildWorldModel, type Obstacle, type WorldModel } from '../track/WorldObstacles';
@@ -233,10 +233,14 @@ const PIT_BOX_PULL_IN_M = 34;
 const PIT_BOX_PULL_AWAY_MS = 1.5;
 /** ...or this much throttle, which is a driver who intends to go. */
 const PIT_BOX_PULL_AWAY_THROTTLE = 0.05;
-/** How fast a car changes lane inside the pit lane, m/s. */
-const PIT_LANE_SHIFT_MS = 3.5;
-/** Metres across for each metre along, leaving the box: about as sharp as the front wheels turn it. */
-const PIT_PULL_OUT_SLOPE = 0.5;
+/** Metres a car takes to cross from its box into the fast lane, and how far before its marks it is straight again. */
+const PIT_PULL_OUT_M = 15;
+const PIT_BOX_STRAIGHT_M = 5;
+/** Fastest a car in the lane is turned to face along its path, rad/s. */
+const PIT_TURN_RATE = 2.5;
+/** Share of its grip a car on the road into or out of the pits counts on. */
+const PIT_ROAD_GRIP = 0.8;
+const PIT_PATH = { lat: 0, slope: 0, bend: 0 };
 /** How far it goes straight on first, past the crew beside its nose, when the box ahead is empty. */
 const PIT_PULL_OUT_STRAIGHT_M = 5.5;
 /**
@@ -611,7 +615,7 @@ export interface PitStopView {
 /** Furthest a wheel can be from the middle of its car, sideways, metres. */
 const WHEEL_REACH_M = 2.2;
 
-/** How long a player pushes at a barrier before being put back on the road. */
+/** How long a player pushes at a barrier before the team says how to get out of it. */
 const PLAYER_RESCUE_S = 1.8;
 /** Less ground than this in that time, with the throttle down, is stuck. */
 const PLAYER_STUCK_M = 4;
@@ -624,7 +628,10 @@ const RESCUE_WORK_S = 3;
 const RESCUE_WAIT_MAX_S = 20;
 /** Clear road needed behind, as seconds of the next car's travel. */
 const RESCUE_GAP_S = 2.5;
-const RESCUE_ROLL_MS = 10;
+/** How far inside the edge of the road they leave it, metres. */
+const RESCUE_EDGE_M = 1.4;
+/** Seconds a player may sit still before the car is given up for them: they are still trying things. */
+const PLAYER_GIVE_UP_S = 40;
 
 /** Share of racing speed, time at it and clear road ahead that make a car a slow one. */
 const LIMPING_PACE = 0.72;
@@ -788,7 +795,7 @@ export class RaceEngine {
    */
   playerAids: DriverAids = NO_AIDS;
   readonly playerAidState: AidState = createAidState();
-  private readonly playerRoadHold: RoadHold = { track: null as unknown as TrackSpline, lateral: 0, lane: null, walled: false, capMs: Infinity, free: false };
+  private readonly playerRoadHold: RoadHold = { track: null as unknown as TrackSpline, lateral: 0, lane: null, laneSlope: 0, walled: false, capMs: Infinity, free: false };
 
   readonly playerControls: VehicleControls = {
     throttle: 0, brake: 0, steer: 0,
@@ -1678,6 +1685,10 @@ export class RaceEngine {
         this.applyCedeInstruction(car, car.appliedControls);
       }
       if (car.failing !== null) this.applyFailure(car, dt);
+      if (car.inPitLane) {
+        car.appliedControls.steer = car.pitSteer;
+        car.physics.slipSteerBlend = 0;
+      }
       car.physics.drsAvailable = car.physics.spec.rules === 'f1' ? this.wingsAllowed(car) : this.isDrsAllowed(car);
       // Where the car is BEFORE it moves, for the swept test against the solid
       // world below. Recorded here rather than at the end of the previous step
@@ -2593,9 +2604,15 @@ export class RaceEngine {
       const at = wrapDistance(car.s + d, this.track.length);
       return this.pitGeom.sign * this.pitExitLat(at, this.track.halfWidthAt(at));
     };
-    p.pitExitLat = leaving ? roadOut(0) : 0;
-    p.pitExitSlope = leaving ? (roadOut(6) - roadOut(0)) / 6 : 0;
-    p.pitExitCapMs = leaving ? this.pitRoadCapMs(car, true) : Infinity;
+    const arriving = !leaving && !car.isPlayer && this.onRoadIn(car);
+    const roadIn = arriving ? this.pitPathAt(car, this.pitGeom.u(car.s)) : null;
+    p.pitArriving = arriving;
+    p.pitRoadLat = roadIn ? roadIn.lat : leaving ? roadOut(0) : 0;
+    p.pitRoadSlope = roadIn ? roadIn.slope : leaving ? (roadOut(3) - roadOut(-3)) / 6 : 0;
+    const soon = clamp(car.physics.speedMs * 0.1, 1.5, 8);
+    p.pitRoadBend = roadIn ? roadIn.bend
+      : leaving ? (roadOut(soon + 6) - 2 * roadOut(soon) + roadOut(soon - 6)) / 36 : 0;
+    p.pitExitCapMs = car.blendRemainingM > 0 && !car.inPitLane ? this.pitRoadCapMs(car, true) : Infinity;
     // The fuel instruction, from the same running average `fileTeamRadio` uses
     // to decide whether to say anything about it on the radio — so the number
     // the driver is given and the number the engineer talks about cannot
@@ -3634,6 +3651,88 @@ export class RaceEngine {
       ? this.pitWorkingLat : this.track.def.pitLane.lateralOffsetM;
   }
 
+  /**
+   * A new path across the lane, from where the car is and the way it is going to
+   * `lat`, straight along the lane again after `lengthM`.
+   */
+  private drawPitPath(car: CarEntry, lat: number, lengthM: number): void {
+    const path = car.pitPath;
+    const off = car.physics.heading - this.track.headingAt(car.s);
+    path.on = true;
+    path.fromU = this.pitGeom.u(car.s);
+    path.lengthM = Math.max(lengthM, 4);
+    path.from = car.lateral;
+    path.slope = clamp(Math.tan(clamp(Math.atan2(Math.sin(off), Math.cos(off)), -1, 1)), -0.5, 0.5);
+    path.to = lat;
+  }
+
+  /** Where the path has the car, how fast it goes across, and how hard it bends, at a lane parameter. */
+  private pitPathAt(car: CarEntry, u: number): { lat: number; slope: number; bend: number } {
+    const { fromU, lengthM: len, from, slope, to } = car.pitPath;
+    const out = PIT_PATH, x = clamp((u - fromU) / len, 0, 1);
+    if (x >= 1) { out.lat = to; out.slope = out.bend = 0; return out; }
+    const d = to - from, m = slope * len;
+    const b = 3 * d - 2 * m, c = m - 2 * d;
+    out.lat = from + x * (m + x * (b + x * c));
+    out.slope = (m + x * (2 * b + x * 3 * c)) / len;
+    out.bend = (2 * b + 6 * c * x) / (len * len);
+    return out;
+  }
+
+  /**
+   * Takes a car down the pit lane the way a car goes down one: along a curve, with
+   * its nose pointing where it is going and its front wheels turned to match.
+   *
+   * It used to be pushed across, up to eight metres a second sideways, with its nose
+   * a few degrees off straight. That is a slide, and it looked and felt like one.
+   */
+  private followPitPath(car: CarEntry, want: number, dt: number): void {
+    const { track } = this, path = car.pitPath, p = car.physics;
+    const u = this.pitGeom.u(car.s);
+    // Knocked off it by the wall or by another car, or somewhere new to go.
+    const lost = !path.on || u < path.fromU - 1 || Math.abs(this.pitPathAt(car, u).lat - car.lateral) > 0.4;
+    if (lost || Math.abs(path.to - want) > 0.05) {
+      const toOpen = this.pitGeom.entryOpenU - u;
+      const working = Math.abs(want - this.pitWorkingLat) < 0.05;
+      this.drawPitPath(car, want,
+        // The wall starts where the lane is fully open, so the car is in it by then.
+        toOpen > 4 ? toOpen
+          : working ? Math.max(loopDelta(car.s, car.pitBoxS, track.length) - PIT_BOX_STRAIGHT_M, 12)
+          : PIT_PULL_OUT_M);
+    }
+    const at = this.pitPathAt(car, u), idx = track.indexAt(car.s);
+    const shift = at.lat - car.lateral;
+    p.position.x += track.nx[idx] * shift;
+    p.position.y += track.nz[idx] * shift;
+    car.lateral = at.lat;
+
+    const v = p.localVelX;
+    // Between two stations, not at the nearest: in a hairpin the road turns five degrees
+    // from one to the next, and the nose would jump with it.
+    const off = track.headingBetween(car.s) + Math.atan(at.slope) - p.heading;
+    p.heading += clamp(Math.atan2(Math.sin(off), Math.cos(off)), -PIT_TURN_RATE * dt, PIT_TURN_RATE * dt);
+    const bend = at.bend / Math.pow(1 + at.slope * at.slope, 1.5) - track.curvature[idx];
+    p.yawRate = v * bend;
+    p.localVelY = 0;
+    p.velocity.set(v * Math.sin(p.heading), v * Math.cos(p.heading));
+    p.steerAngleRad = damp(p.steerAngleRad, Math.atan(p.spec.wheelbaseM * bend), 12, dt);
+    car.pitSteer = clamp(-p.steerAngleRad / p.spec.maxSteerRad, -1, 1);
+  }
+
+  /**
+   * The road in, for a car that is coming in: it leaves the edge of the circuit where
+   * the lane does, and is on its way across before it reaches the entry line.
+   */
+  private onRoadIn(car: CarEntry): boolean {
+    if (car.inPitLane) return false;
+    const u = this.pitGeom.u(car.s);
+    const coming = u < PIT_ENTRY_LEAD_M && !car.pitEntryMissed && !car.pitEntryRefused
+      && (car.isPlayer ? car.perception.pitThisLap && this.playerAids.pit : car.ai?.state === 'PIT_APPROACH');
+    if (!coming) { car.pitPath.on = false; return false; }
+    if (!car.pitPath.on) this.drawPitPath(car, this.track.def.pitLane.lateralOffsetM, this.pitGeom.entryOpenU - u);
+    return true;
+  }
+
   /** Magnitude of the line back onto the circuit: along the solid line, a metre clear of it, then the edge of the track. */
   private pitExitLat(s: number, half: number): number {
     const u = this.pitGeom.u(s);
@@ -3655,7 +3754,10 @@ export class RaceEngine {
       const half = track.halfWidthAt(s);
       const lat = this.pitGeom.sign * (exit ? this.pitExitLat(s, half) : half * 0.55);
       const tighter = Math.sqrt(Math.max(1 + track.curvature[track.indexAt(s)] * lat, 0.25));
-      const there = corneringSpeedLimitMs(track, car.physics, s) * Math.min(tighter, 1) * 0.86;
+      // A share of the grip and not of the speed: where the wings make most of the
+      // grip the two are far apart, and new tyres a corner out of their blankets
+      // went straight on at the first bend after the pits.
+      const there = corneringSpeedLimitMs(track, car.physics, s, PIT_ROAD_GRIP) * Math.min(tighter, 1);
       cap = Math.min(cap, Math.sqrt(there * there + 2 * 11 * d));
     }
     return cap;
@@ -3701,6 +3803,7 @@ export class RaceEngine {
     h.lateral = car.lateral;
     h.walled = car.inPitLane;
     h.capMs = Infinity;
+    h.laneSlope = 0;
     h.lane = car.inPitLane ? this.pitLaneTargetLat(car) : null;
     const pit = this.track.def.pitLane;
     const side = this.pitGeom.sign;
@@ -3713,7 +3816,12 @@ export class RaceEngine {
       } else if (car.perception.pitThisLap) {
         // Over to the pit side in good time: the entry only takes a car that is there.
         const toEntry = loopDelta(car.s, pit.entryS, this.track.length);
-        if (toEntry >= 0 && toEntry < PIT_SIDE_FROM_M) {
+        if (this.onRoadIn(car)) {
+          const at = this.pitPathAt(car, this.pitGeom.u(car.s));
+          h.lane = at.lat;
+          h.laneSlope = at.slope;
+          h.capMs = this.pitRoadCapMs(car, false);
+        } else if (toEntry >= 0 && toEntry < PIT_SIDE_FROM_M) {
           h.lane = side * half * 0.55;
           h.capMs = this.pitRoadCapMs(car, false);
         }
@@ -3819,7 +3927,7 @@ export class RaceEngine {
    * The pit aid at the wheel, from the entry line to the exit line: down the
    * lane at the limit, stopped on the marks, and away on the green light.
    *
-   * It drives with the pedals and the wheel like anybody else. The stop itself —
+   * It drives with the pedals like anybody else. The wheel is `followPitPath`'s. The stop itself —
    * what counts as on the marks, how long it takes — is `updatePitLane`'s and is
    * the same for a car driven by hand.
    */
@@ -3854,10 +3962,6 @@ export class RaceEngine {
     const err = want - v;
     c.throttle = err > 0 ? clamp(err * 0.45 + 0.12, 0, 0.8) : 0;
     c.brake = want === 0 ? 0.6 : err < -0.15 ? clamp(-err * 0.35, 0.05, 0.9) : 0;
-    let off = car.physics.heading - this.track.headingAt(car.s + Math.max(v, 4) * 0.3);
-    off = Math.atan2(Math.sin(off), Math.cos(off));
-    c.steer = clamp(off * 3, -0.6, 0.6);
-    car.physics.slipSteerBlend = 0;
     c.gearRequest = 0;
     c.reverse = false;
   }
@@ -3966,6 +4070,8 @@ export class RaceEngine {
 
       if (wantsPit && allowed && onPitSide && geometricallyInLane && fromEntry < 40 && !tooFast) {
         car.inPitLane = true;
+        // From wherever it came over the line, which on the road in is close to the path.
+        car.pitPath.on = false;
         car.lastPitLap = car.lap;
         // Every per-visit flag is cleared HERE, on the way in, not on the way
         // out. Clearing them on exit is the same thing only when the exit path
@@ -4017,6 +4123,7 @@ export class RaceEngine {
       // Left the lane. The lap in progress ran through the pit lane, so it is
       // an out-lap and its time must not be classified.
       car.inPitLane = false;
+      car.pitPath.on = false;
       car.onOutLap = true;
       // Art. B2.4.3a.v(C) is about drivers who never got out of the garage;
       // this latch is the record that this one did.
@@ -4095,23 +4202,8 @@ export class RaceEngine {
       return;
     }
 
-    // Drag the car toward the pit lane's lateral offset so it visibly uses the
-    // lane rather than the racing line.
+    // Down the lane along a path drawn for it: see `followPitPath`.
     //
-    // Applied as a displacement ALONG THE TRACK NORMAL, not by rebuilding the
-    // position from (s, lateral). Rebuilding looks equivalent and is not: it
-    // overwrites the along-track component with a value from earlier in the
-    // step, so every metre of progress the car makes is thrown away and only
-    // its lateral motion survives. A car whose nose was pointing even slightly
-    // across the lane therefore stopped advancing entirely while its speedo
-    // still read 100 km/h — it sat in the pit lane for the rest of the race,
-    // holding a yellow flag and a safety car with it. In a twenty-car race
-    // seventeen cars ended up in that state, which is why almost no circuit
-    // could get a single car to the finish and why the full-race check saw no
-    // pit stops at all: nobody ever reached the box.
-    //
-    // This is the same mistake, and the same fix, as the one documented at
-    // length in `enforceBarriers` above.
     // WHERE in the lane depends on what the car is here to do.
     //
     // A car passing through runs down the fast lane, which is the lane centre.
@@ -4126,14 +4218,13 @@ export class RaceEngine {
     // Issue #83, and this is the half that makes the placement stick. A session
     // that starts in the lane puts every car on `pitWorkingLat`, which is where
     // its box is — but this function runs on the very first step and, with
-    // `servicedThisVisit` already true, immediately dragged all twenty of them
+    // `servicedThisVisit` already true, immediately moved all twenty of them
     // back onto the fast lane's centreline whether they were moving or not. So
     // the placement was correct for one step and the corridor filled up again.
     //
     // The pit lane is single file BY CONSTRUCTION: the lateral here is a
-    // displacement applied every step, so a car cannot steer round anything in
-    // the lane — whatever the driver does is undone by the next drag. That is
-    // why "do not park a car in the fast lane" is the only available fix and
+    // path the car is held to, so it cannot steer round anything in the lane.
+    // That is why "do not park a car in the fast lane" is the only available fix and
     // why it has to hold for as long as the car is stopped, not just at t=0.
     // `leftThePits` is the right gate rather than a speed test alone: it is
     // false exactly once per session, before the out-lap, so a car that stops
@@ -4144,38 +4235,7 @@ export class RaceEngine {
          car.appliedControls.throttle > PIT_BOX_PULL_AWAY_THROTTLE)) {
       car.pulledAwayFromBox = true;
     }
-    const targetLat = this.pitLaneTargetLat(car);
-
-    // Moved at a rate a car can actually change lane at, rather than at whatever
-    // rate closes the gap. The correction used to be proportional and unbounded:
-    // at the pit entry the error is the full width of the lane, which came out
-    // as two tenths of a metre PER STEP — twenty-four metres a second sideways,
-    // faster than the car was going forwards. The car does not feel it, because
-    // it is a displacement and not a velocity, but the driver watches the world
-    // slide across the screen and corrects for a slide that is not there.
-    //
-    // With one hard constraint on top: the entry road has to be finished with by
-    // the time the lane is fully open, because the PIT WALL starts there and it
-    // is solid. Merely slowing the transition down put the car alongside the
-    // wall while it was still crossing the line of it, and it stopped dead
-    // against it forty metres inside the lane. So the rate is whatever the
-    // remaining entry road demands, and the cap applies only where there is room
-    // for it — which is everywhere except the entry itself.
-    const idx = this.track.indexAt(car.s);
-    const want = targetLat - car.lateral;
-    const roadLeftM = this.pitGeom.entryOpenU - this.pitGeom.u(car.s);
-    let rate = PIT_LANE_SHIFT_MS;
-    if (roadLeftM > 0) {
-      const secsLeft = roadLeftM / Math.max(car.physics.speedMs, 6);
-      rate = secsLeft > 0.05 ? Math.max(rate, Math.abs(want) / secsLeft) : Infinity;
-    }
-    // Pulling out of the box, a car goes across only as fast as it goes along.
-    if (car.servicedThisVisit || !car.leftThePits) {
-      rate = Math.min(rate, car.physics.speedMs * PIT_PULL_OUT_SLOPE);
-    }
-    const shift = Math.min(Math.abs(want), rate * dt) * Math.sign(want);
-    car.physics.position.x += this.track.nx[idx] * shift;
-    car.physics.position.y += this.track.nz[idx] * shift;
+    this.followPitPath(car, this.pitLaneTargetLat(car), dt);
 
     // The box.
     //
@@ -4978,14 +5038,16 @@ export class RaceEngine {
    */
   /** Seconds the player has been asking a stationary car to go. */
   private playerStuckS = 0;
+  private playerStuckSaid = false;
   private readonly playerStuckAt = new Vec2();
   /** Seconds the marshals have been at it, or -1 when nobody has called them. */
   private rescueS = -1;
 
   /**
-   * Throttle on, car not going anywhere: nose in a barrier, or beached. There is
-   * nothing a player can do about that except reverse, and most never find the
-   * key, so after a moment the marshals put the car back.
+   * Throttle on, car not going anywhere: nose in a barrier, or beached. The team
+   * says what can be done about it, once, and the car stays where it is: a driver
+   * backs out by themselves or asks for the marshals. It used to be lifted back
+   * onto the racing line, rolling, after two seconds, which no race has.
    *
    * Not for a car held up by another car. A queue at a hairpin is a queue.
    */
@@ -5013,11 +5075,24 @@ export class RaceEngine {
     if (!trying || queued || car.inPitLane || car.failing !== null || moved > PLAYER_STUCK_M) {
       this.playerStuckAt.set(at.x, at.y);
       this.playerStuckS = 0;
+      if (car.physics.speedMs > 12) this.playerStuckSaid = false;
       return;
     }
     this.playerStuckS += dt;
     // One that is already pulling away needs nobody.
-    if (this.playerStuckS > PLAYER_RESCUE_S && car.physics.speedMs < PLAYER_AWAY_MS) this.rescuePlayer();
+    if (this.playerStuckS > PLAYER_RESCUE_S && car.physics.speedMs < PLAYER_AWAY_MS && !this.playerStuckSaid) {
+      this.playerStuckSaid = true;
+      this.raceControl.log(car.driver.code + ' is stuck', 'warning', this.time, car.index,
+        { feed: 'team', team: { kind: 'rescue', state: this.helpEndsRace ? 'alone' : 'stuck', lapLost: false } });
+    }
+  }
+
+  /**
+   * A car that carries on after being pushed by anybody is out of a Formula 1 race.
+   * So it is here for whoever drives with no help. With the aids on it costs time only.
+   */
+  private get helpEndsRace(): boolean {
+    return this.config.kind === 'race' && this.playerAids.damage >= 1;
   }
 
   /** The marshals at work: they need a few seconds, and then a gap. */
@@ -5030,6 +5105,12 @@ export class RaceEngine {
     if (this.rescueS < RESCUE_WORK_S) return;
     const s = this.rescueSpot(car);
     if (s < 0 && this.rescueS < RESCUE_WAIT_MAX_S) return;
+    if (this.helpEndsRace) {
+      this.rescueS = -1;
+      this.retireWhereItStands(car, 'Outside help');
+      this.raceControl.log(car.driver.code + ' is out — pushed by the marshals', 'critical', this.time, car.index, { feed: 'either' });
+      return;
+    }
     this.finishRescue(car, s < 0 ? car.s : s);
   }
 
@@ -5069,7 +5150,9 @@ export class RaceEngine {
   private finishRescue(car: CarEntry, s: number): void {
     const track = this.track;
     const back = Math.max(loopDelta(s, car.s, track.length), 0);
-    car.placeOnTrack(track, s, track.lineOffset[track.indexAt(s)], RESCUE_ROLL_MS);
+    // At the edge it went off, standing still, facing the right way. The rest is the driver's.
+    const side = car.lateral >= 0 ? 1 : -1;
+    car.placeOnTrack(track, s, side * (track.halfWidthAt(s) - RESCUE_EDGE_M), 0);
     car.totalDistance -= back;
     car.stuckTimer = 0;
     car.stuckAnchorSet = false;
@@ -5257,8 +5340,9 @@ export class RaceEngine {
     // retired for it. `Stopped on track` is the cause this issue has already
     // been closed wrongly on once (#10), and it is not being reintroduced
     // through the side door.
-    if (car.stuckTimer <= (offRoad ? BEACHED_RETIRE_S : STOPPED_ON_TRACK_RETIRE_S) &&
-        (!offRoad || car.strandedTotalS <= BEACHED_ABANDON_S)) return;
+    const patience = car.isPlayer ? PLAYER_GIVE_UP_S : 0;
+    if (car.stuckTimer <= Math.max(patience, offRoad ? BEACHED_RETIRE_S : STOPPED_ON_TRACK_RETIRE_S) &&
+        (!offRoad || car.strandedTotalS <= Math.max(patience * 2, BEACHED_ABANDON_S))) return;
 
     // AN EMPTY TANK IS NOT "STOPPED ON TRACK", AND CALLING IT THAT COST THE
     // PROJECT AN ISSUE. `Stopped on track` is a driver's car that has come to

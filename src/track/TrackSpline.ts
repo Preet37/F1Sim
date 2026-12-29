@@ -2075,6 +2075,13 @@ export class TrackSpline {
     return Math.atan2(this.tx[i], this.tz[i]);
   }
 
+  /** The same, turning smoothly from one node to the next. */
+  headingBetween(s: number): number {
+    const f = (wrapDistance(s, this.length) / this.length) * this.count;
+    const i = Math.floor(f) % this.count, j = (i + 1) % this.count, x = f - Math.floor(f);
+    return Math.atan2(lerp(this.tx[i], this.tx[j], x), lerp(this.tz[i], this.tz[j], x));
+  }
+
   /** True if a DRS zone covers `s`. */
   inDrsZone(s: number): boolean {
     return this.isDrsZone[this.indexAt(s)] === 1;

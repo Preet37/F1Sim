@@ -294,7 +294,7 @@ export type TeamNote =
   /** A flat spot the driver will be feeling until the tyres are changed. */
   | { kind: 'flat-spot'; axle: 'front' | 'rear' }
   /** The car is stuck and the marshals are waiting for a gap, or it is back. */
-  | { kind: 'rescue'; state: 'waiting' | 'back'; lapLost: boolean }
+  | { kind: 'rescue'; state: 'stuck' | 'alone' | 'waiting' | 'back'; lapLost: boolean }
   /** The faster car behind has been kept waiting. */
   | { kind: 'blue' }
   /** The clock has run out with a timed lap in progress. */
