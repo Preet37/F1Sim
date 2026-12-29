@@ -1724,7 +1724,7 @@ export class VehiclePhysics {
 
     // At a standstill, kill residual lateral velocity and yaw so the car settles
     // instead of creeping.
-    if (speed < 0.35 && throttle < 0.02) {
+    if (speed < 0.35 && throttle < 0.02 && !this.inReverse) {
       vx = damp(vx, 0, 8, dt);
       vy = damp(vy, 0, 12, dt);
       this.yawRate = damp(this.yawRate, 0, 12, dt);
