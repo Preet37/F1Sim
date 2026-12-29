@@ -188,13 +188,15 @@ const SURFACE_WET_KEEP: Record<WheelSurface, number> = {
 
 /** Rolling resistance, as a multiple of a tyre on tarmac. */
 const SURFACE_ROLL_DRAG: Record<WheelSurface, number> = {
-  track: 1.0, curb: 1.6, runoff: 1.9, grass: 5.5, gravel: 9.0, pitlane: 1.0, astroturf: 1.9,
+  track: 1.0, curb: 1.6, runoff: 1.9, grass: 5.5, gravel: 5.0, pitlane: 1.0, astroturf: 1.9,
 };
 /** Rolling resistance of a whole car on tarmac, N. */
 const ROLL_DRAG_N = 220;
 /**
  * Gravel at speed, same units. The stones have to be thrown out of the way, so
- * a trap costs about 1 g fast and little at a crawl. A car can creep out of one.
+ * a trap costs about 1 g fast and little at a crawl. A car can creep out of one:
+ * at a standstill the drag has to be well under what two spinning tyres push with
+ * there, or it never moves again. It was 9 above, and a Formula 3 car never did.
  */
 const GRAVEL_PLOUGH_DRAG = 36;
 /** Half the distance between the wheels of one axle, metres. */
