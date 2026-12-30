@@ -151,7 +151,7 @@ export const LAP = book({
   ],
   'lap.s2.place': [
     ['L lively| {Place} fastest in sector two.'],
-    ['L lively| The {place} fastest middle sector for {who}.'],
+    ['L lively| That was the {place} fastest middle sector for {who}.'],
     ["L lively| Two sectors done. {who} was {place} fastest in that one."],
   ],
   'lap.s2.green': [
