@@ -22,6 +22,11 @@ WHO={
  'dele':"A big Welsh-Nigerian man of forty-five from Cardiff, Welsh accent. Booming, cheerful bass-baritone, always near a laugh.",
  'anselm':"An Austrian man of fifty-nine speaking English with an Austrian German accent. Slow, dry, proud, dark low voice.",
  'morag':"A Scottish woman of sixty-two from Aberdeen, strong Scottish accent. Low, gloomy, dry voice that enjoys bad news.",
+ 'neil':"A shy English man of thirty-four, office clerk, soft Northamptonshire accent. Light, thin, careful tenor, polite, a little too fast when he is embarrassed, very sincere.",
+ 'carol':"A Scottish woman of fifty-eight from the Borders, soft Scottish accent, a nurse all her life. Low, mature, warm contralto with a trace of age in it, steady and plain-spoken, never high, never girlish.",
+ 'jet':"A Dutch woman of sixty speaking English with a clear Dutch accent, an ambulance driver for thirty years. Very low, hoarse, weathered, almost mannish voice, brisk and blunt, short sentences, kind underneath.",
+ 'nell':"An Irish woman of thirty-one from Cork, light southern Irish accent. Warm, musical mezzo in the middle of its range, a little husky from working nights, mischievous and quietly wistful.",
+ 'mara':"A woman of twenty-nine from Birmingham, light Black Country accent. Dry, cheeky, direct contralto, rough at the edges, talks to everybody as if she had known them for years.",
  'boss-m':"A British man of fifty, a team principal. Firm, confident, resonant baritone, used to being listened to.",
  'boss-f':"A British woman of forty-eight, a team principal. Confident, warm, clear alto, used to being listened to.",
 }
@@ -64,7 +69,7 @@ HOW={
 }
 WANT={**{w:['talk','wry','warm','low','hot','hard','joy'] for w in ('owen','ruth','ivan','rory','you-m','you-f')},'walt':['talk','wry','warm','low','joy'],'hanne':['talk','wry','low','hard'],'dominic':['talk','wry','low','hard'],
  'lead':['talk','lively','excited','roar'],'colour':['talk','lively']}
-CAREER={'joss':['talk'],'nuno':['warm'],'teo':['talk'],'marguerite':['warm'],'priya':['talk'],'gordon':['wry'],'tomasz':['talk'],'sumi':['talk','wry'],'dele':['wry','low'],'anselm':['talk','warm'],'morag':['talk','wry'],'boss-m':['talk'],'boss-f':['talk']}
+CAREER={'neil':['talk','wry','warm','low'],'carol':['talk','warm'],'jet':['talk','wry','warm','low','hot'],'nell':['talk','wry','warm','low','hot'],'mara':['talk','wry','warm','low','hot'],'joss':['talk'],'nuno':['warm'],'teo':['talk'],'marguerite':['warm'],'priya':['talk'],'gordon':['wry'],'tomasz':['talk'],'sumi':['talk','wry'],'dele':['wry','low'],'anselm':['talk','warm'],'morag':['talk','wry'],'boss-m':['talk'],'boss-f':['talk']}
 EXTRA={'owen':['calm','firm','worried'],'you-m':['helmet','sharp','flat','worried'],'you-f':['helmet','sharp','flat','worried']}
 def jobs(cast,takes):
     import json

@@ -515,5 +515,7 @@ gurpreet ɡʊəpɹˈiːt
 manpreet mʌnpɹˈiːt
 jaspreet dʒʌspɹˈiːt
 aisha aɪˈiːʃə
+# --- people in the story
+jet jˈɛt
 # --- words
 undercut ˈʌndəkʌt
