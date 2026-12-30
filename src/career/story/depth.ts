@@ -343,6 +343,30 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     ],
   },
 
+  simulator: {
+    wants: [
+      { text: 'To drive a whole lap her own way and have somebody time it.' },
+      { when: said('night-inlap'), text: 'To be within two tenths of you over ten laps. It would get her two hours in a racing car.' },
+      { when: said('night-rota'), state: 'done', text: 'Two hours in the car. She got them. She can pick which two.' },
+      { when: said('night-start'), state: 'done', text: 'She took the start and handed the car over four places up.' },
+      { when: said('night-finish'), state: 'done', text: 'She drove the last two hours and took the flag in fifth.' },
+      { when: said('night-six'), state: 'lost', text: 'Two hours in the car. She missed them by six hundredths of a second.' },
+    ],
+    fears: [
+      { at: 55, text: 'That she is better at being you than she ever was at being Nell Duffy.' },
+    ],
+    ties: [
+      { to: 'engineer', text: 'Owen asks her how the car would feel to you. On a good night he stays on the line and asks how it feels to her.' },
+    ],
+    changed: [
+      { when: said('night-together'), text: 'You spent an afternoon teaching her to keep off the painted kerb. She still had front tyres on lap ten.' },
+      { when: said('night-alone', 1), text: 'She told you where to find the time that could put her out of a drive. You left it there.' },
+      { when: until(said('night-six', 0), 'night-test'), text: 'You gave her the idea of charging for her time in laps. She asked for a whole morning.' },
+      { when: said('night-test'), text: 'She got ten laps in the car. On the ninth the man who got the drive held out a board with her name on it.' },
+      { when: said('night-off'), text: 'She turned down a night of work and watched the race at home. There are two people who know who she was cheering against. Her brother and you.' },
+    ],
+  },
+
   tabloid: {
     wants: [
       { text: 'To use a headline that he has in his wallet. It says "Game over", and it is about you.' },

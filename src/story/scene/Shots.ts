@@ -126,6 +126,15 @@ export class Shots {
     return { eye, aim, fov, focus: who, stop: 2, creep: 0.09 };
   }
 
+  /** A demonstration. Leave headroom and keep both hands clear of the subtitles,
+   * even when one reaches towards us and to the side. */
+  medium(who: THREE.Vector3, to: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean): Framing {
+    const s = this.side * (fromDriver ? 1 : -1);
+    const eye = this.pick(to, who, [24, 34, 15, -24].map((t) => t * s), [1.65, 1.48, 1.8], -0.06, others);
+    const aim = who.clone().lerp(to, 0.09); aim.y = who.y - 0.25;
+    return { eye, aim, fov: 35, focus: aim, stop: 4, creep: 0.05 };
+  }
+
   /** Past one person, at the other. */
   over(who: THREE.Vector3, past: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean): Framing {
     const s = this.side * (fromDriver ? 1 : -1), far = who.distanceTo(past);

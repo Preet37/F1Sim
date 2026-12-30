@@ -20,6 +20,7 @@ export const STORY_CAST = {
   clerk: { name: 'Neil Purdy', role: 'Answers your post', portrait: 'clerk' },
   nurse: { name: 'Carol Denny', role: 'A nurse who wrote to you', portrait: 'nurse' },
   chauffeur: { name: 'Jet Kuiper', role: 'Drives you from the hotel to the track', portrait: 'chauffeur' },
+  simulator: { name: 'Nell Duffy', role: 'Simulator driver', portrait: 'simulator' },
 } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
 
 export type StoryPerson = keyof typeof STORY_CAST;

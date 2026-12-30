@@ -85,6 +85,7 @@ export function characters(career: Career): CharacterView[] {
   if (known(n, 'tabloid')) add(written(s, 'tabloid'));
   for (const who of ['clerk', 'nurse'] as const) if (known(n, who)) add(written(s, who));
   if (known(n, 'chauffeur')) add(written(s, 'chauffeur'));
+  if (known(n, 'simulator')) add(written(s, 'simulator'));
   for (const p of FAR_PEOPLE) if (n.answers?.[p.met]) add(far(n, p));
   for (const teamId of paddockTeams(s)) add(principal(s, teamId));
   for (const id of notableDrivers(s)) add(driver(career, findDriver(s.world, id)));
@@ -135,6 +136,7 @@ const NAMED: Record<StoryPerson, RegExp> = {
   standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/, producer: /\bPriya\b/, tabloid: /\bGordon\b/,
   clerk: /\bNeil\b/, nurse: /\bCarol\b/,
   chauffeur: /\bJet\b/,
+  simulator: /\bNell\b/,
 };
 
 function written(s: CareerState, who: StoryPerson): CharacterView {
@@ -142,7 +144,7 @@ function written(s: CareerState, who: StoryPerson): CharacterView {
   const p = PROFILES[who];
   const bond = Math.round(bondOf(n, who));
   const away = n.flags[AWAY[who] ?? ''] ? p.away : undefined;
-  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid' || who === 'clerk' || who === 'nurse' || who === 'chauffeur';
+  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid' || who === 'clerk' || who === 'nurse' || who === 'chauffeur' || who === 'simulator';
   const mine = who !== 'mentor' && who !== 'journalist' && !paddock && !away;
   const spare = who === 'standin' && !n.flags['ines-away'];
   return {

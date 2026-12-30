@@ -71,6 +71,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   dominic: { stand: ['clasp', 'hang', 'clasp'], talk: ['open', 'offer', 'calm', 'cup', 'aside'], lively: 0.8 },
   engineer: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
   mechanic: { stand: ['hang', 'fold', 'hang'], talk: ['calm', 'offer', 'one'], lively: 0.4 },
+  simulator: { stand: ['hipLeft', 'hang', 'clasp'], talk: ['pinch', 'roll', 'one', 'cup', 'offer', 'self'], lively: 1.1 },
   designer: { stand: ['hang', 'hip', 'clasp'], talk: ['roll', 'cup', 'pinch', 'open', 'aside'], lively: 1.2 },
   standin: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'calm', 'offer', 'open'], lively: 0.9 },
   backer: { stand: ['clasp', 'hang'], talk: ['one', 'blade', 'offer', 'calm'], lively: 0.6 },
@@ -86,6 +87,8 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
 
 /** Movements that are asked for. */
 export const DO = {
+  wheel: A([-0.06, -0.20, 0.67], [0, 0.12, 1], [-1, 0, 0], 0.45, 0.78, 0.85, 0.82),
+  button: A([0.38, -0.32, 0.72], [0.33, -0.27, 1], [-0.35, -0.92, -0.12], 0.45, 0, 0.92, 0.80),
   reach: A([-0.06, -0.34, 0.86], [-0.05, 0.10, 1], [-0.80, 0.58, 0], 0.3, 0.32, 0.36, 0.35),
   shake: A([-0.14, -0.50, 0.80], [-0.10, 0.02, 1], [-1, 0.08, 0], 0.3, 0.26, 0.34, 0.05),
   point: A([-0.05, -0.10, 0.94], [0, 0.04, 1], [-0.55, -0.82, 0], 0.4, 0.0, 1.0, 0.85),

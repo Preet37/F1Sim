@@ -4362,6 +4362,15 @@ assertions mean anything.
   the routes are now held by `probe:smoke`'s required set.** See "Built, correct, and
   nobody could get to it" below. This entry stood in this file for months as a note; the
   thing that changed is that it is an assertion.
+- **The long way in** (`src/career/story/night.ts`, script in `NEW_STORY.md`). Simulator
+  driver Nell Duffy can appear from the second driver season. All five conversations
+  happen after races so that **Simulate Race** reaches them too. In `probe:story` all
+  57 starts reached an ending. The 48 answer paths each take five scenes.
+  All ten variants play through `ScenePlayer`. `src/story/nightDirection.ts` cues
+  the shots and gestures from the career text. `src/story/people/nell.ts` fits her
+  glasses, face and colours to a separate copy of the designer rig. The People
+  portrait comes from the same figure. `npx tsx scripts/probeNight.ts` checks 20
+  openings and 21 replies against the script and checks her grip on the phone.
 
 ### The timing tower: four cars of twenty, and a board that skipped (issues #17, #76)
 

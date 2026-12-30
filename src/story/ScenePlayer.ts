@@ -406,7 +406,8 @@ class ScenePlay {
     } else {
       const from: CastId = subject === 'you' ? listener : shot === 'react' && who !== subject ? (who === 'you' ? 'you' : 'you') : partner === subject ? 'you' : partner;
       const at = this.eyes(subject), to = this.eyes(from);
-      f = shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
+      f = shot === 'medium' ? this.shots.medium(at, to, this.others(subject, from), from === 'you')
+        : shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
         : this.shots.close(at, to, this.others(subject, from), from === 'you', this.take(subject));
       facing = to;
     }
@@ -586,6 +587,7 @@ class ScenePlay {
 
     const spoken = await this.voices.get(line) ?? null;
     if (this.skipping) return;
+    if (l.gesture) p?.actor.act(l.gesture);
     this.write(l);
     p?.actor.talking(true);
     const voice = spoken?.play() ?? null;

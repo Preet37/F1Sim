@@ -63,7 +63,7 @@ function load(file: string): Promise<ImageData> {
 }
 
 /** Nobody's team: there is no second picture to dye. */
-const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub', 'clerk', 'nurse', 'chauffeur']);
+const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub', 'clerk', 'nurse', 'chauffeur', 'simulator']);
 
 const finished = new Map<string, Promise<HTMLCanvasElement>>();
 /** Enough for a full grid of drivers and the people around them. */

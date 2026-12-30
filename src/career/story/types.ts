@@ -28,7 +28,7 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse' | 'chauffeur';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse' | 'chauffeur' | 'simulator';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
@@ -312,6 +312,7 @@ export const ARCS = {
   film: 'The other end',
   letters: 'Yours sincerely',
   jet: 'Not yet',
+  night: 'The long way in',
 } as const;
 
 export type ArcId = keyof typeof ARCS;

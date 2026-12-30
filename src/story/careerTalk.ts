@@ -5,6 +5,7 @@ import { portraitFile } from '../ui/people/Portrait';
 import { MANNER, SAME, phrases } from './careerLines';
 import { STAGED } from './careerStaging';
 import { onTheRoad, roadReply, roadScene } from './roadTalk';
+import { nightReply, nightScene } from './nightDirection';
 import { playStaged, type SceneOptions } from './ScenePlayer';
 import type { Act, CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
 
@@ -58,14 +59,15 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
   const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id], { id } = moment.event, staged = STAGED[id];
   const caption = moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`;
   if (onTheRoad(id)) return roadScene(moment, caption);
+  const night = nightScene(moment, who);
   return {
-    id, set, light: staged?.light ?? lightFor(set, moment.phase), caption,
+    id, set, light: staged?.light ?? night?.light ?? lightFor(set, moment.phase), caption,
     there: staged?.enters ? [] : [who],
     slips: moment.slips,
     ...(staged && { papers: staged.papers }),
     beats: [
       ...(staged?.enters ? [{ act: 'enter', who, ...staged.enters } as const] : []),
-      ...said(id, who, moment.text, OPENING, mood),
+      ...(night?.beats ?? said(id, who, moment.text, OPENING, mood)),
       // What they say to an answer is known, so that whatever they need for it is there.
       { ask: moment.choices.map((c, i) => ({ say: c.text, aloud: { written: talkAnswer(id, i) ?? c.text }, ...(c.hint && { hint: c.hint }), then: staged ? reply(moment, who, moment.event.choices[i].reply, i) : [] })) },
     ],
@@ -83,7 +85,7 @@ export function playCareerTalk(
     answered: (i) => {
       const { reply: text, notes } = answer(i);
       if (onTheRoad(moment.event.id)) return { lines: roadReply(moment.event.id, i, text), notes };
-      return { lines: reply(moment, who, text, i), notes };
+      return { lines: (text && nightReply(moment.event.id, who, text, i)) || reply(moment, who, text, i), notes };
     },
   });
 }

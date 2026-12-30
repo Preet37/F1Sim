@@ -151,6 +151,15 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
 - The **podium** now fires after a simulated round — flag → rostrum → press room →
   paddock. You had never seen this; it was built and unrouted (#13).
 - **Paddock → Into the garage** shows the garage scene with your car in it (#38).
+- **The long way in.** From your second driver season, Nell Duffy can turn up after
+  you finish where the team expected with at least eight races left. Simulated races
+  count. Check **People** after meeting her. Giving her Monday afternoon costs one
+  preparation slot. In the fifth conversation she remembers your first answer.
+  Look for the same round glasses and green fleece in the garage, the paddock and
+  her portrait. If you teach her to pat the wheel and she gets the drive, watch
+  her repeat the gesture. On her phone you should be able to read **DUFFY** on
+  the roof. If she misses the drive and asks for laps instead, look for the two
+  fingers making the Y on the pit board.
 - **My Team**: budget, cost cap, factory departments, engine contracts, a team-mate, the
   livery editor, the newsroom. Founding a team and coming back to it via `Continue`
   should work — that path used to save your career **filed under nobody** (#23).

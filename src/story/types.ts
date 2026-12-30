@@ -23,11 +23,12 @@ export type Mood =
  * scene is mostly seen from where the driver stands: people talk to you.
  *
  *   wide   the whole place                two     two people, from the side
+ *   medium the speaker's face and hands
  *   close  the speaker's face             over    past your helmet, at the speaker
  *   you    your helmet, listening         insert  a thing: the letter, a card, a tin
  *   react  somebody who is not speaking (`on`)
  */
-export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
+export type Shot = 'wide' | 'two' | 'medium' | 'close' | 'over' | 'you' | 'insert' | 'react';
 /** `post` is a letter as well: the one that comes for you at the end. */
 export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key'
   /** Jet's: her book shut, the same book open at page one, a fan's hat, his letter in front of its envelope. */
@@ -55,6 +56,8 @@ export interface Only {
   not?: Flag | Flag[];
 }
 
+type Gesture = 'point' | 'lookaway' | 'wave' | 'steer' | 'reset' | 'pat';
+
 export interface Line {
   who: CastId;
   /** What comes before it, in a brisk scene. Shown smaller, so that the question stands out. */
@@ -66,6 +69,8 @@ export interface Line {
   quote?: string;
   aloud?: Aloud;
   mood?: Mood;
+  /** Starts with the words. A silent movement between lines uses an Act. */
+  gesture?: Gesture;
   shot?: Shot;
   /** Who `react` looks at, or who is spoken to when it is not the driver. */
   on?: CastId;
@@ -89,7 +94,7 @@ export type VanAngle = 'road' | 'glass' | 'aisle' | 'kerb' | 'window' | 'left' |
 
 /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
 export interface Act {
-  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway' | 'lift' | 'wave' | 'spray';
+  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'handshake' | 'show' | 'lift' | 'spray' | Gesture;
   who: CastId;
   prop?: Prop;
   shot?: Shot;

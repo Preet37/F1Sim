@@ -153,6 +153,7 @@ export class Person implements Actor {
       case 'give': if (prop) this.hold(prop); return go(2.1);
       case 'take': { const s = go(2.4); if (prop) this.holding.fetch(prop, this.skin.props(prop), this.low === 'sit'); return s; }
       case 'show': if (prop) this.hold(prop); return go(3.2);
+      case 'steer': case 'pat': case 'reset': return go(3.6);
       case 'point': return go(2.0);
       case 'handshake': return go(2.4);
       case 'lift': return go(3.4);
@@ -415,7 +416,26 @@ export class Person implements Actor {
     const d = this.doing; if (!d) return [to, rate];
     const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u)), turnTo = clamp(this.look2.yaw.x, -0.9, 0.9);
     const aim = (a: Arm): Arm => { const b = [...a] as Arm, side = i ? -1 : 1, y = turnTo * 0.55 * side, c = Math.cos(y), s = Math.sin(y); for (const k of [0, 3, 6]) { const x = b[k], z = b[k + 2]; b[k] = x * c + z * s; b[k + 2] = z * c - x * s; } return b; };
-    if (d.act === 'lift') {
+    if (d.act === 'steer' || d.act === 'pat' || d.act === 'reset') {
+      // Nine and three. Start every demonstration with the same grip.
+      let hand = [...DO.wheel] as Arm;
+      if (d.act === 'steer') {
+        const lock = Math.sin(Math.PI * ease(0.45, 2.8, u));
+        hand[1] += (i ? 1 : -1) * 0.16 * lock;
+        hand[0] -= 0.05 * lock;
+      } else if (d.act === 'pat' && i === 1) {
+        // Lift the thumb from the rim and pat it back down.
+        const lift = ease(0.6, 1.2, u) * (1 - ease(1.35, 1.62, u));
+        hand[12] -= 0.76 * lift;
+        hand[1] += 0.06 * lift;
+        hand[2] -= 0.04 * lift;
+      } else if (d.act === 'reset' && i === 0) {
+        const press = ease(0.9, 1.6, u) * (1 - ease(2.35, 2.9, u));
+        hand = mixArm(hand, DO.button, press);
+        hand[2] += 0.07 * Math.sin(Math.PI * ease(1.65, 2.2, u));
+      }
+      to = mixArm(to, hand, inout);
+    } else if (d.act === 'lift') {
       const a = [...DO.lift] as Arm; a[1] += 0.05 * Math.sin(u * 5.2) * ease(0.7, 1.1, u); if (i === 1) to = mixArm(to, a, inout);
     } else if (d.act === 'wave') {
       if (i === 1) { const a = [...DO.wave] as Arm, s = Math.sin(u * 6.4); a[0] += 0.13 * s; a[3] += 0.30 * s; to = mixArm(to, a, inout); }

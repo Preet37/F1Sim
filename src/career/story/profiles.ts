@@ -224,6 +224,25 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     ],
   },
 
+  simulator: {
+    age: 26, from: 'Cork, Ireland',
+    line: 'Can do a very good impression of you with her feet.',
+    traits: ['Quick', 'Blunt', 'Wide awake at three'],
+    bio: [
+      { text: 'Nell works nights at a simulator that teams hire by the hour. She learns a driver the way her brother learns a tune, a bar at a time. Sometimes he rings her and plays half of something down the phone to see if she can finish it.' },
+      { text: 'She used to race a little red saloon with a white door. For the last two years she owned it, the car lived on a trailer. She could afford to enter a race or get the car there. She sold it to a man who lived beside a circuit.' },
+      { at: 62, text: 'She can sleep through roadworks, a car alarm and the man downstairs learning the trumpet. At the first clink of a spoon in a cup she is wide awake. For years that was the sound of her brother making tea before they hitched the trailer up.' },
+      { when: heard('night-rota'), text: 'The picture of the three names on the roof is her lock screen. She had to turn it sideways to get all three in. She knows how to crop a picture.' },
+      { when: heard('night-test'), text: 'She keeps a strip of black tape in her wallet. It used to be part of the first F in Duffy.' },
+    ],
+    moods: [
+      [75, 'If she finds you a tenth she rings you on the bus home. You can tell from the way she says hello.'],
+      [60, 'She will show you a bad lap now. You still have to sit through a very good one first.'],
+      [50, 'She saves her best questions for when the two of you are alone.'],
+      [0, 'She sends your times over as soon as she has them. There used to be a little note.'],
+    ],
+  },
+
   tabloid: {
     age: 55, from: 'Southend, England',
     line: 'Has the headline first, and then looks for the story that goes under it.',
