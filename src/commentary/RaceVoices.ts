@@ -9,6 +9,7 @@ import type { RaceEngine } from '../race/RaceEngine';
 import { Commentary } from './Commentary';
 import { RaceWatch } from './RaceWatch';
 import type { Beat } from './PreRace';
+import { LAP, STORIES } from './script/live';
 import { CIRCUIT_TALK, RACE } from './script/race';
 import { SHOW } from './script/show';
 import { TOLD } from './script/told';
@@ -39,7 +40,7 @@ export interface VoiceScreen extends RadioOutlet {
 const WAIT_MS = 2500;
 
 export class RaceVoices {
-  private readonly picker = new Picker([RACE, CIRCUIT_TALK, TOLD, SHOW], Math.floor(Math.random() * 0x7fffffff), 'f1sim.booth.said');
+  private readonly picker = new Picker([RACE, LAP, STORIES, CIRCUIT_TALK, TOLD, SHOW], Math.floor(Math.random() * 0x7fffffff), 'f1sim.booth.said');
   private settings: VoiceSettings = { radio: false, driver: 'off', commentary: false, captions: false, called: 'name' };
   private watch: RaceWatch | null = null;
   private talk: RadioTalk | null = null;
@@ -95,7 +96,10 @@ export class RaceVoices {
       return;
     }
     this.watch = new RaceWatch(engine);
-    this.talk = new RadioTalk(engine, this.watch, this.screen);
+    this.talk = new RadioTalk(engine, this.watch, this.screen, () => {
+      const { booth } = this.audio;
+      return this.commentary && booth.ready && this.settings.commentary ? booth.speaking ? 'talking' : 'quiet' : null;
+    });
     if (engine.config.kind !== 'practice' && !story) this.commentary = new Commentary(engine, this.watch, this.audio.booth, this.picker, Math.random, told);
     await Promise.race([this.fetch(engine), new Promise((r) => { window.setTimeout(r, WAIT_MS); })]);
     if (this.engine === engine && !show) await this.commentary?.welcome();

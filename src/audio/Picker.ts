@@ -79,6 +79,11 @@ export class Picker {
     return null;
   }
 
+  /** Whether `pick` would find something that was recorded. Uses nothing up. */
+  can(key: string, fills: Fills): boolean {
+    return [key, key + '~'].some((k) => this.options(k, fills, this.has ?? everything).length > 0);
+  }
+
   /** Marks a line as used. */
   use(id: string): void {
     this.used.set(id, ++this.count);
