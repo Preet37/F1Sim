@@ -166,6 +166,11 @@ export const STEERING_FEEL_IDS: SteeringFeelId[] = [
  * all the way round a held corner. Eased over 0.06 s, with the return at 2.2, that is 1.1
  * to 1.5 at 60 and 144 fps, the 2.0 g corner is held as well as before and the chicane
  * stays inside its bar. It costs 50 ms more to reach a corner's lock.
+ *
+ * NOT FOR SMALL TAPS AT SPEED. Easing everything took the wander on a 280 km/h straight from
+ * 3.2 m to 13.4 m. So above 180 to 200 km/h only lock past 0.1 to 0.2 is eased. Over twelve
+ * runs a case (three frame rates, four starts) the middle one went from 10.9 m to 3.3 m
+ * there, what it was with no easing, and the corners are as smooth. The 2.0 m bar at 280 is still missed.
  */
 export const DEFAULT_STEERING_FEEL: SteeringFeelId = 'settled';
 

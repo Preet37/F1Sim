@@ -100,6 +100,7 @@ export function feelFromEnv(): { id: string; cfg: Partial<InputConfig> } {
       keyboardSteerRate: f.keyboardSteerRate,
       keyboardCentreRate: f.keyboardCentreRate,
       keyboardSteerPublish: f.keyboardSteerPublish,
+      keyboardSteerSoftS: f.keyboardSteerSoftS,
     },
   };
 }
