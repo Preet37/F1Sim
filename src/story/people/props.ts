@@ -3,6 +3,7 @@ import type { Prop } from '../types';
 import type { Hold } from './grasp';
 import { TEAMS } from '../../data/teams';
 import { drawBack, drawEnvelope, drawFelt, drawPageOne, drawToJet, scrawl } from './letter';
+import { steering } from './vennPrints';
 import { seeded } from './motion';
 import { YOUR_LETTER, type Inside, type Papers, type Print } from './papers';
 import { bar, block, both, loop, moved, paper, wheel, type Solid } from './solids';
@@ -168,6 +169,7 @@ export function steeringWheel(m: THREE.Material): THREE.Group {
 }
 
 const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
+  trace: () => letterOf(steering),
   letter: ({ letter }) => letterOf(letter ?? YOUR_LETTER),
   post: ({ post, letter }) => letterOf(post ?? letter ?? YOUR_LETTER),
   card: ({ card }) => {

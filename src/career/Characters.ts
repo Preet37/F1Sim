@@ -82,6 +82,7 @@ export function characters(career: Career): CharacterView[] {
 
   if (known(n, 'backer')) add(written(s, 'backer'));
   if (known(n, 'producer')) add(written(s, 'producer'));
+  if (known(n, 'sparring')) add(written(s, 'sparring'));
   if (known(n, 'tabloid')) add(written(s, 'tabloid'));
   for (const who of ['clerk', 'nurse'] as const) if (known(n, who)) add(written(s, who));
   if (known(n, 'chauffeur')) add(written(s, 'chauffeur'));
@@ -133,6 +134,7 @@ function known(n: NarrativeState, who: StoryPerson): boolean {
 /** Their first name in somebody else's memory. A career begun when the engineer was called Inés still has that name in it. */
 const NAMED: Record<StoryPerson, RegExp> = {
   engineer: /\bOwen\b|Inés/, mentor: /\bWalt\b/, manager: /\bDominic\b/, journalist: /\bHanne\b/,
+  sparring: /\bMara\b/,
   standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/, producer: /\bPriya\b/, tabloid: /\bGordon\b/,
   clerk: /\bNeil\b/, nurse: /\bCarol\b/,
   chauffeur: /\bJet\b/,
@@ -144,14 +146,14 @@ function written(s: CareerState, who: StoryPerson): CharacterView {
   const p = PROFILES[who];
   const bond = Math.round(bondOf(n, who));
   const away = n.flags[AWAY[who] ?? ''] ? p.away : undefined;
-  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid' || who === 'clerk' || who === 'nurse' || who === 'chauffeur' || who === 'simulator';
+  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid' || who === 'clerk' || who === 'nurse' || who === 'chauffeur' || who === 'simulator' || who === 'sparring';
   const mine = who !== 'mentor' && who !== 'journalist' && !paddock && !away;
   const spare = who === 'standin' && !n.flags['ines-away'];
   return {
     id: who,
     kind: (CIRCLE as readonly string[]).includes(who) ? 'circle' : paddock ? 'paddock' : 'team',
     name: STORY_CAST[who].name,
-    role: away ? away.role : spare ? 'Stood in as your engineer' : STORY_CAST[who].role,
+    role: away ? away.role : spare ? 'Stood in as your engineer' : p.role?.(n) ?? STORY_CAST[who].role,
     ...(mine ? { teamId: s.teamId } : {}),
     portrait: STORY_CAST[who].portrait,
     age: p.age + yearsIn(s),

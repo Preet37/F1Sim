@@ -18,6 +18,7 @@ import { makeSling } from './sling';
 import { beside, chain, feetAfter, footAt, shiftTrip, through, turnTrip, walkTrip, type FootPose, type Gait, type Place, type Stance, type Trip } from './steps';
 
 export interface PersonOptions {
+  intercom?: boolean;
   /** How high a chair is. */
   seat?: number;
   /** One arm in a sling, from now on. */

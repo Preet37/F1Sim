@@ -12,8 +12,9 @@ import { fitted } from './helmet';
 import { SHAPES, type Shape } from './moods';
 import { fitFrames, nell, NELL_BASE, NIGHT_SHIFT, PHOTO_GRIP } from './nell';
 import { Person, type PersonOptions, type Skin } from './person';
+import { fitVenn } from './venn';
 import { makeProp } from './props';
-import { ALBION, KESTREL, teamCloth } from './team';
+import { ALBION, KESTREL, teamCloth, type TeamLook } from './team';
 import { eyeMaterial, furMaterial, hairMaterial, mouthMaterial, personMaterial } from './skin';
 
 export type { PersonOptions } from './person';
@@ -24,7 +25,11 @@ export { releasePictures } from './figure';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
 export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', 'simulator', 'clerk', 'nurse', 'chauffeur', 'fan', ...'abcdefghijkl'].map((x) => (x.length === 1 ? 'press-' + x : x)));
-export const hasActor = (id: string): boolean => BUILT.has(id);
+
+// Like the player, Mara is assembled from the driver kit, not a separate figure file.
+const MARA: DriverFace = { id: 'd', hair: 'curls', hairColour: 'brown' };
+const VENN: TeamLook = { colour: 0x1545aa, accent: 0x6cfff2, name: 'VENN' };
+export const hasActor = (id: string): boolean => id === 'sparring' || BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();
 /** A figure, kept: the same person in the next scene costs nothing. */
@@ -39,11 +44,12 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
 
 /** Somebody whole, and their pictures. */
 async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
-  if (id !== 'you' || !face) {
+  if (id !== 'sparring' && (id !== 'you' || !face)) {
     const figure = fitted(jointed(await figureOf(id))), base = id === 'simulator' ? NELL_BASE : id;
     return { figure, look: await pictures(base, base, figure, id === 'simulator') };
   }
-  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = jointed(assembled(suit, own, hair, dyeOf(f.hairColour, f.hair)));
+  const f = settled(id === 'sparring' ? MARA : face!), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), dye = dyeOf(f.hairColour, f.hair);
+  const figure = jointed(assembled(suit, own, hair, id === 'sparring' ? { ...dye, tone: [0.064, 0.014, 0.012], light: [0.31, 0.064, 0.049] } : dye));
   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
 }
 
@@ -57,9 +63,9 @@ async function pictures(id: string, clothes: string, figure: Figure, tintRoots =
 /** How much their clothes fall in folds, below the belt and above it. Ruth's coat is cut to hang; Ivan's race suit is off his shoulders, and what he has under it is thin. */
 const CLOTH: Record<string, [number, number]> = { ruth: [0.45, 0.35], ivan: [1, 1.25], rory: [1, 0.8], you: [1, 0.8], walt: [1, 0.6], dominic: [0.85, 0.45], hanne: [0.85, 0.45], owen: [1, 0.5] };
 
-/** Anybody in `BUILT`: the cast of the story by their `CastId`, and the career's own people. */
+/** The cast of the story by their `CastId`, and the career's own people. */
 export async function loadActor(id: string, options: PersonOptions = {}): Promise<Actor> {
-  const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = id === 'simulator' ? NIGHT_SHIFT : options.team ?? (id === 'rory' ? ALBION : KESTREL);
+  const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = id === 'simulator' ? NIGHT_SHIFT : id === 'sparring' ? VENN : options.team ?? (id === 'rory' ? ALBION : KESTREL);
   const wear = figure.header.team ? await teamCloth(own ? 'you-open' : id, plain, wearM, figure.header.team, look) : plain;
   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
   body.clothes = Clothes.of(figure.parts.get('wear')!.geometry, figure.header.bones);
@@ -80,16 +86,20 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
     object.add(s);
     if (name === 'hair') { const over = new THREE.SkinnedMesh(part.geometry, hairMaterial(hair, dye, true)); materials.push(over.material); over.name = 'hair-ends'; over.bind(body.skeleton, new THREE.Matrix4()); over.frustumCulled = false; over.receiveShadow = true; over.renderOrder = 1; object.add(over); }
   }
+  const removeKit = id === 'sparring' ? fitVenn(body, !!options.intercom) : undefined;
   const removeFrames = id === 'simulator' ? fitFrames(body) : undefined;
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest, shut,
     props: (p) => {
       const prop = makeProp(p, { number: look.number, ...options.papers });
       if (id === 'simulator' && p === 'phone') prop.holds = [null, PHOTO_GRIP];
+      // Her little finger reaches the edge of the screen. Fit all four fingers
+      // to the back instead of leaving the last two in Owen's resting pose.
+      if (id === 'sparring' && p === 'phone') delete prop.holds[1].idle;
       return prop;
     },
     hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
-    dispose: () => { removeFrames?.(); body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
+    dispose: () => { removeFrames?.(); removeKit?.(); body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
   }, body, options);
 }

@@ -6,6 +6,7 @@ import { MANNER, SAME, phrases } from './careerLines';
 import { STAGED } from './careerStaging';
 import { onTheRoad, roadReply, roadScene } from './roadTalk';
 import { nightReply, nightScene } from './nightDirection';
+import { stageClicks } from './clicksScene';
 import { playStaged, type SceneOptions } from './ScenePlayer';
 import type { Act, CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
 
@@ -50,17 +51,17 @@ function said(id: string, who: CastId, text: string, shots: readonly Shot[], moo
 function reply(moment: StoryMoment, who: CastId, text: string, index: number): (Line | Act)[] {
   const { id } = moment.event;
   return [
-    ...(text ? said(id, who, text, ['close', 'over', 'close'], MANNER[moment.speaker.id]) : []),
+    ...(text ? said(id, who, text, ['close', 'over', 'close'], moment.event.choices[index].replyMood ?? MANNER[moment.speaker.id]) : []),
     ...(STAGED[id]?.goes?.includes(index) ? [{ act: 'leave', who, shot: 'wide' } as const] : []),
   ];
 }
 
 export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene {
-  const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id], { id } = moment.event, staged = STAGED[id];
+  const who = actorOf(moment) as CastId, set = SET[place], mood = moment.event.mood ?? MANNER[moment.speaker.id], { id } = moment.event, staged = STAGED[id];
   const caption = moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`;
   if (onTheRoad(id)) return roadScene(moment, caption);
   const night = nightScene(moment, who);
-  return {
+  const scene: Scene = {
     id, set, light: staged?.light ?? night?.light ?? lightFor(set, moment.phase), caption,
     there: staged?.enters ? [] : [who],
     slips: moment.slips,
@@ -72,6 +73,7 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
       { ask: moment.choices.map((c, i) => ({ say: c.text, aloud: { written: talkAnswer(id, i) ?? c.text }, ...(c.hint && { hint: c.hint }), then: staged ? reply(moment, who, moment.event.choices[i].reply, i) : [] })) },
     ],
   };
+  return moment.event.arc === 'clicks' ? stageClicks(scene, moment) : scene;
 }
 
 export function playCareerTalk(

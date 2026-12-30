@@ -152,6 +152,19 @@ export class Air {
     this.swell(this.filter('bandpass', 1500, 1.4, o), level, t, long, 0.3);
   }
 
+  /** The spring in the switch and the little burst of static on release. */
+  radioClicks(): void {
+    for (const offset of [0.05, 0.34]) {
+      const at = this.ctx.currentTime + offset;
+      this.ping(1320, 0.047, at, 0.008);
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noise;
+      n.start(at, offset); n.stop(at + 0.09);
+      this.swell(this.filter('bandpass', 2280, 0.76, n), 0.14, at, 0.082, 0.08);
+      this.ping(850, 0.033, at + 0.08, 0.007);
+    }
+  }
+
   private knock(level: number): void {
     const t = this.ctx.currentTime + Math.random() * 0.2, hz = 1700 + Math.random() * 1800;
     for (let i = 0; i < 1 + Math.floor(Math.random() * 3); i++) this.ping(hz * (1 + i * 0.01), level, t + i * (0.11 + Math.random() * 0.08), 0.10);

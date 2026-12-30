@@ -1,3 +1,4 @@
+import type { Mood } from '../../story/types';
 import type { SaidKind } from '../Said';
 
 /**
@@ -28,7 +29,7 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse' | 'chauffeur' | 'simulator';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse' | 'chauffeur' | 'simulator' | 'sparring';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
@@ -76,6 +77,8 @@ export interface EventChoice {
   hint?: string;
   effects: Effects;
   reply: string;
+  /** Expression and gestures when the speaker answers the player. */
+  replyMood?: Mood;
   /** What is remembered: said back to the player later, and on the person's page. */
   memory?: string;
   /** Somebody else who hears about it. */
@@ -250,6 +253,8 @@ export interface CareerEvent {
   id: string;
   title: string;
   speaker: SpeakerId;
+  /** How the speaker looks when they start this conversation. */
+  mood?: Mood;
   phase: Phase;
   /** Only when it is not where this person usually talks. */
   place?: Place;
@@ -313,6 +318,7 @@ export const ARCS = {
   letters: 'Yours sincerely',
   jet: 'Not yet',
   night: 'The long way in',
+  clicks: 'Two clicks',
 } as const;
 
 export type ArcId = keyof typeof ARCS;

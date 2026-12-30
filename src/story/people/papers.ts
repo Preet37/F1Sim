@@ -1,3 +1,4 @@
+import { vennScreens, runnerUp } from './vennPrints';
 import { allowed } from '../only';
 import type { Flag, Scene } from '../types';
 import { drawLetter, wrapped, YOURS, type Page } from './letter';
@@ -46,6 +47,9 @@ export function pageOf(scene: Scene, flags: ReadonlySet<Flag>): Page | undefined
 
 const SCREEN: Record<string, Print> = {
   'night-rota': roof, 'night-test': board,
+  ...vennScreens,
+  'clicks-school': runnerUp,
+  'clicks-key': runnerUp,
   /** All of our stops since Bahrain: quick ones when we are nowhere, slow ones near the front. The numbers are not told. */
   'twelve-a': { key: 'stops', draw: (c) => {
     const g = c.getContext('2d')!, W = c.width, H = c.height, r = seeded('stops'); g.fillStyle = '#0f1620'; g.fillRect(0, 0, W, H); g.fillStyle = '#e8eef5'; g.font = `600 ${W * 0.088}px sans-serif`; g.fillText('Stops since Bahrain', W * 0.06, H * 0.10);

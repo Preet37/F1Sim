@@ -30,7 +30,7 @@ export type Mood =
  */
 export type Shot = 'wide' | 'two' | 'medium' | 'close' | 'over' | 'you' | 'insert' | 'react';
 /** `post` is a letter as well: the one that comes for you at the end. */
-export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key'
+export type Prop = 'trace' | 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key'
   /** Jet's: her book shut, the same book open at page one, a fan's hat, his letter in front of its envelope. */
   | 'book' | 'page' | 'hat' | 'lady'
   /** What she steers with. Hers alone, and only in the van. */
@@ -75,6 +75,10 @@ export interface Line {
   /** Who `react` looks at, or who is spoken to when it is not the driver. */
   on?: CastId;
   prop?: Prop;
+  /** Two short presses on a radio switch. */
+  radioClicks?: true;
+  /** How the listener takes the news, even before the camera cuts to them. */
+  reaction?: Mood;
   /** Seconds of silence before it. */
   wait?: number;
   /** Whoever says it is looking at the car, where there is one. */
@@ -128,6 +132,12 @@ export interface Scene {
   caption: string;
   /** Who is there when it opens. The driver always is. */
   there: CastId[];
+  /** Who is still wearing a radio headset. */
+  intercom?: CastId;
+  /** Defaults to a wide view while the caption is up. */
+  openingShot?: Shot;
+  /** Already in hand in the opening shot. */
+  carrying?: { who: CastId; prop: Prop };
   /** Names and numbers that are not said out loud, on the screen until you answer. */
   slips?: { label: string; value: string }[];
   /**

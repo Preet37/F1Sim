@@ -26,6 +26,8 @@ export interface Profile {
   traits: [string, string, string];
   bio: Paragraph[];
   moods: Moods;
+  /** A change of job the player knows about. */
+  role?: (n: NarrativeState) => string | undefined;
   /** Instead of the usual, while they are somewhere else. */
   away?: { role: string; mood: string };
 }
@@ -240,6 +242,26 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       [60, 'She will show you a bad lap now. You still have to sit through a very good one first.'],
       [50, 'She saves her best questions for when the two of you are alone.'],
       [0, 'She sends your times over as soon as she has them. There used to be a little note.'],
+    ],
+  },
+
+  sparring: {
+    age: 26, from: 'Coventry, England',
+    role: (n) => n.answers?.['clicks-key'] ? 'Club racer' : n.answers?.['clicks-school'] ? 'Simulator coach and club racer' : undefined,
+    line: 'You’ve probably spent more time behind her than behind anybody on the grid.',
+    traits: ['Frank', 'Competitive', 'A terrible passenger'],
+    bio: [
+      { text: 'Mara and her brother Len bought their first racing car from a man who wanted the wheels back. Len kept him talking while Mara tried to work out whether they could push it home on the brake discs.' },
+      { text: 'She came to the paddock with a pair of linked simulators. Racing drivers get in one. In the other, out of sight, Mara can be anybody from a backmarker on cold tyres to the stubborn sod holding up a train of faster cars.' },
+      { at: 60, text: 'The carpet on the passenger side of Len’s van has a bald patch just where the brake pedal would be. Mara says it was there when he bought it. Len bought it new.' },
+      { when: heard('clicks-school'), text: 'Her first change as a coach was to pull down the curtain. Drivers have to look each other in the eye when they get out.' },
+      { when: heard('clicks-key'), text: 'The last thing she did before she left was to put the seat in the blue car all the way back. She says it might as well be comfortable in there for the computer.' },
+    ],
+    moods: [
+      [72, 'She can tell from your shoulders which way you’re going to go. She’s told you how.'],
+      [55, 'She gives you the little nod drivers give each other across a collecting area.'],
+      [45, 'She’s still trying to work out how much you want to know.'],
+      [0, 'She’ll talk racing with you. Anything else and she looks for Len.'],
     ],
   },
 

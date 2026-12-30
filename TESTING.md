@@ -148,6 +148,13 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
 
 **Career → create a driver → F3 → race a season.**
 
+- **Two clicks.** Choose **Simulator racer** to meet Mara Venn as early as your first
+  season. Other backgrounds can meet her from the second season on. She can approach
+  after you finish P11 or lower behind your teammate, trailing by at least two races
+  with seven or more rounds left. Simulated races count. After **The blue car**, look
+  under **People → Mara Venn**. Reload before answering and check that she asks
+  the same question. After five conversations her page should remember your
+  answers, her job and how her own race went.
 - The **podium** now fires after a simulated round — flag → rostrum → press room →
   paddock. You had never seen this; it was built and unrouted (#13).
 - **Paddock → Into the garage** shows the garage scene with your car in it (#38).

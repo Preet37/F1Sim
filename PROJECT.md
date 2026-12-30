@@ -520,6 +520,7 @@ Run `npm run` to list. The important ones:
 | `probe:pitrules` | Who has the crew, how long a penalty may be put off, and what happens to a stop nobody made |
 | `probe:weekend` | Practice jobs, a race left part-way, sprints, and one engine too many |
 | `probe:story` | Every scene drawn in at least 84 careers is true, finishes, and is never about somebody who has left |
+| `node_modules/.bin/tsx scripts/probeTwoClicks.ts` | All 48 ways through [Two clicks](NEW_STORY.md) reach a fifth conversation in one season, survive a reload at every choice and agree with Mara's page. The dialogue matches the script. |
 | `probe:storymoments` | The eight races of Nineteen Letters start as written, their goals can be met and missed, the radio speaks once and in order, and how often a simulated driver wins them (`-- table`) |
 | `probe:press` | The consequence printed on an answer is the one that happens |
 | `probe:cockpit` | The driver's-eye views, photographed and measured |

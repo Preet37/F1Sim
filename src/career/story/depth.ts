@@ -55,6 +55,10 @@ const until = (now: (n: NarrativeState) => boolean, ...then: string[]): ((n: Nar
   return (n) => now(n) && !later(n);
 };
 
+const clubResult = (practice: number, radio: number) => both(
+  either(said('clicks-school'), said('clicks-key')), said('clicks-foot', practice), said('clicks-thumb', radio),
+);
+
 export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
   engineer: {
     wants: [
@@ -364,6 +368,31 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: until(said('night-six', 0), 'night-test'), text: 'You gave her the idea of charging for her time in laps. She asked for a whole morning.' },
       { when: said('night-test'), text: 'She got ten laps in the car. On the ninth the man who got the drive held out a board with her name on it.' },
       { when: said('night-off'), text: 'She turned down a night of work and watched the race at home. There are two people who know who she was cheering against. Her brother and you.' },
+    ],
+  },
+
+  sparring: {
+    wants: [
+      { text: 'To be allowed to finish a shift with the blue car in front.' },
+      { when: said('clicks-foot'), text: 'To get to the end of the straight in the saloon with her foot where she put it.' },
+      { when: said('clicks-school'), state: 'done', text: 'She sets the drills now. Nobody gets a pass for free.' },
+      { when: said('clicks-key'), state: 'lost', text: 'They kept the drill. The blue car drives itself now.' },
+    ],
+    fears: [
+      { at: 54, text: 'That one day she’ll get into a racing car and find she’s very good at being in the way and good for very little else.' },
+    ],
+    ties: [
+      { to: 'mentor', text: 'Walt beat her once in a simulator. She watched the replay. He’d driven straight across a field. She rang him up to ask how he’d got through the fence.' },
+    ],
+    changed: [
+      { when: until(said('clicks-foot', 0), 'clicks-school', 'clicks-key'), text: 'She kept the recording you practised with. You can hear the clicks, then you begging her to let you by just this once.' },
+      { when: until(said('clicks-foot', 1), 'clicks-school', 'clicks-key'), text: 'You taught her a way back round the inside. She calls it the long way home.' },
+      { when: clubResult(0, 0), text: 'Mara won by a bonnet with Len apologising in her ear. At the prize giving she made him go up for the cup.' },
+      { when: clubResult(1, 0), text: 'She lost by an inch. The photo in the kitchen has a greasy thumbprint where Len keeps showing people how little an inch is.' },
+      { when: clubResult(0, 1), text: 'She came second. On the side of the van is the bit of the race she likes best, a dead straight line where she used to lift.' },
+      { when: clubResult(1, 1), text: 'She won with the move she practised on you. Len got three orders off the back of that pit board.' },
+      { when: said('clicks-school'), text: 'You stood up for her at the debrief. She still sits next to you at every one she can get to.' },
+      { when: said('clicks-key', 0), text: 'Len put both surnames on the windows of the saloon. Mara measures the letters in yours whenever she thinks he’s been at them.' },
     ],
   },
 

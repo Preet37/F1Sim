@@ -82,6 +82,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   // He keeps his hands to himself until he forgets to. She has work to do with hers.
   clerk: { stand: ['clasp', 'clasp', 'hang'], talk: ['self', 'pinch', 'cup', 'calm'], lively: 0.7 },
   nurse: { stand: ['clasp', 'hip', 'clasp'], talk: ['calm', 'offer', 'one', 'cup'], lively: 0.8 },
+  sparring: { stand: ['hipLeft', 'hang', 'belt'], talk: ['blade', 'self', 'pinch', 'aside', 'roll'], lively: 1.05 },
   you: { stand: ['hip', 'belt', 'hipLeft'], talk: ['offer', 'calm'], lively: 0.4, loose: true },
 };
 

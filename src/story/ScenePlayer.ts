@@ -110,7 +110,7 @@ const REACH = 0.90;
 interface WayIn { mark: Mark; way: Route; at: number; how: Entrance }
 
 /** What is looked at past whoever holds it, because only they can read it. */
-const READ: ReadonlySet<Prop> = new Set<Prop>(['letter', 'post', 'phone', 'page']);
+const READ: ReadonlySet<Prop> = new Set<Prop>(['trace', 'letter', 'post', 'phone', 'page']);
 
 const facingOf = (a: Actor): { x: number; z: number } => ({ x: Math.sin(a.object.rotation.y), z: Math.cos(a.object.rotation.y) });
 
@@ -227,6 +227,10 @@ class ScenePlay {
       stage.ground(actor.object);
     }
     for (const [who, prop, to] of held) this.people.get(who)?.actor.practise(prop, to && this.people.get(to)?.actor);
+    if (scene.carrying) {
+      const p = this.people.get(scene.carrying.who);
+      if (p) this.give(p, scene.carrying.prop);
+    }
     if (scene.set === 'garage') this.park(stage);
     this.put('you', place.marks.driver);
     for (const id of scene.there) this.put(id, this.free()!);
@@ -259,7 +263,7 @@ class ScenePlay {
       for (const l of lines) this.voices.set(l, speak(l).catch(() => null));
       await Promise.race([Promise.all(lines.slice(0, 3).map((l) => this.voices.get(l))), new Promise((r) => setTimeout(r, 4000))]);
     }
-    this.show('wide', first ?? 'you', null);
+    this.show(scene.openingShot ?? 'wide', first ?? 'you', null);
     // Everybody is seen once while the screen is still black, so that nobody's entrance is a stutter.
     await stage.warm();
     const hidden = [...this.people.values()].filter((p) => !p.here);
@@ -282,7 +286,7 @@ class ScenePlay {
     const { team, helmet, face } = this.options;
     // In the second season his arm is better, and he and Rory have changed teams.
     const second = inSeasonTwo(this.scene.id), moved = second ? { rory: { ...KESTREL, number: ALBION.number }, ivan: { ...ALBION, number: 12 } }[id as string] : undefined;
-    const look = { sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
+    const look = { intercom: id === this.scene.intercom, sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
     try {
       return await loadActor(id, look);
     } catch (err) {
@@ -396,11 +400,18 @@ class ScenePlay {
       const h = this.people.get(holder ?? who)!, yaw = h.actor.object.rotation.y;
       // Where it will be. It is on its way there, or is still in a drawer, when the shot begins.
       const reads = READ.has(this.holding.get(h.id)!), off = reads && !between ? 0.28 : 0.42, there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * off, off === 0.42 ? -0.42 : -0.39, Math.cos(yaw) * off));
-      const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
+      // On the held shot of a trophy, follow the bowl above the hands.
+      const up = !between && !this.raising && this.holding.get(h.id) === 'trophy' ? new THREE.Vector3() : undefined;
+      const find = (out: THREE.Vector3): THREE.Vector3 => {
+        const at = h.actor.thing(out, up);
+        if (!at || at.distanceTo(there) >= 0.6) return out.copy(there);
+        return up ? at.addScaledVector(up, 0.13) : at;
+      };
       const thing = this.raising && reads ? there.clone() : find(new THREE.Vector3());
       f = between ? this.shots.hands(this.eyes(h.id), this.eyes(between), this.others(h.id, between)) : reads ? this.shots.reading(thing, yaw) : this.shots.insert(thing, h.id === 'you' ? this.eyes(listener) : this.eyes('you'), this.holding.get(h.id) === 'box');
       // All five columns: it is the last one that matters, and it is at the top on the right.
       if (this.holding.get(h.id) === 'page' && !between) { f.fov = 41; f.aim.add(new THREE.Vector3(Math.sin(yaw) * 0.075, 0, Math.cos(yaw) * 0.075)); }
+      if (up) f.fov = 43;
       follow = between ? null : find;
       facing = null;
     } else {
@@ -578,6 +589,7 @@ class ScenePlay {
     if (l.prop && p) this.give(p, l.prop);
     this.face(l.who, l.who === 'you' ? this.listener! : to, l.mood);
     if (l.car && this.car) p?.actor.look(this.car.root.position.clone().setY(0.55));
+    if (l.reaction) this.people.get(to)?.actor.feel(l.reaction);
     for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
     this.angle = l.van?.from ?? null;
@@ -589,6 +601,7 @@ class ScenePlay {
     if (this.skipping) return;
     if (l.gesture) p?.actor.act(l.gesture);
     this.write(l);
+    if (l.radioClicks) this.air?.radioClicks();
     p?.actor.talking(true);
     const voice = spoken?.play() ?? null;
     if (p) this.speaking = { person: p, voice, spoken };
