@@ -185,7 +185,9 @@ export class Body {
     this.p[arm].copy(this.off[arm]).applyQuaternion(this.q[B['clavicle' + s]]).add(this.p[B['clavicle' + s]]);
     const S = this.p[arm], [l1, l2] = r.lengths;
     const to = v1.set(a[0] * side, a[1], a[2]).multiplyScalar(L).applyQuaternion(f); if (lock && held > 0) to.lerp(v2.copy(lock.p).sub(S), held); to.add(by); let d = to.length(); const line = v2.copy(to).divideScalar(d || 1); d = clamp(d, Math.abs(l1 - l2) + 0.03, (l1 + l2) * 0.999);
-    const pole = v3.set((0.22 + a[9] + this.wide[i]) * side, -0.55, -0.80).applyQuaternion(f); pole.addScaledVector(line, -pole.dot(line)).normalize();
+    // An elbow looks behind while the arm hangs, at the floor while it reaches out, and ahead once the hand is over the shoulder.
+    const over = ease(-0.05, 0.60, w4.copy(line).applyQuaternion(qa.copy(f).invert()).y);
+    const pole = v3.set((0.22 + a[9] + this.wide[i]) * side, lerp(-0.55, -0.35, over), lerp(-0.80, 0.80, over)).applyQuaternion(f); pole.addScaledVector(line, -pole.dot(line)).normalize();
     const cos = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sin = Math.sqrt(1 - cos * cos);
     const A = v4.copy(line).multiplyScalar(cos).addScaledVector(pole, sin).normalize(), hinge = v5.copy(line).cross(pole).normalize();
     const wrist = v6.copy(S).addScaledVector(line, d), F = v7.copy(S).addScaledVector(A, l1).sub(wrist).negate().normalize();
@@ -243,7 +245,7 @@ function closest(a: V, b: V, c: V, d: V): [number, number] {
 /** Metres an arm is moved at the most. */
 const FAR = 0.24;
 const c0 = vec(), c1 = vec(), c2 = vec(), c3 = vec();
-const w0 = vec(), w1 = vec(), w2 = vec(), w3 = vec(), qo = new THREE.Quaternion();
+const w0 = vec(), w1 = vec(), w2 = vec(), w3 = vec(), w4 = vec(), qo = new THREE.Quaternion();
 const v1 = vec(), v2 = vec(), v3 = vec(), v4 = vec(), v5 = vec(), v6 = vec(), v7 = vec(), v8 = vec(), v9 = vec(), v10 = vec();
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), qd = new THREE.Quaternion(), qe = new THREE.Quaternion(), qg = new THREE.Quaternion(), tq = new THREE.Quaternion(), ta = new THREE.Quaternion(), tb = new THREE.Quaternion();
 const e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4(), b1 = vec(), b2 = vec(), b3 = vec();

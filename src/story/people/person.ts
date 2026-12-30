@@ -256,7 +256,7 @@ export class Person implements Actor {
     }
     const G = this.gait, lean = this.weight.x.step(this.weight.to, 1.9 * this.pace(), dt) * still * (1 - low), breath = Math.sin(t * (1.45 + 0.35 * (T.pace - 1)) + D[0].value(t, 0.1) * 0.7) * (1 + 0.3 * (T.pace - 1));
     const giggle = this.laugh.step(this.face.feeling === 'laugh' ? 1 : 0, 3, dt) * Math.max(0, Math.sin(t * 24)) * (0.55 + 0.45 * D[1].value(t, 0.6));
-    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.050 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low) + 0.035 * w;
+    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.050 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low) + 0.062 * w;
     // The side that carries is the high one, standing and walking, and the shoulders go the other way.
     h.roll = lean * 0.080 * over + this.sway(stride, w) * 2.6; h.yaw = -lean * 0.06 - stride * 0.12 * (0.6 + 0.4 * G.roll); h.pitch = 0.02 * w;
     P.knees = 0.05 + 0.16 * sat + 0.12 * squat; for (const l of this.skin.lap) l.influences[l.at] = low;
@@ -267,8 +267,9 @@ export class Person implements Actor {
       if (squat > 0.001) { const f = this.foot[1], k = squat; f.x -= s * 0.24 * k; f.z -= c * 0.24 * k; f.tip = -0.75 * k; f.lift = B.ball * Math.sin(0.75 * k) - B.ankle * (1 - Math.cos(0.75 * k)) + 0.05 * Math.sin(Math.PI * Math.sqrt(k)); }
     } else h.y = 0;
     const most = B.reach(this.foot, this.place, { x: h.x, z: h.z, yaw: h.yaw, roll: h.roll }) - B.hipHeight;
-    // Walking, the knee that carries gives a little, and the hips follow a softer line than the legs allow.
-    const want = h.y - 0.004 - (0.034 - 0.012 * G.bounce) * w - G.stoop * 0.12 * w, soft = 0.0015 + 0.010 * w; h.y = Math.min(want, most) - soft * Math.log(1 + Math.exp(-Math.abs(want - most) / soft));
+    // Walking, the hips are carried over a leg that is all but straight, highest in the middle of the step, and lowest with both feet down.
+    const want = h.y - 0.004 - 0.007 * w - G.stoop * 0.10 * w, soft = 0.0015; h.y = Math.min(want, most) - soft * Math.log(1 + Math.exp(-Math.abs(want - most) / soft));
+    if (this.trip && w > 0.01 && low < 0.01) h.y = Math.min(most, lerp(h.y, this.carriedOver(t, h, want), w));
 
     this.gazeAt(dt);
     const f = this.face, talk = this.talk += ((this.speaking ? 1 : 0) - this.talk) * (1 - Math.exp(-5 * dt)), nod = this.nodding(t) + this.knock.step(f.beat * talk, 14, dt) * 0.14 * T.nod, b = P.back;
@@ -286,6 +287,22 @@ export class Person implements Actor {
     this.dealing(); B.room = sat > 0.4 ? 0.6 : 2.5;
     B.apply(P, this.place, () => this.holding.step(dt, this.carried(t), 0.006 * f.beat, this.doing?.act === 'spray' ? 16 : 7.5));
     this.aimEyes(dt); this.paint();
+  }
+
+  private readonly later: [FootPose, FootPose] = [{ x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }, { x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }];
+  /**
+   * How high the hips are now, on a line without a corner in it. From one step to the next the legs allow a row of arches that meet in a
+   * point; the lowest of what is just behind and just ahead, and then the middle of that, is under every arch and has no points. It is also
+   * what bends the knee that has just taken the weight, and the one behind that is about to leave the floor.
+   */
+  private carriedOver(t: number, h: Pose['hip'], want: number): number {
+    const B = this.body, trip = this.trip!, high: number[] = [], n = 3, by = 0.062 / n / Math.sqrt(this.gait.speed); let sum = 0;
+    for (let k = -2 * n; k <= 2 * n; k++) {
+      const u = t - this.tripAt + k * by, place = trip.body(clamp(u, 0, trip.seconds)); for (const i of [0, 1] as const) footAt(trip, i, u, B.heel, B.ball, B.ankle, this.later[i]);
+      high.push(Math.min(want, B.reach(this.later, place, h) - B.hipHeight));
+    }
+    for (let k = 0; k <= 2 * n; k++) sum += Math.min(...high.slice(k, k + 2 * n + 1));
+    return sum / (2 * n + 1);
   }
 
   /** The hips go over the foot that is down. */
@@ -361,8 +378,8 @@ export class Person implements Actor {
       let to = [...base[i]] as Arm, rate = 7.2 * this.pace();
       if (how === 'hang' && w > 0.01) {
         // A pendulum from the shoulder: nearly straight behind, and the elbow gives as it comes forward.
-        const fwd = (i ? 1 : -1) * stride * this.gait.swing, on = Math.max(0, fwd), turn = 0.05 + (fwd > 0 ? 0.40 : 0.34) * fwd, long = 0.985 - 0.045 * on, hand = turn + 0.12 + 0.45 * on;
-        to[2] = lerp(to[2], long * Math.sin(turn), w); to[1] = lerp(to[1], -long * Math.cos(turn), w); to[0] -= 0.05 * w * on; to[4] = lerp(to[4], -Math.cos(hand), w); to[5] = lerp(to[5], Math.sin(hand), w); if (w > 0.2) rate = 26;
+        const fwd = (i ? 1 : -1) * stride * this.gait.swing, on = Math.max(0, fwd), turn = 0.10 + (fwd > 0 ? 0.36 : 0.32) * fwd, long = 0.972 - 0.034 * on, hand = turn + 0.12 + 0.45 * on;
+        to[2] = lerp(to[2], long * Math.sin(turn), w); to[1] = lerp(to[1], -long * Math.cos(turn), w); to[0] += w * (0.035 - 0.07 * on); to[4] = lerp(to[4], -Math.cos(hand), w); to[5] = lerp(to[5], Math.sin(hand), w); if (w > 0.2) rate = 40;
       }
       to[0] += 0.012 * this.drift[i].value(t, 0.4); to[2] += 0.014 * this.drift[i + 2].value(t, 0.33); to[11] += 0.06 * this.drift[i + 4].value(t, 0.25); to[10] += 0.08 * this.drift[i + 6].value(t, 0.3);
       if (this.gesture?.hands[i] && !this.holding.busy(i)) {

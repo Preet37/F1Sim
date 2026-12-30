@@ -46,7 +46,7 @@ export const STANDS: Record<Stand, [Arm, Arm]> = {
 const walks = (speed: number, step: number, swing: number, roll: number, stoop: number, bounce: number, wide: number, toe: number): Gait => ({ speed, step, swing, roll, stoop, bounce, wide, toe });
 /** Nobody walks like anybody else. Owen: long and loose, with his mind elsewhere. Ruth: small straight steps, hands that hardly move. Ivan: slow, wide, all shoulders. Rory: long steps with a spring in them. Walt: short ones, bent, with his toes out. Dominic: as if there were a mirror. */
 const GAITS: Record<string, Gait> = {
-  owen: walks(1.24, 1.03, 0.85, 0.9, 0.05, 1, 1, 0.12), ruth: walks(1.17, 0.88, 0.50, 0.75, 0, 0.7, 0.70, 0.06), ivan: walks(1.16, 1.0, 0.95, 1.5, 0.02, 0.9, 1.5, 0.22), rory: walks(1.36, 1.10, 1.25, 1.25, -0.01, 1.4, 0.9, 0.10),
+  owen: walks(1.24, 1.03, 0.85, 0.9, 0.05, 1, 1, 0.12), ruth: walks(1.15, 0.96, 0.50, 0.75, 0, 0.7, 0.70, 0.06), ivan: walks(1.16, 1.0, 0.95, 1.5, 0.02, 0.9, 1.5, 0.22), rory: walks(1.36, 1.10, 1.25, 1.25, -0.01, 1.4, 0.9, 0.10),
   walt: walks(0.98, 0.84, 0.60, 1.2, 0.10, 1.1, 1.35, 0.26), dominic: walks(1.26, 1.0, 0.85, 0.7, -0.02, 0.8, 0.9, 0.16), hanne: walks(1.30, 0.94, 0.80, 1.1, 0.03, 1, 0.65, 0.05), you: walks(1.25, 1.0, 1.0, 1.2, 0.02, 1, 1.15, 0.12),
 };
 export const gaitOf = (id: string): Gait => GAITS[id] ?? walks(1.26, 0.98, 0.9, 1, 0.02, 1, 1, 0.13);
@@ -91,6 +91,6 @@ export const DO = {
 } satisfies Record<string, Arm>;
 
 /** A cup over the head: past the face, not through it, and where it ends up. From between the shoulders, like every place a thing is carried. */
-export const LIFT = { over: [0, 0.02, 0.62], up: [0, 0.455, 0.175], tip: -0.10, out: 0.70 } as const;
+export const LIFT = { over: [0, 0.02, 0.62], up: [0, 0.56, 0.23], tip: -0.10, out: 0.30 } as const;
 /** The champagne: from the belt, over the heads of the other two. */
 export const SPRAY = { at: [0.03, -0.25, 0.278], turn: [0.54, 0, 0.24], out: 0.60 } as const;
