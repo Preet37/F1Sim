@@ -933,7 +933,7 @@ function idlePlayerInTheFirstGarage(
  * The thing being checked is that the hold is at the FRONT of the stop and not
  * added to the end of it, because those two produce the same stationary time
  * and completely different pit stops. At the front, the driver sits for five
- * seconds watching twenty-one people stand off his car and THEN has a full stop
+ * seconds watching twenty-three people stand off his car and THEN has a full stop
  * — which is why a five-second penalty is worth far more than five seconds, and
  * why staying out is sometimes the right call. Added to the end, the crew work
  * normally and the car simply sits there afterwards, which is not the rule and
@@ -1022,14 +1022,14 @@ function penaltyHold(): void {
  * the whole design.
  *
  * `CREW_LEGACY=1` runs it against the figure exactly as it shipped: the stock
- * build for all twenty-one, and every posture's `kneel` and `asymArm` forced to
+ * build for all twenty-three, and every posture's `kneel` and `asymArm` forced to
  * zero, which together IS the old `poseCrew` — one build, one flat colour, and
  * a pose mirrored about x = 0. Nothing test-only is left in `src/` for it; the
  * old figure is reproduced by feeding the new one its own neutral inputs.
  */
 const CREW_LEGACY = process.env.CREW_LEGACY === '1';
 
-/** The postures the choreography actually puts the twenty-one crew into. */
+/** The postures the choreography actually puts the twenty-three crew into. */
 const WORKING_POSTURES: PostureName[] = ['ready', 'gun', 'fit', 'carry', 'jack', 'stand'];
 
 /** The postures a person is meant to be down on one knee in. */
@@ -1064,7 +1064,7 @@ function buildFor(i: number): CrewBuild {
 function crewAnatomy(): void {
   const n = PIT_CREW_SIZE;
 
-  // ---- 1. Twenty-one people, or one person twenty-one times ---------------
+  // ---- 1. Twenty-three people, or one person twenty-three times ---------------
   //
   // Stature is measured STANDING, because the bounding box of a crouching
   // figure is how low the crouch is and not how tall the person is — the first
@@ -1095,8 +1095,8 @@ function crewAnatomy(): void {
     'm2  (ratio ' + aRatio.toFixed(2) + ')');
 
   if (signatures.size < 12) {
-    fail('the twenty-one crew draw as ' + signatures.size + ' distinct figures. ' +
-      'A pit crew is twenty-one people, and a row of identical figures is what ' +
+    fail('the twenty-three crew draw as ' + signatures.size + ' distinct figures. ' +
+      'A pit crew is twenty-three people, and a row of identical figures is what ' +
       '"the people are like legos" describes — the giveaway is not that a piece ' +
       'is blocky, it is that every piece is the same piece.');
   }

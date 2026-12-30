@@ -79,14 +79,14 @@ def lid(p, w, around=88, up=60):
             a = 2 * math.pi * i / around - math.pi
             ce, se, ahead = math.cos(e), math.sin(e), max(0, math.cos(a))
             wide = abs(math.sin(a)) ** 3
-            r = np.array([.126 * math.sin(a) * ce, .140 * se if se > 0 else .160 * se, (.152 if ahead else .150) * math.cos(a) * ce])
+            r = np.array([.118 * math.sin(a) * ce, .130 * se if se > 0 else .150 * se, (.143 if ahead else .141) * math.cos(a) * ce])
             low = soft(.05, .75, -se)
             r[0] *= 1 + .05 * wide * math.exp(-((e + .28) / .30) ** 2) - .10 * low            # cheeks, then in at the neck
             r[2] += .034 * ahead ** 2 * low - .020 * (1 - ahead) * low
             r[2] -= .012 * soft(.35, .95, se) * ahead                                        # the brow falls back
             r[2] -= .010 * math.exp(-((e - .55) / .25) ** 2) * (1 if math.cos(a) < 0 else 0) * abs(math.cos(a))
-            up_, down = .43 - .16 * (1 - ahead) ** 2, -.30 + .10 * (1 - ahead) ** 2
-            visor = soft(1.42, 1.36, abs(a)) * soft(down - .035, down + .035, e) * soft(up_ + .035, up_ - .035, e)
+            up_, down = .47 - .15 * (1 - ahead) ** 2, -.27 + .10 * (1 - ahead) ** 2
+            visor = soft(1.55, 1.49, abs(a)) * soft(down - .035, down + .035, e) * soft(up_ + .035, up_ - .035, e)
             r *= 1 + .030 * visor
             crest = soft(.030, .016, abs(r[0])) * soft(.45, .75, e) * .006                 # a rib over the top
             r *= 1 + crest / max(.05, np.linalg.norm(r))
@@ -120,7 +120,7 @@ def pads(ob):
 
 
 def parts(fine):
-    ps = [suit(v, w, v, 2 if fine else 1), boots(v, w)]
+    ps = [suit(v, w, v, 2 if fine else 1, roomy=0. if STAFF else 1.), boots(v, w)]
     if STAFF:
         ps += [*cap(v, w), *([] if fine else [bare(v, w)])]
     else:
@@ -246,13 +246,13 @@ def dress(place, part):
     # Names on the chest and across the back.
     put(suit_ & body_ & front, PALE, word('NORDVEK', x, y - sh[1] + .108, .027)[..., None])
     put(suit_ & body_ & front & (x > 0), PALE, word('SPECTRA', x - .072, y - hip[1] - .195, .014)[..., None])
-    put(suit_ & body_ & ~front, PALE, word('NORDVEK', -x, y - sh[1] + .135, .036)[..., None]); put(suit_ & body_ & ~front, PALE, word('TITAN', -x, y - sh[1] + .205, .024)[..., None])
+    put(suit_ & body_ & ~front, PALE, word('NORDVEK', -x, y - sh[1] + .140, .028)[..., None]); put(suit_ & body_ & ~front, PALE, word('TITAN', -x, y - sh[1] + .200, .022)[..., None])
     # Knee pads.
     k = np.maximum(np.abs(ax - knee[0]) / .058, np.abs(y - knee[1] + .01) / .094); r = (np.abs((ax - knee[0]) / .060) ** 3 + np.abs((y - knee[1] + .01) / .096) ** 3) ** (1 / 3)
     kn = suit_ & leg & (z > knee[2] + .012); put(kn, (0, 0, 0), smooth(1.02, .99, r)[..., None]); put(kn, PALE, line(r - 1.03, .025)[..., None] * .9); put(kn & (np.abs(((y - knee[1]) % .030) - .015) < .0014), ACCENT, smooth(.94, .90, r)[..., None] * .8)
     put(suit_, (0, 0, 0), smooth(armlen * .955, armlen * .965, along)[..., None] * arm[..., None]); neck = at('neck01____head')
     put(suit_ & (np.hypot(ax, z - neck[2]) < .085), (0, 0, 0), smooth(neck[1] - .006, neck[1] - .002, y)[..., None])
-    shine[suit_] = .06; shine[kn & (r < 1)] = .30
+    shine[kn & (r < 1)] = .22
     # --- boots
     put(boot, (0, 0, 0)); put(suit_ & (y < knee[1]), (0, 0, 0), line(hem - .004, .0035)[..., None] * .8); put(boot, PALE, (line(low - .016, .0045))[..., None]); put(boot, TEAM, (line(low - .075 - (z - foot[2]) * .30, .010) * (low > .03))[..., None]); shine[boot] = .42
     # --- gloves: dark palms, the team's colour over the knuckles, a pale strap
@@ -261,10 +261,16 @@ def dress(place, part):
     put(glove, (0, 0, 0)); outer = glove & (fb > .004); put(outer, TEAM, (edge(fa - reach * .30) * edge(reach * 1.02 - fa))[..., None]); put(outer, (0, 0, 0), (line(fa - reach * .62, .002) + line(across, .0016))[..., None]); put(outer & (fa > reach * 1.1), TEAM, (line((fa - reach * 1.35) , .010))[..., None] * .9); put(glove, PALE, line(fa - .012, .0055)[..., None]); shine[glove] = .16
     # --- the helmet
     _, mid = lid(v, w, 8, 4); q = np.stack([x, y, z], -1) - mid; el_ = np.arctan2(q[..., 1], np.hypot(q[..., 0], q[..., 2])); az = np.arctan2(np.abs(q[..., 0]), q[..., 2]); ahead = np.clip(np.cos(az), 0, 1)
-    top, bottom = .43 - .16 * (1 - ahead) ** 2, -.30 + .10 * (1 - ahead) ** 2; vis = np.minimum(np.minimum(top - el_, el_ - bottom), (1.40 - az) * .8)
-    put(shell, TEAM); sweep = el_ - (.62 - .30 * np.abs(az - 1.6)); put(shell, ACCENT, (line(ax, .020) * edge(el_ - .5))[..., None]); put(shell, PALE, (line(ax - .0235, .0030) * edge(el_ - .5))[..., None])
-    put(shell, PALE, (line(sweep + .30, .045) * edge(az - 1.45, .01))[..., None]); put(shell, ACCENT, (line(sweep + .42, .055) * edge(az - 1.45, .01))[..., None])
-    put(shell, (0, 0, 0), smooth(-.075, -.045, vis)[..., None]); gl = shell & (vis > .0); put(gl, np.array(ACCENT) * .35); put(shell, PALE, (line(vis + .012, .004) * edge(az * 0 + 1))[..., None] * .55)
+    top, bottom = .47 - .15 * (1 - ahead) ** 2, -.27 + .10 * (1 - ahead) ** 2; vis = np.minimum(np.minimum(top - el_, el_ - bottom), (1.53 - az) * .8)
+    # The team's own colour, a pale band over the crown, dark round the back of the neck and up behind the visor.
+    put(shell, TEAM); crown = edge(el_ - .5) + (az > 1.6) * edge(el_ + .1); band = .030 + .012 * np.clip(q[..., 2] / .14, -1, 1)
+    sweep = el_ - (.40 - .62 * (az - 1.45)); behind = edge(az - 1.40, .01)
+    put(shell, ACCENT, (behind * smooth(.004, -.004, sweep))[..., None]); put(shell, PALE, (behind * line(sweep, .030))[..., None]); put(shell, ACCENT, (behind * line(sweep - .075, .018))[..., None])
+    put(shell, ACCENT, (edge(band + .010 - ax) * np.clip(crown, 0, 1))[..., None]); put(shell, PALE, (edge(band - ax) * np.clip(crown, 0, 1))[..., None])
+    put(shell, ACCENT, (edge(-.40 - el_, .01))[..., None])
+    # Over the visor a dark strip with the maker on it.
+    strip = (az < 1.0) & (el_ > top) & (el_ < top + .20); put(shell & strip, (0, 0, 0)); put(shell & strip, PALE, word('NORDVEK', q[..., 0], (el_ - top - .115) * .14, .013)[..., None])
+    put(shell, (0, 0, 0), smooth(-.075, -.045, vis)[..., None]); gl = shell & (vis > .0); put(gl, np.array(ACCENT) * .35)
     for k in (-1, 0, 1):
         put(shell & (az < .42), (0, 0, 0), (line(el_ + .50 + k * .055, .013) * edge(.30 - np.abs(az), .01))[..., None])
     pivot = np.hypot(q[..., 2] + .000, q[..., 1] - .010); put(shell & (ax > .10), (0, 0, 0), edge(.018 - pivot)[..., None]); put(shell & (ax > .10), PALE, line(pivot - .013, .0016)[..., None]); put(shell, (0, 0, 0), smooth(-1.10, -1.14, el_)[..., None])
@@ -277,8 +283,8 @@ if STAFF:
         I.fromarray((px.clip(0, 1) * 255 + .5).astype('u1')).save(OUT + WHO + '-' + file + '.webp', quality=88, method=6)
 else:
     n = painted.node_tree; e = next(q for q in n.nodes if q.type == 'EMISSION'); colour = next(q for q in n.nodes if q.type == 'VERTEX_COLOR')
-    S.render.bake.margin = 0; colour.layer_name = 'part'; raw = baked('EMIT', 2048, 'part'); on = raw[..., 3] > .5; part = np.where(on, (raw[..., 0] * 4).astype(int), -1)
-    g = n.nodes.new('ShaderNodeNewGeometry'); add = n.nodes.new('ShaderNodeVectorMath'); add.inputs[1].default_value = (3, 3, 3); n.links.new(g.outputs['Position'], add.inputs[0]); n.links.new(add.outputs[0], e.inputs[0]); place = baked('EMIT', 2048, 'place')[..., :3] - 3
+    S.render.bake.margin = 0; colour.layer_name = 'part'; raw = baked('EMIT', 3072, 'part'); on = raw[..., 3] > .5; part = np.where(on, (raw[..., 0] * 4).astype(int), -1)
+    g = n.nodes.new('ShaderNodeNewGeometry'); add = n.nodes.new('ShaderNodeVectorMath'); add.inputs[1].default_value = (3, 3, 3); n.links.new(g.outputs['Position'], add.inputs[0]); n.links.new(add.outputs[0], e.inputs[0]); place = baked('EMIT', 3072, 'place')[..., :3] - 3
     S.render.bake.margin = 6; kit = dress(place, part) * on[..., None]; k = halve(np.repeat(on[..., None].astype('f4'), 4, -1)); kit = halve(kit) / k.clip(1e-3); full = k[..., 0] > .01
     for _ in range(6):                                           # past the edge of every piece, or the joins show
         m = np.zeros_like(kit); t = np.zeros(full.shape, 'f4')

@@ -38,7 +38,7 @@ import { Rng } from '../core/MathUtils';
  * The user's own reference diagram adds a SPARE JACK operator standing by at
  * each end in case the first jack is damaged, and a spotter; both are in
  * `PIT_CREW`. Twelve on the wheels, two jacks, two spares, two stabilisers, two
- * on the wing, one spotter — twenty-one.
+ * on the wing, one spotter — twenty-three.
  *
  * THE TIME. The same source: "A pit stop typically takes approximately 3
  * seconds to complete", and "McLaren holds the current world record for the
@@ -103,7 +103,9 @@ export type PitRole =
   /** Front wing: steadies it, and changes the flap angle if asked. */
   | 'front-wing'
   /** Watches the lane and the car's approach, and calls the release. */
-  | 'spotter';
+  | 'spotter'
+  /** Stands by with an extinguisher in hand, and hopes to go home without using it. */
+  | 'fire';
 
 /**
  * One member of the crew, and where they stand.
@@ -147,8 +149,9 @@ const REAR_AXLE_Z = -1.68;
 /**
  * Every job over the wall, in one list.
  *
- * Twenty-one people. Count them: twelve on the wheels, two jacks, two spare
- * jacks, two stabilisers, two on the front wing, one spotter. That is the crew
+ * Twenty-three people. Count them: twelve on the wheels, two jacks, two spare
+ * jacks, two stabilisers, two on the front wing, one spotter, two on fire
+ * watch. That is the crew
  * in the reference diagram and it is the crew that appears in the pit lane.
  *
  * The three per wheel are stacked, not spread out. The gunman is ON the nut;
@@ -209,10 +212,14 @@ export const PIT_CREW: readonly CrewStation[] = (() => {
   // the car without standing in the fast lane it is coming down.
   out.push({ role: 'spotter', corner: null, x: 1.6, z: REAR_AXLE_Z - 2.7, heading: -0.25 });
 
+  // On fire watch, with the bottle already off its hook.
+  out.push({ role: 'fire', corner: null, x: 2.6, z: REAR_AXLE_Z - 1.9, heading: -0.5 });
+  out.push({ role: 'fire', corner: null, x: 3.6, z: REAR_AXLE_Z - 1.0, heading: -0.9 });
+
   return out;
 })();
 
-/** How many people go over the wall. Twenty-one, and it is checked. */
+/** How many people go over the wall. Twenty-three, and it is checked. */
 export const PIT_CREW_SIZE = PIT_CREW.length;
 
 // ===========================================================================
@@ -352,7 +359,7 @@ export interface PitStopRequest {
    *
    * It is a state at the FRONT of the stop and not a number added to the end of
    * it, and the difference is the whole point: for five seconds the car sits
-   * there with twenty-one people visibly standing off it, and only then does
+   * there with twenty-three people visibly standing off it, and only then does
    * anything happen. That is why a five-second penalty costs a driver far more
    * than five seconds — the stop still has to happen afterwards, at full
    * length — and it is the only version of the rule a player can watch.

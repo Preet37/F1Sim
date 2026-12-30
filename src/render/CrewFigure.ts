@@ -13,7 +13,7 @@ import { PartsBin, chamferBox, chamferCylinder } from './ChamferKit';
  *     and on the pit wall stands, never moving. They want to be merged into the
  *     paddock's one static buffer and then cost nothing at all, for ever.
  *
- *   - the ones WORKING. Twenty-one of them around one car, all moving, all
+ *   - the ones WORKING. Twenty-three of them around one car, all moving, all
  *     doing different things, for about two and a half seconds. They want to be
  *     instanced and re-posed every frame — and there is only ever one such
  *     group, because only one car is being serviced in front of the player at a
@@ -75,13 +75,13 @@ const KNEE_GROUND_M = 0.11;
  *
  * The first half was the torso, and it was fixed: three chamfered boxes became
  * oval sections with ball shoulders and a wrapped visor. It did not answer the
- * complaint, because **all twenty-one of them were the same build in one flat
- * team colour, standing in mirror-symmetric poses.** Twenty-one copies of one
+ * complaint, because **all twenty-three of them were the same build in one flat
+ * team colour, standing in mirror-symmetric poses.** Twenty-three copies of one
  * good figure is a shelf of one good figure, and a shelf of identical figures is
  * what a box of Lego actually is — the giveaway is not that a piece is blocky,
  * it is that every piece is the same piece.
  *
- * A crew reads as twenty-one people when three things are true, and they are the
+ * A crew reads as twenty-three people when three things are true, and they are the
  * three fields below:
  *
  *   - they are not all the same SIZE. `reference/target/89.png` is two people in
@@ -95,8 +95,8 @@ const KNEE_GROUND_M = 0.11;
  * All three are carried per figure with **no extra geometry and no extra draw
  * call**: size and girth ride in the per-part instance MATRIX, colour rides in
  * the per-part instance COLOUR, and the kneeling side is a pose parameter. The
- * cost of twenty-one different people is therefore the same as the cost of
- * twenty-one identical ones, which is the only reason it is affordable to do at
+ * cost of twenty-three different people is therefore the same as the cost of
+ * twenty-three identical ones, which is the only reason it is affordable to do at
  * all.
  */
 export interface CrewBuild {
@@ -126,7 +126,7 @@ export interface CrewBuild {
  * builds — one size, one flat colour, both knees at the same height — which is
  * what makes it the right default for a caller that does not care and the right
  * control arm for a probe that does. `CREW_LEGACY=1 npm run probe:pitcrew`
- * feeds this to all twenty-one and fails 11 anatomy checks.
+ * feeds this to all twenty-three and fails 11 anatomy checks.
  */
 export const CREW_BUILD_STOCK: CrewBuild = {
   height: 1, girth: 1, kneelSide: 1, armBias: 0,
@@ -142,8 +142,8 @@ function r1(seed: number): number {
 /**
  * One person, from a seed.
  *
- * Deterministic, because the twenty-one people at your garage have to be the
- * same twenty-one people every time you come down the pit lane — a crew that
+ * Deterministic, because the twenty-three people at your garage have to be the
+ * same twenty-three people every time you come down the pit lane — a crew that
  * reshuffles its bodies between stops is worse than a crew of clones.
  *
  * The ranges are real adult ranges rather than decorative ones: 1.67m to 1.89m
@@ -193,7 +193,7 @@ export function crewBuild(seed: number): CrewBuild {
     /**
      * Helmets, weighted rather than split three ways.
      *
-     * An even third-each split put a pale helmet on seven of twenty-one people,
+     * An even third-each split put a pale helmet on seven of twenty-three people,
      * and a pale sphere is the brightest thing on a figure — so a crew read as
      * a scatter of white balls over a blue mass, which is the last of the lego
      * cue after the overalls were fixed.
@@ -333,7 +333,7 @@ export const POSTURES = {
    *
    * The arms are nearly STRAIGHT and pointing down-forward, not bent out in
    * front. It is worth being exact about, because it is the pose twelve of the
-   * twenty-one are in for most of the stop and it was the thing that made the
+   * twenty-three are in for most of the stop and it was the thing that made the
    * first version read as a crowd of zombies: with the shoulders at 0.81m and
    * the wheel nut at 0.36m about 0.35m forward, the arm has to run down at
    * about 37 degrees from vertical and it has to reach — an elbow folded to a
@@ -649,7 +649,7 @@ function boneMatrix(
  * `out` is filled thigh L, thigh R,
  * shin L, shin R, torso, head, upper arm L, upper arm R, forearm L, forearm R —
  * which is the order `CrewBody` counts them in. Ten matrices, written into caller-owned objects: this runs for
- * twenty-one figures every frame and must not allocate.
+ * twenty-three figures every frame and must not allocate.
  *
  * `build` is where a person's girth arrives: it is a scale in each PART's own
  * frame, so it costs nothing at all — no second geometry, no second draw call,

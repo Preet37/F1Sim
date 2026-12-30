@@ -78,7 +78,7 @@ def smooth(a, b, x):
 TEAM, ACCENT, PALE, DARK = np.eye(4)[:, :3]          # dark is none of the three
 
 
-def suit(p, w, rest, levels=2, folds=1., jacket=False):
+def suit(p, w, rest, levels=2, folds=1., jacket=False, roomy=0.):
     """`p` the body as posed, `rest` the same body standing: paint and cut follow that."""
     J, R = joints(p), joints(rest)
     hand = share(w, 'wrist', 'finger', 'metacarpal'); foot = share(w, 'foot', 'toe'); head = share(w, 'head', 'jaw', 'neck03', 'oris', 'levator', 'risorius', 'tongue', 'special', 'temporalis', 'orbicularis', 'oculi', 'eye')
@@ -93,6 +93,10 @@ def suit(p, w, rest, levels=2, folds=1., jacket=False):
     q = relax(ob, q, .5 * (1 - neck), 190 if levels > 1 else 48)
     if jacket:
         q = hang(q, arm, neck)
+    if roomy:
+        # Overalls hang from the seat: nothing of what is under them there is to be seen.
+        seat = R['upperleg01.L____head'][1] * .1
+        q = relax(ob, q, .5 * np.exp(-((r[:, 1] - seat - .01) / .13) ** 2) * (np.abs(r[:, 0]) < .26) * min(1, roomy), 420 if levels > 1 else 105)
     move(ob, q); n = normals(ob)
     loose = .012 + .010 * np.clip(leg, 0, 1) + .006 * np.clip(arm, 0, 1)
     fold = np.zeros(len(q))
@@ -105,6 +109,12 @@ def suit(p, w, rest, levels=2, folds=1., jacket=False):
             wave = (d @ ax) / .021 + 1.5 * noise(q, 26, 3)
             fold += near * size * (np.abs(np.sin(wave)) ** .7 * 2 - 1.2)
     drape = noise(q * [1, .35, 1], 38, 7) * .5 + noise(q, 17, 9) * .5
+    if roomy:
+        low = smooth(J['foot.L____head'][1] * .1 + .02, J['lowerleg01.L____head'][1] * .1, q[:, 1]); shin = np.clip(leg, 0, 1)
+        loose = loose + roomy * (.009 + .012 * shin * low + .007 * np.clip(arm, 0, 1) + .010 * np.exp(-((r[:, 1] - R['upperleg01.L____head'][1] * .1) / .13) ** 2) * (arm < .3))
+        # Long slack creases: down the legs, round the sleeves, slanting across the back.
+        crease = 1 - np.abs(noise(q * [1, .55, 1] + [0, 0, .3], 13, 21)) * 2.6
+        drape = drape + roomy * 1.5 * np.clip(crease, -.8, 1)
     calm = (1 - neck)
     q = q + n * (loose * (1 - neck * .45) + (fold * .0034 + drape * .0026) * calm * folds)[:, None]
     move(ob, q)

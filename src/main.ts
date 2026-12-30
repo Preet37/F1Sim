@@ -889,7 +889,7 @@ class Game {
       tab: 'Paddock',
       where: 'Crew chief',
       title: 'The stop',
-      sub: 'Twenty-one people, four wheels, about two seconds. '
+      sub: 'Twenty-three people, four wheels, about two seconds. '
         + 'Slow it down and watch who is waiting for whom.',
       back: () => this.showGarage(team.id),
     });

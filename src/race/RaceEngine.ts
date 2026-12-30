@@ -4566,7 +4566,7 @@ export class RaceEngine {
     // Written into the car's own view object rather than returned as a fresh
     // one. The renderer asks this for every car in a box on every frame and the
     // crew asks it again, and a stop is the one moment in a race when the
-    // frame budget is already being spent on twenty-one animated figures.
+    // frame budget is already being spent on twenty-three animated figures.
     const v = box.view;
     v.active = car.inPitBox;
     v.elapsedS = box.elapsedS;

@@ -254,7 +254,7 @@ export function buildPitBoxMarker(track: TrackSpline, player: CarEntry): PitBoxM
   // box. Something standing up, above the line of the pit wall, is not.
   //
   // It stands on the FAST LANE side and set back up the lane, clear of the
-  // twenty-one people who are about to be working in the box — see the note on
+  // twenty-three people who are about to be working in the box — see the note on
   // `MAST_H` for what the previous arrangement did to the view.
   {
     const mastMat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.5, metalness: 0.4, transparent: true });

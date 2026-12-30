@@ -237,7 +237,7 @@ const BEND = /* glsl */`
 
 /** The suit itself. `rig` when the figure is bent on the GPU. */
 export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0 });
   const helmeted = who === 'crew';
   if (typeof document !== 'undefined') {
     const read = (url: URL): THREE.Texture => {
@@ -248,7 +248,7 @@ export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): T
     };
     m.map = read(who === 'crew' ? new URL('./crew/crew-kit.webp', import.meta.url) : new URL('./crew/staff-kit.webp', import.meta.url));
     m.normalMap = read(who === 'crew' ? new URL('./crew/crew-folds.webp', import.meta.url) : new URL('./crew/staff-folds.webp', import.meta.url));
-    m.normalScale.set(1.2, -1.2);
+    m.normalScale.set(who === 'crew' ? 2.1 : 1.2, who === 'crew' ? -2.1 : -1.2);
   }
   m.onBeforeCompile = (s) => {
     if (rig) s.uniforms.uRig = { value: rig };

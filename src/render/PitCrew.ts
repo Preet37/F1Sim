@@ -5,7 +5,7 @@ import { CREW_BONES, LEFT, RIGHT, solveCrew, solved, type Size } from './CrewPos
 import { CrewMoves, ease, type Cue, type JackProp } from './CrewMoves';
 import {
   FRONT_JACK, GANTRY_Y, GUN_AIR, HOSE_DROP, HUBS, Hoses, LIGHT_AT, LooseWheels, REAR_JACK,
-  driverGeometry, gunGeometry, jackBase, jackLever, type JackPlan,
+  bottleGeometry, controlGeometry, driverGeometry, gunGeometry, jackBase, jackLever, type JackPlan,
 } from './PitKit';
 import type { CarVisual } from './CarMesh';
 import { cornerClock, makeCornerClock, PIT_CREW, JACKS_DOWN_S, RELEASE_REACTION_S, type PitStopProgress, type PitStopResult } from '../race/PitStopChoreography';
@@ -18,7 +18,7 @@ import type { CarEntry } from '../race/CarEntry';
 /**
  * The pit crew, doing a pit stop.
  *
- * Twenty-one people with their guns, wheels, jacks and the light that lets the
+ * Twenty-three people with their guns, wheels, jacks and the light that lets the
  * driver go. All of it follows `RaceEngine.pitStopOf`, the same stop the race is
  * counting down, so a nut turns on the screen when it turns in the timing, and
  * the corner with a crossed nut is the one everybody is waiting for.
@@ -129,7 +129,7 @@ export function buildPitCrew(quality: 'low' | 'high', spare = false): PitCrewSce
     stage.add(mesh); disposables.push(geo, mesh);
     return mesh;
   };
-  const guns = instanced(gunGeometry(full), 4), drivers = instanced(driverGeometry(full), 2);
+  const guns = instanced(gunGeometry(full), 4), drivers = instanced(driverGeometry(full), 2), control = instanced(controlGeometry(), 1), bottles = instanced(bottleGeometry(full), 2);
   const levers = [instanced(jackLever(FRONT_JACK, full), 2), instanced(jackLever(REAR_JACK, full), 2)];
   const bases = [instanced(jackBase(FRONT_JACK, full), 2), instanced(jackBase(REAR_JACK, full), 2)];
   const hoses = new Hoses(4, full ? 22 : 10, full ? 8 : 5, hose);
@@ -352,14 +352,14 @@ export function buildPitCrew(quality: 'low' | 'high', spare = false): PitCrewSce
       patches.instanceMatrix.needsUpdate = true;
       if (dressed !== frame.teamId) {
         dressed = frame.teamId;
-        // The team's colour with dark sleeves, and everybody's helmet in its second colour.
+        // The team's colour with dark sleeves. Helmets too, but for the ones a driver looks for: the jacks and the light.
         const main = new THREE.Color(frame.teamColour), trim = new THREE.Color(frame.teamAccent);
         const bright = (c: THREE.Color): number => c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
         // A black car still has a crew that can be seen against it.
-        if (bright(main) < 0.02) main.lerp(new THREE.Color(0x4a5058), 0.6);
+        const b = bright(main); if (b < 0.026) main.multiplyScalar(Math.min(2.4, 0.026 / Math.max(b, 1e-3))).lerp(new THREE.Color(0x4a5058), 0.10 + 0.4 * Math.max(0, 1 - b / 0.008));
         const dark = main.clone().multiplyScalar(0.10).lerp(new THREE.Color(0x15171b), 0.4);
         const lid = bright(trim) < 0.03 ? main : trim;
-        for (let i = 0; i < n; i++) crew.dress(i, main, dark, lid);
+        PIT_CREW.forEach((c, i) => crew.dress(i, main, dark, /jack|spotter/.test(c.role) ? lid : main));
         hose.color.copy(trim).multiplyScalar(0.12).lerp(new THREE.Color(0x101114), 0.6);
       }
 
@@ -374,7 +374,8 @@ export function buildPitCrew(quality: 'low' | 'high', spare = false): PitCrewSce
       }
       hoses.done();
       moves.drivers.forEach((d, i) => drivers.setMatrixAt(i, _tool.compose(d.at, d.turn, ONE)));
-      guns.instanceMatrix.needsUpdate = drivers.instanceMatrix.needsUpdate = true;
+      control.setMatrixAt(0, _tool.compose(moves.control.at, moves.control.turn, ONE)); moves.bottles.forEach((b, i) => bottles.setMatrixAt(i, _tool.compose(b.at, b.turn, ONE)));
+      control.instanceMatrix.needsUpdate = bottles.instanceMatrix.needsUpdate = guns.instanceMatrix.needsUpdate = drivers.instanceMatrix.needsUpdate = true;
 
       // --- Jacks
       const jack = (which: number, i: number, plan: JackPlan, j: JackProp): void => {

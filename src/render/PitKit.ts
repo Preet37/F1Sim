@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PartsBin, chamferBox, chamferCylinder, trussGeometry } from './ChamferKit';
+import { PartsBin, chamferBox, chamferCylinder } from './ChamferKit';
 import { WHEEL_AT, TYRE_RADIUS_M, looseWheel, type CarTier } from './CarMesh';
 import { sidewallMaterial, wheelMaterial } from './TyreTexture';
 import type { CompoundId } from '../data/tires';
@@ -147,18 +147,20 @@ export function jackLever(plan: JackPlan, fine: boolean): THREE.BufferGeometry {
   const cradle = chamferBox(0.30, 0.030, 0.075, 0.010); bin.add(cradle, steel, 0, -0.012, -plan.arm); cradle.dispose();
   const pad = chamferBox(0.27, 0.018, 0.065, 0.006); bin.add(pad, black, 0, 0.010, -plan.arm); pad.dispose();
   const axle = chamferCylinder(0.024, 0.24, n, 0.004); bin.addAt(axle, grey(0.4), new THREE.Matrix4().makeRotationZ(Math.PI / 2)); axle.dispose();
-  // The handle: two tubes that run together into one, and the bar across the top.
-  const up = new THREE.Matrix4().makeRotationX(Math.PI / 2 - plan.crank);
-  const H = JACK_HANDLE_M;
+  // The handle: a carbon blade as wide as the foot of it that narrows to the bar across the top, with a lip down each edge.
+  const up = new THREE.Matrix4().makeRotationX(Math.PI / 2 - plan.crank), H = JACK_HANDLE_M;
+  const edge: [number, number][] = [[0.135, -0.02], [0.142, 0.10], [0.118, H * 0.70], [0.060, H * 0.93], [0.034, H]];
+  const blade = new THREE.Shape([...edge.map(([x, y]) => new THREE.Vector2(x, y)), ...edge.map(([x, y]) => new THREE.Vector2(-x, y)).reverse()]);
+  const plate = new THREE.ExtrudeGeometry(blade, { depth: 0.014, bevelEnabled: fine, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1, steps: 1 }).translate(0, 0, -0.007);
+  plate.deleteAttribute('uv'); bin.addAt(plate, grey(0.028), up); plate.dispose();
   const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, colour: THREE.Color): void => {
     const d = b.clone().sub(a), g = chamferCylinder(r, d.length(), n, 0.004);
     bin.addAt(g, colour, up.clone().multiply(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1))));
     g.dispose();
   };
-  for (const s of [-1, 1]) tube(new THREE.Vector3(s * 0.085, 0, 0), new THREE.Vector3(s * 0.020, H * 0.55, 0), 0.016, steel);
-  tube(new THREE.Vector3(0, H * 0.50, 0), new THREE.Vector3(0, H, 0), 0.022, steel);
-  tube(new THREE.Vector3(-0.055, H * 0.30, 0), new THREE.Vector3(0.055, H * 0.30, 0), 0.012, steel);
+  for (const s of [-1, 1]) for (let k = 0; k + 1 < edge.length; k++) tube(new THREE.Vector3(s * edge[k][0], edge[k][1], 0), new THREE.Vector3(s * edge[k + 1][0], edge[k + 1][1], 0), 0.013, grey(0.045));
+  tube(new THREE.Vector3(0, 0.06, 0.012), new THREE.Vector3(0, H * 0.94, 0.010), 0.012, grey(0.05));
   tube(new THREE.Vector3(-BAR_HALF, H, 0), new THREE.Vector3(BAR_HALF, H, 0), 0.0175, black);
   return bin.merge()!;
 }
@@ -252,6 +254,33 @@ export class LooseWheels {
   dispose(): void { for (const m of this.worn.values()) m.dispose(); }
 }
 
+// --- What the rest of them hold ------------------------------------------------------
+
+/** The unit the light is worked from: held in both hands by the lugs at its ends. */
+export const CONTROL_HOLD_M = 0.105;
+export function controlGeometry(): THREE.BufferGeometry {
+  const bin = new PartsBin(), box = chamferBox(0.17, 0.045, 0.11, 0.010); bin.add(box, grey(0.05), 0, 0, 0); box.dispose();
+  const lug = chamferCylinder(0.016, 0.10, 8, 0.004); for (const s of [-1, 1]) bin.addAt(lug, grey(0.03), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(s * CONTROL_HOLD_M, 0, 0)); lug.dispose();
+  const key = chamferCylinder(0.014, 0.014, 10, 0.003); bin.add(key, new THREE.Color(0.7, 0.05, 0.03), -0.035, 0.026, 0.01); bin.add(key, new THREE.Color(0.04, 0.55, 0.10), 0.035, 0.026, 0.01); key.dispose();
+  const mast = chamferCylinder(0.004, 0.14, 6, 0.001); bin.add(mast, grey(0.02), 0.070, 0.085, 0.045); mast.dispose();
+  return bin.merge()!;
+}
+
+/** An extinguisher, by its handle: the origin is where the fist goes, and it hangs from there. */
+export function bottleGeometry(fine: boolean): THREE.BufferGeometry {
+  const bin = new PartsBin(), n = fine ? 20 : 10, red = new THREE.Color(0.62, 0.015, 0.012), black = grey(0.03);
+  const body = new THREE.LatheGeometry([[0, -0.60], [0.066, -0.60], [0.074, -0.585], [0.074, -0.19], [0.062, -0.145], [0.030, -0.115], [0.024, -0.075], [0, -0.075]].map(([r, y]) => new THREE.Vector2(r, y)), n).toNonIndexed();
+  body.deleteAttribute('uv'); bin.addAt(body, red, new THREE.Matrix4()); body.dispose();
+  const foot = chamferCylinder(0.077, 0.03, n, 0.004); bin.add(foot, black, 0, -0.590, 0); foot.dispose();
+  const label = chamferBox(0.085, 0.15, 0.004, 0.001); bin.add(label, grey(0.75), 0, -0.36, 0.0745); label.dispose();
+  const head = chamferBox(0.034, 0.045, 0.060, 0.006); bin.add(head, grey(0.35), 0, -0.058, 0); head.dispose();
+  const grip = chamferBox(0.024, 0.020, 0.150, 0.006); bin.add(grip, black, 0, 0, 0.015); bin.add(grip, black, 0, -0.038, 0.025); grip.dispose();
+  const hose = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -0.06, -0.03], [0.02, -0.07, -0.10], [0.05, -0.22, -0.115], [0.06, -0.38, -0.085]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), fine ? 14 : 6, 0.009, fine ? 8 : 5).toNonIndexed();
+  hose.deleteAttribute('uv'); bin.addRaw(hose, black);
+  const horn = new THREE.ConeGeometry(0.028, 0.12, n).toNonIndexed(); horn.deleteAttribute('uv'); bin.add(horn, black, 0.06, -0.43, -0.082); horn.dispose();
+  return bin.merge()!;
+}
+
 // --- The gantry ----------------------------------------------------------------------
 
 export const GANTRY_Y = 3.22;
@@ -260,33 +289,50 @@ export const HOSE_DROP = { x: 2.05, front: 1.55, rear: -1.95 };
 /** The light, ahead of the driver and to the garage side, clear of a camera behind the car. */
 export const LIGHT_AT = new THREE.Vector3(0.95, 2.10, 4.30);
 
+/** Capitals as strokes, two across and three up, for lettering that is part of the thing it is on. */
+const STROKES: Record<string, [number, number, number, number][]> = {
+  N: [[0, 0, 0, 3], [0, 3, 2, 0], [2, 0, 2, 3]], O: [[0, 0, 0, 3], [2, 0, 2, 3], [0, 0, 2, 0], [0, 3, 2, 3]],
+  R: [[0, 0, 0, 3], [0, 3, 2, 3], [2, 3, 2, 1.5], [0, 1.5, 2, 1.5], [0.9, 1.5, 2, 0]], D: [[0, 0, 0, 3], [0, 3, 1.4, 3], [1.4, 3, 2, 2.4], [2, 2.4, 2, 0.6], [2, 0.6, 1.4, 0], [0, 0, 1.4, 0]],
+  V: [[0, 3, 1, 0], [1, 0, 2, 3]], E: [[0, 0, 0, 3], [0, 0, 2, 0], [0, 1.5, 1.7, 1.5], [0, 3, 2, 3]], K: [[0, 0, 0, 3], [0, 1.2, 2, 3], [0.7, 1.8, 2, 0]],
+};
+
 /**
- * Two beams out of the garage over the car, a rail down each side to hang the
- * air lines from, and an arm to the light. The garage is towards +x, or towards
- * -x when `side` is -1.
+ * Two booms out of the garage over the car, with the air lines down from the end
+ * of each and from a reel nearer the wall, and an arm to the light. The garage is
+ * towards +x, or towards -x when `side` is -1.
  */
 export function gantryGeometry(reachM: number, accent: THREE.ColorRepresentation, side = 1): THREE.BufferGeometry {
   const bin = new PartsBin();
-  const dark = grey(0.055), far = -HOSE_DROP.x - 0.12;
+  const dark = grey(0.030), far = -HOSE_DROP.x - 0.22, long = reachM - far;
   const part = (g: THREE.BufferGeometry, c: THREE.ColorRepresentation, x: number, y: number, z: number, turned = false): void => {
     const m = turned ? new THREE.Matrix4().makeRotationZ(Math.PI / 2) : new THREE.Matrix4();
     bin.addAt(g, c, m.setPosition(x * side, y, z)); g.dispose();
   };
   // Every garage has two of these over the lane, so what is thin and high up is a plain bar.
   const bar = (w: number, h: number, d: number): THREE.BufferGeometry => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.deleteAttribute('uv'); return g; };
+  const word = (text: string, x: number, y: number, z: number, high: number, face: 1 | -1): void => {
+    const u = high / 3, wide = u * 3.1;
+    [...text].forEach((c, i) => { for (const [x0, y0, x1, y1] of STROKES[c]) {
+      const dx = (x1 - x0) * u, dy = (y1 - y0) * u, g = new THREE.PlaneGeometry(Math.hypot(dx, dy) + u * 0.42, u * 0.62).toNonIndexed(); g.deleteAttribute('uv');
+      g.rotateZ(Math.atan2(dy, dx)).translate((i - text.length / 2) * wide + (x0 + x1) / 2 * u, ((y0 + y1) / 2 - 1.5) * u, 0); if (face < 0) g.rotateY(Math.PI);
+      bin.addAt(g, grey(0.72), new THREE.Matrix4().makeTranslation(x * side, y, z)); g.dispose();
+    } });
+  };
   for (const z of [HOSE_DROP.front, HOSE_DROP.rear]) {
-    const beam = trussGeometry(reachM - far, 0.5, 0.52).toNonIndexed().scale(1, 0.44, 0.44); beam.deleteAttribute('uv');
-    part(beam, dark, (far + reachM) / 2, GANTRY_Y, z);
-    part(chamferBox(0.03, 0.24, 0.24, 0.01), accent, far - 0.02, GANTRY_Y, z);
-    // Up to the canopy.
-    for (const x of [-0.9, 1.6]) part(bar(0.05, 1.95, 0.05), dark, x, GANTRY_Y + 1.02, z);
+    part(chamferBox(long, 0.25, 0.19, 0.03), dark, (far + reachM) / 2, GANTRY_Y, z);
+    part(chamferBox(0.42, 0.262, 0.202, 0.03), accent, far + 0.20, GANTRY_Y, z);
+    for (const f of [-1, 1] as const) { part(bar(long - 0.6, 0.022, 0.006), accent, (far + reachM) / 2 + 0.2, GANTRY_Y - 0.062, z + f * 0.096); word('NORDVEK', -0.15, GANTRY_Y + 0.012, z + f * 0.0975, 0.105, f); }
+    // Up to the canopy: one post, and a wire to the far end.
+    part(bar(0.06, 1.95, 0.06), dark, 1.6, GANTRY_Y + 1.02, z); part(bar(0.012, 1.95, 0.012), dark, -0.9, GANTRY_Y + 1.02, z);
     for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) {
-      // The balancer each gun hangs from.
-      part(chamferCylinder(0.095, 0.07, 12, 0.012), accent, x, GANTRY_Y - 0.27, z, true);
-      part(bar(0.03, 0.10, 0.05), dark, x, GANTRY_Y - 0.20, z);
+      // The clamp, and the balancer each gun hangs from.
+      part(chamferBox(0.09, 0.285, 0.225, 0.012), accent, x, GANTRY_Y, z);
+      part(bar(0.03, 0.10, 0.05), dark, x, GANTRY_Y - 0.17, z); part(chamferCylinder(0.085, 0.075, 12, 0.012), dark, x, GANTRY_Y - 0.27, z, true);
     }
   }
-  for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) part(bar(0.07, 0.09, HOSE_DROP.front - HOSE_DROP.rear + 0.7), dark, x, GANTRY_Y - 0.14, (HOSE_DROP.front + HOSE_DROP.rear) / 2);
+  // The camera that looks straight down on it all.
+  const eye = new THREE.SphereGeometry(0.17, 14, 8).toNonIndexed(); eye.deleteAttribute('uv'); eye.scale(1.25, 0.62, 1);
+  part(bar(0.05, 0.05, 1.1), dark, 0.35, GANTRY_Y + 0.02, HOSE_DROP.rear + 0.60); part(eye, dark, 0.35, GANTRY_Y - 0.05, HOSE_DROP.rear + 1.15);
   const { x, y, z } = LIGHT_AT;
   part(bar(0.08, 0.10, z - HOSE_DROP.front + 0.1), dark, x, GANTRY_Y, (z + HOSE_DROP.front) / 2);
   part(bar(0.05, GANTRY_Y - y - 0.12, 0.05), dark, x, (GANTRY_Y + y) / 2 + 0.05, z);

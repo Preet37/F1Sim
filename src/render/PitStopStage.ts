@@ -20,7 +20,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  * WHY THIS EXISTS
  * ===========================================================================
  *
- * `PitStopChoreography` has known exactly what twenty-one people do for two
+ * `PitStopChoreography` has known exactly what twenty-three people do for two
  * seconds since the stop model was written, and `PitCrew` has been drawing all
  * of them for as long. Neither was ever really SEEN. A stop happens once every
  * twenty laps, it lasts two seconds, the player is a passenger in their own car
@@ -39,7 +39,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  * NOTHING ABOUT THE STOP IS NEW, and that is the point. `resolvePitStop` is the
  * same function the race calls, given the same request the race would build;
  * `pitStopProgress` is the same walk of it; `PitCrew.poseFrom` is the same
- * twenty-one people in the same postures. If the career buys a crew upgrade,
+ * twenty-three people in the same postures. If the career buys a crew upgrade,
  * the stop on this screen gets faster by exactly the amount the race gets
  * faster, because it is the same model and there is no second copy of it.
  *
@@ -49,7 +49,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  *
  * The pad is deliberately NOT a garage interior. A garage is a box with a car
  * in it and the crew's backs to you; a pit BOX is the thing being simulated,
- * it is open on three sides, and every one of the twenty-one people is visible
+ * it is open on three sides, and every one of the twenty-three people is visible
  * from a three-quarter view above it. Drawing the shutter and the tyre racks
  * would cost geometry and hide the subject.
  */
@@ -58,7 +58,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  * The pad the stop happens on, metres.
  *
  * MUCH larger than the crew need, and that is the point. At 16x22 — which is
- * generous for twenty-one people — the pad's own edge was in shot from every
+ * generous for twenty-three people — the pad's own edge was in shot from every
  * camera, and a lit rectangle ending in mid-air reads as a slab floating in the
  * dark rather than as a floor. The fix is not to hide the edge with geometry,
  * it is to put the edge outside the fog: at 64x72 the surface fades to the
