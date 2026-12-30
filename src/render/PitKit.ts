@@ -319,14 +319,14 @@ export function gantryGeometry(reachM: number, accent: THREE.ColorRepresentation
     } });
   };
   for (const z of [HOSE_DROP.front, HOSE_DROP.rear]) {
-    part(chamferBox(long, 0.25, 0.19, 0.03), dark, (far + reachM) / 2, GANTRY_Y, z);
-    part(chamferBox(0.42, 0.262, 0.202, 0.03), accent, far + 0.20, GANTRY_Y, z);
+    part(chamferBox(long, 0.25, 0.19, 0.015), dark, (far + reachM) / 2, GANTRY_Y, z);
+    part(bar(0.44, 0.262, 0.202), accent, far + 0.205, GANTRY_Y, z);
     for (const f of [-1, 1] as const) { part(bar(long - 0.6, 0.022, 0.006), accent, (far + reachM) / 2 + 0.2, GANTRY_Y - 0.062, z + f * 0.096); word('NORDVEK', -0.15, GANTRY_Y + 0.012, z + f * 0.0975, 0.105, f); }
     // Up to the canopy: one post, and a wire to the far end.
     part(bar(0.06, 1.95, 0.06), dark, 1.6, GANTRY_Y + 1.02, z); part(bar(0.012, 1.95, 0.012), dark, -0.9, GANTRY_Y + 1.02, z);
     for (const x of [-HOSE_DROP.x, HOSE_DROP.x]) {
       // The clamp, and the balancer each gun hangs from.
-      part(chamferBox(0.09, 0.285, 0.225, 0.012), accent, x, GANTRY_Y, z);
+      if (x > 0) part(bar(0.07, 0.275, 0.215), accent, x, GANTRY_Y, z);
       part(bar(0.03, 0.10, 0.05), dark, x, GANTRY_Y - 0.17, z); part(chamferCylinder(0.085, 0.075, 12, 0.012), dark, x, GANTRY_Y - 0.27, z, true);
     }
   }
