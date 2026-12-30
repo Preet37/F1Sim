@@ -337,7 +337,7 @@ const RUNS: Readonly<Record<string, VoiceRaceOptions>> = {
   // Nobody can be sure who will be on pole, so here the others are a little slower than they are.
   'Bahrain, the last part, the player quicker than anybody': {
     circuit: 'bahrain', laps: 0, seed: 5, kind: 'qualifying', durationS: 480, player: 0, phase: 3,
-    stage: (e, me) => { if (e.time < 0.1) for (const c of e.cars) if (c !== me) c.driver = { ...c.driver, skill: c.driver.skill * 0.93 }; if (e.time < 60) { e.playerControls.throttle = 0; e.playerControls.brake = 1; } },
+    stage: (e, me) => { if (e.time < 0.1) for (const c of e.cars) if (c !== me) (c as { driver: CarEntry['driver'] }).driver = { ...c.driver, skill: c.driver.skill * 0.93 }; if (e.time < 60) { e.playerControls.throttle = 0; e.playerControls.brake = 1; } },
   },
   'Monza, the first part, the player near the cut': { circuit: 'monza', laps: 0, seed: 3, kind: 'qualifying', durationS: 480, player: 14, phase: 1, advancing: 15 },
   'Spa, a race of nine laps': { circuit: 'spa', laps: 9, seed: 5, player: 6 },

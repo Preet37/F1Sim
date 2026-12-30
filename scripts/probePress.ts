@@ -6,7 +6,7 @@ import { answerPress } from '../src/audio/career';
 import { railIn } from '../src/audio/rail';
 import { atTheRail } from '../src/career/AtTheRail';
 import { thursdayQuestions } from '../src/career/MediaDay';
-import type { Tone } from '../src/career/PressRoom';
+import type { Tone } from '../src/career/Said';
 import { pressScene } from '../src/story/pressScene';
 import type { RoundResult } from '../src/career/Season';
 
