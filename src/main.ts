@@ -103,7 +103,7 @@ import {
   weekendMinutes, weekendPlan,
 } from './career/Weekend';
 import { championshipGrid, roundPoints, sprintGrid, sprintPoints, type SprintResult } from './career/Season';
-import { prepareCars, releaseFirst, updatePlayerGrip } from './career/OnTrack';
+import { prepareCars, updatePlayerGrip } from './career/OnTrack';
 import { jobLaps, JOB_IDS } from './career/PracticeJobs';
 import { PracticeCard, practiceJobs } from './ui/PracticeCard';
 import { AudioEngine } from './audio/AudioEngine';
@@ -5286,6 +5286,7 @@ class Game {
       this.setScreen('racing');
     }, 'btn ghost');
 
+    engine.runs?.hurry();
     this.runningOut = {
       label, bar: fill, detail,
       startedAt: performance.now(),
@@ -5334,7 +5335,7 @@ class Game {
       // A car that has stopped or been withdrawn (Art. B4.3.2) is never going
       // to set another lap, so waiting for it would hold the exit open for the
       // whole segment — including, always, the player's own.
-      if (c.retired || c.withdrawn || (c.bestLapTime > 0 && c.lap >= 3)) ready++;
+      if (c.retired || c.withdrawn || (engine.runs ? engine.runs.settled(c) : c.bestLapTime > 0 && c.lap >= 3)) ready++;
     }
     // With the clock out, the laps already started still count.
     return clamp(Math.max(engine.over ? 1 : Math.min(byClock, 0.99), ready / cars.length), 0, 1);
@@ -5551,7 +5552,6 @@ class Game {
         this.engine.fitStartingTyres();
         this.applyPlayerSetup(this.engine);
         if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
-        releaseFirst(this.engine);
       }
       this.applyAids();
       this.input.setOwnGears(this.settings.manualGears);

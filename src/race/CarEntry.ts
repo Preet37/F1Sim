@@ -12,6 +12,7 @@ import { NeutralisedAssistState } from '../physics/NeutralisedLimiter';
 import { CarDamage } from './DamageModel';
 import { RecoveryOperation } from './Recovery';
 import { SERVE_WITHIN_LAPS, type Penalty } from './RaceControlManager';
+import type { CarRun } from './SessionRuns';
 
 /**
  * One car in the session: its driver, its physics, its timing, and its state.
@@ -501,6 +502,14 @@ export class CarEntry {
    * leaving the pits, cleared the first time the car crosses the line.
    */
   onOutLap = false;
+  /** Between or after its fast laps, driving slowly: cooling the tyres down, or coming in. Not timed either. */
+  onInLap = false;
+  /** A computer's car in practice and qualifying: where it is in its run. See `SessionRuns`. */
+  run: CarRun | null = null;
+  /** Behind the garage doors, out of everybody's way. Still "in the pits". */
+  inGarage = false;
+  /** The tyre the next practice run is on. */
+  nextRunTyre: CompoundId | null = null;
   /**
    * True once this car has left the pit lane under its own power this session.
    *
@@ -837,13 +846,13 @@ export class CarEntry {
     // is not one, and showing it as S3 put a six-second sector on the board.
     // Nor is any part of an out lap: the run from the garage door to the Line was
     // a fourteen-second S3 in purple that no sector of the session could beat.
-    if (this.lap > 0 && !this.onOutLap) {
+    if (this.lap > 0 && !this.onOutLap && !this.onInLap) {
       this.currentSectors[sectorCount - 1] = sessionTime - this.sectorStartTime;
     }
 
     // An out-lap is completed by this crossing, not timed by it. Discard the
     // time and let the flying lap that starts here be the one that counts.
-    if (this.onOutLap) {
+    if (this.onOutLap || this.onInLap) {
       this.onOutLap = false;
       // This crossing ends the out-lap and starts the flying one. Whether the
       // car ever finishes it, the attempt has been made — Art. B2.4.3a.v(A).
@@ -903,7 +912,7 @@ export class CarEntry {
     }
 
     const prev = this.currentSectorIndex;
-    if (prev >= 0 && prev < this.currentSectors.length && !this.onOutLap) {
+    if (prev >= 0 && prev < this.currentSectors.length && !this.onOutLap && !this.onInLap) {
       this.currentSectors[prev] = sessionTime - this.sectorStartTime;
     }
     this.sectorStartTime = sessionTime;

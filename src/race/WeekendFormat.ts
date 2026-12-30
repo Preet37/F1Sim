@@ -7,11 +7,12 @@
  * you want a script to catch rather than a player.
  *
  * Durations are compressed from the real 18/15/12 minutes, but every segment is
- * sized against the real constraint: the last car released from the garage must
- * have time to serve the pit lane, complete an out-lap, and then set at least
- * two representative flying laps.
+ * sized against the real constraint: a car that leaves the garage among the last
+ * must have time to serve the pit lane, complete an out-lap, and then set at
+ * least two representative flying laps. `SessionRuns` plans each car's runs to
+ * fit whatever length this comes to.
  *
- *   last release          ~23s   (19 cars at GARAGE_RELEASE_GAP_S apart)
+ *   last of the early ones ~23s
  *   pit transit           ~30s   at the 80 km/h limit
  *   out-lap to the line   ~90s   a full lap of a long circuit
  *   ------------------------------------------------------------------
