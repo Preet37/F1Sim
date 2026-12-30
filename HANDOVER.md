@@ -154,6 +154,75 @@ to Formula 2 to F1, and press answers that change team morale, sponsor money and
 - **Things people hold.** *"the paper email or wtv that keeps getting shared has one note"*.
 - *"the little things in the scenes"*: *"I would want to see all that get polished"*.
 
+### Before and now, subject by subject
+
+"Now" is their latest word on it. Work done since then is in the last column, and **they have not judged that part yet**.
+
+| | What they did not like before | What they like now | Still wrong for them, or not yet judged |
+|---|---|---|---|
+| **The renders** | Before 26 December: *"the graphics are utter dogshit."* 27 December: *"everything looks shit as fuck"* (they were partly running the old game), then of people and menus: *"the drivers look ugly"*, *"The pit wall looks ugly."* | 27 December: *"its so much fucking better holy shittt"*, and *"the car looks great, by the way. That's the only thing that looks great, by the way."* 28 December, on the first build with the 3D world and story rooms: *"The renders are fantastic."* | They never said which render, or why. On the same day: *"really grainy"* looking ahead (fixed), *"Everything is still blocky"*, and *"there's a lot of, unfinished, unpolished stuff"* |
+| **The voices** | None at all, then *"so robotic and monotonous"*. First model: the same tune on every line | *"Keep the new voices"*, after a sample of twelve story lines, old against new. That is all they said. What they had asked for was *"swing or energy or change in voice or tone"* | The story and radio have the new voices. Commentary, names and career talk are still being recorded, and commentary was *"still kind of dull"* on 30 December |
+| **The podium** | Before 26 December they had not seen one: *"I have yet to see the in game renders at all about the podiums"*. 28 December: *"the podium, like your hands are going through things"* | *"saw the podium for the first time. It was good."* No detail on what was good | In the same message: arms that lift from behind, the champagne, *"the podium ceremony, is not done well"*, *"that was really bad"*. Rebuilt since: walking on, standing still for the anthem and flags, a handed-over cup, the lift, the champagne. They then found hands curling backwards in those pictures; fixed. No verdict on the whole |
+| **The story** | Before 26 December: *"it's jittery. It's not clear what's going on, what you're supposed to do, or how it works."* December: *"the career story is ass"* | *"The story looks great"* (its look, first eight chapters), *"I think the storyline is all right"*, *"not bad"* at the end | *"we need more"*. There are sixteen chapters now. They have not said what they think of nine to sixteen |
+| **The film** | *"this trialer is asss cheeks"*: like pictures put together, choppy, blocky, no commentary, *"the same clips over and over"* | *"The film is better."* | *"The quality of the game is not."* |
+| **Walking** | People through each other and into the desk; joints that move wrong | *"I guess you've seemed to gotten walking down"* | |
+| **Hands** | Through a biscuit box, curled behind the back, behind the head, backwards on a camera | *"It seems that you got the cameras right"* | Phones: *"Who in the world holds their phone like that? Like, it's in such a weird, jointed position. Both the male and the female."* |
+| **The pit crew** | *"what is all this?"* (blocky people, 27 December); *"Just your pit stopping in our game is really bad still."* | Nothing said yet | 30 December, with eight photos: *"the pit stop is not exactly how an F1 pit stop looks like"*. They want two to four seconds standing still, and the right people round the car |
+| **Crowd and press** | *"a lot of like same faces"*, *"no emotion"* | Nothing said yet | Twelve different people since |
+| **Lips and teeth** | *"consistently moving up and down, even when the voice is happening"* | Nothing yet | *"it looks pretty bad still"*. Reworked since |
+
+### What the story is
+
+It is called **Nineteen Letters**: sixteen chapters in two seasons, mostly a scene, then a drive at the moment that matters, then a scene that
+changes with how the drive went. The player picks a name, a face and a voice; on the radio they are "Nineteen". All of the people in it
+are invented. This is separate from career mode, which has its own scenes, press and posts.
+
+**First season, chapters 1 to 8.** At eleven, you wrote nineteen letters to racing teams. Three wrote back, all no. Years later you are the reserve
+driver at Kestrel, a small team that is nearly broke. The regular driver breaks a wrist on a bicycle and you start last at Silverstone in car
+nineteen. Ruth, who owns the team, has kept your letter. If the team is not eighth at the end of the year, it closes, and sixty-one people lose their jobs.
+
+1. *Forty minutes*, Silverstone. Your first start. Ruth tells you the secret.
+2. *The same car*, Austria. Told to stay behind your teammate Ivan. Do you?
+3. *Rory*, Monaco. Your rival since karting is behind you on new tyres.
+4. *Biscuits*, Spa. Walt, who taught you to drive, says that his knee knows about the rain. Ivan crashes and asks you to wave to his daughter for him.
+5. *Very nice shoes*, Monza. Dominic, Rory's manager, offers you a better team, and tells a newspaper that yours is dying.
+6. *Forty letters and a train*, Suzuka. Your engineer, Owen, admits that he wrote the reply that got your name wrong. You nurse a broken engine home.
+7. *One lap*, Bahrain. Walt's kart track is sold. One qualifying lap.
+8. *The last corner*, Jeddah. The race for eighth. Then a letter comes from another eleven-year-old.
+
+**Second season, chapters 9 to 16.** Dominic has bought the team and does not want it to win: a line on page forty-one of the contract gives it back
+to Ruth for one pound if it does. Slow stops, odd orders and a taped-over radio are all his. Owen refuses to lie to you and is sacked. Walt falls ill. It
+turns out that Rory had secretly left you his tyres when you were children. You win and are disqualified for a kilo of missing lead. The last race is at Interlagos, in the
+rain, with Ivan in the lead, and he will not move over. The outcome depends on the drive.
+
+**How it looks and sounds.** Garages, motorhomes, a harbour, a hospital room, a kart shed; day, dusk and night. Short, dry, kind lines, with
+jokes that come back later: tea, shoes, a toolbox, a hand held up, "is it still car shaped?". The people talk like this:
+
+> Owen: "It is a message. I am only the postman."
+>
+> Ruth: "This is Ruth. Get off my radio."
+
+The owner has never commented on the plot, on a chapter by name, on the jokes, or on any character except Ruth's voice. **Ask before you assume that they like
+or dislike any of these.**
+
+### What sort of person you are working for
+
+They asked for this. It comes only from how they have worked here, not from anything about their life.
+
+- **They judge by eye, and quickly.** They look at a picture and name what is off: a wrist, a wheel in the ground, an arc that says 2.4 m to the wrong
+  side. They describe what they see and leave the cause to you: *"I don't know how else to say it, to be honest."*
+- **They care about small true things.** *"it's like little things, but what I'm trying to say here is just like little details of attention"*. The thumb
+  on the button, the logo that may be fake on a safety car that must be right.
+- **Real life is the measure.** When something is wrong they send photos of the real thing, eight at a time.
+- **They think like a player.** *"imagine if you were playing this game"*, *"As a user, would I want to keep playing it?"*, *"Imagine yourself as the F1 driver"*.
+- **They are blunt about the work and generous when it is good**, often in one message: *"this game is somuch more fun to play rn than it was before this is sm better, needs to be improved
+  tho"*. Praise is short, with the next fault right behind it. Take both as meant.
+- **They are open about not knowing**, and want to learn: *"im just asking as a user thats learning i find that to be very interesting"*. Explain simply, without talking down.
+- **They trust you with the decisions** and want momentum: *"I give you all thwe approvals you need"*, *"Why are you stopping here?"* Merging is the exception; they say when.
+- **They think big and add as they go.** Several requests in a message, many of them spoken rather than typed. A half-finished sentence often holds a real request.
+- **They notice when a claim does not match their screen:** *"thats not what I see so thats not trueee"*. Never say done for something you have only measured.
+- **They change their mind when they see something better**, and say so plainly.
+
 ### How they want it worked on
 
 *"like you just gotta keep testing it, making sure it's good."* They judge by the pictures you send, one by one, so look at every
@@ -216,6 +285,7 @@ The pictures are not here on purpose: the repository is public, and some show th
 | Bahrain, stopped in the gravel | A stopped car could never pull away | It can now |
 | Second in qualifying | They then started the sprint 13th. F3 reverses the first twelve, so it should have been 11th; and "car 13" was their own, renumbered without a word | The number stays; the show explains the grid |
 | A Tesla screen with arcs round the car | What they meant by *"the red bumps"* | The arcs |
+| Eight photos and a chart of real pit stops (30 December) | Who stands where: three at each wheel, a jack at each end, two steadying the middle, two at the front wing, a spare jack, the one who lets the car go | Being worked on |
 | Four of our own arc pictures | A label said 2.4 m to the side of a car that was ahead | Arcs sit where the car is |
 
 ## Rules that hold
