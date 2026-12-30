@@ -388,9 +388,10 @@ console.log('\nA RACE LEFT TO END BY ITSELF IS FINISHED ONCE');
 // a career scored the race twice and lost the round after it.
 await page.evaluate(() => {
   const g = window.__game;
-  const show = g.showResults;
-  window.__resultsShown = 0;
-  g.showResults = function (...a) { window.__resultsShown++; return show.apply(this, a); };
+  // `finishSession` is what scores. The results are asked for twice when there is a podium in between.
+  const finish = g.finishSession;
+  window.__finished = 0;
+  g.finishSession = function (...a) { window.__finished++; return finish.apply(this, a); };
   g.weekend = [g.sessionConfig('race', 'Grand Prix', 'monza', 0, 2)];
   g.weekendIndex = 0;
   (g.launchSession ?? g.beginSession).call(g, 'monza');
@@ -404,11 +405,17 @@ await page.evaluate(() => {
 // all but the end of them is wound on.
 await page.waitForFunction(() => window.__game.finish, null, { timeout: 120_000 });
 await page.evaluate(() => { window.__game.finish.t = 8.5; });
+// Somebody who finished in the first three stands on the podium before the results.
+const flagged = await page.waitForFunction(() => /^(podium|results)$/.test(window.__game.screen) && window.__game.screen, null, { timeout: 120_000 })
+  .then((h) => h.jsonValue(), () => 'nothing');
+const place = await page.evaluate(() => window.__game.engine?.playerCar?.position ?? null);
+console.log(`  after the flag: ${flagged}, the player was ${place === null ? 'gone' : 'P' + place}`);
+if (flagged === 'podium') await page.locator('.podium-play .scene-skip').click({ timeout: 120_000 });
 const scored = await page.waitForFunction(() => window.__game.screen === 'results', null, { timeout: 120_000 })
   .then(() => true, () => false);
 check(scored, 'the shots after the flag run out into the results');
 await page.waitForTimeout(1500);
-const shown = await page.evaluate(() => window.__resultsShown);
+const shown = await page.evaluate(() => window.__finished);
 check(shown === 1, `and the session is finished once (${shown})`);
 
 console.log('\nA QUICK RACE IS NOT A ROUND OF THE CAREER');

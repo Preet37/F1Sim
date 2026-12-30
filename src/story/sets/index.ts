@@ -147,7 +147,7 @@ const MARKS: Partial<Record<SetId, Record<string, number[]>>> = {
 /** Things that are not where the file has them: from this corner to that one, how far they go, and how much lower they are. */
 interface Loose { lo: [x: number, y: number, z: number]; hi: [x: number, y: number, z: number]; by: [x: number, z: number]; low?: number }
 /** Pushed back from the desk, so that somebody can sit down in it and get up again, and as low as their knees. */
-const ARMCHAIR: Loose = { lo: [-0.42, -0.01, -2.2], hi: [0.42, 1.0, -1.18], by: [0, -0.33], low: 0.86 };
+const ARMCHAIR: Loose = { lo: [-0.42, -0.01, -2.2], hi: [0.42, 1.0, -1.18], by: [0, -0.33], low: 0.853 };
 const STOOL = { x: -3.1, z: -1.2, r: 0.2, top: 0.90, bar: 0.27 };
 
 function shift(meshes: readonly { mesh: THREE.Mesh; group: Group }[], { lo, hi, by, low = 1 }: Loose): void {
