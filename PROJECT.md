@@ -520,7 +520,8 @@ Run `npm run` to list. The important ones:
 | `probe:pitrules` | Who has the crew, how long a penalty may be put off, and what happens to a stop nobody made |
 | `probe:weekend` | Practice jobs, a race left part-way, sprints, and one engine too many |
 | `probe:story` | Every scene drawn in at least 84 careers is true, finishes, and is never about somebody who has left |
-| `node_modules/.bin/tsx scripts/probeTwoClicks.ts` | All 48 ways through [Two clicks](NEW_STORY.md) reach a fifth conversation in one season, survive a reload at every choice and agree with Mara's page. The dialogue matches the script. |
+| `probe:twoclicks` | All 48 ways through Mara's story reach a fifth conversation, survive a reload at every choice and agree with her page |
+| `probe:night` | Every opening and reply of Nell's story is said word for word by her directed scenes, and her fingers are clear of the pictures on the phone |
 | `probe:storymoments` | The eight races of Nineteen Letters start as written, their goals can be met and missed, the radio speaks once and in order, and how often a simulated driver wins them (`-- table`) |
 | `probe:press` | The consequence printed on an answer is the one that happens |
 | `probe:cockpit` | The driver's-eye views, photographed and measured |
@@ -4363,15 +4364,7 @@ assertions mean anything.
   the routes are now held by `probe:smoke`'s required set.** See "Built, correct, and
   nobody could get to it" below. This entry stood in this file for months as a note; the
   thing that changed is that it is an assertion.
-- **The long way in** (`src/career/story/night.ts`, script in `NEW_STORY.md`). Simulator
-  driver Nell Duffy can appear from the second driver season. All five conversations
-  happen after races so that **Simulate Race** reaches them too. In `probe:story` all
-  57 starts reached an ending. The 48 answer paths each take five scenes.
-  All ten variants play through `ScenePlayer`. `src/story/nightDirection.ts` cues
-  the shots and gestures from the career text. `src/story/people/nell.ts` fits her
-  glasses, face and colours to a separate copy of the designer rig. The People
-  portrait comes from the same figure. `npx tsx scripts/probeNight.ts` checks 20
-  openings and 21 replies against the script and checks her grip on the phone.
+- Nell's story, *The long way in*, is under [Career stories — four guests](#career-stories--four-guests-neil-jet-nell-and-mara).
 
 ### The timing tower: four cars of twenty, and a board that skipped (issues #17, #76)
 
@@ -4538,37 +4531,42 @@ says RACE"*, *"the lap line is centred at 0.846 and the reference centres it"*, 
 mark is 1.00 of the row and the reference has it at 0.51"* and *"the fastest-lap badge has
 radius 2px and the reference draws a circle"*.
 
-### Career stories — Yours sincerely
-- **A story of five scenes in the driver career, in `src/career/story/letters.ts`.** Neil Purdy
-  answers the player's post. He has been writing back, as the player, to a nurse who has not
-  driven since a crash. Two people are new: `clerk` (Neil) and `nurse` (Carol). What the player
-  tells Carol picks one of three last scenes, and each of those ends in three ways.
-- **The first scene always comes, early in the second season of a driver career** (after the film,
-  when there is one), and so does Carol's, once the third has been heard. The scenes in between
-  take their turn with the other long stories. In 60 simulated careers it crossed one winter in 25,
-  two in 27 and three in 8, and it always finished. Inside one season would be better.
-- **There is no room for another story that always happens.** `probe:story` allows somebody to talk
-  at fewer than 75% of weekends, and the game was at 74% before this. With all five scenes
-  guaranteed it went over in most versions tried, or old scenes that are seen once in 200 careers
-  were not seen at all. About forty versions were measured, and this is one of the two that pass.
-- **`byRoad` is a new condition**: the race is in a country that somebody could drive to from
-  Britain. Carol drove, so she cannot turn up in Japan.
-- **All seven scenes are staged in 3D, and what happens in them is in `src/story/careerStaging.ts`.**
-  A conversation without an entry there is played as it always was. An entry says what light it
-  is, whether they come in and go, what they hold, what is written on it, and from which words on
-  a mood, a shot or a thing in the hand begins. The words themselves stay in `letters.ts`. Those
-  words also decide where a paragraph is cut (`phrases` in `careerLines.ts`), which matters to
-  whoever records voices, and a cue that no longer begins a sentence is silently not used.
-- **Only what the story says is on the letters.** Carol's are blue, Neil's are cream. The camera
-  has the first line of a page out of the picture, so that one is empty.
-- **Neil and Carol are built by `tools/people/cast.py`** (`clerk` and `nurse`, with the clothes in
-  `outfits.py`). The data it needs is the npm package `ara3d-data` 1.4.0, and inside Blender it
-  also wants Pillow. Their portraits in the menus are taken of the figures, as `flat.cjs` does it.
-  They have no recorded voices.
-- **`probe:storywalks` does not play these scenes.** It talks to Neil and Carol in the office and
-  the paddock, but not with this staging. Played through it by hand, with every answer, one thing
-  is left: at the end of `purdy-soup` Neil's right hand, with the key in it, goes 4.4 cm into the
-  furniture as he turns to go (3 cm is allowed). The check needs Node 22; it does not start on 20.
+### Career stories — four guests: Neil, Jet, Nell and Mara
+Four stories of five scenes, each by somebody from outside the circle. They came from an experiment
+in another chat, on an older version of the game, and were put together here.
+
+| Story | Who | Words | Staging |
+|---|---|---|---|
+| Yours sincerely | `clerk` Neil, `nurse` Carol | `src/career/story/letters.ts` | `careerStaging.ts` |
+| Not yet | `chauffeur` Jet | `jet.ts` | `roadTalk.ts`, `sets/van.ts`, `sets/countryside.ts` |
+| The long way in | `simulator` Nell | `night.ts` | `nightDirection.ts` |
+| Two clicks | `sparring` Mara | `clicks.ts` | `clicksScene.ts` |
+
+- **One guest at a time** (`GUESTS` in `Events.ts`). Who comes first depends on where the player
+  began (`GUEST_ORDER`), so that Nell or Mara is always the first, and never both in a row: they do
+  the same job. After one has finished there are ten races of peace. While one is telling a story
+  the others have less to say (`HUSH`). An owner only meets Jet.
+- **The calendar is full.** `probe:story` allows somebody to talk at fewer than 75% of weekends and
+  the game is at 74%. It also wants every scene seen once in 210 careers, whose answers are drawn by
+  lot. A new scene takes the place of an old one: give the rare ones a better chance (`weight`),
+  and never touch the numbers in the check.
+- **`byRoad` is a condition**: the race is in a country that somebody could drive to from Britain.
+  Carol drove, so she cannot turn up in Japan.
+- **`src/story/careerStaging.ts`** says for each scene what light it is, whether they come in and
+  go, what they hold, what is written on it, and from which words on a mood, a shot or a thing in the
+  hand begins. A scene without an entry is played as it always was. A cue that no longer begins a
+  sentence is silently not used.
+- **The words decide the cuts, and the cuts decide the recordings.** `spokenBy` in
+  `src/story/spokenLines.ts` asks whoever directs a scene for its pieces, so that what is recorded is
+  what is shown. None of the four has a {name} or a {number} in a line, so all of it can be said.
+  Change a word or a cue and record that line again (`tools/voice/README.md`).
+- **Neil has more than three rooms**: the bus stop and the car park are `sets/roadside.ts`, along the
+  same road as Jet's van. `tools/story/tidy.py` is what put the pens of the office into their pot.
+- **Neil, Carol and Jet are built by `tools/people/cast.py`** (clothes in `outfits.py`; it needs the
+  npm package `ara3d-data` 1.4.0, and Pillow inside Blender). Nell is the designer's rig with her own
+  face and colours (`people/nell.ts`), and Mara is the player's (`people/venn.ts`), with black curls
+  and no glasses so that nobody takes her for Nell. Portraits: `tools/people/flat.cjs`.
+- **`probe:storyhands` plays all of them with every answer**, in the van and by the road too.
 
 ### The team radio — one radio, one switch, one voice (issue #21)
 

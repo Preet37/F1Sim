@@ -148,25 +148,21 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
 
 **Career → create a driver → F3 → race a season.**
 
-- **Two clicks.** Choose **Simulator racer** to meet Mara Venn as early as your first
-  season. Other backgrounds can meet her from the second season on. She can approach
-  after you finish P11 or lower behind your teammate, trailing by at least two races
-  with seven or more rounds left. Simulated races count. After **The blue car**, look
-  under **People → Mara Venn**. Reload before answering and check that she asks
-  the same question. After five conversations her page should remember your
-  answers, her job and how her own race went.
+- **Four guests.** Neil, Jet, Nell and Mara each have a story of five conversations, and
+  one of them is telling it at a time. A driver who started as a **simulator racer** or
+  **late** meets Mara first; from **karting** or as a **mechanic** it is Nell. The first
+  one turns up from the third race on: in your first season, or in your second if you
+  began late or as a mechanic. Ten races after one has finished, the next one comes.
+  Simulated races count. **People** in the career has a page for each of them, and it
+  remembers what you answered. Reload before answering: they ask the same question.
+  - **Nell** (*The long way in*): green top, round glasses. If you teach her to pat the
+    wheel and she gets the drive, watch her do it again.
+  - **Mara** (*Two clicks*): blue suit, black curls. She lets you by in the simulator.
+  - **Jet** (*Not yet*): you sit next to her in the van, and the world goes by outside.
+  - **Neil** (*Yours sincerely*): answers your post. Office, bus stop, car park, garage.
 - The **podium** now fires after a simulated round — flag → rostrum → press room →
   paddock. You had never seen this; it was built and unrouted (#13).
 - **Paddock → Into the garage** shows the garage scene with your car in it (#38).
-- **The long way in.** From your second driver season, Nell Duffy can turn up after
-  you finish where the team expected with at least eight races left. Simulated races
-  count. Check **People** after meeting her. Giving her Monday afternoon costs one
-  preparation slot. In the fifth conversation she remembers your first answer.
-  Look for the same round glasses and green fleece in the garage, the paddock and
-  her portrait. If you teach her to pat the wheel and she gets the drive, watch
-  her repeat the gesture. On her phone you should be able to read **DUFFY** on
-  the roof. If she misses the drive and asks for laps instead, look for the two
-  fingers making the Y on the pit board.
 - **My Team**: budget, cost cap, factory departments, engine contracts, a team-mate, the
   livery editor, the newsroom. Founding a team and coming back to it via `Continue`
   should work — that path used to save your career **filed under nobody** (#23).
