@@ -44,7 +44,8 @@ export interface Mouthpiece {
   started?(): Promise<void>;
 }
 
-export type Try = readonly [key: string, fills?: Fills];
+/** With `named`, only a way of saying it that has the name of `who` in it. */
+export type Try = readonly [key: string, fills?: Fills, named?: boolean];
 interface Call {
   weight: number;
   /** Before this it cannot be said, and after which it is old. */
@@ -214,8 +215,8 @@ export class Commentary {
   private tell(call: Call): boolean {
     const lines = call.lines();
     if (!lines) return false;
-    for (const [key, fills] of lines) {
-      const chosen = this.choose(key, fills ?? {});
+    for (const [key, fills, named] of lines) {
+      const chosen = this.choose(key, fills ?? {}, named);
       if (!chosen) continue;
       const turns = [...chosen.turns];
       const add = call.then?.(chosen.key);
@@ -238,10 +239,11 @@ export class Commentary {
     return false;
   }
 
-  private choose(key: string, fills: Fills): Chosen | null {
+  private choose(key: string, fills: Fills, named = false): Chosen | null {
     const now = this.clock;
     const c = this.picker.pick(key, fills, {
-      ok: (o) => now - (this.usedAt.get(o.id) ?? -1e9) > AGAIN_S && o.turns.every((t) => !this.heard.has(t.text)) && !this.told?.used.includes(o.id),
+      ok: (o) => now - (this.usedAt.get(o.id) ?? -1e9) > AGAIN_S && o.turns.every((t) => !this.heard.has(t.text)) && !this.told?.used.includes(o.id)
+        && (!named || o.turns.some((t) => t.text.includes(fills.who.show))),
     });
     if (!c) return null;
     if (c.key.startsWith('told.')) this.told?.used.push(c.id);

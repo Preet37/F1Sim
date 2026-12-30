@@ -82,7 +82,8 @@ function holes(p: Phrase, text: string): Record<string, string> | null {
 type Lap = Extract<LapEvent, { kind: 'split' }> & { at: number };
 interface Ending { at: number; car: CarEntry; gap: number; other: CarEntry | null; place: number }
 
-interface Heard { l: Line; p: Phrase; key: string }
+/** `about` is the car whose lap it was, as somebody listening would have it. */
+interface Heard { l: Line; p: Phrase; key: string; about?: CarEntry | null }
 
 /** How loud a sentence is. */
 const LOUD: Readonly<Record<string, number>> = { talk: 0, lively: 1, excited: 2, roar: 3 };
@@ -126,6 +127,12 @@ async function listen(name: string, o: VoiceRaceOptions, bank = finishedBank()):
   /** Five seconds and more are said without a decimal. */
   const near = (is: string, should: number, by = 0.051): boolean => Math.abs(Number(is) - should) <= (is.includes('.') ? by : Math.max(by, 0.51));
   const listener = (l: Line, engine: RaceEngine): void => {
+    const n = heard.length;
+    facts(l, engine);
+    const x = heard[n];
+    if (x) { const who = holes(x.p, l.text)?.who; x.about = engine.cars.find((c) => c.driver.lastName === who) ?? following; }
+  };
+  const facts = (l: Line, engine: RaceEngine): void => {
     const p = phraseOf(l);
     if (!p) return;
     const h = holes(p, l.text);
@@ -139,6 +146,9 @@ async function listen(name: string, o: VoiceRaceOptions, bank = finishedBank()):
     const who = car(h.who), whom = car(h.whom);
     // The second voice answers the first, and has no names or numbers to be wrong about.
     if (l.who === 'colour') return;
+    // Nor has the driver's "Will it hold?", or the answer to that: the claim was the line before them.
+    const asked = heard.at(-2);
+    if (onRadio(l) && asked && onRadio(asked.l) && asked.key === p.key && l.at - asked.l.at < 8 && !Object.values(h).some(Boolean)) return;
     const { standings } = engine;
     const nth = (c: CarEntry): string => PLACES[c.position - 1];
     const same = (what: string, is: string, should: string): void => { said(what, is.toLowerCase() === should.toLowerCase(), should); };
@@ -175,7 +185,9 @@ async function listen(name: string, o: VoiceRaceOptions, bank = finishedBank()):
         said('the gap', near(h.gap, Math.abs(me.bestLapTime - o.bestLapTime)), me.bestLapTime - o.bestLapTime);
         return;
       }
-      const e = [...ends].reverse().find((x) => l.at - x.at < 20 && (/^by/.test(p.key) ? x.place === 1 : x.place > 1));
+      // Two of them can come over the line in one breath: it is about the one who has just been named.
+      const subject = who ?? heard.at(-2)?.about;
+      const fits = [...ends].reverse().filter((x) => l.at - x.at < 20 && (/^by/.test(p.key) ? x.place === 1 : x.place > 1)), e = fits.find((x) => x.car === subject) ?? fits[0];
       if (!e) { said('the lap', false, 'nowhere to be found'); return; }
       if (h.gap) said('the gap', near(h.gap, e.gap), e.gap);
       else if (h.n) said('the gap', near(h.n, e.gap * (/\.h$/.test(p.key) ? 100 : 10), 0.51), e.gap);
@@ -187,7 +199,7 @@ async function listen(name: string, o: VoiceRaceOptions, bank = finishedBank()):
     if (p.key === 'lap.bump' && whom) said('who is out', whom.position > engine.config.advancing!, whom.position);
     if (p.key === 'lap.in' && who) said('who is in', who.position <= engine.config.advancing!, who.position);
     if (p.key === 'q.still') said('the cars on a lap', Math.abs(Number(h.n) - engine.cars.filter((c) => c.onFinalLap).length) <= 1, engine.cars.filter((c) => c.onFinalLap).length);
-    if (/^lap\.on/.test(p.key) && who) following = who;
+    if (/^lap\.(on|join|back)/.test(p.key) && who) following = who;
 
     // Two cars in a race.
     if (engine.config.kind !== 'race') return;
@@ -247,13 +259,14 @@ async function listen(name: string, o: VoiceRaceOptions, bank = finishedBank()):
   const odd: string[] = [];
   let whole = 0, best = 0;
   const told: Heard[][] = [];
+  const lapOf = new Map<CarEntry | null, Heard[]>();
   for (const x of heard) {
     if (onRadio(x.l) || step(x.key) < 0) continue;
-    // Somebody else's result between two sectors of this lap is not part of it.
+    // Somebody else's result between two sectors of this lap is not part of it, but of a lap of their own.
     // After a lap that was timed the next one has begun already, without anybody going on board.
-    const s = step(x.key), before = told.at(-1)?.map((y) => step(y.key)) ?? [];
-    if (!before.length || s === 0 && Math.max(...before) > 0 || s === 1 && Math.max(...before) >= 1) told.push([]);
-    told.at(-1)!.push(x);
+    const s = step(x.key), about = x.about ?? null, before = lapOf.get(about)?.map((y) => step(y.key)) ?? [];
+    if (!before.length || s === 0 && Math.max(...before) > 0 || s === 1 && Math.max(...before) >= 1 || s > 1 && s < 4 && Math.max(...before) >= 4) { const lap: Heard[] = []; lapOf.set(about, lap); told.push(lap); }
+    lapOf.get(about)!.push(x);
   }
   for (const lap of told) {
     let at = -1, loud = -1;
@@ -272,7 +285,7 @@ async function listen(name: string, o: VoiceRaceOptions, bank = finishedBank()):
     }
     const steps = new Set(lap.map((x) => step(x.key)));
     if ([1, 2, 4].every((s) => steps.has(s))) whole++;
-    if (steps.has(3) && lap.some((x) => /^lap\.pole/.test(x.key))) best++;
+    if (steps.has(2) && lap.some((x) => /^lap\.pole/.test(x.key))) best++;
   }
   if (r.engine.config.kind === 'qualifying') {
     roars += best;
@@ -318,8 +331,13 @@ const plural = (c: CarEntry): string => ({ Soft: 'softs', Medium: 'mediums', Har
 
 const RUNS: Readonly<Record<string, VoiceRaceOptions>> = {
   'Silverstone, the last part of qualifying, the player going out after the others': {
-    circuit: 'silverstone', laps: 0, seed: 7, kind: 'qualifying', durationS: 480, player: 0, phase: 3,
+    circuit: 'silverstone', laps: 0, seed: 4, kind: 'qualifying', durationS: 480, player: 0, phase: 3,
     stage: (e) => { if (e.time < 100) { e.playerControls.throttle = 0; e.playerControls.brake = 1; } },
+  },
+  // Nobody can be sure who will be on pole, so here the others are a little slower than they are.
+  'Bahrain, the last part, the player quicker than anybody': {
+    circuit: 'bahrain', laps: 0, seed: 5, kind: 'qualifying', durationS: 480, player: 0, phase: 3,
+    stage: (e, me) => { if (e.time < 0.1) for (const c of e.cars) if (c !== me) c.driver = { ...c.driver, skill: c.driver.skill * 0.93 }; if (e.time < 60) { e.playerControls.throttle = 0; e.playerControls.brake = 1; } },
   },
   'Monza, the first part, the player near the cut': { circuit: 'monza', laps: 0, seed: 3, kind: 'qualifying', durationS: 480, player: 14, phase: 1, advancing: 15 },
   'Spa, a race of nine laps': { circuit: 'spa', laps: 9, seed: 5, player: 6 },
@@ -329,16 +347,16 @@ const RUNS: Readonly<Record<string, VoiceRaceOptions>> = {
 async function main(): Promise<void> {
   if (process.argv.includes('--missing')) { await missing(); return; }
   const keys = new Set<string>(), texts: string[] = [];
-  const only = arg('--only');
+  const only = arg('--only'), seed = arg('--seed');
   for (const [name, o] of Object.entries(RUNS)) {
     if (only && !name.toLowerCase().includes(only.toLowerCase())) continue;
-    const r = await listen(name, o);
+    const r = await listen(name, seed ? { ...o, seed: Number(seed) } : o);
     for (const k of r.keys) keys.add(k);
     texts.push(r.text);
   }
   const save = arg('--save');
   if (save) writeFileSync(save, texts.join('\n\n'));
-  if (only) return;
+  if (only) { console.log('\nheard: ' + [...keys].sort().join(' ')); return; }
 
   console.log('\nCOVERAGE');
   const HEARD: Readonly<Record<string, RegExp>> = {

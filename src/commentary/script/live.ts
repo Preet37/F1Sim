@@ -43,6 +43,14 @@ export const LAP = book({
     ['L lively| Quickly, over to {who}!'],
     ['L lively| Hold on. Keep an eye on {who} here.'],
   ],
+  // On a lap that they had looked away from.
+  'lap.back': [
+    ['L lively| Back on board with {who}.'],
+    ['L lively| And back to {who}.'],
+    ["L lively| Now, {who}. Still on this lap."],
+    ["L lively| Let's go back to {who}."],
+    ["L lively| {who} again, then."],
+  ],
 
   // --- The first sector --------------------------------------------------------------
   'lap.s1.purple': [

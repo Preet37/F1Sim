@@ -42,6 +42,8 @@ export function margin(d: number): readonly [suffix: 'h' | '0' | '1' | 'n' | 's'
 export class LapStory {
   private follow: Follow | null = null;
   private restSince = -1e9;
+  /** Whose lap the last thing that was said was about: nobody can tell from a sector time. */
+  private named: CarEntry | null = null;
   /** Who was called on pole when nobody could answer any more. */
   private sure: CarEntry | null = null;
   /** The player is on a lap that is not going to change much. */
@@ -105,6 +107,7 @@ export class LapStory {
     const who = { who: whoFill(car) };
     this.add(7, 4, () => {
       if (this.follow?.car !== car || this.follow.stage !== 'on') return null;
+      this.named = car;
       return this.inTrouble(car) ? [['lap.on.cut', who], ['lap.on', who]] : [['lap.on', who]];
     }, {
       about: [car], then: () => {
@@ -151,8 +154,13 @@ export class LapStory {
       // Nobody needs to hear which place that was.
       : split.rank > 8 && !split.better && !this.inTrouble(car) && split.delta !== null ? ''
         : split.rank === 1 ? first.rank === 1 ? 'lap.s2.both' : 'lap.s2.purple' : split.rank === 2 ? 'lap.s2.second' : split.better && split.rank > 4 ? 'lap.s2.green' : 'lap.s2.place';
-    this.add(8, 4, () => (!still() ? null : !key ? this.gap(car, sector, split, f) : [...(join ? [['lap.join', f] as const] : []), [key, f]]), {
-      about: [car], then: () => (!key ? [] : [...(join ? [[key, f] as const] : []), ...this.gap(car, sector, split, f), ...this.course(car, sector, split)]),
+    this.add(8, 4, () => {
+      if (!still()) return null;
+      const over = join ? 'lap.join' : this.named !== car && (key || this.gap(car, sector, split, f).length) ? 'lap.back' : '';
+      this.named = car;
+      return over ? [...(!join && key ? [[key, f, true] as const] : []), [over, f]] : key ? [[key, f]] : this.gap(car, sector, split, f);
+    }, {
+      about: [car], then: (said) => (!key && !/^lap\.(join|back)/.test(said) ? [] : [...(key && /^lap\.(join|back)/.test(said) ? [[key, f] as const] : []), ...this.gap(car, sector, split, f), ...this.course(car, sector, split)]),
     });
     const { delta } = split;
     this.poor = mine && delta !== null && delta > 0.6;
@@ -167,7 +175,10 @@ export class LapStory {
   private aside(car: CarEntry, split: Split, first: Split): void {
     const f: Fills = { who: whoFill(car), place: fill.place(split.rank), ...(split.to ? { whom: whoFill(split.to) } : {}) };
     const at = this.engine.time;
-    this.add(6, 5, () => (this.free(7) && this.engine.time - at < 5 ? [['lap.join', f]] : null), {
+    this.add(6, 5, () => {
+      if (!this.free(7) || this.engine.time - at >= 5) return null;
+      this.named = car; return [['lap.join', f]];
+    }, {
       about: [car], then: () => [
         ...(split.rank <= 2 ? [[split.rank === 2 ? 'lap.s2.second' : first.rank === 1 ? 'lap.s2.both' : 'lap.s2.purple', f] as const] : []),
         ...this.gap(car, 2, split, f),
@@ -211,6 +222,7 @@ export class LapStory {
     const followed = this.follow?.car === car;
     if (followed) this.leave();
     const { place } = e;
+    this.named = car;
     const f: Fills = {
       who: whoFill(car), place: fill.place(place), ...(e.was ? { was: fill.place(e.was) } : {}), ...(e.to ? { whom: whoFill(e.to) } : {}),
     };
@@ -234,7 +246,8 @@ export class LapStory {
         return [...(sure ? [['lap.pole.sure', f] as const] : e.again ? [['lap.own', f] as const] : []), ['lap.pole', f], ['q.first', f]];
       }, {
         about: [car],
-        then: () => (e.gap === null ? null : [
+        // Unless the next one over the line has gone quicker still.
+        then: () => (e.gap === null || car.position !== 1 ? null : [
           ['by.' + size, g],
           // A roar has somebody answering it, though not every time somebody else is quick.
           ...(mine || sure || followed && this.random() < 0.5 ? [['lap.wow'] as const] : []),
@@ -261,7 +274,7 @@ export class LapStory {
 
   /** How far from the top, unless it is so far that nobody was thinking of the top. */
   private miss(car: CarEntry, e: LapEnd, size: string, g: Fills): Try[] {
-    return e.gap === null || e.gap > 2.5 && this.cut > 0 && car.position > 5 ? [] : [['miss.' + size, g]];
+    return e.gap === null || e.gap > 4 || e.gap > 2.5 && this.cut > 0 && car.position > 5 ? [] : [['miss.' + size, g]];
   }
 
   private lost(car: CarEntry, why: 'deleted' | 'pits'): void {
