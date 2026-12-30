@@ -75,6 +75,22 @@ function settled(runs: Run[], heard: (from: number, to: number) => number): Run[
   return out;
 }
 
+/**
+ * Some voices write a pause after every word, and go on talking through most of them. Lips that
+ * part company with each word flap: only where the sound does stop is there a pause. The rest
+ * belongs to the sounds on either side of it.
+ */
+function joined(runs: Run[], least: (from: number, to: number) => number): Run[] {
+  const out: Run[] = runs.map((r) => ({ ...r }));
+  for (let i = 1; i < out.length - 1; i++) {
+    const r = out[i];
+    if (r.letter !== 'x' || r.to - r.from > 0.2 || least(r.from, r.to) < SILENT * 1.5) continue;
+    const m = r.from + (r.to - r.from) * 0.6;
+    out[i - 1].to = m; out[i + 1].from = m; out.splice(i--, 1);
+  }
+  return out;
+}
+
 /** The shapes of a whole recording, ready to be looked up. */
 export function mouthCurve(track: string, sound: Heard, manner: Manner = ORDINARY): MouthCurve {
   const { perS } = sound;
@@ -86,7 +102,8 @@ export function mouthCurve(track: string, sound: Heard, manner: Manner = ORDINAR
     for (let i = Math.floor(from * perS); i <= Math.ceil(to * perS); i++) most = Math.max(most, (loud((i - 0.5) / perS) + loud((i + 0.5) / perS) + loud((i + 1.5) / perS)) / 3);
     return most;
   };
-  const runs = settled(runsOf(track), heard), end = runs[runs.length - 1]?.to ?? 0;
+  const least = (from: number, to: number): number => { let v = 9; for (let t = from; t <= to + 1e-6; t += 1 / TICK) v = Math.min(v, loud(t)); return v; };
+  const runs = settled(joined(runsOf(track), least), heard), end = runs[runs.length - 1]?.to ?? 0;
   const n = Math.ceil((end + 0.3) * RATE), make = (): Float32Array => new Float32Array(n);
   const shapes: Record<Viseme, Float32Array> = { open: make(), wide: make(), round: make(), closed: make(), teeth: make() };
 
