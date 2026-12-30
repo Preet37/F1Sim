@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import type { AudioEngine } from '../../src/audio/AudioEngine';
 import { AIVehicleController, type AIPerception } from '../../src/ai/AIVehicleController';
@@ -135,6 +136,25 @@ export function diskBank(): VoiceBank {
   return bank;
 }
 
+/** Everything somebody is still going to record, as `tools/voice/lines.ts` lists it. */
+export interface Planned { pack: string; voice: string; style: string; parts: { text: string; clip?: string }[] }
+export const planned = (): Planned[] => (JSON.parse(execFileSync('npx', ['tsx', 'tools/voice/lines.ts'], { maxBuffer: 1 << 28, encoding: 'utf8' })) as { jobs: Planned[] }).jobs;
+
+/** The recordings off the disk, and the ones that are written and not recorded yet, as long as they are likely to be. */
+export function finishedBank(): VoiceBank {
+  const disk = diskBank();
+  if (!recorded) return disk;
+  const clips = new Set(planned().flatMap((j) => j.parts.flatMap((p) => p.clip ?? [])));
+  const bank = Object.create(disk) as VoiceBank;
+  const has = disk.has.bind(disk);
+  Object.assign(bank, {
+    // A driver is one of two people, and `lines.ts` lists the recordings of both.
+    has: (clip: string) => has(clip) || clips.has(clip), load: (n: string) => disk.load(n), choose: (n: string) => disk.choose(n as never),
+    secondsOf: (parts: { clip: string; text: string; pause: number }[]) => parts.reduce((s, p) => s + (has(p.clip) ? disk.secondsOf([p]) : p.pause + p.text.length / 15.5), 0),
+  });
+  return bank;
+}
+
 // --- The commentary box -----------------------------------------------------------------
 
 class QuietBooth {
@@ -241,6 +261,11 @@ export interface VoiceRaceOptions {
   bank?: VoiceBank;
   /** What the player told the press before it. */
   told?: Told;
+  /** Which part of qualifying, and how many go through. The first one when left out. */
+  phase?: 1 | 2 | 3;
+  advancing?: number;
+  /** Everything said, as it is said, with the race as it is then. */
+  heard?: (l: Line, engine: RaceEngine) => void;
   /** Makes something happen: called before every step, talking or not. */
   stage?: (engine: RaceEngine, me: CarEntry) => void;
 }
@@ -249,7 +274,7 @@ export async function voiceRace(o: VoiceRaceOptions): Promise<VoiceRace> {
   const kind = o.kind ?? 'race';
   const engine = new RaceEngine(getCircuit(o.circuit), {
     kind, name: kind, durationS: o.durationS ?? 0, laps: o.laps, playerIndex: o.player ?? 9,
-    standingStart: kind === 'race', pitLaneStart: kind !== 'race', seed: o.seed, qualifyingPhase: kind === 'qualifying' ? 1 : undefined,
+    standingStart: kind === 'race', pitLaneStart: kind !== 'race', seed: o.seed, qualifyingPhase: kind === 'qualifying' ? o.phase ?? 1 : undefined, advancing: o.advancing,
   });
   if (o.wet) engine.weather.forceRain(o.wet, true);
   engine.fitStartingTyres();
@@ -263,6 +288,7 @@ export async function voiceRace(o: VoiceRaceOptions): Promise<VoiceRace> {
       places: new Map(engine.standings.map((c) => [c.driver.lastName, c.position])),
       out: new Set(engine.cars.filter((c) => c.retired).map((c) => c.driver.lastName)),
     });
+    o.heard?.(lines.at(-1)!, engine);
   };
 
   const bank = o.bank ?? diskBank();

@@ -323,6 +323,8 @@ export class Hud {
   private lastAdvice = '';
   private readonly advisedAt = new Map<string, number>();
   private scratchedAt = -1e9;
+  /** When the wall last mentioned stones on the tyres. There are two ways of saying it. */
+  private dirtyAt = -1e9;
   private mateScratchedAt = -1e9;
   /** Signature of what is pinned to the rail, for `enforceRailBudget`. */
   private lastPinned = '';
@@ -1255,7 +1257,7 @@ export class Hud {
       this.map = null;
       this.lastAdvice = '';
       this.advisedAt.clear();
-      this.scratchedAt = -1e9;
+      this.scratchedAt = -1e9; this.dirtyAt = -1e9;
       this.mateScratchedAt = -1e9;
       this.lastBias = -1;
       this.lastNeutral = 'none';
@@ -1865,6 +1867,10 @@ export class Hud {
           const mine = about === player;
           if (engine.time - (mine ? this.scratchedAt : this.mateScratchedAt) < (mine ? SCRATCH_AGAIN_S : MATE_AGAIN_S)) continue;
           if (mine) this.scratchedAt = engine.time; else this.mateScratchedAt = engine.time;
+        }
+        if (m.team.kind === 'dirty' && about === player) {
+          if (engine.time - this.dirtyAt < DIRTY_AGAIN_S) continue;
+          this.dirtyAt = engine.time;
         }
         const said = teamLine(m.team, this.teamContext(engine, player, about!));
         this.raiseCard(player, said.turns, said.tone, false, false, noteHolds(m.team, engine, player, said.turns));
@@ -3767,6 +3773,8 @@ const POLITE_MS = 4500;
 /** Before the same advice about stopping is worth saying again. */
 const ADVICE_AGAIN_S = 45;
 const SCRATCH_AGAIN_S = 25;
+/** The same for stones on the tyres, for somebody who keeps finding the gravel. */
+const DIRTY_AGAIN_S = 100;
 /** About the teammate there is one sentence, and it names no part of the car. */
 const MATE_AGAIN_S = 200;
 /** Which of the calls that are waiting goes first, and which is dropped last. */

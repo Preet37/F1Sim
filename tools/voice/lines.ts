@@ -2,8 +2,10 @@ import { ACTED, CAREER, CAST, HEADSET, type VoiceSpec } from '../../src/audio/ca
 import { FIRST_NAMES, SURNAMES } from '../../src/audio/names';
 import { PLACES, clipOf, slotClip, slug, type Phrase, type Reading, type SlotKind, type Speaker } from '../../src/audio/phrases';
 import { CIRCUIT_NAMES, TEAM_NAMES, CORNERS, PARTS, WHYS } from '../../src/audio/said';
+import { LIVE_RADIO } from '../../src/audio/script/live';
 import { RADIO } from '../../src/audio/script/radio';
 import type { Book } from '../../src/audio/script/build';
+import { LAP, STORIES } from '../../src/commentary/script/live';
 import { CIRCUIT_TALK, RACE } from '../../src/commentary/script/race';
 import { SHOW, showPack } from '../../src/commentary/script/show';
 import { TOLD } from '../../src/commentary/script/told';
@@ -73,9 +75,9 @@ function lines(book: Book, packOf: (p: Phrase) => string, voices: (p: Phrase) =>
   }
 }
 
-lines(RADIO, (p) => (p.voice === 'driver' ? 'driver' : 'radio'),
+for (const b of [RADIO, LIVE_RADIO]) lines(b, (p) => (p.voice === 'driver' ? 'driver' : 'radio'),
   (p) => (p.voice === 'driver' ? ['driver-m', 'driver-f'] : [p.voice]));
-lines(RACE, () => 'booth', (p) => [p.voice]);
+for (const b of [RACE, LAP, STORIES]) lines(b, () => 'booth', (p) => [p.voice]);
 lines(CIRCUIT_TALK, (p) => p.key.replace('at.', 'at-'), (p) => [p.voice]);
 lines(TOLD, () => 'told', (p) => [p.voice]);
 lines(SHOW, (p) => showPack(p.key), (p) => [p.voice]);

@@ -5,6 +5,7 @@ import { firstNameKey, surnameKey } from './names';
 import { fill, type Fill, type Fills, type Said } from './phrases';
 import { meFill } from './people';
 import { cornerFill, failureFill, offenceFill, partFill } from './said';
+import { LIVE_RADIO } from './script/live';
 import { RADIO } from './script/radio';
 
 /**
@@ -49,7 +50,7 @@ export interface TeamContext {
 }
 
 /** The one memory of what has been said on the radio. */
-export const radioPicker = new Picker([RADIO], Math.floor(Math.random() * 0x7fffffff), 'f1sim.radio.said');
+export const radioPicker = new Picker([RADIO, LIVE_RADIO], Math.floor(Math.random() * 0x7fffffff), 'f1sim.radio.said');
 
 /** The same words twice, for a check. */
 export function setRadioVariantSeed(n: number): void { radioPicker.reseed(n >>> 0); }
@@ -70,6 +71,12 @@ export function radio(key: string, fills: Fills = {}): RadioTurn[] {
 export function radioOnce(key: string, fills: Fills = {}): RadioTurn[] {
   return turnsOf(radioPicker.pick(key, fills, { silent: true, fresh: true }));
 }
+
+/**
+ * Whether there is a way of saying this that would be heard: always, when nobody has a voice.
+ * A line that is written and not recorded yet must not take the air from one that is.
+ */
+export const radioReady = (key: string, fills: Fills = {}): boolean => radioPicker.can(key, fills);
 
 /** Somebody else on the track, by the name in a note. */
 export const nameFill = (surname: string): Fill => ({ key: surnameKey(surname) ?? 'typed', show: surname });

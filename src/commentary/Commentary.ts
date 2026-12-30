@@ -5,6 +5,8 @@ import { circuitFill, cornerFill, offenceFill, teamFill } from '../audio/said';
 import { getCompound } from '../data/tires';
 import type { CarEntry } from '../race/CarEntry';
 import type { RaceEngine } from '../race/RaceEngine';
+import { LapStory } from './LapStory';
+import { RaceStories } from './RaceStories';
 import type { Fight, RaceEvent, RaceWatch } from './RaceWatch';
 import { flagKey, quietKeys, type Told } from './Told';
 
@@ -25,6 +27,10 @@ import { flagKey, quietKeys, type Told } from './Told';
  *
  * SILENCE IS PART OF IT. People who never stop talking are not listened to, and the engine
  * is worth hearing.
+ *
+ * WHAT LASTS LONGER THAN A SENTENCE is told by two others: `LapStory` has the lap against the
+ * clock and `RaceStories` the fight that goes on for laps. They decide what there is to say,
+ * and this still decides when.
  */
 
 /** Something that can talk: the booth, or a stand-in that only counts. */
@@ -38,7 +44,7 @@ export interface Mouthpiece {
   started?(): Promise<void>;
 }
 
-type Try = readonly [key: string, fills?: Fills];
+export type Try = readonly [key: string, fills?: Fills];
 interface Call {
   weight: number;
   /** Before this it cannot be said, and after which it is old. */
@@ -46,12 +52,18 @@ interface Call {
   until: number;
   /** What to say, best first, or null when it is no longer so. */
   lines: () => readonly Try[] | null;
-  /** What the second voice may add, by key. */
-  then?: () => string | null;
+  /** What the second voice may add, by key, or the sentences that belong after it. It is told which line it follows. */
+  then?: (key: string) => string | readonly Try[] | null;
   about?: CarEntry[];
   /** It was cut off once already. */
   again?: true;
 }
+
+/** Something to say within `seconds`, and not before `wait` of them. */
+export type Add = (weight: number, seconds: number, lines: Call['lines'], more?: Partial<Call> & { wait?: number }) => void;
+type Said1 = Omit<Call, 'weight' | 'until'>;
+/** Something that is going on: how often it may come up, and how much it is worth now. */
+export type Topic = (name: string, every: number, score: number, call: () => Said1 | null) => void;
 
 /** From this weight up it does not wait for the end of a sentence about less. */
 const CUTS_IN = 8;
@@ -80,6 +92,8 @@ export class Commentary {
   private podium = false;
   /** First across the line, with a penalty still to be added. */
   private waiting: CarEntry | null = null;
+  private readonly qualifying: LapStory;
+  private readonly stories: RaceStories;
 
   /** Everything said, for the check that reads it. */
   onSaid: ((c: Chosen, weight: number) => void) | null = null;
@@ -90,7 +104,12 @@ export class Commentary {
     private readonly random: () => number = Math.random,
     /** What the player said to the press after the last race, when it is worth bringing up. */
     private readonly told: Told | null = null,
-  ) {}
+  ) {
+    this.qualifying = new LapStory(engine, watch, (...a) => { this.add(...a); }, random);
+    this.stories = new RaceStories(engine, watch, {
+      since: (w) => this.since(w), mark: (w) => { this.mark(w); }, interest: (c) => this.interest(c), random,
+    });
+  }
 
   /**
    * Said while the circuit is still being built, so there is somebody there before there
@@ -108,6 +127,9 @@ export class Commentary {
       weight: 6, until: 0, about: race ? [a, b] : [],
       lines: () => (race ? [...(engine.weather.wetness > 0.3 ? [['welcome.wet', f] as const] : []), ['welcome', f]] : [['q.welcome', f]]),
     });
+    // This clock stands still while the circuit is built, so a welcome that ended in peace
+    // would look like one that nobody heard, and there would be two of them.
+    this.saying = null;
     await this.mouth.started?.();
   }
 
@@ -137,7 +159,9 @@ export class Commentary {
   update(events: readonly RaceEvent[], dt: number): void {
     // Its own clock: the engine's stops at the end of the race, and there is still a race
     // to say goodbye to.
+    const { watch } = this;
     this.clock += dt;
+    if (this.engine.raceControl.neutralisation !== 'none') this.mark('neutral');
     const now = this.clock;
     for (const e of events) this.hear(e);
     const talking = this.mouth.speaking;
@@ -149,7 +173,9 @@ export class Commentary {
 
     for (let i = this.calls.length - 1; i >= 0; i--) if (this.calls[i].until < now) this.calls.splice(i, 1);
     this.calls.sort((a, b) => b.weight - a.weight);
-    const due = this.calls.filter((c) => (c.from ?? 0) <= now);
+    // Nothing small is begun when the car they are with is about to cross a line.
+    const room = watch.racing || this.qualifying.free(6);
+    const due = this.calls.filter((c) => (c.from ?? 0) <= now && (room || c.weight >= 6));
     const top = due[0];
     if (talking) {
       if (!top || top.weight < CUTS_IN || top.weight <= this.weight) return;
@@ -160,7 +186,7 @@ export class Commentary {
       this.calls.splice(this.calls.indexOf(call), 1);
       if (this.tell(call)) return;
     }
-    if (!talking && now - this.quietSince >= this.patience()) this.fillSilence();
+    if (!talking && (watch.racing || this.qualifying.free(13)) && now - this.quietSince >= this.patience()) this.fillSilence();
   }
 
   // --- How much, and how fast -------------------------------------------------
@@ -168,7 +194,7 @@ export class Commentary {
   /** 0 on a quiet lap in the middle, 1 on the last lap with a fight for the lead. */
   get heat(): number {
     const { engine, watch } = this;
-    if (!watch.racing) return 0.2;
+    if (!watch.racing) return engine.config.durationS - engine.time < 150 ? 0.6 : 0.4;
     if (watch.since0 >= 0 && watch.since0 < 60) return 0.8;
     const left = engine.lapsRemaining;
     const total = engine.config.laps || engine.track.def.raceLaps;
@@ -192,9 +218,13 @@ export class Commentary {
       const chosen = this.choose(key, fills ?? {});
       if (!chosen) continue;
       const turns = [...chosen.turns];
-      const add = turns.length < 2 ? call.then?.() : null;
-      const more = add ? this.choose(add, {}) : null;
-      if (more) turns.push(...more.turns);
+      const add = call.then?.(chosen.key);
+      const more: Chosen[] = [];
+      for (const [k, f2] of typeof add === 'string' ? (turns.length < 2 ? [[add]] as Try[] : []) : add ?? []) {
+        const c = this.choose(k, f2 ?? {});
+        if (c) more.push(c);
+      }
+      for (const c of more) turns.push(...c.turns);
       this.weight = call.weight;
       this.saying = { call, at: this.clock, texts: turns.map((t) => t.text) };
       this.mouth.say(turns, call.weight >= BIG);
@@ -202,7 +232,7 @@ export class Commentary {
       this.wasSpeaking = true;
       for (const c of call.about ?? []) this.mentioned[c.index] = this.clock;
       this.onSaid?.(chosen, call.weight);
-      if (more) this.onSaid?.(more, call.weight);
+      for (const c of more) this.onSaid?.(c, call.weight);
       return true;
     }
     return false;
@@ -220,7 +250,6 @@ export class Commentary {
     return c;
   }
 
-  /** Something to say within `seconds`, and not before `wait` of them. */
   private add(weight: number, seconds: number, lines: Call['lines'], more: Partial<Call> & { wait?: number } = {}): void {
     const { wait = 0, ...rest } = more;
     this.calls.push({ weight, from: this.clock + wait, until: this.clock + seconds, lines, ...rest });
@@ -248,6 +277,7 @@ export class Commentary {
     const { engine, watch } = this;
     const at = (i: number): CarEntry | undefined => engine.standings[i];
     const in_ = (c: CarEntry): boolean => watch.running(c);
+    if (!watch.racing && engine.config.kind === 'qualifying' && this.qualifying.hear(e)) return;
     switch (e.kind) {
       case 'lights':
         void this.welcome();
@@ -283,7 +313,7 @@ export class Commentary {
           if (e.back) return [['pass.back', f], ['pass.hot', f], ['pass', f]];
           return hot ? (this.random() < 0.6 ? [['pass.hot.at', f], ['pass.hot', f], ['pass.at', f], ['pass', f]] : [['pass.hot', f], ['pass', f]])
             : this.random() < 0.5 ? [['pass.at', f], ['pass', f]] : [['pass', f], ['pass.at', f]];
-        }, { about: [e.by, e.on], then: () => (w >= 6 && this.random() < 0.5 ? this.why(e.by, e.on, corner !== null) : null) });
+        }, { about: [e.by, e.on], then: () => (e.place === 1 && this.random() < 0.6 ? 'why.lead' : w >= 6 && this.random() < 0.5 ? this.why(e.by, e.on, corner !== null) : null) });
         return;
       }
 
@@ -295,6 +325,8 @@ export class Commentary {
           if (!in_(e.car)) return null;
           this.mark('pit');
           const f = { who: whoFill(e.car), ...(next ? { whom: whoFill(next) } : {}) };
+          const past = w >= 3 ? this.stories.underTry(e.car) : null;
+          if (past) return [['under.try', { ...f, whom: whoFill(past) }], ['pit.in', f]];
           return e.lead && next && in_(next) ? [['pit.in.leader', f], ['pit.in', f]] : [['pit.in', f]];
         }, { about: [e.car], then: () => (e.first ? 'pit.first' : null) });
         return;
@@ -316,11 +348,16 @@ export class Commentary {
           in_(e.by) && in_(e.on) && e.by.position < e.on.position
             ? [['pit.undercut', { who: whoFill(e.by), whom: whoFill(e.on) }]] : null), { about: [e.by, e.on] });
         return;
+      case 'overcut':
+        this.add(4 + Math.max(this.interest(e.by), this.interest(e.on)), 10, () => (
+          in_(e.by) && in_(e.on) && e.by.position < e.on.position
+            ? [['overcut', { who: whoFill(e.by), whom: whoFill(e.on) }]] : null), { about: [e.by, e.on] });
+        return;
       case 'fastest':
         if (e.car !== this.player && (this.since('fastest') < 110 || engine.lapsRemaining < 1 || engine.standings[0].lap < 4)) return;
         this.mark('fastest');
         this.add(e.car === this.player ? 6 : 4, 25, () => (in_(e.car) && engine.fastestLap()?.car === e.car
-          ? [['fastest', { who: whoFill(e.car) }]] : null), { about: [e.car] });
+          ? [...(e.again ? [['fast.again', { who: whoFill(e.car) }] as const] : []), ['fastest', { who: whoFill(e.car) }]] : null), { about: [e.car] });
         return;
 
       case 'off': case 'spin': {
@@ -385,19 +422,8 @@ export class Commentary {
 
       case 'lap': this.lap(e.lap, e.left); return;
       case 'finish': this.finish(e.car, e.place); return;
-      case 'best': {
-        const mine = e.car === this.player;
-        if (e.place > 10 && !mine) return;
-        if (e.place !== 1 && !mine && this.since('best') < 25) return;
-        this.add(e.place === 1 ? 6 : mine ? 5 : 2, 8, () => {
-          if (e.car.position !== e.place) return null;
-          this.mark('best');
-          return [[e.place === 1 ? 'q.first' : 'q.place', { who: whoFill(e.car), place: fill.place(e.place) }]];
-        }, { about: [e.car] });
-        return;
-      }
       case 'clock':
-        if (engine.config.kind === 'qualifying' && !engine.over) this.add(4, 12, () => [[e.left > 0 ? 'q.late' : 'q.flag']]);
+        if (engine.config.kind === 'qualifying' && !engine.over) this.add(4, 12, () => (e.left > 0 ? [['q.late']] : this.qualifying.timeUp()));
         return;
       case 'over': this.over(); return;
     }
@@ -428,6 +454,19 @@ export class Commentary {
     if (left === 1) {
       const close = b.interval < 1.3 && !b.lapsDown;
       this.add(9, 20, () => [...(close ? [['laps.last.close', f()] as const] : []), ['laps.last', f()]], { about: close ? [a, b] : [a] });
+      // And whoever else still has something to win on it.
+      const f2 = this.watch.fights.filter((x) => x.front.position > 1 && this.interest(x.back) > 0).sort((x, y) => this.worth(y) - this.worth(x))[0];
+      if (f2) {
+        this.add(6, 40, () => (this.watch.running(f2.front) && this.watch.running(f2.back) && f2.back.position === f2.front.position + 1 && f2.back.interval < 1.6
+          ? [['fight.last', { who: whoFill(f2.back), whom: whoFill(f2.front), gap: fill.dec(f2.back.interval) }]] : null), { about: [f2.front, f2.back], wait: 6 });
+      }
+    } else if ((left === 3 || left === 2) && total >= 6) {
+      this.add(7, 20, () => {
+        const [x, y] = engine.standings;
+        if (!this.watch.running(x) || !this.watch.running(y) || y.lapsDown || y.inPitLane) return null;
+        const f3 = { ...f(), gap: fill.dec(y.interval), laps: fill.n(left) };
+        return y.interval < 2.2 ? [['laps.few', f3]] : left === 3 ? [['laps.few.clear', f3]] : null;
+      }, { about: [a, b] });
     } else if (left === 5 && total >= 9) this.add(7, 20, () => [['laps.five', f()]], { about: [a] });
     else if (left === 10 && total >= 18) this.add(6, 25, () => [['laps.ten']]);
     else if (lap === Math.floor(total / 2) + 1 && total >= 6) this.add(6, 25, () => [['half', f()]], { about: [a, b] });
@@ -516,11 +555,7 @@ export class Commentary {
       this.add(3, 60, () => [['goodbye', this.circuit]], { wait: 2 });
       return;
     }
-    if (engine.config.kind !== 'qualifying' || engine.config.advancing !== undefined) return;
-    const pole = engine.standings[0];
-    const me = this.player;
-    if (pole?.bestLapTime > 0) this.add(7, 30, () => [['q.pole', { who: whoFill(pole) }]]);
-    if (me && me !== pole && me.bestLapTime > 0) this.add(5, 40, () => [['q.end', { who: whoFill(me), place: fill.place(me.position) }]]);
+    if (engine.config.kind === 'qualifying') this.qualifying.over();
   }
 
   /** Why a pass worked, from things that can be read off the two cars. */
@@ -537,11 +572,7 @@ export class Commentary {
     if (engine.over) return;
     if (!watch.racing) { this.quietQualifying(); return; }
     if (watch.since0 < 25) return;
-    const topics: [score: number, name: string, call: () => Omit<Call, 'weight' | 'until'> | null][] = [];
-    const topic = (name: string, every: number, score: number, call: () => Omit<Call, 'weight' | 'until'> | null): void => {
-      const since = Math.min(this.since(name), every * 3);
-      if (since >= every && score > 0) topics.push([score * (0.6 + 0.4 * since / every) + this.random() * 0.5, name, call]);
-    };
+    const [topics, topic] = this.asking();
     const [a, b, c] = engine.standings;
     if (!a || !b || !c) return;
     const lap = a.lap;
@@ -556,8 +587,14 @@ export class Commentary {
       const f = fights[0];
       if (f) {
         topic('fight', 25, 1.5 + this.worth(f) / 3, () => {
-          this.mark('fight' + f.back.index + '/' + f.front.index);
-          return { lines: () => this.fightLines(f), about: [f.front, f.back] };
+          const pair = 'fight' + f.back.index + '/' + f.front.index;
+          const again = this.since(pair) < 400;
+          this.mark(pair);
+          const why = this.stories.facts(f);
+          return {
+            lines: () => this.fightLines(f, why, again), about: [f.front, f.back],
+            then: (key) => this.stories.then(key, f),
+          };
         });
       }
       // Somebody who is catching somebody.
@@ -577,6 +614,7 @@ export class Commentary {
           };
         });
       }
+      this.stories.topics(topic);
       // Nobody leads a race that has been won.
       if (!a.finished && !a.inPitLane && !b.inPitLane && watch.running(b) && b.interval > 1.4 && lap > 2) {
         topic('leader', 150, 2, () => ({
@@ -634,15 +672,29 @@ export class Commentary {
       const slow = rc.neutralisation === 'safety-car';
       if (slow ? lap > 1 : lap > 2 && engine.lapsRemaining > 2) topic('talk', slow ? 28 : 75, 1.6, () => ({ lines: () => [['talk']] }));
     }
+    this.sayBest(topics);
+  }
+
+  /** A list of what there is to say, and what puts something on it. */
+  private asking(): [[score: number, name: string, call: () => Said1 | null][], Topic] {
+    const topics: [score: number, name: string, call: () => Said1 | null][] = [];
+    return [topics, (name, every, score, call) => {
+      const since = Math.min(this.since(name), every * 3);
+      if (since >= every && score > 0) topics.push([score * (0.6 + 0.4 * since / every) + this.random() * 0.5, name, call]);
+    }];
+  }
+
+  private sayBest(topics: [score: number, name: string, call: () => Said1 | null][]): void {
     topics.sort((x, y) => y[0] - x[0]);
     for (const [, name, call] of topics) {
       const c2 = call();
-      if (c2 && this.tell({ weight: 1, until: 0, ...c2 })) { this.mark(name); return; }
+      const told = !!c2 && this.tell({ weight: 1, until: 0, ...c2 });
       this.mark(name);
+      if (told) return;
     }
   }
 
-  private fightLines(f: Fight): readonly Try[] | null {
+  private fightLines(f: Fight, facts: readonly Try[], again: boolean): readonly Try[] | null {
     if (!this.watch.running(f.front) || !this.watch.running(f.back) || f.back.position !== f.front.position + 1) return null;
     const fills = {
       who: whoFill(f.back), whom: whoFill(f.front), gap: fill.dec(f.back.interval), place: fill.place(f.front.position), laps: fill.n(f.laps),
@@ -658,8 +710,15 @@ export class Commentary {
     const train = queue >= 3 && this.since('train') > 200;
     if (train) this.mark('train');
     const close = f.back.interval < 0.7;
+    // The people everybody is watching, or the end of the race.
+    const hot = f.back.interval < 0.55 && (this.heat > 0.6 || Math.max(this.interest(f.front), this.interest(f.back)) >= 3);
     return [
       ...(train ? [['battle.train', { whom: whoFill(head) }] as const] : []),
+      // The second time there is a reason, and not only the two names again.
+      ...(again || !close || this.random() < 0.4 ? facts : []),
+      ...(hot && this.random() < 0.7 ? [['fight.hot', fills] as const] : []),
+      ...facts,
+      ...(again && !close && this.random() < 0.5 ? [['fight.still', fills] as const] : []),
       ...(long && this.random() < 0.6 ? [['battle.long', fills] as const] : []),
       ...(close ? [['battle.close', fills] as const] : []),
       ...(!close && (this.watch.closing[f.back.index] ?? 0) < 0
@@ -672,6 +731,13 @@ export class Commentary {
     const { engine } = this;
     if (engine.config.kind !== 'qualifying') return;
     if (!this.greeted) { void this.welcome(); return; }
-    if (this.since('talk') > 130 && engine.time > 60) { this.mark('talk'); this.tell({ weight: 1, until: 0, lines: () => [['talk']] }); }
+    const [topics, topic] = this.asking();
+    this.qualifying.topics((name, every, score, lines, about) => { topic(name, every, score, () => ({ lines, ...(about ? { about } : {}) })); });
+    if (engine.time > 60) {
+      topic('talk', 130, 1.6, () => ({ lines: () => [['talk']] }));
+      topic('circuit', 1e6, 2, () => ({ lines: () => [['at.' + engine.track.def.id]] }));
+      if (engine.weather.wetness > 0.3) topic('sky', 1e6, 2, () => ({ lines: () => [['weather.wet']] }));
+    }
+    this.sayBest(topics);
   }
 }
