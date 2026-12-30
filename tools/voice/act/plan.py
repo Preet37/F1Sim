@@ -2,6 +2,8 @@
 import json,sys,hashlib,re,os
 from where import REFS; from words import norm
 THROAT={'ivan':.88}    # who: a bigger person than their clip
+SOUNDS={'Eau Rouge':'Oh Roozh','Blanchimont':'Blonsheemon','Bruxelles':'Broossell','Lacorte':'Lacortay','Slotemakerbocht':'Slotamahkerbokt','Gerlachbocht':'Gerlakbokt',
+ 'Hugenholtzbocht':'Hoogenholtsbokt','Tarzanbocht':'Tarzanbokt','Mastersbocht':'Mastersbokt','Pouhon':'Pooh-on','Verstappen':'Vurstappen'}   # what the model is shown for a name that it reads wrong
 TURNS={'owen-talk':['owen-talk','owen-wry','owen-talk','owen-calm','owen-warm'],'walt-wry':['walt-wry','walt-talk','walt-warm'],'dominic-wry':['dominic-wry','dominic-talk'],
  'hanne-talk':['hanne-talk','hanne-wry'],'nuno-warm':['nuno-warm','nuno-talk'],'boss-m-talk':['boss-m-talk','boss-m-wry'],'boss-f-talk':['boss-f-talk','boss-f-wry'],'priya-talk':['priya-talk','priya-wry']}
 # In a career nearly everything a person says has one delivery. They take turns between clips that are as easy as each other, or they would say it all alike.
@@ -29,6 +31,8 @@ def plan(J):
         if j.get('cuts'): o.update(cuts=j['cuts'],join=JOIN[j['clip']],temp=.8); o.pop('say',None)
         if j['pack'].startswith(('names','at-','family')): o['names']=sum((norm(b) for b,k in zip(j['bits'],j['parts']) if k and len(j['bits'])>1 and len(b)<30),[])
         if who in WARMER and not j.get('cuts'): o['temp']=WARMER[who]
+        for a,b in SOUNDS.items():
+            if a in j['text']: o['say']=(o.get('say') or j['text']).replace(a,b)
         out.append(o)
     return out
 if __name__=='__main__':

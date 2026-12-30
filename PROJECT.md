@@ -1,7 +1,8 @@
 # F1SIM — Project Bible
 
 **Purpose of this file.** This is the context-recovery document. If the conversation is
-cleared, or a new session starts with no history, **read this first and read it fully.**
+cleared, or a new session starts with no history, **read section 0 first.** It is where the project
+stands now. Sections 1 to 11 are the history up to 4 August 2026.
 It records what we are building, every decision taken and why, what has been done, what
 is still wrong, and what the user has asked for in their own words.
 
@@ -18,12 +19,234 @@ something lands, move it from "outstanding" to "done" with the measurement that 
   *"every image that I attached, i want that to that quality… I want you to do it that
   way"* and *"copy this!!! don't change shit from it."*
 
-**Standing instruction on delivery, given 2026-08-03:**
+**Standing instruction on delivery, given 2026-08-03 and NO LONGER HOW IT WORKS (see 0.3):**
 > *"finish everything up first though and I will test it out once you've shipped the final
 > product and i don't want to test it out if you haven't shipped it completely"*
 
-So: do not hand the user things to try piecemeal. Work the backlog down, keep `TESTING.md`
-accurate, and hand over once.
+They have tested and merged in small pieces since 26 December.
+
+---
+
+## 0. HANDOVER — start here (30 December 2026)
+
+Written for somebody who has never seen the chat this came from. It covers 26 to 30 December 2026.
+**Sections 1 to 11 below were written up to 4 August 2026, before the game was rebuilt. Where they
+disagree with this section, this section is right.** They are still worth searching for how an old bug was
+found; their line numbers, counts and "in flight" lists are history.
+
+Words in *"quotes"* are the owner's own.
+
+### 0.1 Where things stand
+
+| | |
+|---|---|
+| `main` | `db7dc3b`, everything finished up to [pull request 117](https://github.com/Preet37/F1Sim/pull/117). No pull request is open |
+| Working branch | `claude/hopeful-wright-klsm10`. It gets merged again and again; new work needs a new pull request each time |
+| Run it | `npm install`, `npm run dev`, <http://localhost:5190>. The menu shows which copy is running, top right |
+| Jump in | `/?circuit=spa&session=race&laps=5&wet=0.8`, `/?story=3`. More in `README.md` |
+| Plan | `GAME_PLAN.md`: 213 problems, 212 done, plus four open ideas at the end (NEXT-1, 3, 5, 6) |
+| Known failing checks | [issue 111](https://github.com/Preet37/F1Sim/issues/111), and 0.6 below |
+
+**What the game is now:** eleven circuits, grids of 20 to 22 cars, a career, My Team, a
+sixteen-chapter voiced story called Nineteen Letters, quick races, a driving school, a pre-race show, pit stops,
+strategy, damage, weather, a podium. `README.md` shows each with a picture. `docs/HOW_IT_WORKS.md` says
+how it is built.
+
+**Merged since the rebuild** (what each pull request was for):
+
+| PR | What it brought |
+|---|---|
+| [108](https://github.com/Preet37/F1Sim/pull/108), [109](https://github.com/Preet37/F1Sim/pull/109) | The rebuild: driving, computer drivers, the car sculpted for the owner's film, engine sound, a race you can start from the menu |
+| [110](https://github.com/Preet37/F1Sim/pull/110), [112](https://github.com/Preet37/F1Sim/pull/112) | Story, voices, 3D people, tyres that wear out, strategy, phone controls, opening film |
+| [113](https://github.com/Preet37/F1Sim/pull/113) | Story chapters 9 to 16, 2026 car, new cockpit and pit crew, rivals at your pace, acted voices for the story and radio, pre-race show |
+| [114](https://github.com/Preet37/F1Sim/pull/114) | A car that can leave the gravel, smoother keys, damage with a cause, sparks from the floor, louder commentary |
+| [115](https://github.com/Preet37/F1Sim/pull/115) | Small arcs that follow the cars near you |
+| [116](https://github.com/Preet37/F1Sim/pull/116) | The freeze when the game changed its graphics quality |
+| [117](https://github.com/Preet37/F1Sim/pull/117) | Sounds for lock-ups, flat spots, punctures, gravel and kerbs; graphics polish |
+
+### 0.2 Work in progress: the voices
+
+The one big job not finished. The owner found the first voices *"robotic and monotonous"*, heard a sample of
+new ones and said *"Keep the new voices"*.
+
+| Lines | State |
+|---|---|
+| Story chapters, team radio (engineer and both drivers), the pre-race show and circuit names | New voices, in the game |
+| Commentary, driver names, numbers | **Recording.** The game still has the old voice, except in the show and for circuits |
+| Career conversations | Not started. Old voice |
+
+- **Progress when this was written:** 108 of 5,025 lines (107 of the lead commentator's 2,055, 1 of the second's
+  166, none of the career's). It takes 4 to 7 seconds a line at best, so allow about ten hours. The recorder
+  stops whenever the container restarts and has to be started again by hand; it carries on where it was.
+- **It lives only in one cloud container.** The recordings are in
+  `.claude/worktrees/agent-a02152c57948f6cf7/tools/voice/.cache/acted`; the models, the list of lines
+  (`voice3/plan-70.json`) and the script (`voice3/t/all70.sh`) are in that session's scratchpad. None of it
+  is in git. **If you do not have that container, start over with `tools/voice/README.md`**, "Acting": the
+  clips each person is played after, the tools, and the words the model has to be shown differently, are in the repository. Only the 108 lines are lost.
+- **To put them in the game:** in `ACTED` in `src/audio/cast.ts`, set `lead` and `colour` to `/./` once
+  commentary and names are done. When the career is done, everybody who speaks gets `/./`. Then run
+  `record.py`, and `npm run probe:voice -- --files`.
+- **The limit is 70 MB** for `public/assets/voice` (62 MB now). It is `MOST_MB` in `scripts/probeVoice.ts`.
+- The commentators can only say recorded surnames. The owner agreed to have theirs added to that public list.
+- Nobody but the owner can judge how it sounds. Shouted lines are the likeliest to be wrong.
+
+### 0.3 What the owner changed their mind about
+
+The right-hand column is what counts now.
+
+| First | Now |
+|---|---|
+| *"finish everything up first … i don't want to test it out if you haven't shipped it completely"* (3 August) | They test all the time and merge small pull requests, often several in a day. Hand over each finished piece |
+| No real names, then real 2026 teams and drivers | Career uses the real entry lists, as data in `src/data/roster/`. Quick Race uses ten invented teams. No real logos, sponsors or faces: real drivers stay in helmets, and are never given words, a voice or a biography |
+| A real Mercedes safety car, with eight photos | *"u can just add bullshit logos bro but safety car features u needa add right"*: light bar, wing, right behaviour, invented badge |
+| One sort of trailer: fast cuts like the F1 26 teaser | *"nah this trialer is asss cheeks"*. Remade around the story, with commentary and no repeated clips: *"The film is better. The quality of the game is not"* |
+| The old 2D opening titles, which they had called *"bum"* | *"rendering small teaser video would be sick"*: a 22-second film plays at the first start |
+| Automatic braking and steering on by default | Fine as an option, off unless chosen |
+| A reverse button | *"if you hold brake and hit zero afterwards it should automatically reverse so that reverse button is meaningless"* |
+| Phone: buttons over the picture | Brake left, accelerator right, turn the phone to steer. *"I don't think we should ever be cluttering the car"* |
+| Tyres that could last 150 laps | They must wear out, or nobody would ever pit |
+| The car put back on the road after going off | *"not like real f1"*. Nobody moves it. Drive out, reverse out, or call the marshals from the pause menu |
+| The other cars at a fixed level | *"how are all the other cars faster than mee all the time"*. They were 3 to 9 seconds a lap too quick. Now they move to your lap time, with a switch |
+| A story about a person already made up | It is about the player, who picks a name, a face and a voice. It now also says "he" as he |
+| Eight story chapters | *"not bad but uhh we need more"*: sixteen |
+| Near-car display: arcs from outside, a small map in the corner from inside | *"I like the first image you shared not the second one, even in the cockpit view"*. Arcs in every camera, no map |
+| Those arcs, big and in a fixed place | *"the arcs are too big lol … should be dynamically shifting based on the cars around you and shouldn't be there if they aren't around you"*. Small, on the nearest point of the real car, gone beyond 7 m (5 m behind) |
+| Voices in 52 MB | 65, then 68, then *"go up to 70"* |
+| *"Wait for the radio"* before merging 113 | Then *"Merge 113 now"* |
+| A smaller AI model for everything, for one night, with very detailed prompts | They switched the model back themselves the next day. The long "Huddle" prompt in that message was only an example of detail. **Huddle is not part of this project** |
+
+### 0.4 What was tried and dropped, and why
+
+Do not try these again without a new idea.
+
+**Driving and racing**
+- **Tuning keyboard steering until the wander check passes.** Eighteen mixes of steering speed, return speed and
+  lock gave 1 m to 14 m with no pattern, so a mix that passes would pass by luck. Slower hands made it worse.
+  Smoothing the keys (114) made cornering about three times less jerky and made the wander worse: see 0.6.
+- **More passing by pulling out later on a straight** (1.4 s needed instead of 2.2). 121 passes against 85 at the
+  Red Bull Ring, 147 against 194 at Bahrain: noise.
+- **More contact by letting drivers misjudge braking.** Most races still had none.
+- **A flame from the exhaust on every downshift.** The owner took it for sparks. Rare and small now; sparks come
+  from under the floor, at high speed only.
+
+**Pictures**
+- **Drawn people in the menus** (SVG). They could not reach a human face however they were tuned. Replaced by pictures
+  of 3D people.
+- **An evenly dirty kerb and heavy blotches on the road.** The owner had complained of black marks and
+  grain on the track. Wear must run ALONG the road; never blotches.
+- **Changing graphics quality on the spot.** It rebuilt 47 shaders at once and stood still for three seconds. They are
+  now built behind the loading screen, for every level the game may switch to.
+- **Occlusion culling.** Not built: circuits are open and little is hidden. **Baked light on circuits:** no, because
+  weather and cars change it. The next useful step is compressed textures (KTX2), not started.
+
+**Voices**
+- **Kokoro**, the first model, gave each person nearly the same tune for every line. It still does what has not been
+  recorded again.
+- **Three were compared:** Kokoro, Qwen3-TTS and Chatterbox Turbo. Qwen now only invents the short clip of
+  a person in a mood; Turbo speaks the lines after that clip.
+- Walt measures slightly flatter than before. Kept, so that everybody comes from the same model.
+
+**Other**
+- **Splitting the code so the career loads later** (WLD-28, the one open item of the plan). It saves a fraction of a
+  second and a late load can fail. Left open on purpose.
+- **Vercel.** The owner suggested it as a last resort for old copies. `vercel.json` is ready; this work never deployed it. Tilt
+  steering on a phone needs an `https` address, so that is what it would be good for.
+- **The 1080p trailer.** The 720p film was finished and sent. No 1080p version was delivered. Neither film
+  is in the repository.
+
+### 0.5 What the owner's screenshots showed
+
+The pictures themselves are not in the repository, and must not be added: it is public and some show their browser.
+
+| When | What was in it | What it turned out to be | Now |
+|---|---|---|---|
+| 27 Dec, 07:37 | Main menu on port **5173**, blue and yellow car with a flat four-slat front wing | The **old game**. Their folder had never updated | Port is 5190, menu shows the version |
+| 27 Dec, 07:59 | Race behind the car at Silverstone, port 5190 | New game, and *"so much fucking better"*. Air wobbled like glass behind the wing | Haze turned down |
+| same | Pit lane from the cockpit camera, twice | Grass growing through the tarmac, grey blocky figures on the pit wall, crew like green dolls, a black post in front of the driver, mirror pictures spilling out of the mirrors | All fixed; crew rebuilt twice since |
+| 27 Dec, 08:01 | Settings, and the Silverstone session list | Nearly empty dark pages with tiny grey capitals: *"the full UI lokos so shitty"* | Menus rebuilt |
+| 27 Dec, 20:03 | The old menu again on 5173 | `git checkout` had refused because of untracked files in `film/`, so the old game started | They moved that folder away. If they say nothing changed, check this first |
+| 27 Dec, 20:31 | Their pit stop, from the car | Crew close up: smooth plastic figures with guns floating off their hands | New crew that holds things |
+| same | Bahrain behind the safety car, and a close-up | A plain white box of a car. The gear readout said MANUAL, which they had not expected | New safety car |
+| 27 Dec, 20:43 | Eight photos of real safety cars | Reference: Aston Martin Vantage, Mercedes-AMG GT | Used for shape and lights only |
+| 27 Dec, 23:56 | A phone-sized race start at Silverstone (one of the project's own pictures) | The damage diagram and three buttons stood on the player's car | Panels keep off the car |
+| 28 Dec, 06:54 | Seven references: two F1 steering wheels, an Alpine from behind with sparks low under the floor, F1 24 and 25 in chase and cockpit views, a McLaren in close-up | The quality they want. Look at: a dense wheel with real dials, bodywork you can read, worn kerbs with rubber on them, soft light, sparks at road level | Wheel, hands, helmet view, sparks and kerbs redone. People are still the weakest part |
+| 29 Dec, 18:46 | Bahrain qualifying: car stopped in the gravel at 6 km/h under a yellow flag | Gravel was so heavy that a stopped car could never pull away | Drives out, and `S` reverses |
+| same | Qualifying result: second of 20, then 13th on the sprint grid | Two things. In F3 the first twelve start the sprint in reverse, so 2nd starts 11th. And "car 13" was them: their number 3 was taken and the game quietly gave them 13 | The number you pick is yours, and the show explains the grid |
+| 29 Dec, 18:57 | A Tesla screen: two cars from behind, red and grey arcs beside the near one | What they meant by *"the red bumps"* | The arcs |
+| 29 Dec, 20:11 | Four of our own pictures of those arcs | A wide arc beside the wheel said 2.4 m though the car was ahead | The arc now sits where the car is |
+
+### 0.6 What still fails or is not known
+
+**The first thing to fix is a fault this work put in.** Commit `5598ab0` (in 114) smooths key presses. The owner had
+asked for that, and cornering is smoother, but at speed on a straight the car now wanders four times as far. It was found
+only while writing this page, by running the check on the commit before it and on it. The owner had been told that the check
+failed "the same as before", which was wrong. The smoothing is in `src/input/InputController.ts` and `src/input/SteeringFeel.ts`.
+
+| `probe:handling`, keyboard | Before `5598ab0` | Now |
+|---|---|---|
+| Straight, 200 km/h | 1.74 m | 2.40 m |
+| Straight, 280 km/h | 3.24 m | **13.40 m** |
+| Fast corner, 280 km/h | 3.71 m | 4.18 m |
+
+The limit is 2.0 m. The other ten parts of that check pass.
+
+Other checks, run again on 30 December on `main`'s code unless a date is given:
+
+| What | Result |
+|---|---|
+| `probe:drivability`, all driving help off | 3 of 8 fail: turning in takes too long; a bump with hands still grows instead of dying away (two parts) |
+| `probe:traffic` | 1,154 passes, 1,500 asked for. Contact is rare: 25 in 1,309 car-laps |
+| `probe:blockage` | Passes. Spa with a stopped car had failed on 28 December (42%, 50% asked for); now it makes 35 laps against 36, and exactly 50% with the car held there. Issue 111 still lists it as failing |
+| `probe:cascade` | Fails: in two 52-lap Formula 3 races at Silverstone no computer car ever damaged another |
+| `probe:voice -- --files` | reports lines with new words and no recording, until 0.2 is done |
+| `probe:hudstrip`, `probe:halo`, `probe:materials`, `probe:menucost` | cannot run without a reference picture or a screen |
+
+Reported by the owner and **not explained**: *"there was somehow a slip at the last corner of the first race"*.
+
+Asked for (28 December, a long list) and **not in the game**: red flags (the state exists in `RaceControlManager.ts`, nothing
+sets it), jump starts, a formation lap, a clutch at the start, a track builder. Also Madring as a circuit, mentioned once.
+
+Not looked at since the last graphics work: pit lane, podium and story rooms. Low quality was looked at only at Spa, and
+medium only at Zandvoort.
+
+**Never tested by us:** a real graphics card, a real phone, and any sound by ear. Everything was drawn in software and
+measured. The owner's own test is the only one of those. Still unanswered: whether the freeze is gone on their Mac, and
+how the smoothed steering feels.
+
+### 0.7 How to work with the owner
+
+- They are **learning** and like to know how things work. Plain words, short, pictures of the game. "eli5" is a common request.
+- **When they say it looks the same or is broken, first find out which copy they are running.** It was the old one three times.
+- They play and report many things in one breath. Take each one, and answer each one, including those you could not explain.
+- **Merge only when they say so, once for each pull request.** Push to the working branch often. Never force-push.
+- **Never loosen a check to make it pass.** Green checks did not make this game playable: play it and look.
+- Ask only about what is theirs: merging, size limits, taste, anything public. Decide the rest and say what you decided.
+- They work overnight through you: *"Why are you stopping here? Keep working overnight."*
+- **The repository is public.** No secrets, no personal details, none of their screenshots. Every new asset goes in `LICENSES.md`.
+- One engineer, Owen, one male voice. Real commentators are not imitated.
+- Do not call the player or anybody real "he" or "she" by guessing.
+
+### 0.8 Next, in this order
+
+1. The steering wander from 0.6: keep the smooth corners, lose the 13 m. Measure on the keys at 280 km/h.
+2. Restart the voice recorder, or start over (0.2). Pack, check, push, and ask before merging.
+3. Ask whether the freeze is gone and how the new sounds are. Fix what they report first.
+4. Look at the pit lane, podium and story rooms on all three quality levels, and polish what looks unfinished.
+5. The bump that grows with hands still, and turning in with the help off.
+6. Overtaking (NEXT-1), then the missing race procedures in 0.6.
+
+### 0.9 Things that will cost you time
+
+- The repository has nearly 90 branches, most of them old. All were left alone. `git worktree list` in the old container shows helpers'
+  copies; four of them hold commits not found in `main` by content. They were reworked while merging as far as is known,
+  which was not checked one by one.
+- Headless pictures take over a minute each without a graphics card. Run checks in parts, and not beside the recorder.
+- `npm run build` checks more than `tsc` does. Run both.
+- Left and right: position across the road is positive to the LEFT, steering is positive to the RIGHT. A swap of these put walls on
+  the wrong side of every tight corner once.
+- `GAME_PLAN.md` was generated by a script that is not in the repository. Edit it by hand and keep its count right.
+- `TESTING.md` was last changed on 27 December. It does not know the pre-race show, the arcs, the new damage or the new sounds.
+- The root holds two of the owner's own files, `whatF126has.md` and a screenshot of 3 August. Leave them.
 
 ---
 
@@ -5333,9 +5556,9 @@ that did not fire rather than a fix, and §7's warm-up defect is still there.
 
 ---
 
-## 7. What is still wrong — the honest list
+## 7. What was still wrong on 4 August 2026 (today's list is 0.6)
 
-### In flight right now (agents running)
+### In flight on 4 August (none of it is running now)
 | Area | What |
 |---|---|
 | Pit stop | Crew, choreography, release light, the barrier/overshoot bug, crew quality as a career parameter |
@@ -6954,7 +7177,7 @@ reference. So #30's excursion count needs twenty cars and #1's pace gap does not
 
 ## 9. Reference material on disk
 
-All under `reference/`, **gitignored** (~105MB+):
+All under `reference/`, **gitignored** (~105MB+), so on the owner's Mac only and never in a fresh clone:
 
 | Directory | What |
 |---|---|
@@ -6971,7 +7194,7 @@ camera targets are derived from the car's own geometry rather than measured from
 
 ---
 
-## 10. If you are picking this up cold
+## 10. If you are picking this up cold (as written in August; use section 0)
 
 1. Read this file. Then **`TESTING.md`** — it carries every known-failing number, and those
    are re-measured rather than carried forward. Then `docs/CAREER_MODE.md`.
@@ -6981,11 +7204,11 @@ camera targets are derived from the car's own geometry rather than measured from
 5. Before claiming anything is fixed, run the probe that proves it, on merged `main`.
 6. The user is testing continuously. Expect screenshots. Treat them as bug reports from a
    reliable reporter, because that is what they have been.
-7. **Do not hand them things to try piecemeal.** Their standing instruction: *"finish
+7. (Out of date, see 0.3.) **Do not hand them things to try piecemeal.** Their instruction then: *"finish
    everything up first though and I will test it out once you've shipped the final product
    and i don't want to test it out if you haven't shipped it completely."*
 
-### Where it stands as of 2026-08-04
+### Where it stood on 2026-08-04
 
 `main` is clean, pushed, `typecheck` and `build` both pass. **55 issues closed, 42 PRs
 merged**, every one re-verified on merged `main` rather than trusted from its branch.
