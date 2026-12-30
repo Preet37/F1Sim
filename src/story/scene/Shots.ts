@@ -31,6 +31,7 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   paddock: [[2.0, -4.2, 1.75], [-0.7, 3.4, 1.35], 27],
   medical: [[2.2, -2.2, 1.6], [-1.4, 1.0, 0.95], 23],
   shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
+  conference: [[-2.9, -6.6, 2.85], [0.30, 0.2, 1.0], 24],
   podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
 };
 
@@ -107,7 +108,7 @@ export class Shots {
   }
 
   wide(): Framing {
-    const [e, a, lens] = WIDE[this.place.id];
+    const [e, a, lens] = this.place.wide ?? WIDE[this.place.id];
     const eye = new THREE.Vector3(e[0], e[2], -e[1]), aim = new THREE.Vector3(a[0], a[2], -a[1]);
     const m = this.place.marks.a;
     return { eye, aim, fov: fovOf(lens), focus: new THREE.Vector3(m.x, 1.5, m.z), stop: 11, creep: 0.35 };

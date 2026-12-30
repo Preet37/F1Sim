@@ -30,7 +30,7 @@ interface Head { boards?: number[][]; groups: Group[]; marks: Record<string, num
 export interface View { at: THREE.Vector3; to: THREE.Vector3; lens: number }
 
 /** Whose room it is. Built as Kestrel's. */
-export interface TeamLook { colour: number; accent: number; name: string }
+export interface TeamLook { colour: number; accent: number; name: string; /** What is on the card in front of them. */ driver?: string }
 
 export interface Place extends StorySet {
   /** The room as the paint and the skin see it, filtered. For `scene.environment`. */
@@ -40,6 +40,8 @@ export interface Place extends StorySet {
   /** Everything a camera or a sunbeam can run into. */
   readonly solid: readonly THREE.Mesh[];
   readonly third: Mark;
+  /** Where the whole of it is seen from, when something was added to it. As in `Shots`. */
+  wide?: [eye: number[], aim: number[], lens: number];
   /** Somebody who stands here is going to sit down: brings what there is to sit on. Null when there is nothing. */
   chair(behind: Mark): Seat | null;
 }
@@ -180,7 +182,7 @@ const LATE = [6, 7, 8];
 
 /** Somebody else who has to fit in, for the one scene with three people in it. */
 const THIRD: Record<SetId, number[]> = {
-  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 131], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180],
+  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 131], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180], conference: [0, 0, 0],
 };
 
 function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; group: Group }[] } {
@@ -230,6 +232,7 @@ export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'm
 
 /** Fetches a place and one of its lights. The other lights are fetched when they are asked for. */
 export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRenderer, team?: TeamLook): Promise<Place> {
+  if (id === 'conference') { await document.fonts.load("700 80px 'Titillium Web'").catch(() => {}); return (await import('./conference')).loadConference(renderer, team); }
   const raw = await bytes(`${base()}${id}.bin`);
   const { head, meshes, solid, marks, third, chair } = openPlace(id, raw);
   const lamps = head.lights[light];

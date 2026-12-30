@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bendCrew, crewMaterial, standingCrew, type Standing } from '../../render/CrewBody';
+import { onTheHead, staffHands, bendCrew, crewMaterial, standingCrew, type Standing } from '../../render/CrewBody';
 import { CREW_DETAIL_HIGH, crewBuild, makeCrewJoints, poseCrew, POSTURES, type CrewBuild, type Posture } from '../../render/CrewFigure';
 import { KESTREL } from './team';
 
@@ -22,18 +22,20 @@ export interface Extra {
   to?: [x: number, z: number];
   /** The colour of the shirt. */
   colour?: number;
+  /** Not from a team: no headset, and hair where the others have a cap. */
+  guest?: true;
 }
 
 type Side = Partial<Posture>;
 /** What the two arms do, left and right, and what they change to. The trunk is the same for both. */
 interface Pose { trunk?: Side; left: Side; right: Side; then?: { left?: Side; right?: Side }; tip?: number; thing?: 'phone' | 'cup' | 'camera' }
-const DOWN: Side = { armPitch: 0.06, elbowBend: 0.30, armSpread: 0.07 }, HIP: Side = { armPitch: -0.42, elbowBend: 1.25, armSpread: 0.34 }, FRONT: Side = { armPitch: 0.34, elbowBend: 1.25, armSpread: 0.02 }, UP: Side = { armPitch: 1.12, elbowBend: 2.05, armSpread: -0.30 };
+const DOWN: Side = { armPitch: 0.06, elbowBend: 0.30, armSpread: 0.07 }, FRONT: Side = { armPitch: 0.34, elbowBend: 1.25, armSpread: 0.02 }, UP: Side = { armPitch: 1.12, elbowBend: 2.05, armSpread: -0.30 };
 const POSES: Record<Exclude<Doing, 'walk'>, Pose> = {
   stand: { left: DOWN, right: { ...DOWN, armPitch: 0.16, elbowBend: 0.42 } },
   wait: { left: FRONT, right: { ...FRONT, armPitch: 0.42 } },
   camera: { trunk: { stance: 1.25, spineLean: 0.08 }, left: UP, right: UP, thing: 'camera' },
   talk: { left: DOWN, right: { armPitch: 0.34, elbowBend: 1.15, armSpread: 0.16 }, then: { right: { armPitch: 0.62, elbowBend: 1.45, armSpread: 0.30 }, left: { armPitch: 0.20, elbowBend: 0.55, armSpread: 0.10 } } },
-  listen: { trunk: { stance: 1.2 }, left: HIP, right: DOWN, then: { left: { ...HIP, armPitch: -0.36 } } },
+  listen: { trunk: { stance: 1.2 }, left: FRONT, right: DOWN, then: { left: { ...FRONT, armPitch: 0.42, elbowBend: 1.4 } } },
   phone: { trunk: { spineLean: 0.09 }, left: { armPitch: 0.10, elbowBend: 0.40, armSpread: 0.06 }, right: { armPitch: 0.48, elbowBend: 1.62, armSpread: -0.02 }, then: { right: { armPitch: 0.54, elbowBend: 1.72, armSpread: -0.02 } }, thing: 'phone' },
   cup: { left: { armPitch: -0.05, elbowBend: 0.62, armSpread: 0.10 }, right: { armPitch: 0.24, elbowBend: 1.55, armSpread: 0.06 }, then: { right: { armPitch: 0.66, elbowBend: 2.15, armSpread: 0.10 } }, thing: 'cup' },
   lean: { trunk: { stance: 0.9, spineLean: 0.10 }, tip: -0.13, left: { armPitch: -0.05, elbowBend: 0.30, armSpread: 0.10 }, right: { armPitch: 0.42, elbowBend: 1.66, armSpread: 0 }, then: { right: { armPitch: 0.48, elbowBend: 1.76, armSpread: 0 } }, thing: 'phone' },
@@ -43,9 +45,9 @@ interface Cloud { position: Float32Array; normal: Float32Array }
 const whole = (p: Side): Posture => ({ ...POSTURES.stand, asymArm: 0, ...p });
 let rest: Float32Array | null = null;
 /** Two postures in one body: the left side of the first and the right side of the second. What is in the middle is the same in both. */
-function sides(trunk: Side, left: Side, right: Side, build: CrewBuild): Cloud {
+function sides(trunk: Side, left: Side, right: Side, build: CrewBuild, hold: [left: number, right: number] = [0.24, 0.24]): Cloud {
   rest ??= bendCrew(whole({ stance: 1.3, armSpread: 0.3 }), crewBuild(2), CREW_DETAIL_HIGH, 'staff').position.slice();
-  const take = (p: Side): Cloud => { const c = bendCrew(whole({ ...trunk, ...p }), build, CREW_DETAIL_HIGH, 'staff'); return { position: c.position.slice(), normal: c.normal.slice() }; }, a = take(left), b = take(right);
+  const take = (p: Side, grip: number): Cloud => { const c = bendCrew(whole({ ...trunk, ...p }), build, CREW_DETAIL_HIGH, 'staff', staffHands(grip)); return { position: c.position.slice(), normal: c.normal.slice() }; }, a = take(left, hold[0]), b = take(right, hold[1]);
   for (let i = 0; i < a.position.length; i += 3) if (rest[i] < 0) for (let k = 0; k < 3; k++) { a.position[i + k] = b.position[i + k]; a.normal[i + k] = b.normal[i + k]; }
   return a;
 }
@@ -53,7 +55,7 @@ function sides(trunk: Side, left: Side, right: Side, build: CrewBuild): Cloud {
 /** What is in the right hand, or in both of them. */
 function thing(kind: NonNullable<Pose['thing']>, at: THREE.Vector3): THREE.BufferGeometry {
   const barrel = (r: number, long: number, z: number): THREE.BufferGeometry => new THREE.CylinderGeometry(r, r * 0.92, long, 14).rotateX(Math.PI / 2).translate(0, 0, z);
-  const g = kind === 'camera' ? mergeGeometries([new THREE.BoxGeometry(0.145, 0.10, 0.07), new THREE.BoxGeometry(0.06, 0.035, 0.06).translate(0, 0.062, 0), barrel(0.040, 0.13, 0.095), barrel(0.050, 0.09, 0.20)])
+  const g = kind === 'camera' ? mergeGeometries([new THREE.BoxGeometry(0.17, 0.115, 0.08), new THREE.BoxGeometry(0.07, 0.04, 0.07).translate(0, 0.072, 0), barrel(0.040, 0.13, 0.095), barrel(0.050, 0.09, 0.20)])
     : kind === 'phone' ? new THREE.BoxGeometry(0.075, 0.15, 0.010).rotateX(-0.75).translate(0, 0.045, 0.01) : new THREE.CylinderGeometry(0.041, 0.030, 0.105, 12).translate(0, 0.035, 0.02);
   return g.translate(at.x, at.y, at.z);
 }
@@ -64,6 +66,11 @@ function alive(m: THREE.Material, much: { value: number[] }, n: number, name: st
   m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.uniforms.uMuch = much; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aOther;\nuniform float uMuch[${n}];`).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += aOther.xyz * uMuch[int(aOther.w + 0.5)];'); };
   m.customProgramCacheKey = () => `${name}-${key}-${n}`;
 }
+
+/** What is left of a cap without its peak, in the colours that hair has. */
+const HAIR: readonly [number, number, number][] = [[0.05, 0.04, 0.035], [0.16, 0.10, 0.06], [0.02, 0.018, 0.018], [0.36, 0.26, 0.15], [0.30, 0.30, 0.31]];
+
+const TROUSERS: readonly [number, number, number][] = [[0.03, 0.035, 0.05], [0.05, 0.045, 0.04], [0.025, 0.03, 0.035], [0.10, 0.09, 0.075]];
 
 const STEPS = 24, SWING = 0.40;
 /** One whole pair of steps, without the way they go: a straight leg under the body, a bent one that comes past it, and the arms the other way round. */
@@ -88,7 +95,8 @@ export function loadExtras(them: readonly Extra[]): Extras {
   const colour = (x: Extra): number => x.colour ?? (x.does === 'camera' ? 0x3b3f45 : KESTREL.colour);
   for (const [n, x] of stands.entries()) {
     const pose = POSES[(x.does ?? 'stand') as Exclude<Doing, 'walk'>], build = crewBuild(n * 3 + 2), trunk = pose.trunk ?? {}, at = new THREE.Matrix4().makeRotationY(x.turn).multiply(frame.makeRotationX(pose.tip ?? 0)).setPosition(x.at[0], 0, x.at[1]);
-    const a = sides(trunk, pose.left, pose.right, build), b = sides(trunk, { ...pose.left, ...pose.then?.left }, { ...pose.right, ...pose.then?.right }, build), other = new Float32Array(a.position.length / 3 * 4);
+    const hold: [number, number] = pose.thing === 'camera' ? [0.62, 0.62] : pose.thing ? [0.24, 0.6] : [0.24, 0.24];
+    const a = sides(trunk, pose.left, pose.right, build, hold), b = sides(trunk, { ...pose.left, ...pose.then?.left }, { ...pose.right, ...pose.then?.right }, build, hold), other = new Float32Array(a.position.length / 3 * 4);
     // The weight goes over a little as well: the higher up, the further.
     for (let i = 0, j = 0; i < a.position.length; i += 3, j += 4) { const y = Math.max(0, a.position[i + 1] - 0.1); v.set(b.position[i] - a.position[i] + 0.028 * y, b.position[i + 1] - a.position[i + 1], b.position[i + 2] - a.position[i + 2]).transformDirection(at).multiplyScalar(Math.hypot(b.position[i] - a.position[i] + 0.028 * y, b.position[i + 1] - a.position[i + 1], b.position[i + 2] - a.position[i + 2])); other[j] = v.x; other[j + 1] = v.y; other[j + 2] = v.z; other[j + 3] = n; }
     people.push({ posture: whole(trunk), build, team: colour(x), at, detail: CREW_DETAIL_HIGH }); bodies.push(a); others.push(other);
@@ -107,8 +115,21 @@ export function loadExtras(them: readonly Extra[]): Extras {
     in_.forEach((c, n) => { for (let j = 0; j < c.position.length; j += 3, i++) { v.fromArray(c.position, j).applyMatrix4(who[n].at); p.setXYZ(i, v.x, v.y, v.z); v.fromArray(c.normal, j).transformDirection(who[n].at); q.setXYZ(i, v.x, v.y, v.z); } });
     gone.push(() => g.dispose()); return g;
   };
+  /** Takes the headsets and the caps off those who are not from a team. What was under the cap becomes hair. */
+  const plain = (g: THREE.BufferGeometry): void => {
+    const kind = onTheHead(), n = kind.length, index = g.index!, i = index.array as Uint32Array, left = new Uint32Array(i.length), main = g.getAttribute('aMain') as THREE.BufferAttribute; let to = 0;
+    for (let t = 0; t < i.length; t += 3) { const k = kind[i[t] % n]; if (stands[Math.floor(i[t] / n)].guest && (k === 1 || k === 2)) continue; left[to] = i[t]; left[to + 1] = i[t + 1]; left[to + 2] = i[t + 2]; to += 3; }
+    g.setIndex(new THREE.BufferAttribute(left.slice(0, to), 1));
+    const bare = g.getAttribute('aBare') as THREE.BufferAttribute;
+    for (let j = 0; j < main.count; j++) {
+      const who = Math.floor(j / n), k = kind[j % n]; if (!stands[who].guest || bare.getX(j) > 0.7) continue;
+      if (k === 3 || k === 4) { const h = k === 3 ? HAIR[(who * 5 + 1) % HAIR.length] : TROUSERS[(who * 3) % TROUSERS.length]; main.setXYZ(j, h[0], h[1], h[2]); }
+      bare.setX(j, k === 3 ? 0.5 : 0.25);
+    }
+  };
   if (stands.length > 0) {
-    const g = dressed(people, bodies), all = new Float32Array(others.reduce((s, o) => s + o.length, 0)); let i = 0; for (const o of others) { all.set(o, i); i += o.length; } g.setAttribute('aOther', new THREE.BufferAttribute(all, 4));
+    const g = dressed(people, bodies); if (stands.some((x) => x.guest)) plain(g);
+    const all = new Float32Array(others.reduce((s, o) => s + o.length, 0)); let i = 0; for (const o of others) { all.set(o, i); i += o.length; } g.setAttribute('aOther', new THREE.BufferAttribute(all, 4));
     const m = cloth(); alive(m, much, stands.length, 'extras'); const body = new THREE.Mesh(g, m); body.castShadow = body.receiveShadow = true; object.add(body);
     if (things.length > 0) { const kit = mergeGeometries(things), k = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }); alive(k, much, stands.length, 'extras-kit'); object.add(new THREE.Mesh(kit, k)); gone.push(() => { kit.dispose(); k.dispose(); }); for (const t of things) t.dispose(); }
   }

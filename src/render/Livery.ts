@@ -684,7 +684,7 @@ export function buildCarbonTexture(): { map: THREE.CanvasTexture; surface: THREE
  * These are invented names — the point is the visual rhythm of small blocks of
  * type at varying weights and sizes, not the words.
  */
-const SPONSORS = [
+export const SPONSORS = [
   'VERTIGO', 'GOLDMINE', 'DATA·AUDIT', 'PROLINE', 'HAZEDTIFY',
   'MAXPOWER', 'WAVELESS', 'NEBULA', 'ARALDI', 'LUMINARE',
 ] as const;

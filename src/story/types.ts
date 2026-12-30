@@ -9,7 +9,7 @@
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */
@@ -54,6 +54,11 @@ export interface Line {
   /** What comes before it, in a brisk scene. Shown smaller, so that the question stands out. */
   lead?: string;
   text: string;
+  /** Over the loudspeakers, from somebody who is not in the picture. This is what they are called. */
+  off?: string;
+  /** What the player once said, in writing, when a question is about it. */
+  quote?: string;
+  aloud?: Aloud;
   mood?: Mood;
   shot?: Shot;
   /** Who `react` looks at, or who is spoken to when it is not the driver. */
@@ -74,11 +79,15 @@ export interface Act {
   only?: Only;
 }
 
+/** How the player's answer was written, before any names went in, and in what tone. The voice goes by this. */
+export interface Aloud { written: string; tone?: string }
+
 export interface Answer {
   /** What the driver says, aloud, when it is picked. It is also the button. */
   say: string;
   /** What it is likely to do, under the button. Only the career says. */
   hint?: string;
+  aloud?: Aloud;
   sets?: Flag[];
   then: Line[];
 }

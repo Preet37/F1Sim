@@ -76,6 +76,7 @@ import type { MarketSort } from './career/DriverRatings';
 import { decisionList, newsFeed } from './ui/Briefing';
 import { phonePage, phoneTile } from './ui/Phone';
 import { askedBy, atTheRail, lastWord, type RailQuestion } from './career/AtTheRail';
+import { onThursday, thursdayQuestions } from './career/MediaDay';
 import { keepWatched } from './career/Feed';
 import { toldBefore } from './career/OnAir';
 import type { Tone } from './career/Said';
@@ -136,8 +137,9 @@ import { actorOf, playCareerTalk } from './story/careerTalk';
 import { hasActor } from './story/people';
 import { effectNotes } from './story/pressScene';
 import { playPress } from './story/pressTalk';
-import { stagedScenes } from './story/ScenePlayer';
+import { stagedScenes, type SceneOptions } from './story/ScenePlayer';
 import { StoryMode, type StoryHost } from './story/StoryMode';
+import { talkAnswer } from './audio/spoken';
 import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
 import { clearPitOrder } from './race/PitStop';
@@ -2657,7 +2659,7 @@ class Game {
       || resumable.sessions.slice(0, resumable.index).some((x) => (x as SessionConfig).kind !== 'practice'));
     if (!resumable || !counts || this.goesLeft(resumable) > 0) {
       this.button(resumable ? 'Start Weekend Again' : 'Race Weekend', actions, () => {
-        if (!resumable) { this.startWeekend(circuit.id); return; }
+        if (!resumable) { this.thursday(() => this.startWeekend(circuit.id)); return; }
         void ask('Start this weekend again?',
           'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.'
           + (career.season.tiers[career.tier].sprint ? ' The sprint is over, so its result stands.' : '')
@@ -7606,10 +7608,43 @@ class Game {
     });
   }
 
+  /** The press conference before a weekend, in the room and behind the table. On most weekends there is one, and it can be skipped. */
+  private thursday(then: () => void): void {
+    const career = this.career;
+    if (!career || !onThursday(career)) { then(); return; }
+    if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.thursday(then)); return; }
+    this.setScreen('presser');
+    this.screenRoot.replaceChildren();
+    const questions = thursdayQuestions(career), circuit = getCircuit(career.currentCircuitId);
+    this.saveCareer();
+    void playPress(document.getElementById('app') as HTMLElement, {
+      questions, room: true, light: 'day', askedByWren: 99, where: circuit.name + '. Thursday, the press conference.',
+      answer: (q, i) => {
+        const { effects } = questions[q].answers[i];
+        career.applyPressEffects(effects);
+        this.saveCareer();
+        return { notes: effectNotes(effects), last: null };
+      },
+    }, { ...this.pressLook(career), speak: this.people().rail(true) }).catch((err) => console.warn('The press conference cannot be staged', err)).then(() => {
+      if (this.career === career && this.screen === 'presser') then();
+    });
+  }
+
+  /** How the player looks in front of a camera. */
+  private pressLook(career: Career): SceneOptions {
+    const team = findTeam(career.state.world, career.state.teamId) ?? getTeam(career.state.teamId);
+    return {
+      low: () => this.renderer.menuQuality === 'low',
+      team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber, driver: career.state.player.lastName },
+      helmet: () => career.state.player.helmet,
+      face: () => this.profiles.active?.face,
+      sound: this.audio.room,
+    };
+  }
+
   /** The questions over the rail in the paddock. False when it cannot be drawn, and nothing has been said. */
   private async stagePress(career: Career, result: RoundResult, questions: readonly RailQuestion[]): Promise<boolean> {
     if (questions.length === 0) return true;
-    const team = findTeam(career.state.world, career.state.teamId) ?? getTeam(career.state.teamId);
     const said: Tone[] = [];
     try {
       await playPress(document.getElementById('app') as HTMLElement, {
@@ -7622,14 +7657,7 @@ class Game {
           this.saveCareer();
           return { notes: effectNotes(a.effects), last: q === questions.length - 1 ? lastWord(career, said) : null };
         },
-      }, {
-        low: () => this.renderer.menuQuality === 'low',
-        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
-        helmet: () => career.state.player.helmet,
-        face: () => this.profiles.active?.face,
-        sound: this.audio.room,
-        speak: this.people().rail(),
-      });
+      }, { ...this.pressLook(career), speak: this.people().rail() });
       return true;
     } catch (err) {
       console.warn('The questions cannot be staged', err);
@@ -7816,7 +7844,7 @@ class Game {
         return out;
       }, {
         low: () => this.renderer.menuQuality === 'low',
-        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber, driver: career.state.player.lastName },
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
         sound: this.audio.room,
@@ -7839,7 +7867,8 @@ class Game {
     void say(moment.text);
     buildStory(body, moment, (i) => {
       const out = career.answerStory(moment, i);
-      void say(out.reply);
+      const mine = talkAnswer(moment.event.id, i);
+      void (mine ? this.people().answer(moment.event.id, mine) : Promise.resolve()).then(() => say(out.reply));
       this.saveCareer();
       this.spacer(actions);
       this.button('Continue', actions, then, 'btn primary').focus();

@@ -26,8 +26,6 @@ const PIKE = ['pts-over', 'pts-under', 'mate-behind', 'mate-ahead', 'riv-ahead',
   'owner-money', 'won-upset', 'pod-close', 'pod-upset', 'lead', 'midfield', 'step-f1', 'fastest', 'back-easy', 'back-same', 'back-mock', 'back-mate', 'back-machine', 'back-blame', 'back-next', 'back-dayoff'];
 const WREN = ['story-club', 'story-ada', 'story-long', 'heat', 'advice', 'track', 'next', 'fans', 'last-few', 'owner-why', 'pts-none', 'won-again', 'pts-first', 'pts-wet', 'rules', 'dsq',
   'riv-ahead-count', 'riv-behind-mirror', 'back-tired', 'back-flat', 'back-last', 'back-sunday', 'back-number', 'back-head', 'back-tyre'];
-/** "I asked you", months later, has to be the one who did. */
-const SAME_PERSON = ['goal-year', 'back-first', 'back-yes', 'out-again', 'back-next', 'pts-none', 'back-head', 'heat', 'back-tired', 'story-long'];
 
 export const asks = (id: string): ReporterId => (PIKE.includes(id) ? 'pike' : WREN.includes(id) ? 'wren' : 'hanne');
 
@@ -100,18 +98,17 @@ export const LAST_WORDS: Record<Tone, readonly { id: string; by: ReporterId; tex
   ],
 };
 
-/** Gives every question somebody to ask it. Nobody asks two in a row, unless it can only be them. */
+/** Gives every question to whoever it belongs to: only they have been recorded asking it. Two from one person come one after the other, the way it goes at a rail. */
 export function atTheRail(career: Career, questions: readonly PressQuestionText[]): RailQuestion[] {
   const used = airedThisSeason(career.state), rng = career.chance('rail'), later = career.state.history.length > 0;
-  const all: ReporterId[] = ['hanne', 'pike', 'wren'], had: ReporterId[] = [];
+  const had: ReporterId[] = [];
   return questions.map((q) => {
-    let by = asks(q.id);
-    if (had.includes(by) && !SAME_PERSON.includes(q.id)) by = all.find((x) => !had.includes(x)) ?? by;
+    const by = asks(q.id);
     const before = had[had.length - 1];
     had.push(by);
     const open = LEADS[by].filter((l) => !used.includes(l.id) && (!l.after || l.after === before) && (!l.season || (l.season === 'later') === later));
     // Tomasz always has something to say first. The other two have done this for years.
-    const lead = by === 'wren' || rng.chance(0.65) ? open[0] : undefined;
+    const lead = (by === 'wren' && before !== 'wren') || (before !== by && rng.chance(0.65)) ? open[0] : undefined;
     if (lead) used.push(lead.id);
     return { ...q, by, ...(lead ? { lead: lead.text } : {}) };
   });

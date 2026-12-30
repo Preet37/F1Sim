@@ -1,25 +1,31 @@
 import { asks, HANNE_LEADS, LAST_WORDS, PIKE_LEADS, WREN_LEADS } from '../career/AtTheRail';
+import { THURSDAY, WELCOME } from '../career/MediaDay';
+import { PRESS_BACK, PRESS_SILENT } from '../career/PressBack';
 import { PRESS_QUESTIONS } from '../career/PressRoom';
 import { ON_STAGE, type ReporterId } from '../career/Reporters';
 import type { Line, Mood } from '../story/types';
+import { askedAloud } from './spoken';
 import { talkClip, VOICES, type TalkLine } from './career';
 
 /**
  * The three at the rail after a race, for the recording tool and for the scene.
  *
- * What they say of their own is heard: something before the question, and the last word. So
- * is a question with no name and no number in it, from the one it belongs to. The others
- * are read. All three are there every time, so they are in one file.
+ * Everything is heard: something of their own before the question, the question itself, from
+ * the one it belongs to, and the last word. A question with a name in it is asked without it
+ * (see spoken.ts). All three are there every time, so they are in one file, and what is only
+ * asked on a Thursday is in another.
  */
-export const RAIL_PACK = 'talk-rail';
+export const RAIL_PACK = 'talk-rail', ROOM_PACK = 'talk-room';
 
 /** Tomasz stops being frightened here, about where `pressScene.ts` has him look it. */
 const STEADY = 7;
 
-function line(by: ReporterId, style: Mood, text: string): TalkLine {
+function line(by: ReporterId, style: Mood, text: string, pack = RAIL_PACK): TalkLine {
   const voice = VOICES[ON_STAGE[by]];
-  return { pack: RAIL_PACK, voice, style, text, clip: talkClip(voice, style, text) };
+  return { pack, voice, style, text, clip: talkClip(voice, style, text) };
 }
+const askedIn = (by: ReporterId): Mood => (by === 'pike' ? 'amused' : by === 'wren' ? 'plain' : 'dry');
+const host = (text: string): TalkLine => ({ pack: ROOM_PACK, voice: 'host', style: 'plain', text, clip: talkClip('host', 'plain', text) });
 
 export function railLines(): TalkLine[] {
   const ends = Object.values(LAST_WORDS).flat();
@@ -28,12 +34,14 @@ export function railLines(): TalkLine[] {
     ...PIKE_LEADS.map((l) => line('pike', 'amused', l.text)),
     ...HANNE_LEADS.map((l) => line('hanne', 'dry', l.text)),
     ...ends.map((l) => line(l.by, l.by === 'pike' ? 'amused' : l.by === 'wren' ? 'worried' : 'dry', l.text)),
-    ...PRESS_QUESTIONS.filter((q) => !q.text.includes('{')).map((q) => {
-      const by = asks(q.id);
-      return line(by, by === 'pike' ? 'amused' : by === 'wren' ? 'plain' : 'dry', q.text);
-    }),
+    ...[...PRESS_QUESTIONS, ...PRESS_BACK, PRESS_SILENT].map((q) => line(asks(q.id), askedIn(asks(q.id)), askedAloud(q.id, q.text))),
+    host(WELCOME.open), host(WELCOME.close),
+    ...THURSDAY.map((q) => line(q.by, askedIn(q.by), q.text, ROOM_PACK)),
   ];
 }
+
+/** Whoever runs the room. */
+export const hostIn = (text: string): TalkLine[] => [host(text)];
 
 let index: Map<string, TalkLine> | null = null;
 
@@ -42,7 +50,7 @@ export function railIn(l: Line): TalkLine[] {
   index ??= new Map(railLines().map((x) => [x.voice + '|' + x.text, x]));
   const out: TalkLine[] = [];
   for (const text of l.lead ? [l.lead, l.text] : [l.text]) {
-    const found = index.get(VOICES[l.who] + '|' + text);
+    const found = index.get((VOICES[l.who] ?? l.who) + '|' + text);
     if (!found) break;
     out.push(found);
   }

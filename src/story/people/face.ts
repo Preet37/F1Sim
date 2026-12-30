@@ -71,7 +71,8 @@ export class Face {
     this.voice = lerp(this.voice, talking ? 1 : 0, toward(6, dt)); const agape = this.mood === 'laugh' ? calm : calm * (0.15 + 0.85 * this.voice);
     // Whatever the mood does to a mouth, an M, a B or a P shuts it.
     const part = agape * (1 - w.closed) ** 2;
-    n.open = clamp(Math.max((f.open ?? 0) * part, w.open * T.mouth + (f.open ?? 0) * part * 0.35), 0, 0.95); n.wide = Math.max(w.wide * (0.5 + 0.5 * T.mouth), (f.wide ?? 0) * part * (1 - w.round)); n.round = w.round * (0.62 + 0.4 * T.mouth); n.closed = w.closed * (1 - n.open * 0.5); n.teeth = clamp(w.teeth * 0.85 + (f.teeth ?? 0) * part, 0, 1);
+    n.open = clamp(Math.max((f.open ?? 0) * part, w.open * T.mouth + (f.open ?? 0) * part * 0.35), 0, 0.95); n.wide = Math.max(w.wide * (0.5 + 0.5 * T.mouth), (f.wide ?? 0) * part * (1 - w.round)); // A jaw that drops takes the corners of the mouth in with it. Left where they are, the lower lip hangs from them in a point.
+    n.round = Math.max(w.round * (0.62 + 0.4 * T.mouth), 0.62 * ease(0.16, 0.75, n.open) * (1 - 0.75 * n.wide)); n.closed = w.closed * (1 - n.open * 0.5); n.teeth = clamp(w.teeth * 0.85 + (f.teeth ?? 0) * part, 0, 1);
     n.smileL *= 1 - 0.55 * w.round; n.smileR *= 1 - 0.55 * w.round; n.press *= 1 - busy; n.frown *= calm;
     // Nobody's face is quite still.
     n.smileL += 0.05 * a[0] * calm; n.smileR += 0.05 * a[1] * calm; n.press += 0.07 * Math.max(0, a[2]) * calm; n.browSad += 0.06 * a[3]; n.squint += 0.05 * a[2];

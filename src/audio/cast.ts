@@ -193,6 +193,8 @@ export const CAST = {
   teo: { mix: { af_nova: 0.5, bf_lily: 0.5 }, ...TALK, acted: acts('teo', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.03, styles: moods(1.15, 1.04, 1.2) },
   /** Marguerite Osei, sixty-eight, from Kumasi. Direct, and never late. */
   marguerite: { mix: { af_sarah: 0.45, af_alloy: 0.55 }, ...TALK, acted: acts('marguerite', { dry: 'talk', amused: 'talk', laugh: 'talk', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 0.92, age: 0.35, styles: moods(0.96, 0.9, 1.05) },
+  /** Whoever runs a press conference, over the loudspeakers of the room. */
+  host: { mix: { bf_alice: 0.45, af_sky: 0.55 }, ...TALK, styles: moods(1.06, 1, 1) },
   /** Priya Raman, thirty-six, from Leicester. Makes films, and has a day to make this one in. */
   priya: { mix: { hf_beta: 0.45, bf_emma: 0.55 }, ...TALK, acted: acts('priya', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.01, styles: moods(1.12, 1, 1.25) },
   /** Gordon Pike, fifty-five. Writes for the paper that people read on the train. */

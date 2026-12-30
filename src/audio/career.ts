@@ -2,8 +2,13 @@ import { HEADS, HEAD_IDS, SAYS, TEO_SAYS, lineOf, type Topic } from '../career/H
 import { SCENES } from '../career/story/index';
 import type { CareerEvent, SpeakerId } from '../career/story/types';
 import { MANNER, SAME, spokenBy } from '../story/careerLines';
+import { THURSDAY } from '../career/MediaDay';
+import { PRESS_BACK, PRESS_SILENT } from '../career/PressBack';
+import { PRESS_QUESTIONS } from '../career/PressRoom';
+import type { Tone } from '../career/Said';
 import type { Mood } from '../story/types';
 import { clipOf } from './phrases';
+import { saidAloud } from './spoken';
 
 /**
  * The conversations of a career, for the recording tool, and where each one is kept.
@@ -31,7 +36,7 @@ export const VOICES: Readonly<Record<string, string>> = {
 };
 /** How many files each voice is in, one unless it says so here. Changing one moves its scenes about, and they have to be packed again. */
 const FILES: Readonly<Record<string, number>> = {
-  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, 'boss-m': 2, 'boss-f': 2,
+  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, 'boss-m': 2, 'boss-f': 2, mine: 7,
 };
 
 function packOf(voice: string, scene: string): string {
@@ -97,4 +102,27 @@ function soon({ when: w, phase, speaker }: CareerEvent): number {
   const first = w.mode !== 'myteam' && (w.minSeason ?? 1) <= 1 && !w.after && !w.laterSeason && !w.lastYear
     && (!w.tiers || w.tiers.includes('F3')) && speaker !== 'principal' && !w.newTeam && !w.mateGone && !w.flag;
   return first ? (early ? 0 : 1) : early ? 2 : 3;
+}
+
+/** How the player says something in front of a microphone. */
+const TONE: Record<Tone, Mood> = { warm: 'warm', cool: 'plain', sharp: 'dry', hot: 'hard' };
+export type You = 'm' | 'f';
+
+function mine(you: You, pack: string, style: Mood, written: string): TalkLine {
+  const voice = 'you-' + you, text = saidAloud(written);
+  return { pack: `talk-${voice}-${pack}`, voice, style, text, clip: talkClip(voice, style, text) };
+}
+const partOf = (scene: string): string => packOf('mine', scene).slice('talk-mine-'.length);
+
+/** What the player says in a conversation, by how the answer was written. */
+export const answerIn = (you: You, scene: string, written: string): TalkLine => mine(you, partOf(scene), 'plain', written);
+/** And to somebody with a microphone. */
+export const answerPress = (you: You, tone: Tone, written: string): TalkLine => mine(you, 'press', TONE[tone], written);
+export const minePack = (you: You, scene: string | null): string => `talk-you-${you}-${scene === null ? 'press' : partOf(scene)}`;
+
+export function answerLines(): TalkLine[] {
+  return (['m', 'f'] as const).flatMap((you) => [
+    ...[...PRESS_QUESTIONS, ...PRESS_BACK, PRESS_SILENT, ...THURSDAY].flatMap((q) => q.answers.map(([tone, text]) => answerPress(you, tone, text))),
+    ...SCENES.flatMap((ev) => ev.choices.map((c) => answerIn(you, ev.id, c.text))),
+  ]);
 }

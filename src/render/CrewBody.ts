@@ -122,7 +122,34 @@ const _s = new THREE.Vector3();
 const _nr = new THREE.Vector3();
 
 /** One person, bent on the CPU. Positions and normals only. */
-export function bendCrew(posture: Posture, build: CrewBuild, detail: CrewDetail, who: Figure = 'crew'): { position: Float32Array; normal: Float32Array } {
+/**
+ * The staff as they were built, with the fingers bent: 0 is the flat hand of the mesh, 1 a fist. Flat and
+ * spread is how nobody holds a hand, least of all beside their own ear. For the first LOD.
+ */
+const curled = new Map<number, Float32Array>();
+export function staffHands(grip: number): Float32Array {
+  const known = curled.get(grip); if (known) return known;
+  const l = bodies.staff.lods[0], out = l.position.slice(), q = new THREE.Vector3(), R = CREW_REST;
+  for (const s of [0, 1] as const) {
+    const wrist = R.hand[s], knuckle = R.middle[s].distanceTo(wrist), f = R.middle[s].clone().sub(wrist).normalize();
+    const palm = R.index[s].clone().sub(wrist).cross(R.little[s].clone().sub(wrist)).normalize().multiplyScalar(wrist.x < 0 ? 1 : -1);
+    if (palm.x * wrist.x < 0) palm.negate();
+    palm.addScaledVector(f, -palm.dot(f)).normalize();
+    let tip = 0; const mine: number[] = [];
+    for (let i = 0; i < l.verts; i++) { q.fromArray(out, i * 3).sub(wrist); const t = q.dot(f); if (q.length() < 0.26 && t > knuckle * 0.8 && Math.sign(l.position[i * 3]) === Math.sign(wrist.x)) { mine.push(i); tip = Math.max(tip, t); } }
+    const from = knuckle * 0.8, long = tip - from, turn = 3.6 * grip;
+    if (turn < 0.01) continue;
+    for (const i of mine) {
+      q.fromArray(out, i * 3).sub(wrist); const t = q.dot(f), deep = q.dot(palm), a = turn * (t - from) / long, r = long / turn;
+      q.addScaledVector(f, -t).addScaledVector(palm, -deep);
+      q.addScaledVector(f, from + Math.sin(a) * (r - deep)).addScaledVector(palm, r - Math.cos(a) * (r - deep));
+      q.add(wrist).toArray(out, i * 3);
+    }
+  }
+  curled.set(grip, out); return out;
+}
+
+export function bendCrew(posture: Posture, build: CrewBuild, detail: CrewDetail, who: Figure = 'crew', from?: Float32Array): { position: Float32Array; normal: Float32Array } {
   const l = lodFor(detail, who);
   const mats = Array.from({ length: 10 }, () => new THREE.Matrix4());
   writeCrewMatrices(poseCrew(posture, makeCrewJoints(), build), mats, build);
@@ -138,7 +165,7 @@ export function bendCrew(posture: Posture, build: CrewBuild, detail: CrewDetail,
       const w = l.share[i * 4 + k] / sum;
       if (w === 0) continue;
       const m = mats[l.slot[i * 4 + k]];
-      _p.addScaledVector(_s.fromArray(l.position, i * 3).applyMatrix4(m), w);
+      _p.addScaledVector(_s.fromArray(from ?? l.position, i * 3).applyMatrix4(m), w);
       _n.addScaledVector(_nr.set(l.normal[i * 3], l.normal[i * 3 + 1], l.normal[i * 3 + 2]).transformDirection(m), w);
     }
     _p.toArray(position, i * 3);
@@ -167,6 +194,27 @@ export function crewShade(detail: CrewDetail, vertex: number, main: number, acce
 
 /** Triangles of one person, as vertex numbers. */
 export const crewIndex = (detail: CrewDetail): Uint16Array => lodFor(detail).index;
+
+/**
+ * The things somebody from the pit wall wears, by vertex: 1 is the headset, 2 the peak of the cap,
+ * 3 the rest of it, 4 the trousers. The ones on the head are loose pieces of the mesh, told apart by where they are.
+ */
+export function onTheHead(): Uint8Array {
+  const { position: p, index, verts } = bodies.staff.lods[0], same = new Map<string, number>(), up = Int32Array.from({ length: verts }, (_, i) => i);
+  const find = (x: number): number => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; };
+  for (let i = 0; i < verts; i++) { const k = `${p[i * 3].toFixed(4)},${p[i * 3 + 1].toFixed(4)},${p[i * 3 + 2].toFixed(4)}`, was = same.get(k); if (was === undefined) same.set(k, i); else up[find(i)] = find(was); }
+  for (let t = 0; t < index.length; t += 3) { up[find(index[t])] = find(index[t + 1]); up[find(index[t + 1])] = find(index[t + 2]); }
+  const low = new Float32Array(verts).fill(9), high = new Float32Array(verts).fill(-9), front = new Float32Array(verts).fill(-9), back = new Float32Array(verts).fill(9), much = new Uint16Array(verts);
+  for (let i = 0; i < verts; i++) { const r = find(i), y = p[i * 3 + 1], z = p[i * 3 + 2]; low[r] = Math.min(low[r], y); high[r] = Math.max(high[r], y); front[r] = Math.max(front[r], z); back[r] = Math.min(back[r], z); much[r]++; }
+  return Uint8Array.from({ length: verts }, (_, i) => {
+    const r = find(i);
+    if (much[r] > 400) return p[i * 3 + 1] < 0.99 && Math.abs(p[i * 3]) < 0.33 ? 4 : 0;
+    // What is in front of the mouth goes with the headset.
+    if (low[r] < 1.605) return low[r] > 1.58 ? 1 : 0;
+    if (front[r] > 0.21) return 2;
+    return back[r] < -0.04 ? 3 : 1;
+  });
+}
 
 const PALE = 0.62;
 const DARK = 0.013;
@@ -280,7 +328,11 @@ ${rig ? '' : 'varying float vBare;'}`)
           ${helmeted ? 'shine = clamp(kitAt.a * 2.0 - 1.0, 0.0, 1.0);' : ''}
         #endif
         diffuseColor.rgb = vMain * kit.r + vAccent * kit.g + vec3(${PALE}) * kit.b + vec3(${DARK});
-        ${rig ? '' : 'if (vBare > 0.5) diffuseColor.rgb = pow(kit, vec3(2.2)) * vMain;'}
+        ${rig ? '' : `
+        // Where a cap or a headset is painted on the skin under it, there is only skin. Between nothing and skin: clothes without a team's stripes, and hair.
+        if (vBare > 0.7) diffuseColor.rgb = (max(kit.r, max(kit.g, kit.b)) - min(kit.r, min(kit.g, kit.b)) > 0.55 ? vec3(0.87, 0.50, 0.31) : kit.r < 0.45 ? vec3(0.60, 0.30, 0.20) : pow(kit, vec3(2.2))) * vMain;
+        else if (vBare > 0.38) diffuseColor.rgb = vMain;
+        else if (vBare > 0.12) diffuseColor.rgb = vMain * (kit.r + 0.86 * kit.g + 0.93 * kit.b) + vec3(${DARK});`}
         #if defined(USE_NORMALMAP_TANGENTSPACE) && ${helmeted ? 1 : 0}
           // How deep in a fold it is: the third channel, since a normal needs only two.
           diffuseColor.rgb *= mix(0.32, 1.0, texture2D(normalMap, vNormalMapUv).b);

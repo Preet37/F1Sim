@@ -53,6 +53,12 @@ export class Air {
       this.crowd(0.06);
       this.often([0.5, 2.2], () => this.cheer(0.05));
       this.often([3, 8], () => this.horn(0.012));
+    } else if (set === 'conference') {
+      // Air conditioning, a shutter now and then, and forty people being quiet.
+      this.bed(300, 0.5, 0.030);
+      this.hum(50, 0.0025);
+      this.crowd(0.004);
+      this.often([1.5, 6], () => this.tick(0.014));
     } else if (set === 'medical') {
       this.bed(260, 0.5, 0.026);
       this.hum(120, 0.0022);

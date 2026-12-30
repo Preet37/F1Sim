@@ -1,8 +1,9 @@
 import type { CastId, Line } from '../story/types';
 import type { Speak, Spoken } from '../story/contracts';
 import type { SpeakerId } from '../career/story/types';
-import { talkIn } from './career';
-import { RAIL_PACK, railIn } from './rail';
+import type { Tone } from '../career/Said';
+import { answerIn, answerPress, minePack, talkIn } from './career';
+import { RAIL_PACK, ROOM_PACK, railIn, hostIn } from './rail';
 import type { Said } from './phrases';
 import { RadioChain, SPEECH_LEAD_MS } from './RadioChain';
 import { storyClip, storyIndex, storyPack } from './story';
@@ -64,7 +65,9 @@ export class StoryVoices {
   talk(scene: string, who: SpeakerId, actor: string): Speak {
     const lines = talkIn(scene, who, actor);
     const ready = lines && this.bank.load(lines[0].pack).then((ok) => ok && lines.every((l) => this.bank.has(l.clip)));
+    const own = this.mine(scene);
     return async (line) => {
+      if (line.who === 'you') return own(line);
       const l = lines?.find((x) => x.text === line.text);
       return l && line.who === actor && await ready && this.awake ? this.say(l.clip, l.text, MANNERS[actor]) : null;
     };
@@ -93,14 +96,31 @@ export class StoryVoices {
   /** Whoever is reading a page stops, and does not go on with the next sentence. */
   hush(): void { this.turn++; this.stop(); }
 
-  /**
-   * The three with the questions after a race. A question with a name in it is not recorded:
-   * then they say what they have of their own, and it is there to be read when they stop.
-   */
-  rail(): Speak {
-    const ready = this.bank.load(RAIL_PACK);
+  /** The player's own answers, in a conversation or to the press. */
+  private mine(scene: string | null): Speak {
+    const you = this.you, ready = this.bank.load(minePack(you, scene));
+    return async ({ aloud }) => {
+      if (!aloud) return null;
+      const l = scene === null ? answerPress(you, aloud.tone as Tone, aloud.written) : answerIn(you, scene, aloud.written);
+      return await ready && this.awake && this.bank.has(l.clip) ? this.say(l.clip, l.text) : null;
+    };
+  }
+
+  /** The same answers on a page, where nobody is drawn. */
+  async answer(scene: string, written: string): Promise<void> {
+    this.hush();
+    const spoken = await this.mine(scene)({ who: 'you', text: written, aloud: { written } });
+    if (!spoken) return;
+    spoken.play();
+    await new Promise((r) => setTimeout(r, (spoken.seconds + 0.3) * 1000));
+  }
+
+  /** The three with the questions after a race, or on a Thursday, and what the player says to them. */
+  rail(room = false): Speak {
+    const ready = Promise.all([this.bank.load(RAIL_PACK), room ? this.bank.load(ROOM_PACK) : true]).then((all) => all.every(Boolean)), own = this.mine(null);
     return async (line) => {
-      const found = railIn(line);
+      if (line.who === 'you') return own(line);
+      const found = line.off ? hostIn(line.text) : railIn(line);
       if (found.length === 0 || !await ready || !this.awake || !found.every((l) => this.bank.has(l.clip))) return null;
       return this.sayAll(found, MANNERS[line.who]);
     };

@@ -29,6 +29,7 @@ const MOODS: Record<string, Mood> = {
   'paddock-day': { exposure: 1.0, key: 2.4, keyColour: 0xfff3e2, rim: 3.2, rimColour: 0xffffff, around: 1, look: look(0.28, 0, 0.35, 1.06, 0.006) },
   'paddock-dusk': { exposure: 1.2, key: 1.7, keyColour: 0xffc890, rim: 3.0, rimColour: 0xff9a5a, around: 1, look: look(0.38, 0.015, 0.4, 1.06, 0.012) },
   'paddock-night': { exposure: 1.35, key: 1.3, keyColour: 0xffd5a8, rim: 2.2, rimColour: 0x9fc0ff, around: 1, look: look(0.45, 0, 0.42, 1.04, 0.014) },
+  'conference-day': { exposure: 1.05, key: 1.7, keyColour: 0xfff3e4, rim: 1.9, rimColour: 0xdfe8ff, around: 0.9, look: look(0.34, 0, 0.36, 1.02, 0.008) },
   'medical-night': { exposure: 1.2, key: 1.4, keyColour: 0xe8f4ff, rim: 1.6, rimColour: 0x8fb4ff, around: 1, look: look(0.42, -0.02, 0.38, 0.92, 0.014) },
   'shed-dusk': { exposure: 1.75, key: 1.6, keyColour: 0xffc48c, rim: 2.4, rimColour: 0xff8f4e, around: 1, look: look(0.4, 0.015, 0.4, 1.08, 0.012) },
   'shed-day': { exposure: 1.5, key: 2.0, keyColour: 0xfff0d8, rim: 2.4, rimColour: 0xfff0d0, around: 1, look: look(0.3, 0.008, 0.36, 1.08, 0.008) },
