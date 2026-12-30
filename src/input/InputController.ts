@@ -334,7 +334,7 @@ export class InputController {
   /** The gear last asked for. Only published while `gearMode` is 'manual'. */
   gearRequest = 0;
   /** Set for one frame when the player asks to be put back on the road. */
-private softSteer = 0;
+  private softSteer = 0;
   private softRate = 0;
   resetPressed = false;
   /** Set for one frame when the player asks to pit. */
@@ -1147,7 +1147,11 @@ private softSteer = 0;
       if (this.config.keyboardSteerSoftS > 0) {
         // A critically damped follow: no overshoot, and the same path at any frame rate.
         const to = publishSteer ?? this.targetSteer;
-        const w = 2 / this.config.keyboardSteerSoftS, x = this.softSteer - to;
+        // Small corrections at speed go straight through: easing them is a delay, and at
+        // 280 km/h the driver ends up chasing it from side to side. See SteeringFeel.
+        const lock = Math.max(Math.abs(to), Math.abs(this.softSteer));
+        const ease = Math.max(clamp01((56 - speedMs) / 6), clamp01((lock - 0.1) / 0.1));
+        const w = 2 / Math.max(this.config.keyboardSteerSoftS * ease, 0.002), x = this.softSteer - to;
         const k = this.softRate + w * x, fade = Math.exp(-w * dt);
         this.softSteer = to + (x + k * dt) * fade;
         this.softRate = (this.softRate - w * k * dt) * fade;

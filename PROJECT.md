@@ -177,18 +177,19 @@ The pictures themselves are not in the repository, and must not be added: it is 
 
 ### 0.6 What still fails or is not known
 
-**The first thing to fix is a fault this work put in.** Commit `5598ab0` (in 114) smooths key presses. The owner had
-asked for that, and cornering is smoother, but at speed on a straight the car now wanders four times as far. It was found
-only while writing this page, by running the check on the commit before it and on it. The owner had been told that the check
-failed "the same as before", which was wrong. The smoothing is in `src/input/InputController.ts` and `src/input/SteeringFeel.ts`.
+**The keyboard wander, fixed back to where it was.** Commit `5598ab0` (in 114) smoothed key presses, which the owner had
+asked for, and made the car wander four times as far on a fast straight. Now small taps above 180 to 200 km/h are not eased
+(`src/input/InputController.ts`, why in `src/input/SteeringFeel.ts`). Corners are as smooth as 114 made them.
 
-| `probe:handling`, keyboard | Before `5598ab0` | Now |
-|---|---|---|
-| Straight, 200 km/h | 1.74 m | 2.40 m |
-| Straight, 280 km/h | 3.24 m | **13.40 m** |
-| Fast corner, 280 km/h | 3.71 m | 4.18 m |
+| `probe:handling`, keyboard | Before `5598ab0` | With it | Now |
+|---|---|---|---|
+| Straight, 200 km/h | 1.74 m | 2.40 m | 1.83 m |
+| Straight, 280 km/h | 3.24 m | 13.40 m | **3.24 m** |
+| Fast corner, 280 km/h | 3.71 m | 4.18 m | 2.42 m |
 
-The limit is 2.0 m. The other ten parts of that check pass.
+The limit is 2.0 m, so the check still fails, on the last two rows. One run a case can be luck: from twelve different starts
+the 280 km/h corner had a middle value of 6.1 m and a worst of 14.8 m (6.6 and 24.1 before the fix). Making small taps
+finer at speed was tried and is worse.
 
 Other checks, run again on 30 December on `main`'s code unless a date is given:
 
@@ -196,12 +197,13 @@ Other checks, run again on 30 December on `main`'s code unless a date is given:
 |---|---|
 | `probe:drivability`, all driving help off | 3 of 8 fail: turning in takes too long; a bump with hands still grows instead of dying away (two parts) |
 | `probe:traffic` | 1,154 passes, 1,500 asked for. Contact is rare: 25 in 1,309 car-laps |
+| `probe:framerate` | Fails, and did before the steering change: at 50 fps the picture jumps up and down at one place at Zandvoort (909 m): 31.9 mm, 20 mm allowed |
 | `probe:blockage` | Passes. Spa with a stopped car had failed on 28 December (42%, 50% asked for); now it makes 35 laps against 36, and exactly 50% with the car held there. Issue 111 still lists it as failing |
 | `probe:cascade` | Fails: in two 52-lap Formula 3 races at Silverstone no computer car ever damaged another |
 | `probe:voice -- --files` | reports lines with new words and no recording, until 0.2 is done |
 | `probe:hudstrip`, `probe:halo`, `probe:materials`, `probe:menucost` | cannot run without a reference picture or a screen |
 
-Reported by the owner and **not explained**: *"there was somehow a slip at the last corner of the first race"*.
+Reported by the owner and **not explained**: *"there was somehow a slip at the last corner of the first rcae"*.
 
 Asked for (28 December, a long list) and **not in the game**: red flags (the state exists in `RaceControlManager.ts`, nothing
 sets it), jump starts, a formation lap, a clutch at the start, a track builder. Also Madring as a circuit, mentioned once.
@@ -228,7 +230,7 @@ how the smoothed steering feels.
 
 ### 0.8 Next, in this order
 
-1. The steering wander from 0.6: keep the smooth corners, lose the 13 m. Measure on the keys at 280 km/h.
+1. The rest of the steering wander from 0.6. It needs a new idea, not new numbers.
 2. Restart the voice recorder, or start over (0.2). Pack, check, push, and ask before merging.
 3. Ask whether the freeze is gone and how the new sounds are. Fix what they report first.
 4. Look at the pit lane, podium and story rooms on all three quality levels, and polish what looks unfinished.
