@@ -75,6 +75,10 @@ export interface Neighbour {
   closingMs: number;
   /** Broken, or crawling with nothing in front of it. */
   limping: boolean;
+  /** On a slow lap while we are on a fast one: it will move over, so nothing is gained by diving past it in a corner. */
+  easy: boolean;
+  /** The side of the road it is going to for that: +1 left, -1 right, 0 not known. */
+  aside: number;
 }
 
 /** Spatial picture the race sim hands the AI each decision tick. */
@@ -265,6 +269,10 @@ export interface AIPerception {
    * files a `fuel` note when the margin goes negative). Nothing listened to it.
    */
   fuelPaceScale: number;
+  /** On a lap out of or into the pits in practice or qualifying, that nobody is timing. */
+  slowLap: boolean;
+  /** Which side it leaves the line to for that, +1 left, -1 right, or 0 to choose. */
+  giveSide: number;
 }
 
 export function createPerception(): AIPerception {
@@ -278,7 +286,7 @@ export function createPerception(): AIPerception {
     queueAheadSpeedMs: 0, mustUnlap: false,
     holdRacingLine: false, holdUntilLine: false,
     pitThisLap: false, pitBoxAheadM: -1, pitLaneLat: 0, pitRoadLat: 0, pitArriving: false, pitRoadSlope: 0, pitRoadBend: 0, pitExitCapMs: Infinity, wetness: 0, lineAvoidance: 0,
-    fuelPaceScale: 1,
+    fuelPaceScale: 1, slowLap: false, giveSide: 0,
   };
 }
 
@@ -335,7 +343,7 @@ export function corneringSpeedLimitMs(
 }
 
 export function createNeighbour(): Neighbour {
-  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false };
+  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false, easy: false, aside: 0 };
 }
 
 /** The levels with a name. */
@@ -610,6 +618,10 @@ const BRAKING_GRIP_SHARE = 0.9;
  * sit at least 90 past the pit entry (see PitGeometry), so there is room.
  */
 const PIT_BOX_DECEL_MS2 = 3.2;
+/** Behind a car that is about to move over a driver does not brake until this much of the brakes is needed for it. */
+const EASY_BRAKE_SHARE = 0.7;
+/** Cornering a driver asks for off the line, passing a car on a slow lap, m/s². */
+const OFF_LINE_G = 15;
 /** How near its box the car counts as having arrived, metres. */
 const PIT_BOX_ARRIVED_M = 0.4;
 /**
@@ -770,6 +782,8 @@ export class AIVehicleController {
   private boxCommitted = false;
   /** Coming in from a racing line on the far side of the road, and moving over for it. */
   private pitCrossing = false;
+  /** Which side of the road a car on a slow lap has gone to for a faster one. */
+  yieldSide = 0;
   /** Seconds spent on the brake past the box while committed to the stop. */
   private boxOvershootS = 0;
   /** Seconds spent in the current state. */
@@ -1268,6 +1282,26 @@ export class AIVehicleController {
     // --- Blue flag: yield, on a straight. Off the line in a corner is where
     // the marbles are and where the car lapping you does not expect you, so
     // into and through one a lapped car keeps to its line and gives way after.
+    if (p.slowLap && p.blueFlag) {
+      // On a slow lap with a fast one behind: off the line and stay off it until
+      // they are by. At this pace there is grip to spare for that in a corner too.
+      this.setState('FOLLOW');
+      if (p.giveSide !== 0) this.yieldSide = p.giveSide;
+      if (this.yieldSide === 0) {
+        let line = 0;
+        for (let d = 20; d <= 140; d += 30) line += this.lineAtNode(track.indexAt(s + d));
+        // Not across the front of them, unless the line is about to go over there.
+        this.yieldSide = Math.abs(line) > halfWidth ? -Math.sign(line) : Math.sign(lateral - lineOffset) || 1;
+      }
+      // Round a hairpin it takes all the lock there is to stay on the line, so it
+      // goes nearer to it there, but not over to the other side.
+      const aside = Math.min(halfWidth * 0.72, halfWidth - 1.7);
+      let bend = 0;
+      for (let d = 0; d <= 30; d += 10) bend = Math.max(bend, Math.abs(track.curvature[track.indexAt(s + d)]));
+      this.targetLateral = this.yieldSide * (bend > 1 / 45 ? clamp(this.yieldSide * lineOffset, 0.8, aside) : aside);
+      return;
+    }
+    this.yieldSide = 0;
     if (p.blueFlag) {
       this.setState('FOLLOW');
       this.targetLateral = straightS > BLUE_YIELD_STRAIGHT_S
@@ -1323,7 +1357,10 @@ export class AIVehicleController {
       // Not against a car in another league. That only costs both of them time.
       behind.closingMs < HOPELESS_CLOSING_MS;
 
-    if (underAttack && onRun && !p.localYellow) {
+    // Somebody on a slow lap is letting this one by: go, whatever the speeds are just now.
+    const invited = ahead !== null && ahead.easy && ahead.limping && !p.slowLap;
+
+    if (underAttack && onRun && !p.localYellow && !invited) {
       this.setState('DEFEND');
       // Take the inside line for the corner ahead, denying the attacker the
       // apex. Which side is "inside" depends on which way the next corner goes.
@@ -1358,10 +1395,11 @@ export class AIVehicleController {
       // there is road to do it on. Queueing behind it is how one damaged car
       // used to hold up the whole field for a lap.
       const quick = ahead.limping || ahead.closingMs > QUICK_CLOSING_MS;
-      const withinRange = ahead.gapS < prof.overtakeThresholdS ||
+      const withinRange = ahead.gapS < prof.overtakeThresholdS || (invited && ahead.gapM < 25) ||
         (quick && ahead.gapM < Math.max(ahead.closingMs * QUICK_LOOK_S, 15));
-      const catching = ahead.closingMs > 0.4;
-      const canPass = onRun || quick;
+      const catching = ahead.closingMs > 0.4 || (invited && ahead.gapM < 25);
+      // On a slow lap there is nobody to race.
+      const canPass = ahead.easy || p.slowLap ? ahead.limping : onRun || quick;
 
       // A pass needs somewhere to put the car. Both tests below are about the
       // TARMAC — how much road is left on each side of the car being passed —
@@ -1406,6 +1444,7 @@ export class AIVehicleController {
         if (this.overtakeSide > 0 && !freeLeft) this.overtakeSide = -1;
         else if (this.overtakeSide < 0 && !freeRight) this.overtakeSide = 1;
 
+        if (ahead.aside !== 0) this.overtakeSide = -ahead.aside;
         if (ahead.limping) {
           // Round it by a car's width and a bit, whatever the road is doing.
           this.targetLateral = clamp(ahead.lateral + this.overtakeSide * LIMPING_CLEARANCE_M,
@@ -1830,6 +1869,13 @@ export class AIVehicleController {
     // alternative is not a slow car, it is a stopped one: see `FuelPlan.ts`.
     targetSpeed *= p.fuelPaceScale;
     targetSpeed = Math.min(targetSpeed, p.pitExitCapMs);
+    // Past somebody on a slow lap, and so off the line: not at the speed the line allows.
+    if (this.state === 'OVERTAKE' && p.ahead?.easy) {
+      for (let d = 0; d <= 60; d += 10) {
+        const k = Math.abs(track.curvature[track.indexAt(s + d)]);
+        targetSpeed = Math.min(targetSpeed, Math.sqrt(OFF_LINE_G / Math.max(k, 1e-4) + 2 * 9 * d));
+      }
+    }
 
     // --- Yellow flags ------------------------------------------------------
     // Two different instructions, so two different lifts.
@@ -2062,6 +2108,9 @@ export class AIVehicleController {
       if (Math.abs(this.pathAt(meet) - p.ahead.lateral) < 2.2 &&
           Math.abs(this.pathAt(meet) - lateral) > 1) hz = p.ahead;
     }
+    // Much slower and no way by before the line comes back over to it.
+    if (!inLane && p.ahead?.easy && !p.ahead.limping && this.state !== 'OVERTAKE'
+      && p.ahead.closingMs > 4 && !(hz !== null && hz.gapM < p.ahead.gapM)) hz = p.ahead;
     /*
      * A THING THAT WAS TRIED HERE AND MEASURED WORSE. Recorded so it is not
      * retried blind, because the reasoning for it is good and it is wrong.
@@ -2242,7 +2291,7 @@ export class AIVehicleController {
       // lost seven tenths at a single corner. One that is slower than its corner
       // asks for is another matter, and so is one right in front.
       const usual = !inLane && hz.speedMs > this.speedTargetAt(car, s + hz.gapM, p) * USUAL_PACE_SHARE;
-      const patience = usual ? decelMid * CAR_BRAKE_SHARE * clamp01(hz.gapM / speed / CAR_NEAR_S - 0.5) : 0;
+      const patience = p.ahead?.easy && hz === p.ahead ? decelMid * EASY_BRAKE_SHARE : usual ? decelMid * CAR_BRAKE_SHARE * clamp01(hz.gapM / speed / CAR_NEAR_S - 0.5) : 0;
       this.brakingForCar = a > (this.brakingForCar ? patience * 0.4 : patience);
       if (this.brakingForCar && a > aReq) aReq = a;
     } else this.brakingForCar = false;
@@ -2643,7 +2692,7 @@ export class AIVehicleController {
    * attacking) and harvest where it does not.
    */
   private chooseErsMode(car: VehiclePhysics, s: number, p: AIPerception): ErsMode {
-    if (p.neutralised || this.controls.pitLimiter) return 'harvest';
+    if (p.neutralised || this.controls.pitLimiter || p.slowLap) return 'harvest';
     // What came with Override goes where the others have no electric power left.
     if (car.overrideExtraJ > 0 && car.speedMs > OVERRIDE_FROM_MS) return 'overtake';
     if (car.ersChargePercent < 0.12) return 'harvest';

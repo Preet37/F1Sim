@@ -773,6 +773,8 @@ interface LaneSpacing {
   segment: string;
   /** Cars standing in the lane when the session opens. */
   inLaneAtStart: number;
+  /** And in their own garages, waiting for their run. */
+  inGarageAtStart: number;
   /** Cars entitled to run the segment. */
   runners: number;
   /** Closest body-to-body approach between any two cars in the lane. */
@@ -815,7 +817,12 @@ function pitLaneSpacing(circuitId: string, segment: 'Q1' | 'Q2', durationS: numb
     return mag >= g.laneInner - LANE_DISC_R && mag <= g.garageFace + LANE_DISC_R;
   };
 
+  /** A car of this session behind its own doors. In the pits, though not in the lane. */
+  const inItsGarage = (car: CarEntry): boolean => !car.sittingOut && Math.abs(car.lateral) > g.garageFace
+    && Math.abs(loopDelta(car.pitBoxS, car.s, engine.track.length)) < 4;
+
   const inLaneAtStart = engine.cars.filter(inTheLane).length;
+  const inGarageAtStart = engine.cars.filter(inItsGarage).length;
   const runners = engine.participants.filter((c) => !c.sittingOut).length;
 
   let worstGapM = Infinity;
@@ -837,7 +844,7 @@ function pitLaneSpacing(circuitId: string, segment: 'Q1' | 'Q2', durationS: numb
     // merging at the exit is legitimately mid-transition for a few steps.
     for (const car of engine.cars) {
       if (car.physics.speedMs > 0.5) continue;
-      if (inTheLane(car) === car.inPitLane) continue;
+      if ((inTheLane(car) || inItsGarage(car)) === car.inPitLane) continue;
       flagDisagreements++;
       if (flagReport) continue;
       flagReport =
@@ -864,7 +871,7 @@ function pitLaneSpacing(circuitId: string, segment: 'Q1' | 'Q2', durationS: numb
   }
 
   return {
-    circuit: circuitId, segment, inLaneAtStart, runners,
+    circuit: circuitId, segment, inLaneAtStart, inGarageAtStart, runners,
     worstGapM, worstReport, overlaps, flagDisagreements, flagReport,
   };
 }
@@ -1355,7 +1362,7 @@ function main(): void {
   // Monza is a third shape again. Checking one of them is how every pit-lane
   // claim in this project has been shipped broken before (§3.5).
   console.log('\nTwenty cars in one pit lane (closest body-to-body approach):');
-  console.log('  circuit       seg  in lane  runners   worst gap   overlapping samples');
+  console.log('  circuit       seg  in lane  garages  runners   worst gap   overlapping samples');
   for (const circuitId of ['monaco', 'bahrain', 'monza']) {
     for (const segment of ['Q1', 'Q2'] as const) {
       const r = pitLaneSpacing(circuitId, segment, segment === 'Q1' ? 540 : 480);
@@ -1363,6 +1370,7 @@ function main(): void {
         '  ' + r.circuit.padEnd(12) +
         '  ' + r.segment +
         '  ' + String(r.inLaneAtStart).padStart(7) +
+        '  ' + String(r.inGarageAtStart).padStart(7) +
         '  ' + String(r.runners).padStart(7) +
         '  ' + (r.worstGapM === Infinity ? '  n/a' : r.worstGapM.toFixed(2).padStart(9) + 'm') +
         '  ' + String(r.overlaps).padStart(19));
@@ -1376,9 +1384,11 @@ function main(): void {
       // classifies it on the lap it set in the period it ran, and it takes no
       // further part. Counted here rather than only in `probe:qualiboard`
       // because what the player reported was a COUNT OF CARS IN THE PIT LANE.
-      if (r.inLaneAtStart !== r.runners) {
+      // They used to stand in the lane. They wait in their garages now, all of them.
+      if (r.inLaneAtStart !== 0 || r.inGarageAtStart !== r.runners) {
         fail(r.circuit + ' ' + r.segment + ': ' + r.inLaneAtStart + ' cars are standing in the ' +
-          'pit lane at the start of a segment that ' + r.runners + ' cars are entitled to run.');
+          'pit lane and ' + r.inGarageAtStart + ' in their garages at the start of a segment that ' +
+          r.runners + ' cars are entitled to run.');
       }
       if (r.flagDisagreements > 0) {
         fail(r.circuit + ' ' + r.segment + ': `inPitLane` disagreed with where a stopped car ' +

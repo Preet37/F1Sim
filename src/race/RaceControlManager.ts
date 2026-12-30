@@ -2562,7 +2562,7 @@ export class RaceControlManager {
     if (isRace) return true;
     // The lap out of the garage or out of the pit box. `RaceEngine` already
     // throws its time away at the line, so there is nothing here to delete.
-    if (car.onOutLap) return false;
+    if (car.onOutLap || car.onInLap) return false;
     // The lap in. Its time is never classified either — the car turns off
     // before the line and `completeLap` never runs — so a deletion notice for
     // it is noise about a time that does not exist.
