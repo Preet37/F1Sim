@@ -70,7 +70,8 @@ for (const seg of SEGMENTS) {
 
   const runners = engine.participants.length;
   const withLap = ranked.filter((c) => c.bestLapTime > 0).length;
-  const stuckInLane = engine.participants.filter((c) => c.inPitLane).length;
+  // Back in again by the end is as it should be.
+  const stuckInLane = engine.participants.filter((c) => !c.leftThePits).length;
   const best = ranked[0]?.bestLapTime ?? 0;
 
   console.log(

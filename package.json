@@ -89,6 +89,7 @@
     "probe:pacematch": "tsx scripts/probePaceMatch.ts",
     "probe:fairplay": "tsx scripts/probeFairPlay.ts",
     "probe:pitrules": "tsx scripts/probePitRules.ts",
+    "probe:sessions": "tsx scripts/probeSessions.ts",
     "probe:pitaid": "tsx scripts/probePitAid.ts",
     "probe:phone": "tsx scripts/probePhone.ts",
     "probe:traffic": "tsx scripts/probeTraffic.ts",
