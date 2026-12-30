@@ -555,6 +555,8 @@ export class CarEntry {
    * speed. While this is positive the car holds the pit side of the track.
    */
   blendRemainingM = 0;
+  /** The driver has turned the wheel since the pit exit, so the way back onto the road is theirs. */
+  exitByHand = false;
   /** The curve it is following into, along or out of the pit lane: see `RaceEngine.followPitPath`. */
   readonly pitPath = { on: false, fromU: 0, lengthM: 1, from: 0, slope: 0, to: 0 };
   /** Where that has the steering wheel, -1..1. */

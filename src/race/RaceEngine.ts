@@ -174,6 +174,12 @@ const GARAGE_RELEASE_GAP_S = 3.4;
 const PIT_EXIT_BLEND_M = 260;
 /** How far outside the solid line at the pit exit a car's middle keeps: half its width and a metre. */
 const PIT_LINE_CLEAR_M = 1.95;
+/** Share of the wheel that says the driver wants the car back on the way out of the pits. */
+const EXIT_BY_HAND = 0.2;
+/** From how hard a hit, as a share of one that ends a race, the player's car is marked by a wall. */
+const WALL_MARKS_PLAYER = 0.12;
+/** How much of a part a wall takes off the player's car, against a touch between two cars. */
+const WALL_LOSS = 0.9;
 /** How far past a detection line a car has just crossed it, at 20 looks a second. */
 const DETECTION_REACH_M = 14;
 
@@ -1972,7 +1978,8 @@ export class RaceEngine {
     // know: an impact that ends the session destroys the bodywork it hit, and
     // one that does not merely wears it. See `CarDamage.applyImpact`.
     const writeOff = severity > 0.72;
-    if (severity > 0.25) {
+    // The field's own line is higher: twenty cars that each brush a wall now and then may not all end up slow.
+    if (severity > (car.isPlayer ? WALL_MARKS_PLAYER : 0.25)) {
       this.applyContactDamage(
         car, severity, zoneFor(car.physics.heading, nx, nz), writeOff, 'solid',
       );
@@ -3834,12 +3841,18 @@ export class RaceEngine {
     h.lane = car.inPitLane ? this.pitLaneTargetLat(car) : null;
     const pit = this.track.def.pitLane;
     const side = this.pitGeom.sign;
+    // Past the end of the lane the car is the driver's as soon as they turn the wheel, either way, and stays theirs.
+    // It used to be let go only while the wheel was held right over, and was taken back the moment it was not.
+    const leaving = car.blendRemainingM > PIT_EXIT_BLEND_M - PIT_EXIT_MERGE_M;
+    if (h.lane === null && leaving && Math.abs(car.appliedControls.steer) > EXIT_BY_HAND) car.exitByHand = true;
     // Steering away from the pits is the driver saying no.
     if (h.lane === null && this.playerAids.pit && car.appliedControls.steer * side < 0.6) {
       const half = this.track.halfWidthAt(car.s);
-      if (car.blendRemainingM > PIT_EXIT_BLEND_M - PIT_EXIT_MERGE_M) {
-        h.lane = side * this.pitExitLat(car.s, half);
-        h.capMs = this.pitRoadCapMs(car, true);
+      if (leaving) {
+        if (!car.exitByHand) {
+          h.lane = side * this.pitExitLat(car.s, half);
+          h.capMs = this.pitRoadCapMs(car, true);
+        }
       } else if (car.perception.pitThisLap) {
         // Over to the pit side in good time: the entry only takes a car that is there.
         const toEntry = loopDelta(car.s, pit.entryS, this.track.length);
@@ -3854,7 +3867,8 @@ export class RaceEngine {
         }
       }
     }
-    h.free = car.perception.pitThisLap;
+    // The road out of the pits lies outside the edges of the circuit, and help that knows only those would push the car over them.
+    h.free = car.perception.pitThisLap || (leaving && car.exitByHand && !car.inPitLane && Math.abs(car.lateral) > this.track.halfWidthAt(car.s) - 0.9);
     return h;
   }
 
@@ -4159,6 +4173,7 @@ export class RaceEngine {
       // this latch is the record that this one did.
       car.leftThePits = true;
       car.blendRemainingM = PIT_EXIT_BLEND_M;
+      car.exitByHand = false;
       car.pitSpeedingFlagged = false;
       const served = car.servicedThisVisit;
       car.servicedThisVisit = false;
@@ -4916,7 +4931,7 @@ export class RaceEngine {
     // A solid hit has been scaled already, where its write-off was decided.
     const severity = impact * (car.isPlayer && source === 'contact' ? this.playerAids.damage : 1);
     if (!writeOff) this.mishaps.struck(car, severity, zone, source === 'solid');
-    const broken = car.damage.applyImpact(zone, severity, writeOff, source);
+    const broken = car.damage.applyImpact(zone, severity, writeOff, source, car.isPlayer && source === 'solid' ? WALL_LOSS : undefined);
 
     // Rebuild the spec from the PRISTINE baseline every time. Deriving it from
     // the current spec instead compounds the multiplier on every hit, and the

@@ -177,6 +177,8 @@ export class CarDamage {
    */
   applyImpact(
     zone: ImpactZone, severity: number, writeOff = false, source: DamageSource = 'contact',
+    /** How much of a part a hit of this severity takes: a touch between cars, unless told otherwise. */
+    share = 0.32,
   ): ComponentId[] {
     const s = clamp01(severity);
     if (s <= 0.001) return [];
@@ -235,7 +237,7 @@ export class CarDamage {
     // twenty to eight. Tying it to the retirement decision instead means the
     // extra damage can only ever land on a car whose session is already over,
     // where by construction it cannot affect anybody's race.
-    const rate = writeOff ? s * 0.32 + 0.85 : s * 0.32;
+    const rate = writeOff ? s * 0.32 + 0.85 : s * share;
 
     const broken: ComponentId[] = [];
     for (const id of COMPONENT_IDS) {
