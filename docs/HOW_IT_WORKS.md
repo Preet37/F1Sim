@@ -103,10 +103,14 @@ five, Q2 runs the surviving fifteen and eliminates five more, Q3 is a ten-car
 shootout. Eliminated cars keep the slots they earned, filled in from the back — so
 the grid assembles from the rear as the session progresses.
 
-Every session that is not a race start begins in the garage. Cars are released one
-at a time, serve the pit lane under the limiter, hold the pit-exit blend line until
-they are up to speed, and the lap out of the garage is discarded rather than timed.
-`npm run validate:qualifying` exercises all of it without a browser.
+Every session that is not a race start begins in the garage. The computer's cars stand
+behind their doors, nose to the lane, and each has a plan (`src/race/SessionRuns.ts`):
+a slow lap out, one or more fast ones, a slow lap in, pushed back into the garage, new
+tyres, and out again if the clock allows. On a slow lap a car leaves the line for a
+faster one behind it, yours included. How often they go out follows from how long the
+session is; everybody gets a time in. Laps out and in are not timed. A session nobody
+watches is driven in a hurry: one lap each. `npm run probe:sessions` and
+`npm run validate:qualifying` exercise all of it without a browser.
 
 ---
 
