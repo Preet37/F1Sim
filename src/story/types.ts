@@ -11,7 +11,7 @@ import type { Papers } from './people/papers';
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference' | 'van';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference' | 'van' | 'stop' | 'carpark';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */

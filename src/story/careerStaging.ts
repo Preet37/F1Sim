@@ -112,7 +112,7 @@ export const STAGED: Readonly<Record<string, Staging>> = {
       { at: 'It is fifty minutes', mood: 'amused', shot: 'close' }, { at: 'I went past a tractor', mood: 'laugh', shot: 'over' }, { at: 'I had forgotten', mood: 'warm', shot: 'close', wait: 0.5 },
     ],
   },
-  // There is a racing car behind him the whole time. It has not got wipers either.
+  // On the bench again, and this time he is really waiting for the bus.
   'purdy-bus': {
     light: 'dusk', goes: [1],
     papers: { letter: hers(['I do not need any', 'more letters.', '', 'Carol']) },
@@ -120,7 +120,7 @@ export const STAGED: Readonly<Record<string, Staging>> = {
       { at: 'You promised, and then', mood: 'quiet', shot: 'wide' }, { at: 'You said that you would not lie', mood: 'quiet', shot: 'wide' }, { at: 'You never did say', mood: 'quiet', shot: 'wide' },
       { at: 'She has written to you.', mood: 'warm', shot: 'two', prop: 'letter' }, { at: 'She has got her round back', mood: 'proud', shot: 'close' }, { at: 'She says that she does not need', mood: 'quiet', shot: 'insert', prop: 'letter' },
       { at: 'So it worked', mood: 'dry', shot: 'close' }, { at: 'I have been trying, on the bus', mood: 'worried', shot: 'over' }, { at: 'Did she say anything?', mood: 'quiet', shot: 'close', wait: 0.8 },
-      { at: 'Did they? Good.', mood: 'warm', shot: 'close', wait: 0.4 }, { at: 'No. Wait.', mood: 'plain', shot: 'close', wait: 0.9 }, { at: 'You have not got wipers.', mood: 'urgent', shot: 'wide', car: true, wait: 0.5 }, { at: 'She knew. She stood there', mood: 'quiet', shot: 'close', wait: 0.7 },
+      { at: 'Did they? Good.', mood: 'warm', shot: 'close', wait: 0.4 }, { at: 'No. Wait.', mood: 'plain', shot: 'close', wait: 0.9 }, { at: 'You have not got wipers.', mood: 'urgent', shot: 'two', wait: 0.5 }, { at: 'She knew. She stood there', mood: 'quiet', shot: 'close', wait: 0.7 },
       { at: 'Can I borrow a pen?', mood: 'laugh', shot: 'over' }, { at: 'I would like to write her', mood: 'warm', shot: 'insert', prop: 'pen' }, { at: 'It starts with my name.', mood: 'proud', shot: 'close', wait: 0.6 },
       { at: 'That was all?', mood: 'sad', shot: 'close', wait: 0.6 }, { at: 'No, that is good.', mood: 'quiet', shot: 'close' }, { at: 'I had better go', mood: 'plain', shot: 'two' }, { at: 'It is a nice bus.', mood: 'quiet', shot: 'close' },
       { at: 'I know it better', mood: 'quiet', shot: 'close' }, { at: 'I could say that I was passing.', mood: 'amused', shot: 'over' }, { at: 'No. I would have to tell', mood: 'worried', shot: 'close' }, { at: 'I have looked up the first train.', mood: 'warm', shot: 'close', wait: 0.6 },

@@ -18,7 +18,7 @@ export const LETTERS: CareerEvent[] = [
   {
     id: 'purdy-card', arc: 'letters', title: 'The signature is printed', speaker: 'clerk', phase: 'pre', place: 'office', chapter: true,
     // By then there has been a winter for somebody to write letters in.
-    when: { mode: 'driver', minSeason: 2, minRound: 2, notDuring: ['film'] },
+    when: { mode: 'driver', minRound: 3, minLeft: 3, guest: true, notDuring: ['film'] },
     text: 'Neil Purdy. This went much better on the bus. I do your post. People write to you, and I send them a card with your photograph on it. The signature is printed. It takes nine seconds. Then a nurse called Carol wrote. A van had put her car in a hedge, and she had not driven since. She said, "You must have crashed, and you must have got back in. How?" I could not send her a card. So I wrote back, as you. That was eleven letters ago. I am very sorry. They are quite good.',
     choices: [
       { text: 'Let me read them.', hint: 'He has them with him, in order',
@@ -33,7 +33,7 @@ export const LETTERS: CareerEvent[] = [
     ],
   },
   {
-    id: 'purdy-minute', arc: 'letters', title: 'There is a van for that', speaker: 'clerk', phase: 'pre', weight: 60,
+    id: 'purdy-minute', arc: 'letters', title: 'There is a van for that', speaker: 'clerk', phase: 'pre', chapter: true,
     when: { after: { 'purdy-card': true } },
     recall: [
       { when: { chose: { 'purdy-card': [0] } }, text: 'You have put the fourth one on top. That is the one that I would have put on top.' },
@@ -54,8 +54,8 @@ export const LETTERS: CareerEvent[] = [
     ],
   },
   {
-    id: 'purdy-box', arc: 'letters', title: 'To the end of the road', speaker: 'clerk', phase: 'pre', place: 'office', weight: 60,
-    when: { after: { 'purdy-minute': true } },
+    id: 'purdy-box', arc: 'letters', title: 'To the end of the road', speaker: 'clerk', phase: 'pre', place: 'stop', chapter: true,
+    when: { after: { 'purdy-minute': true }, delay: 1 },
     recall: [
       { when: { chose: { 'purdy-minute': [0] } }, text: 'She was frightened, and she gave it one minute. She timed it, on the watch that she uses for pulses. And then she went.' },
       { when: { chose: { 'purdy-minute': [1] } }, text: 'She found her one thing. It was the mirror. She did the mirror, and then she did the next thing, and then she was in the road.' },
@@ -98,7 +98,7 @@ export const LETTERS: CareerEvent[] = [
 
   // --- She was told, so she went and found him ------------------------------------------
   {
-    id: 'purdy-keys', arc: 'letters', title: 'Across two spaces', speaker: 'clerk', phase: 'pre', place: 'paddock', weight: 900, ends: true,
+    id: 'purdy-keys', arc: 'letters', title: 'Across two spaces', speaker: 'clerk', phase: 'pre', place: 'carpark', chapter: true, ends: true,
     when: { after: { 'purdy-carol': [0] }, delay: 1 },
     recall: [
       { when: { chose: { 'purdy-box': [0] } }, text: 'You promised me. I wrote you a letter about that. It was very good, and I did not post it.' },
@@ -121,7 +121,7 @@ export const LETTERS: CareerEvent[] = [
 
   // --- She was told yes, so Neil does not know what she said ------------------------------
   {
-    id: 'purdy-bus', arc: 'letters', title: 'The last one', speaker: 'clerk', phase: 'pre', weight: 900, ends: true,
+    id: 'purdy-bus', arc: 'letters', title: 'The last one', speaker: 'clerk', phase: 'pre', chapter: true, ends: true, place: 'stop',
     when: { after: { 'purdy-carol': [1] }, delay: 1 },
     recall: [
       { when: { chose: { 'purdy-box': [0] } }, text: 'You promised, and then you really did it. I have not got a card for that.' },
@@ -144,7 +144,7 @@ export const LETTERS: CareerEvent[] = [
 
   // --- She was told nothing, and she heard it ----------------------------------------------
   {
-    id: 'purdy-soup', arc: 'letters', title: 'Take a cup of tea', speaker: 'clerk', phase: 'pre', place: 'office', weight: 900, ends: true,
+    id: 'purdy-soup', arc: 'letters', title: 'Take a cup of tea', speaker: 'clerk', phase: 'pre', place: 'carpark', chapter: true, ends: true,
     when: { after: { 'purdy-carol': [2] }, delay: 1 },
     recall: [
       { when: { chose: { 'purdy-minute': [0] } }, text: 'You told me that you are frightened, and you give it one minute, and then you go. That was for Carol. I kept a copy.' },

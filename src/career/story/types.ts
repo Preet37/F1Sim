@@ -35,7 +35,7 @@ export type SpeakerId =
 export type SilentId = 'rival' | 'teammate';
 
 /** Where a conversation happens, for the picture behind it. */
-export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart', 'road'] as const;
+export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart', 'road', 'stop', 'carpark'] as const;
 export type Place = (typeof PLACES)[number];
 
 /** Effects an answer can have. Numbers are the size; 0..1 for a driver's own skills, points for the rest. */
@@ -196,6 +196,8 @@ export interface When {
   origin?: readonly string[];
   /** These beginnings do not hear it in their first season: that year has a story of its own. */
   laterFor?: readonly string[];
+  /** One of the four who bring a story of their own to the paddock (`GUESTS`): it is this one's turn, and nobody else's is being told. */
+  guest?: true;
   temperament?: readonly string[];
   style?: readonly string[];
 
@@ -322,6 +324,9 @@ export const ARCS = {
 } as const;
 
 export type ArcId = keyof typeof ARCS;
+
+/** Stories that somebody from outside brings: always told to the end, and never two at once. */
+export const GUESTS: readonly ArcId[] = ['jet', 'night', 'clicks', 'letters'];
 
 /** Arcs about whoever the teammate or the rival is, so a new person can start one. */
 export const PERSON_ARCS: readonly ArcId[] = ['rival', 'mate'];

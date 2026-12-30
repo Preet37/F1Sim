@@ -31,7 +31,7 @@ const SETS: Record<string, Set> = {
       ['There was a list', { shot: 'close', mood: 'plain' }],
       ['Before every race', { from: 'road', mood: 'plain' }],
       ['There is no brake', { shot: 'over', mood: 'amused' }],
-      ['The other one is for', { shot: 'close', mood: 'quiet' }],
+      ['The other one goes', { shot: 'close', mood: 'quiet' }],
       ['They stand like that', { from: 'window', mood: 'warm', van: { does: 'slow', heron: true } }],
       ['No. I have seen what', { shot: 'close', mood: 'amused' }],
       ['I have to actually', { shot: 'two', mood: 'dry' }],

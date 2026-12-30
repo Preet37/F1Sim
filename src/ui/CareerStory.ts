@@ -38,7 +38,7 @@ export function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> 
 
 /** What to call each place at the top of the page. */
 export const PLACE_NAME: Record<NonNullable<StoryMoment['place']>, string> = {
-  garage: 'Garage', paddock: 'Paddock', office: 'Office', pitwall: 'Pit lane', press: 'Press room', kart: 'Kart track', road: 'On the road',
+  garage: 'Garage', paddock: 'Paddock', office: 'Office', pitwall: 'Pit lane', press: 'Press room', kart: 'Kart track', road: 'On the road', stop: 'Bus stop', carpark: 'Car park',
 };
 
 /**

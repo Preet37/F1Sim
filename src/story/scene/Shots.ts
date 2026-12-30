@@ -34,6 +34,8 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   conference: [[-2.9, -6.6, 2.85], [0.30, 0.2, 1.0], 24],
   podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
   van: [[5.4, -6.4, 1.55], [0.1, -0.2, 1.2], 38],
+  stop: [[5.6, -2.5, 1.35], [-0.2, 0.15, 1.05], 34],
+  carpark: [[4.4, -3.3, 1.55], [-1.3, 0.35, 0.95], 27],
 };
 
 /** Whether a cut from one to the other would show the same picture again. */
