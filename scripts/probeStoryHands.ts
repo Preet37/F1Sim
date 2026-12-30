@@ -29,6 +29,8 @@ const LEAP = 0.07;
 const CLOTH = 0.015;
 /** Metres the padding under a helmet may press on a collar. */
 const LID = 0.008;
+/** How far a forearm turns round itself from thumb-ahead, and a hand bends on it, in radians. */
+const ROLL = 2.0, BEND = 1.45;
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith('-')), wordy = process.argv.includes('--where') || only.length > 0;
 let failures = 0, checks = 0;
@@ -41,11 +43,11 @@ function ok(condition: boolean, what: string, detail = ''): void {
 
 interface Worst { much: number; what: string; t: number }
 const none = (): Worst => ({ much: 0, what: '', t: 0 });
-interface Found { things: Set<string>; deep: Worst; off: Worst; leap: Worst; pops: Worst; arms: Worst; self: Worst; lid: Worst; shaken: number; met: { deep: Worst; gap: number; t: number } }
-const found = (): Found => ({ things: new Set(), deep: none(), off: none(), leap: none(), pops: none(), arms: none(), self: none(), lid: none(), shaken: 0, met: { deep: none(), gap: 9, t: 0 } });
+interface Found { things: Set<string>; roll: Worst; bend: Worst; deep: Worst; off: Worst; leap: Worst; pops: Worst; arms: Worst; self: Worst; lid: Worst; shaken: number; met: { deep: Worst; gap: number; t: number } }
+const found = (): Found => ({ things: new Set(), roll: none(), bend: none(), deep: none(), off: none(), leap: none(), pops: none(), arms: none(), self: none(), lid: none(), shaken: 0, met: { deep: none(), gap: 9, t: 0 } });
 
 /** What a check may see of somebody that the game has no use for. */
-interface Open { held: { kind: string; model: { object: THREE.Object3D } } | null; doing: { act: string; from: number } | null; t: number; on(): [boolean, boolean] }
+interface Open { body: { wrists: { roll: number; bend: number }[] }; held: { kind: string; model: { object: THREE.Object3D } } | null; doing: { act: string; from: number } | null; t: number; on(): [boolean, boolean] }
 const actors = new Map<THREE.Object3D, Open>(), update = Person.prototype.update;
 Person.prototype.update = function (this: Person, dt: number): void { actors.set(this.object, this as unknown as Open); update.call(this, dt); };
 
@@ -63,6 +65,7 @@ function measure(f: Found, was: Map<string, THREE.Vector3>, n: number, p: { peop
   for (const o of here) o.updateMatrixWorld(true);
   const close = n % 2 === 0;
   const now = new Map<string, THREE.Vector3>();
+  for (const o of here) actors.get(o)!.body.wrists.forEach((w, i) => { const who = (): string => `${o.name}'s ${i ? 'right' : 'left'} ${actors.get(o)!.doing?.act ?? 'at rest'}`; worse(f.roll, Math.abs(w.roll), p.t, () => who() + (w.roll > 0 ? ' +' : ' -')); worse(f.bend, w.bend, p.t, who); });
   for (const o of here) {
     const a = actors.get(o)!, held = a.held; if (!held?.model.object.visible) continue;
     held.model.object.updateMatrixWorld(true); const thing = thingOf(held.model.object, held.kind), on = a.on(); f.things.add(held.kind);
@@ -116,6 +119,8 @@ function report(title: string, f: Found): void {
     ok(f.self.much <= DEEP, `${title}: no thing is in anybody`, say(f.self));
   }
   ok(f.lid.much <= LID, `${title}: the helmet is clear of the shoulders`, say(f.lid));
+  const degrees = (w: Worst): string => `${(w.much * 57.3).toFixed(0)} degrees, ${w.what}, ${w.t.toFixed(1)} s`; if (wordy) console.log(`      forearm turned: ${degrees(f.roll)}\n      wrist bent: ${degrees(f.bend)}`);
+  ok(f.roll.much <= ROLL, `${title}: no hand is on back to front`, degrees(f.roll)); ok(f.bend.much <= BEND, `${title}: no wrist bends further than one does`, degrees(f.bend));
   ok(f.arms.much <= CLOTH, `${title}: no arm is in a chest or a head`, say(f.arms));
   if (f.shaken) { ok(f.met.gap <= 0.001, `${title}: two hands that shake have met`, mm(f.met.gap)); ok(f.met.deep.much <= DEEP, `${title}: and are not in each other`, say(f.met.deep)); }
 }
@@ -123,7 +128,7 @@ function report(title: string, f: Found): void {
 /** `met` when nobody pressed on: a handshake that is cut short need not have got there. */
 function add(all: Found, f: Found, met: boolean): void {
   for (const t of f.things) all.things.add(t);
-  for (const k of ['deep', 'off', 'leap', 'pops', 'arms', 'self', 'lid'] as const) if (f[k].much > all[k].much) all[k] = f[k];
+  for (const k of ['roll', 'bend', 'deep', 'off', 'leap', 'pops', 'arms', 'self', 'lid'] as const) if (f[k].much > all[k].much) all[k] = f[k];
   if (f.met.deep.much > all.met.deep.much) all.met.deep = f.met.deep; if (met && f.shaken) { all.met.gap = all.shaken ? Math.max(all.met.gap, f.met.gap) : f.met.gap; all.shaken += f.shaken; }
 }
 const clean = (): void => { shells.clear(); things.clear(); actors.clear(); };
@@ -157,6 +162,15 @@ for (const [me, face] of [[0, null], [1, { id: 'a', hair: 'messy', hairColour: '
   const f = found(), was = new Map<string, THREE.Vector3>(); let n = 0;
   await playCeremony({ top: [0, 1, 2].map((i) => ({ first: 'A', last: 'Driver' + i, team: 'Team', colour: 0x12395a, accent: 0x8fd6ff, number: 7 + i, helmet, me: i === me, face: i === me ? face : null })), place: 'Here', sub: 'Podium', light: 'day', low: true }, (p) => measure(f, was, n++, p, true, false));
   report(title, f); clean();
+}
+
+/** Those who say nothing: each of them with everything that one of them does, for long enough to change their mind. */
+const { loadCompany, PRESS } = await import('../src/story/people/company');
+for (const does of ['photo', 'phone', 'cup', 'write', 'listen'] as const) for (const [n, who] of PRESS.entries()) {
+  const title = `${who}, ${does}`; if (only.length > 0 && !only.some((o) => title.includes(o))) continue;
+  const c = loadCompany([{ at: [0, 0], turn: 0, does, ...(does === 'write' ? { seat: { high: 0.46, back: 0.29 } } : {}) }], n), f = found(), was = new Map<string, THREE.Vector3>(); await c.ready;
+  for (let i = 0; i < 360; i++) { if (i === 150) c.hear(new THREE.Vector3(1, 1.6, 3), 'laugh'); c.update(1 / 30); measure(f, was, i, { people: c.object.children, shot: { eye: new THREE.Vector3(0, 1.4, 3), aim: new THREE.Vector3(0, 1.2, 0), fov: 40 } as Parameters<typeof inSight>[0], cut: i === 0, t: i / 30 }, false, false); }
+  report(title, f); c.dispose(); clean();
 }
 
 console.log(`\n  ${checks - failures} of ${checks} checks passed.`);

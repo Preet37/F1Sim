@@ -138,7 +138,7 @@ const talk = (who: string, place: NonNullable<StoryMoment['place']>, phase: Stor
 } as unknown as StoryMoment, place, 'Somewhere');
 const answered = (): ReturnType<NonNullable<NonNullable<Way['options']>['answered']>> => ({ lines: [{ who: 'owen', text: 'Then sit down again. This is the part that I like least.', shot: 'close' }], notes: [{ label: 'Trust up', good: true }] });
 for (const who of BUILT) {
-  if (who === 'you' || who === 'rory' || who === 'ivan') continue;
+  if (who === 'you' || who === 'rory' || who === 'ivan' || who.startsWith('press-')) continue;
   for (const place of CAREER[who] ?? ['office', 'paddock']) {
     const scene = talk(who, place!, 'pre'), back = answered(), options: Way['options'] = { name: () => who, answered: () => back }; back.lines[0].who = scene.there[0];
     await check(`${who}, ${place}`, scene, [{ options }, { pick: 1, options }]);

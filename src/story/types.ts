@@ -27,7 +27,7 @@ export type Mood =
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
 /** `post` is a letter as well: the one that comes for you at the end. */
-export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
+export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera';
 
 /**
  * Something remembered: an answer, or how a race went.

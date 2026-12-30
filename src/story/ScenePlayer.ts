@@ -215,6 +215,8 @@ class ScenePlay {
     this.place = place;
     stage.dress(place, scene.light);
     this.options.arrange?.(place, stage.scene);
+    await Promise.all((place.company ?? []).map((c) => c.ready));
+    if (this.gone) return;
     for (const [id, actor] of actors) {
       if (!actor) continue;
       this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity, until: 0, late: false, down: 0, busy: 0 });
@@ -332,7 +334,8 @@ class ScenePlay {
   }
 
   /** Everybody turns to whoever is speaking, and the speaker to whoever it is said to. */
-  private face(who: CastId | null = null, to: CastId = 'you'): void {
+  private face(who: CastId | null = null, to: CastId = 'you', mood: Line['mood'] = 'plain'): void {
+    if (who && this.people.get(who)?.here) for (const c of this.place.company ?? []) c.hear(this.eyes(who), mood);
     for (const p of this.people.values()) {
       if (!p.here) continue;
       const at = p.id === who ? to : who ?? (p.id === 'you' ? this.listener : 'you');
@@ -524,7 +527,7 @@ class ScenePlay {
     if (l.wait) { this.words.replaceChildren(); await this.wait(l.wait); if (this.skipping) return; }
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);
-    this.face(l.who, l.who === 'you' ? this.listener! : to);
+    this.face(l.who, l.who === 'you' ? this.listener! : to, l.mood);
     for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
     this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);

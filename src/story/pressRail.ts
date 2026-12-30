@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadExtras, type Extra } from './people/extras';
+import { loadCompany } from './people/company';
 import type { Place } from './sets';
 import { wallPrint } from './sets/conference';
 import type { Mark } from './contracts';
@@ -93,14 +93,12 @@ export function pressRail(place: Place, scene: THREE.Scene): void {
   place.wide = [[from.x, -from.z, from.y], [on.x, -on.z, on.y], 26];
 
   // Who else is at the rail, in its own metres.
-  const them: Extra[] = [
-    { at: [-0.62, -1.62], turn: 0.32, does: 'camera', guest: true, colour: 0x2d333b }, { at: [0.55, -1.75], turn: -0.26, does: 'camera', guest: true, colour: 0x59616b },
-    { at: [-0.02, -2.25], turn: 0.05, does: 'camera', guest: true, colour: 0x3c2a26 }, { at: [-1.95, -1.55], turn: 0.7, does: 'phone', guest: true, colour: 0x4b5a49 },
-    { at: [-2.45, behind], turn: Math.PI - 0.1, does: 'talk', colour: 0x8a1f1f }, { at: [-2.75, -0.62], turn: 0.1, does: 'listen', guest: true, colour: 0x8b8577 }, { at: [-3.35, -0.75], turn: 0.4, does: 'wait', guest: true, colour: 0x24364f },
-    { at: [2.75, behind + 0.1], turn: Math.PI + 0.12, does: 'wait', colour: 0x1c6b52 }, { at: [2.55, -0.65], turn: 0, does: 'talk', guest: true, colour: 0x51404f }, { at: [3.25, -0.7], turn: -0.35, does: 'camera', guest: true, colour: 0x30353c },
-  ];
-  const extras = loadExtras(them), update = place.update.bind(place), dispose = place.dispose.bind(place);
-  rail.add(extras.object);
-  place.update = (dt) => { update(dt); extras.update(dt); };
-  place.dispose = () => { extras.dispose(); print.dispose(); board.dispose(); lit.dispose(); dispose(); };
+  const company = loadCompany([
+    { at: [-0.62, -1.62], turn: 0.32, does: 'photo' }, { at: [0.55, -1.75], turn: -0.26, does: 'photo' }, { at: [-0.02, -2.35], turn: 0.05, does: 'photo' }, { at: [-1.95, -1.55], turn: 0.7, does: 'phone' },
+    { at: [-2.95, -0.62], turn: 1.2, does: 'talk' }, { at: [-2.05, -0.72], turn: -1.3, does: 'cup' }, { at: [2.55, -0.65], turn: 0.75, does: 'talk' }, { at: [3.25, -0.35], turn: -1.9, does: 'talk' },
+  ], 4);
+  const update = place.update.bind(place), dispose = place.dispose.bind(place);
+  rail.add(company.object); (place.company ??= []).push(company);
+  place.update = (dt) => { update(dt); company.update(dt); };
+  place.dispose = () => { company.dispose(); print.dispose(); board.dispose(); lit.dispose(); dispose(); };
 }

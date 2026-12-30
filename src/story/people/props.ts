@@ -75,8 +75,8 @@ const letterOf = (print: Print): PropModel => {
   // He who reads it is on the side of minus z, and his left is x.
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getX(i), uv.getY(i)); front.side = THREE.BackSide; back.side = THREE.FrontSide; page.translate(0, 0, -0.0012);
   const both_ = new THREE.Group(), o = new THREE.Group(); both_.add(mesh(page, front), mesh(other, back)); o.add(both_);
-  const hold: Hold = { at: [-0.045, -0.040, 0], fingers: [0.58, 0.72, 0.34], palm: [0, 0, -1], pads: [0.22, 0.36, 0.14], thumbIn: paper(w, h, (x, y) => face(x, y) - 0.0012, -1), thumbAt: [-0.055, -0.040, -0.005] };
-  return { object: o, solid: paper(w, h, face, 1), holds: [hold, hold], carry: { at: [0, -0.21, 0.34], turn: [0.42, 0, 0], out: 0.30 }, read: { at: [0, -0.165, 0.355], turn: [0.60, 0, 0], out: 0.30 }, show: { at: [0, -0.12, 0.36], turn: [0.15, 0, 0], out: 0.35 }, offer: { at: [0, 0.02, 0], turn: [1.12, 0, 0], out: 0.25 }, twin: 'z', face: (away) => { both_.rotation.z = away ? Math.PI : 0; } };
+  const hold: Hold = { at: [-0.045, -0.040, 0], fingers: [0.76, 0.54, 0.34], palm: [0, 0, -1], pads: [0.22, 0.36, 0.14], thumbIn: paper(w, h, (x, y) => face(x, y) - 0.0012, -1), thumbAt: [-0.055, -0.040, -0.005] };
+  return { object: o, solid: paper(w, h, face, 1), holds: [hold, hold], carry: { at: [0, -0.21, 0.34], turn: [0.42, 0, 0], out: 0.30 }, read: { at: [0, -0.165, 0.355], turn: [0.60, 0, 0], out: 0.30 }, show: { at: [0, -0.12, 0.36], turn: [0.15, 0, 0], out: 0.35 }, offer: { at: [0, 0.02, 0], turn: [1.45, 0.28, 0], out: 0.05 }, twin: 'z', face: (away) => { both_.rotation.z = away ? Math.PI : 0; } };
 };
 
 /** What lies in an open box, from its floor up. */
@@ -112,20 +112,20 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
     const flat = (): number => 0, w = 0.085, h = 0.053;
     // By one corner, between the thumb and the first two fingers. Whoever it is held out to can read it.
     return { object: printed(new THREE.PlaneGeometry(w, h), m, true), solid: paper(w, h, flat, 1), holds: [null, { at: [-0.010, -0.004, 0], fingers: [0.62, 0.62, 0.45], palm: [0, 0, -1], pads: [0.46, 0.42, 0.22], idle: { ring: 0.55, little: 0.6 }, thumbIn: paper(w, h, flat, -1), thumbAt: [-0.018, -0.008, -0.004] }],
-      carry: { at: [-0.09, -0.25, 0.30], turn: [0.75, 0.15, 0], out: 0.30 }, show: { at: [-0.08, -0.16, 0.42], turn: [0.30, 0.1, 0], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.20, 0, 0], out: 0.25 }, twin: 'z' };
+      carry: { at: [-0.09, -0.25, 0.30], turn: [0.75, 0.15, 0], out: 0.30 }, show: { at: [-0.08, -0.16, 0.42], turn: [0.30, 0.1, 0], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.50, 0.45, 0], out: 0.05 }, twin: 'z' };
   },
   pen: () => {
     const o = new THREE.Group(), b = mesh(turned([[0, -0.068], [0.0008, -0.066], [0.0036, -0.054], [0.0042, -0.02], [0.0042, 0.05], [0.0036, 0.066], [0, 0.068]], 14), plain('pen', 0x16263c, 0.3)), c = mesh(new THREE.BoxGeometry(0.0016, 0.034, 0.002), plain('steel', 0xc9ccd2, 0.25, 1), 0.0048, 0.045, 0);
     o.add(b, c);
     return { object: o, solid: bar([0, -0.062, 0], [0, 0.064, 0], 0.0042), holds: [null, { at: [0.018, -0.029, 0.004], fingers: [0.944, 0.330, -0.006], palm: [0.804, 0.015, -0.594], pads: [0.542, 0.713, 0.382], idle: { ring: 0.55, little: 0.6 } }],
-      carry: { at: [-0.13, -0.27, 0.24], turn: [-0.5, 0, 0.35], out: 0.35 }, show: { at: [-0.08, -0.20, 0.40], turn: [-0.3, 0, 0.35], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.2, 0, 0], out: 0.25 }, twin: 'z' };
+      carry: { at: [-0.13, -0.27, 0.24], turn: [-0.5, -0.95, 0.35], out: 0.35 }, show: { at: [-0.08, -0.20, 0.40], turn: [-0.3, -0.80, 0.35], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.40, -0.60, 0], out: 0.05 }, twin: 'z' };
   },
   phone: ({ phone }) => {
     const o = new THREE.Group(), body = mesh(slab(0.071, 0.146, 0.0082, 0.011, 0.0014), plain('phone', 0x16181c, 0.35, 0.4)), face = mesh(new THREE.PlaneGeometry(0.066, 0.140), painted('screen ' + (phone?.key ?? ''), phone ? 512 : 256, phone ? 1080 : 540, (c, g) => { if (phone) { phone.draw(c); return; } const s = g.createLinearGradient(0, 0, 0, 540); s.addColorStop(0, '#0d1c2c'); s.addColorStop(1, '#1d3a55'); g.fillStyle = s; g.fillRect(0, 0, 256, 540); g.fillStyle = '#e8eef5'; g.font = '300 58px sans-serif'; g.textAlign = 'center'; g.fillText('07:42', 128, 130); g.fillStyle = 'rgba(255,255,255,.16)'; for (const y of [300, 372]) g.fillRect(18, y, 220, 58); void c; }, 0.12), 0, 0, -0.0046);
     // Its back lies in the hand, and its face looks at whoever has it.
     face.rotation.y = Math.PI; o.add(body, face);
     return { object: o, solid: block(0.071, 0.146, 0.0082, 0.002), holds: [null, { at: [-0.004, -0.014, 0.0041], fingers: [0.90, 0.44, 0], palm: [0, 0, -1], along: 1.0, idle: { ring: 0.05, little: 0.10 }, thumbAt: [-0.028, 0.020, -0.006] }],
-      carry: { at: [-0.08, -0.24, 0.32], turn: [0.55, 0, 0], out: 0.30 }, show: { at: [-0.08, -0.10, 0.40], turn: [0.1, 0, 0], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.2, 0, 0], out: 0.25 }, read: { at: [-0.06, -0.17, 0.34], turn: [0.60, 0, 0], out: 0.30 }, twin: 'z' };
+      carry: { at: [-0.08, -0.24, 0.32], turn: [0.55, 0, 0], out: 0.30 }, show: { at: [-0.08, -0.10, 0.40], turn: [0.1, 0, 0], out: 0.15 }, offer: { at: [0, 0, 0], turn: [1.50, 0.25, 0], out: 0.05 }, read: { at: [-0.06, -0.17, 0.34], turn: [0.60, 0, 0], out: 0.10 }, twin: 'z' };
   },
   mug: () => {
     const o = new THREE.Group(), glaze = plain('mug', 0x12395a, 0.22), cup = mesh(turned(WALL, 32), glaze), tea = mesh(new THREE.CircleGeometry(0.0372, 28), plain('tea', 0x4a2712, 0.12), 0, 0.078, 0), ear = mesh(new THREE.TorusGeometry(0.026, 0.0052, 8, 18, Math.PI * 1.1), glaze, 0.040, 0.050, 0);
@@ -139,8 +139,8 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
     const box = mesh(slab(0.235, 0.170, 0.056, 0.018, 0.002), plain('tinside', 0x6d1b20, 0.4, 0.35), 0, 0, 0), top = mesh(slab(0.241, 0.176, 0.016, 0.020, 0.003), plain('tinside', 0x6d1b20, 0.4, 0.35), 0, 0, 0.026), face = mesh(new THREE.PlaneGeometry(0.222, 0.158), lid, 0, 0, 0.0345);
     o.add(box, top, face); o.rotation.x = -Math.PI / 2; const h = new THREE.Group(); h.add(o);
     // On the fingers of both hands, with the thumbs up its sides.
-    const hold: Hold = { at: [-0.080, -0.028, -0.015], fingers: [0.72, 0, 0.69], palm: [0, 1, 0], along: 1.05, thumbAt: [-0.122, 0.020, 0.010] };
-    return { object: h, solid: both(block(0.235, 0.056, 0.170, 0.004), block(0.241, 0.016, 0.176, 0.003, [0, 0.026, 0])), holds: [hold, hold], carry: { at: [0, -0.33, 0.35], turn: [0, 0, 0], out: 0.50 }, show: { at: [0, -0.22, 0.42], turn: [-0.15, 0, 0], out: 0.50 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.45 }, twin: 'y' };
+    const hold: Hold = { at: [-0.1205, -0.012, -0.01], fingers: [0.20, -0.10, 0.97], palm: [1, 0.45, 0], along: 0.85 };
+    return { object: h, solid: both(block(0.235, 0.056, 0.170, 0.004), block(0.241, 0.016, 0.176, 0.003, [0, 0.026, 0])), holds: [hold, hold], carry: { at: [0, -0.33, 0.35], turn: [0, 0, 0], out: 0.30 }, show: { at: [0, -0.22, 0.42], turn: [-0.15, 0, 0], out: 0.50 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.3 }, twin: 'y' };
   },
   box: ({ box }) => {
     const o = new THREE.Group(), paint = (name: string, words = ''): THREE.MeshStandardMaterial => painted(name + words, 256, 256, (_, g) => { const r = seeded(name); g.fillStyle = '#a57c52'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 256; i += 3) { g.fillStyle = `rgba(80,50,25,${0.03 + r() * 0.06})`; g.fillRect(0, i, 256, 1); } if (name === 'boxlid') { g.fillStyle = 'rgba(214,190,150,.8)'; g.fillRect(112, 0, 32, 256); } if (words) { g.fillStyle = 'rgba(40,25,12,.75)'; g.font = '600 34px sans-serif'; g.fillText(words, 30, 80); g.fillRect(30, 96, 90, 3); } });
@@ -152,8 +152,8 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
       const inside = new THREE.Group(); FILL[box.inside](inside); inside.position.y = box.inside === 'copies' ? 0.03 : box.inside === 'pens' ? 0.0 : -0.03; const under = mesh(new THREE.BoxGeometry(W - 2 * T, inside.position.y + H / 2 - T, D - 2 * T), side, 0, (inside.position.y - H / 2 + T) / 2, 0); o.add(under, inside);
     }
     // Under the two near corners. The other two are left for somebody else's hands.
-    const hold: Hold = { at: [-0.118, -0.10, -0.078], fingers: [0.86, 0, 0.50], palm: [0, 1, 0], along: 1.05, thumbAt: [-0.163, -0.060, -0.060] };
-    return { object: o, solid: block(0.32, 0.20, 0.24), holds: [hold, hold], carry: { at: [0, -0.27, 0.36], turn: [0, 0, 0], out: 0.55 }, show: { at: [0, -0.20, 0.38], turn: [0, 0, 0], out: 0.55 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.5 }, twin: 'y' };
+    const hold: Hold = { at: [-0.118, -0.10, -0.078], fingers: [0.88, 0, 0.47], palm: [0.2, 1, 0], along: 1.05, thumbAt: [-0.163, -0.060, -0.060] };
+    return { object: o, solid: block(0.32, 0.20, 0.24), holds: [hold, hold], carry: { at: [0, -0.27, 0.36], turn: [0, 0, 0], out: 0.55 }, show: { at: [0, -0.235, 0.37], turn: [0, 0, 0], out: 0.45 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.5 }, twin: 'y' };
   },
   /** The winner's: the same shape, half as big again, with a band of gold. */
   cup: () => {
@@ -167,6 +167,17 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
     o.add(mesh(turned(BOTTLE, 32), glass), mesh(turned(FOIL, 24), foil)); const tag = mesh(new THREE.CylinderGeometry(0.0606, 0.0606, 0.09, 24, 1, true, Math.PI - 1.25, 2.5), label, 0, -0.06, 0); o.add(tag);
     return { object: o, solid: both(wheel(BOTTLE), wheel(FOIL)), holds: [{ at: [-0.030, -0.105, 0.051], fingers: [0.85, 0, 0.50], palm: [0.50, 0, -0.85], along: 0.80 }, { at: [0.006, 0.175, 0.020], fingers: [0.93, 0.15, -0.32], palm: [-0.30, 0, -0.95], along: 0.92, thumbAt: [0, 0.235, -0.018] }],
       carry: { at: [0.03, -0.285, 0.268], turn: [0.46, 0, 0.28], out: 0.50 }, show: { at: [0.02, -0.28, 0.28], turn: [0.6, 0, 0], out: 0.5 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.4 }, twin: 'y' };
+  },
+  /** One hand on the grip with a finger over the button, the other under the lens. Up at the eye, or down to see what is on the back of it. */
+  camera: () => {
+    const o = new THREE.Group(), black = plain('camera', 0x16171a, 0.62), glass = plain('lens', 0x0a0f1c, 0.08, 0.4), rubber = plain('rubber', 0x0c0c0d, 0.95), y = 0.004;
+    const barrel = (r: number, far: number, z: number, m: THREE.Material): THREE.Mesh => { const o_ = mesh(turned([[0, -far / 2], [r, -far / 2], [r, far / 2], [0, far / 2]], 28), m, 0.008, y, z); o_.rotation.x = Math.PI / 2; return o_; }, screen = mesh(new THREE.PlaneGeometry(0.074, 0.050), painted('camera back', 96, 64, (_, g) => { g.fillStyle = '#2a3f55'; g.fillRect(0, 0, 96, 64); g.fillStyle = '#d8b48f'; g.beginPath(); g.arc(50, 26, 9, 0, 7); g.fill(); g.fillStyle = '#c4362c'; g.fillRect(34, 36, 32, 28); }, 0.25), 0.014, -0.010, -0.0372);
+    screen.rotation.y = Math.PI;
+    o.add(mesh(slab(0.138, 0.098, 0.072, 0.014, 0.004), black), mesh(slab(0.054, 0.034, 0.066, 0.010, 0.004), black, 0.008, 0.060, -0.002), mesh(slab(0.036, 0.094, 0.052, 0.012, 0.004), rubber, -0.066, -0.002, 0.030), mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.008, 14), plain('steel', 0xc9ccd2, 0.25, 1), -0.066, 0.050, 0.040),
+      barrel(0.036, 0.060, 0.062, black), barrel(0.040, 0.110, 0.146, rubber), barrel(0.0403, 0.006, 0.150, plain('steel', 0xc9ccd2, 0.25, 1)), barrel(0.043, 0.075, 0.236, black), barrel(0.037, 0.002, 0.2735, glass), screen, mesh(slab(0.034, 0.024, 0.014, 0.006, 0.002), rubber, 0.008, 0.058, -0.040));
+    const solid = both(block(0.138, 0.098, 0.072, 0.010), block(0.036, 0.094, 0.052, 0.012, [-0.066, -0.002, 0.030]), moved(wheel([[0, 0.035], [0.036, 0.035], [0.036, 0.091], [0.040, 0.0915], [0.040, 0.198], [0.043, 0.1985], [0.043, 0.2735], [0, 0.2735]]), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0.008, y, 0)));
+    return { object: o, solid, holds: [{ at: [-0.020, -0.034, 0.150], fingers: [0.16, 0.32, 0.93], palm: [0.7, 1, 0], along: 0.80 }, { at: [-0.084, -0.010, 0.014], fingers: [0.05, 0.574, 0.819], palm: [1, 0, -0.10], along: 0.80, idle: { index: 0.05 } }],
+      carry: { at: [-0.030, 0.185, 0.236], turn: [0, 0, 0], out: 0.18 }, read: { at: [-0.01, -0.13, 0.30], turn: [0.60, 0, 0], out: 0.30 }, show: { at: [0, -0.16, 0.32], turn: [0.3, 0, 0], out: 0.30 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.4 }, twin: 'y' };
   },
   trophy: () => {
     const o = new THREE.Group(), silver = plain('silver', 0xd9dce2, 0.16, 1), wood = plain('wood', 0x2a1710, 0.4), plate = mesh(new THREE.CylinderGeometry(0.0578, 0.0582, 0.022, 12, 1, true, -0.5, 1), silver, 0, 0.028, 0);
