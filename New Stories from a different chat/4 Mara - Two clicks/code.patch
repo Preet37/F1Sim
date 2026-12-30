@@ -1,0 +1,1654 @@
+diff --git a/LICENSES.md b/LICENSES.md
+index 55f4f6ff1e298b6d0da2ecfe5a874284c7c2d0f9..ed76e083b839dfa1d00385aef80a0589ad4bc74f 100644
+--- a/LICENSES.md
++++ b/LICENSES.md
+@@ -127,6 +127,9 @@ in the story. Every face is invented; none is meant to be a real person.
+ | Everybody who talks in the story and the career, and the faces for your own driver | `public/assets/story/people/` |
+ | Everybody in the stands, on the balconies and along the fences (`tools/world/people.py`) | `public/assets/world/people/` |
+ 
++Mara Venn's portrait (`public/assets/people/sparring.webp`) is a render of the same
++CC0 driver kit, using `tools/people/view.html` with `who=sparring` and her own suit colours.
++
+ The places behind them (`public/assets/places/`) are our own, built and lit by
+ `tools/people/places.py` from plain shapes.
+ 
+diff --git a/PROJECT.md b/PROJECT.md
+index d880c895ba5e583479d1b7826d76cab62086ed6e..d8bbdd19e7bcf16868b9339a466f6c5a5e64e016 100644
+--- a/PROJECT.md
++++ b/PROJECT.md
+@@ -278,6 +278,7 @@ Run `npm run` to list. The important ones:
+ | `probe:pitrules` | Who has the crew, how long a penalty may be put off, and what happens to a stop nobody made |
+ | `probe:weekend` | Practice jobs, a race left part-way, sprints, and one engine too many |
+ | `probe:story` | Every scene drawn in at least 84 careers is true, finishes, and is never about somebody who has left |
++| `node_modules/.bin/tsx scripts/probeTwoClicks.ts` | All 48 ways through [Two clicks](NEW_STORY.md) reach a fifth conversation in one season, survive a reload at every choice and agree with Mara's page. The dialogue matches the script. |
+ | `probe:storymoments` | The eight races of Nineteen Letters start as written, their goals can be met and missed, the radio speaks once and in order, and how often a simulated driver wins them (`-- table`) |
+ | `probe:press` | The consequence printed on an answer is the one that happens |
+ | `probe:cockpit` | The driver's-eye views, photographed and measured |
+diff --git a/TESTING.md b/TESTING.md
+index 5601d1b129e92776eaf0898d23acab4a6ec69476..06c6362fd380fa07422c473c04b6e16f1617a004 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -148,6 +148,13 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
+ 
+ **Career → create a driver → F3 → race a season.**
+ 
++- **Two clicks.** Choose **Simulator racer** to meet Mara Venn as early as your first
++  season. Other backgrounds can meet her from the second season on. She can approach
++  after you finish P11 or lower behind your teammate, trailing by at least two races
++  with seven or more rounds left. Simulated races count. After **The blue car**, look
++  under **People → Mara Venn**. Reload before answering and check that she asks
++  the same question. After five conversations her page should remember your
++  answers, her job and how her own race went.
+ - The **podium** now fires after a simulated round — flag → rostrum → press room →
+   paddock. You had never seen this; it was built and unrouted (#13).
+ - **Paddock → Into the garage** shows the garage scene with your car in it (#38).
+diff --git a/public/assets/people/sparring.webp b/public/assets/people/sparring.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4201439afa14c8143474b819cdc80cc0bdb4e85
+GIT binary patch
+literal 26576
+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
+GzyJV7CAtOx
+
+literal 0
+HcmV?d00001
+
+diff --git a/scripts/probeTwoClicks.ts b/scripts/probeTwoClicks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..76163a3d8fbfc568b62bbde1a3a7bb3fe7b51e45
+--- /dev/null
++++ b/scripts/probeTwoClicks.ts
+@@ -0,0 +1,154 @@
++/** Run with tsx scripts/probeTwoClicks.ts. Play every route from the same
++ * driver's first weekend. Never inject a scene or edit a race result. */
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { Career } from '../src/career/Career';
++import { characters } from '../src/career/Characters';
++import { decode, encode } from '../src/career/SaveCodec';
++import { CLICKS } from '../src/career/story/clicks';
++import { stageClicks } from '../src/story/clicksScene';
++import { hasActor, loadActor, Person } from '../src/story/people';
++import type { CastId } from '../src/story/types';
++import { Shell } from './lib/handShape';
++import { Vector3 } from 'three';
++
++const actor = await loadActor('sparring', { intercom: true });
++assert(actor instanceof Person);
++assert.equal(actor.object.getObjectByName('Venn')?.parent?.name, 'head');
++const shell = new Shell(actor.object);
++for (const prop of ['trace', 'trophy', 'phone'] as const) {
++  const bare = new Set(actor.object.children);
++  actor.hold(prop);
++  const held = actor.object.children.find(o => !bare.has(o))!;
++  for (let frame = 0; frame < 90; frame++) {
++    if (frame === 30) actor.act('show', prop);
++    actor.update(1 / 30);
++    assert.deepEqual(actor.on(), [prop !== 'phone', true]);
++    if (prop !== 'phone' || frame < 15) continue;
++    // The phone is 8.2 mm thick. Only the thumb belongs over the glass.
++    actor.object.updateMatrixWorld(true);
++    const inv = held.matrixWorld.clone().invert(), hand = shell.hand(1);
++    for (let i = 0; i < hand.n; i++) {
++      if (hand.digit[i] === 'thumb') continue;
++      const v = new Vector3().fromArray(hand.p, 3 * i).applyMatrix4(inv);
++      assert(Math.abs(v.x) >= 0.033 || Math.abs(v.y) >= 0.070 || v.z >= -0.0041,
++        hand.digit[i] + ' through the screen');
++    }
++  }
++  actor.hold(null);
++}
++actor.dispose();
++
++// The two fifth scenes share their four accounts of the race in the script.
++const script = readFileSync(new URL('../NEW_STORY.md', import.meta.url), 'utf8');
++const dialogue: string[] = [];
++for (const scene of CLICKS) {
++  if (scene.id !== 'clicks-key') {
++    for (const line of scene.recall ?? []) dialogue.push('**Mara** ' + line.text);
++  }
++  dialogue.push('**Mara** ' + scene.text);
++  for (const answer of scene.choices) {
++    dialogue.push('**You** ' + answer.text, '**Mara** ' + answer.reply);
++    assert(script.includes('*' + answer.hint + '*') && script.includes(answer.memory!), scene.id);
++  }
++}
++assert.deepEqual(script.split('\n').filter(line => /^\*\*(Mara|You)\*\* /.test(line)), dialogue);
++
++function resume(career: Career): Career {
++  const copy = decode(encode(career.state));
++  assert(copy.ok);
++  return new Career(copy.state);
++}
++
++const lastLaps = new Map<string, string>();
++const replies = new Set<string>();
++
++function play(choices: number[]): void {
++  let career = Career.create({
++    firstName: 'Ari', lastName: 'Bell', nationality: 'Italy', raceNumber: 47, seed: 56,
++    background: { origin: 'simracer', temperament: 'calm', drivingStyle: 'allround' },
++  });
++  const mara = () => characters(career).find(c => c.id === 'sparring');
++  assert.equal(mara(), undefined);
++  career.answerStory(career.storyMoment('opening')!, 0);
++  let seen = 0;
++  let recap: string | undefined;
++  const teaches = choices[2] === 0;
++
++  while (!career.seasonComplete) {
++    const pre = career.storyMoment('pre');
++    if (pre) career.answerStory(pre, 0);
++    const result = career.simulatePlayerRound();
++    career.recordPlayerRound(result);
++    career.leaveCircuit();
++    const moment = career.storyMoment('post', result);
++    if (moment?.arc?.id !== 'clicks') {
++      if (moment) career.answerStory(moment, 0);
++      career.heardOut();
++      continue;
++    }
++
++    // Close the tab on the question and again on the reply.
++    career = resume(career);
++    const again = career.storyMoment('post', career.unspoken!)!;
++    assert.deepEqual(again, moment);
++    assert.equal(moment.arc.scene, seen + 1);
++    assert.equal(moment.speaker.name, 'Mara Venn');
++    assert.equal(moment.recap, recap);
++    const who = moment.speaker.id as CastId;
++    assert(hasActor(who));
++    const staged = stageClicks({
++      id: moment.event.id, set: 'garage', light: 'night', caption: moment.title,
++      there: [who], beats: [{ ask: [] }],
++    }, moment);
++    const lines = staged.beats.filter(b => 'text' in b);
++    assert.equal(lines.map(l => l.text).join(' '), moment.text);
++    assert(lines.every(l => l.text && l.shot && l.mood && l.who === who));
++    assert('ask' in staged.beats.at(-1)!);
++    assert.equal(lines.some(l => l.radioClicks), seen < 2 || (seen === 4 && choices[3] === 0));
++    if (seen === 0) assert.equal(staged.intercom, who);
++    if (seen === 4) assert.equal(staged.carrying?.prop, choices[1] === choices[3] ? 'trophy' : 'phone');
++    if (seen === 0) {
++      assert.match(moment.text, /Ari/);
++      assert(moment.slips.some(s => s.value.includes(career.teammate()!.lastName)));
++    }
++    if (seen === 1 || seen === 2) {
++      assert(moment.text.startsWith(moment.event.recall![choices[seen - 1]].text));
++    }
++    if (seen === 4) {
++      assert.equal(moment.event.id, teaches ? 'clicks-school' : 'clicks-key');
++      const lap = moment.event.recall?.find(r => moment.text.startsWith(r.text))?.text;
++      const plan = [choices[1], choices[3]].join();
++      assert(lap, 'Missing last lap for practice and radio choices ' + plan);
++      assert.equal(lap.includes('Won the class'), choices[1] === choices[3]);
++      assert.equal(lap, lastLaps.get(plan) ?? lap);
++      lastLaps.set(plan, lap);
++    }
++    const before = career.state.prepSlotsLeft;
++    const answer = career.answerStory(again, choices[seen]);
++    assert(answer.reply && answer.notes.length);
++    if (seen === 1) assert.equal(career.state.prepSlotsLeft, before - (choices[1] === 0 ? 1 : 0));
++    if (seen === 4) replies.add(answer.reply);
++
++    career = resume(career);
++    assert.equal(career.unspoken, null);
++    const page = mara()!;
++    assert.equal(page.portrait, moment.speaker.portrait);
++    assert.equal(page.moments.length, ++seen);
++    recap = page.moments[0].text;
++    assert.equal(recap, moment.event.choices[choices[seen - 1]].memory);
++    assert.equal(!!career.state.narrative.arcs?.clicks?.done, seen === 5);
++  }
++  assert.equal(seen, 5);
++  assert.equal(mara()!.want?.state, teaches ? 'done' : 'lost');
++  assert.equal(mara()!.role, teaches ? 'Simulator coach and club racer' : 'Club racer');
++  const raceMemory = [['won by a bonnet', 'came second'], ['lost by an inch', 'won with the move']];
++  assert(mara()!.changed?.some(line => line.includes(raceMemory[choices[1]][choices[3]])));
++}
++
++for (let opening = 0; opening < 3; opening++) {
++  for (let bits = 0; bits < 16; bits++) play([opening, ...[0, 1, 2, 3].map(i => (bits >> i) & 1)]);
++}
++assert.equal(new Set(lastLaps.values()).size, 4);
++assert.equal(replies.size, 4);
++console.log('Two clicks: all 48 paths reached scene five in one season, with four last laps and four closing replies.');
+diff --git a/src/career/Characters.ts b/src/career/Characters.ts
+index 8cf58cf716142d672c48ab2faef0185005d31d14..665d16dec447df5e265b12596dfb5426523a9d76 100644
+--- a/src/career/Characters.ts
++++ b/src/career/Characters.ts
+@@ -82,6 +82,7 @@ export function characters(career: Career): CharacterView[] {
+ 
+   if (known(n, 'backer')) add(written(s, 'backer'));
+   if (known(n, 'producer')) add(written(s, 'producer'));
++  if (known(n, 'sparring')) add(written(s, 'sparring'));
+   if (known(n, 'tabloid')) add(written(s, 'tabloid'));
+   for (const p of FAR_PEOPLE) if (n.answers?.[p.met]) add(far(n, p));
+   for (const teamId of paddockTeams(s)) add(principal(s, teamId));
+@@ -130,6 +131,7 @@ function known(n: NarrativeState, who: StoryPerson): boolean {
+ /** Their first name in somebody else's memory. A career begun when the engineer was called Inés still has that name in it. */
+ const NAMED: Record<StoryPerson, RegExp> = {
+   engineer: /\bOwen\b|Inés/, mentor: /\bWalt\b/, manager: /\bDominic\b/, journalist: /\bHanne\b/,
++  sparring: /\bMara\b/,
+   standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/, producer: /\bPriya\b/, tabloid: /\bGordon\b/,
+ };
+ 
+@@ -138,14 +140,14 @@ function written(s: CareerState, who: StoryPerson): CharacterView {
+   const p = PROFILES[who];
+   const bond = Math.round(bondOf(n, who));
+   const away = n.flags[AWAY[who] ?? ''] ? p.away : undefined;
+-  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid';
++  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid' || who === 'sparring';
+   const mine = who !== 'mentor' && who !== 'journalist' && !paddock && !away;
+   const spare = who === 'standin' && !n.flags['ines-away'];
+   return {
+     id: who,
+     kind: (CIRCLE as readonly string[]).includes(who) ? 'circle' : paddock ? 'paddock' : 'team',
+     name: STORY_CAST[who].name,
+-    role: away ? away.role : spare ? 'Stood in as your engineer' : STORY_CAST[who].role,
++    role: away ? away.role : spare ? 'Stood in as your engineer' : p.role?.(n) ?? STORY_CAST[who].role,
+     ...(mine ? { teamId: s.teamId } : {}),
+     portrait: STORY_CAST[who].portrait,
+     age: p.age + yearsIn(s),
+diff --git a/src/career/story/clicks.ts b/src/career/story/clicks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffc012a7107c81d54b84dfa945ee3e0c033d3f81
+--- /dev/null
++++ b/src/career/story/clicks.ts
+@@ -0,0 +1,128 @@
++import type { CareerEvent } from './types';
++
++/** How she practised and what she heard on the last lap both matter. */
++const LAST_LAP: CareerEvent['recall'] = [
++  { when: { chose: { 'clicks-thumb': [0], 'clicks-foot': [0] } },
++    text: 'Last lap. Click, click. Len goes, "Oh God, sorry, sorry, sorry." I’m flat. Just like we practised. Won the class by a bonnet. I didn’t know. He’s still saying sorry on the slowing down lap and I’m screaming at him to tell me who won.' },
++  { when: { chose: { 'clicks-thumb': [0], 'clicks-foot': [1] } },
++    text: 'Len did it again. Click, click. I lifted and the lad got by. Then I heard Len clear as anything. "Go on then. Be the other car." I cut back under the lad like I did to you. Lost by an inch. We’ve got the photo up in the kitchen.' },
++  { when: { chose: { 'clicks-thumb': [1], 'clicks-foot': [0] } },
++    text: 'Len’s board said zero. I covered the inside like we practised. The lad went round the outside and beat me fair and square. I made Len look at the throttle trace. Flat all the way down that straight. He’s had it printed on the van.' },
++  { when: { chose: { 'clicks-thumb': [1], 'clicks-foot': [1] } },
++    text: 'Len put up the gap. Zero. I left the inside open at the hairpin. The lad took it, ran wide and I cut back under him, just like I did to you. Won the class. Looked up and Len had turned the board round. His phone number, six inches high.' },
++];
++
++/** Two clicks. All five conversations happen on the way back from races, even
++ * when a driver simulates the whole weekend. Give first wins and podiums
++ * priority. The same head-to-head score is updated at the last meeting. */
++export const CLICKS: CareerEvent[] = [
++  {
++    id: 'clicks-blue', arc: 'clicks', title: 'The blue car', speaker: 'sparring', mood: 'dry', phase: 'post', place: 'paddock',
++    when: {
++      mode: 'driver', minRound: 2, minLeft: 7, minFinish: 11, teammateAhead: true, maxMateLead: -2,
++      laterFor: ['karting', 'late', 'mechanic'], notDuring: ['film', 'crew'],
++    },
++    facts: ['teammate', 'matescore'],
++    recall: [
++      { when: { origin: ['simracer'] }, text: 'You won a test by racing from your bedroom, {first}. I thought you’d have spotted it straight away.' },
++      { when: { wet: true }, text: 'P{pos} in that rain, {first}. I was watching through my fingers every time you pulled out of the spray.' },
++      { when: {}, text: 'P{pos} here, {first}. Your teammate ahead again. Do you ever wonder why it’s so much easier to pass somebody on the simulator?' },
++    ],
++    text: 'I’m Mara. I drive the blue car in the other simulator, behind the curtain. Friday, last lap, you sold me a dummy to the left and dived down the inside. From three car lengths back. When they want you to finish on a good lap, they click the radio twice in my ear. I lift. Please don’t try that one out here.',
++    choices: [
++      { text: 'I rang home about that pass.', hint: 'Tell her what it cost you',
++        effects: { pressure: 4, bond: 7 }, memory: 'Mara let you by in the simulator. You had rung home about the pass.',
++        replyMood: 'quiet', reply: 'Oh, hell. Look, before the clicks, you had me looking in the wrong mirror. You can still tell them that bit.' },
++      { text: 'How many of the others were mine?', hint: 'Go through the laps together',
++        effects: { consistency: 0.004, bond: 4 }, memory: 'You asked Mara which passes you had earned in the simulator.',
++        replyMood: 'amused', reply: 'Round the outside, all yours. The one where you got underneath me on the exit, yours. Twice, actually. I hit reset because I was cross.' },
++      { text: 'Ten laps. No clicks. I can get you from there.', hint: 'Make her defend it',
++        effects: { aggression: 0.006, pressure: 3, bond: -3 }, memory: 'You challenged Mara to defend the inside without lifting.',
++        replyMood: 'dry', reply: 'Right. If you’re coming from that far back again, bring a book.' },
++    ],
++  },
++  {
++    id: 'clicks-foot', arc: 'clicks', title: 'The thing about my foot', speaker: 'sparring', mood: 'worried', phase: 'post', place: 'garage', chapter: true,
++    when: { after: { 'clicks-blue': true }, delay: 1 },
++    recall: [
++      { when: { chose: { 'clicks-blue': [0] } }, text: 'I keep thinking about you on the phone. Did you ring back? Don’t. I haven’t told my lot either.' },
++      { when: { chose: { 'clicks-blue': [1] } }, text: 'We counted up your passes. I went home and counted how many times I’ve lifted for somebody. Just under nine hundred.' },
++      { when: { chose: { 'clicks-blue': [2] } }, text: 'Ten laps you asked for. Took you eleven. I’d have given you the one on lap six but strictly speaking you do have to stay on the road.' },
++    ],
++    text: 'Here’s why I told you. My brother Len and I race an old saloon car at home. Last time out I was leading my class. First time in six years. Len pressed the radio button twice. Nervous thumb. By the time he got the words out I was second. My foot had come up all by itself. We’ve got one race left. Can I borrow some of your sim time?',
++    choices: [
++      { text: 'Take an hour. I’ll chase you. We’ll play those clicks till you’re sick of them.', hint: 'Spend one of your prep days',
++        effects: { prep: -1, racecraft: 0.006, bond: 10 }, memory: 'You gave up an hour to chase Mara and play the clicks over and over.',
++        replyMood: 'urgent', reply: 'Can we do it with the mirrors full? That’s when it happens. So close I can tell what colour your gloves are.' },
++      { text: 'I need the time. But swap cars for the warm-up. You’re going to pass me.', hint: 'Keep your time and practise defending',
++        effects: { consistency: 0.005, bond: 3 }, memory: 'You kept your sim time but let Mara practise taking a place back.',
++        replyMood: 'amused', reply: 'Me in your car? You’ll have to show me where the reset is. Ours is a big red button with your name on it.' },
++    ],
++  },
++  {
++    id: 'clicks-impact', arc: 'clicks', title: 'Your front wheel', speaker: 'sparring', mood: 'hard', phase: 'post', place: 'office', chapter: true,
++    when: { after: { 'clicks-foot': true }, delay: 2 },
++    recall: [
++      { when: { chose: { 'clicks-foot': [0] } }, text: 'We ran that hairpin thirty times in your hour. On the last one I heard both clicks, kept my foot down and took the inside.' },
++      { when: { chose: { 'clicks-foot': [1] } }, text: 'I loved being you. You covered the inside so early I could cut back under you on the way out. Then we swapped back for the hairpin.' },
++    ],
++    text: 'Bang. Your front wheel in my side. Look at the steering trace. You’re going for the gap before I’ve even moved. That’s how sure you are I’ll let you through. Your boss wants to know what happened. I can say I pinched a bit of your session for my club race. That’s true. Do we go into what it’s doing to you?',
++    choices: [
++      { text: 'All of it. I’ve started banking on the car ahead getting out of my way.', hint: 'Put your mistake on the record and challenge the drill',
++        effects: { pressure: 6, trust: 4, bond: 8 }, memory: 'You told the team you had started counting on the car ahead to move.',
++        replyMood: 'warm', reply: 'Hang on. I want to sit next to you for this. Last time I went in there I got a rise for making the passes look harder.' },
++      { text: 'Keep it between us. I want to fix it before they see it.', hint: 'Protect your standing and leave Mara to explain',
++        effects: { pressure: -5, bond: -7 }, memory: 'You let Mara say the extra practice was for her.',
++        replyMood: 'hard', reply: 'Right. I’ll go in. If they ask which of us needed the practice I’m going to say yes.' },
++    ],
++  },
++  {
++    id: 'clicks-thumb', arc: 'clicks', title: 'Radio check', speaker: 'sparring', mood: 'quiet', phase: 'post', chapter: true,
++    when: { after: { 'clicks-impact': true }, delay: 1 },
++    recall: [
++      { when: { chose: { 'clicks-impact': [0] }, maxFinish: 10 }, text: 'P{pos} today. Your boss wanted to know what we’d changed. I said I was finally allowed to beat you. They want to see me on Monday.' },
++      { when: { chose: { 'clicks-impact': [0] } }, text: 'They ran six more drivers through that hairpin. Five hit me. One of them hit me twice. We’ve got a meeting about my job on Monday.' },
++      { when: { chose: { 'clicks-impact': [1] }, maxFinish: 10 }, text: 'You got P{pos} today. They asked if I saw what you could do when I left your practice time alone. I said I did.' },
++      { when: { chose: { 'clicks-impact': [1] } }, text: 'They bought it. I got a warning for using the kit for my own racing. You’re in the clear.' },
++    ],
++    text: 'My last club race is on Saturday. Len’s spent the week soldering a new switch onto his radio. He thinks the old one cost us the win. I let him think that, {first}. He’s had the kitchen in bits. What would you want in your ear on the last lap?',
++    choices: [
++      { text: 'Len. Tell him about the clicks. Let him talk you home.', hint: 'Keep Len on the radio',
++        effects: { pressure: -4, bond: 7 }, memory: 'You asked Mara to tell Len why she lifted and keep him on the radio.',
++        replyMood: 'dry', reply: 'I’ll ring him now. If I leave it till tonight he’ll have the dashboard out and the steering column on the draining board.' },
++      { text: 'Nothing. Give him a pit board. Just the gap, as big as he can get it.', hint: 'Let her drive in peace',
++        effects: { consistency: 0.004, bond: 3 }, memory: 'You told Mara to have Len put the gap on a board and leave the radio off.',
++        replyMood: 'amused', reply: 'He does signs for a living. He’ll love that. We’ll have to get him to promise he won’t put his number along the bottom.' },
++    ],
++  },
++  {
++    id: 'clicks-school', arc: 'clicks', title: 'Lesson one', speaker: 'sparring', mood: 'proud', phase: 'post', place: 'paddock', chapter: true, ends: true,
++    when: { after: { 'clicks-thumb': true }, chose: { 'clicks-impact': [0] }, delay: 1 },
++    facts: ['matescore'],
++    recall: LAST_LAP,
++    text: 'Monday morning they gave me both simulators. I get to teach, {first}. I want the new lot to see what happens when you let a driver win. Will you talk them through a lap? Your pick.',
++    choices: [
++      { text: 'The crash. Stop it where I decide you’re going to move.', hint: 'Teach them to spot your mistake',
++        effects: { racecraft: 0.009, trust: 5, bond: 6 }, memory: 'Mara took over the simulators. Your crash is the first thing you teach together.',
++        replyMood: 'proud', reply: 'Then I’ll stop it where I finally lift. Seven frames after you hit me. I’m quite proud of those seven frames.' },
++      { text: 'That first pass. Let me try it again, in front of them.', hint: 'Risk looking slow',
++        effects: { pressure: 3, skill: 0.006, bond: 9 }, memory: 'Mara took over the simulators. You made her defend the first pass in front of the class.',
++        replyMood: 'amused', reply: 'Go on then. From three car lengths back. And if you get past me this time I’ll ring your lot myself.' },
++    ],
++  },
++  {
++    id: 'clicks-key', arc: 'clicks', title: 'Half a saloon car', speaker: 'sparring', mood: 'quiet', phase: 'post', place: 'garage', chapter: true, ends: true,
++    when: { after: { 'clicks-thumb': true }, chose: { 'clicks-impact': [1] }, delay: 1 },
++    facts: ['matescore'],
++    recall: LAST_LAP,
++    text: 'I handed in my pass this morning. They’ve put a computer in the blue car. I’m still cross you let me walk into that office on my own. Thing is, I need a second driver for the winter series. Somebody I can call an idiot to their face. Fancy half a saloon car?',
++    choices: [
++      { text: 'I’m in. Who gets to start?', hint: 'Put part of your pay into the car',
++        effects: { pay: -0.04, pressure: -9, bond: 12 }, memory: 'Mara left the simulator job. You paid your share for a winter in the saloon.',
++        replyMood: 'warm', reply: 'Me. Then you. Len’s done the names for the windows already. He’s put yours underneath mine. Said you’d be used to it.' },
++      { text: 'I can’t. I’ve got to learn to pass that blue car properly.', hint: 'Stay and put the work in',
++        effects: { racecraft: 0.007, bond: -3 }, memory: 'Mara left the simulator job. You stayed to practise against the computer.',
++        replyMood: 'quiet', reply: 'Feed it a dummy to the left. If it looks in the wrong mirror, that’s me. I did a lot of laps for them before I went.' },
++    ],
++  },
++];
+diff --git a/src/career/story/depth.ts b/src/career/story/depth.ts
+index 401d38bf40dc3346dbe98870b8814af628ad3e55..723883822540cd5ed0c4317bb463fd44b9d88ea5 100644
+--- a/src/career/story/depth.ts
++++ b/src/career/story/depth.ts
+@@ -55,6 +55,10 @@ const until = (now: (n: NarrativeState) => boolean, ...then: string[]): ((n: Nar
+   return (n) => now(n) && !later(n);
+ };
+ 
++const clubResult = (practice: number, radio: number) => both(
++  either(said('clicks-school'), said('clicks-key')), said('clicks-foot', practice), said('clicks-thumb', radio),
++);
++
+ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
+   engineer: {
+     wants: [
+@@ -342,6 +346,31 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
+     ],
+   },
+ 
++  sparring: {
++    wants: [
++      { text: 'To be allowed to finish a shift with the blue car in front.' },
++      { when: said('clicks-foot'), text: 'To get to the end of the straight in the saloon with her foot where she put it.' },
++      { when: said('clicks-school'), state: 'done', text: 'She sets the drills now. Nobody gets a pass for free.' },
++      { when: said('clicks-key'), state: 'lost', text: 'They kept the drill. The blue car drives itself now.' },
++    ],
++    fears: [
++      { at: 54, text: 'That one day she’ll get into a racing car and find she’s very good at being in the way and good for very little else.' },
++    ],
++    ties: [
++      { to: 'mentor', text: 'Walt beat her once in a simulator. She watched the replay. He’d driven straight across a field. She rang him up to ask how he’d got through the fence.' },
++    ],
++    changed: [
++      { when: until(said('clicks-foot', 0), 'clicks-school', 'clicks-key'), text: 'She kept the recording you practised with. You can hear the clicks, then you begging her to let you by just this once.' },
++      { when: until(said('clicks-foot', 1), 'clicks-school', 'clicks-key'), text: 'You taught her a way back round the inside. She calls it the long way home.' },
++      { when: clubResult(0, 0), text: 'Mara won by a bonnet with Len apologising in her ear. At the prize giving she made him go up for the cup.' },
++      { when: clubResult(1, 0), text: 'She lost by an inch. The photo in the kitchen has a greasy thumbprint where Len keeps showing people how little an inch is.' },
++      { when: clubResult(0, 1), text: 'She came second. On the side of the van is the bit of the race she likes best, a dead straight line where she used to lift.' },
++      { when: clubResult(1, 1), text: 'She won with the move she practised on you. Len got three orders off the back of that pit board.' },
++      { when: said('clicks-school'), text: 'You stood up for her at the debrief. She still sits next to you at every one she can get to.' },
++      { when: said('clicks-key', 0), text: 'Len put both surnames on the windows of the saloon. Mara measures the letters in yours whenever she thinks he’s been at them.' },
++    ],
++  },
++
+   tabloid: {
+     wants: [
+       { text: 'To use a headline that he has in his wallet. It says "Game over", and it is about you.' },
+diff --git a/src/career/story/index.ts b/src/career/story/index.ts
+index be9582cb26ac052ff2c1fca1fd03c5ddeb1a54b7..ee4d22e613a3931b901d21ead5de56b3860f19a0 100644
+--- a/src/career/story/index.ts
++++ b/src/career/story/index.ts
+@@ -1,4 +1,5 @@
+ import { BOOKENDS } from './bookends';
++import { CLICKS } from './clicks';
+ import { DOMINIC } from './dominic';
+ import { EVERYDAY } from './everyday';
+ import { FILM, FILM_AFTER, FILM_LAST } from './film';
+@@ -23,6 +24,6 @@ import { WALT } from './walt';
+ 
+ /** Every conversation in the game. The order only breaks ties. */
+ export const SCENES: readonly CareerEvent[] = [
+-  ...FILM_LAST, ...ORIGIN_DAYS, ...LADDER, ...ORIGIN_DOUBTS, ...FILM, ...ORIGIN_YEAR, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
++  ...FILM_LAST, ...ORIGIN_DAYS, ...LADDER, ...CLICKS, ...ORIGIN_DOUBTS, ...FILM, ...ORIGIN_YEAR, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
+   ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY,
+ ];
+diff --git a/src/career/story/people.ts b/src/career/story/people.ts
+index fd846eb7f3536b30310944a582cb58c428af081d..f6edb81a5c057e8e2bb6820ee72fb96097fc9624 100644
+--- a/src/career/story/people.ts
++++ b/src/career/story/people.ts
+@@ -16,6 +16,7 @@ export const STORY_CAST = {
+   designer: { name: 'Teo Lindqvist', role: 'Your chief designer', portrait: 'f1' },
+   backer: { name: 'Marguerite Osei', role: 'Owner of Osei Cold Stores', portrait: 'f9' },
+   producer: { name: 'Priya Raman', role: 'Makes films about people who do not win', portrait: 'producer' },
++  sparring: { name: 'Mara Venn', role: 'Simulator driver and club racer', portrait: 'sparring' },
+   tabloid: { name: 'Gordon Pike', role: 'Writes for Full Course', portrait: 'tabloid' },
+ } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
+ 
+diff --git a/src/career/story/profiles.ts b/src/career/story/profiles.ts
+index 41d874268489ced7354878edce3ba1defa76f19b..6a412af564641bc0969f68f1a6cc3e233eaa4aa3 100644
+--- a/src/career/story/profiles.ts
++++ b/src/career/story/profiles.ts
+@@ -26,6 +26,8 @@ export interface Profile {
+   traits: [string, string, string];
+   bio: Paragraph[];
+   moods: Moods;
++  /** A change of job the player knows about. */
++  role?: (n: NarrativeState) => string | undefined;
+   /** Instead of the usual, while they are somewhere else. */
+   away?: { role: string; mood: string };
+ }
+@@ -224,6 +226,26 @@ export const PROFILES: Record<StoryPerson, Profile> = {
+     ],
+   },
+ 
++  sparring: {
++    age: 26, from: 'Coventry, England',
++    role: (n) => n.answers?.['clicks-key'] ? 'Club racer' : n.answers?.['clicks-school'] ? 'Simulator coach and club racer' : undefined,
++    line: 'You’ve probably spent more time behind her than behind anybody on the grid.',
++    traits: ['Frank', 'Competitive', 'A terrible passenger'],
++    bio: [
++      { text: 'Mara and her brother Len bought their first racing car from a man who wanted the wheels back. Len kept him talking while Mara tried to work out whether they could push it home on the brake discs.' },
++      { text: 'She came to the paddock with a pair of linked simulators. Racing drivers get in one. In the other, out of sight, Mara can be anybody from a backmarker on cold tyres to the stubborn sod holding up a train of faster cars.' },
++      { at: 60, text: 'The carpet on the passenger side of Len’s van has a bald patch just where the brake pedal would be. Mara says it was there when he bought it. Len bought it new.' },
++      { when: heard('clicks-school'), text: 'Her first change as a coach was to pull down the curtain. Drivers have to look each other in the eye when they get out.' },
++      { when: heard('clicks-key'), text: 'The last thing she did before she left was to put the seat in the blue car all the way back. She says it might as well be comfortable in there for the computer.' },
++    ],
++    moods: [
++      [72, 'She can tell from your shoulders which way you’re going to go. She’s told you how.'],
++      [55, 'She gives you the little nod drivers give each other across a collecting area.'],
++      [45, 'She’s still trying to work out how much you want to know.'],
++      [0, 'She’ll talk racing with you. Anything else and she looks for Len.'],
++    ],
++  },
++
+   tabloid: {
+     age: 55, from: 'Southend, England',
+     line: 'Has the headline first, and then looks for the story that goes under it.',
+diff --git a/src/career/story/types.ts b/src/career/story/types.ts
+index 7212d68ff0e149d15da0608a659fca704bf42a46..867b62f947a15d5fef268d2fc7402814712c1f8e 100644
+--- a/src/career/story/types.ts
++++ b/src/career/story/types.ts
+@@ -1,3 +1,4 @@
++import type { Mood } from '../../story/types';
+ import type { SaidKind } from '../Said';
+ 
+ /**
+@@ -28,7 +29,7 @@ export type SpeakerId =
+   // Whoever has the job this season.
+   | 'principal' | 'f1principal'
+   // Made-up people who come into some careers and not others.
+-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid';
++  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'sparring';
+ 
+ /** The two who are only ever talked about. What the player does still matters to them. */
+ export type SilentId = 'rival' | 'teammate';
+@@ -76,6 +77,8 @@ export interface EventChoice {
+   hint?: string;
+   effects: Effects;
+   reply: string;
++  /** Expression and gestures when the speaker answers the player. */
++  replyMood?: Mood;
+   /** What is remembered: said back to the player later, and on the person's page. */
+   memory?: string;
+   /** Somebody else who hears about it. */
+@@ -248,6 +251,8 @@ export interface CareerEvent {
+   id: string;
+   title: string;
+   speaker: SpeakerId;
++  /** How the speaker looks when they start this conversation. */
++  mood?: Mood;
+   phase: Phase;
+   /** Only when it is not where this person usually talks. */
+   place?: Place;
+@@ -308,6 +313,7 @@ export const ARCS = {
+   desk: 'A desk of her own',
+   room: 'Outside the door',
+   film: 'The other end',
++  clicks: 'Two clicks',
+ } as const;
+ 
+ export type ArcId = keyof typeof ARCS;
+diff --git a/src/story/ScenePlayer.ts b/src/story/ScenePlayer.ts
+index a4a3c9fb3a2072393da9ccbf242919ab17b8eff2..81518e96597fd427054e1224271c6dd5a354ad90 100644
+--- a/src/story/ScenePlayer.ts
++++ b/src/story/ScenePlayer.ts
+@@ -108,7 +108,7 @@ const REACH = 0.90;
+ interface WayIn { mark: Mark; way: Route; at: number; how: Entrance }
+ 
+ /** What is looked at past whoever holds it, because only they can read it. */
+-const READ: ReadonlySet<Prop> = new Set<Prop>(['letter', 'post', 'phone']);
++const READ: ReadonlySet<Prop> = new Set<Prop>(['trace', 'letter', 'post', 'phone']);
+ 
+ const facingOf = (a: Actor): { x: number; z: number } => ({ x: Math.sin(a.object.rotation.y), z: Math.cos(a.object.rotation.y) });
+ 
+@@ -222,6 +222,10 @@ class ScenePlay {
+       stage.ground(actor.object);
+     }
+     for (const [who, prop, to] of held) this.people.get(who)?.actor.practise(prop, to && this.people.get(to)?.actor);
++    if (scene.carrying) {
++      const p = this.people.get(scene.carrying.who);
++      if (p) this.give(p, scene.carrying.prop);
++    }
+     if (scene.set === 'garage') this.park(stage);
+     this.put('you', place.marks.driver);
+     for (const id of scene.there) this.put(id, this.free()!);
+@@ -250,7 +254,7 @@ class ScenePlay {
+       for (const l of lines) this.voices.set(l, speak(l).catch(() => null));
+       await Promise.race([Promise.all(lines.slice(0, 3).map((l) => this.voices.get(l))), new Promise((r) => setTimeout(r, 4000))]);
+     }
+-    this.show('wide', first, null);
++    this.show(scene.openingShot ?? 'wide', first, null);
+     // Everybody is seen once while the screen is still black, so that nobody's entrance is a stutter.
+     await stage.warm();
+     const hidden = [...this.people.values()].filter((p) => !p.here);
+@@ -273,7 +277,7 @@ class ScenePlay {
+     const { team, helmet, face } = this.options;
+     // In the second season his arm is better, and he and Rory have changed teams.
+     const second = inSeasonTwo(this.scene.id), moved = second ? { rory: { ...KESTREL, number: ALBION.number }, ivan: { ...ALBION, number: 12 } }[id as string] : undefined;
+-    const look = { sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
++    const look = { intercom: id === this.scene.intercom, sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
+     try {
+       return await loadActor(id, look);
+     } catch (err) {
+@@ -373,9 +377,16 @@ class ScenePlay {
+       const h = this.people.get(holder ?? who)!, yaw = h.actor.object.rotation.y;
+       // Where it will be. It is on its way there, or is still in a drawer, when the shot begins.
+       const reads = READ.has(this.holding.get(h.id)!), off = reads && !between ? 0.28 : 0.42, there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * off, off === 0.42 ? -0.42 : -0.39, Math.cos(yaw) * off));
+-      const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
++      // On the held shot of a trophy, follow the bowl above the hands.
++      const up = !between && !this.raising && this.holding.get(h.id) === 'trophy' ? new THREE.Vector3() : undefined;
++      const find = (out: THREE.Vector3): THREE.Vector3 => {
++        const at = h.actor.thing(out, up);
++        if (!at || at.distanceTo(there) >= 0.6) return out.copy(there);
++        return up ? at.addScaledVector(up, 0.13) : at;
++      };
+       const thing = this.raising && reads ? there.clone() : find(new THREE.Vector3());
+       f = between ? this.shots.hands(this.eyes(h.id), this.eyes(between), this.others(h.id, between)) : reads ? this.shots.reading(thing, yaw) : this.shots.insert(thing, h.id === 'you' ? this.eyes(listener) : this.eyes('you'), this.holding.get(h.id) === 'box');
++      if (up) f.fov = 43;
+       follow = between ? null : find;
+       facing = null;
+     } else {
+@@ -524,6 +535,7 @@ class ScenePlay {
+     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
+     if (l.prop && p) this.give(p, l.prop);
+     this.face(l.who, l.who === 'you' ? this.listener! : to);
++    if (l.reaction) this.people.get(to)?.actor.feel(l.reaction);
+     for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
+     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
+     this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);
+@@ -532,6 +544,7 @@ class ScenePlay {
+     const spoken = await this.voices.get(line) ?? null;
+     if (this.skipping) return;
+     this.write(l);
++    if (l.radioClicks) this.air?.radioClicks();
+     p?.actor.talking(true);
+     const voice = spoken?.play() ?? null;
+     if (p) this.speaking = { person: p, voice, spoken };
+diff --git a/src/story/careerTalk.ts b/src/story/careerTalk.ts
+index f5c99086185976959125531f6b875b75ec231300..a4a84d0db9522dde0ec0f4a316193c8cf76b3570 100644
+--- a/src/story/careerTalk.ts
++++ b/src/story/careerTalk.ts
+@@ -2,6 +2,7 @@ import type { EffectNote, StoryMoment } from '../career/Events';
+ import type { Place } from '../career/story/types';
+ import { portraitFile } from '../ui/people/Portrait';
+ import { MANNER, SAME, breaths } from './careerLines';
++import { stageClicks } from './clicksScene';
+ import { playStaged, type SceneOptions } from './ScenePlayer';
+ import type { CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
+ 
+@@ -37,8 +38,8 @@ function said(who: CastId, text: string, shots: readonly Shot[], mood: Mood | un
+ }
+ 
+ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene {
+-  const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id];
+-  return {
++  const who = actorOf(moment) as CastId, set = SET[place], mood = moment.event.mood ?? MANNER[moment.speaker.id];
++  const scene: Scene = {
+     id: moment.event.id, set, light: lightFor(set, moment.phase),
+     caption: moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
+     there: [who],
+@@ -48,6 +49,7 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
+       { ask: moment.choices.map((c) => ({ say: c.text, ...(c.hint && { hint: c.hint }), then: [] })) },
+     ],
+   };
++  return moment.event.arc === 'clicks' ? stageClicks(scene, moment) : scene;
+ }
+ 
+ export function playCareerTalk(
+@@ -60,7 +62,8 @@ export function playCareerTalk(
+     name: (id) => (id === who ? first : undefined),
+     answered: (i) => {
+       const { reply, notes } = answer(i);
+-      return { lines: reply ? said(who, reply, ['close', 'over', 'close'], MANNER[moment.speaker.id]) : [], notes };
++      const mood = moment.event.choices[i].replyMood ?? MANNER[moment.speaker.id];
++      return { lines: reply ? said(who, reply, ['close', 'over', 'close'], mood) : [], notes };
+     },
+   });
+ }
+diff --git a/src/story/clicksScene.ts b/src/story/clicksScene.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..11fdf6b7f65ab0a131fe9fae09876fbea48883b4
+--- /dev/null
++++ b/src/story/clicksScene.ts
+@@ -0,0 +1,118 @@
++import type { StoryMoment } from '../career/Events';
++import { breaths } from './careerLines';
++import type { Act, Beat, Line, Mood, Prop, Scene, Shot } from './types';
++
++/**
++ * Direct the same words the player would read. The opening varies with the
++ * save. Count sentences only inside the fixed part, never across the join.
++ * A cut can fall between two sentences the usual subtitle would run together.
++ */
++export function stageClicks(scene: Scene, moment: StoryMoment): Scene {
++  const who = scene.there[0], question = scene.beats.at(-1)!;
++  const join = moment.text.lastIndexOf(moment.event.text.split('{')[0]);
++  if (join < 0) return scene;
++  const before = moment.text.slice(0, join).trim();
++  const beats: Beat[] = [];
++  const speak = (words: string, shot: Shot, mood: Mood, extra: Partial<Line> = {}): void => {
++    for (const [i, text] of breaths(words).entries()) {
++      beats.push({ who, text, shot, mood, ...(i === 0 && extra) });
++    }
++  };
++  const act = (act: Act['act'], shot: Shot, secs: number, prop?: Prop): void => {
++    beats.push({ who, act, shot, secs, prop });
++  };
++  let words = breaths(moment.text.slice(join), 0);
++  const say = (count: number, shot: Shot, mood: Mood, extra?: Partial<Line>): void =>
++    speak(words.splice(0, count).join(' '), shot, mood, extra);
++  const rest = (shot: Shot, mood: Mood): void => say(words.length, shot, mood);
++
++  switch (scene.id) {
++    case 'clicks-blue':
++      scene.intercom = who;
++      speak(before, 'wide', 'dry');
++      say(2, 'over', 'plain');
++      say(2, 'two', 'amused');
++      say(1, 'close', 'quiet', { reaction: 'worried' });
++      say(1, 'you', 'quiet', { radioClicks: true });
++      act('point', 'two', 0.72);
++      rest('close', 'urgent');
++      break;
++    case 'clicks-foot':
++      scene.carrying = { who, prop: 'phone' };
++      speak(before, 'two', 'dry');
++      say(2, 'over', 'warm');
++      say(2, 'close', 'proud');
++      act('show', 'over', 0.85, 'phone');
++      say(2, 'insert', 'plain', { prop: 'phone', radioClicks: true });
++      say(1, 'close', 'worried');
++      act('lookaway', 'close', 0.9);
++      say(1, 'close', 'sad');
++      rest('over', 'quiet');
++      break;
++    case 'clicks-impact':
++      scene.carrying = { who, prop: 'trace' };
++      speak(before, 'over', 'plain');
++      say(2, 'close', 'hard');
++      act('show', 'two', 0.85, 'trace');
++      say(2, 'insert', 'hard', { prop: 'trace', reaction: 'hard' });
++      say(1, 'you', 'hard');
++      say(1, 'two', 'worried');
++      say(2, 'over', 'quiet');
++      rest('close', 'urgent');
++      break;
++    case 'clicks-thumb':
++      scene.light = 'grey';
++      speak(before, 'over', 'dry');
++      say(2, 'two', 'warm');
++      act('take', 'two', 1.9, 'phone');
++      say(1, 'insert', 'worried', { prop: 'phone' });
++      say(1, 'close', 'quiet', { wait: 0.38 });
++      say(1, 'over', 'dry');
++      rest('close', 'worried');
++      break;
++    case 'clicks-school':
++    case 'clicks-key': {
++      // Keep her hands below the frame until she gets to the result.
++      const lap = moment.event.recall!.findIndex(r => r.text === before);
++      if (lap < 0) return scene;
++      const ending = words;
++      words = breaths(before, 0);
++      const won = lap === 0 || lap === 3;
++      scene.carrying = { who, prop: won ? 'trophy' : 'phone' };
++      scene.openingShot = 'close';
++      scene.light = scene.id === 'clicks-school' ? 'day' : 'night';
++      if (lap < 2) say(2, 'close', 'worried', { radioClicks: true });
++      if (lap === 0) say(3, 'close', 'urgent');
++      if (lap === 1) {
++        say(2, 'close', 'urgent');
++        say(3, 'you', 'warm');
++      }
++      if (lap >= 2) say(lap === 2 ? 2 : 4, 'close', 'urgent');
++      if (won) {
++        act('show', 'two', 0.75, 'trophy');
++        say(1, 'insert', 'proud', { prop: 'trophy' });
++        rest('close', 'laugh');
++      } else {
++        act('show', 'over', 0.85, 'phone');
++        say(1, 'insert', 'quiet', { prop: 'phone' });
++        rest('close', 'proud');
++      }
++      words = ending;
++      if (scene.id === 'clicks-school') {
++        say(2, 'two', 'proud');
++        say(1, 'over', 'warm');
++        rest('close', 'amused');
++      } else {
++        say(2, 'two', 'tired');
++        say(1, 'close', 'hard', { reaction: 'quiet' });
++        say(1, 'you', 'quiet');
++        say(1, 'over', 'dry');
++        rest('close', 'warm');
++      }
++      break;
++    }
++    default: return scene;
++  }
++  scene.beats = [...beats, question];
++  return scene;
++}
+diff --git a/src/story/people/hands.ts b/src/story/people/hands.ts
+index c54139c06012327b5ad369f9d75ab7a650053181..8659d0c0194c851fdf77cf828b04c493b19d7c4f 100644
+--- a/src/story/people/hands.ts
++++ b/src/story/people/hands.ts
+@@ -75,6 +75,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
+   producer: { stand: ['hang', 'hip', 'hang'], talk: ['cup', 'open', 'offer', 'roll', 'self', 'pinch'], lively: 0.9 },
+   tabloid: { stand: ['hang', 'hip'], talk: ['blade', 'one', 'open', 'aside'], lively: 1.0 },
+   cub: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'pinch', 'offer', 'cup'], lively: 1.1 },
++  sparring: { stand: ['hipLeft', 'hang', 'belt'], talk: ['blade', 'self', 'pinch', 'aside', 'roll'], lively: 1.05 },
+   you: { stand: ['hip', 'belt', 'hipLeft'], talk: ['offer', 'calm'], lively: 0.4, loose: true },
+ };
+ 
+diff --git a/src/story/people/index.ts b/src/story/people/index.ts
+index 7db863c3b760765f1670d260f73d4524d12e7b8d..0c392781d4b241d179be0225784a443a669907f9 100644
+--- a/src/story/people/index.ts
++++ b/src/story/people/index.ts
+@@ -11,8 +11,9 @@ import { handsOf } from './grasp';
+ import { fitted } from './helmet';
+ import { SHAPES, type Shape } from './moods';
+ import { Person, type PersonOptions, type Skin } from './person';
++import { fitVenn } from './venn';
+ import { makeProp } from './props';
+-import { ALBION, KESTREL, teamCloth } from './team';
++import { ALBION, KESTREL, teamCloth, type TeamLook } from './team';
+ import { eyeMaterial, furMaterial, hairMaterial, mouthMaterial, personMaterial } from './skin';
+ 
+ export type { PersonOptions } from './person';
+@@ -21,9 +22,12 @@ export { DRIVER_FACES, DRIVER_HAIR, DRIVER_LOOKS, facePicture, HAIR_COLOURS, typ
+ export { Person } from './person';
+ export { releasePictures } from './figure';
+ 
+-/** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
++/** The figures built as individual files. */
+ export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub']);
+-export const hasActor = (id: string): boolean => BUILT.has(id);
++// Like the player, Mara is assembled from the driver kit, not a separate figure file.
++const MARA: DriverFace = { id: 'd', hair: 'curls', hairColour: 'brown' };
++const VENN: TeamLook = { colour: 0x1545aa, accent: 0x6cfff2, name: 'VENN' };
++export const hasActor = (id: string): boolean => id === 'sparring' || BUILT.has(id);
+ 
+ const figures = new Map<string, Promise<Figure>>();
+ /** A figure, kept: the same person in the next scene costs nothing. */
+@@ -38,8 +42,12 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
+ 
+ /** Somebody whole, and their pictures. */
+ async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
+-  if (id !== 'you' || !face) { const figure = fitted(jointed(await figureOf(id))); return { figure, look: await pictures(id, id, figure) }; }
+-  const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = jointed(assembled(suit, own, hair, dyeOf(f.hairColour, f.hair)));
++  const driver = id === 'sparring' ? MARA : id === 'you' ? face : undefined;
++  if (!driver) { const figure = fitted(jointed(await figureOf(id))); return { figure, look: await pictures(id, id, figure) }; }
++  const f = settled(driver), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]);
++  const dye = dyeOf(f.hairColour, f.hair);
++  const figure = jointed(assembled(suit, own, hair, id === 'sparring'
++    ? { ...dye, tone: [0.064, 0.014, 0.012], light: [0.31, 0.064, 0.049] } : dye));
+   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
+ }
+ 
+@@ -53,9 +61,10 @@ async function pictures(id: string, clothes: string, figure: Figure): Promise<Re
+ /** How much their clothes fall in folds, below the belt and above it. Ruth's coat is cut to hang; Ivan's race suit is off his shoulders, and what he has under it is thin. */
+ const CLOTH: Record<string, [number, number]> = { ruth: [0.45, 0.35], ivan: [1, 1.25], rory: [1, 0.8], you: [1, 0.8], walt: [1, 0.6], dominic: [0.85, 0.45], hanne: [0.85, 0.45], owen: [1, 0.5] };
+ 
+-/** Anybody in `BUILT`: the cast of the story by their `CastId`, and the career's own people. */
++/** The cast of the story by their `CastId`, and the career's own people. */
+ export async function loadActor(id: string, options: PersonOptions = {}): Promise<Actor> {
+-  const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
++  const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver;
++  const look = id === 'sparring' ? VENN : options.team ?? (id === 'rory' ? ALBION : KESTREL);
+   const wear = figure.header.team ? await teamCloth(own ? 'you-open' : id, plain, wearM, figure.header.team, look) : plain;
+   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
+   body.clothes = Clothes.of(figure.parts.get('wear')!.geometry, figure.header.bones);
+@@ -76,10 +85,18 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
+     object.add(s);
+     if (name === 'hair') { const over = new THREE.SkinnedMesh(part.geometry, hairMaterial(hair, dye, true)); materials.push(over.material); over.name = 'hair-ends'; over.bind(body.skeleton, new THREE.Matrix4()); over.frustumCulled = false; over.receiveShadow = true; over.renderOrder = 1; object.add(over); }
+   }
++  const removeKit = id === 'sparring' ? fitVenn(body, !!options.intercom) : undefined;
+   return new Person(id as CastId, figure, {
+     object, morphs, lap, gaze, lids, lidsAtRest, shut,
+-    props: (p) => makeProp(p, options.papers), hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
++    props: (p) => {
++      const prop = makeProp(p, options.papers);
++      // Her little finger reaches the edge of the screen. Fit all four fingers
++      // to the back instead of leaving the last two in Owen's resting pose.
++      if (id === 'sparring' && p === 'phone') delete prop.holds[1].idle;
++      return prop;
++    },
++    hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
+     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
+-    dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
++    dispose: () => { removeKit?.(); body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
+   }, body, options);
+ }
+diff --git a/src/story/people/papers.ts b/src/story/people/papers.ts
+index 73d77680f23968e18779dfd13daf3740e09aacb7..cfe4be6d52a03830b5bcada1fe63ce54d863d9c7 100644
+--- a/src/story/people/papers.ts
++++ b/src/story/people/papers.ts
+@@ -1,3 +1,4 @@
++import { vennScreens, runnerUp } from './vennPrints';
+ import { allowed } from '../only';
+ import type { Flag, Scene } from '../types';
+ import { drawLetter, wrapped, YOURS, type Page } from './letter';
+@@ -42,6 +43,9 @@ export function pageOf(scene: Scene, flags: ReadonlySet<Flag>): Page | undefined
+ }
+ 
+ const SCREEN: Record<string, Print> = {
++  ...vennScreens,
++  'clicks-school': runnerUp,
++  'clicks-key': runnerUp,
+   /** All of our stops since Bahrain: quick ones when we are nowhere, slow ones near the front. The numbers are not told. */
+   'twelve-a': { key: 'stops', draw: (c) => {
+     const g = c.getContext('2d')!, W = c.width, H = c.height, r = seeded('stops'); g.fillStyle = '#0f1620'; g.fillRect(0, 0, W, H); g.fillStyle = '#e8eef5'; g.font = `600 ${W * 0.088}px sans-serif`; g.fillText('Stops since Bahrain', W * 0.06, H * 0.10);
+diff --git a/src/story/people/person.ts b/src/story/people/person.ts
+index 9c851c8eb0b5ae0a8db864930d608320044b30cd..6d482347042b94eded853a70ac18003f36baa994 100644
+--- a/src/story/people/person.ts
++++ b/src/story/people/person.ts
+@@ -18,6 +18,7 @@ import { makeSling } from './sling';
+ import { beside, chain, feetAfter, footAt, shiftTrip, through, turnTrip, walkTrip, type FootPose, type Gait, type Place, type Stance, type Trip } from './steps';
+ 
+ export interface PersonOptions {
++  intercom?: boolean;
+   /** How high a chair is. */
+   seat?: number;
+   /** One arm in a sling, from now on. */
+diff --git a/src/story/people/props.ts b/src/story/people/props.ts
+index d87cf250410702a7c79b6885cbbf637a5183a0d7..28def9de8073eb5e32c2c80cadc4195bc3b94e7d 100644
+--- a/src/story/people/props.ts
++++ b/src/story/people/props.ts
+@@ -2,6 +2,7 @@ import * as THREE from 'three';
+ import type { Prop } from '../types';
+ import type { Hold } from './grasp';
+ import { TEAMS } from '../../data/teams';
++import { steering } from './vennPrints';
+ import { drawBack } from './letter';
+ import { seeded } from './motion';
+ import { YOUR_LETTER, type Inside, type Papers, type Print } from './papers';
+@@ -105,6 +106,7 @@ const BOTTLE: [number, number][] = [[0, -0.17], [0.050, -0.17], [0.058, -0.160],
+ const WALL: [number, number][] = [[0, 0], [0.036, 0], [0.0395, 0.004], [0.0405, 0.05], [0.041, 0.094], [0.0395, 0.0955], [0.0375, 0.094], [0.0365, 0.02], [0.033, 0.008], [0, 0.008]];
+ 
+ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
++  trace: () => letterOf(steering),
+   letter: ({ letter }) => letterOf(letter ?? YOUR_LETTER),
+   post: ({ post, letter }) => letterOf(post ?? letter ?? YOUR_LETTER),
+   card: () => {
+diff --git a/src/story/people/venn.ts b/src/story/people/venn.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9c75bf0818898a7d5b016ddeb6a0b17f35cfb6b
+--- /dev/null
++++ b/src/story/people/venn.ts
+@@ -0,0 +1,53 @@
++import * as THREE from 'three';
++import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
++import type { Body } from './body';
++
++/** Mara's frames and the intercom she comes straight out of the rig wearing.
++ * Measurements in mm, from the midpoint of her eyes in the driver kit. */
++export function fitVenn(body: Body, intercom: boolean): () => void {
++  const kit = new THREE.Group();
++  kit.name = 'Venn';
++  kit.position.lerpVectors(body.standing('eyeL'), body.standing('eyeR'), 0.5).sub(body.standing('head'));
++  kit.scale.setScalar(0.001);
++  body.bones[body.at.head].add(kit);
++
++  const acetate: THREE.BufferGeometry[] = [], brass: THREE.BufferGeometry[] = [], rubber: THREE.BufferGeometry[] = [];
++  const tube = (points: number[][], r: number, n: number, loop = false): THREE.TubeGeometry =>
++    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)), loop), n, r, 6, loop);
++  const oval = (x: number, y: number, z: number, w: number, h: number, d: number): THREE.BufferGeometry =>
++    new THREE.SphereGeometry(1, 16, 10).scale(w, h, d).translate(x, y, z);
++
++  for (const s of [-1, 1]) {
++    // The rims curl back towards the temples, just clear of her moving eyebrows.
++    const rim = [[10, 5, 40], [17, 13, 40], [39, 15, 37], [60, 10, 30], [57, -8, 31],
++      [45, -20, 35], [24, -20, 38], [13, -12, 40]].map(([x, y, z]) => [s * x, y, z]);
++    acetate.push(tube(rim, 1.85, 36, true),
++      tube([[59*s, 8, 30], [66*s, 8, 25], [70*s, 6, -13], [73*s, 3, -54], [78*s, -16, -78]], 2.1, 16));
++    brass.push(oval(62*s, 8, 30, 2.4, 1.2, 1.5));
++    if (!intercom) continue;
++    rubber.push(oval(88*s, -13, -60, 25, 57, 44));
++    acetate.push(oval(105*s, -13, -60, 26, 50, 40), oval(124*s, -13, -60, 10, 32, 25));
++    brass.push(tube([[116*s, 34, -58], [125*s, 4, -28], [127*s, -19, -32]], 2, 12),
++      new THREE.TorusGeometry(13, 1.6, 6, 20).rotateY(Math.PI / 2).translate(133*s, -13, -60));
++  }
++  brass.push(tube([[-11, 4, 40], [0, 8, 41], [11, 4, 40]], 1.65, 10));
++  if (intercom) {
++    rubber.push(tube([[-116, 12, -62], [-108, 75, -61], [-70, 117, -60], [0, 134, -60],
++      [70, 117, -60], [108, 75, -61], [116, 12, -62]], 9, 36),
++      tube([[109, -35, -36], [100, -42, 13], [60, -57, 56], [29, -59, 63]], 3.1, 20),
++      oval(26, -59, 63, 16, 9, 10));
++  }
++  const parts: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
++  function add(all: THREE.BufferGeometry[], color: number, roughness: number, metalness: number): void {
++    if (!all.length) return;
++    const mesh = new THREE.Mesh(mergeGeometries(all), new THREE.MeshStandardMaterial({ color, roughness, metalness }));
++    kit.add(mesh);
++    parts.push(mesh);
++  }
++  add(acetate, 0x092d42, 0.27, 0.18);
++  add(brass, 0xffc274, 0.32, 0.48);
++  add(rubber, 0x171c22, 0.84, 0);
++  return () => {
++    for (const mesh of parts) { mesh.geometry.dispose(); mesh.material.dispose(); }
++  };
++}
+diff --git a/src/story/people/vennPrints.ts b/src/story/people/vennPrints.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d14d251d17edf883687ab51856618a645597053
+--- /dev/null
++++ b/src/story/people/vennPrints.ts
+@@ -0,0 +1,79 @@
++import type { Print } from './papers';
++
++/** Two cues on the recording, two traces on the debrief sheet. Drawn large
++ * enough for the player to read them over a shoulder on a small screen. */
++export const steering: Print = {
++  key: 'hairpin',
++  draw(c) {
++    const g = c.getContext('2d')!;
++    g.fillStyle = '#fffdf3'; g.fillRect(0, 0, c.width, c.height);
++    g.fillStyle = '#142235'; g.fillRect(0, 0, c.width, 236);
++    g.fillStyle = '#fffdf3'; g.font = 'bold 82px sans-serif';
++    g.fillText('STEERING', 68, 113);
++    g.font = 'bold 48px monospace'; g.fillText('SIM   /   HAIRPIN', 70, 185);
++    g.fillStyle = '#d3d6d6';
++    for (let x = 72; x <= 952; x += 55) g.fillRect(x, 376, 3, 550);
++    for (let y = 376; y <= 926; y += 55) g.fillRect(72, y, 880, 3);
++    g.lineJoin = 'round'; g.lineWidth = 17; g.font = 'bold 60px sans-serif';
++    // The driver commits while Mara is still travelling straight.
++    g.fillStyle = g.strokeStyle = '#172332';
++    g.fillText('YOU', 80, 330);
++    g.beginPath(); g.moveTo(72, 789); g.lineTo(240, 795); g.lineTo(346, 782);
++    g.bezierCurveTo(438, 760, 450, 410, 562, 417); g.lineTo(678, 445);
++    g.lineTo(700, 565); g.lineTo(745, 481); g.lineTo(917, 555); g.stroke();
++    g.fillStyle = g.strokeStyle = '#1459cf';
++    g.fillText('VENN', 339, 330);
++    g.beginPath(); g.moveTo(72, 826); g.lineTo(380, 829); g.lineTo(633, 810);
++    g.lineTo(690, 685); g.lineTo(725, 720); g.lineTo(917, 669); g.stroke();
++    g.strokeStyle = g.fillStyle = '#c02717'; g.lineWidth = 10;
++    g.setLineDash([25, 14]); g.beginPath(); g.moveTo(680, 357); g.lineTo(680, 972); g.stroke();
++    g.setLineDash([]); g.fillText('IMPACT', 566, 1042);
++    g.beginPath(); g.ellipse(395, 707, 85, 143, 0.41, 0, 6.65); g.stroke();
++    g.fillStyle = '#777e83'; g.fillRect(72, 1260, 880, 4);
++    g.fillRect(72, 1280, 360, 12); g.fillRect(820, 1280, 132, 12);
++  },
++};
++
++function screen(title: string, draw: (g: CanvasRenderingContext2D) => void): Print {
++  return { key: title, draw(c) {
++    const g = c.getContext('2d')!;
++    const bg = g.createLinearGradient(0, 0, 300, 1050);
++    bg.addColorStop(0, '#173456'); bg.addColorStop(1, '#060d1a');
++    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
++    g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = 'bold 94px sans-serif';
++    g.fillText(title, 256, 191);
++    draw(g);
++    g.fillStyle = '#c8d5df'; g.fillRect(161, 1035, 190, 10);
++  } };
++}
++
++export const vennScreens: Record<string, Print> = {
++  'clicks-foot': screen('Len', g => {
++    for (let i = 0; i < 50; ++i) {
++      const distance = Math.min(Math.abs(i - 14), Math.abs(i - 31));
++      const h = 7 + Math.exp(-0.62 * distance) * 171;
++      g.fillStyle = distance < 6 ? '#ffb33d' : '#b9ddff';
++      g.fillRect(33 + i * 9, 447 - h, 6, 2 * h);
++    }
++    g.fillStyle = '#f5ffff'; g.fillRect(211, 705, 30, 105); g.fillRect(271, 705, 30, 105);
++  }),
++  'clicks-thumb': screen('LEN', g => {
++    g.fillStyle = '#357ca8'; g.beginPath(); g.arc(256, 401, 124, 0, Math.PI * 2); g.fill();
++    g.fillStyle = '#f5ffff'; g.font = 'bold 106px sans-serif'; g.fillText('LV', 256, 438);
++    g.fillStyle = '#16ce80'; g.beginPath(); g.arc(256, 761, 94, 0, Math.PI * 2); g.fill();
++    g.strokeStyle = '#fff'; g.lineWidth = 24; g.lineCap = 'round';
++    g.beginPath(); g.arc(296, 722, 80, 1.52, 3.19); g.stroke();
++    g.lineWidth = 37; g.beginPath(); g.moveTo(215, 724); g.lineTo(218, 736); g.moveTo(282, 800); g.lineTo(295, 802); g.stroke();
++  }),
++};
++
++/** The result if there is no cup to bring along. */
++export const runnerUp = screen('VENN', g => {
++  g.fillStyle = '#77f4e5'; g.font = 'bold 210px sans-serif'; g.fillText('P2', 256, 515);
++  for (let x = 0; x < 12; x++) {
++    for (let y = 0; y < 3; y++) {
++      g.fillStyle = (x + y) % 2 ? '#dde9fb' : '#07112a';
++      g.fillRect(40 + x * 36, 634 + y * 36, 36, 36);
++    }
++  }
++});
+diff --git a/src/story/scene/Air.ts b/src/story/scene/Air.ts
+index 2a92a3ce532846d34bd81ea0998383cb4f51f90a..2c3eb1adf9c66d41cb5e1b86b776489d715b61d6 100644
+--- a/src/story/scene/Air.ts
++++ b/src/story/scene/Air.ts
+@@ -140,6 +140,19 @@ export class Air {
+     this.swell(this.filter('bandpass', 1500, 1.4, o), level, t, long, 0.3);
+   }
+ 
++  /** The spring in the switch and the little burst of static on release. */
++  radioClicks(): void {
++    for (const offset of [0.05, 0.34]) {
++      const at = this.ctx.currentTime + offset;
++      this.ping(1320, 0.047, at, 0.008);
++      const n = this.ctx.createBufferSource();
++      n.buffer = this.noise;
++      n.start(at, offset); n.stop(at + 0.09);
++      this.swell(this.filter('bandpass', 2280, 0.76, n), 0.14, at, 0.082, 0.08);
++      this.ping(850, 0.033, at + 0.08, 0.007);
++    }
++  }
++
+   private knock(level: number): void {
+     const t = this.ctx.currentTime + Math.random() * 0.2, hz = 1700 + Math.random() * 1800;
+     for (let i = 0; i < 1 + Math.floor(Math.random() * 3); i++) this.ping(hz * (1 + i * 0.01), level, t + i * (0.11 + Math.random() * 0.08), 0.10);
+diff --git a/src/story/types.ts b/src/story/types.ts
+index 58d08d37a487daf6118280c68f7c46eb66505fa0..dbc24bfb864361d71a3f1bd1eca5ff4bf54fa3f0 100644
+--- a/src/story/types.ts
++++ b/src/story/types.ts
+@@ -27,7 +27,7 @@ export type Mood =
+  */
+ export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
+ /** `post` is a letter as well: the one that comes for you at the end. */
+-export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
++export type Prop = 'trace' | 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
+ 
+ /**
+  * Something remembered: an answer, or how a race went.
+@@ -59,6 +59,10 @@ export interface Line {
+   /** Who `react` looks at, or who is spoken to when it is not the driver. */
+   on?: CastId;
+   prop?: Prop;
++  /** Two short presses on a radio switch. */
++  radioClicks?: true;
++  /** How the listener takes the news, even before the camera cuts to them. */
++  reaction?: Mood;
+   /** Seconds of silence before it. */
+   wait?: number;
+   only?: Only;
+@@ -95,6 +99,12 @@ export interface Scene {
+   caption: string;
+   /** Who is there when it opens. The driver always is. */
+   there: CastId[];
++  /** Who is still wearing a radio headset. */
++  intercom?: CastId;
++  /** Defaults to a wide view while the caption is up. */
++  openingShot?: Shot;
++  /** Already in hand in the opening shot. */
++  carrying?: { who: CastId; prop: Prop };
+   /** Names and numbers that are not said out loud, on the screen until you answer. */
+   slips?: { label: string; value: string }[];
+   /**
+diff --git a/src/ui/people/Portrait.ts b/src/ui/people/Portrait.ts
+index d1c1471baa2b1a9fb3a266201e6280421d9c65c7..9324a1ab73641c6671b67e7dca12f48ee3dac4f9 100644
+--- a/src/ui/people/Portrait.ts
++++ b/src/ui/people/Portrait.ts
+@@ -63,7 +63,7 @@ function load(file: string): Promise<ImageData> {
+ }
+ 
+ /** Nobody's team: there is no second picture to dye. */
+-const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub']);
++const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub', 'sparring']);
+ 
+ const finished = new Map<string, Promise<HTMLCanvasElement>>();
+ /** Enough for a full grid of drivers and the people around them. */

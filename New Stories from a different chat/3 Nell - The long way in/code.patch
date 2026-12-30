@@ -1,0 +1,1488 @@
+diff --git a/PROJECT.md b/PROJECT.md
+index d880c895ba5e583479d1b7826d76cab62086ed6e..41a8db5e652c4932da17042bf2746be5bae92fe0 100644
+--- a/PROJECT.md
++++ b/PROJECT.md
+@@ -4120,6 +4120,15 @@ assertions mean anything.
+   the routes are now held by `probe:smoke`'s required set.** See "Built, correct, and
+   nobody could get to it" below. This entry stood in this file for months as a note; the
+   thing that changed is that it is an assertion.
++- **The long way in** (`src/career/story/night.ts`, script in `NEW_STORY.md`). Simulator
++  driver Nell Duffy can appear from the second driver season. All five conversations
++  happen after races so that **Simulate Race** reaches them too. In `probe:story` all
++  57 starts reached an ending. The 48 answer paths each take five scenes.
++  All ten variants play through `ScenePlayer`. `src/story/nightDirection.ts` cues
++  the shots and gestures from the career text. `src/story/people/nell.ts` fits her
++  glasses, face and colours to a separate copy of the designer rig. The People
++  portrait comes from the same figure. `npx tsx scripts/probeNight.ts` checks 20
++  openings and 21 replies against the script and checks her grip on the phone.
+ 
+ ### The timing tower: four cars of twenty, and a board that skipped (issues #17, #76)
+ 
+diff --git a/TESTING.md b/TESTING.md
+index 5601d1b129e92776eaf0898d23acab4a6ec69476..bde407a6292403969b2c9e945b6cb10d711a1d1b 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -151,6 +151,15 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
+ - The **podium** now fires after a simulated round — flag → rostrum → press room →
+   paddock. You had never seen this; it was built and unrouted (#13).
+ - **Paddock → Into the garage** shows the garage scene with your car in it (#38).
++- **The long way in.** From your second driver season, Nell Duffy can turn up after
++  you finish where the team expected with at least eight races left. Simulated races
++  count. Check **People** after meeting her. Giving her Monday afternoon costs one
++  preparation slot. In the fifth conversation she remembers your first answer.
++  Look for the same round glasses and green fleece in the garage, the paddock and
++  her portrait. If you teach her to pat the wheel and she gets the drive, watch
++  her repeat the gesture. On her phone you should be able to read **DUFFY** on
++  the roof. If she misses the drive and asks for laps instead, look for the two
++  fingers making the Y on the pit board.
+ - **My Team**: budget, cost cap, factory departments, engine contracts, a team-mate, the
+   livery editor, the newsroom. Founding a team and coming back to it via `Continue`
+   should work — that path used to save your career **filed under nobody** (#23).
+diff --git a/public/assets/people/simulator.webp b/public/assets/people/simulator.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b20c995467e477fc40d474efaf7b15c5ee3643e8
+GIT binary patch
+literal 19758
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/scripts/probeNight.ts b/scripts/probeNight.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3eed68d1e2862875e25788fd35ee9ae86045570f
+--- /dev/null
++++ b/scripts/probeNight.ts
+@@ -0,0 +1,60 @@
++/** The long way in. Run with npx tsx scripts/probeNight.ts. */
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { Vector3 } from 'three';
++import { NIGHT } from '../src/career/story/night';
++import { nightReply, nightScene } from '../src/story/nightDirection';
++import { hasActor, loadActor } from '../src/story/people';
++import type { Beat } from '../src/story/types';
++import { Shell, Thing } from './lib/handShape';
++
++const script = readFileSync('NEW_STORY.md', 'utf8');
++const spoken = (beats: Beat[]) => beats.flatMap((b) => 'text' in b ? [b.text] : []).join(' ');
++assert(hasActor('simulator'));
++const nell = await loadActor('simulator');
++assert.equal(nell.object.name, 'simulator');
++assert.equal(nell.object.getObjectByName('frames')?.parent?.name, 'head');
++
++// Every possible memory, including the short and long versions of the offer.
++let openings = 0, answers = 0;
++for (const event of NIGHT) {
++  assert.equal(event.speaker, nell.id);
++  assert(script.includes(event.text), event.id);
++  const memories = event.recall?.map((r) => r.text) ?? [];
++  if (!memories.length || event.id === 'night-inlap') memories.push('');
++  for (const recall of memories) {
++    const text = [recall, event.text].filter(Boolean).join(' ');
++    assert(script.includes(recall), recall);
++    const scene = nightScene({ event, text }, nell.id);
++    assert(scene, event.id);
++    assert.equal(spoken(scene.beats), text);
++    const photo = event.id === 'night-test' || event.id === 'night-rota';
++    assert.equal(scene.beats.some((b) => 'text' in b && b.prop === 'phone' && b.shot === 'insert'), photo);
++    openings++;
++  }
++  for (const [i, choice] of event.choices.entries()) {
++    const lines = nightReply(event.id, nell.id, choice.reply, i);
++    assert(lines, choice.text);
++    assert.equal(spoken(lines), choice.reply);
++    for (const s of [choice.text, choice.reply, choice.hint, choice.memory]) if (s) assert(script.includes(s), s);
++    answers++;
++  }
++}
++
++// Her fingers used to show through the glass and her thumb hid the Y.
++// Check the middle half of the display in phone coordinates, in metres.
++const shell = new Shell(nell.object), before = new Set(nell.object.children);
++nell.hold('phone');
++nell.read(true);
++for (let i = 0; i < 60; i++) nell.update(1 / 30);
++nell.object.updateMatrixWorld(true);
++const phone = nell.object.children.find((c) => !before.has(c));
++assert(phone);
++const hand = shell.hand(1), touch = new Thing(phone, 'phone').touch(hand, 'nell');
++assert(touch.deep < 0.005 && touch.gap.thumb < 0.005 && Math.min(touch.gap.index, touch.gap.middle) < 0.005);
++for (let i = 0; i < hand.n; i++) {
++  const p: Vector3 = phone.worldToLocal(new Vector3().fromArray(hand.p, i * 3));
++  assert(!(Math.abs(p.x) < 0.033 && Math.abs(p.y) < 0.035 && p.z < -0.0046), hand.digit[i] + ' covers the picture');
++}
++nell.dispose();
++console.log(`${openings} openings and ${answers} replies match the script. Both pictures clear of her fingers.`);
+diff --git a/src/career/Characters.ts b/src/career/Characters.ts
+index 8cf58cf716142d672c48ab2faef0185005d31d14..c8191d26a086f4e57459cb1c51169c62950c299a 100644
+--- a/src/career/Characters.ts
++++ b/src/career/Characters.ts
+@@ -83,6 +83,7 @@ export function characters(career: Career): CharacterView[] {
+   if (known(n, 'backer')) add(written(s, 'backer'));
+   if (known(n, 'producer')) add(written(s, 'producer'));
+   if (known(n, 'tabloid')) add(written(s, 'tabloid'));
++  if (known(n, 'simulator')) add(written(s, 'simulator'));
+   for (const p of FAR_PEOPLE) if (n.answers?.[p.met]) add(far(n, p));
+   for (const teamId of paddockTeams(s)) add(principal(s, teamId));
+   for (const id of notableDrivers(s)) add(driver(career, findDriver(s.world, id)));
+@@ -131,6 +132,7 @@ function known(n: NarrativeState, who: StoryPerson): boolean {
+ const NAMED: Record<StoryPerson, RegExp> = {
+   engineer: /\bOwen\b|Inés/, mentor: /\bWalt\b/, manager: /\bDominic\b/, journalist: /\bHanne\b/,
+   standin: /\bJoss\b/, mechanic: /\bNuno\b/, designer: /\bTeo\b/, backer: /\bMarguerite\b/, producer: /\bPriya\b/, tabloid: /\bGordon\b/,
++  simulator: /\bNell\b/,
+ };
+ 
+ function written(s: CareerState, who: StoryPerson): CharacterView {
+@@ -138,7 +140,7 @@ function written(s: CareerState, who: StoryPerson): CharacterView {
+   const p = PROFILES[who];
+   const bond = Math.round(bondOf(n, who));
+   const away = n.flags[AWAY[who] ?? ''] ? p.away : undefined;
+-  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid';
++  const paddock = who === 'backer' || who === 'producer' || who === 'tabloid' || who === 'simulator';
+   const mine = who !== 'mentor' && who !== 'journalist' && !paddock && !away;
+   const spare = who === 'standin' && !n.flags['ines-away'];
+   return {
+diff --git a/src/career/story/depth.ts b/src/career/story/depth.ts
+index 401d38bf40dc3346dbe98870b8814af628ad3e55..da3372796d63e254aa414bda1a5ac14d2fad5cce 100644
+--- a/src/career/story/depth.ts
++++ b/src/career/story/depth.ts
+@@ -342,6 +342,30 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
+     ],
+   },
+ 
++  simulator: {
++    wants: [
++      { text: 'To drive a whole lap her own way and have somebody time it.' },
++      { when: said('night-inlap'), text: 'To be within two tenths of you over ten laps. It would get her two hours in a racing car.' },
++      { when: said('night-rota'), state: 'done', text: 'Two hours in the car. She got them. She can pick which two.' },
++      { when: said('night-start'), state: 'done', text: 'She took the start and handed the car over four places up.' },
++      { when: said('night-finish'), state: 'done', text: 'She drove the last two hours and took the flag in fifth.' },
++      { when: said('night-six'), state: 'lost', text: 'Two hours in the car. She missed them by six hundredths of a second.' },
++    ],
++    fears: [
++      { at: 55, text: 'That she is better at being you than she ever was at being Nell Duffy.' },
++    ],
++    ties: [
++      { to: 'engineer', text: 'Owen asks her how the car would feel to you. On a good night he stays on the line and asks how it feels to her.' },
++    ],
++    changed: [
++      { when: said('night-together'), text: 'You spent an afternoon teaching her to keep off the painted kerb. She still had front tyres on lap ten.' },
++      { when: said('night-alone', 1), text: 'She told you where to find the time that could put her out of a drive. You left it there.' },
++      { when: until(said('night-six', 0), 'night-test'), text: 'You gave her the idea of charging for her time in laps. She asked for a whole morning.' },
++      { when: said('night-test'), text: 'She got ten laps in the car. On the ninth the man who got the drive held out a board with her name on it.' },
++      { when: said('night-off'), text: 'She turned down a night of work and watched the race at home. There are two people who know who she was cheering against. Her brother and you.' },
++    ],
++  },
++
+   tabloid: {
+     wants: [
+       { text: 'To use a headline that he has in his wallet. It says "Game over", and it is about you.' },
+diff --git a/src/career/story/index.ts b/src/career/story/index.ts
+index be9582cb26ac052ff2c1fca1fd03c5ddeb1a54b7..4628025fa0bdd1469b4757ae588dffc7a3cc4c35 100644
+--- a/src/career/story/index.ts
++++ b/src/career/story/index.ts
+@@ -11,6 +11,7 @@ import { LADDER } from './ladder';
+ import { KEPT } from './kept';
+ import { LOW } from './low';
+ import { MATE } from './mate';
++import { NIGHT } from './night';
+ import { ORIGIN_BACK, ORIGIN_DAYS, ORIGIN_DOUBTS, ORIGIN_YEAR } from './origins';
+ import { OWNER } from './owner';
+ import { RIVAL } from './rival';
+@@ -24,5 +25,5 @@ import { WALT } from './walt';
+ /** Every conversation in the game. The order only breaks ties. */
+ export const SCENES: readonly CareerEvent[] = [
+   ...FILM_LAST, ...ORIGIN_DAYS, ...LADDER, ...ORIGIN_DOUBTS, ...FILM, ...ORIGIN_YEAR, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
+-  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY,
++  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...NIGHT, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY,
+ ];
+diff --git a/src/career/story/night.ts b/src/career/story/night.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3535eae1521854bef7f02304cca21898f1c0dce7
+--- /dev/null
++++ b/src/career/story/night.ts
+@@ -0,0 +1,170 @@
++import type { CareerEvent } from './types';
++
++/**
++ * The long way in. Nell has two attempts at a ten-lap average. So do you.
++ * Practising together puts her 0.11 behind instead of 0.18. Her tip is
++ * worth 0.08 to you, which only one of those margins can stand. Leave
++ * room for first wins and podiums. A simulated weekend also gets a post.
++ */
++const helmet: CareerEvent['recall'] = [
++  { when: { chose: { 'night-helmet': [0] } }, text: 'First time I missed an apex I went, "Idiot. Idiot." Twice, like you. Then I thought, hang on, what are YOU doing in here?' },
++  { when: { chose: { 'night-helmet': [1] } }, text: 'I got up on a kerb and gave the wheel that little pat of yours. Caught the headlight switch. I flashed a man who was already getting out of my way.' },
++  { when: { chose: { 'night-helmet': [2] } }, text: 'I ran wide once and said "Gone" in my helmet, like you taught me. And for once it was.' },
++];
++
++export const NIGHT: CareerEvent[] = [
++  {
++    id: 'night-helmet', arc: 'night', title: 'The bit inside the helmet', speaker: 'simulator', phase: 'post', place: 'garage',
++    when: { mode: 'driver', minSeason: 2, onTarget: true, minLeft: 8 },
++    text: 'From ten at night till six in the morning I am you. Nell Duffy the rest of the time. Your lot hire our simulator to try things on the car. I have to do a lap so like yours you can put one line over the other. I have got your feet. It is the bit inside the helmet I am after. Say you miss a corner by a mile. Radio off, nobody listening. What do you say to yourself?',
++    choices: [
++      { text: 'Idiot. Idiot.', hint: 'She gets the emphasis right',
++        effects: { bond: 6, pressure: -3 }, memory: 'Nell drives like you in the simulator. You taught her to call herself an idiot twice.',
++        reply: 'Idiot. IDIOT. The first one is for missing it. The second one is because you knew you were going to, halfway down the straight.' },
++      { text: 'I say sorry to the car. Give the wheel a little pat.', hint: 'This stays in the garage',
++        effects: { bond: 8, pressure: -2 }, memory: 'You told Nell that you give the wheel a little pat when you owe the car an apology.',
++        reply: 'With your thumb? Here? Oh, that is lovely. All this time I have been calling it a steering correction.' },
++      { text: 'Gone. I have to say it out loud or I take it into the next corner.', hint: 'Something she can use',
++        effects: { bond: 5, consistency: 0.004 }, memory: 'You taught Nell the word you use to leave a bad corner behind. Gone.',
++        reply: 'Gone. That would save me some time. I am still taking a corner in a little red saloon in front of my entire family, and I sold that car years ago.' },
++    ],
++  },
++  {
++    id: 'night-inlap', arc: 'night', title: 'The long way in', speaker: 'simulator', phase: 'post', place: 'paddock', chapter: true,
++    when: { after: { 'night-helmet': true }, delay: 2 },
++    recall: [
++      { when: { origin: ['simracer'] }, text: 'You won a test in a real car from your bedroom. I used to tell people that story. Listen to this.' },
++    ],
++    text: 'There is a button on the simulator that puts you straight back in the pits. End of my shift, I take the long way in. Nearly a whole lap when I can drive like me. Somebody saw me do it. A sports car team that hires the place. They need a third driver for a six-hour race. They want us both on the rig in their car. Two runs each, ten laps a run. If my best average is within two tenths of yours, I get the drive. I could do with a lesson. What are you doing on Monday?',
++    choices: [
++      { text: 'Getting you inside two tenths. You can have my afternoon.', hint: 'You give up time to prepare',
++        effects: { prep: -1, bond: 10 }, memory: 'Nell needed to get within two tenths of you for a drive. You gave her an afternoon to practise.',
++        reply: 'Right. Meet me at the side door at two. If you come in the front they make you do the tour. I know because I have to give it.' },
++      { text: 'I need Monday. I have a race to get ready for too.', hint: 'You keep your time to prepare',
++        effects: { pressure: -4, bond: -3 }, memory: 'Nell needed to get within two tenths of you for a drive. You kept Monday for your own race.',
++        reply: 'I suppose I do know a bit about the opposition. Goes to bed early. Very good left foot.' },
++    ],
++  },
++  {
++    id: 'night-together', arc: 'night', title: 'My half of Monday', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true,
++    when: { after: { 'night-inlap': [0] }, delay: 1 },
++    text: 'You were right about staying off the paint. I had front tyres left on lap ten. Both my runs done, eleven hundredths behind your first go. I am inside the two tenths. Now for my half of Monday. See that kick you get going into the hairpin? Leave it in third. You can get on the power so early it will frighten you. You have one run left if you want it. I reckon I have just given you most of a tenth.',
++    choices: [
++      { text: 'Third gear. I want that last run.', hint: 'You get quicker. She has nine hundredths to spare',
++        effects: { skill: 0.006, pressure: 4, bond: 5 }, memory: 'Nell was eleven hundredths behind. She showed you where to find more time and you took your last run.',
++        reply: 'Good. I want you to try to beat me. If you could do it without going any quicker that would be lovely.' },
++      { text: 'No. That first run was good. Put my time in.', hint: 'She has the drive',
++        effects: { pressure: -4, bond: 2 }, memory: 'Nell was eleven hundredths behind. You let your first time stand.',
++        reply: 'You mean it? Then I am going to let you go before you remember what a nice noise that thing makes in third.' },
++    ],
++  },
++  {
++    id: 'night-alone', arc: 'night', title: 'Third gear', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true,
++    when: { after: { 'night-inlap': [1] }, delay: 1 },
++    text: 'Both my runs done. Eighteen hundredths behind your first go. Two hundredths to spare. I ought to walk out of here now. See that kick you get going into the hairpin? Leave it in third. You can get back on the power yards earlier. There. I have been biting the inside of my cheek since breakfast. You have one run left if you want it.',
++    choices: [
++      { text: 'I want it. Show me where you get on the power.', hint: 'You get quicker. She has two hundredths to spare',
++        effects: { skill: 0.006, pressure: 5, bond: -4 }, memory: 'With two hundredths to spare, Nell showed you how to take the hairpin faster. You took your last run.',
++        reply: 'See the join in the tarmac? There. Yes, with that much lock on. Go on. Do it before I tell you the wrong join.' },
++      { text: 'You did it on your own. My first time stands.', hint: 'She has the drive',
++        effects: { pressure: -4, bond: 7 }, memory: 'Nell got within eighteen hundredths on her own. You let your first time stand.',
++        reply: 'I could kiss you. I could also put you back in that seat and belt you in myself. I wanted to see what you could do with it.' },
++    ],
++  },
++
++  // The two ways out of the test.
++  {
++    id: 'night-rota', arc: 'night', title: 'Three names', speaker: 'simulator', phase: 'post', place: 'paddock', chapter: true,
++    when: { after: { 'night-together': true, 'night-alone': [1] }, delay: 1 },
++    recall: [
++      { when: { chose: { 'night-together': [0] } }, text: 'That hairpin found you eight hundredths. Nineteen between us. I made it by one. I am going to find the man who painted that kerb and buy him a drink.' },
++      { when: {}, text: 'They asked me why you only did one run. I said you were happy with it. I did not say how happy I was with it.' },
++    ],
++    text: 'Look at this picture. Three names on the roof over the door. I stood on a tyre to get mine in. The other two have done this race for years. One of them likes the middle stint, so I can have the start or I can bring it home in the dark. Where would you put me?',
++    choices: [
++      { text: 'On the grid. Get your elbows out.', hint: 'She takes the start',
++        effects: { aggression: 0.005, bond: 6 }, memory: 'Nell got the drive. You put her on the grid for the start of the six-hour race.',
++        reply: 'I was hoping you would say that. I have missed sitting there with my foot on the brake and feeling the whole row shake.' },
++      { text: 'Last two hours. You know how to drive at night.', hint: 'She takes the flag',
++        effects: { pressure: -5, bond: 8 }, memory: 'Nell got the drive. You told her to bring the car home in the dark.',
++        reply: 'I do. Mind you, where I usually do it there is a little green light over the fire exit that tells you which way up you are.' },
++    ],
++  },
++  {
++    id: 'night-six', arc: 'night', title: 'Six hundredths', speaker: 'simulator', phase: 'post', place: 'office', chapter: true,
++    when: { after: { 'night-alone': [0] }, delay: 1 },
++    text: 'Third gear found you eight hundredths. That puts me twenty-six behind. Six too many. I went down to see who got the drive. There was a man on a step putting the other name on the roof of the car. They had printed both, to be ready. He had mine stuck down the leg of his jeans. Now they want me to teach the lad who got the drive how to take the hairpin. Tonight. What would you charge them for that?',
++    choices: [
++      { text: 'A turn in the car. Make them pay you in laps.', hint: 'She names her price',
++        effects: { bond: 6, reputation: 1 }, memory: 'Nell missed the drive by six hundredths. You told her to ask for laps in return for teaching the driver who got it.',
++        reply: 'They are testing the morning after the race. Right. I want the whole morning. And I want my name back off that man\'s trousers.' },
++      { text: 'You can say no. I should have said it when you offered me that corner.', hint: 'She turns the work down',
++        effects: { bond: 10, pressure: 3 }, memory: 'Nell missed the drive by six hundredths. You told her you wished you had turned down her tip.',
++        reply: 'Oh, I wanted you to take it. I stood up when you got it right. I was on my feet, clapping you, and then I did the sum.' },
++    ],
++  },
++
++  // The fifth conversation, after the six hours.
++  {
++    id: 'night-start', arc: 'night', title: 'The first change', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true, ends: true,
++    when: { after: { 'night-rota': [0] }, delay: 2 },
++    recall: helmet,
++    text: 'I made up four places in my two hours. Gave the car to the second driver. I had got as far as taking my left boot off when I looked up at the screen and there he was in the gravel. I ran the length of the garage in one boot. No idea where I was going. How do you sit and watch somebody else race your car?',
++    choices: [
++      { text: 'You tell me. You do it every Sunday.', hint: 'She lets you in on it',
++        effects: { pressure: -7, bond: 11 }, memory: 'Nell made up four places and had to watch somebody else race her car. You found out how she watches you.',
++        reply: 'I pull my chair right up to the screen and drive the whole thing with you. There are two black marks on the skirting board where the pedals ought to be.' },
++      { text: 'Can I tell the press who made up those four places?', hint: 'Her name goes in the paper',
++        effects: { fans: 3, bond: 6 }, memory: 'Nell took the start. You told the press about the four places she made up.',
++        news: { headline: 'Four places in two hours for Nell Duffy', detail: 'The simulator driver took the first stint of a six-hour race. Her crew finished seventh.' },
++        reply: 'Tell them we came seventh as well. We got up on the podium after everybody went home to get a picture. My brother rang to ask how big the podium was if they let seventh up.' },
++    ],
++  },
++  {
++    id: 'night-finish', arc: 'night', title: 'The button', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true, ends: true,
++    when: { after: { 'night-rota': [1] }, delay: 2 },
++    recall: helmet,
++    text: 'I brought it home fifth. Crossed the line in the dark and my hand went out to the left, like this. Feel like a fool telling you. I was reaching for the button. The one that puts you back in the pits.',
++    choices: [
++      { text: 'Tell me about the long way in.', hint: 'She takes you round with her',
++        effects: { pressure: -9, bond: 12 }, memory: 'Nell took the flag in fifth. The marshals stayed out for her lap back to the pits.',
++        reply: 'There was a marshal waving at me. I waved back. Then there were two more. I tried to do the whole lap with one hand up, in case I missed one in the dark.' },
++      { text: 'I thought you never used that button.', hint: 'She tells you when she does',
++        effects: { consistency: 0.006, bond: 9 }, memory: 'Nell took the flag in fifth. She told you what makes her hurry back to the pits.',
++        reply: 'I do if I want to catch the six ten. You have no idea how many buses I have missed for one lap.' },
++    ],
++  },
++  {
++    id: 'night-test', arc: 'night', title: 'The morning rate', speaker: 'simulator', phase: 'post', place: 'paddock', chapter: true, ends: true,
++    when: { after: { 'night-six': [0] }, delay: 2 },
++    recall: helmet.map(({ when, text }) => ({ when, text: 'We settled on ten laps at the test. ' + text })),
++    text: 'The lad I taught came back the day after the race just to watch me. On lap nine he hung a board out over the wall. Look at the photo. DUFFY. He had made the letters out of numbers. Bits of black tape over a pair of eights for the Fs. A dreadful job. I could read it from a quarter of a mile away.',
++    choices: [
++      { text: 'How close were you?', hint: 'She has the times',
++        effects: { skill: 0.004, bond: 7 }, memory: 'Nell earned ten laps in the real car. She was faster than the man who got the drive.',
++        reply: 'Three hundredths quicker than him. On old tyres. I waited for him to mention the tyres. He did. I like him enormously.' },
++      { text: 'Can I put that picture up? Hang on. What did he use for the Y?', hint: 'You share the photograph',
++        effects: { fans: 3, bond: 12 }, memory: 'You shared the picture of the driver Nell taught holding out a pit board with her name on it.',
++        news: { headline: 'Nell Duffy gets her name on the pit wall', detail: 'At her ten-lap test the driver she coached spelt it out with numbers, black tape and one hand.' },
++        reply: 'His hand. Two fingers up out of the top of the board. Yes, put it up. Use the wide one, will you? I want him in it too.' },
++    ],
++  },
++  {
++    id: 'night-off', arc: 'night', title: 'A night off', speaker: 'simulator', phase: 'post', place: 'paddock', chapter: true, ends: true,
++    when: { after: { 'night-six': [1] }, delay: 2 },
++    recall: [
++      { when: { chose: { 'night-helmet': [0] } }, text: 'I have been doing your "Idiot. Idiot." Only the second one has been going on for days.' },
++      { when: { chose: { 'night-helmet': [1] } }, text: 'Remember telling me you say sorry to the car? I owe a lad an apology and he has no idea.' },
++      { when: { chose: { 'night-helmet': [2] } }, text: 'I have tried saying "Gone" out loud. I can still see the corner.' },
++    ],
++    text: 'I turned the job down. Went home to watch the race with my brother. Every time that car came to the hairpin I wanted the lad to miss it. Just once. Last lap he stuck it in the gravel and I shouted so loud the dog went for me. My brother turned the sound down and we watched them dig him out. I have been trying to decide if I can tell you that.',
++    choices: [
++      { text: 'I have been that person on the sofa, Nell.', hint: 'You keep each other company',
++        effects: { pressure: -8, bond: 14 }, memory: 'Nell trusted you with the worst part of her night off. You told her you had been there too.',
++        reply: 'Move over a bit, then.' },
++      { text: 'Did you want him to get out again?', hint: 'She thinks about it',
++        effects: { bond: 8, consistency: 0.004 }, memory: 'You asked Nell what she wanted after the car went off. She wanted it back on again.',
++        reply: 'Oh, desperately. I was sitting there with both feet flat to the floor trying to get him out.' },
++    ],
++  },
++];
+diff --git a/src/career/story/people.ts b/src/career/story/people.ts
+index fd846eb7f3536b30310944a582cb58c428af081d..d33d5c958f23e93888db9a6a1f45ffe863819d01 100644
+--- a/src/career/story/people.ts
++++ b/src/career/story/people.ts
+@@ -17,6 +17,7 @@ export const STORY_CAST = {
+   backer: { name: 'Marguerite Osei', role: 'Owner of Osei Cold Stores', portrait: 'f9' },
+   producer: { name: 'Priya Raman', role: 'Makes films about people who do not win', portrait: 'producer' },
+   tabloid: { name: 'Gordon Pike', role: 'Writes for Full Course', portrait: 'tabloid' },
++  simulator: { name: 'Nell Duffy', role: 'Simulator driver', portrait: 'simulator' },
+ } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
+ 
+ export type StoryPerson = keyof typeof STORY_CAST;
+diff --git a/src/career/story/profiles.ts b/src/career/story/profiles.ts
+index 41d874268489ced7354878edce3ba1defa76f19b..66e89f419f10c71da6a770cbd2f47786e5cfadda 100644
+--- a/src/career/story/profiles.ts
++++ b/src/career/story/profiles.ts
+@@ -224,6 +224,25 @@ export const PROFILES: Record<StoryPerson, Profile> = {
+     ],
+   },
+ 
++  simulator: {
++    age: 26, from: 'Cork, Ireland',
++    line: 'Can do a very good impression of you with her feet.',
++    traits: ['Quick', 'Blunt', 'Wide awake at three'],
++    bio: [
++      { text: 'Nell works nights at a simulator that teams hire by the hour. She learns a driver the way her brother learns a tune, a bar at a time. Sometimes he rings her and plays half of something down the phone to see if she can finish it.' },
++      { text: 'She used to race a little red saloon with a white door. For the last two years she owned it, the car lived on a trailer. She could afford to enter a race or get the car there. She sold it to a man who lived beside a circuit.' },
++      { at: 62, text: 'She can sleep through roadworks, a car alarm and the man downstairs learning the trumpet. At the first clink of a spoon in a cup she is wide awake. For years that was the sound of her brother making tea before they hitched the trailer up.' },
++      { when: heard('night-rota'), text: 'The picture of the three names on the roof is her lock screen. She had to turn it sideways to get all three in. She knows how to crop a picture.' },
++      { when: heard('night-test'), text: 'She keeps a strip of black tape in her wallet. It used to be part of the first F in Duffy.' },
++    ],
++    moods: [
++      [75, 'If she finds you a tenth she rings you on the bus home. You can tell from the way she says hello.'],
++      [60, 'She will show you a bad lap now. You still have to sit through a very good one first.'],
++      [50, 'She saves her best questions for when the two of you are alone.'],
++      [0, 'She sends your times over as soon as she has them. There used to be a little note.'],
++    ],
++  },
++
+   tabloid: {
+     age: 55, from: 'Southend, England',
+     line: 'Has the headline first, and then looks for the story that goes under it.',
+diff --git a/src/career/story/types.ts b/src/career/story/types.ts
+index 7212d68ff0e149d15da0608a659fca704bf42a46..5219709bf357b6aa961600056e0f32d9032e3e8f 100644
+--- a/src/career/story/types.ts
++++ b/src/career/story/types.ts
+@@ -28,7 +28,7 @@ export type SpeakerId =
+   // Whoever has the job this season.
+   | 'principal' | 'f1principal'
+   // Made-up people who come into some careers and not others.
+-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid';
++  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'simulator';
+ 
+ /** The two who are only ever talked about. What the player does still matters to them. */
+ export type SilentId = 'rival' | 'teammate';
+@@ -308,6 +308,7 @@ export const ARCS = {
+   desk: 'A desk of her own',
+   room: 'Outside the door',
+   film: 'The other end',
++  night: 'The long way in',
+ } as const;
+ 
+ export type ArcId = keyof typeof ARCS;
+diff --git a/src/story/ScenePlayer.ts b/src/story/ScenePlayer.ts
+index a4a3c9fb3a2072393da9ccbf242919ab17b8eff2..9b648b38d94ae46eb246b2f631c83c60f5fe3a7a 100644
+--- a/src/story/ScenePlayer.ts
++++ b/src/story/ScenePlayer.ts
+@@ -381,7 +381,8 @@ class ScenePlay {
+     } else {
+       const from: CastId = subject === 'you' ? listener : shot === 'react' && who !== subject ? (who === 'you' ? 'you' : 'you') : partner === subject ? 'you' : partner;
+       const at = this.eyes(subject), to = this.eyes(from);
+-      f = shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
++      f = shot === 'medium' ? this.shots.medium(at, to, this.others(subject, from), from === 'you')
++        : shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
+         : this.shots.close(at, to, this.others(subject, from), from === 'you', this.take(subject));
+       facing = to;
+     }
+@@ -531,6 +532,7 @@ class ScenePlay {
+ 
+     const spoken = await this.voices.get(line) ?? null;
+     if (this.skipping) return;
++    if (l.gesture) p?.actor.act(l.gesture);
+     this.write(l);
+     p?.actor.talking(true);
+     const voice = spoken?.play() ?? null;
+diff --git a/src/story/careerTalk.ts b/src/story/careerTalk.ts
+index f5c99086185976959125531f6b875b75ec231300..140957cf7c56e0348bde40bcd6c78774339d603e 100644
+--- a/src/story/careerTalk.ts
++++ b/src/story/careerTalk.ts
+@@ -2,6 +2,7 @@ import type { EffectNote, StoryMoment } from '../career/Events';
+ import type { Place } from '../career/story/types';
+ import { portraitFile } from '../ui/people/Portrait';
+ import { MANNER, SAME, breaths } from './careerLines';
++import { nightReply, nightScene } from './nightDirection';
+ import { playStaged, type SceneOptions } from './ScenePlayer';
+ import type { CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
+ 
+@@ -38,13 +39,14 @@ function said(who: CastId, text: string, shots: readonly Shot[], mood: Mood | un
+ 
+ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene {
+   const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id];
++  const night = nightScene(moment, who);
+   return {
+-    id: moment.event.id, set, light: lightFor(set, moment.phase),
++    id: moment.event.id, set, light: night?.light ?? lightFor(set, moment.phase),
+     caption: moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
+     there: [who],
+     slips: moment.slips,
+     beats: [
+-      ...said(who, moment.text, OPENING, mood),
++      ...(night?.beats ?? said(who, moment.text, OPENING, mood)),
+       { ask: moment.choices.map((c) => ({ say: c.text, ...(c.hint && { hint: c.hint }), then: [] })) },
+     ],
+   };
+@@ -60,7 +62,7 @@ export function playCareerTalk(
+     name: (id) => (id === who ? first : undefined),
+     answered: (i) => {
+       const { reply, notes } = answer(i);
+-      return { lines: reply ? said(who, reply, ['close', 'over', 'close'], MANNER[moment.speaker.id]) : [], notes };
++      return { lines: reply ? nightReply(moment.event.id, who, reply, i) ?? said(who, reply, ['close', 'over', 'close'], MANNER[moment.speaker.id]) : [], notes };
+     },
+   });
+ }
+diff --git a/src/story/nightDirection.ts b/src/story/nightDirection.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3389a047ad9aa308d3963e146416d0817ec0e1e2
+--- /dev/null
++++ b/src/story/nightDirection.ts
+@@ -0,0 +1,175 @@
++import type { StoryMoment } from '../career/Events';
++import { breaths } from './careerLines';
++import type { Beat, CastId, Light, Line, Mood, Shot } from './types';
++
++/** Sentence numbers are local to the paragraph, starting at zero. Recollections
++ * have their own shots so that even a different length of memory will cut back
++ * to the same gesture at the same word. All speech comes from the career. */
++type Cut = [from: number, shot: Shot, mood: Mood, action?: Pick<Line, 'wait' | 'gesture' | 'prop'>];
++interface Direction {
++  light: Light;
++  memory?: Mood;
++  cuts: Cut[];
++  replies: Cut[][];
++}
++
++const phone = { prop: 'phone' } as const;
++const direction: Record<string, Direction> = {
++  'night-helmet': {
++    light: 'night',
++    cuts: [
++      [0, 'over', 'dry'], [2, 'two', 'plain', { gesture: 'steer' }],
++      [4, 'close', 'amused'], [6, 'you', 'plain'], [8, 'close', 'quiet', { wait: 0.4 }],
++    ],
++    replies: [
++      [[0, 'close', 'amused'], [2, 'over', 'dry'], [3, 'close', 'laugh']],
++      [[0, 'medium', 'warm', { gesture: 'pat' }], [2, 'close', 'laugh']],
++      [[0, 'close', 'quiet'], [1, 'over', 'warm'], [2, 'close', 'dry']],
++    ],
++  },
++  'night-inlap': {
++    light: 'dusk', memory: 'warm',
++    cuts: [
++      [0, 'medium', 'plain', { gesture: 'reset' }], [1, 'close', 'warm'],
++      [3, 'over', 'amused'], [5, 'close', 'proud'], [6, 'two', 'plain'],
++      [8, 'over', 'urgent'], [9, 'close', 'worried', { wait: 0.45 }],
++    ],
++    replies: [
++      [[0, 'over', 'proud'], [2, 'close', 'amused'], [3, 'close', 'dry', { wait: 0.3 }]],
++      [[0, 'close', 'quiet', { gesture: 'lookaway' }], [1, 'over', 'dry']],
++    ],
++  },
++  'night-together': {
++    light: 'day',
++    cuts: [
++      [0, 'over', 'warm'], [2, 'close', 'proud'], [4, 'over', 'amused'],
++      [5, 'medium', 'plain', { gesture: 'steer' }], [6, 'over', 'urgent'],
++      [8, 'you', 'plain'], [9, 'close', 'worried', { wait: 0.45 }],
++    ],
++    replies: [
++      [[0, 'over', 'proud'], [2, 'close', 'dry']],
++      [[0, 'close', 'worried'], [1, 'two', 'laugh']],
++    ],
++  },
++  'night-alone': {
++    light: 'grey',
++    cuts: [
++      [0, 'two', 'tired'], [2, 'close', 'worried'], [3, 'close', 'quiet', { gesture: 'lookaway' }],
++      [4, 'medium', 'plain', { gesture: 'steer', wait: 0.6 }], [5, 'over', 'urgent'],
++      [7, 'close', 'dry'], [9, 'over', 'quiet'],
++    ],
++    replies: [
++      [[0, 'two', 'urgent', { gesture: 'point' }], [3, 'close', 'worried']],
++      [[0, 'close', 'laugh'], [1, 'over', 'amused'], [2, 'close', 'quiet']],
++    ],
++  },
++  'night-rota': {
++    light: 'day', memory: 'laugh',
++    cuts: [
++      [0, 'two', 'proud', phone], [1, 'insert', 'amused', phone],
++      [3, 'close', 'proud'], [4, 'over', 'plain'], [5, 'close', 'warm'],
++    ],
++    replies: [
++      [[0, 'close', 'amused'], [1, 'two', 'warm']],
++      [[0, 'close', 'proud'], [1, 'over', 'dry']],
++    ],
++  },
++  'night-six': {
++    light: 'dusk',
++    cuts: [
++      [0, 'over', 'plain'], [2, 'close', 'quiet', { wait: 0.6 }],
++      [3, 'two', 'tired'], [5, 'close', 'sad', { gesture: 'lookaway' }],
++      [7, 'over', 'hard'], [8, 'close', 'dry'], [9, 'close', 'worried', { wait: 0.45 }],
++    ],
++    replies: [
++      [[0, 'over', 'plain'], [1, 'close', 'hard'], [3, 'close', 'amused']],
++      [[0, 'close', 'warm'], [2, 'close', 'sad', { wait: 0.6 }]],
++    ],
++  },
++  'night-start': {
++    light: 'dusk', memory: 'amused',
++    cuts: [
++      [0, 'over', 'proud'], [2, 'close', 'worried'], [3, 'two', 'urgent'],
++      [4, 'close', 'dry'], [5, 'close', 'quiet', { wait: 0.5 }],
++    ],
++    replies: [
++      [[0, 'two', 'warm', { gesture: 'steer' }], [1, 'close', 'amused']],
++      [[0, 'close', 'proud'], [1, 'over', 'warm'], [2, 'close', 'laugh']],
++    ],
++  },
++  'night-finish': {
++    light: 'night', memory: 'warm',
++    cuts: [
++      [0, 'close', 'proud'], [1, 'medium', 'plain', { gesture: 'reset' }],
++      [2, 'over', 'dry', { gesture: 'lookaway' }], [3, 'close', 'quiet', { wait: 0.55 }],
++    ],
++    replies: [
++      [[0, 'close', 'warm'], [1, 'two', 'amused', { gesture: 'wave' }], [3, 'over', 'warm']],
++      [[0, 'close', 'dry'], [1, 'over', 'laugh']],
++    ],
++  },
++  'night-test': {
++    light: 'day', memory: 'amused',
++    cuts: [
++      [0, 'over', 'warm'], [1, 'two', 'proud'], [2, 'over', 'amused', phone],
++      [3, 'insert', 'proud', phone], [5, 'insert', 'amused', phone],
++      [6, 'close', 'dry'], [7, 'close', 'warm', { wait: 0.55 }],
++    ],
++    replies: [
++      [[0, 'close', 'proud'], [2, 'over', 'amused'], [4, 'close', 'warm']],
++      [[0, 'insert', 'laugh', phone], [2, 'close', 'warm']],
++    ],
++  },
++  'night-off': {
++    light: 'night', memory: 'tired',
++    cuts: [
++      [0, 'two', 'plain'], [2, 'over', 'worried'], [3, 'close', 'quiet', { wait: 0.4 }],
++      [4, 'close', 'hard'], [5, 'two', 'sad', { gesture: 'lookaway' }],
++      [6, 'close', 'quiet', { wait: 0.85 }],
++    ],
++    replies: [
++      [[0, 'close', 'warm', { wait: 0.75 }]],
++      [[0, 'close', 'urgent'], [1, 'close', 'sad', { wait: 0.4 }]],
++    ],
++  },
++};
++
++function cut(who: CastId, text: string, cuts: Cut[]): Line[] {
++  const sentences = breaths(text, 0);
++  return cuts.flatMap(([from, shot, mood, action], i) => {
++    const words = sentences.slice(from, cuts[i + 1]?.[0]).join(' ');
++    return breaths(words).map((text, n) => ({ who, text, shot, mood, ...(n === 0 && action) }));
++  });
++}
++
++export function nightScene(moment: Pick<StoryMoment, 'event' | 'text'>, who: CastId): { light: Light; beats: Beat[] } | undefined {
++  const d = direction[moment.event.id];
++  if (!d) return;
++  const { event, text } = moment;
++  const paragraph = text.endsWith(event.text) ? event.text : text;
++  const recall = text.slice(0, -paragraph.length).trim();
++  const beats: Beat[] = [];
++  if (recall) {
++    const memory: Cut[] = [[0, 'over', d.memory ?? 'plain']];
++    // Repeat the thumb movement she learnt in the garage. At the test
++    // she first tells us how many laps she got.
++    const remembered = event.recall?.find((r) => r.text === recall);
++    if (event.id !== 'night-off' && remembered?.when.chose?.['night-helmet']?.includes(1)) {
++      const first = event.id === 'night-test' ? 1 : 0;
++      memory[first] = [first, 'medium', 'warm', { gesture: 'pat' }];
++      memory.push([first + 1, 'close', 'amused']);
++    }
++    beats.push(...cut(who, recall, memory));
++  }
++  for (const line of cut(who, paragraph, d.cuts)) {
++    // Let her get the phone out before going in for the photograph.
++    if (line.prop && line.shot !== 'insert') beats.push({ who, act: 'take', prop: line.prop, shot: 'two', secs: 1.35 });
++    beats.push(line);
++  }
++  return { light: d.light, beats };
++}
++
++export function nightReply(id: string, who: CastId, reply: string, answer: number): Line[] | undefined {
++  const shots = direction[id]?.replies[answer];
++  if (shots) return cut(who, reply, shots);
++}
+diff --git a/src/story/people/hands.ts b/src/story/people/hands.ts
+index c54139c06012327b5ad369f9d75ab7a650053181..4c16beaafa74ad130e32c884586333cbb34c78e1 100644
+--- a/src/story/people/hands.ts
++++ b/src/story/people/hands.ts
+@@ -68,6 +68,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
+   dominic: { stand: ['clasp', 'hang', 'clasp'], talk: ['open', 'offer', 'calm', 'cup', 'aside'], lively: 0.8 },
+   engineer: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
+   mechanic: { stand: ['hang', 'fold', 'hang'], talk: ['calm', 'offer', 'one'], lively: 0.4 },
++  simulator: { stand: ['hipLeft', 'hang', 'clasp'], talk: ['pinch', 'roll', 'one', 'cup', 'offer', 'self'], lively: 1.1 },
+   designer: { stand: ['hang', 'hip', 'clasp'], talk: ['roll', 'cup', 'pinch', 'open', 'aside'], lively: 1.2 },
+   standin: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'calm', 'offer', 'open'], lively: 0.9 },
+   backer: { stand: ['clasp', 'hang'], talk: ['one', 'blade', 'offer', 'calm'], lively: 0.6 },
+@@ -80,6 +81,8 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
+ 
+ /** Movements that are asked for. */
+ export const DO = {
++  wheel: A([-0.06, -0.20, 0.67], [0, 0.12, 1], [-1, 0, 0], 0.45, 0.78, 0.85, 0.82),
++  button: A([0.38, -0.32, 0.72], [0.33, -0.27, 1], [-0.35, -0.92, -0.12], 0.45, 0, 0.92, 0.80),
+   reach: A([-0.06, -0.34, 0.86], [-0.05, 0.10, 1], [-0.55, 0.78, 0], 0.3, 0.32, 0.36, 0.35),
+   shake: A([-0.14, -0.50, 0.80], [-0.10, 0.02, 1], [-1, 0.08, 0], 0.3, 0.26, 0.34, 0.05),
+   point: A([-0.05, -0.10, 0.94], [0, 0.04, 1], [-0.55, -0.82, 0], 0.4, 0.0, 1.0, 0.85),
+diff --git a/src/story/people/index.ts b/src/story/people/index.ts
+index 7db863c3b760765f1670d260f73d4524d12e7b8d..a59186d1b34a4490357e1d8948787705ec0dc4a0 100644
+--- a/src/story/people/index.ts
++++ b/src/story/people/index.ts
+@@ -10,6 +10,7 @@ import { jointed } from './fingers';
+ import { handsOf } from './grasp';
+ import { fitted } from './helmet';
+ import { SHAPES, type Shape } from './moods';
++import { fitFrames, nell, NELL_BASE, NIGHT_SHIFT, PHOTO_GRIP } from './nell';
+ import { Person, type PersonOptions, type Skin } from './person';
+ import { makeProp } from './props';
+ import { ALBION, KESTREL, teamCloth } from './team';
+@@ -22,14 +23,14 @@ export { Person } from './person';
+ export { releasePictures } from './figure';
+ 
+ /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
+-export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub']);
++export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', 'simulator']);
+ export const hasActor = (id: string): boolean => BUILT.has(id);
+ 
+ const figures = new Map<string, Promise<Figure>>();
+ /** A figure, kept: the same person in the next scene costs nothing. */
+ export function figureOf(id: string): Promise<Figure> {
+   let f = figures.get(id);
+-  if (!f) { f = loadFigure(id); f.catch(() => figures.delete(id)); figures.set(id, f); }
++  if (!f) { f = id === 'simulator' ? nell() : loadFigure(id); f.catch(() => figures.delete(id)); figures.set(id, f); }
+   return f;
+ }
+ 
+@@ -38,15 +39,18 @@ export async function preloadActor(id: string, face?: DriverFace): Promise<void>
+ 
+ /** Somebody whole, and their pictures. */
+ async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure; look: Record<string, THREE.Texture> }> {
+-  if (id !== 'you' || !face) { const figure = fitted(jointed(await figureOf(id))); return { figure, look: await pictures(id, id, figure) }; }
++  if (id !== 'you' || !face) {
++    const figure = fitted(jointed(await figureOf(id))), base = id === 'simulator' ? NELL_BASE : id;
++    return { figure, look: await pictures(base, base, figure, id === 'simulator') };
++  }
+   const f = settled(face), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), figure = jointed(assembled(suit, own, hair, dyeOf(f.hairColour, f.hair)));
+   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
+ }
+ 
+ /** Every picture one of them needs. Somebody in a helmet has no face to fetch. */
+-async function pictures(id: string, clothes: string, figure: Figure): Promise<Record<string, THREE.Texture>> {
++async function pictures(id: string, clothes: string, figure: Figure, tintRoots = false): Promise<Record<string, THREE.Texture>> {
+   const file = (name: string): [string, boolean, boolean] => [name + '.webp', !/-[nm]$|-tint$|^(pores|weave|fur|hair)$/.test(name), name === 'pores' || name === 'weave'];
+-  const wanted = { wear: clothes + '-wear', wearN: clothes + '-wear-n', weave: 'weave', ...(figure.header.team ? { wearM: clothes + '-wear-m' } : {}), ...(figure.header.driver ? { tint: 'you-tint' } : {}), ...(figure.parts.has('head') ? { head: id + '-head', headN: id + '-head-n', eye: id + '-eye', pores: 'pores', fur: 'fur', hair: 'hair' } : {}) };
++  const wanted = { wear: clothes + '-wear', wearN: clothes + '-wear-n', weave: 'weave', ...(figure.header.team ? { wearM: clothes + '-wear-m' } : {}), ...(figure.header.driver || tintRoots ? { tint: 'you-tint' } : {}), ...(figure.parts.has('head') ? { head: id + '-head', headN: id + '-head-n', eye: id + '-eye', pores: 'pores', fur: 'fur', hair: 'hair' } : {}) };
+   return Object.fromEntries(await Promise.all(Object.entries(wanted).map(async ([k, name]) => [k, await loadPicture(...file(name))] as const)));
+ }
+ 
+@@ -55,7 +59,7 @@ const CLOTH: Record<string, [number, number]> = { ruth: [0.45, 0.35], ivan: [1,
+ 
+ /** Anybody in `BUILT`: the cast of the story by their `CastId`, and the career's own people. */
+ export async function loadActor(id: string, options: PersonOptions = {}): Promise<Actor> {
+-  const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = options.team ?? (id === 'rory' ? ALBION : KESTREL);
++  const { figure, look: { head, headN, eye, wear: plain, wearM, wearN, pores, weave, fur, hair, tint } } = await dressed(id, options.face), own = figure.header.driver, look = id === 'simulator' ? NIGHT_SHIFT : options.team ?? (id === 'rory' ? ALBION : KESTREL);
+   const wear = figure.header.team ? await teamCloth(own ? 'you-open' : id, plain, wearM, figure.header.team, look) : plain;
+   const body = new Body(figure.header.bones), object = new THREE.Group(); object.name = id; object.add(body.bones[0]);
+   body.clothes = Clothes.of(figure.parts.get('wear')!.geometry, figure.header.bones);
+@@ -63,7 +67,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
+   const gaze = [new THREE.Vector2(), new THREE.Vector2()], lidsAtRest = eyes.lids.map(([u, l]) => new THREE.Vector2(u, l)), lids = lidsAtRest.map((l) => l.clone()), shut = new THREE.Vector2();
+   const dye = figure.header.hair ?? { tone: [0.03, 0.02, 0.02], light: [0.3, 0.3, 0.3], gloss: 1 };
+   const make: Record<string, () => THREE.Material> = {
+-    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(own ? { dye: { map: tint, tone: figure.header.hair!.tone, stubble: own.stubble } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut }, lips: { value: figure.lips } }; return m; },
++    head: () => { const m = personMaterial({ map: head, relief: headN, fine: pores }, { fineScale: 13, fineAmount: 0.26, skin: true, ...(tint ? { dye: { map: tint, tone: dye.tone, stubble: own?.stubble ?? 0 } } : {}) }); m.userData.uniforms = { eyeballs: balls, shut: { value: shut }, lips: { value: figure.lips } }; return m; },
+     eyes: () => eyeMaterial(eye, { balls, gaze: { value: gaze }, lids: { value: lids } }), mouth: () => mouthMaterial(), fur: () => furMaterial(fur), edge: () => furMaterial(fur), hair: () => hairMaterial(hair, dye),
+     lid: () => lidMaterial(options.helmet ?? PLAIN_LID, look.number),
+     wear: () => personMaterial({ map: wear, relief: wearN, fine: weave }, { fineScale: 26, fineAmount: 0.10, skin: false, folds: { at: [body.hipHeight, body.standing('shinL').y, body.standing('foreL').y], by: CLOTH[id] ?? [1, 0.6] }, ...(own ? { tone: own.skin } : {}) }),
+@@ -76,10 +80,16 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
+     object.add(s);
+     if (name === 'hair') { const over = new THREE.SkinnedMesh(part.geometry, hairMaterial(hair, dye, true)); materials.push(over.material); over.name = 'hair-ends'; over.bind(body.skeleton, new THREE.Matrix4()); over.frustumCulled = false; over.receiveShadow = true; over.renderOrder = 1; object.add(over); }
+   }
++  const removeFrames = id === 'simulator' ? fitFrames(body) : undefined;
+   return new Person(id as CastId, figure, {
+     object, morphs, lap, gaze, lids, lidsAtRest, shut,
+-    props: (p) => makeProp(p, options.papers), hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
++    props: (p) => {
++      const prop = makeProp(p, options.papers);
++      if (id === 'simulator' && p === 'phone') prop.holds = [null, PHOTO_GRIP];
++      return prop;
++    },
++    hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
+     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
+-    dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
++    dispose: () => { removeFrames?.(); body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
+   }, body, options);
+ }
+diff --git a/src/story/people/nell.ts b/src/story/people/nell.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..98e534f40266b8583cc8553899925c80fb148573
+--- /dev/null
++++ b/src/story/people/nell.ts
+@@ -0,0 +1,74 @@
++import * as THREE from 'three';
++import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
++import type { Body } from './body';
++import { loadFigure, type Figure } from './figure';
++import type { Hold } from './grasp';
++import type { TeamLook } from './team';
++
++// The simulator belongs to an outside firm. Nell keeps her own colours wherever you race.
++export const NIGHT_SHIFT: TeamLook = { colour: 0x075052, accent: 0xffb743, name: 'N. DUFFY', mark: 'chevron' };
++export const NELL_BASE = 'designer';
++
++// Keep her thumb high on the bezel so she can show the whole name.
++export const PHOTO_GRIP: Hold = {
++  at: [-0.020, 0, 0.0041], fingers: [0.90, 0.35, 0], palm: [0, 0, -1],
++  along: 1, thumbAt: [-0.032, 0.045, -0.006],
++};
++
++/** Start with a separate copy of the fleece and ponytail rig. Keep the eyelids
++ * seated on the eyes, and move the teeth and lips together with the jaw. */
++export async function nell(): Promise<Figure> {
++  const f = await loadFigure(NELL_BASE);
++  f.header.hair = { tone: [0.093, 0.019, 0.007], light: [0.33, 0.077, 0.022], gloss: 1.05 };
++  const bell = (d: number, width: number) => Math.exp(-((d / width) ** 2));
++  for (const part of ['head', 'mouth', 'fur']) {
++    const p = f.parts.get(part)!.geometry.getAttribute('position');
++    for (let i = 0; i < p.count; i++) {
++      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = y - f.lips;
++      if (z < 0.045 || h > 0.05) continue;
++      const front = THREE.MathUtils.smoothstep(z, 0.045, 0.11);
++      const jaw = front * bell(h + 0.014, 0.034);
++      const chin = front * bell(h + 0.038, 0.019);
++      const nose = bell(x, 0.014) * bell(h - 0.032, 0.013) * THREE.MathUtils.smoothstep(z, 0.13, 0.156);
++      const cheek = front * bell(Math.abs(x) - 0.048, 0.019) * bell(h - 0.023, 0.017);
++      p.setXYZ(i, x * (1 - 0.15 * jaw + 0.08 * cheek + 0.16 * nose), y - 0.006 * chin - 0.004 * nose,
++        z + 0.003 * chin + 0.004 * cheek + 0.004 * nose);
++    }
++  }
++  return f;
++}
++
++/** Deep green acetate, a brass bridge and hinges, and a pair of small hoops.
++ * All dimensions below are millimetres in the standing figure's coordinates.
++ * One rigid mesh follows the head, including on the walk in. */
++function frames(): THREE.BufferGeometry {
++  const pieces: THREE.BufferGeometry[] = [];
++  const green = 0x053936, gold = 0xffb74b;
++  function piece(g: THREE.BufferGeometry, colour: number): void {
++    const c = new THREE.Color(colour), rgb = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
++    for (let i = 0; i < rgb.count; ++i) rgb.setXYZ(i, c.r, c.g, c.b);
++    g.setAttribute('color', rgb);
++    pieces.push(g);
++  }
++  function wire(path: number[][], radius: number, colour: number, segments: number): void {
++    const curve = new THREE.CatmullRomCurve3(path.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
++    piece(new THREE.TubeGeometry(curve, segments, radius, 6), colour);
++  }
++  wire([[-11, 1504, 154], [0, 1510, 157], [11, 1504, 154]], 1.6, gold, 10);
++  for (const s of [-1, 1]) {
++    piece(new THREE.TorusGeometry(24.5, 2.1, 6, 36).scale(1, 0.88, 1).rotateY(s * 0.18).translate(33 * s, 1501, 151), green);
++    piece(new THREE.BoxGeometry(9, 5, 5).translate(59 * s, 1508, 146), gold);
++    wire([[61 * s, 1508, 147], [69 * s, 1507, 120], [74 * s, 1509, 62], [73 * s, 1497, 38]], 2, green, 12);
++    piece(new THREE.TorusGeometry(6.7, 1.3, 5, 16).rotateY(s * 1.12).translate(70 * s, 1451, 55), gold);
++  }
++  return mergeGeometries(pieces)!.scale(0.001, 0.001, 0.001);
++}
++
++let glasses: THREE.BufferGeometry | undefined;
++export function fitFrames(body: Body): () => void {
++  const mesh = new THREE.Mesh(glasses ??= frames(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25 }));
++  mesh.name = 'frames';
++  mesh.position.copy(body.standing('head')).negate();
++  body.bones.find((b) => b.name === 'head')!.add(mesh);
++  return () => { mesh.geometry.dispose(); mesh.material.dispose(); };
++}
+diff --git a/src/story/people/nightPhotos.ts b/src/story/people/nightPhotos.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d967d21bc49e9e80dbc965cd38cabba20c41f9ee
+--- /dev/null
++++ b/src/story/people/nightPhotos.ts
+@@ -0,0 +1,103 @@
++import { seeded } from './motion';
++import type { Print } from './papers';
++
++type Pen = CanvasRenderingContext2D;
++function wash(g: Pen, y: number, h: number, ...colours: string[]): CanvasGradient {
++  const fill = g.createLinearGradient(0, y, 0, y + h);
++  colours.forEach((c, i) => fill.addColorStop(i / (colours.length - 1), c));
++  return fill;
++}
++
++function photo(key: string, draw: (g: Pen) => void): Print {
++  return { key, draw(canvas) {
++    const g = canvas.getContext('2d')!, random = seeded(key);
++    g.save();
++    g.scale(canvas.width / 512, canvas.height / 1080);
++    g.fillStyle = wash(g, 0, 360, '#709bb9', '#e8f6ff', '#fff1cf');
++    g.fillRect(0, 0, 512, 1080);
++    // Pit roof and glazing, behind the subject and out of focus.
++    g.filter = 'blur(8px)';
++    g.fillStyle = '#213746'; g.fillRect(-12, 236, 550, 188);
++    g.fillStyle = '#c2ccd1'; g.fillRect(-12, 215, 550, 32);
++    for (let x = -6; x < 520; x += 96) {
++      g.fillStyle = '#819598'; g.fillRect(x, 265, 85, 145);
++      g.fillStyle = '#fefdea'; g.fillRect(x + 7, 280, 51, 8);
++    }
++    g.filter = 'none';
++    g.save(); draw(g); g.restore();
++    const shade = g.createRadialGradient(245, 505, 160, 245, 505, 620);
++    shade.addColorStop(0, '#55332900'); shade.addColorStop(1, '#0b131d80');
++    g.fillStyle = shade; g.fillRect(0, 0, 512, 1080);
++    g.fillStyle = '#ffffff30';
++    for (let i = 0; i < 8500; i++) g.fillRect(random() * 512, random() * 1080, 1, 1);
++    g.restore();
++  } };
++}
++
++/** Close enough to get all three stickers in. Seen from the tyre, looking
++ * down over a curved roof, the rubber door seal, glass and roll cage. */
++export const roof = photo('three names', (g) => {
++  g.translate(256, 490); g.rotate(-0.11);
++  g.fillStyle = wash(g, -270, 440, '#023640', '#52c2bd', '#08666b', '#003031');
++  g.beginPath(); g.moveTo(-370, -130); g.quadraticCurveTo(0, -355, 370, -236);
++  g.lineTo(370, 800); g.lineTo(-370, 800); g.fill();
++  g.fillStyle = '#fff0a3'; g.fillRect(-340, -175, 680, 9);
++  g.fillStyle = '#062529'; g.fillRect(-245, -153, 490, 308);
++  g.fillStyle = '#003c43'; g.fillRect(-238, -146, 476, 294);
++  g.font = 'italic 900 89px sans-serif'; g.textBaseline = 'middle';
++  for (const [i, name] of ['VIDAL', 'HALE', 'DUFFY'].entries()) {
++    const y = -100 + i * 101;
++    g.fillStyle = '#fffdf3'; g.fillText(name, -111, y + 4, 332);
++    g.fillRect(-216, y - 30, 87, 60);
++    if (i === 1) {
++      g.fillStyle = '#ce2532'; g.fillRect(-180, y - 30, 15, 60); g.fillRect(-216, y - 7, 87, 14);
++    } else {
++      g.fillStyle = i ? '#00b56d' : '#1857be'; g.fillRect(-216, y - 30, 29, 60);
++      g.fillStyle = i ? '#ff8029' : '#ef3842'; g.fillRect(-158, y - 30, 29, 60);
++    }
++  }
++  g.fillStyle = '#ffb020'; g.fillRect(-340, 177, 680, 13);
++  g.fillStyle = wash(g, 198, 40, '#0e1319', '#36444e', '#081018'); g.fillRect(-340, 198, 680, 540);
++  g.fillStyle = wash(g, 235, 325, '#263441', '#71828f', '#101827'); g.fillRect(-340, 235, 680, 412);
++  g.rotate(0.58);
++  g.fillStyle = '#091722'; g.fillRect(233, 55, 96, 740);
++  g.fillStyle = '#cddadf99'; g.fillRect(243, 55, 25, 740);
++  g.fillStyle = '#d0f2ff25'; g.fillRect(48, 263, 136, 468);
++});
++
++/** A pit board improvised from a pair of zeroes, two eights and a hand.
++ * The tape is deliberately a slightly different black from the cards. */
++export const board = photo('ten laps', (g) => {
++  g.fillStyle = wash(g, 392, 688, '#938e85', '#d8cdb8', '#393e46'); g.fillRect(0, 392, 512, 688);
++  g.fillStyle = '#fffff1'; g.fillRect(0, 392, 512, 22);
++  g.fillStyle = '#8a2c1c'; g.fillRect(0, 810, 512, 89);
++  g.fillStyle = '#24323b'; g.fillRect(0, 902, 512, 178);
++  g.translate(256, 498); g.rotate(0.085);
++  g.fillStyle = '#172b33'; g.fillRect(-245, -145, 490, 290);
++  g.fillStyle = wash(g, -137, 271, '#cad4d4', '#606664', '#dedcc2'); g.fillRect(-239, -137, 478, 274);
++  g.fillStyle = '#101411'; g.fillRect(-232, -121, 464, 242);
++  for (let i = 0; i < 4; i++) {
++    g.save(); g.translate(-225 + 93 * i, 0); g.rotate(i % 2 ? -0.034 : 0.02);
++    g.fillStyle = '#242725'; g.fillRect(0, -94, 89, 188);
++    g.fillStyle = '#efff3f';
++    for (const x of [7, 60]) g.fillRect(x, -81, 22, 162);
++    for (const y of [-81, 59]) g.fillRect(7, y, 75, 22);
++    if (i >= 2) g.fillRect(7, -11, 75, 22);
++    g.fillStyle = '#090d0f';
++    if (i === 1) g.fillRect(1, -91, 85, 35);
++    if (i >= 2) {
++      g.rotate(i === 2 ? 0.05 : -0.03);
++      g.fillRect(56, -87, 35, 173); g.fillRect(26, 50, 63, 39);
++    }
++    g.restore();
++  }
++  // Two fingers sticking up over the last slot, the wrist making the stem.
++  g.strokeStyle = '#ffc184'; g.lineCap = 'round'; g.lineWidth = 28;
++  for (const x of [148, 235]) {
++    g.beginPath(); g.moveTo(191, -71); g.lineTo(x, -185); g.stroke();
++  }
++  g.fillStyle = wash(g, -100, 216, '#ef985d', '#ffbd85', '#c27750');
++  g.beginPath(); g.roundRect(158, -102, 67, 93, 22); g.fill(); g.fillRect(169, -35, 45, 123);
++  g.fillStyle = '#135258'; g.fillRect(161, 59, 62, 56);
++  g.fillStyle = '#ffa62d'; g.fillRect(161, 65, 62, 11);
++});
+diff --git a/src/story/people/papers.ts b/src/story/people/papers.ts
+index 73d77680f23968e18779dfd13daf3740e09aacb7..dfc05112d65a52ce16faaf2d21d4f60bd8624388 100644
+--- a/src/story/people/papers.ts
++++ b/src/story/people/papers.ts
+@@ -1,6 +1,7 @@
+ import { allowed } from '../only';
+ import type { Flag, Scene } from '../types';
+ import { drawLetter, wrapped, YOURS, type Page } from './letter';
++import { board, roof } from './nightPhotos';
+ import { seeded } from './motion';
+ 
+ /**
+@@ -42,6 +43,7 @@ export function pageOf(scene: Scene, flags: ReadonlySet<Flag>): Page | undefined
+ }
+ 
+ const SCREEN: Record<string, Print> = {
++  'night-rota': roof, 'night-test': board,
+   /** All of our stops since Bahrain: quick ones when we are nowhere, slow ones near the front. The numbers are not told. */
+   'twelve-a': { key: 'stops', draw: (c) => {
+     const g = c.getContext('2d')!, W = c.width, H = c.height, r = seeded('stops'); g.fillStyle = '#0f1620'; g.fillRect(0, 0, W, H); g.fillStyle = '#e8eef5'; g.font = `600 ${W * 0.088}px sans-serif`; g.fillText('Stops since Bahrain', W * 0.06, H * 0.10);
+diff --git a/src/story/people/person.ts b/src/story/people/person.ts
+index 9c851c8eb0b5ae0a8db864930d608320044b30cd..98ac94529e4aaa3558031e734bba0b49fa30a2a2 100644
+--- a/src/story/people/person.ts
++++ b/src/story/people/person.ts
+@@ -151,6 +151,7 @@ export class Person implements Actor {
+       case 'give': if (prop) this.hold(prop); return go(2.1);
+       case 'take': { const s = go(2.4); if (prop) this.holding.fetch(prop, this.skin.props(prop), this.low === 'sit'); return s; }
+       case 'show': if (prop) this.hold(prop); return go(3.2);
++      case 'steer': case 'pat': case 'reset': return go(3.6);
+       case 'point': return go(2.0);
+       case 'handshake': return go(2.4);
+       case 'lift': return go(3.4);
+@@ -394,7 +395,26 @@ export class Person implements Actor {
+     const d = this.doing; if (!d) return [to, rate];
+     const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u)), turnTo = clamp(this.look2.yaw.x, -0.9, 0.9);
+     const aim = (a: Arm): Arm => { const b = [...a] as Arm, side = i ? -1 : 1, y = turnTo * 0.55 * side, c = Math.cos(y), s = Math.sin(y); for (const k of [0, 3, 6]) { const x = b[k], z = b[k + 2]; b[k] = x * c + z * s; b[k + 2] = z * c - x * s; } return b; };
+-    if (d.act === 'lift') {
++    if (d.act === 'steer' || d.act === 'pat' || d.act === 'reset') {
++      // Nine and three. Start every demonstration with the same grip.
++      let hand = [...DO.wheel] as Arm;
++      if (d.act === 'steer') {
++        const lock = Math.sin(Math.PI * ease(0.45, 2.8, u));
++        hand[1] += (i ? 1 : -1) * 0.16 * lock;
++        hand[0] -= 0.05 * lock;
++      } else if (d.act === 'pat' && i === 1) {
++        // Lift the thumb from the rim and pat it back down.
++        const lift = ease(0.6, 1.2, u) * (1 - ease(1.35, 1.62, u));
++        hand[12] -= 0.76 * lift;
++        hand[1] += 0.06 * lift;
++        hand[2] -= 0.04 * lift;
++      } else if (d.act === 'reset' && i === 0) {
++        const press = ease(0.9, 1.6, u) * (1 - ease(2.35, 2.9, u));
++        hand = mixArm(hand, DO.button, press);
++        hand[2] += 0.07 * Math.sin(Math.PI * ease(1.65, 2.2, u));
++      }
++      to = mixArm(to, hand, inout);
++    } else if (d.act === 'lift') {
+       const a = [...DO.lift] as Arm; a[1] += 0.05 * Math.sin(u * 5.2) * ease(0.7, 1.1, u); if (i === 1) to = mixArm(to, a, inout);
+     } else if (d.act === 'wave') {
+       if (i === 1) { const a = [...DO.wave] as Arm, s = Math.sin(u * 6.4); a[0] += 0.13 * s; a[3] += 0.30 * s; to = mixArm(to, a, inout); }
+diff --git a/src/story/scene/Shots.ts b/src/story/scene/Shots.ts
+index b2d86b5427ec75a93662a974b79b022f012bfb3c..7bfeb5ef4edf90312b807daeb40a991cfcf672e9 100644
+--- a/src/story/scene/Shots.ts
++++ b/src/story/scene/Shots.ts
+@@ -124,6 +124,15 @@ export class Shots {
+     return { eye, aim, fov, focus: who, stop: 2, creep: 0.09 };
+   }
+ 
++  /** A demonstration. Leave headroom and keep both hands clear of the subtitles,
++   * even when one reaches towards us and to the side. */
++  medium(who: THREE.Vector3, to: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean): Framing {
++    const s = this.side * (fromDriver ? 1 : -1);
++    const eye = this.pick(to, who, [24, 34, 15, -24].map((t) => t * s), [1.65, 1.48, 1.8], -0.06, others);
++    const aim = who.clone().lerp(to, 0.09); aim.y = who.y - 0.25;
++    return { eye, aim, fov: 35, focus: aim, stop: 4, creep: 0.05 };
++  }
++
+   /** Past one person, at the other. */
+   over(who: THREE.Vector3, past: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean): Framing {
+     const s = this.side * (fromDriver ? 1 : -1), far = who.distanceTo(past);
+diff --git a/src/story/types.ts b/src/story/types.ts
+index 58d08d37a487daf6118280c68f7c46eb66505fa0..d0897a437246dd36cdf2bc8eb36ef6f315cbafa0 100644
+--- a/src/story/types.ts
++++ b/src/story/types.ts
+@@ -21,11 +21,12 @@ export type Mood =
+  * scene is mostly seen from where the driver stands: people talk to you.
+  *
+  *   wide   the whole place                two     two people, from the side
++ *   medium the speaker's face and hands
+  *   close  the speaker's face             over    past your helmet, at the speaker
+  *   you    your helmet, listening         insert  a thing: the letter, a card, a tin
+  *   react  somebody who is not speaking (`on`)
+  */
+-export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
++export type Shot = 'wide' | 'two' | 'medium' | 'close' | 'over' | 'you' | 'insert' | 'react';
+ /** `post` is a letter as well: the one that comes for you at the end. */
+ export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen';
+ 
+@@ -49,12 +50,16 @@ export interface Only {
+   not?: Flag | Flag[];
+ }
+ 
++type Gesture = 'point' | 'lookaway' | 'wave' | 'steer' | 'reset' | 'pat';
++
+ export interface Line {
+   who: CastId;
+   /** What comes before it, in a brisk scene. Shown smaller, so that the question stands out. */
+   lead?: string;
+   text: string;
+   mood?: Mood;
++  /** Starts with the words. A silent movement between lines uses an Act. */
++  gesture?: Gesture;
+   shot?: Shot;
+   /** Who `react` looks at, or who is spoken to when it is not the driver. */
+   on?: CastId;
+@@ -66,7 +71,7 @@ export interface Line {
+ 
+ /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
+ export interface Act {
+-  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway' | 'lift' | 'wave' | 'spray';
++  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'handshake' | 'show' | 'lift' | 'spray' | Gesture;
+   who: CastId;
+   prop?: Prop;
+   shot?: Shot;
+diff --git a/src/ui/people/Portrait.ts b/src/ui/people/Portrait.ts
+index d1c1471baa2b1a9fb3a266201e6280421d9c65c7..505e8f50cc21febd36bb83a4c0ac370da64d9290 100644
+--- a/src/ui/people/Portrait.ts
++++ b/src/ui/people/Portrait.ts
+@@ -63,7 +63,7 @@ function load(file: string): Promise<ImageData> {
+ }
+ 
+ /** Nobody's team: there is no second picture to dye. */
+-const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub']);
++const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub', 'simulator']);
+ 
+ const finished = new Map<string, Promise<HTMLCanvasElement>>();
+ /** Enough for a full grid of drivers and the people around them. */
