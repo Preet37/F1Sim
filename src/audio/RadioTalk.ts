@@ -1,10 +1,12 @@
+import type { LapEnd, Split } from '../commentary/LapWatch';
 import type { RaceEvent, RaceWatch } from '../commentary/RaceWatch';
 import type { CarEntry } from '../race/CarEntry';
 import type { RaceEngine } from '../race/RaceEngine';
+import { getCompound } from '../data/tires';
 import { tyreHeat } from '../race/WheelData';
 import { whoFill } from './people';
 import { fill, type Fills } from './phrases';
-import { playerFills, radio, radioOnce, type AlertTone, type RadioTurn } from './radioLines';
+import { playerFills, radio, radioOnce, radioReady, type AlertTone, type RadioTurn } from './radioLines';
 import { cornerFill } from './said';
 import { RADIO } from './script/radio';
 
@@ -27,6 +29,8 @@ export interface RadioOutlet {
 }
 
 interface Want {
+  /** Not before this, and not while the commentators are talking. */
+  polite?: number;
   /** Chosen when it is said, if it depends on how things are by then. */
   key: string | (() => string);
   /** Read when it is said. Null when it is no longer true. */
@@ -55,9 +59,13 @@ export class RadioTalk {
   /** Seconds since coming out of the pits after a stop, until the place has been said. */
   private rejoining = -1;
   private approached = false;
+  /** The lap out of the pits that he has already talked about. */
+  private outLap = -1;
 
   constructor(
     private readonly engine: RaceEngine, private readonly watch: RaceWatch, private readonly out: RadioOutlet,
+    /** What the commentators are doing, or null when there are none. */
+    private readonly booth: () => 'talking' | 'quiet' | null = () => null,
   ) {
     this.lap = engine.playerCar?.lap ?? 0;
     this.strikes = engine.playerCar?.trackLimitStrikes ?? 0;
@@ -69,8 +77,11 @@ export class RadioTalk {
     this.clock += dt;
     this.quietFor = this.out.radioQuiet ? this.quietFor + dt : 0;
     for (const e of events) this.hear(e, me);
-    if (me.retired || me.finished || me.disqualified) { this.wants.length = 0; return; }
+    // Over the line for the last time in qualifying there is still something to hear.
+    const done = me.finished && this.engine.config.kind !== 'qualifying';
+    if (me.retired || done || me.disqualified) { this.wants.length = 0; return; }
     if (this.engine.config.kind === 'race' && this.engine.started) this.sense(me, dt);
+    if (this.engine.config.kind === 'qualifying') this.goingOut(me);
     this.speak(me);
   }
 
@@ -138,10 +149,95 @@ export class RadioTalk {
       case 'fastest': if (e.car === me) this.want('fastest.you', 7, 10, playerFills); return;
       case 'rain': this.want('rain.first', 7, 15, () => ({})); return;
       case 'undercut': if (e.by === me) this.want('undercut.won', 8, 12, () => ({ who: whoFill(e.on) })); return;
+      case 'lap-on': if (e.car === me && this.lastTry(me)) this.live('lap.final', 7, 5, playerFills(), 'warn'); return;
+      case 'split': if (e.car === me) this.sector(e.sector, e.split); return;
+      case 'lap-end': if (e.car === me) this.lapDone(me, e.end); return;
+      case 'lap-lost': if (e.car === me && e.why === 'deleted' && !this.lastTry(me)) this.live('lap.gone', 7, 12, {}, 'warn'); return;
+      case 'bumped':
+        if (e.car === me && engine.config.durationS - engine.time < 240 && !this.lastTry(me) && !this.watch.laps.flying(me)) this.live('lap.pushed', 8, 12, pos(), 'warn');
+        return;
       case 'pit-out': if (e.car === me) this.rejoining = 0; return;
       case 'flag': if (e.to === 'green') this.last.set('tyres.cold', this.clock); return;
       default:
     }
+  }
+
+  // --- A lap against the clock ------------------------------------------------------
+
+  /** Something that is only said once somebody has recorded it. The words are in `script/live.ts`. */
+  private live(key: string, weight: number, seconds: number, fills: Fills | (() => Fills), tone: AlertTone = 'info', so: () => boolean = () => true): boolean {
+    // Worked out again when it is said, because a gap does not wait for somebody to stop talking.
+    const now = typeof fills === 'function' ? fills : () => fills;
+    if (!radioReady(key, now())) return false;
+    this.want(key, weight, seconds, () => (so() ? now() : null), tone);
+    return true;
+  }
+
+  /**
+   * The same about a lap in qualifying, with the commentators first. What they shout is for
+   * the line itself, and he is the one who says the rest of it afterwards.
+   */
+  private after(...a: Parameters<RadioTalk['live']>): void {
+    if (this.live(...a)) this.wants[this.wants.length - 1].polite = this.clock + (this.booth() ? 1 : 0);
+  }
+
+  /** There is no time for another lap after the next one. */
+  private lastTry(me: CarEntry): boolean {
+    const { engine } = this;
+    return engine.time + (me.bestLapTime || engine.track.referenceLapTime) > engine.config.durationS;
+  }
+
+  /** What this one is for, somewhere on the way round to the start of it. */
+  private goingOut(me: CarEntry): void {
+    const { engine } = this;
+    const { cut } = this.watch.laps;
+    if (!me.onOutLap || me.inPitLane || me.lap === this.outLap || me.physics.speedMs < 20) return;
+    if (me.s < engine.track.length * 0.25 || me.s > engine.track.length * 0.7) return;
+    this.outLap = me.lap;
+    const top = engine.standings[0];
+    const safe = engine.standings[cut - 1];
+    const f = { ...playerFills(), pos: fill.pos(me.position), who: whoFill(top) };
+    if (cut && me.bestLapTime > 0 && me.position > cut && safe?.bestLapTime > 0) {
+      this.live('lap.out.cut', 6, 10, { ...f, gap: fill.dec(me.bestLapTime - safe.bestLapTime) }, 'warn');
+    } else if (me.bestLapTime > 0 && top === me) this.live('lap.out.pole', 6, 10, f);
+    else if (me.bestLapTime > 0 && me.bestLapTime - top.bestLapTime < 1.5) this.live('lap.out.target', 6, 10, { ...f, gap: fill.dec(me.bestLapTime - top.bestLapTime) });
+    else this.live('lap.out', 6, 10, f);
+  }
+
+  /** At the line of a sector. Nobody wants to be told in the last one that it is not going well. */
+  private sector(sector: 1 | 2, { delta, to }: Split): void {
+    const me = this.engine.playerCar;
+    if (delta === null || !to || to === me) return;
+    const f = { ...playerFills(), who: whoFill(to), gap: fill.dec(Math.abs(delta)) };
+    const level = Math.abs(delta) < 0.05;
+    const still = (): boolean => me!.currentSectorIndex === sector && !me!.currentLapInvalidated;
+    if (sector === 1) {
+      if (delta < 0.6) this.after(level ? 'lap.one.level' : delta < 0 ? 'lap.one.up' : 'lap.one.down', 6, 11, f, delta < 0 ? 'go' : 'info', still);
+    } else if (delta < 0.2) this.after(level || delta > 0 ? 'lap.two.close' : 'lap.two.up', 7, 10, f, 'go', still);
+  }
+
+  private lapDone(me: CarEntry, e: LapEnd): void {
+    const { laps } = this.watch;
+    // The flag has words of its own for a lap that changes nothing.
+    if (this.engine.over || laps.settled && !(e.improved && me.position === 1)) return;
+    const pos = me.position;
+    // Read off the board when he says it: the others come round a few seconds later.
+    const f = (): Fills => {
+      const { standings } = this.engine;
+      const o = standings[pos === 1 ? 1 : 0];
+      return { ...playerFills(), pos: fill.pos(pos), ...(o?.bestLapTime > 0 && o !== me ? { who: whoFill(o), gap: fill.dec(Math.abs(me.bestLapTime - o.bestLapTime)) } : {}) };
+    };
+    const same = (): boolean => me.position === pos;
+    // Nobody is told to go again when there is no again.
+    const last = this.engine.clockOut || me.finished;
+    if (last && (!e.improved || pos !== 1 && !e.through)) {
+      if (e.improved && e.gap !== null) this.after('lap.up.last', 7, 14, f, 'go', same);
+      return;
+    }
+    if (!e.improved) { this.after(pos === 1 ? 'lap.none.top' : 'lap.none', 7, 14, f, 'info', same); return; }
+    if (pos === 1) { this.after(laps.settled && !laps.cut ? 'lap.pole.sure' : 'lap.best', 9, 17, f, 'go', same); return; }
+    if (e.through && this.engine.config.durationS - this.engine.time < 260) this.after('lap.through', 7, 14, f, 'go', same);
+    else this.after(e.gap !== null && e.gap < 0.15 && pos <= 4 ? 'lap.near' : 'lap.up', 7, 14, f, 'go', same);
   }
 
   // --- Things that are simply so ----------------------------------------------------
@@ -210,9 +306,51 @@ export class RadioTalk {
     }
     this.strikes = me.trackLimitStrikes;
 
+    if (racing) this.long(me, ahead, behind);
     this.pits(me);
     this.rejoin(me, dt);
     if (me.lap !== this.lap) { this.lap = me.lap; this.newLap(me); }
+  }
+
+  /**
+   * What takes some laps: how old whose tyres are, how it is going, and what is there to be
+   * won at the end. One of these at a time, and then nothing like it for a while.
+   */
+  private long(me: CarEntry, ahead: CarEntry | undefined, behind: CarEntry | undefined): void {
+    const { engine, watch } = this;
+    if (this.ago('long') < 55 || this.quietFor < SPACE_S || me.pitRequested || me.lap < 3
+      || engine.raceControl.neutralisation !== 'none') return;
+    const left = (engine.config.laps || engine.track.def.raceLaps) - me.lap + 1;
+    const near = (c: CarEntry | undefined, gap: number, most: number): c is CarEntry => !!c && watch.running(c) && !c.inPitLane
+      && gap > 0.15 && gap < most && c.lapsDown === me.lapsDown;
+    const fore = near(ahead, me.interval, 3) ? ahead : null;
+    const back = near(behind, behind?.interval ?? 0, 3) ? behind : null;
+    const age = (c: CarEntry): number => c.physics.rearTires.lapsOnSet;
+    const f = (c: CarEntry, gap: number): Fills => ({
+      ...playerFills(), who: whoFill(c), gap: fill.dec(gap), laps: fill.n(left), tyres: fill.tyre(getCompound(c.compound).name), n: fill.n(Math.abs(age(me) - age(c))),
+    });
+    const say = (key: string, every: number, so: boolean, fills: () => Fills, weight = 4, tone: AlertTone = 'info', still: () => boolean = () => true): boolean => {
+      if (!so || this.ago(key) < every || !this.live(key, weight, 6, fills, tone, still)) return false;
+      this.last.set('long', this.clock);
+      return true;
+    };
+    const with_ = (c: CarEntry | null, front: boolean) => (): boolean => !!c && watch.running(c) && c.position === me.position + (front ? -1 : 1);
+    const dry = engine.weather.wetness < 0.1;
+    const late = left <= 6 && left >= 2;
+    const gain = watch.grid.indexOf(me.index) + 1 - me.position;
+    // What there is to win or to lose, once there are few laps left to do it in.
+    if (say('lead.press', 150, left <= 4 && late && me.position === 1 && !!back, () => f(back!, behind!.interval), 5, 'warn', with_(back, false))
+      || say('push.podium', 150, late && me.position === 4 && !!fore, () => f(fore!, me.interval), 5, 'go', with_(fore, true))
+      || say('push.points', 150, late && me.position === 11 && !!fore && !engine.config.sprint, () => f(fore!, me.interval), 5, 'go', with_(fore, true))
+      || say('hold.podium', 1e4, late && me.position <= 3 && me.position > 1 && !!back && !(fore && me.interval < behind!.interval), () => f(back!, behind!.interval), 5, 'warn', with_(back, false))
+      || say('push.late', 380, late && !!fore, () => f(fore!, me.interval), 5, 'go', with_(fore, true))) return;
+    if (say('tyres.theirs', 400, dry && !!fore && age(fore) - age(me) >= 3, () => f(fore!, me.interval), 4, 'go', with_(fore, true))
+      || say('tyres.newer', 400, dry && !!back && age(me) - age(back) >= 3, () => f(back!, behind!.interval), 4, 'warn', with_(back, false))) return;
+    if (say('lead.gap', 260, me.position === 1 && !!behind && watch.running(behind) && !behind.inPitLane && behind.interval > 1.5 && behind.interval < 40, () => f(behind!, behind!.interval))) return;
+    if (say('places.up', 1e5, gain >= 4 && watch.since0 > 150, () => ({ ...playerFills(), n: fill.n(gain) }), 4, 'go')) return;
+    const away = me.targetPitLap - me.lap;
+    say('plan.option', 1e5, dry && me.targetPitLap > 0 && away >= 3 && away <= 5 && me.lap > 5 && Math.min(me.physics.frontTires.wear, me.physics.rearTires.wear) > 0.5,
+      () => ({ lap: fill.n(me.targetPitLap) }));
   }
 
   private pits(me: CarEntry): void {
@@ -300,10 +438,12 @@ export class RadioTalk {
     for (let i = this.wants.length - 1; i >= 0; i--) if (this.wants[i].until < this.clock) this.wants.splice(i, 1);
     if (this.wants.length > 0) {
       this.wants.sort((a, b) => b.weight - a.weight);
-      const top = this.wants[0];
+      const booth = this.booth();
+      const top = this.wants.find((w) => w.polite === undefined || this.clock >= w.polite && booth !== 'talking');
+      if (!top) return;
       // A yellow flag does not wait for a story to end. The card decides who gives way.
       if (this.quietFor < (top.weight >= 8 ? 0 : top.weight >= 6 ? 1.5 : SPACE_S) && top.tone !== 'urgent') return;
-      this.wants.shift();
+      this.wants.splice(this.wants.indexOf(top), 1);
       const fills = top.fills();
       const turns = fills ? radio(typeof top.key === 'string' ? top.key : top.key(), fills) : [];
       if (turns.length === 0) return;

@@ -19,18 +19,20 @@ export const IDLE = {
   over: A([-0.42, -0.36, 0.46], [-0.90, 0.10, -0.42], [-0.35, -0.30, -0.90], 2.0, 0.34, 0.38, 0.25),
   /** Sitting: on the thighs, and loosely together. */
   lap: A([-0.02, -0.63, 0.62], [-0.25, -0.30, 0.95], [0, -1, -0.25], 0.55, 0.28, 0.34, 0.25),
+  /** On the keys of a laptop, on a desk. */
+  keys: A([-0.15, -0.265, 0.60], [-0.20, -0.22, 1], [-0.10, -1, -0.10], 0.50, 0.24, 0.30, 0.16),
   knot: A([-0.22, -0.62, 0.58], [-0.75, -0.25, 0.55], [-0.5, -0.2, -0.8], 0.8, 0.45, 0.55, 0.35),
 } satisfies Record<string, Arm>;
 
 /** What hands do while somebody speaks. */
 export const TALK: Record<string, { arm: Arm; both?: boolean; size?: number; beat: [number, number, number] }> = {
-  offer: { arm: A([0.06, -0.56, 0.58], [0.10, 0.06, 1], [-0.42, 0.90, 0], 0.35, 0.16, 0.26, 0.12), beat: [0.05, -0.10, 0.06] },
-  open: { arm: A([0.24, -0.55, 0.52], [0.42, 0.10, 0.90], [-0.30, 0.92, 0.18], 0.45, 0.12, 0.20, 0.05), both: true, beat: [0.10, -0.05, 0.05] },
+  offer: { arm: A([0.06, -0.56, 0.58], [0.10, 0.06, 1], [-0.80, 0.60, 0], 0.35, 0.16, 0.26, 0.12), beat: [0.05, -0.10, 0.06] },
+  open: { arm: A([0.24, -0.55, 0.52], [0.42, 0.10, 0.90], [-0.74, 0.66, 0.20], 0.45, 0.12, 0.20, 0.05), both: true, beat: [0.10, -0.05, 0.05] },
   blade: { arm: A([-0.06, -0.52, 0.62], [-0.12, 0.16, 1], [-1, 0.06, 0], 0.35, 0.10, 0.16, 0.12), beat: [0, -0.13, 0.05] },
   calm: { arm: A([0.08, -0.56, 0.58], [-0.04, 0.05, 1], [-0.10, -1, 0.1], 0.6, 0.12, 0.18, 0.10), beat: [0.02, -0.09, 0] },
   pinch: { arm: A([-0.05, -0.40, 0.58], [-0.25, 0.55, 0.80], [-0.75, -0.40, 0.45], 0.4, 0.62, 0.30, 0.75), beat: [0, -0.10, 0.07] },
   self: { arm: A([-0.33, -0.36, 0.36], [-0.93, 0.28, 0.10], [0, 0.02, -1], 0.6, 0.18, 0.22, 0.15), beat: [0.02, -0.03, 0.03], size: 1 },
-  aside: { arm: A([0.42, -0.50, 0.46], [0.66, 0.05, 0.74], [-0.10, 0.62, 0.75], 0.4, 0.14, 0.24, 0.10), beat: [0.12, 0.02, 0.02] },
+  aside: { arm: A([0.42, -0.50, 0.46], [0.66, 0.05, 0.74], [-0.50, 0.50, 0.55], 0.4, 0.14, 0.24, 0.10), beat: [0.12, 0.02, 0.02] },
   one: { arm: A([0.04, -0.34, 0.50], [-0.05, 0.92, 0.38], [-0.30, -0.20, 0.92], 0.35, 0.03, 0.95, 0.85), beat: [0, -0.10, 0.06] },
   cup: { arm: A([-0.10, -0.52, 0.56], [-0.35, 0.18, 0.90], [-0.86, 0.45, 0.1], 0.45, 0.30, 0.36, 0.25), both: true, beat: [0.03, -0.09, 0.05] },
   roll: { arm: A([-0.10, -0.46, 0.50], [-0.60, 0.20, 0.75], [-0.30, 0.55, -0.70], 0.5, 0.25, 0.34, 0.20), beat: [0.06, 0.05, 0.09] },
@@ -38,15 +40,15 @@ export const TALK: Record<string, { arm: Arm; both?: boolean; size?: number; bea
 export type Gesture = keyof typeof TALK;
 
 /** Both arms, left then right. */
-export type Stand = 'hang' | 'clasp' | 'hip' | 'hipLeft' | 'belt' | 'behind' | 'fold' | 'lap' | 'knot';
+export type Stand = 'hang' | 'clasp' | 'hip' | 'hipLeft' | 'belt' | 'behind' | 'fold' | 'lap' | 'knot' | 'keys';
 export const STANDS: Record<Stand, [Arm, Arm]> = {
-  hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], hipLeft: [IDLE.hip, IDLE.hang], belt: [IDLE.belt, IDLE.hang], behind: [IDLE.behind, IDLE.behindOver], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot],
+  hang: [IDLE.hang, IDLE.hang], clasp: [IDLE.claspOver, IDLE.clasp], hip: [IDLE.hang, IDLE.hip], hipLeft: [IDLE.hip, IDLE.hang], belt: [IDLE.belt, IDLE.hang], behind: [IDLE.behind, IDLE.behindOver], fold: [IDLE.under, IDLE.over], lap: [IDLE.lap, IDLE.lap], knot: [IDLE.knot, IDLE.knot], keys: [IDLE.keys, IDLE.keys],
 };
 
 const walks = (speed: number, step: number, swing: number, roll: number, stoop: number, bounce: number, wide: number, toe: number): Gait => ({ speed, step, swing, roll, stoop, bounce, wide, toe });
 /** Nobody walks like anybody else. Owen: long and loose, with his mind elsewhere. Ruth: small straight steps, hands that hardly move. Ivan: slow, wide, all shoulders. Rory: long steps with a spring in them. Walt: short ones, bent, with his toes out. Dominic: as if there were a mirror. */
 const GAITS: Record<string, Gait> = {
-  owen: walks(1.24, 1.03, 0.85, 0.9, 0.05, 1, 1, 0.12), ruth: walks(1.17, 0.88, 0.50, 0.75, 0, 0.7, 0.70, 0.06), ivan: walks(1.16, 1.0, 0.95, 1.5, 0.02, 0.9, 1.5, 0.22), rory: walks(1.36, 1.10, 1.25, 1.25, -0.01, 1.4, 0.9, 0.10),
+  owen: walks(1.24, 1.03, 0.85, 0.9, 0.05, 1, 1, 0.12), ruth: walks(1.15, 0.96, 0.50, 0.75, 0, 0.7, 0.70, 0.06), ivan: walks(1.16, 1.0, 0.95, 1.5, 0.02, 0.9, 1.5, 0.22), rory: walks(1.36, 1.10, 1.25, 1.25, -0.01, 1.4, 0.9, 0.10),
   walt: walks(0.98, 0.84, 0.60, 1.2, 0.10, 1.1, 1.35, 0.26), dominic: walks(1.26, 1.0, 0.85, 0.7, -0.02, 0.8, 0.9, 0.16), hanne: walks(1.30, 0.94, 0.80, 1.1, 0.03, 1, 0.65, 0.05), you: walks(1.25, 1.0, 1.0, 1.2, 0.02, 1, 1.15, 0.12),
 };
 export const gaitOf = (id: string): Gait => GAITS[id] ?? walks(1.26, 0.98, 0.9, 1, 0.02, 1, 1, 0.13);
@@ -60,10 +62,10 @@ export const feetOf = (id: string): Stance => FEET[id] ?? { wide: 0.10, toe: [0.
 /** Which of them suit whom, and how each likes to stand. `loose` puts the weight well over one leg, and looks round now and then. */
 export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: number; loose?: boolean }> = {
   owen: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
-  ruth: { stand: ['clasp', 'clasp', 'hang'], talk: ['calm', 'pinch', 'one', 'offer', 'blade'], lively: 0.5 },
+  ruth: { stand: ['clasp', 'clasp', 'hang'], talk: ['calm', 'pinch', 'one', 'blade'], lively: 0.5 },
   ivan: { stand: ['fold', 'hang'], talk: ['blade', 'offer', 'one', 'calm', 'self'], lively: 0.7 },
   rory: { stand: ['hang', 'hip', 'hang'], talk: ['open', 'aside', 'offer', 'self', 'roll', 'cup'], lively: 1.1 },
-  walt: { stand: ['behind', 'clasp', 'hang'], talk: ['offer', 'cup', 'self', 'calm', 'roll'], lively: 0.6 },
+  walt: { stand: ['clasp', 'hang', 'clasp'], talk: ['offer', 'cup', 'self', 'calm', 'roll'], lively: 0.6 },
   hanne: { stand: ['clasp', 'hang'], talk: ['pinch', 'blade', 'roll', 'cup', 'one'], lively: 0.9 },
   dominic: { stand: ['clasp', 'hang', 'clasp'], talk: ['open', 'offer', 'calm', 'cup', 'aside'], lively: 0.8 },
   engineer: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
@@ -80,7 +82,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
 
 /** Movements that are asked for. */
 export const DO = {
-  reach: A([-0.06, -0.34, 0.86], [-0.05, 0.10, 1], [-0.55, 0.78, 0], 0.3, 0.32, 0.36, 0.35),
+  reach: A([-0.06, -0.34, 0.86], [-0.05, 0.10, 1], [-0.80, 0.58, 0], 0.3, 0.32, 0.36, 0.35),
   shake: A([-0.14, -0.50, 0.80], [-0.10, 0.02, 1], [-1, 0.08, 0], 0.3, 0.26, 0.34, 0.05),
   point: A([-0.05, -0.10, 0.94], [0, 0.04, 1], [-0.55, -0.82, 0], 0.4, 0.0, 1.0, 0.85),
   /** Clear of a tin or a box that the other hand has. */
@@ -91,6 +93,6 @@ export const DO = {
 } satisfies Record<string, Arm>;
 
 /** A cup over the head: past the face, not through it, and where it ends up. From between the shoulders, like every place a thing is carried. */
-export const LIFT = { over: [0, 0.02, 0.62], up: [0, 0.455, 0.175], tip: -0.10, out: 0.70 } as const;
+export const LIFT = { over: [0, 0.02, 0.62], up: [0, 0.56, 0.23], tip: -0.10, out: 0.30 } as const;
 /** The champagne: from the belt, over the heads of the other two. */
-export const SPRAY = { at: [0.03, -0.25, 0.278], turn: [0.54, 0, 0.24], out: 0.60 } as const;
+export const SPRAY = { at: [0.03, -0.25, 0.305], turn: [0.52, 0, 0.24], out: 0.60 } as const;

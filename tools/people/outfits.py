@@ -278,7 +278,7 @@ def booklet(at, turn, size, cover, band):
 
 def badge_on(c, spec, sh):
     """Somebody who runs a team has its mark on the lapel."""
-    if 'suit' in spec:
+    if 'suit' in spec and not spec.get('press'):
         c.imprint('badge', (.096, sh[1] - .088), .025)
 
 
@@ -302,7 +302,7 @@ def rival(v, w, M, spec):
 
 def open_shirt(v, w, M, sh, body_, lining, gap=.0020):
     """The front of a shirt with its top button undone: inside a jacket, but with its collar out over it."""
-    s, lab = ready('outfit_male_casualsuit01', v, w, M); at = lab[s.tri[:, 0]]; size = lambda i: (at == i).sum(); body_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .1 and s.p[lab == i, 0].min() < 0 < s.p[lab == i, 0].max()), key=size); neck_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .5), key=size)
+    s, lab = ready('outfit_male_casualsuit01', v, w, M); at = lab[s.tri[:, 0]]; size = lambda i: (at == i).sum(); body_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .04 and s.p[lab == i, 0].min() < 0 < s.p[lab == i, 0].max()), key=size); neck_i = max((i for i in range(lab.max() + 1) if s.p[lab == i, 1].min() > .44), key=size)
     s.extra = np.repeat((lab == neck_i).astype(float)[:, None], 4, 1); keep = (lab == neck_i) | ((lab == body_i) & (s.p[:, 1] > .25) & (np.abs(s.p[:, 0]) < .115) & (s.p[:, 2] > -.01)); s = choose(s, keep); collar = s.extra[:, 0] > .5; s.extra = None; s.p = over(body_, s.p, gap)
     for i, z in enumerate(s.p):
         if z[2] > .0:

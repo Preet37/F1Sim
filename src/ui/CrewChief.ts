@@ -33,7 +33,7 @@ import {
  * WHY THE ROLES ARE LISTED AND NOT JUST DRAWN
  * ===========================================================================
  *
- * Twenty-one people is a scrum. Watching it at full speed, even from overhead,
+ * Twenty-three people is a scrum. Watching it at full speed, even from overhead,
  * you cannot tell the wheel-off man from the wheel-on man — they are a metre
  * apart, doing opposite things, in the same colour kit.
  *
@@ -54,14 +54,15 @@ const ROLE_NOTE: Record<PitRole, string> = {
   'spare-jack': 'Waits with a second jack in case the first one fails.',
   'stabiliser': 'Holds the car still while the guns are pulling at it.',
   'front-wing': 'Adjusts the front wing, or changes the whole nose.',
-  'spotter': 'Watches the pit lane for cars the driver cannot see.',
+  'spotter': 'Watches the pit lane and turns the light green.',
+  'fire': 'Stands by with a fire extinguisher, just in case.',
 };
 
 /** The order the legend reads in: the wheels first, because they are the stop. */
 const ROLE_ORDER: PitRole[] = [
   'gun', 'wheel-off', 'wheel-on',
   'front-jack', 'rear-jack', 'spare-jack',
-  'stabiliser', 'front-wing', 'spotter',
+  'stabiliser', 'front-wing', 'spotter', 'fire',
 ];
 
 const WHEEL_NAME: Record<WheelCorner, string> = {
@@ -262,7 +263,7 @@ export function buildCrewChief(
     const card = el('div', 'cc-role', grid);
     const head = el('div', 'cc-role-head', card);
     el('span', 'cc-role-n', head, String(count));
-    el('span', 'cc-role-name', head, role === 'gun' ? 'Wheel gun' : (role[0].toUpperCase() + role.slice(1)).replace(/-/g, ' '));
+    el('span', 'cc-role-name', head, role === 'gun' ? 'Wheel gun' : role === 'fire' ? 'Fire watch' : (role[0].toUpperCase() + role.slice(1)).replace(/-/g, ' '));
     el('p', 'cc-role-note', card, ROLE_NOTE[role]);
   }
 

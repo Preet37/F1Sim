@@ -76,6 +76,7 @@ import type { MarketSort } from './career/DriverRatings';
 import { decisionList, newsFeed } from './ui/Briefing';
 import { phonePage, phoneTile } from './ui/Phone';
 import { askedBy, atTheRail, lastWord, type RailQuestion } from './career/AtTheRail';
+import { onThursday, thursdayQuestions } from './career/MediaDay';
 import { keepWatched } from './career/Feed';
 import { toldBefore } from './career/OnAir';
 import type { Tone } from './career/Said';
@@ -103,7 +104,7 @@ import {
   weekendMinutes, weekendPlan,
 } from './career/Weekend';
 import { championshipGrid, roundPoints, sprintGrid, sprintPoints, type SprintResult } from './career/Season';
-import { prepareCars, releaseFirst, updatePlayerGrip } from './career/OnTrack';
+import { prepareCars, updatePlayerGrip } from './career/OnTrack';
 import { jobLaps, JOB_IDS } from './career/PracticeJobs';
 import { PracticeCard, practiceJobs } from './ui/PracticeCard';
 import { AudioEngine } from './audio/AudioEngine';
@@ -136,8 +137,9 @@ import { actorOf, playCareerTalk } from './story/careerTalk';
 import { hasActor } from './story/people';
 import { effectNotes } from './story/pressScene';
 import { playPress } from './story/pressTalk';
-import { stagedScenes } from './story/ScenePlayer';
+import { stagedScenes, type SceneOptions } from './story/ScenePlayer';
 import { StoryMode, type StoryHost } from './story/StoryMode';
+import { talkAnswer } from './audio/spoken';
 import type { StoryRun } from './story/StoryRun';
 import { PitStopPrompt } from './ui/PitStopPrompt';
 import { clearPitOrder } from './race/PitStop';
@@ -887,7 +889,7 @@ class Game {
       tab: 'Paddock',
       where: 'Crew chief',
       title: 'The stop',
-      sub: 'Twenty-one people, four wheels, about two seconds. '
+      sub: 'Twenty-three people, four wheels, about two seconds. '
         + 'Slow it down and watch who is waiting for whom.',
       back: () => this.showGarage(team.id),
     });
@@ -2657,7 +2659,7 @@ class Game {
       || resumable.sessions.slice(0, resumable.index).some((x) => (x as SessionConfig).kind !== 'practice'));
     if (!resumable || !counts || this.goesLeft(resumable) > 0) {
       this.button(resumable ? 'Start Weekend Again' : 'Race Weekend', actions, () => {
-        if (!resumable) { this.startWeekend(circuit.id); return; }
+        if (!resumable) { this.thursday(() => this.startWeekend(circuit.id)); return; }
         void ask('Start this weekend again?',
           'You are part-way through it. The sessions you have driven, and your place on the grid, will be lost.'
           + (career.season.tiers[career.tier].sprint ? ' The sprint is over, so its result stands.' : '')
@@ -5286,6 +5288,7 @@ class Game {
       this.setScreen('racing');
     }, 'btn ghost');
 
+    engine.runs?.hurry();
     this.runningOut = {
       label, bar: fill, detail,
       startedAt: performance.now(),
@@ -5334,7 +5337,7 @@ class Game {
       // A car that has stopped or been withdrawn (Art. B4.3.2) is never going
       // to set another lap, so waiting for it would hold the exit open for the
       // whole segment — including, always, the player's own.
-      if (c.retired || c.withdrawn || (c.bestLapTime > 0 && c.lap >= 3)) ready++;
+      if (c.retired || c.withdrawn || (engine.runs ? engine.runs.settled(c) : c.bestLapTime > 0 && c.lap >= 3)) ready++;
     }
     // With the clock out, the laps already started still count.
     return clamp(Math.max(engine.over ? 1 : Math.min(byClock, 0.99), ready / cars.length), 0, 1);
@@ -5551,7 +5554,6 @@ class Game {
         this.engine.fitStartingTyres();
         this.applyPlayerSetup(this.engine);
         if (this.career) prepareCars(this.engine, this.playerDriverId(), this.career.ready);
-        releaseFirst(this.engine);
       }
       this.applyAids();
       this.input.setOwnGears(this.settings.manualGears);
@@ -7021,7 +7023,7 @@ class Game {
       const mine = this.career ? playerHelmet(this.career.state) : player.driver.id === 'you' ? this.profiles.active?.helmet : undefined;
       this.ceremony(engine, engine.standings.slice(0, 3).map((c) => ({
         first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
-        number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
+        number: c.driver.raceNumber, nationality: c === player && this.career ? this.career.state.player.nationality : c.driver.nationality, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
         face: c === player && (this.career || player.driver.id === 'you') ? this.profiles.active?.face : null,
       })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser, waits));
       return;
@@ -7523,7 +7525,7 @@ class Game {
         const d = grid.find((g) => g.id === id), team = d ? getTeam(d.teamId) : getTeam(s.teamId), name = nameOf(id);
         return {
           first: name.first, last: name.last, team: team.shortName, colour: team.colour, accent: team.accent,
-          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id), face: id === me ? s.player.face : null,
+          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, nationality: id === me ? s.player.nationality : d?.nationality, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id), face: id === me ? s.player.face : null,
         };
       }), circuit, result.wetRace ?? false, () => this.showPodium(result, onContinue));
       return;
@@ -7606,10 +7608,43 @@ class Game {
     });
   }
 
+  /** The press conference before a weekend, in the room and behind the table. On most weekends there is one, and it can be skipped. */
+  private thursday(then: () => void): void {
+    const career = this.career;
+    if (!career || !onThursday(career)) { then(); return; }
+    if (this.profiles.active?.face === undefined && this.profiles.active) { this.askFace(() => this.thursday(then)); return; }
+    this.setScreen('presser');
+    this.screenRoot.replaceChildren();
+    const questions = thursdayQuestions(career), circuit = getCircuit(career.currentCircuitId);
+    this.saveCareer();
+    void playPress(document.getElementById('app') as HTMLElement, {
+      questions, room: true, light: 'day', askedByWren: 99, where: circuit.name + '. Thursday, the press conference.',
+      answer: (q, i) => {
+        const { effects } = questions[q].answers[i];
+        career.applyPressEffects(effects);
+        this.saveCareer();
+        return { notes: effectNotes(effects), last: null };
+      },
+    }, { ...this.pressLook(career), speak: this.people().rail(true) }).catch((err) => console.warn('The press conference cannot be staged', err)).then(() => {
+      if (this.career === career && this.screen === 'presser') then();
+    });
+  }
+
+  /** How the player looks in front of a camera. */
+  private pressLook(career: Career): SceneOptions {
+    const team = findTeam(career.state.world, career.state.teamId) ?? getTeam(career.state.teamId);
+    return {
+      low: () => this.renderer.menuQuality === 'low',
+      team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber, driver: career.state.player.lastName },
+      helmet: () => career.state.player.helmet,
+      face: () => this.profiles.active?.face,
+      sound: this.audio.room,
+    };
+  }
+
   /** The questions over the rail in the paddock. False when it cannot be drawn, and nothing has been said. */
   private async stagePress(career: Career, result: RoundResult, questions: readonly RailQuestion[]): Promise<boolean> {
     if (questions.length === 0) return true;
-    const team = findTeam(career.state.world, career.state.teamId) ?? getTeam(career.state.teamId);
     const said: Tone[] = [];
     try {
       await playPress(document.getElementById('app') as HTMLElement, {
@@ -7622,14 +7657,7 @@ class Game {
           this.saveCareer();
           return { notes: effectNotes(a.effects), last: q === questions.length - 1 ? lastWord(career, said) : null };
         },
-      }, {
-        low: () => this.renderer.menuQuality === 'low',
-        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
-        helmet: () => career.state.player.helmet,
-        face: () => this.profiles.active?.face,
-        sound: this.audio.room,
-        speak: this.people().rail(),
-      });
+      }, { ...this.pressLook(career), speak: this.people().rail() });
       return true;
     } catch (err) {
       console.warn('The questions cannot be staged', err);
@@ -7816,7 +7844,7 @@ class Game {
         return out;
       }, {
         low: () => this.renderer.menuQuality === 'low',
-        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber },
+        team: { colour: team.colour, accent: team.accent, name: team.shortName, number: career.state.player.raceNumber, driver: career.state.player.lastName },
         helmet: () => career.state.player.helmet,
         face: () => this.profiles.active?.face,
         sound: this.audio.room,
@@ -7839,7 +7867,8 @@ class Game {
     void say(moment.text);
     buildStory(body, moment, (i) => {
       const out = career.answerStory(moment, i);
-      void say(out.reply);
+      const mine = talkAnswer(moment.event.id, i);
+      void (mine ? this.people().answer(moment.event.id, mine) : Promise.resolve()).then(() => say(out.reply));
       this.saveCareer();
       this.spacer(actions);
       this.button('Continue', actions, then, 'btn primary').focus();

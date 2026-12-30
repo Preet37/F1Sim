@@ -25,6 +25,7 @@ import type { Driver } from '../data/teams';
  * The second is the early exit. A qualifying segment exists to rank cars on
  * their best lap, and once every car has completed an out-lap and two timed
  * laps, another six minutes of circulating almost never changes the order. So
+ * nobody waits about in the garage here (`SessionRuns.hurry`) and
  * the simulation stops there rather than running the clock down, which is what
  * turns a 540-second segment into roughly 340 seconds of simulation. The
  * remaining time is not skipped in a race: a race has to reach its own end.
@@ -77,6 +78,7 @@ export class HeadlessSession {
     // result is what that driver would plausibly have done. A car with no
     // controller at all would simply sit in its garage and qualify last.
     this.engine = new RaceEngine(def, { ...config, playerIndex: -1 }, field);
+    this.engine.runs?.hurry();
     this.playerDriverId = playerDriverId;
   }
 
@@ -110,8 +112,8 @@ export class HeadlessSession {
     for (const c of cars) {
       // A withdrawn car (Art. B4.3.2) is never going to set a lap, so waiting
       // for it would hold the early exit open for the whole segment.
-      if (c.retired || c.withdrawn
-        || (c.bestLapTime > 0 && c.lap >= QUALIFYING_TIMED_LAPS + 1)) ready++;
+      if (c.retired || c.withdrawn || (this.engine.runs ? this.engine.runs.settled(c)
+        : c.bestLapTime > 0 && c.lap >= QUALIFYING_TIMED_LAPS + 1)) ready++;
     }
     return ready / cars.length;
   }

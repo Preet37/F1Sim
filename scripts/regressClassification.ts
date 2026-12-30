@@ -119,6 +119,14 @@ eq(liveGapCell(run({ position: 1, bestLapTime: 0 }), null, { bestLapTime: 0 }, f
 eq(liveGapCell(run({ position: 6, bestLapTime: 0, onOutLap: true }), run({}), quickest, false),
   'Out Lap',
   'a car circulating on an out-lap is not being timed, and the board says which');
+for (const [what, car, text] of [
+  ['waiting in its garage', { inPitLane: true, onOutLap: true }, 'IN PIT'],
+  ['on its first timed lap', { startedFlyingLap: true }, 'Fast Lap'],
+  ['on its way in without a time', { startedFlyingLap: true, onInLap: true }, 'In Lap'],
+  ['in the garage with a time', { bestLapTime: 90.104, inPitLane: true, onOutLap: true }, '+0.342'],
+] as const) {
+  eq(liveGapCell(run({ position: 7, bestLapTime: 0, ...car }), run({}), quickest, false), text, `a car ${what}`);
+}
 eq(liveGapCell(run({ position: 4, bestLapTime: 90.9, retired: true }), run({}), quickest, false),
   '+1.138',
   'a car in the barrier keeps its lap and its deficit — there is no DNF in qualifying');

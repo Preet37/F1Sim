@@ -171,6 +171,8 @@ export class Body {
     }
   }
 
+  /** How far each forearm is turned round itself, and each hand bent on it. For a check: a real one goes only so far. */
+  readonly wrists = [{ roll: 0, bend: 0 }, { roll: 0, bend: 0 }];
   private arm(i: 0 | 1, a: Arm, shrug: number, breath: number, by: V): void {
     const s = i === 0 ? 'L' : 'R', side = i === 0 ? 1 : -1, r = this.armRest[i], B = this.at, lock = this.locks[i], held = lock?.k ?? 0, L = this.armLength;
     // Where a thing wants the wrist, in the same numbers as any other place for it.
@@ -185,7 +187,9 @@ export class Body {
     this.p[arm].copy(this.off[arm]).applyQuaternion(this.q[B['clavicle' + s]]).add(this.p[B['clavicle' + s]]);
     const S = this.p[arm], [l1, l2] = r.lengths;
     const to = v1.set(a[0] * side, a[1], a[2]).multiplyScalar(L).applyQuaternion(f); if (lock && held > 0) to.lerp(v2.copy(lock.p).sub(S), held); to.add(by); let d = to.length(); const line = v2.copy(to).divideScalar(d || 1); d = clamp(d, Math.abs(l1 - l2) + 0.03, (l1 + l2) * 0.999);
-    const pole = v3.set((0.22 + a[9] + this.wide[i]) * side, -0.55, -0.80).applyQuaternion(f); pole.addScaledVector(line, -pole.dot(line)).normalize();
+    // An elbow looks behind while the arm hangs, at the floor while it reaches out, and ahead once the hand is over the shoulder.
+    const over = ease(-0.05, 0.60, w4.copy(line).applyQuaternion(qa.copy(f).invert()).y);
+    const pole = v3.set((0.22 + a[9] + this.wide[i]) * side, lerp(-0.55, -0.35, over), lerp(-0.80, 0.80, over)).applyQuaternion(f); pole.addScaledVector(line, -pole.dot(line)).normalize();
     const cos = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sin = Math.sqrt(1 - cos * cos);
     const A = v4.copy(line).multiplyScalar(cos).addScaledVector(pole, sin).normalize(), hinge = v5.copy(line).cross(pole).normalize();
     const wrist = v6.copy(S).addScaledVector(line, d), F = v7.copy(S).addScaledVector(A, l1).sub(wrist).negate().normalize();
@@ -195,7 +199,10 @@ export class Body {
     const fd = v8.set(a[3] * side, a[4], a[5]).normalize().applyQuaternion(f), k = fd.dot(F);
     if (k < 0.45) fd.addScaledVector(F, (0.45 - k) * 1.25).normalize();
     const palm = v9.set(a[6] * side, a[7], a[8]).normalize().applyQuaternion(f), Qh = basis(fd, palm, qc).multiply(r.hand).clone(); if (lock && held > 0) Qh.slerp(lock.q, held);
-    const rel = qd.copy(Qf).invert().multiply(Qh), axis = v10.copy(r.f), along = rel.x * axis.x + rel.y * axis.y + rel.z * axis.z; let roll = 2 * Math.atan2(along, rel.w); if (roll > Math.PI) roll -= 2 * Math.PI; if (roll < -Math.PI) roll += 2 * Math.PI;
+    const rel = qd.copy(Qf).invert().multiply(Qh), axis = v10.copy(r.f), along = rel.x * axis.x + rel.y * axis.y + rel.z * axis.z; 
+    // They were made with the back of the hand to the hip, so a hanging one is most of half a turn from that. It is counted from there: the other way round would wring the sleeve.
+    let roll = 2 * Math.atan2(along, rel.w); roll = wrap(roll - HANGS * side) + HANGS * side;
+    this.wrists[i].roll = roll * side - HANGS; this.wrists[i].bend = Math.acos(clamp(w4.copy(r.f).applyQuaternion(Qh).dot(F), -1, 1));
     this.put(B['fore' + s], qe.copy(Qf).multiply(qg.setFromAxisAngle(axis, roll * 0.30)));
     this.put(B['twist' + s], qe.copy(Qf).multiply(qg.setFromAxisAngle(axis, roll * 0.68)));
     this.put(B['hand' + s], Qh);
@@ -240,10 +247,12 @@ function closest(a: V, b: V, c: V, d: V): [number, number] {
   const u = c1.copy(b).sub(a), v = c2.copy(d).sub(c), w = c3.copy(a).sub(c), uu = u.dot(u), vv = v.dot(v), uv = u.dot(v), uw = u.dot(w), vw = v.dot(w), den = uu * vv - uv * uv;
   const s = den > 1e-9 ? clamp((uv * vw - vv * uw) / den, 0, 1) : 0.5, t = clamp((uv * s + vw) / vv, 0, 1); return [clamp((uv * t - uw) / uu, 0, 1), t];
 }
+/** How far a forearm is from how it was made when the arm hangs and the thumb is ahead, in radians. */
+const HANGS = -2.8;
 /** Metres an arm is moved at the most. */
 const FAR = 0.24;
 const c0 = vec(), c1 = vec(), c2 = vec(), c3 = vec();
-const w0 = vec(), w1 = vec(), w2 = vec(), w3 = vec(), qo = new THREE.Quaternion();
+const w0 = vec(), w1 = vec(), w2 = vec(), w3 = vec(), w4 = vec(), qo = new THREE.Quaternion();
 const v1 = vec(), v2 = vec(), v3 = vec(), v4 = vec(), v5 = vec(), v6 = vec(), v7 = vec(), v8 = vec(), v9 = vec(), v10 = vec();
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), qd = new THREE.Quaternion(), qe = new THREE.Quaternion(), qg = new THREE.Quaternion(), tq = new THREE.Quaternion(), ta = new THREE.Quaternion(), tb = new THREE.Quaternion();
 const e = new THREE.Euler(0, 0, 0, 'YXZ'), m = new THREE.Matrix4(), b1 = vec(), b2 = vec(), b3 = vec();

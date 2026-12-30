@@ -63,7 +63,7 @@ import type { TrackSpline } from '../track/TrackSpline';
  * buffer above and then cost nothing at all, for ever, which is the whole
  * reason for merging rather than instancing them.
  *
- * The twenty-one who actually work on a car are NOT here. They are in
+ * The twenty-three who actually work on a car are NOT here. They are in
  * `PitCrew.ts`, instanced and animated, and there is exactly one such crew:
  * they come over the wall when their car is on its way in and go back
  * afterwards. This file used to build them too — eleven figures at each of ten
@@ -805,10 +805,11 @@ export function buildPaddock(
     //
     // So what is left here is the people who really are always there — a couple
     // of mechanics inside the box, and the engineers on the pit wall stand —
-    // and the twenty-one who do the work arrive with the car. See `PitCrew.ts`.
+    // and the twenty-three who do the work arrive with the car. See `PitCrew.ts`.
     const inside: [number, number, PostureName, number][] = [
-      [-6.2, 3.4, 'stand', 0.35],
-      [6.6, 4.1, 'stand', -0.5],
+      // Between the spare car and the two that race: those stand here in a session.
+      [-2.8, 5.4, 'stand', 0.35],
+      [2.8, 5.9, 'stand', -0.5],
       [-half + 3.6, z1 - 2.2, 'ready', 2.4],
     ];
     const crewN = low ? 1 : inside.length;

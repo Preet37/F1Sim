@@ -4,7 +4,7 @@ import {
   type Grip, type Hand, type Side, type Size, type Stance,
 } from './CrewPose';
 import {
-  DRIVER_GRIP, FRONT_JACK, GUN_GRIP, GUN_HOOP, HUBS, HUB_Y, JACK_HANDLE_M, JACK_HANDS_M, REAR_JACK, jackAngle, type JackPlan,
+  CONTROL_HOLD_M, DRIVER_GRIP, FRONT_JACK, GUN_GRIP, GUN_HOOP, HUBS, HUB_Y, JACK_HANDLE_M, JACK_HANDS_M, REAR_JACK, jackAngle, type JackPlan,
 } from './PitKit';
 import { FRONT_LIFT_M, REAR_LIFT_M, carOnJacks, makeOnJacks } from './CarOnJacks';
 import type { CornerClock, CrewStation } from '../race/PitStopChoreography';
@@ -249,6 +249,9 @@ export class CrewMoves {
   readonly wheels: Prop[] = Array.from({ length: 8 }, makeProp);
   readonly jacks: { front: JackProp; rear: JackProp; spareFront: JackProp; spareRear: JackProp };
   readonly drivers: Prop[] = [0, 1].map(makeProp);
+  /** What the light is worked from, and the two extinguishers. */
+  readonly control = makeProp();
+  readonly bottles: Prop[] = [0, 1].map(makeProp);
   /** The front wing coming off and the one going on, as the origin of the car each belongs to. */
   readonly wings: Prop[] = [0, 1].map(makeProp);
   /** True while a corner of the car has no wheel of its own on it. */
@@ -279,7 +282,7 @@ export class CrewMoves {
     this.jack(cue, FRONT_JACK, this.jacks.front, cue.jackFront);
     this.jack(cue, REAR_JACK, this.jacks.rear, cue.jackRear);
     this.frontWings(cue);
-    const seen = { spare: 0, wing: 0 };
+    const seen = { spare: 0, wing: 0, fire: 0 };
     this.crew.forEach((c, i) => {
       const p = this.people[i];
       switch (c.role) {
@@ -291,6 +294,7 @@ export class CrewMoves {
         case 'spare-jack': this.spare(cue, p, i, seen.spare++); break;
         case 'stabiliser': this.steady(cue, p, i, Math.sign(c.x) * cue.outward); break;
         case 'front-wing': this.wing(cue, p, i, Math.sign(c.x) * cue.outward, seen.wing++); break;
+        case 'fire': this.fire(cue, p, i, seen.fire++); break;
         default: this.spotter(cue, p, i); break;
       }
       this.shuffle(cue, p.stance, i % 2 as Side);
@@ -705,16 +709,24 @@ export class CrewMoves {
     const { t, outward: o } = cue;
     // Out of the way of a wing that is on its way to the garage, and not in the pillar.
     const st = stand(p.stance, o * (cue.noseChange ? 3.30 : 2.50), cue.noseChange ? -0.35 : 3.15, o > 0 ? -2.3 : 2.3, { lean: 0.04, stagger: 0.14, lead: LEFT });
-    // An arm up while the car may not go.
-    const up = during(t, 0.25, 0.70) * (1 - during(t, cue.dropTo, cue.dropTo + 0.28));
-    const arm: Side = o > 0 ? LEFT : RIGHT, other = (1 - arm) as Side;
-    st.tilt += (arm === LEFT ? -1 : 1) * 0.04 * up;
-    shiftTo(p.hands[arm], idleGrip(this.free[i][0], st, p.size, arm, 'hang'), idleGrip(this.held[i][0], st, p.size, arm, 'up'), up, 0);
-    const box = idleGrip(this.free[i][1], st, p.size, other, 'ready'); box.shut = 0.8;
-    shiftTo(p.hands[other], box, box, 0);
+    // Both hands on the unit, head up; a thumb goes down on it when the car may leave.
+    const press = during(t, cue.dropTo - 0.10, cue.dropTo + 0.02) * (1 - during(t, cue.dropTo + 0.25, cue.dropTo + 0.6)), c = this.control, [r, l] = this.held[i];
+    besideChest(st, p.size, 0, -0.25 - 0.02 * press, 0.33, c.at); _e.set(0.30, st.yaw + st.twist * 0.6, 0); c.turn.setFromEuler(_e); c.shown = true;
+    for (const s of [RIGHT, LEFT] as const) this.barOn(s === LEFT ? l : r, c, _b.set(s === LEFT ? CONTROL_HOLD_M : -CONTROL_HOLD_M, 0, 0), _c.set(s === LEFT ? -0.25 : 0.25, 0.35, 1).normalize());
+    shiftTo(p.hands[RIGHT], r, r, 0); shiftTo(p.hands[LEFT], l, l, 0);
     // Up the lane until the car is in, then over the car, then up the lane again for the next one.
     _c.set(-o * 3, 1.0, -14).lerp(_b.set(0, 0.6, 0), during(t, 0, 0.4) * (1 - during(t, cue.dropFrom - 0.9, cue.dropFrom - 0.4)));
     this.watch(cue, p, _c, 0.0, 0);
+  }
+
+  /** Standing by at the mouth of the garage with an extinguisher hanging from one hand. */
+  private fire(cue: Cue, p: Person, i: number, which: number): void {
+    const o = cue.outward, x = o * (which ? 3.70 : 2.62), z = which ? -2.75 : -3.62, st = stand(p.stance, x, z, o * (which ? -1.15 : -0.62), { lean: 0.05, wide: 0.05, stagger: 0.12, lead: which as Side });
+    const arm: Side = which ? RIGHT : LEFT, other = (1 - arm) as Side, b = this.bottles[which], f = _f.set(Math.sin(st.yaw), 0, Math.cos(st.yaw));
+    besideChest(st, p.size, (arm === LEFT ? 1 : -1) * 0.27, -0.585, 0.10, b.at); _e.set(0, st.yaw, 0); b.turn.setFromEuler(_e); b.shown = true;
+    const g = onBar(this.held[i][0], b.at, f); shiftTo(p.hands[arm], g, g, 0);
+    const rest = idleGrip(this.free[i][0], st, p.size, other, 'hang'); shiftTo(p.hands[other], rest, rest, 0);
+    this.watch(cue, p, _c.set(0, 0.6, -1.0), 0.4, 0);
   }
 
   // --- After it has gone -----------------------------------------------------------------------------

@@ -237,7 +237,7 @@ const BEND = /* glsl */`
 
 /** The suit itself. `rig` when the figure is bent on the GPU. */
 export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0 });
   const helmeted = who === 'crew';
   if (typeof document !== 'undefined') {
     const read = (url: URL): THREE.Texture => {
@@ -248,7 +248,7 @@ export function crewMaterial(rig: THREE.Texture | null, who: Figure = 'crew'): T
     };
     m.map = read(who === 'crew' ? new URL('./crew/crew-kit.webp', import.meta.url) : new URL('./crew/staff-kit.webp', import.meta.url));
     m.normalMap = read(who === 'crew' ? new URL('./crew/crew-folds.webp', import.meta.url) : new URL('./crew/staff-folds.webp', import.meta.url));
-    m.normalScale.set(1.2, -1.2);
+    m.normalScale.set(who === 'crew' ? 2.1 : 1.2, who === 'crew' ? -2.1 : -1.2);
   }
   m.onBeforeCompile = (s) => {
     if (rig) s.uniforms.uRig = { value: rig };
@@ -280,7 +280,11 @@ ${rig ? '' : 'varying float vBare;'}`)
           ${helmeted ? 'shine = clamp(kitAt.a * 2.0 - 1.0, 0.0, 1.0);' : ''}
         #endif
         diffuseColor.rgb = vMain * kit.r + vAccent * kit.g + vec3(${PALE}) * kit.b + vec3(${DARK});
-        ${rig ? '' : 'if (vBare > 0.5) diffuseColor.rgb = pow(kit, vec3(2.2)) * vMain;'}
+        ${rig ? '' : `
+        // Where a cap or a headset is painted on the skin under it, there is only skin. Between nothing and skin: clothes without a team's stripes, and hair.
+        if (vBare > 0.7) diffuseColor.rgb = (max(kit.r, max(kit.g, kit.b)) - min(kit.r, min(kit.g, kit.b)) > 0.55 ? vec3(0.87, 0.50, 0.31) : kit.r < 0.45 ? vec3(0.60, 0.30, 0.20) : pow(kit, vec3(2.2))) * vMain;
+        else if (vBare > 0.38) diffuseColor.rgb = vMain;
+        else if (vBare > 0.12) diffuseColor.rgb = vMain * (kit.r + 0.86 * kit.g + 0.93 * kit.b) + vec3(${DARK});`}
         #if defined(USE_NORMALMAP_TANGENTSPACE) && ${helmeted ? 1 : 0}
           // How deep in a fold it is: the third channel, since a normal needs only two.
           diffuseColor.rgb *= mix(0.32, 1.0, texture2D(normalMap, vNormalMapUv).b);

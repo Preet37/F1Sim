@@ -1,4 +1,5 @@
 import type { EffectNote, StoryMoment } from '../career/Events';
+import { talkAnswer } from '../audio/spoken';
 import type { Place } from '../career/story/types';
 import { portraitFile } from '../ui/people/Portrait';
 import { MANNER, SAME, breaths } from './careerLines';
@@ -45,7 +46,7 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
     slips: moment.slips,
     beats: [
       ...said(who, moment.text, OPENING, mood),
-      { ask: moment.choices.map((c) => ({ say: c.text, ...(c.hint && { hint: c.hint }), then: [] })) },
+      { ask: moment.choices.map((c, i) => ({ say: c.text, aloud: { written: talkAnswer(moment.event.id, i) ?? c.text }, ...(c.hint && { hint: c.hint }), then: [] })) },
     ],
   };
 }

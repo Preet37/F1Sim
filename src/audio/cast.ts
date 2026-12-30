@@ -39,11 +39,8 @@ export interface VoiceSpec {
   acted?: Readonly<Record<string, string>>;
   /** Kilobits a second, on average. */
   kbps: number;
-  /** Samples a second, and where the recording stops, Hz. A radio needs very little. */
-  rate: 16000 | 24000;
-  low?: number;
-  /** How hard the mp3 encoder thinks, 0 to 9. More is not always better: see CAREER. */
-  effort?: number;
+  /** How much of the voice goes into the file at a time, thousandths of a second. Longer is smaller. */
+  frame: 20 | 40 | 60;
 }
 
 const st = (speed: number, pitch: number, range: number, gain = 0): Style => ({ speed, pitch, range, gain });
@@ -80,12 +77,12 @@ const PLAYED: Readonly<Record<Mood, string>> = {
 const acts = (who: string, other: Partial<Record<Mood, string>> = {}): Record<string, string> =>
   Object.fromEntries(Object.entries({ ...PLAYED, ...other }).map(([mood, clip]) => [mood, who + '-' + clip]));
 
-/** Who is acted, and in which files. Everything else is read, by the older model, until it is recorded again. */
+/** Who is acted, and in which files. Anybody who is not here is read by the older model. */
 export const ACTED: Readonly<Record<string, RegExp>> = {
-  colour: /^(show$|at-)/,
+  colour: /./,
   'driver-f': /./,
   engineer: /./,
-  lead: /^(show$|at-)/,
+  lead: /./,
   'driver-m': /./,
   'you-m': /^story-/,
   ruth: /^story-/,
@@ -105,17 +102,13 @@ const MAN = { am_puck: 0.55, am_liam: 0.45 };
 const WOMAN = { af_heart: 0.7, af_bella: 0.3 };
 
 /** Everything through a headset is recorded small, and clean: the game adds the radio. */
-export const HEADSET = { kbps: 15, rate: 16000, low: 4200 } as const;
+export const HEADSET = { kbps: 13, frame: 60 } as const;
 const RADIO = { accent: 'en-gb', ...HEADSET } as const;
-const BOOTH = { kbps: 22, rate: 24000 } as const;
-/**
- * A career has hours of talk in it, so each hour is kept smaller, whoever is talking.
- * With so few bits, an encoder that thinks less and a voice that stops at 5 kHz both come
- * closer to the original, measured with PESQ on lines of three people.
- */
-export const CAREER = { kbps: 17, rate: 16000, low: 5000, effort: 5 } as const;
+const BOOTH = { kbps: 18, frame: 40 } as const;
+/** A career has hours of talk in it, so each hour is kept smaller, whoever is talking. */
+export const CAREER = { kbps: 14, frame: 60 } as const;
 const TALK = { accent: 'en-gb', ...CAREER } as const;
-const SCENE = { accent: 'en-gb', kbps: 32, rate: 24000 } as const;
+const SCENE = { accent: 'en-gb', kbps: 20, frame: 40 } as const;
 
 /** The player, in the helmet, is the same person as in the story: `you-m` or `you-f`. */
 const helmeted = (who: string): Record<string, string> => ({ calm: who + '-helmet', sharp: who + '-sharp', flat: who + '-flat', dry: who + '-wry', happy: who + '-joy' });
@@ -193,6 +186,8 @@ export const CAST = {
   teo: { mix: { af_nova: 0.5, bf_lily: 0.5 }, ...TALK, acted: acts('teo', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.03, styles: moods(1.15, 1.04, 1.2) },
   /** Marguerite Osei, sixty-eight, from Kumasi. Direct, and never late. */
   marguerite: { mix: { af_sarah: 0.45, af_alloy: 0.55 }, ...TALK, acted: acts('marguerite', { dry: 'talk', amused: 'talk', laugh: 'talk', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 0.92, age: 0.35, styles: moods(0.96, 0.9, 1.05) },
+  /** Whoever runs a press conference, over the loudspeakers of the room. */
+  host: { mix: { bf_alice: 0.45, af_sky: 0.55 }, ...TALK, styles: moods(1.06, 1, 1) },
   /** Priya Raman, thirty-six, from Leicester. Makes films, and has a day to make this one in. */
   priya: { mix: { hf_beta: 0.45, bf_emma: 0.55 }, ...TALK, acted: acts('priya', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.01, styles: moods(1.12, 1, 1.25) },
   /** Gordon Pike, fifty-five. Writes for the paper that people read on the train. */

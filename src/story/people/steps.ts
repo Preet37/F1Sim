@@ -70,7 +70,7 @@ export function turnTrip(from: Place, to: Place, feet: [Place, Place], pace = 1,
 
 export function walkTrip(from: Place, to: Place, feet: [Place, Place], speed: number, tall: number, track: Track, gait: Gait, how: Stance = EVEN): Trip {
   const D = track.long, d0 = wrap(from.yaw - track.at(0).yaw), d1 = wrap(to.yaw - track.at(D).yaw);
-  const n = Math.max(1, Math.round(D / ((0.29 + 0.25 * speed) * tall * gait.step))), L = D / n;
+  const n = Math.max(1, Math.round(D / ((0.285 + 0.225 * speed) * tall * gait.step))), L = D / n;
   // Speed up, hold, slow down. A table turns distance back into time.
   const up = 0.5, off = 0.62, v = Math.min(speed, D / ((up + off) / 2 + 0.05)), hold = Math.max(0, D / v - (up + off) / 2), T = up + hold + off;
   const ramp = (x: number): number => x * x * x - x * x * x * x / 2;                  // what smoothstep covers
@@ -108,7 +108,7 @@ export function feetAfter(trip: Trip): [Place, Place] {
 }
 
 /** The toes come up to meet the floor with the heel. Behind, the heel comes up first and slowly, while the other foot is on its way, and only then does the foot push off. */
-const STRIKE = 0.36, RISE = -0.34, PUSH = -0.70;
+const STRIKE = 0.36, RISE = -0.20, PUSH = -0.90;
 
 /** A foot in the middle of a trip. `heel` and `ball` are how far behind and ahead of the ankle it touches the floor, `ankle` how high the ankle sits. */
 export function footAt(trip: Trip, foot: 0 | 1, t: number, heel: number, ball: number, ankle: number, out: FootPose): FootPose {
@@ -132,7 +132,7 @@ export function footAt(trip: Trip, foot: 0 | 1, t: number, heel: number, ball: n
     out.tip = PUSH * next.size * (1 - ease(0.05, 0.62, u)) + STRIKE * next.size * ease(0.45, 0.95, u); out.down = false;
     return out;
   }
-  const strike = STRIKE * size * (1 - ease(0, 0.13, t - landed)), off = next ? t - next.from : -9, push = next ? next.size * (RISE * ease(-0.34, -0.06, off) + (PUSH - RISE) * ease(-0.13, 0.03, off) / ease(-0.13, 0.03, 0)) * ease(0, Math.min(0.3, next.from), t) : 0;
+  const strike = STRIKE * size * (1 - ease(0, 0.13, t - landed)), off = next ? t - next.from : -9, push = next ? next.size * (RISE * ease(-0.24, -0.06, off) + (PUSH - RISE) * ease(-0.13, 0.03, off) / ease(-0.13, 0.03, 0)) * ease(0, Math.min(0.3, next.from), t) : 0;
   ankleOf(last, strike > 0.001 ? strike : push, out); out.down = true;
   return out;
 }

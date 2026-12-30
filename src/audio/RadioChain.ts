@@ -27,6 +27,8 @@ import { clamp, clamp01 } from '../core/MathUtils';
 export const BAND_LOW_HZ = 300;
 /** Top of it. 3.4 kHz is the classic telephony/comms ceiling. */
 export const BAND_HIGH_HZ = 3400;
+/** What the speaker in the helmet still plays. Above the band, so that the band itself does not change. */
+export const SPEAKER_HZ = 5000;
 /** Second-order sections cascaded at each end. Three is 36 dB/octave. */
 export const BAND_ORDER = 3;
 
@@ -297,6 +299,14 @@ export class RadioChain {
     // metallic edge that no radio has.
     shaper.oversample = '2x';
     node = node.connect(shaper);
+    // Bending a wave makes treble that the band had taken out, and a loud, lively voice makes a
+    // lot of it. A headset has a small speaker that cannot play it.
+    const speaker = ctx.createBiquadFilter();
+    speaker.type = 'lowpass';
+    speaker.frequency.value = SPEAKER_HZ;
+    speaker.Q.value = BUTTERWORTH_Q_DB;
+    node = node.connect(speaker);
+    this.sections.push(speaker);
 
     // --- Limiting ----------------------------------------------------------
     this.limiter = ctx.createDynamicsCompressor();

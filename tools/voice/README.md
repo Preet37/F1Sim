@@ -25,7 +25,7 @@ works in a fresh clone too, without recording everything again.
 |---|---|
 | `--only radio,at-*` | some packs, by name |
 | `--share 0/2` and `--share 1/2`, with `--no-pack` | half the work each, for two at once. Then `--pack-only` |
-| `--loose out/` | every line as an mp3 of its own as well, to listen to |
+| `--loose out/` | every line as an ogg of its own as well, to listen to |
 | `--threads 4` | how much of the computer to use |
 
 The voice itself is kept in `.cache/raw`, so making the files smaller or bigger (`kbps` in `cast.ts`)
@@ -70,6 +70,7 @@ its `id` in what `--script` writes.
 | What | Where |
 |---|---|
 | Engineer and driver | `src/audio/script/radio.ts` |
+| A lap in qualifying and the laps of a fight | `src/audio/script/live.ts` for the radio, `src/commentary/script/live.ts` for the commentators |
 | The two commentators | `src/commentary/script/race.ts`, and what the player told the press in `told.ts` |
 | Names, numbers, corners, parts | `src/audio/names.ts`, `src/audio/said.ts` |
 | The story | `src/story/script/` |
@@ -77,7 +78,9 @@ its `id` in what `--script` writes.
 | Who sounds like what | `src/audio/cast.ts` |
 | Words that need help | `say.txt`: a word and its sounds |
 
-`lines.ts` collects all of them. **To add a source**, call `add({ pack, voice, style, parts })` in it
+`lines.ts` collects all of them. `npm run probe:commentary -- --missing`
+lists what has no recording yet. Until it has one, a line is not chosen by the commentators, and on
+the radio it does not take the place of one that has. **To add a source**, call `add({ pack, voice, style, parts })` in it
 once for each line. `parts` is the whole sentence; a part with a `clip` name is kept, a part without
 one is only spoken so that the others are in the middle of a sentence. `clipOf(voice, style, text)`
 makes the name, and the game finds the recording with the same call.
@@ -100,7 +103,7 @@ For lines that are not in the game yet, or to try something out:
       { "id": "hurry", "voice": "ruth", "style": "hard", "speed": 1.1, "text": "The bank rings at nine." }
     ]
 
-    ve/bin/python tools/voice/record.py --model ... --voices ... --list mine.json --pack test --out /tmp/voices --loose /tmp/voices/mp3
+    ve/bin/python tools/voice/record.py --model ... --voices ... --list mine.json --pack test --out /tmp/voices --loose /tmp/voices/ogg
 
 `speed` is a factor on the style's own. Voices and styles are the ones in `cast.ts`.
 
@@ -144,7 +147,7 @@ const speak = voices.talk(moment.event.id, moment.speaker.id, actorOf(moment));
 
 ## The file
 
-`F1VX`, the length of the table (uint32, little end first), the table as JSON, then mp3 after mp3.
+`F1VX`, the length of the table (uint32, little end first), the table as JSON, then one sound after another, each an Ogg file with Opus in it. `ffmpeg` makes them.
 `clips[id] = [offset, bytes, ms, pre, words, mouth]`: `pre` is where the first loud sample is in
 milliseconds, `words` when each word after the first starts in hundredths of a second, and `mouth` a
 letter for a shape and a base-36 digit for how many fortieths of a second it lasts.

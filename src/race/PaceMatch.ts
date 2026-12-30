@@ -48,7 +48,9 @@ export class PaceMatch {
     this.mine.push(lap);
     // The better of the last two: one missed corner is not what somebody can do.
     const pace = Math.min(...this.mine.slice(-2));
-    const theirs = cars.filter((c) => c !== me && !c.retired && !c.inPitLane && !c.onOutLap && c.lastLapTime > 0)
+    const theirs = cars.filter((c) => c !== me && !c.retired && c.lastLapTime > 0
+      // A car that comes and goes in practice has only fast laps to its name.
+      && (c.run !== null || (!c.inPitLane && !c.onOutLap)))
       .map((c) => c.lastLapTime).sort((a, b) => a - b);
     // Their last lap was partly driven at the level before.
     if (theirs.length < ENOUGH_CARS || this.lapsSinceMove < 2) return null;

@@ -75,6 +75,7 @@ export class Person implements Actor {
   /** How much they are talking, which comes and goes, and the nod on a stressed word, which starts at rest. */
   private talk = 0; private readonly knock = new Follow();
   private trip: Trip | null = null; private tripAt = 0;
+  still = false;
   private place: Place = { x: 0, z: 0, yaw: 0 };
   private set = { x: 0, z: 0, yaw: 0 };
   private feet: [Place, Place];
@@ -116,6 +117,7 @@ export class Person implements Actor {
   private both(): [Place, Place] { return [beside(this.place, 0, this.stance), beside(this.place, 1, this.stance)]; }
   private get habit(): (typeof HABITS)[string] { return HABITS[this.id] ?? HABITS.owen; }
 
+  typing?: boolean;
   eyes(out: V): V {
     this.object.updateWorldMatrix(true, false);
     this.body.place('eyeL', out).add(this.body.place('eyeR', v0)).multiplyScalar(0.5);
@@ -256,7 +258,7 @@ export class Person implements Actor {
     }
     const G = this.gait, lean = this.weight.x.step(this.weight.to, 1.9 * this.pace(), dt) * still * (1 - low), breath = Math.sin(t * (1.45 + 0.35 * (T.pace - 1)) + D[0].value(t, 0.1) * 0.7) * (1 + 0.3 * (T.pace - 1));
     const giggle = this.laugh.step(this.face.feeling === 'laugh' ? 1 : 0, 3, dt) * Math.max(0, Math.sin(t * 24)) * (0.55 + 0.45 * D[1].value(t, 0.6));
-    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.050 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low) + 0.035 * w;
+    const h = P.hip, over = this.habit.loose ? 1.6 : 1; h.x = lean * 0.050 * over + 0.006 * D[2].value(t, 0.3) * still + this.sway(stride, w); h.z = 0.008 * D[3].value(t, 0.27) * still - 0.012 * T.back * 8 * still * (1 - low) + 0.062 * w;
     // The side that carries is the high one, standing and walking, and the shoulders go the other way.
     h.roll = lean * 0.080 * over + this.sway(stride, w) * 2.6; h.yaw = -lean * 0.06 - stride * 0.12 * (0.6 + 0.4 * G.roll); h.pitch = 0.02 * w;
     P.knees = 0.05 + 0.16 * sat + 0.12 * squat; for (const l of this.skin.lap) l.influences[l.at] = low;
@@ -267,8 +269,9 @@ export class Person implements Actor {
       if (squat > 0.001) { const f = this.foot[1], k = squat; f.x -= s * 0.24 * k; f.z -= c * 0.24 * k; f.tip = -0.75 * k; f.lift = B.ball * Math.sin(0.75 * k) - B.ankle * (1 - Math.cos(0.75 * k)) + 0.05 * Math.sin(Math.PI * Math.sqrt(k)); }
     } else h.y = 0;
     const most = B.reach(this.foot, this.place, { x: h.x, z: h.z, yaw: h.yaw, roll: h.roll }) - B.hipHeight;
-    // Walking, the knee that carries gives a little, and the hips follow a softer line than the legs allow.
-    const want = h.y - 0.004 - (0.034 - 0.012 * G.bounce) * w - G.stoop * 0.12 * w, soft = 0.0015 + 0.010 * w; h.y = Math.min(want, most) - soft * Math.log(1 + Math.exp(-Math.abs(want - most) / soft));
+    // Walking, the hips are carried over a leg that is all but straight, highest in the middle of the step, and lowest with both feet down.
+    const want = h.y - 0.004 - 0.007 * w - G.stoop * 0.10 * w, soft = 0.0015; h.y = Math.min(want, most) - soft * Math.log(1 + Math.exp(-Math.abs(want - most) / soft));
+    if (this.trip && w > 0.01 && low < 0.01) h.y = Math.min(most, lerp(h.y, this.carriedOver(t, h, want), w));
 
     this.gazeAt(dt);
     const f = this.face, talk = this.talk += ((this.speaking ? 1 : 0) - this.talk) * (1 - Math.exp(-5 * dt)), nod = this.nodding(t) + this.knock.step(f.beat * talk, 14, dt) * 0.14 * T.nod, b = P.back;
@@ -283,9 +286,25 @@ export class Person implements Actor {
     this.moveArms(dt, t, stride, w, sat);
     f.update(dt, this.speaking, -this.eye.pitch);
     P.jaw = this.jaw * f.now.open;
-    this.dealing(); B.room = sat > 0.4 ? 0.6 : 2.5;
+    this.dealing(); B.room = sat > 0.4 || this.held?.kind === 'camera' ? 0.5 : 2.5;
     B.apply(P, this.place, () => this.holding.step(dt, this.carried(t), 0.006 * f.beat, this.doing?.act === 'spray' ? 16 : 7.5));
     this.aimEyes(dt); this.paint();
+  }
+
+  private readonly later: [FootPose, FootPose] = [{ x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }, { x: 0, z: 0, yaw: 0, lift: 0, tip: 0, down: true }];
+  /**
+   * How high the hips are now, on a line without a corner in it. From one step to the next the legs allow a row of arches that meet in a
+   * point; the lowest of what is just behind and just ahead, and then the middle of that, is under every arch and has no points. It is also
+   * what bends the knee that has just taken the weight, and the one behind that is about to leave the floor.
+   */
+  private carriedOver(t: number, h: Pose['hip'], want: number): number {
+    const B = this.body, trip = this.trip!, high: number[] = [], n = 3, by = 0.062 / n / Math.sqrt(this.gait.speed); let sum = 0;
+    for (let k = -2 * n; k <= 2 * n; k++) {
+      const u = t - this.tripAt + k * by, place = trip.body(clamp(u, 0, trip.seconds)); for (const i of [0, 1] as const) footAt(trip, i, u, B.heel, B.ball, B.ankle, this.later[i]);
+      high.push(Math.min(want, B.reach(this.later, place, h) - B.hipHeight));
+    }
+    for (let k = 0; k <= 2 * n; k++) sum += Math.min(...high.slice(k, k + 2 * n + 1));
+    return sum / (2 * n + 1);
   }
 
   /** The hips go over the foot that is down. */
@@ -348,12 +367,13 @@ export class Person implements Actor {
   private moveArms(dt: number, t: number, stride: number, w: number, sat: number): void {
     const H = this.habit, T = this.face.temper, f = this.face;
     if (t > this.standAt && !this.speaking) { this.standAt = t + 9 + this.r() * 14; this.stand = H.stand[Math.floor(this.r() * H.stand.length)]; }
-    const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.off || this.sling || this.doing?.with || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
+    const next: Stand = sat > 0.4 ? (this.typing !== undefined ? 'keys' : this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.off || this.sling || this.doing?.with || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
     // From behind the back to the front, and the other way, hands go round by the sides.
     if (next !== this.stood) { if ((next === 'behind') !== (this.stood === 'behind')) this.round = t + 0.75; this.stood = next; }
-    const how: Stand = t < this.round ? 'hang' : next, base = STANDS[how];
+    // Beside a thing in the other hand there is no folding of hands: the free one hangs.
+    const how: Stand = this.still || t < this.round || (this.held && !this.held.model.holds[0] && ['clasp', 'fold', 'belt'].includes(next)) ? 'hang' : next, base = STANDS[how];
     // One hand takes the other when it is in front, and not from the hip straight through the stomach.
-    this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch' && (this.holding.folded || this.armNow[1][2] > base[1][2] * 0.7));
+    this.holding.folds((how === 'clasp' || how === 'knot' || how === 'behind') && !this.gesture && !this.doing && this.low !== 'crouch' && (this.holding.folded || (how === 'behind' ? this.armNow[1][2] < base[1][2] * 0.7 : this.armNow[1][2] > base[1][2] * 0.7)));
     // Gestures come and go with the talk.
     const size = T.hands * (0.6 + 0.4 * H.lively);
     if (this.gesture && t > this.gesture.until) { const more = this.speaking && this.r() < 0.35 + 0.45 * size; if (more) this.gesturing(t, size); else { this.gesture = null; this.restUntil = t + (0.5 + this.r() * 3.2) / (0.4 + size); } } else if (!this.gesture && this.speaking && t > this.restUntil && f.stressed && !this.doing && w < 0.3) { if (this.r() < 0.25 + 0.7 * size) this.gesturing(t, size); else this.restUntil = t + 0.8 + this.r(); }
@@ -361,12 +381,13 @@ export class Person implements Actor {
       let to = [...base[i]] as Arm, rate = 7.2 * this.pace();
       if (how === 'hang' && w > 0.01) {
         // A pendulum from the shoulder: nearly straight behind, and the elbow gives as it comes forward.
-        const fwd = (i ? 1 : -1) * stride * this.gait.swing, on = Math.max(0, fwd), turn = 0.05 + (fwd > 0 ? 0.40 : 0.34) * fwd, long = 0.985 - 0.045 * on, hand = turn + 0.12 + 0.45 * on;
-        to[2] = lerp(to[2], long * Math.sin(turn), w); to[1] = lerp(to[1], -long * Math.cos(turn), w); to[0] -= 0.05 * w * on; to[4] = lerp(to[4], -Math.cos(hand), w); to[5] = lerp(to[5], Math.sin(hand), w); if (w > 0.2) rate = 26;
+        const fwd = (i ? 1 : -1) * stride * this.gait.swing, on = Math.max(0, fwd), turn = 0.10 + (fwd > 0 ? 0.36 : 0.32) * fwd, long = 0.972 - 0.034 * on, hand = turn + 0.12 + 0.45 * on;
+        to[2] = lerp(to[2], long * Math.sin(turn), w); to[1] = lerp(to[1], -long * Math.cos(turn), w); to[0] += w * (0.035 - 0.07 * on); to[4] = lerp(to[4], -Math.cos(hand), w); to[5] = lerp(to[5], Math.sin(hand), w); if (w > 0.2) rate = 40;
       }
       to[0] += 0.012 * this.drift[i].value(t, 0.4); to[2] += 0.014 * this.drift[i + 2].value(t, 0.33); to[11] += 0.06 * this.drift[i + 4].value(t, 0.25); to[10] += 0.08 * this.drift[i + 6].value(t, 0.3);
+      if (how === 'keys' && this.typing) { const beat = (s: number): number => Math.max(0, Math.sin(t * s + i * 2.1) * Math.sin(t * s * 0.37 + i)), go = this.drift[i].value(t, 0.5) > -0.35 ? 1 : 0; to[10] += 0.34 * beat(15) * go; to[11] += 0.26 * beat(19) * go; to[1] += 0.012 * beat(12) * go; to[0] += 0.035 * this.drift[i + 2].value(t, 1.1); }
       if (this.gesture?.hands[i] && !this.holding.busy(i)) {
-        const g = TALK[this.gesture.kind], k = clamp(0.35 + 0.75 * (g.size ?? size), 0.4, 1.12), a = [...g.arm] as Arm; to = mixArm(to, a, 1); to[1] = lerp(-0.86, a[1], Math.min(1, k)); to[2] *= lerp(0.75, 1, k); to[0] *= k; rate = lerp(6, 9.5, clamp(size, 0, 1)) * this.pace();
+        const g = TALK[this.gesture.kind], k = clamp(0.35 + 0.75 * (g.size ?? size), 0.4, 1.12), a = [...g.arm] as Arm; to = mixArm(to, a, 1); to[1] = lerp(-0.86, a[1], Math.min(1, k)); if (this.seat && to[1] < -0.40) to[1] = -0.40; to[2] *= lerp(0.75, 1, k); to[0] *= k; rate = lerp(6, 9.5, clamp(size, 0, 1)) * this.pace();
         to[0] += 0.05 * this.drift[i].value(t, 0.7) * k; to[1] += 0.05 * this.drift[i + 2].value(t, 0.8) * k; to[4] += 0.12 * this.drift[i + 5].value(t, 0.6);
         if (f.stressed) { const j = f.beat * k * (0.7 + 0.6 * this.r()) * 9; this.pushV[i].x += g.beat[0] * j; this.pushV[i].y += g.beat[1] * j; this.pushV[i].z += g.beat[2] * j; }
       }
@@ -422,7 +443,7 @@ export class Person implements Actor {
     const m = this.held?.model, d = this.doing; if (!m) return HANDS; const rest = this.reading && m.read ? m.read : m.carry; if (!d) return rest; const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u));
     if (d.act === 'take' && !d.with) { if (this.low === 'sit' && u < 1.0) return u < 0.78 ? DRAWER : OUT; if (this.low !== 'sit' && u < 0.95) return u < 0.30 ? POCKET : CLEAR; }
     // Not before the right hand is off it.
-    if (d.act === 'handshake' && d.with && u > -0.35 && u < SHAKE.off + 0.45) return { ...m.carry, at: [m.carry.at[0] + 0.19, m.carry.at[1] - 0.05, m.carry.at[2]] };
+    if (d.act === 'handshake' && d.with && u > -0.35 && u < SHAKE.off + 0.45) return { ...m.carry, at: [m.carry.at[0] + 0.19, m.carry.at[1] - 0.05, m.carry.at[2]], turn: [m.carry.turn[0], m.carry.turn[1] + 0.35, m.carry.turn[2]] };
     if (d.act === 'show' || (d.act === 'give' && !d.with)) return inout > 0.5 ? (d.act === 'show' && m.read) || m.show : rest;
     if (d.act === 'lift') {
       // Out in front and then up: the straight way goes through the head.
@@ -451,7 +472,7 @@ const HANDS: Carry = { at: [0, 0, 0], turn: [0, 0, 0], out: 0.3 };
 /** Up and clear of the lap, before it comes across. */
 const OUT: Carry = { at: [-0.16, -0.28, 0.34], turn: [1.0, 0, 0.1], out: 0.25 };
 /** Where a thing comes from that somebody takes out: under the edge of the desk, or beside the coat. */
-const DRAWER: Carry = { at: [-0.19, -0.345, 0.31], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.32, -0.34, 0.17], turn: [1.3, 0, 0.3], out: 0.45 };
+const DRAWER: Carry = { at: [-0.19, -0.345, 0.31], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.32, -0.34, 0.17], turn: [1.3, -0.25, 0.3], out: 0.45 };
 /** Past the front of the coat with it, before it is turned up to be read. */
-const CLEAR: Carry = { at: [-0.26, -0.27, 0.40], turn: [0.9, 0, 0.15], out: 0.40 };
+const CLEAR: Carry = { at: [-0.26, -0.27, 0.40], turn: [0.9, -0.28, 0.15], out: 0.40 };
 const v0 = vec(), v1 = vec(), v2 = vec(), va = vec(), qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');

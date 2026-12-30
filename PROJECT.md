@@ -250,6 +250,23 @@ how the smoothed steering feels.
 - `TESTING.md` was last changed on 27 December. It does not know the pre-race show, the arcs, the new damage or the new sounds.
 - The root holds two of the owner's own files, `whatF126has.md` and a screenshot of 3 August. Leave them.
 
+### 0.10 Practice and qualifying: where the other cars are
+
+The owner: *"I don't see any of the other cars almost ever. They're not in the pit."* Every computer car
+used to be put on the road in the first minute (`releaseFirst`), and none came back in. Now:
+
+- **`src/race/SessionRuns.ts`** holds each car's run: garage, leaving, out, push, cool, in, arriving. Races have no
+  `SessionRuns` (`engine.runs` is null) and are the same as before, step for step.
+- **`src/race/GaragePath.ts`** is the way over the garage floor. A car drives out forwards, and is pushed back in along
+  the same kind of curve. No physics there, and no jumps.
+- **Slow cars let fast ones by.** `planMeeting` works out where they will meet and picks a pace that puts it on
+  a straight; right behind, the slow one lifts and stays on one side. `AIPerception.slowLap`, `giveSide` and a
+  neighbour's `easy` and `aside` are the same thing seen from the wheel.
+- **`runs.hurry()`** is for a session nobody watches (`HeadlessSession`, skip to the result): one lap each, no slow laps.
+- **Watched and skipped sessions differ.** In a watched one a car can lose a second or two behind somebody.
+- **Under about four laps of session nobody can come back in**: out, one lap and in again takes three and a half.
+- `npm run probe:sessions` checks all of it, with the player standing still and with the player driving.
+
 ---
 
 ## 1. What this is

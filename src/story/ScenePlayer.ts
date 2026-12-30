@@ -201,8 +201,8 @@ class ScenePlay {
     const read = (beats: readonly Beat[]): void => {
       for (const b of beats) {
         if ('ask' in b) { for (const a of b.ask) read(a.then); continue; }
-        cast.add(b.who); if (b.prop) held.push([b.who, b.prop, 'act' in b && b.act === 'give' ? 'you' : undefined]);
-        if ('text' in b) { lines.push(b); this.spoke = [b.who, b.on ?? 'you']; } else if (b.act === 'handshake') held.push([b.who, null, this.partner(b.who)]);
+        if (!('text' in b && b.off)) cast.add(b.who); if (b.prop) held.push([b.who, b.prop, 'act' in b && b.act === 'give' ? 'you' : undefined]);
+        if ('text' in b) { lines.push(b); if (!b.off) this.spoke = [b.who, b.on ?? 'you']; } else if (b.act === 'handshake') held.push([b.who, null, this.partner(b.who)]);
       }
     };
     read(scene.beats); this.spoke = null;
@@ -215,6 +215,8 @@ class ScenePlay {
     this.place = place;
     stage.dress(place, scene.light);
     this.options.arrange?.(place, stage.scene);
+    await Promise.all((place.company ?? []).map((c) => c.ready));
+    if (this.gone) return;
     for (const [id, actor] of actors) {
       if (!actor) continue;
       this.people.set(id, { id, actor, mark: null, here: false, leaves: Infinity, until: 0, late: false, down: 0, busy: 0 });
@@ -332,7 +334,8 @@ class ScenePlay {
   }
 
   /** Everybody turns to whoever is speaking, and the speaker to whoever it is said to. */
-  private face(who: CastId | null = null, to: CastId = 'you'): void {
+  private face(who: CastId | null = null, to: CastId = 'you', mood: Line['mood'] = 'plain'): void {
+    if (who && this.people.get(who)?.here) for (const c of this.place.company ?? []) c.hear(this.eyes(who), mood);
     for (const p of this.people.values()) {
       if (!p.here) continue;
       const at = p.id === who ? to : who ?? (p.id === 'you' ? this.listener : 'you');
@@ -515,6 +518,7 @@ class ScenePlay {
 
   private async say(l: Line, line: Line = l): Promise<void> {
     if (this.skipping) return;
+    if (l.off) { await this.announce(l); return; }
     const p = this.people.get(l.who);
     if (l.who !== 'you') this.listener = l.who;
     this.spoke = [l.who, l.on ?? 'you'];
@@ -523,7 +527,7 @@ class ScenePlay {
     if (l.wait) { this.words.replaceChildren(); await this.wait(l.wait); if (this.skipping) return; }
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);
-    this.face(l.who, l.who === 'you' ? this.listener! : to);
+    this.face(l.who, l.who === 'you' ? this.listener! : to, l.mood);
     for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
     this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);
@@ -540,6 +544,20 @@ class ScenePlay {
     p?.actor.mouth({});
     p?.actor.talking(false);
     this.speaking = null;
+    if (!this.skipping) await this.wait(0.28);
+  }
+
+  /** Somebody nobody sees, over the loudspeakers. Everybody listens, and the picture is of the room. */
+  private async announce(l: Line): Promise<void> {
+    this.show(l.shot ?? 'wide', this.scene.there[0], null);
+    const spoken = await this.voices.get(l) ?? null;
+    if (this.skipping) return;
+    this.words.replaceChildren();
+    el('span', 'scene-who', this.words, l.off!);
+    el('span', 'scene-line', this.words, l.text);
+    const voice = spoken?.play() ?? null;
+    await this.wait(spoken ? spoken.seconds : estimateSpeechMs(l.text) / 1000);
+    voice?.stop();
     if (!this.skipping) await this.wait(0.28);
   }
 
@@ -705,13 +723,17 @@ class ScenePlay {
     this.next.focus({ preventScroll: true });
     if (!picked) { this.skipping = true; return; }
     for (const f of picked.sets ?? []) { this.flags.add(f); this.given.push(f); }
-    const said: Line = { who: 'you', text: picked.say, shot: 'you' };
+    const said: Line = { who: 'you', text: picked.say, shot: 'you', ...(line && { mood: line.mood === 'worried' ? 'plain' : 'dry' }), ...(picked.aloud && { aloud: picked.aloud }) };
     const { speak } = this.options;
     if (speak) this.voices.set(said, speak(said).catch(() => null));
     const led = this.options.answered?.(answers.indexOf(picked));
     if (speak) for (const l of led?.lines ?? []) this.voices.set(l, speak(l).catch(() => null));
     if (line) {
-      await this.land(led?.notes ?? []);
+      // Said out loud, with what it did above it. Pressing on goes straight to the next question.
+      const row = this.notes(led?.notes ?? []);
+      await this.say(said);
+      if (!this.skipping && row.childElementCount > 0) await this.wait(0.5);
+      row.remove();
       if (!this.skipping) await this.play(led?.lines ?? []);
       return;
     }
@@ -720,8 +742,7 @@ class ScenePlay {
     if (!led?.notes.length) return;
     // What came of it stays up until it has been read.
     this.words.replaceChildren();
-    const notes = el('div', 'scene-notes', this.root);
-    for (const n of led.notes) el('span', 'scene-note ' + (n.good ? 'good' : 'bad'), notes, n.label);
+    const notes = this.notes(led.notes);
     this.skipping = false;
     await this.wait(2.2 + led.notes.length * 0.8);
     notes.classList.add('is-gone');
@@ -733,6 +754,7 @@ class ScenePlay {
     const p = this.people.get(l.who), asked = el('div', 'scene-asked', list);
     el('span', 'scene-who', asked, this.options.name?.(l.who) ?? l.who);
     if (l.lead) el('span', 'scene-lead', asked, l.lead);
+    if (l.quote) el('span', 'scene-lead', asked, 'You said: “' + l.quote + '”');
     el('span', 'scene-line', asked, l.text);
     p?.actor.feel(l.mood ?? 'plain');
     p?.actor.talking(true);
@@ -754,13 +776,11 @@ class ScenePlay {
     return stop;
   }
 
-  /** How it went down: a look at the driver, and what it did. Pressing on goes straight to the next question. */
-  private async land(notes: readonly { label: string; good: boolean }[]): Promise<void> {
-    this.show('you', 'you', null);
+  /** What an answer did, for as long as it is left there. */
+  private notes(notes: readonly { label: string; good: boolean }[]): HTMLElement {
     const row = el('div', 'scene-notes', this.root);
     for (const n of notes) el('span', 'scene-note ' + (n.good ? 'good' : 'bad'), row, n.label);
-    await this.wait(1.3);
-    row.remove();
+    return row;
   }
 
   dispose(): void {

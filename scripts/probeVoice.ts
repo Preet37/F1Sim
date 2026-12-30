@@ -4,7 +4,9 @@ import { PACKS } from '../src/audio/packs';
 import type { Phrase } from '../src/audio/phrases';
 import { PLACES } from '../src/audio/phrases';
 import type { Book } from '../src/audio/script/build';
+import { LIVE_RADIO } from '../src/audio/script/live';
 import { RADIO } from '../src/audio/script/radio';
+import { LAP, STORIES } from '../src/commentary/script/live';
 import { CIRCUIT_TALK, RACE } from '../src/commentary/script/race';
 import { preRace, reasons, type SeasonFacts } from '../src/commentary/PreRace';
 import { SHOW } from '../src/commentary/script/show';
@@ -153,7 +155,7 @@ function show(): void {
 // --- Reading a line back ---------------------------------------------------------------------------
 
 const PHRASES = new Map<string, Phrase>();
-for (const book of [RADIO, RACE, CIRCUIT_TALK, TOLD, SHOW] as Book[]) for (const ways of book.values()) for (const w of ways) for (const p of w.turns) PHRASES.set((book === RADIO ? 'radio ' : '') + p.id, p);
+for (const book of [RADIO, LIVE_RADIO, RACE, LAP, STORIES, CIRCUIT_TALK, TOLD, SHOW] as Book[]) for (const ways of book.values()) for (const w of ways) for (const p of w.turns) PHRASES.set((book === RADIO || book === LIVE_RADIO ? 'radio ' : '') + p.id, p);
 const phraseOf = (l: Line): Phrase | undefined => PHRASES.get((l.who === 'engineer' || l.who === 'driver' ? 'radio ' : '') + l.key);
 
 /** What was in the holes, read from the words that were said. */

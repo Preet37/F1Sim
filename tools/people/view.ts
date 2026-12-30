@@ -60,7 +60,7 @@ function step(dt: number): void {
     if (q.has('turned')) p.object.rotation.y = num('turned', 0) * Math.PI / 180;
     if (q.has('mood')) p.feel(q.get('mood') as Mood); if (q.has('set')) { const f = (p as Person).face, was = f.update.bind(f); f.update = (dt, on, down) => { was(dt, on, down); for (const [n, v] of pairs('set')) f.now[n as Shape] = v; }; } if (q.has('hold')) p.hold(q.get('hold') as Prop); p.update(0);
   }
-  if (q.has('extras')) scene.add((await import('../../src/story/people/extras')).loadExtras([{ at: [-1.1, -1.6], turn: 0.7, does: 'wait' }, { at: [-0.2, -2.2], turn: -0.6 }, { at: [1.1, -1.4], turn: -0.25, does: 'camera' }]).object), await new Promise((done) => setTimeout(done, 4000));
+  if (q.has('extras')) { const c = (await import('../../src/story/people/company')).loadCompany([{ at: [-1.1, -1.6], turn: 0.7, does: 'listen' }, { at: [-0.2, -2.2], turn: -0.6, does: 'phone' }, { at: [1.1, -1.4], turn: -0.25, does: 'photo' }]); await c.ready; scene.add(c.object); }
   frame(); for (let i = 0; i < 90; i++) step(1 / 60); time = 0;
   if (q.has('talk')) for (const p of people.slice(0, num('talk', 1))) p.talking(true);
   if (q.has('stand')) Object.assign(people[0], { stand: q.get('stand'), standAt: 99 });

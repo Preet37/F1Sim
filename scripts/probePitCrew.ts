@@ -773,6 +773,8 @@ interface LaneSpacing {
   segment: string;
   /** Cars standing in the lane when the session opens. */
   inLaneAtStart: number;
+  /** And in their own garages, waiting for their run. */
+  inGarageAtStart: number;
   /** Cars entitled to run the segment. */
   runners: number;
   /** Closest body-to-body approach between any two cars in the lane. */
@@ -815,7 +817,12 @@ function pitLaneSpacing(circuitId: string, segment: 'Q1' | 'Q2', durationS: numb
     return mag >= g.laneInner - LANE_DISC_R && mag <= g.garageFace + LANE_DISC_R;
   };
 
+  /** A car of this session behind its own doors. In the pits, though not in the lane. */
+  const inItsGarage = (car: CarEntry): boolean => !car.sittingOut && Math.abs(car.lateral) > g.garageFace
+    && Math.abs(loopDelta(car.pitBoxS, car.s, engine.track.length)) < 4;
+
   const inLaneAtStart = engine.cars.filter(inTheLane).length;
+  const inGarageAtStart = engine.cars.filter(inItsGarage).length;
   const runners = engine.participants.filter((c) => !c.sittingOut).length;
 
   let worstGapM = Infinity;
@@ -837,7 +844,7 @@ function pitLaneSpacing(circuitId: string, segment: 'Q1' | 'Q2', durationS: numb
     // merging at the exit is legitimately mid-transition for a few steps.
     for (const car of engine.cars) {
       if (car.physics.speedMs > 0.5) continue;
-      if (inTheLane(car) === car.inPitLane) continue;
+      if ((inTheLane(car) || inItsGarage(car)) === car.inPitLane) continue;
       flagDisagreements++;
       if (flagReport) continue;
       flagReport =
@@ -864,7 +871,7 @@ function pitLaneSpacing(circuitId: string, segment: 'Q1' | 'Q2', durationS: numb
   }
 
   return {
-    circuit: circuitId, segment, inLaneAtStart, runners,
+    circuit: circuitId, segment, inLaneAtStart, inGarageAtStart, runners,
     worstGapM, worstReport, overlaps, flagDisagreements, flagReport,
   };
 }
@@ -933,7 +940,7 @@ function idlePlayerInTheFirstGarage(
  * The thing being checked is that the hold is at the FRONT of the stop and not
  * added to the end of it, because those two produce the same stationary time
  * and completely different pit stops. At the front, the driver sits for five
- * seconds watching twenty-one people stand off his car and THEN has a full stop
+ * seconds watching twenty-three people stand off his car and THEN has a full stop
  * — which is why a five-second penalty is worth far more than five seconds, and
  * why staying out is sometimes the right call. Added to the end, the crew work
  * normally and the car simply sits there afterwards, which is not the rule and
@@ -1022,14 +1029,14 @@ function penaltyHold(): void {
  * the whole design.
  *
  * `CREW_LEGACY=1` runs it against the figure exactly as it shipped: the stock
- * build for all twenty-one, and every posture's `kneel` and `asymArm` forced to
+ * build for all twenty-three, and every posture's `kneel` and `asymArm` forced to
  * zero, which together IS the old `poseCrew` — one build, one flat colour, and
  * a pose mirrored about x = 0. Nothing test-only is left in `src/` for it; the
  * old figure is reproduced by feeding the new one its own neutral inputs.
  */
 const CREW_LEGACY = process.env.CREW_LEGACY === '1';
 
-/** The postures the choreography actually puts the twenty-one crew into. */
+/** The postures the choreography actually puts the twenty-three crew into. */
 const WORKING_POSTURES: PostureName[] = ['ready', 'gun', 'fit', 'carry', 'jack', 'stand'];
 
 /** The postures a person is meant to be down on one knee in. */
@@ -1064,7 +1071,7 @@ function buildFor(i: number): CrewBuild {
 function crewAnatomy(): void {
   const n = PIT_CREW_SIZE;
 
-  // ---- 1. Twenty-one people, or one person twenty-one times ---------------
+  // ---- 1. Twenty-three people, or one person twenty-three times ---------------
   //
   // Stature is measured STANDING, because the bounding box of a crouching
   // figure is how low the crouch is and not how tall the person is — the first
@@ -1095,8 +1102,8 @@ function crewAnatomy(): void {
     'm2  (ratio ' + aRatio.toFixed(2) + ')');
 
   if (signatures.size < 12) {
-    fail('the twenty-one crew draw as ' + signatures.size + ' distinct figures. ' +
-      'A pit crew is twenty-one people, and a row of identical figures is what ' +
+    fail('the twenty-three crew draw as ' + signatures.size + ' distinct figures. ' +
+      'A pit crew is twenty-three people, and a row of identical figures is what ' +
       '"the people are like legos" describes — the giveaway is not that a piece ' +
       'is blocky, it is that every piece is the same piece.');
   }
@@ -1355,7 +1362,7 @@ function main(): void {
   // Monza is a third shape again. Checking one of them is how every pit-lane
   // claim in this project has been shipped broken before (§3.5).
   console.log('\nTwenty cars in one pit lane (closest body-to-body approach):');
-  console.log('  circuit       seg  in lane  runners   worst gap   overlapping samples');
+  console.log('  circuit       seg  in lane  garages  runners   worst gap   overlapping samples');
   for (const circuitId of ['monaco', 'bahrain', 'monza']) {
     for (const segment of ['Q1', 'Q2'] as const) {
       const r = pitLaneSpacing(circuitId, segment, segment === 'Q1' ? 540 : 480);
@@ -1363,6 +1370,7 @@ function main(): void {
         '  ' + r.circuit.padEnd(12) +
         '  ' + r.segment +
         '  ' + String(r.inLaneAtStart).padStart(7) +
+        '  ' + String(r.inGarageAtStart).padStart(7) +
         '  ' + String(r.runners).padStart(7) +
         '  ' + (r.worstGapM === Infinity ? '  n/a' : r.worstGapM.toFixed(2).padStart(9) + 'm') +
         '  ' + String(r.overlaps).padStart(19));
@@ -1376,9 +1384,11 @@ function main(): void {
       // classifies it on the lap it set in the period it ran, and it takes no
       // further part. Counted here rather than only in `probe:qualiboard`
       // because what the player reported was a COUNT OF CARS IN THE PIT LANE.
-      if (r.inLaneAtStart !== r.runners) {
+      // They used to stand in the lane. They wait in their garages now, all of them.
+      if (r.inLaneAtStart !== 0 || r.inGarageAtStart !== r.runners) {
         fail(r.circuit + ' ' + r.segment + ': ' + r.inLaneAtStart + ' cars are standing in the ' +
-          'pit lane at the start of a segment that ' + r.runners + ' cars are entitled to run.');
+          'pit lane and ' + r.inGarageAtStart + ' in their garages at the start of a segment that ' +
+          r.runners + ' cars are entitled to run.');
       }
       if (r.flagDisagreements > 0) {
         fail(r.circuit + ' ' + r.segment + ': `inPitLane` disagreed with where a stopped car ' +

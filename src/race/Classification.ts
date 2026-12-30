@@ -163,6 +163,14 @@ export interface RunningCar {
   lapsDown: number;
   /** On an out-lap: circulating, not being timed. */
   onOutLap?: boolean;
+  /** On the way back to the pits, on purpose. */
+  onInLap?: boolean;
+  /** In the pit lane or in the garage. */
+  inPitLane?: boolean;
+  /** Has been over the line at least once to start a timed lap. */
+  startedFlyingLap?: boolean;
+  /** Has taken the flag. */
+  finished?: boolean;
 }
 
 /**
@@ -208,7 +216,12 @@ export function liveGapCell(
   // not carry. A car IN the pit lane is NOT written here — the reference puts
   // that at the right-hand edge as a `P` marker beside the compound, which is
   // `statusBadges`' job, and leaves this column showing the figure.
-  if (car.onOutLap && !(isRace && car.bestLapTime > 0)) return 'Out Lap';
+  //
+  // Until it has set a time there is no figure to leave, and then the pits are
+  // what there is to say about it.
+  if (!isRace && car.inPitLane) {
+    if (!(car.bestLapTime > 0) && !car.retired) return 'IN PIT';
+  } else if (car.onOutLap && !(isRace ? car.bestLapTime > 0 : car.retired)) return 'Out Lap';
 
   if (!isRace) {
     // Art. B2.4.3a: the lap has been set and the accident does not un-set it.
@@ -220,7 +233,12 @@ export function liveGapCell(
     // with nothing to put in it rather than a statement about the car — and
     // "has not set a lap yet" is a real, common and interesting state, not an
     // absence. It is most of a qualifying board in the first three minutes.
-    if (!(car.bestLapTime > 0)) return car.retired ? 'OUT' : 'NO TIME';
+    // While it is out there trying, the board says on what sort of lap.
+    if (!(car.bestLapTime > 0)) {
+      if (car.retired) return 'OUT';
+      if (car.onInLap) return 'In Lap';
+      return car.startedFlyingLap && !car.finished ? 'Fast Lap' : 'NO TIME';
+    }
     if (!(fastest.bestLapTime > 0)) return 'NO TIME';
     // `<= 0` rather than `=== 0` so that a car whose lap is the reference lap
     // reads FASTEST even if the caller passed a fastest car chosen a step

@@ -2,6 +2,7 @@ import { clamp, loopDelta } from '../core/MathUtils';
 import type { CarEntry } from '../race/CarEntry';
 import type { Penalty, RaceControlMessage } from '../race/RaceControlManager';
 import type { RaceEngine } from '../race/RaceEngine';
+import { LapWatch, type LapEvent } from './LapWatch';
 
 /**
  * Turns the state of a race into the things that happened in it.
@@ -25,7 +26,10 @@ export type RaceEvent =
   | { kind: 'pit-out'; car: CarEntry; seconds: number; slow: boolean }
   /** `by` stopped first, and `on` has come out of the pits behind them. */
   | { kind: 'undercut'; by: CarEntry; on: CarEntry }
-  | { kind: 'fastest'; car: CarEntry }
+  /** `by` stopped later, and has come out ahead of `on`, who was in front before the stops. */
+  | { kind: 'overcut'; by: CarEntry; on: CarEntry }
+  /** `again` when the last one was theirs as well. */
+  | { kind: 'fastest'; car: CarEntry; again: boolean }
   | { kind: 'off'; car: CarEntry; corner: string }
   | { kind: 'spin'; car: CarEntry }
   | { kind: 'crash'; car: CarEntry; corner: string }
@@ -41,7 +45,8 @@ export type RaceEvent =
   /** Qualifying: a car has gone quicker than it had before. */
   | { kind: 'best'; car: CarEntry; place: number }
   | { kind: 'clock'; left: number }
-  | { kind: 'over' };
+  | { kind: 'over' }
+  | LapEvent;
 
 /** Two cars that have been close for a while. */
 export interface Fight {
@@ -52,6 +57,24 @@ export interface Fight {
   laps: number;
   seconds: number;
 }
+
+/** A gap that has gone the same way for some laps in a row. */
+export interface Run {
+  /** The car ahead. */
+  front: CarEntry;
+  /** How many laps in a row, all of them closer or all of them further away. */
+  laps: number;
+  closing: boolean;
+  /** The gap before the first of them, and now. */
+  from: number;
+  gap: number;
+  /** What the last lap did to it, seconds. */
+  step: number;
+}
+
+/** Less than this in a lap is noise, and more than the other is not pace. */
+const RUN_STEP_S = 0.08;
+const RUN_MOST_S = 2.5;
 
 /** Five times a second is plenty for people talking. */
 const SAMPLE_S = 0.2;
@@ -72,6 +95,7 @@ interface Trace {
   pitInAt: number;
   /** Who was just ahead when it came in. */
   aheadAtStop: number[];
+  behindAtStop: number[];
   penalties: number;
   best: number;
   offFor: number;
@@ -90,6 +114,10 @@ export class RaceWatch {
   readonly fights: Fight[] = [];
   /** Seconds a lap the gap ahead is changing by. Negative is catching. */
   readonly closing: number[] = [];
+  /** The same over some laps, by the car behind. Empty where a gap goes up and down. */
+  readonly runs: (Run | undefined)[] = [];
+  /** Laps against the clock, in a session that has them. */
+  readonly laps: LapWatch;
 
   private next = -1;
   private traces: Trace[] = [];
@@ -97,16 +125,17 @@ export class RaceWatch {
   private order: CarEntry[] = [];
   private readonly turned = new Map<number, { since: number; corner: string }>();
   private readonly since = new Map<number, { at: number; lap: number; seen: number }>();
-  private readonly gaps: { lap: number; to: number; gap: number }[] = [];
+  private readonly gaps: { lap: number; to: number; gap: number; line: boolean }[] = [];
   private lastMessage: RaceControlMessage | null = null;
   private saw = {
-    lights: false, go: false, settled: false, stops: 0, fastest: Infinity, neutral: 'none', ending: 'none',
+    lights: false, go: false, settled: false, stops: 0, fastest: Infinity, fastestBy: -1, neutral: 'none', ending: 'none',
     raining: false, wet: 0, lap: 0, over: false, minute: Infinity, goAt: 0,
   };
 
   constructor(private readonly engine: RaceEngine) {
+    this.laps = new LapWatch(engine);
     this.traces = engine.cars.map((c) => ({
-      lap: c.lap, inPits: c.inPitLane, pitOutAt: -99, pitInAt: -99, aheadAtStop: [], penalties: c.penalties.length,
+      lap: c.lap, inPits: c.inPitLane, pitOutAt: -99, pitInAt: -99, aheadAtStop: [], behindAtStop: [], penalties: c.penalties.length,
       best: c.bestLapTime, offFor: 0, offSaid: -99, spunAt: -99, crashAt: -99, touchedAt: -99,
       retired: c.retired, finished: c.finished, passedAt: -99,
     }));
@@ -141,7 +170,7 @@ export class RaceWatch {
     this.messages(out);
     for (const car of engine.cars) this.car(car, this.traces[car.index], Math.min(dt, 1), out);
     if (this.racing) this.race(out);
-    else this.clock(out);
+    else { this.laps.update(out as LapEvent[]); this.clock(out); }
     return out;
   }
 
@@ -152,6 +181,8 @@ export class RaceWatch {
     this.order = this.live();
     this.turned.clear();
     this.since.clear();
+    this.runs.length = 0;
+    this.laps.catchUp();
     saw.settled ||= engine.started;
     saw.lap = engine.standings[0]?.lap ?? 0;
     for (const car of engine.cars) {
@@ -268,7 +299,8 @@ export class RaceWatch {
       else if (car.bestLapTime < this.saw.fastest) {
         this.saw.fastest = car.bestLapTime;
         // Everybody's second lap is the fastest so far. It is news from the fourth on.
-        if (car.lap > 4) out.push({ kind: 'fastest', car });
+        if (car.lap > 4) out.push({ kind: 'fastest', car, again: this.saw.fastestBy === car.index });
+        this.saw.fastestBy = car.index;
       }
     }
     if (car.inPitLane !== t.inPits) {
@@ -277,6 +309,7 @@ export class RaceWatch {
         t.pitInAt = time;
         const at = this.order.indexOf(car);
         t.aheadAtStop = this.order.slice(Math.max(0, at - 3), Math.max(0, at)).map((c) => c.index);
+        t.behindAtStop = at < 0 ? [] : this.order.slice(at + 1, at + 3).map((c) => c.index);
         out.push({ kind: 'pit-in', car, lead: car.position === 1, first: this.saw.stops++ === 0 });
       } else if (!car.inPitLane) {
         t.pitOutAt = time;
@@ -316,6 +349,11 @@ export class RaceWatch {
       if (before > 20 && before < 6 * engine.track.referenceLapTime && o.aheadAtStop.includes(car.index)
         && other.pitStops === car.pitStops && other.position < car.position && car.position - other.position < 4) {
         out.push({ kind: 'undercut', by: other, on: car });
+        return;
+      }
+      if (before > 20 && before < 6 * engine.track.referenceLapTime && o.behindAtStop.includes(car.index)
+        && other.pitStops === car.pitStops && other.position > car.position && other.position - car.position < 4) {
+        out.push({ kind: 'overcut', by: car, on: other });
         return;
       }
     }
@@ -412,9 +450,18 @@ export class RaceWatch {
   private rate(front: CarEntry, back: CarEntry, gap: number, both: boolean): void {
     const was = this.gaps[back.index];
     if (was?.lap === back.lap && was.to === front.index) return;
+    // Only two gaps taken at the line can be compared: not the grid, and not one from the
+    // middle of a lap, when somebody else came between them.
+    const line = back.lap > 1 && was?.lap === back.lap - 1;
     const same = both && was && was.to === front.index && back.lap === was.lap + 1;
-    this.closing[back.index] = same ? clamp(gap - was.gap, -3, 3) : 0;
-    this.gaps[back.index] = { lap: back.lap, to: front.index, gap };
+    const step = same ? gap - was.gap : 0;
+    this.closing[back.index] = clamp(step, -3, 3);
+    const run = this.runs[back.index];
+    const going = line && !!was?.line && Math.abs(step) > RUN_STEP_S && Math.abs(step) < RUN_MOST_S;
+    this.runs[back.index] = !going ? undefined
+      : run && run.front === front && run.closing === step < 0 ? { ...run, laps: run.laps + 1, gap, step }
+        : { front, laps: 1, closing: step < 0, from: was!.gap, gap, step };
+    this.gaps[back.index] = { lap: back.lap, to: front.index, gap, line };
   }
 
   private clock(out: RaceEvent[]): void {

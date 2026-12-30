@@ -138,14 +138,14 @@ const talk = (who: string, place: NonNullable<StoryMoment['place']>, phase: Stor
 } as unknown as StoryMoment, place, 'Somewhere');
 const answered = (): ReturnType<NonNullable<NonNullable<Way['options']>['answered']>> => ({ lines: [{ who: 'owen', text: 'Then sit down again. This is the part that I like least.', shot: 'close' }], notes: [{ label: 'Trust up', good: true }] });
 for (const who of BUILT) {
-  if (who === 'you' || who === 'rory' || who === 'ivan') continue;
+  if (who === 'you' || who === 'rory' || who === 'ivan' || who.startsWith('press-')) continue;
   for (const place of CAREER[who] ?? ['office', 'paddock']) {
     const scene = talk(who, place!, 'pre'), back = answered(), options: Way['options'] = { name: () => who, answered: () => back }; back.lines[0].who = scene.there[0];
     await check(`${who}, ${place}`, scene, [{ options }, { pick: 1, options }]);
   }
 }
 
-const questions: RailQuestion[] = (['hanne', 'wren', 'pike', 'hanne', 'pike', 'wren'] as const).map((by, i) => ({ id: 'q' + i, by, lead: i % 2 ? 'Sorry, one more.' : undefined, text: TALK.slice(0, 150), answers: [{ text: 'I would do it again.', effects: [] }, { text: 'No comment.', effects: [] }] }) as unknown as RailQuestion);
+const questions: RailQuestion[] = (['hanne', 'wren', 'pike', 'hanne', 'pike', 'wren'] as const).map((by, i) => ({ id: 'q' + i, by, lead: i % 2 ? 'Sorry, one more.' : undefined, text: TALK.slice(0, 150), answers: [{ id: `q${i}-0`, tone: 'warm', text: 'I would do it again.', effects: [] }, { id: `q${i}-1`, tone: 'cool', text: 'No comment.', effects: [] }] }) as unknown as RailQuestion);
 const rail = pressScene({ questions, where: 'The rail', light: 'day', askedByWren: 1, answer: () => ({ notes: [], last: null }) });
 await check(`the rail (${Object.values(ON_STAGE).join(', ')})`, rail, [0, 1].map((pick) => ({ pick, options: { arrange: pressRail, name: () => 'Somebody', answered: () => ({ lines: [], notes: [{ label: 'Fans up', good: true }] }) } })));
 

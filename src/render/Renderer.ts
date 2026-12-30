@@ -986,7 +986,7 @@ export class Renderer {
       this.scene.add(this.pitBox.root);
     }
 
-    // The working pit crew: twenty-one people, their equipment and the release
+    // The working pit crew: twenty-three people, their equipment and the release
     // light. Each follows a car being serviced and hides when there is none, so
     // a quiet pit lane costs a visibility test. A second one, off the lowest
     // tier, is for the car stopping next to yours. See `PitCrew.ts`.
@@ -1842,7 +1842,7 @@ export class Renderer {
       if (p) this.pitBox.approach(p.perception.pitBoxAheadM, p.inPitLane);
     }
 
-    // The crew. Poses twenty-one figures from the engine's own resolved stop
+    // The crew. Poses twenty-three figures from the engine's own resolved stop
     // while a car is in its box, and returns after one branch when none is.
     this.crewed.clear();
     for (const c of this.pitCrews) c.update(engine, this.carVisuals, this.director.camera.position, this.crewed);
