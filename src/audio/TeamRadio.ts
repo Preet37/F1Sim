@@ -71,6 +71,8 @@ export interface RadioSpeakOptions {
   said?: Said;
   /** Said in answer to the line before it. */
   answers?: boolean;
+  /** Asked once more as the first word is about to be said. When it is no longer so, nobody says it, or answers it. */
+  still?: () => boolean;
   /** How long the line takes, when somebody else has the recording of it. Left out, it is estimated. */
   lengthMs?: number;
 }
@@ -85,7 +87,7 @@ export interface RadioTransmission {
   readonly voiced: boolean;
 }
 
-export type RadioEndReason = 'complete' | 'cancelled' | 'error' | 'stale' | 'hidden';
+export type RadioEndReason = 'complete' | 'cancelled' | 'error' | 'stale' | 'hidden' | 'untrue';
 
 /**
  * What the HUD listens to.
@@ -127,6 +129,7 @@ interface QueueItem {
   /** Whether the recording is here, or is known not to be coming. */
   ready: boolean;
   askedAt: number;
+  still?: () => boolean;
 }
 
 /** Turns the rest of the mix down, supplied by whoever owns it. */
@@ -234,6 +237,7 @@ export class TeamRadio {
       // With the sound off there is nothing to wait for.
       ready: !parts || this.ctx?.state !== 'running',
       askedAt: now(),
+      still: opts.still,
     };
     if (item.take && !item.ready) {
       void item.take.catch(() => null).then(() => { item.ready = true; this.pump(); });
@@ -272,6 +276,7 @@ export class TeamRadio {
         voiced: turn.voiced ?? opts.voiced,
         said: turn.said,
         answers: i > 0,
+        still: i === 0 ? opts.still : undefined,
         ttlMs: budget,
         tag: opts.tag ? `${opts.tag}#${i}` : undefined,
       });
@@ -307,9 +312,15 @@ export class TeamRadio {
       }
       if (!item.ready && t < item.askedAt + PATIENCE_MS) return;
       this.queue.shift();
+      if (item.still?.() === false) { this.emit({ type: 'end', transmission: item.transmission, reason: 'untrue' }); this.dropAnswers(); continue; }
       this.begin(item);
       return;
     }
+  }
+
+  /** What would have been said back to a line that nobody says. */
+  private dropAnswers(): void {
+    while (this.queue[0]?.answers) this.emit({ type: 'end', transmission: this.queue.shift()!.transmission, reason: 'untrue' });
   }
 
   private begin(item: QueueItem): void {
@@ -334,12 +345,14 @@ export class TeamRadio {
     this.emit({ type: 'open', transmission: t });
 
     this.after(SPEECH_LEAD_MS, () => {
+      if (item.still?.() === false) { this.dropAnswers(); this.finish('untrue'); return; }
       if (!chain || !take) { this.runSilent(t, 0); return; }
       let late = false;
       this.after(LATE_MS, () => { late = true; this.runSilent(t, 0); });
       void take.then((ready) => {
         if (late || this.active !== t) return;
         this.clearTimers();
+        if (item.still?.() === false) { this.dropAnswers(); this.finish('untrue'); return; }
         if (ready && this.chainOpen) this.say(t, ready, chain);
         else this.runSilent(t, 0);
       });

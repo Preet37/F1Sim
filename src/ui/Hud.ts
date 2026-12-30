@@ -2887,7 +2887,7 @@ export class Hud {
       setStyle(this.radioChoice, 'display', 'none');
     }
 
-    this.typeExchange(ex, as?.lengthMs);
+    this.typeExchange(ex, as?.lengthMs, still);
 
     this.radioCard.classList.remove('leaving');
     this.radioCard.classList.add('entering');
@@ -3043,7 +3043,7 @@ export class Hud {
    *
    * `Hud.update` never touches any of this.
    */
-  private typeExchange(ex: RadioTurn[], recordedMs?: number): void {
+  private typeExchange(ex: RadioTurn[], recordedMs?: number, holds?: () => boolean): void {
     const rows = this.radioTurnRows;
     const shown = ex.slice(0, rows.length);
     for (const [i, row] of rows.entries()) {
@@ -3076,7 +3076,7 @@ export class Hud {
     const aloud = shown.map((turn, row) => ({ turn, row })).filter((t) => !t.turn.quiet);
     const ids = this.radio.speakExchange(
       aloud.map((t) => radioTurnSpec(t.turn, this.driverSpeaks)).map((t) => (recordedMs === undefined ? t : { ...t, voiced: false })),
-      { priority: this.cardUrgent ? URGENT : 0, tag: 'hud-card', lengthMs: recordedMs },
+      { priority: this.cardUrgent ? URGENT : 0, tag: 'hud-card', lengthMs: recordedMs, still: holds },
     );
     this.radioRowOf.clear();
     this.radioPending.clear();
@@ -3119,6 +3119,14 @@ export class Hud {
       const to = Math.min(line.length, ev.charIndex + ev.charLength);
       el.textContent = '“' + line.slice(0, to) + (to < line.length ? '' : '”');
       this.keepRowInSight(row);
+      return;
+    }
+    if (ev.type === 'end' && ev.reason === 'untrue') {
+      // It stopped being so before the first word. No card either, and whoever waited goes next.
+      this.radioPending.delete(ev.transmission.id);
+      if (this.radioPending.size > 0) return;
+      this.hideRadioCard(true, true);
+      if (this.waitingCards.length > 0) this.radioTimers.push(window.setTimeout(() => this.nextCard(), 0));
       return;
     }
     if (ev.type === 'end') {
