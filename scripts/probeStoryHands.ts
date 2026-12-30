@@ -75,8 +75,10 @@ function measure(f: Found, was: Map<string, THREE.Vector3>, n: number, p: { peop
   }
   if (!p.cut && !skipped && was.has('any')) {
     const seen = (at: THREE.Vector3): boolean => inSight(p.shot, at, p.place?.object ?? null);
-    for (const [k, at] of now) { const last = was.get(k); if (!last) { if (seen(at)) worse(f.pops, 1, p.t, () => `the ${k} is suddenly there`); } else if (seen(at)) worse(f.leap, last.distanceTo(at), p.t, () => `the ${k.replace(/\d+$/, "")}`); }
-    for (const [k, at] of was) if (k !== 'any' && !now.has(k) && seen(at)) worse(f.pops, 1, p.t, () => `the ${k} is suddenly gone`);
+    // Handed over, it is in somebody else's name from one picture to the next, and in the same place.
+    const kind = (k: string): string => k.replace(/\d+$/, ''), moved = (k: string, at: THREE.Vector3, there: Map<string, THREE.Vector3>, here_: Map<string, THREE.Vector3>): boolean => apart && [...there].some(([o, p_]) => kind(o) === kind(k) && !here_.has(o) && p_.distanceTo(at) < 0.05);
+    for (const [k, at] of now) { const last = was.get(k); if (!last && moved(k, at, was, now)) continue; if (!last) { if (seen(at)) worse(f.pops, 1, p.t, () => `the ${k} is suddenly there`); } else if (seen(at)) worse(f.leap, last.distanceTo(at), p.t, () => `the ${k.replace(/\d+$/, "")}`); }
+    for (const [k, at] of was) if (k !== 'any' && !now.has(k) && !moved(k, at, now, was) && seen(at)) worse(f.pops, 1, p.t, () => `the ${k} is suddenly gone`);
   }
   was.clear(); was.set('any', new THREE.Vector3()); for (const [k, at] of now) was.set(k, at);
 

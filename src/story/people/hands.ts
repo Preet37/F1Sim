@@ -93,4 +93,4 @@ export const DO = {
 /** A cup over the head: past the face, not through it, and where it ends up. From between the shoulders, like every place a thing is carried. */
 export const LIFT = { over: [0, 0.02, 0.62], up: [0, 0.56, 0.23], tip: -0.10, out: 0.30 } as const;
 /** The champagne: from the belt, over the heads of the other two. */
-export const SPRAY = { at: [0.03, -0.25, 0.278], turn: [0.86, 0, 0.20], out: 0.60 } as const;
+export const SPRAY = { at: [0.03, -0.25, 0.305], turn: [0.52, 0, 0.24], out: 0.60 } as const;

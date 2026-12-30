@@ -229,8 +229,8 @@ class Ceremony {
       const s = STEPS[i], win = i === 0, prop: Prop = win ? 'cup' : 'trophy', side = i === 1 ? -1 : 1, guest = this.guest;
       at(0, () => {
         A[i].feel(win ? 'laugh' : 'warm'); A.forEach((a) => { a.still = false; });
-        guest.object.visible = true; guest.object.position.set(s.x, s.y - 0.10, FRONT + 0.98); guest.object.rotation.y = Math.PI; guest.act('stand'); guest.feel('warm'); guest.look(head(i));
-        look(i, v(s.x, s.y + 1.5, FRONT + 0.98));
+        guest.object.visible = true; guest.object.position.set(s.x, s.y - 0.10, FRONT + 0.95); guest.object.rotation.y = Math.PI; guest.act('stand'); guest.feel('warm'); guest.look(head(i));
+        look(i, v(s.x, s.y + 1.5, FRONT + 0.95));
         A.forEach((_, j) => { if (j !== i) look(j, head(i)); });
         guest.hold(prop, true); guest.update(0.6); guest.give(A[i]);
         shot(v(s.x + side * 2.05, s.y + 1.56, FRONT + 1.55), v(s.x, s.y + 1.24, FRONT + 0.42), 34, v(s.x, s.y + 1.3, FRONT + 0.4), 4, 0.2, v(s.x, 2, 12));
@@ -247,7 +247,7 @@ class Ceremony {
     // Champagne. Shaken first, then at each other, then over the rail.
     at(0, () => {
       this.plate.classList.remove('is-on');
-      A.forEach((a, i) => { a.hold('bottle'); a.feel('laugh'); a.object.rotation.y = [0.5, 0.95, -0.95][i]; });
+      A.forEach((a, i) => { a.hold('bottle'); a.feel('laugh'); a.object.rotation.y = [0.5, 0.95, -0.95][i]; for (let k = 0; k < 12; k++) a.update(0.06); });
       if (A[0] && A[2]) look(0, head(2));
       if (A[1]) look(1, head(0));
       if (A[2]) look(2, head(0));
@@ -260,10 +260,10 @@ class Ceremony {
     });
     A.forEach((_, i) => at(5.6 + i * 0.1, () => this.champagne.shut(i)));
     // And once more, over the people underneath.
-    A.forEach((_, i) => { at(6.3 + i * 0.1, () => { A[i].object.rotation.y = [0, 0.28, -0.28][i]; look(i, crowd(i)); A[i].act('spray'); }); at(7.7 + i * 0.1, () => this.champagne.open(i)); });
-    at(6.3, () => { this.music?.roar(1); shot(v(-3.6, -0.6, 7.5), v(0, 1.7, FRONT), 32, v(0, 2, FRONT), 5, 0.8, v(0, 2, 12), true); });
-    A.forEach((_, i) => at(10.2, () => this.champagne.shut(i)));
-    t += 10.5;
+    A.forEach((_, i) => { at(7.0 + i * 0.1, () => { A[i].act('spray'); }); at(8.4 + i * 0.1, () => this.champagne.open(i)); });
+    at(6.95, () => { this.music?.roar(1); A.forEach((a, i) => { a.object.rotation.y = [0, 0.28, -0.28][i]; look(i, crowd(i)); }); shot(v(-3.6, -0.6, 7.5), v(0, 1.7, FRONT), 32, v(0, 2, FRONT), 5, 0.8, v(0, 2, 12), true); });
+    A.forEach((_, i) => at(11.0, () => this.champagne.shut(i)));
+    t += 11.4;
 
     // And what the player sees.
     const mine = Math.max(0, top.findIndex((g) => g.me)), m = STEPS[Math.min(mine, A.length - 1)];
