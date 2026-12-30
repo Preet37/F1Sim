@@ -14,9 +14,9 @@ const helmet: CareerEvent['recall'] = [
 
 export const NIGHT: CareerEvent[] = [
   {
-    id: 'night-helmet', arc: 'night', title: 'The bit inside the helmet', speaker: 'simulator', phase: 'post', place: 'garage',
-    when: { mode: 'driver', minSeason: 2, onTarget: true, minLeft: 8 },
-    text: 'From ten at night till six in the morning I am you. Nell Duffy the rest of the time. Your lot hire our simulator to try things on the car. I have to do a lap so like yours you can put one line over the other. I have got your feet. It is the bit inside the helmet I am after. Say you miss a corner by a mile. Radio off, nobody listening. What do you say to yourself?',
+    id: 'night-helmet', arc: 'night', title: 'The bit inside the helmet', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true,
+    when: { mode: 'driver', minRound: 3, minLeft: 3, guest: true, notDuring: ['film'] },
+    text: 'Nell Duffy. We have not met, but I have been you all week. I am a simulator driver. Your team hires a machine like a very big video game. From ten at night till six in the morning I sit in it and drive your car, so that they can try things on it while you are asleep. It only works if I drive exactly like you. I have got your feet. It is the bit inside the helmet I am after. Say you miss a corner by a mile. Radio off, nobody listening. What do you say to yourself?',
     choices: [
       { text: 'Idiot. Idiot.', hint: 'She gets the emphasis right',
         effects: { bond: 6, pressure: -3 }, memory: 'Nell drives like you in the simulator. You taught her to call herself an idiot twice.',
@@ -35,20 +35,20 @@ export const NIGHT: CareerEvent[] = [
     recall: [
       { when: { origin: ['simracer'] }, text: 'You won a test in a real car from your bedroom. I used to tell people that story. Listen to this.' },
     ],
-    text: 'There is a button on the simulator that puts you straight back in the pits. End of my shift, I take the long way in. Nearly a whole lap when I can drive like me. Somebody saw me do it. A sports car team that hires the place. They need a third driver for a six-hour race. They want us both on the rig in their car. Two runs each, ten laps a run. If my best average is within two tenths of yours, I get the drive. I could do with a lesson. What are you doing on Monday?',
+    text: 'There is a button on the simulator that puts you straight back in the pits. End of my shift, I take the long way in. Nearly a whole lap when I can drive like me. Somebody saw me do it. A sports car team that hires the place. They have a six-hour race, a real one, three drivers in one car, and they need a third. Not you. Me. You are only the ruler. We both drive their car on the simulator, two runs each, ten laps a run. If my best average is within two tenths of yours, I get the seat. I could do with a lesson. What are you doing on Monday?',
     choices: [
       { text: 'Getting you inside two tenths. You can have my afternoon.', hint: 'You give up time to prepare',
-        effects: { prep: -1, bond: 10 }, memory: 'Nell needed to get within two tenths of you for a drive. You gave her an afternoon to practise.',
+        effects: { prep: -1, bond: 10 }, memory: 'Nell can win a seat in a six-hour race if she gets within two tenths of you. You gave her an afternoon to practise.',
         reply: 'Right. Meet me at the side door at two. If you come in the front they make you do the tour. I know because I have to give it.' },
       { text: 'I need Monday. I have a race to get ready for too.', hint: 'You keep your time to prepare',
-        effects: { pressure: -4, bond: -3 }, memory: 'Nell needed to get within two tenths of you for a drive. You kept Monday for your own race.',
+        effects: { pressure: -4, bond: -3 }, memory: 'Nell can win a seat in a six-hour race if she gets within two tenths of you. You kept Monday for your own race.',
         reply: 'I suppose I do know a bit about the opposition. Goes to bed early. Very good left foot.' },
     ],
   },
   {
     id: 'night-together', arc: 'night', title: 'My half of Monday', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true,
     when: { after: { 'night-inlap': [0] }, delay: 1 },
-    text: 'You were right about staying off the paint. I had front tyres left on lap ten. Both my runs done, eleven hundredths behind your first go. I am inside the two tenths. Now for my half of Monday. See that kick you get going into the hairpin? Leave it in third. You can get on the power so early it will frighten you. You have one run left if you want it. I reckon I have just given you most of a tenth.',
+    text: 'You were right about staying off the paint. I had front tyres left on lap ten. Both my runs done, eleven hundredths behind your first go. I am inside the two tenths. If it stays like that, I am in the six-hour race. Now for my half of Monday. See that kick you get going into the hairpin? Leave it in third. You can get on the power so early it will frighten you. You have one run left if you want it. I reckon I have just given you most of a tenth.',
     choices: [
       { text: 'Third gear. I want that last run.', hint: 'You get quicker. She has nine hundredths to spare',
         effects: { skill: 0.006, pressure: 4, bond: 5 }, memory: 'Nell was eleven hundredths behind. She showed you where to find more time and you took your last run.',
@@ -61,7 +61,7 @@ export const NIGHT: CareerEvent[] = [
   {
     id: 'night-alone', arc: 'night', title: 'Third gear', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true,
     when: { after: { 'night-inlap': [1] }, delay: 1 },
-    text: 'Both my runs done. Eighteen hundredths behind your first go. Two hundredths to spare. I ought to walk out of here now. See that kick you get going into the hairpin? Leave it in third. You can get back on the power yards earlier. There. I have been biting the inside of my cheek since breakfast. You have one run left if you want it.',
+    text: 'Both my runs done. Eighteen hundredths behind your first go. Two hundredths to spare, and I am in the six-hour race. I ought to walk out of here now. See that kick you get going into the hairpin? Leave it in third. You can get back on the power yards earlier. There. I have been biting the inside of my cheek since breakfast. You have one run left if you want it.',
     choices: [
       { text: 'I want it. Show me where you get on the power.', hint: 'You get quicker. She has two hundredths to spare',
         effects: { skill: 0.006, pressure: 5, bond: -4 }, memory: 'With two hundredths to spare, Nell showed you how to take the hairpin faster. You took your last run.',
@@ -80,7 +80,7 @@ export const NIGHT: CareerEvent[] = [
       { when: { chose: { 'night-together': [0] } }, text: 'That hairpin found you eight hundredths. Nineteen between us. I made it by one. I am going to find the man who painted that kerb and buy him a drink.' },
       { when: {}, text: 'They asked me why you only did one run. I said you were happy with it. I did not say how happy I was with it.' },
     ],
-    text: 'Look at this picture. Three names on the roof over the door. I stood on a tyre to get mine in. The other two have done this race for years. One of them likes the middle stint, so I can have the start or I can bring it home in the dark. Where would you put me?',
+    text: 'I got it. I am in the six-hour race. Look at this picture. Three names on the roof over the door. I stood on a tyre to get mine in. The other two have done this race for years. One of them likes the middle stint, so I can have the start or I can bring it home in the dark. Where would you put me?',
     choices: [
       { text: 'On the grid. Get your elbows out.', hint: 'She takes the start',
         effects: { aggression: 0.005, bond: 6 }, memory: 'Nell got the drive. You put her on the grid for the start of the six-hour race.',
@@ -93,7 +93,7 @@ export const NIGHT: CareerEvent[] = [
   {
     id: 'night-six', arc: 'night', title: 'Six hundredths', speaker: 'simulator', phase: 'post', place: 'office', chapter: true,
     when: { after: { 'night-alone': [0] }, delay: 1 },
-    text: 'Third gear found you eight hundredths. That puts me twenty-six behind. Six too many. I went down to see who got the drive. There was a man on a step putting the other name on the roof of the car. They had printed both, to be ready. He had mine stuck down the leg of his jeans. Now they want me to teach the lad who got the drive how to take the hairpin. Tonight. What would you charge them for that?',
+    text: 'Third gear found you eight hundredths. That puts me twenty-six behind. Six too many, so I am not in the six-hour race. I went down to see who got the drive. There was a man on a step putting the other name on the roof of the car. They had printed both, to be ready. He had mine stuck down the leg of his jeans. Now they want me to teach the lad who got the drive how to take the hairpin. Tonight. What would you charge them for that?',
     choices: [
       { text: 'A turn in the car. Make them pay you in laps.', hint: 'She names her price',
         effects: { bond: 6, reputation: 1 }, memory: 'Nell missed the drive by six hundredths. You told her to ask for laps in return for teaching the driver who got it.',
@@ -109,7 +109,7 @@ export const NIGHT: CareerEvent[] = [
     id: 'night-start', arc: 'night', title: 'The first change', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true, ends: true,
     when: { after: { 'night-rota': [0] }, delay: 2 },
     recall: helmet,
-    text: 'I made up four places in my two hours. Gave the car to the second driver. I had got as far as taking my left boot off when I looked up at the screen and there he was in the gravel. I ran the length of the garage in one boot. No idea where I was going. How do you sit and watch somebody else race your car?',
+    text: 'So that was my six-hour race. I made up four places in my two hours. Gave the car to the second driver. I had got as far as taking my left boot off when I looked up at the screen and there he was in the gravel. I ran the length of the garage in one boot. No idea where I was going. How do you sit and watch somebody else race your car?',
     choices: [
       { text: 'You tell me. You do it every Sunday.', hint: 'She lets you in on it',
         effects: { pressure: -7, bond: 11 }, memory: 'Nell made up four places and had to watch somebody else race her car. You found out how she watches you.',
@@ -124,7 +124,7 @@ export const NIGHT: CareerEvent[] = [
     id: 'night-finish', arc: 'night', title: 'The button', speaker: 'simulator', phase: 'post', place: 'garage', chapter: true, ends: true,
     when: { after: { 'night-rota': [1] }, delay: 2 },
     recall: helmet,
-    text: 'I brought it home fifth. Crossed the line in the dark and my hand went out to the left, like this. Feel like a fool telling you. I was reaching for the button. The one that puts you back in the pits.',
+    text: 'So that was my six-hour race. I brought it home fifth. Crossed the line in the dark and my hand went out to the left, like this. Feel like a fool telling you. I was reaching for the button. The one that puts you back in the pits.',
     choices: [
       { text: 'Tell me about the long way in.', hint: 'She takes you round with her',
         effects: { pressure: -9, bond: 12 }, memory: 'Nell took the flag in fifth. The marshals stayed out for her lap back to the pits.',

@@ -152,6 +152,8 @@
     "diag:pitchoice": "tsx scripts/diagPitChoice.ts",
     "probe:qualiretire": "node scripts/probeQualiRetire.mjs",
     "probe:people": "tsx scripts/probePeople.ts",
+    "probe:night": "tsx scripts/probeNight.ts",
+    "probe:twoclicks": "tsx scripts/probeTwoClicks.ts",
     "probe:storypeople": "tsx scripts/probeStoryPeople.ts",
     "probe:storywalks": "tsx scripts/probeStoryWalks.ts",
     "probe:storyhands": "tsx scripts/probeStoryHands.ts",

@@ -27,7 +27,7 @@ export { releasePictures } from './figure';
 export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', 'simulator', 'clerk', 'nurse', 'chauffeur', 'fan', ...'abcdefghijkl'].map((x) => (x.length === 1 ? 'press-' + x : x)));
 
 // Like the player, Mara is assembled from the driver kit, not a separate figure file.
-const MARA: DriverFace = { id: 'd', hair: 'curls', hairColour: 'brown' };
+const MARA: DriverFace = { id: 'b', hair: 'curls', hairColour: 'black' };
 const VENN: TeamLook = { colour: 0x1545aa, accent: 0x6cfff2, name: 'VENN' };
 export const hasActor = (id: string): boolean => id === 'sparring' || BUILT.has(id);
 
@@ -48,8 +48,8 @@ async function dressed(id: string, face?: DriverFace): Promise<{ figure: Figure;
     const figure = fitted(jointed(await figureOf(id))), base = id === 'simulator' ? NELL_BASE : id;
     return { figure, look: await pictures(base, base, figure, id === 'simulator') };
   }
-  const f = settled(id === 'sparring' ? MARA : face!), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]), dye = dyeOf(f.hairColour, f.hair);
-  const figure = jointed(assembled(suit, own, hair, id === 'sparring' ? { ...dye, tone: [0.064, 0.014, 0.012], light: [0.31, 0.064, 0.049] } : dye));
+  const f = settled(id === 'sparring' ? MARA : face!), [suit, own, hair] = await Promise.all([figureOf('you-open'), figureOf('you-' + f.id), figureOf('you-hair-' + f.hair)]);
+  const figure = jointed(assembled(suit, own, hair, dyeOf(f.hairColour, f.hair)));
   return { figure, look: await pictures('you-' + f.id, 'you-open', figure) };
 }
 

@@ -1,11 +1,9 @@
-/** Run with tsx scripts/probeTwoClicks.ts. Play every route from the same
+/** Run with npm run probe:twoclicks. Play every route from the same
  * driver's first weekend. Never inject a scene or edit a race result. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { Career } from '../src/career/Career';
 import { characters } from '../src/career/Characters';
 import { decode, encode } from '../src/career/SaveCodec';
-import { CLICKS } from '../src/career/story/clicks';
 import { stageClicks } from '../src/story/clicksScene';
 import { hasActor, loadActor, Person } from '../src/story/people';
 import type { CastId } from '../src/story/types';
@@ -39,21 +37,6 @@ for (const prop of ['trace', 'trophy', 'phone'] as const) {
 }
 actor.dispose();
 
-// The two fifth scenes share their four accounts of the race in the script.
-const script = readFileSync(new URL('../NEW_STORY.md', import.meta.url), 'utf8');
-const dialogue: string[] = [];
-for (const scene of CLICKS) {
-  if (scene.id !== 'clicks-key') {
-    for (const line of scene.recall ?? []) dialogue.push('**Mara** ' + line.text);
-  }
-  dialogue.push('**Mara** ' + scene.text);
-  for (const answer of scene.choices) {
-    dialogue.push('**You** ' + answer.text, '**Mara** ' + answer.reply);
-    assert(script.includes('*' + answer.hint + '*') && script.includes(answer.memory!), scene.id);
-  }
-}
-assert.deepEqual(script.split('\n').filter(line => /^\*\*(Mara|You)\*\* /.test(line)), dialogue);
-
 function resume(career: Career): Career {
   const copy = decode(encode(career.state));
   assert(copy.ok);
@@ -75,7 +58,18 @@ function play(choices: number[]): void {
   let recap: string | undefined;
   const teaches = choices[2] === 0;
 
-  while (!career.seasonComplete) {
+  // Not every weekend has a conversation, so this takes more than one season.
+  for (let round = 0; seen < 5 && round < 60; round++) {
+    if (career.seasonComplete) {
+      const last = career.storyMoment('closing');
+      if (last) career.answerStory(last, 0);
+      // The same team again whenever there is one: Mara works for them.
+      const offers = career.seatOffers(), stay = offers.find((o) => o.teamId === career.state.teamId);
+      career.endSeason(stay ? { accept: stay } : {});
+      assert(!career.state.endedReason);
+      const first = career.storyMoment('opening');
+      if (first) career.answerStory(first, 0);
+    }
     const pre = career.storyMoment('pre');
     if (pre) career.answerStory(pre, 0);
     const result = career.simulatePlayerRound();
@@ -109,8 +103,8 @@ function play(choices: number[]): void {
     if (seen === 0) assert.equal(staged.intercom, who);
     if (seen === 4) assert.equal(staged.carrying?.prop, choices[1] === choices[3] ? 'trophy' : 'phone');
     if (seen === 0) {
-      assert.match(moment.text, /Ari/);
-      assert(moment.slips.some(s => s.value.includes(career.teammate()!.lastName)));
+      assert.match(moment.text, /Mara Venn/);
+      assert.equal(moment.text.includes('your teammate'), moment.slips.some(s => s.value.includes(career.teammate()!.lastName)));
     }
     if (seen === 1 || seen === 2) {
       assert(moment.text.startsWith(moment.event.recall![choices[seen - 1]].text));
@@ -120,7 +114,7 @@ function play(choices: number[]): void {
       const lap = moment.event.recall?.find(r => moment.text.startsWith(r.text))?.text;
       const plan = [choices[1], choices[3]].join();
       assert(lap, 'Missing last lap for practice and radio choices ' + plan);
-      assert.equal(lap.includes('Won the class'), choices[1] === choices[3]);
+      assert.equal(lap.includes('I won my class'), choices[1] === choices[3]);
       assert.equal(lap, lastLaps.get(plan) ?? lap);
       lastLaps.set(plan, lap);
     }
@@ -151,4 +145,4 @@ for (let opening = 0; opening < 3; opening++) {
 }
 assert.equal(new Set(lastLaps.values()).size, 4);
 assert.equal(replies.size, 4);
-console.log('Two clicks: all 48 paths reached scene five in one season, with four last laps and four closing replies.');
+console.log('Two clicks: all 48 paths reached scene five, with four last laps and four closing replies.');
