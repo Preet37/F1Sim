@@ -22,7 +22,7 @@ export { Person } from './person';
 export { releasePictures } from './figure';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
-export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', 'clerk', 'nurse', ...'abcdefghijkl'].map((x) => (x.length === 1 ? 'press-' + x : x)));
+export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', 'clerk', 'nurse', 'chauffeur', 'fan', ...'abcdefghijkl'].map((x) => (x.length === 1 ? 'press-' + x : x)));
 export const hasActor = (id: string): boolean => BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();
@@ -78,7 +78,7 @@ export async function loadActor(id: string, options: PersonOptions = {}): Promis
   }
   return new Person(id as CastId, figure, {
     object, morphs, lap, gaze, lids, lidsAtRest, shut,
-    props: (p) => makeProp(p, options.papers), hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
+    props: (p) => makeProp(p, { number: look.number, ...options.papers }), hands: handsOf(figure.parts.get('wear')!.geometry, figure.header.bones),
     // The shapes are kept for the next scene, and what this scene's renderer made of them is not.
     dispose: () => { body.skeleton.dispose(); for (const m of materials) m.dispose(); for (const p of figure.parts.values()) p.geometry.dispose(); },
   }, body, options);

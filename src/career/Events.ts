@@ -84,10 +84,14 @@ export interface StoryMoment {
 const ARC_DELAY = 2;
 /** Stories going at once. More than this and none of them is followed. */
 const OPEN_ARCS = 2;
+/** Stories that are told in one season. They begin when they are due, however many others are going. */
+const DUE: readonly ArcId[] = ['jet'];
 /** How likely a one-off is, by races since anybody last spoke. */
 const CHATTER = { pre: [0, 0, 0.2, 0.6], post: [0, 0, 0.05, 0.12] } as const;
+/** The chance of a word after a race that went a way it may never go again. */
+const RARE = 0.25;
 /** The chance that somebody comes back to what the player told a reporter, and a long story waits a race for it. */
-const ECHO = 0.3;
+const ECHO = 0.45;
 /** The chance of a word about the circuit, for as long as it has not been said. */
 const HERE = 0.1;
 /** Seasons before a story about a teammate or a rival can start with somebody new. */
@@ -412,7 +416,7 @@ export class CareerEventManager {
     // An answer that has to be followed at once does not wait for the others.
     const sinceArc = f.clock - (n.lastArcAt ?? -WINTER);
     const ready = pool.filter((ev) => ev.arc && (sinceArc >= ARC_DELAY || (sinceArc >= 1 && ev.when.delay === 1)));
-    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.75 : 0.4)) {
+    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.65 : 0.15)) {
       if (echo.length > 0 && sinceArc < 5 && rng.chance(ECHO)) return this.stage(f, this.pick(echo, f, rng, () => 1));
       const begun = ready.filter((ev) => ev.when.after);
       return this.stage(f, this.pick(begun.length > 0 ? begun : ready, f, rng, (ev) => {
@@ -424,7 +428,8 @@ export class CareerEventManager {
 
     // The way to a race is the better time to talk: after one, only now and then.
     const others = pool.filter((ev) => !ev.arc);
-    if (others.length === 0 || !rng.chance(CHATTER[phase][quiet])) return null;
+    const rare = quiet > 0 && phase === 'post' && others.some((ev) => howOften(ev) === 'career' && aboutToday(ev));
+    if (others.length === 0 || !rng.chance(rare ? RARE : CHATTER[phase][quiet])) return null;
     return this.stage(f, this.pick(others, f, rng, (ev) => (aboutToday(ev) ? 5 : 1)));
   }
 
@@ -510,7 +515,7 @@ export class CareerEventManager {
       // One person does not tell two long stories at once.
       if (BY_ID.get(st.last)?.speaker === ev.speaker) return false;
     }
-    return open < OPEN_ARCS;
+    return open < OPEN_ARCS || DUE.includes(ev.arc!);
   }
 
   /** Who says it today, or null when there is nobody who could. */

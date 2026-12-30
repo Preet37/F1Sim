@@ -4,6 +4,7 @@ import type { Place } from '../career/story/types';
 import { portraitFile } from '../ui/people/Portrait';
 import { MANNER, SAME, phrases } from './careerLines';
 import { STAGED } from './careerStaging';
+import { onTheRoad, roadReply, roadScene } from './roadTalk';
 import { playStaged, type SceneOptions } from './ScenePlayer';
 import type { Act, CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
 
@@ -15,7 +16,7 @@ import type { Act, CastId, Light, Line, Mood, Scene, SetId, Shot } from './types
  * happens, and the reply is what they say back.
  */
 
-const SET: Record<Place, SetId> = { garage: 'garage', pitwall: 'garage', paddock: 'paddock', press: 'paddock', office: 'office', kart: 'shed' };
+const SET: Record<Place, SetId> = { garage: 'garage', pitwall: 'garage', paddock: 'paddock', press: 'paddock', office: 'office', kart: 'shed', road: 'van' };
 
 function lightFor(set: SetId, phase: StoryMoment['phase']): Light {
   const late = phase === 'post' || phase === 'closing';
@@ -55,9 +56,10 @@ function reply(moment: StoryMoment, who: CastId, text: string, index: number): (
 
 export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene {
   const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id], { id } = moment.event, staged = STAGED[id];
+  const caption = moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`;
+  if (onTheRoad(id)) return roadScene(moment, caption);
   return {
-    id, set, light: staged?.light ?? lightFor(set, moment.phase),
-    caption: moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
+    id, set, light: staged?.light ?? lightFor(set, moment.phase), caption,
     there: staged?.enters ? [] : [who],
     slips: moment.slips,
     ...(staged && { papers: staged.papers }),
@@ -80,6 +82,7 @@ export function playCareerTalk(
     name: (id) => (id === who ? first : undefined),
     answered: (i) => {
       const { reply: text, notes } = answer(i);
+      if (onTheRoad(moment.event.id)) return { lines: roadReply(moment.event.id, i, text), notes };
       return { lines: reply(moment, who, text, i), notes };
     },
   });

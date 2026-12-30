@@ -33,6 +33,7 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
   conference: [[-2.9, -6.6, 2.85], [0.30, 0.2, 1.0], 24],
   podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
+  van: [[5.4, -6.4, 1.55], [0.1, -0.2, 1.2], 38],
 };
 
 /** Whether a cut from one to the other would show the same picture again. */

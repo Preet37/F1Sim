@@ -280,6 +280,26 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       [0, 'She is polite about you, and she changes the subject.'],
     ],
   },
+
+  chauffeur: {
+    age: 61, from: 'Zwolle, the Netherlands',
+    line: 'Has never been late, and nobody has ever seen her hurry.',
+    traits: ['Calm', 'Blunt', 'Always parked facing out'],
+    bio: [
+      { text: 'Jet drove an ambulance for thirty-one years. Then she was retired, and that lasted for nine days. On the tenth she drove her neighbour to the dentist, and he had not asked to go.' },
+      { text: 'She tells you about people the way that you hand them to a doctor. How old, what happened, what she saw. She does it in shops. The man at the bakery is fifty, standing up, a bit pale, says that he is fine.' },
+      { at: 62, text: 'She will not park with the nose to the wall. She says that you never know. She does it at home as well, and she lives next to a canal.' },
+      { at: 78, text: 'People used to bring flowers to the ambulance station, for whoever had been driving that night. She always said that it was somebody else. She did not want to be told anything with the flowers.' },
+      { when: (n) => heard('jet-page')(n) || n.answers?.['jet-key']?.[0] === 0, text: 'She began her book on the night that you were born. Before that she had never written anybody down.' },
+    ],
+    moods: [
+      [78, 'She would drive you anywhere. It would take fourteen minutes.'],
+      [60, 'She has started to tell you things without being asked, and she looks at the road while she does it.'],
+      [45, 'She likes you. She has said that you are quite good at sitting still, for somebody who does that for a living.'],
+      [0, 'She drives, you sit, and the radio is on.'],
+    ],
+    away: { role: 'Used to drive you to the track', mood: 'Somebody else drives you now. He brakes early. You still get in at the front.' },
+  },
 };
 
 // ---------------------------------------------------------------------------

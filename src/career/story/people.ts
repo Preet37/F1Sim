@@ -19,6 +19,7 @@ export const STORY_CAST = {
   tabloid: { name: 'Gordon Pike', role: 'Writes for Full Course', portrait: 'tabloid' },
   clerk: { name: 'Neil Purdy', role: 'Answers your post', portrait: 'clerk' },
   nurse: { name: 'Carol Denny', role: 'A nurse who wrote to you', portrait: 'nurse' },
+  chauffeur: { name: 'Jet Kuiper', role: 'Drives you from the hotel to the track', portrait: 'chauffeur' },
 } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
 
 export type StoryPerson = keyof typeof STORY_CAST;
@@ -32,5 +33,5 @@ export function isStoryPerson(id: string): id is StoryPerson {
 
 /** Flags that mean somebody is not here to be talked to. */
 export const AWAY: Partial<Record<StoryPerson, string>> = {
-  engineer: 'ines-away', manager: 'dom-away', designer: 'teo-gone', backer: 'osei-gone',
+  engineer: 'ines-away', manager: 'dom-away', designer: 'teo-gone', backer: 'osei-gone', chauffeur: 'jet-gone',
 };

@@ -18,6 +18,8 @@ export type Inside = 'copies' | 'pens' | 'answers' | 'post' | 'desk';
 export interface Papers {
   letter?: Print; post?: Print; phone?: Print; card?: Print;
   box?: { inside: Inside; name?: string };
+  /** The number on the player's car, for whoever has written it on something. */
+  number?: number | string;
   /** The words on the letter that came, for a check. */
   page?: Page;
 }

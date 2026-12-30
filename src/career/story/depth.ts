@@ -253,6 +253,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { to: 'journalist', text: 'He once gave Hanne an interview. He thought that it went on too long.' },
       { to: 'standin', when: met('standin'), text: 'He calls Joss "the boy". It took him eleven years to call anybody else anything.' },
       { to: 'designer', when: met('designer'), text: 'He has to build what Teo draws. He asked her for fewer curves. She gave him one fewer.' },
+      { to: 'chauffeur', when: said('jet-page', 1), text: 'Jet holds on to his hand when you race. He has started to wear a glove.' },
     ],
     changed: [
       { when: said('owner-first-win', 0), text: 'The first trophy that your team won is by the factory door. He built a small fence for it.' },
@@ -408,6 +409,40 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('purdy-carol', 0), text: 'You told her the truth while she still had hold of your hand. She says that it is how she would have done it.' },
       { when: said('purdy-carol', 1), text: 'You told her that she was welcome. She has thought about that on a number of hills.' },
       { when: said('purdy-carol', 2), text: 'You told her that somebody had asked you to say yes. She has borrowed it. She uses it on doctors.' },
+    ],
+  },
+
+  chauffeur: {
+    wants: [
+      { text: 'To drive you to the track in fourteen minutes. She says that this is all there is to it.' },
+      { when: said('jet-book'), text: 'To know how one of them was afterwards. One would be enough. She has four thousand to choose from.' },
+      { when: either(said('jet-doors', 0, 1), said('jet-letter')), text: 'To know how the first one was afterwards. She has found out about a man with a hat, and now she keeps looking at the clip on page one.' },
+      { when: said('jet-page'), state: 'done', text: 'To write one word in the last column on page one. She used a pen.' },
+      { when: said('jet-key', 0), state: 'lost', text: 'To write one word in the last column on page one. She has given you the page, so it will have to be you.' },
+      { when: said('jet-key', 1), text: 'To watch a whole race with the engine off, and with both eyes open.' },
+      { when: said('jet-key', 2), state: 'lost', text: 'To tell you something. She got as far as the car park.' },
+    ],
+    fears: [
+      { at: 58, text: 'Sundays. That is all that she will say about it, and she says it to the windscreen.' },
+      { at: 58, when: either(said('jet-page', 0, 1), said('jet-key', 1)), text: 'That it will be the one Sunday when she has turned the engine off.' },
+    ],
+    ties: [
+      { to: 'engineer', text: 'Owen asked her how she stops the van without moving the coffee. She showed him with her foot. He has written it down for you.' },
+      { to: 'mentor', text: 'Walt has never met her. They ring each other about birds.' },
+      { to: 'manager', text: 'Dominic is sick in cars, and he has never told anybody. She knew before the first bend, and she opened his window.' },
+      { to: 'journalist', when: said('jet-letter', 1), text: 'Hanne asked her if it was true that you had walked. She said that yes, you had walked. Hanne wrote down how long it took her to say it.' },
+    ],
+    changed: [
+      { when: said('jet-lift', 1), text: 'You asked her on the first morning if you could drive. She has thought about it since, and it is still no.' },
+      { when: said('jet-hat', 1), text: 'She tells the other drivers about the gap that you saw behind the bus. It gets smaller every time.' },
+      { when: said('jet-doors', 1), text: 'There is one line in her book with something written under After. You were standing next to her when she wrote it.' },
+      { when: said('jet-letter', 0), text: 'She has read the letter that you wrote to the man from the bus stop. She keeps a copy in the van, behind the sun visor.' },
+      { when: both(said('jet-book', 0), said('jet-page')), text: 'You told her to pick one. The boy who swallowed the whistle is grown up. He teaches the trumpet, and he plays it to her down the telephone.' },
+      { when: said('jet-page', 0), text: 'On page one, under After, it says "not yet". She reads it before every race, and then she turns the engine off.' },
+      { when: said('jet-page', 1), text: 'She has a chair in your garage. It faces the wall, and she turns round for the start and for the end.' },
+      { when: said('jet-page', 2), text: 'You sent her to ask about the others. She rings somebody from the book every evening, and she has bought a whole box of pens.' },
+      { when: said('jet-key', 0), text: 'You have page one of her book. There is a mark on it where the clip was.' },
+      { when: said('jet-key', 1), text: 'She has her key back. She says that she is only ever going to watch one race, and she has said it more than once.' },
     ],
   },
 

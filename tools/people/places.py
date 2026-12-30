@@ -4,7 +4,7 @@ Each is a small set built from boxes, lit, and shot well out of focus, the way
 a camera sees whatever is behind the person it is looking at. Colours are kept
 neutral so the game can wash the team's own colour over them.
 
-    python places.py garage,paddock,office,pitwall,press,kart OUT_DIR [samples]
+    python places.py garage,paddock,office,pitwall,press,kart,road OUT_DIR [samples]
 """
 import math
 import random
@@ -325,7 +325,44 @@ def kart():
     camera(look=(0, 12, 1.9), z=1.45, stop=.45)
 
 
-PLACES = dict(garage=garage, paddock=paddock, office=office, pitwall=pitwall, press=press, kart=kart)
+def road():
+    """From the passenger's seat, looking across at whoever is driving. The road is off to the right."""
+    sky((.16, .28, .55), (1, .66, .40), 1.1)
+    sun(200, 9, 3.2, (1, .70, .42))
+    box(0, 60, -.1, 300, 116, .1, paint((.10, .17, .045), .9))
+    box(0, 4.2, -.06, 300, 5, .1, paint((.075, .075, .085), .7))
+    box(0, 6.6, .02, 300, .14, .02, paint(WHITE, .6))
+    r = random.Random(4)
+    # Fields, a row of poplars, and one farm with its lights on.
+    for i in range(9):
+        box(0, 14 + i * 7, 0, 300, 3.2, .05, paint((.30, .25, .07) if i % 2 else (.07, .13, .035), .9))
+    for i in range(26):
+        x, tall = -40 + i * 3.4 + r.uniform(-1.1, 1.1), r.uniform(.8, 1.25)
+        tube(x, 24, 0, .16, 2, paint((.07, .05, .03), .8))
+        ball(x, 24, 4.2 * tall, 1.0 * tall, paint((.035, .075 + r.uniform(0, .03), .025), .9), 3.9)
+    box(-9, 44, 0, 9, 6, 3.6, paint((.30, .12, .07), .8))
+    box(-9, 44, 3.6, 10, 6.8, 2.2, paint((.10, .045, .035), .8))
+    for x in (-11.4, -9, -6.6):
+        box(x, 40.9, 1.1, .9, .1, 1.2, paint((1, .78, .42), .5, 6))
+    for x in (-3.4, 4.6):
+        tube(x, 7.6, 0, .07, 1.1, paint(WHITE, .5))
+    # The inside of the van.
+    trim, seat, line = paint((.030, .033, .040), .7), paint((.050, .055, .066), .85), paint((.16, .17, .19), .4)
+    box(0, 1.20, .0, 4, .12, .96, trim)
+    box(0, 1.13, .90, 4, .10, .07, line)
+    box(0, 1.10, 1.66, 4, .7, .4, trim)
+    box(-.78, 1.18, .9, .24, .12, .9, trim)
+    box(1.22, 1.16, .84, .13, .12, 1.0, trim).rotation_euler[1] = -.55
+    box(-.50, .78, .2, .26, .56, .92, seat)
+    ball(-.47, .78, 1.27, .17, seat, .80)
+    box(1.25, .6, .2, .8, 1.6, .72, trim)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.20, minor_radius=.018, location=(.60, .74, 1.02), rotation=(0, math.radians(62), 0))
+    bpy.context.object.data.materials.append(paint(BLACK, .4))
+    lamp(.6, -.3, 1.5, .8, .4, 5, (1, .86, .70), at=(0, 1.1, 1.0))
+    camera(look=(.12, 4, 1.27), z=1.25, lens=24, focus=.80, stop=.85)
+
+
+PLACES = dict(garage=garage, paddock=paddock, office=office, pitwall=pitwall, press=press, kart=kart, road=road)
 
 if __name__ == '__main__':
     names, out = sys.argv[1].split(','), sys.argv[2]

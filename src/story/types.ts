@@ -11,7 +11,7 @@ import type { Papers } from './people/papers';
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference' | 'van';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */
@@ -29,7 +29,11 @@ export type Mood =
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
 /** `post` is a letter as well: the one that comes for you at the end. */
-export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key';
+export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key'
+  /** Jet's: her book shut, the same book open at page one, a fan's hat, his letter in front of its envelope. */
+  | 'book' | 'page' | 'hat' | 'lady'
+  /** What she steers with. Hers alone, and only in the van. */
+  | 'wheel';
 
 /**
  * Something remembered: an answer, or how a race went.
@@ -71,7 +75,17 @@ export interface Line {
   /** Whoever says it is looking at the car, where there is one. */
   car?: true;
   only?: Only;
+  /** In the van: what it does from here on, where the camera is when that is not one of the shots, and who gets in or out. Always behind a cut. */
+  van?: { does?: VanCue; from?: VanAngle; seats?: Partial<Record<string, VanSeat>>; /** What somebody has in their hands from here on, or nothing. */ hands?: Partial<Record<string, Prop | null>>;
+    /** How somebody looks who is not the one talking, and who is having an argument that cannot be heard. */ feels?: Partial<Record<string, Mood>>; argues?: string;
+    /** The heron is by the road; the hat lies in the back window. */ heron?: true; shelf?: true; /** Nothing is said: this many seconds of looking. */ hold?: number };
 }
+
+/** What the van does. */
+export type VanCue = 'park' | 'drive' | 'hurry' | 'stop' | 'slow' | 'away' | 'doors';
+export type VanSeat = 'wheel' | 'front' | 'back' | 'beside' | 'kerb' | 'door' | 'step';
+/** From outside while it drives; through the windscreen; down the middle from behind; from the pavement; out of her window; after it, as it goes; from in front on the pavement; and in at the back window. */
+export type VanAngle = 'road' | 'glass' | 'aisle' | 'kerb' | 'window' | 'left' | 'nose' | 'behind' | 'doors';
 
 /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
 export interface Act {

@@ -59,6 +59,12 @@ export class Air {
       this.hum(50, 0.0025);
       this.crowd(0.004);
       this.often([1.5, 6], () => this.tick(0.014));
+    } else if (set === 'van') {
+      // A diesel that has done a lot of miles, and the road under it.
+      this.bed(180, 0.6, 0.05, 0.05);
+      this.hum(41, 0.007);
+      this.often([6, 15], () => this.passing(0.022));
+      this.often([4, 11], () => this.bird(0.004));
     } else if (set === 'medical') {
       this.bed(260, 0.5, 0.026);
       this.hum(120, 0.0022);

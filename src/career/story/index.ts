@@ -5,6 +5,7 @@ import { FILM, FILM_AFTER, FILM_LAST } from './film';
 import { GARAGE } from './garage';
 import { HANNE } from './hanne';
 import { INES } from './ines';
+import { JET } from './jet';
 import { JUNIOR } from './junior';
 import { KID } from './kid';
 import { LADDER } from './ladder';
@@ -25,5 +26,5 @@ import { WALT } from './walt';
 /** Every conversation in the game. The order only breaks ties. */
 export const SCENES: readonly CareerEvent[] = [
   ...FILM_LAST, ...ORIGIN_DAYS, ...LADDER, ...ORIGIN_DOUBTS, ...FILM, ...ORIGIN_YEAR, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
-  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY, ...LETTERS,
+  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY, ...LETTERS, ...JET,
 ];

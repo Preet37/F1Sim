@@ -28,13 +28,13 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse' | 'chauffeur';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
 
 /** Where a conversation happens, for the picture behind it. */
-export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart'] as const;
+export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart', 'road'] as const;
 export type Place = (typeof PLACES)[number];
 
 /** Effects an answer can have. Numbers are the size; 0..1 for a driver's own skills, points for the rest. */
@@ -311,6 +311,7 @@ export const ARCS = {
   room: 'Outside the door',
   film: 'The other end',
   letters: 'Yours sincerely',
+  jet: 'Not yet',
 } as const;
 
 export type ArcId = keyof typeof ARCS;

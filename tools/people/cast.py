@@ -177,7 +177,7 @@ def falling(tone_, comb, cut, light=.2, puff=.010, **k):
 
 
 def boss(sex, seed, shape, **k):
-    return dict(light=True, sex=sex, seed=seed, shape=face(**{**dict(both_eye_height2_incr=.3, mouth_angles_up=.35, eyebrows_angle_up=.3), **shape}), **{**dict(race=CA, ideal=.1, muscle=.42 if sex == 'male' else .40, scalp=.9, tired=.35), **k})
+    return dict(light=True, sex=sex, seed=seed, shape={**face(**{**dict(both_eye_height2_incr=.3, mouth_angles_up=.35, eyebrows_angle_up=.3), **shape}), **k.pop('figure', {})}, **{**dict(race=CA, ideal=.1, muscle=.42 if sex == 'male' else .40, scalp=.9, tired=.35), **k})
 
 
 CAST.update({
@@ -225,6 +225,19 @@ CAST.update({
                 suit=[.052, .056, .072], shirt=[.56, .60, .52], legs=[.105, .085, .058], shoes=(.16, .10, .06), loose=.017, crumpled=1.2, complexion=(.53, .325, .240), eyes='brownlight', eye_tone=.60, eye_sat=.8, brow='001', brow_rgb=(.060, .038, .024), brow_a=.85,
                 **{'pass': ([.55, .06, .05], [.55, .06, .05], [('PRESS', .044, .72), ('T. WREN', .036, -.70)])}, **short(dict(rgb=(.070, .040, .023), light=(.22, .135, .080)), .22, 1.4, top=.062, side=.028, back=.032, forward=1.0, across=.8, lift=.36), hairline=-.006, beard=.05, beard_rgb=(.12, .08, .05), lines=.05, tired=.25, flush=1.4,
                 glasses=dict(wide=.0265, tall=.0235, square=2.5, thick=.0017, rgb=(.020, .014, .011))),
+})
+
+# --- "Not yet": the one who drives you to the track, and the man at the bus stop -------------
+CAST.update({
+    'chauffeur': boss('female', 91, dict(head_square=.25, head_round=.30, head_fat_incr=.25, nose_volume_incr=.25, nose_width3_incr=.20, nose_point_up=.30, chin_width_incr=.10, both_cheek_volume_incr=.30, both_cheek_bones_incr=.2, mouth_scale_horiz_incr=.40, mouth_angles_up=.60, mouth_laugh_lines_in=.50, mouth_lowerlip_volume_incr=.2, both_eye_bag_incr=.3, both_eye_scale_incr=.10, both_eye_corner2_down=.2, neck_double_incr=.25, neck_scale_horiz_incr=.1),
+                      figure={'stomach/stomach-tone-decr': .8, 'stomach/stomach-pregnant-incr': .22, 'torso/torso-vshape-decr': .5, 'torso/torso-scale-horiz-incr': .35, 'torso/torso-scale-depth-incr': .25, 'breast/female-old-averagemuscle-maxweight-mincup-averagefirmness': .8},
+                      old=.64, weight=.74, muscle=.56, build=(.17, .19, .05), skin='old_caucasian_female', wear='medic', hem=-.035, complexion=(.50, .275, .195), eyes='green', eye_tone=.80, eye_sat=.55, brow='002', brow_rgb=(.120, .088, .060), brow_a=.8, lash=.9,
+                      hair=dict(lone=1.35, comb=cropped(top=.088, side=.066, back=.062, part_side=-1, forward=.45, across=1.0, lift=.16, front=.14), rgb=(.128, .094, .060), light=(.31, .27, .215), tone=two_tone(.16, .35), fall=.42, cling=.35, puff=.006, layers=layers(
+                          (500, .0112, 5, .0006, .60, .06, 1.), (420, .0098, 5, .0020, .85, .09, 1.), (190, .0070, 5, .0032, 1., .13, 1.04)), edging=dict(count=340)), hair_rgb=(.110, .082, .054), hairline=-.014, scalp=.95, lines=1.05, tired=.4, flush=1.7),
+    'fan': boss('male', 92, dict(head_rectangular=.55, nose_volume_incr=.40, nose_hump_incr=.55, nose_scale_vert_incr=.40, nose_point_down=.2, chin_width_decr=.25, both_cheek_volume_decr=.55, both_cheek_bones_incr=.3, both_ear_scale_incr=.45, both_ear_wing_incr=.35, both_ear_lobe_incr=.4, both_eye_bag_incr=.5, both_eye_corner2_down=.35, mouth_angles_up=.15, neck_double_incr=.15),
+                old=.95, weight=.50, muscle=.30, build=(.24, .26, .06, .12), skin='old_caucasian_male', wear='visitor', complexion=(.585, .385, .305), eyes='brownlight', eye_tone=.55, eye_sat=.7, brow='010', brow_rgb=(.36, .35, .33), brow_a=.9, lash=.4,
+                hair=dict(lone=1.5, comb=cropped(top=.030, side=.032, back=.034, lift=.30, forward=.2, across=.3), rgb=(.300, .292, .280), light=(.58, .57, .56), tone=two_tone(.35, .2), fall=.18, puff=.006, layers=layers((400, .0112, 4, .0008, .60, .12, 1.), (340, .0094, 4, .0030, 1., .20, 1.)), edging=dict(count=220)), hair_rgb=(.40, .37, .34), hairline=(.02, .044), scalp=.22, tris=4350, paint_q=50, relief_q=56, wear_q=46, wear_n_q=58, beard=.12, beard_rgb=(.42, .41, .40), whiskers=dict(count=360, long=.021, wide=(.0060, .0105), beard=0., lip=1., rgb=(.38, .37, .355), light=(.70, .69, .68)), lines=1.35, tired=.75, flush=.55,
+                glasses=dict(wide=.0265, tall=.0220, square=2.6, thick=.0010, rgb=(.30, .20, .085), shine=.2)),
 })
 
 

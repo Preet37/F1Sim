@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Prop } from '../types';
 import type { Hold } from './grasp';
 import { TEAMS } from '../../data/teams';
-import { drawBack } from './letter';
+import { drawBack, drawEnvelope, drawFelt, drawPageOne, drawToJet, scrawl } from './letter';
 import { seeded } from './motion';
 import { YOUR_LETTER, type Inside, type Papers, type Print } from './papers';
 import { bar, block, both, loop, moved, paper, wheel, type Solid } from './solids';
@@ -123,6 +123,50 @@ const onFoot = (size: number): { solid: Solid; holds: readonly [Hold, Hold] } =>
 const BOTTLE: [number, number][] = [[0, -0.17], [0.050, -0.17], [0.058, -0.160], [0.060, -0.13], [0.060, 0.02], [0.054, 0.065], [0.036, 0.115], [0.021, 0.16], [0.018, 0.17]], FOIL: [number, number][] = [[0.0225, 0.135], [0.0195, 0.17], [0.0180, 0.225], [0.0205, 0.232], [0.0205, 0.244], [0, 0.246]];
 const WALL: [number, number][] = [[0, 0], [0.036, 0], [0.0395, 0.004], [0.0405, 0.05], [0.041, 0.094], [0.0395, 0.0955], [0.0375, 0.094], [0.0365, 0.02], [0.033, 0.008], [0, 0.008]];
 
+/** Her book, shut: as wide, as high and as thick as it is. */
+const BOOK = { w: 0.142, h: 0.196, d: 0.030 };
+/** Green cloth, worn pale along the edges, with a paper label. The label is hers. */
+const cloth = (label: boolean): THREE.MeshStandardMaterial => painted(label ? 'book front' : 'book cloth', 512, 714, (c, g) => {
+  const r = seeded('book'), W = c.width, H = c.height; g.fillStyle = '#1f3d30'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < W; i += 2) { g.fillStyle = `rgba(${r() < 0.5 ? '10,24,18' : '92,128,106'},${r() * 0.10})`; g.fillRect(i, 0, 1, H); } for (let i = 0; i < H; i += 2) { g.fillStyle = `rgba(${r() < 0.5 ? '10,24,18' : '92,128,106'},${r() * 0.10})`; g.fillRect(0, i, W, 1); }
+  for (let i = 0; i < 420; i++) { const e = r() * 14 * r(), along = r(), s = Math.floor(r() * 4), x = s === 0 ? e : s === 1 ? W - e : along * W, y = s === 2 ? e : s === 3 ? H - e : along * H; g.fillStyle = `rgba(158,156,124,${0.10 + r() * 0.25})`; g.fillRect(x - 5, y - 5, 3 + r() * 14, 3 + r() * 12); }
+  const ring = g.createRadialGradient(350, 540, 58, 350, 540, 72); ring.addColorStop(0, 'rgba(8,16,12,0)'); ring.addColorStop(0.5, 'rgba(8,16,12,.35)'); ring.addColorStop(1, 'rgba(8,16,12,0)'); if (!label) return; g.fillStyle = ring; g.fillRect(270, 460, 160, 160);
+  g.fillStyle = '#d9cfb4'; g.fillRect(126, 150, 260, 128); g.strokeStyle = 'rgba(120,52,44,.8)'; g.lineWidth = 3; g.strokeRect(136, 160, 240, 108); scrawl(g, r, 'J. Kuiper', 154, 232, { ink: '#1d2c55', size: 21, thick: 4 });
+}, 0.86);
+/** A board with that cloth over all of it. */
+const board = (w: number, h: number): THREE.BufferGeometry => { const g = slab(w, h, 0.0030, 0.004, 0.0008), p = g.getAttribute('position'), uv = g.getAttribute('uv'); for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w * 0.88 + 0.5, p.getY(i) / h * 0.88 + 0.5); return g; };
+/** Black, with two ears, over the front cover and what is under it. Its middle is where the edge of the book is. */
+function clip(): THREE.Object3D {
+  const o = new THREE.Group(), iron = plain('iron', 0x15171b, 0.38, 0.65), jaw = mesh(slab(0.040, 0.017, 0.0016, 0.003, 0.0005), iron, 0, -0.0055, -0.0015), roll = mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.040, 14), iron, 0, 0.0046, 0.0032); roll.rotation.z = Math.PI / 2; o.add(jaw, roll);
+  for (const [z, tip] of [[-0.0035, -0.42], [0.0098, 0.42]] as const) { const ear = mesh(slab(0.024, 0.019, 0.0014, 0.007, 0.0005), iron, 0, 0.0150, z); ear.rotation.x = tip; o.add(ear); } return o;
+}
+/** How the open book lies, away from whoever reads it: down into the middle, up again, and out to the edge. */
+const OPEN = { w: 0.272, h: 0.188 }, leaf = (x: number): number => { const u = Math.min(1, Math.abs(x) / (OPEN.w / 2)); return 0.004 - 0.016 * (1 - Math.exp(-u * 9)) * (1 - 0.55 * u * u); };
+
+/** A soft hat with a brim all round, that has been sat on. From the middle of the top outwards, and then down. */
+const HAT: [number, number][] = [[0, 0.046], [0.052, 0.046], [0.074, 0.043], [0.081, 0.036], [0.086, 0.010], [0.091, -0.018], [0.094, -0.024], [0.112, -0.034], [0.134, -0.044]];
+const sat = (p: THREE.BufferAttribute): void => { for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), q = Math.hypot(x, z), top = Math.max(0, (y + 0.02) / 0.066); p.setXYZ(i, x * 0.94, y + 0.0040 * Math.sin(3 * a + 0.7) * (q / 0.134) ** 2 - top * (0.012 * Math.exp(-(((x - 0.018) / 0.042) ** 2) - ((z + 0.01) / 0.05) ** 2) + 0.003 * Math.sin(2 * a)), z * 1.08); } };
+/** Whoever holds it has the number on the far side, where the other one can read it. `number` is the player's. */
+export function hatMesh(number: number | string = 19): THREE.Object3D {
+  const o = new THREE.Group(), W = 1024, H = 512, name = 'hat ' + number, r = seeded('hat');
+  const cotton = painted(name, W, H, (_, g) => {
+    g.fillStyle = '#c3b48d'; g.fillRect(0, 0, W, H); for (let i = 0; i < 5200; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '96,80,48' : '236,226,196'},${r() * 0.16})`; g.fillRect(r() * W, r() * H, 1 + r() * 5, 1 + r() * 2); }
+    // Stitches round the brim, and where it has been on his head on hot days. The picture goes round it once, and from the middle of the top (0) to the edge.
+    g.strokeStyle = 'rgba(92,74,42,.55)'; g.lineWidth = 2; g.setLineDash([7, 5]); for (const y of [0.800, 0.855, 0.910, 0.965]) { g.beginPath(); g.moveTo(0, y * H); g.lineTo(W, y * H); g.stroke(); } g.setLineDash([]); g.fillStyle = 'rgba(88,66,34,.20)'; g.fillRect(0, 0.66 * H, W, 0.08 * H);
+    // Twice as many dots along as down, for the same distance on the cloth.
+    g.save(); g.translate(W * 0.5, 0.665 * H); g.scale(1, 1.30); drawFelt(g, seeded('felt'), String(number), 0, 0, 40); g.restore();
+  }, 0.95);
+  // Told by how far it is along the cloth, so that the writing is not pulled.
+  const g = turned(HAT, 72), uv = g.getAttribute('uv'), far = [0]; for (let i = 1; i < HAT.length; i++) far.push(far[i - 1] + Math.hypot(HAT[i][0] - HAT[i - 1][0], HAT[i][1] - HAT[i - 1][1])); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), 1 - far[i % HAT.length] / far[HAT.length - 1]);
+  // The seam goes to the back, so that the middle of the picture is in front.
+  g.rotateY(Math.PI); sat(g.getAttribute('position') as THREE.BufferAttribute); g.computeVertexNormals(); o.add(mesh(g, cotton)); return o;
+}
+
+/** A rim, a middle and three spokes. */
+export function steeringWheel(m: THREE.Material): THREE.Group {
+  const o = new THREE.Group(); o.add(mesh(new THREE.TorusGeometry(0.185, 0.0145, 12, 48), m), mesh(slab(0.13, 0.10, 0.045, 0.02, 0.006), m, 0, -0.005, 0.03), mesh(new THREE.BoxGeometry(0.34, 0.028, 0.016), m, 0, 0, 0.012), mesh(new THREE.BoxGeometry(0.03, 0.17, 0.016), m, 0, -0.09, 0.012)); return o;
+}
+
 const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
   letter: ({ letter }) => letterOf(letter ?? YOUR_LETTER),
   post: ({ post, letter }) => letterOf(post ?? letter ?? YOUR_LETTER),
@@ -180,6 +224,41 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
     // Under the two near corners. The other two are left for somebody else's hands.
     const hold: Hold = { at: [-0.118, -0.10, -0.078], fingers: [0.88, 0, 0.47], palm: [0.2, 1, 0], along: 1.05, thumbAt: [-0.163, -0.060, -0.060] };
     return { object: o, solid: block(0.32, 0.20, 0.24), holds: [hold, hold], carry: { at: [0, -0.27, 0.36], turn: [0, 0, 0], out: 0.55 }, show: { at: [0, -0.235, 0.37], turn: [0, 0, 0], out: 0.45 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.5 }, twin: 'y' };
+  },
+  /** Jet's, with every drive in it. Lying in both hands with the cover up, and the thumbs on it: nobody else opens it. */
+  book: () => {
+    const { w, h, d } = BOOK, o = new THREE.Group(), whole = new THREE.Group(), green = cloth(false), front = mesh(new THREE.PlaneGeometry(w - 0.006, h - 0.004), cloth(true), -0.002, 0, -d / 2 - 0.0002), pages = plain('pages', 0xcbbf9f, 0.95), held = clip(); front.rotation.y = Math.PI;
+    const spine = mesh(new THREE.CylinderGeometry(d / 2, d / 2, h, 16, 1, false, 0, Math.PI), plain('spine', 0x1c382c, 0.86), w / 2 - 0.006, 0, 0); spine.scale.x = 0.55; whole.add(o);
+    o.add(mesh(board(w, h), green, 0, 0, -d / 2 + 0.0015), mesh(board(w, h), green, 0, 0, d / 2 - 0.0015), mesh(new THREE.BoxGeometry(w - 0.010, h - 0.010, d - 0.0052), pages, 0.001, 0, 0), spine, front);
+    held.position.set(-0.034, h / 2, -d / 2); o.add(held);
+    const hold: Hold = { at: [-0.043, -0.046, d / 2], fingers: [0.74, 0.66, 0], palm: [0, 0, -1], along: 0.98, thumbAt: [-0.058, -0.030, -d / 2 - 0.003] };
+    return { object: whole, solid: block(w, h, d, 0.003), holds: [hold, hold], carry: { at: [0, -0.285, 0.33], turn: [0.98, 0, 0], out: 0.40 }, show: { at: [0, -0.20, 0.40], turn: [0.80, 0, 0], out: 0.40 }, offer: { at: [0, 0, 0], turn: [1.15, 0, 0], out: 0.30 }, twin: 'z', face: (away) => { o.rotation.z = away ? Math.PI : 0; } };
+  },
+  /** The same one, open where the clip was. */
+  page: () => {
+    const { w, h } = OPEN, o = new THREE.Group(), whole = new THREE.Group(), green = cloth(false), back = 0.0165, page = new THREE.PlaneGeometry(w, h, 56, 1); page.rotateY(Math.PI);
+    const p = page.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setZ(i, leaf(p.getX(i)) - 0.0004); page.computeVertexNormals();
+    const across = new THREE.Shape(); across.moveTo(-w / 2, -back); for (let i = 0; i <= 48; i++) { const x = -w / 2 + (w * i) / 48; across.lineTo(x, -leaf(x)); } across.lineTo(w / 2, -back); across.closePath();
+    const block_ = new THREE.ExtrudeGeometry(across, { depth: h - 0.001, bevelEnabled: false }); block_.translate(0, 0, -(h - 0.001) / 2); block_.rotateX(-Math.PI / 2);
+    const paper_ = plain('pages both', 0xcbbf9f, 0.95); paper_.side = THREE.DoubleSide; const ink = painted('page one', 2048, 1418, (c) => drawPageOne(c, seeded('page one')), 0.93); ink.side = THREE.FrontSide;
+    whole.add(o); o.add(mesh(block_, paper_), mesh(page, ink), mesh(board(w + 0.012, h + 0.010), green, 0, 0, back + 0.0013));
+    const hold: Hold = { at: [-0.097, -0.052, back + 0.003], fingers: [0.62, 0.76, 0], palm: [0, 0, -1], along: 0.98, thumbAt: [-0.121, -0.046, -0.006] };
+    return { object: whole, solid: block(w + 0.012, h + 0.010, back + 0.008, 0.003, [0, 0, (back - 0.002) / 2]), holds: [hold, hold], carry: { at: [0, -0.245, 0.335], turn: [0.78, 0, 0], out: 0.42 }, read: { at: [0, -0.185, 0.350], turn: [0.60, 0, 0], out: 0.40 }, show: { at: [0, -0.17, 0.37], turn: [0.50, 0, 0], out: 0.42 }, offer: { at: [0, 0, 0], turn: [1.15, 0, 0], out: 0.30 }, twin: 'z', face: (away) => { o.rotation.z = away ? Math.PI : 0; } };
+  },
+  /** Round the brim with both hands, as somebody holds a hat that is not theirs. */
+  hat: ({ number }) => {
+    const hold: Hold = { at: [-0.108, -0.046, -0.022], fingers: [0.62, 0, 0.78], palm: [0, 1, 0], along: 1.02, thumbAt: [-0.112, -0.030, -0.010] };
+    return { object: hatMesh(number), solid: both(wheel(HAT.slice(0, 7)), wheel([[0, -0.030], [0.094, -0.026], [0.126, -0.040], [0.126, -0.046], [0, -0.046]])), holds: [hold, hold], carry: { at: [0, -0.285, 0.34], turn: [0.10, 0, 0], out: 0.45 }, show: { at: [0, -0.20, 0.40], turn: [0.22, 0, 0], out: 0.45 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.45 }, twin: 'y' };
+  },
+  /** One page, held in front of what it came in: she reads it, and the other one sees who it was to. */
+  lady: () => {
+    const m = letterOf({ key: 'to jet', draw: (c) => drawToJet(c, seeded('to jet')) }), cover = mesh(sheet(0.172, 0.122, 0.03, 0.01), painted('envelope', 1024, 726, (c) => drawEnvelope(c, seeded('envelope')), 0.92), 0.004, 0.034, 0.0045), o = new THREE.Group(), whole = new THREE.Group(); cover.rotation.z = 0.05; o.add(m.object, cover); whole.add(o);
+    return { ...m, object: whole, face: (away) => { o.rotation.z = away ? Math.PI : 0; }, read: undefined, carry: { at: [0, -0.20, 0.35], turn: [0.16, 0, 0], out: 0.32 }, show: { at: [0, -0.13, 0.38], turn: [-0.06, 0, 0], out: 0.35 } };
+  },
+  /** A steering wheel, at a quarter to three. `sets/van.ts` has the same one for when nobody holds it. */
+  wheel: () => {
+    const o = steeringWheel(plain('rim', 0x141518, 0.6)), hold: Hold = { at: [-0.196, 0.030, 0.0], fingers: [0.10, 0.30, 1], palm: [1, 0, 0], along: 0.86 };
+    return { object: o, solid: loop([0, 0, 0], 0.185, 0.0145), holds: [hold, hold], carry: { at: [0, -0.165, 0.43], turn: [0.42, 0, 0], out: 0.42 }, show: { at: [0, -0.165, 0.43], turn: [0.42, 0, 0], out: 0.42 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.4 }, twin: 'y' };
   },
   /** The winner's: the same shape, half as big again, with a band of gold. */
   cup: () => {

@@ -505,6 +505,9 @@ def paint_head(spec, part, low, tree, over_=None, size=1024):
     tired = spec.get('tired', .4) * (m['under'] + .6 * m['socket']) + .16 * m['lid']
     col = col * (1 - tired[..., None] * np.array([.22, .30, .24]))
     beard, tache, scalp = (mix(a) for a in hair_masks(part.rest, part.J, spec.get('hairline', 0.)))
+    crown = np.zeros(scalp.shape)
+    if isinstance(spec.get('hairline'), tuple):                   # the photograph is of a shaved head: a bald one has skin there, and shines
+        crown = (mix(hair_masks(part.rest, part.J, -.012)[2]) - scalp).clip(0, 1); col = col + (aim * [1.02, .98, .96] * (1 + mottle[..., None] * [.05, .09, .10]) - col) * (crown * .94)[..., None]
     hair = np.array(spec['hair_rgb'])
     if spec.get('beard', 0):
         dots = blur((specks(q, .00050, 3) > .66).astype('f4')[..., None], .5)[..., 0] * 2.6; patch = smooth(-1.1, .3, cloud(200, 6))
@@ -525,7 +528,7 @@ def paint_head(spec, part, low, tree, over_=None, size=1024):
         bare = np.flatnonzero(hair_masks(part.rest, part.J, spec.get('hairline', 0.))[2] < .5); shade = np.ones(len(part.p)); shade[bare] = rays(part.p[bare], part.n[bare], over_, 32, .05); col = col * (1 - (1 - mix(shade))[..., None] * [.42, .56, .60])
     col[inside] = col[inside] * np.array([.42, .20, .20])
     # Relief: what the photograph shows dark is a pore or a crease, then finer pores of our own.
-    big = sample(base, guv).mean(-1); fine = big - blur(big[..., None], 5)[..., 0]
+    big = sample(base, guv).mean(-1); big = big + (np.median(big[m['cheek'] > .4]) - big) * crown * .9; fine = big - blur(big[..., None], 5)[..., 0]
     rough_skin = spec.get('rough', 1.); hold = 1 - .85 * np.exp(-((m['x'] / .030) ** 2 + ((m['y'] + .070) / .010) ** 2)) * m['front']
     pores = blur(r.normal(size=(size, size))[..., None], .8)[..., 0]
     height = fine * .0034 * rough_skin * hold + pores * .000085 * (.6 + m['nose'] + .8 * m['cheek'] + .4 * m['chin'] + .3 * m['brow'])
@@ -555,7 +558,8 @@ def ear_mask(p, J):
 
 
 def hair_masks(p, J, line=0.):
-    """Where a beard, a moustache and a scalp go on the head at rest. `line` lifts the hairline, in metres."""
+    """Where a beard, a moustache and a scalp go on the head at rest. `line` lifts the hairline, in metres; of two numbers the second is how far over the eyes the crown is bare."""
+    line, bare = line if isinstance(line, tuple) else (line, None)
     eye = (J['eye.L____head'] + J['eye.R____head']) * .05
     q = p - eye; x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
     head = p[:, 1] > J['neck01____head'][1] * .1 + .01
@@ -567,6 +571,8 @@ def hair_masks(p, J, line=0.):
     # Hairline: up the temple, over the forehead, behind the ear and down to the nape.
     edge = np.interp(z, [-.17, -.10, -.084, -.068, -.056, -.043, -.018, .02], [-.095, -.055, -.040, -.030, -.002, .034, .058, .064]) + np.where(z > -.03, .010 * smooth(.045, .0, x), 0) + line * smooth(-.07, -.02, z)
     scalp = smooth(-.007, .013, y - edge) * head * (1 - ear_mask(p, J))
+    if bare is not None:
+        scalp = scalp * smooth(.012, -.010, y - bare - .10 * (x - .050).clip(-.03, .03) + .30 * (z + .115).clip(None, 0))
     return np.clip(beard, 0, 1), np.clip(tache, 0, 1), np.clip(scalp, 0, 1)
 
 
