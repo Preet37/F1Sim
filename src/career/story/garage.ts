@@ -61,7 +61,7 @@ export const GARAGE: CareerEvent[] = [
   },
   {
     id: 'slump-slow', arc: 'slump', title: 'One metre', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 24, ends: true,
-    when: { after: { 'slump-karts': true, 'slump-deny': true }, delay: 4 },
+    when: { after: { 'slump-karts': true, 'slump-deny': true }, delay: 3 },
     text: 'I have been measuring it every day, and I did not want to say anything until I was sure. It was four metres. Then it was three. This morning it was one. Nothing special happened. You kept turning up, and it kept getting smaller. I do not think anybody is ever going to make a film about it. But I wanted you to know that I saw it.',
     choices: [
       { text: 'What about the last metre?', hint: 'You will get there',

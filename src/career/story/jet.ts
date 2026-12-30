@@ -15,12 +15,12 @@ export const JET: CareerEvent[] = [
   {
     id: 'jet-lift', arc: 'jet', title: 'Two roads', speaker: 'chauffeur', phase: 'pre', chapter: true,
     // The first year has a story of its own already, for everybody who is in one.
-    when: { minRound: 2, minLeft: 6, laterFor: ['late', 'mechanic', 'simracer'], notDuring: ['film'] },
+    when: { minRound: 3, minLeft: 3, guest: true, notDuring: ['film'] },
     text: 'You are early. Good. Get in the front, please. The people I know get in the back, and they are lying down. I am Jet. You say it "yet". I drove an ambulance for thirty-one years, and now I drive you, from the hotel to the track. There was a list, and I asked for you. It is fourteen minutes. It is always fourteen, I drive it so that it is. Before every race I learn two roads, and this is one of them. And you can lift your right foot now. There is no brake on that side.',
     choices: [
       { text: 'What is the other road?', hint: 'She looks out of her own window',
         effects: { bond: 6, pressure: 1 }, memory: 'Jet learns two roads before every race. You asked about the second one, and she showed you a heron.',
-        reply: 'The other one is for if I need it. I have never needed it. Look, there is a heron. They stand like that all day, and nobody asks them anything.' },
+        reply: 'The other one goes from the track to the hospital. It is for you, if you crash. I have never needed it, and I would like it to stay like that. Look, there is a heron. They stand like that all day, and nobody asks them anything.' },
       { text: 'Can I drive?', hint: 'You had to ask',
         effects: { bond: 9, pressure: -3 }, memory: 'You asked Jet if you could drive. She said that you only ever go round and come back.',
         reply: 'No. I have seen what you do. You go round, and you go round, and you come back to where you were. I have to actually get somewhere.' },
@@ -53,7 +53,7 @@ export const JET: CareerEvent[] = [
   {
     id: 'jet-hat', arc: 'jet', title: 'Get in the back', speaker: 'chauffeur', phase: 'pre', chapter: true,
     when: { after: { 'jet-book': true } },
-    text: 'Get in. Not the front! The back, with him. He was at the bus stop, and he sat down in the road. I rang them, and they are twenty-five minutes away, and I am not. I know the way. It is the other road. Hold his hand. He has got your number on his hat, in felt pen, he was coming to see you. Do not tell him that it is you, his heart has enough to do. You talk to him, and you do not stop, and if he stops, you shout. I know that you have to be in your car in an hour. So are you coming? Quick!',
+    text: 'Get in. Not the front! The back, with him. He was at the bus stop, and he sat down in the road. I rang them, and they are twenty-five minutes away, and I am not. I know the way. It is the other road, the one to the hospital. Hold his hand. He has got your number on his hat, in felt pen, he was coming to see you. Do not tell him that it is you, his heart has enough to do. You talk to him, and you do not stop, and if he stops, you shout. I know that you have to be in your car in an hour. So are you coming? Quick!',
     choices: [
       { text: 'I am in. Sir? Tell me about this driver that you like.', hint: 'You will be late, and he has a lot to say',
         effects: { prep: -1, bond: 15, fans: 3 }, memory: 'A man fell ill at a bus stop. You held his hand all the way to the hospital, and he told you that you brake too early.',
@@ -120,7 +120,7 @@ export const JET: CareerEvent[] = [
       { when: { chose: { 'jet-letter': [0] } }, text: 'He wrote back to you. He is very angry, and he has put your letter in a frame.' },
       { when: {}, text: 'He came, and you told him, and he shouted at you for ten minutes, and then he asked you to sign the hat.' },
     ],
-    text: 'So I have taken the clip off. Page one. Rain, four in the morning, two people in a hire car, lost. One had the map upside down. The other one was having a baby. My partner was a big man, and he fainted, so it was me, with a torch in my teeth. You know that story. You were there. You were early, and you were very loud. Years later I saw your name on a screen, and I asked for this job. The other road goes from the track to the hospital. I learn it for you. On Sundays I wait at the start of it with the engine on, and I have never once seen you race. I want to fill in After. What do I put?',
+    text: 'So I have taken the clip off. Page one. Rain, four in the morning, two people in a hire car, lost. One had the map upside down. The other one was having a baby. My partner was a big man, and he fainted, so it was me, with a torch in my teeth. You know that story. You were there. You were early, and you were very loud. Later I saw your name on a screen, and I asked for this job. The other road goes from the track to the hospital. I learn it in case you crash. On Sundays I wait at the start of it with the engine on, and I have never once seen you race. I want to fill in After. What do I put?',
     choices: [
       { text: 'Put "not yet".', hint: 'You say it like her name',
         effects: { bond: 20, pressure: -12, consistency: 0.008 }, memory: 'Jet drove the ambulance on the night that you were born. Under After, on page one, it says "not yet".',
@@ -143,7 +143,7 @@ export const JET: CareerEvent[] = [
       { when: { chose: { 'jet-doors': [2] } }, text: 'The hat is still in the back window. It has seen more of the world than he has. If he is anywhere.' },
       { when: {}, text: 'He has written again. He tells everybody how you walked. I have three of his letters now, and I have not answered one.' },
     ],
-    text: 'Tomorrow you have somebody else. He is young, and he brakes early, you will like him. I have given back the key. You can know why. I learn two roads. One goes to the track. The other goes from the track to the hospital, and on Sundays I wait at the start of it with the engine on, and I listen. I count you round. When you are late I put it in gear. I thought that I could do it, and I cannot. I have been frightened for you since before you could walk. So. There we are. Fourteen minutes.',
+    text: 'Tomorrow you have somebody else. He is young, and he brakes early, you will like him. I have given back the key. You can know why. I learn two roads. One goes to the track. The other goes from the track to the hospital, in case you crash, and on Sundays I wait at the start of it with the engine on, and I listen. I count you round. When you are late I put it in gear. I thought that I could do it, and I cannot. I have been frightened for you since before you could walk. So. There we are. Fourteen minutes.',
     choices: [
       { text: 'Before I could walk? Jet, what is on page one?', hint: 'She takes the clip off', flag: 'jet-gone',
         effects: { bond: 16, pressure: -4, consistency: 0.006 }, memory: 'Jet drove the ambulance on the night that you were born. She gave you page one, and After is still empty.',

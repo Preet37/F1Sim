@@ -59,8 +59,8 @@ export const RIVAL: CareerEvent[] = [
     ],
   },
   {
-    id: 'rival-hello-press', arc: 'rival', title: 'Two walls', speaker: 'journalist', phase: 'pre',
-    when: { after: { 'rival-notice': true }, delay: 2, minMeetings: 1 },
+    id: 'rival-hello-press', arc: 'rival', title: 'Two walls', speaker: 'journalist', phase: 'pre', weight: 160,
+    when: { after: { 'rival-notice': true }, delay: 1, minMeetings: 1 },
     facts: ['rival', 'rivalscore'],
     text: 'Did you know that your rival has a wall too? With your name on it, and a score. I have seen both of them. They do not agree. Theirs has one race with no number at all, only a small drawing of a puddle. I would like to do a piece on the walls. Are you in?',
     choices: [

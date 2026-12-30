@@ -27,6 +27,6 @@ import { WALT } from './walt';
 
 /** Every conversation in the game. The order only breaks ties. */
 export const SCENES: readonly CareerEvent[] = [
-  ...FILM_LAST, ...ORIGIN_DAYS, ...LADDER, ...CLICKS, ...ORIGIN_DOUBTS, ...FILM, ...ORIGIN_YEAR, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
-  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY, ...LETTERS, ...JET, ...NIGHT,
+  ...FILM_LAST, ...ORIGIN_DAYS, ...LADDER, ...ORIGIN_DOUBTS, ...FILM, ...ORIGIN_YEAR, ...BOOKENDS, ...KEPT, ...INES, ...WALT, ...KID, ...RIVAL, ...MATE,
+  ...HANNE, ...DOMINIC, ...GARAGE, ...JUNIOR, ...OWNER, ...SPRINT, ...SECOND, ...LOW, ...SEASON, ...ORIGIN_BACK, ...FILM_AFTER, ...TALKBACK, ...EVERYDAY, ...JET, ...NIGHT, ...CLICKS, ...LETTERS,
 ];

@@ -215,7 +215,7 @@ export const FILM_LAST: CareerEvent[] = [
 /** What the others made of it, later. */
 export const FILM_AFTER: CareerEvent[] = [
   {
-    id: 'film-sheet', title: 'With a flower on your forehead', speaker: 'mentor', phase: 'pre', once: 'career', weight: 48,
+    id: 'film-sheet', title: 'With a flower on your forehead', speaker: 'mentor', phase: 'pre', once: 'career', weight: 120,
     when: { after: OUT, delay: 1, notFlag: 'club-lost', notDuring: ['walt'] },
     text: 'We had it on at the club. The film. Nobody has a big television, so we hung up a sheet, and it was one of my sister\'s, and there was a flower on it. So you had a flower on your forehead for fifty minutes. Nobody said anything. There were thirty of us, and a dog. I have never known that lot to be so quiet. Then somebody asked if we could have it on again.',
     choices: [
@@ -231,7 +231,7 @@ export const FILM_AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'film-stick', title: 'Four metres long', speaker: 'engineer', anyEngineer: true, phase: 'pre', once: 'career', weight: 30,
+    id: 'film-stick', title: 'Four metres long', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 120, once: 'career',
     when: { after: { 'film-red': true }, delay: 1 },
     recall: [
       { when: { chose: { 'film-red': [0] } }, text: 'I hear that I was nearly on the television, and that you had me taken off it.' },
@@ -252,7 +252,7 @@ export const FILM_AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'film-hanne', title: 'Somebody else\'s notebook', speaker: 'journalist', phase: 'pre', once: 'career', weight: 60,
+    id: 'film-hanne', title: 'Somebody else\'s notebook', speaker: 'journalist', phase: 'pre', once: 'career', weight: 120,
     when: { after: OUT, delay: 1 },
     text: 'I have watched your film. I did not want to like it. I have been coming here for years with a notebook, and she comes for one season with a stick, and she gets you to stand still. So I asked her how she does it. She says that she lets people be boring until they forget that she is there. I have never let anybody be boring. I interrupt. I am doing it now, in a way.',
     choices: [
@@ -268,7 +268,7 @@ export const FILM_AFTER: CareerEvent[] = [
     ],
   },
   {
-    id: 'film-calls', title: 'Nineteen calls', speaker: 'manager', phase: 'pre', once: 'career', weight: 50,
+    id: 'film-calls', title: 'Nineteen calls', speaker: 'manager', phase: 'pre', once: 'career', weight: 120,
     when: { after: { ...OUT, 'film-bad': true }, delay: 1 },
     text: 'Since that film I have had nineteen calls. One was a man who sells beds. Two were about a quiz. The other sixteen were for Malcolm. I do not represent Malcolm. I have never met Malcolm. A company that makes signs would like to give him a prize. I said that I would ask you if he has got anybody.',
     choices: [
