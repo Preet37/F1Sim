@@ -9,11 +9,11 @@ import { PACKS } from './packs';
  * need it. It stays in memory as it was sent, which is small. Only the few clips that are
  * about to be heard are ever decoded, and the last minute and a half of them are kept.
  *
- *   'F1VX' · length of the table (uint32) · the table as JSON · mp3, mp3, mp3...
+ *   'F1VX' · length of the table (uint32) · the table as JSON · sound, sound, sound...
  *   table.clips[id] = [offset, bytes, ms, pre, words?, mouth?]
  *
  * WHERE A CLIP REALLY STARTS. Every browser puts its own few hundredths of a second of
- * silence in front of an mp3, and none of them says how much. So the recorder writes down
+ * silence in front of a sound, and none of them says how much. So the recorder writes down
  * where the first loud sample is, `pre` milliseconds in, and this finds that sample in
  * what the browser made and counts back. That is what makes "Gap to" and "Verstappen"
  * and "one point four" one sentence on every machine.
@@ -209,8 +209,8 @@ export class VoiceBank {
     const { pack, row } = found;
     const [offset, bytes, ms, pre] = row;
     // A copy, because decoding takes the memory away from whoever had it.
-    const mp3 = pack.data.slice(pack.base + offset, pack.base + offset + bytes);
-    const made = decodeAudio(ctx, mp3).then((buffer): Decoded => {
+    const file = pack.data.slice(pack.base + offset, pack.base + offset + bytes);
+    const made = decodeAudio(ctx, file).then((buffer): Decoded => {
       const d = trim(buffer, ms / 1000, pre / 1000);
       this.held += d.seconds;
       this.forget();

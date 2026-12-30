@@ -25,7 +25,7 @@ works in a fresh clone too, without recording everything again.
 |---|---|
 | `--only radio,at-*` | some packs, by name |
 | `--share 0/2` and `--share 1/2`, with `--no-pack` | half the work each, for two at once. Then `--pack-only` |
-| `--loose out/` | every line as an mp3 of its own as well, to listen to |
+| `--loose out/` | every line as an ogg of its own as well, to listen to |
 | `--threads 4` | how much of the computer to use |
 
 The voice itself is kept in `.cache/raw`, so making the files smaller or bigger (`kbps` in `cast.ts`)
@@ -100,7 +100,7 @@ For lines that are not in the game yet, or to try something out:
       { "id": "hurry", "voice": "ruth", "style": "hard", "speed": 1.1, "text": "The bank rings at nine." }
     ]
 
-    ve/bin/python tools/voice/record.py --model ... --voices ... --list mine.json --pack test --out /tmp/voices --loose /tmp/voices/mp3
+    ve/bin/python tools/voice/record.py --model ... --voices ... --list mine.json --pack test --out /tmp/voices --loose /tmp/voices/ogg
 
 `speed` is a factor on the style's own. Voices and styles are the ones in `cast.ts`.
 
@@ -144,7 +144,7 @@ const speak = voices.talk(moment.event.id, moment.speaker.id, actorOf(moment));
 
 ## The file
 
-`F1VX`, the length of the table (uint32, little end first), the table as JSON, then mp3 after mp3.
+`F1VX`, the length of the table (uint32, little end first), the table as JSON, then one sound after another, each an Ogg file with Opus in it. `ffmpeg` makes them.
 `clips[id] = [offset, bytes, ms, pre, words, mouth]`: `pre` is where the first loud sample is in
 milliseconds, `words` when each word after the first starts in hundredths of a second, and `mouth` a
 letter for a shape and a base-36 digit for how many fortieths of a second it lasts.
