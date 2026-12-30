@@ -70,6 +70,7 @@ its `id` in what `--script` writes.
 | What | Where |
 |---|---|
 | Engineer and driver | `src/audio/script/radio.ts` |
+| A lap in qualifying and the laps of a fight | `src/audio/script/live.ts` for the radio, `src/commentary/script/live.ts` for the commentators |
 | The two commentators | `src/commentary/script/race.ts`, and what the player told the press in `told.ts` |
 | Names, numbers, corners, parts | `src/audio/names.ts`, `src/audio/said.ts` |
 | The story | `src/story/script/` |
@@ -77,7 +78,9 @@ its `id` in what `--script` writes.
 | Who sounds like what | `src/audio/cast.ts` |
 | Words that need help | `say.txt`: a word and its sounds |
 
-`lines.ts` collects all of them. **To add a source**, call `add({ pack, voice, style, parts })` in it
+`lines.ts` collects all of them. `npm run probe:commentary -- --missing`
+lists what has no recording yet. Until it has one, a line is not chosen by the commentators, and on
+the radio it does not take the place of one that has. **To add a source**, call `add({ pack, voice, style, parts })` in it
 once for each line. `parts` is the whole sentence; a part with a `clip` name is kept, a part without
 one is only spoken so that the others are in the middle of a sentence. `clipOf(voice, style, text)`
 makes the name, and the game finds the recording with the same call.
