@@ -10,6 +10,7 @@ import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
 import { inSeasonTwo } from './index';
 import { loadActor, releasePictures, type DriverFace } from './people';
 import { papersOf, type Papers } from './people/papers';
+import { makeProp } from './people/props';
 import { ALBION, KESTREL } from './people/team';
 import { allowed } from './only';
 import { plainScenes } from './plainScene';
@@ -67,7 +68,7 @@ export interface SceneOptions {
   /** Moves the furniture before anybody comes in: where people stand, and what stands between them. */
   arrange?: (place: Place, scene: THREE.Scene) => void;
   /** What an answer leads to, when only the game knows. */
-  answered?: (index: number) => { lines: Line[]; notes: readonly { label: string; good: boolean }[] };
+  answered?: (index: number) => { lines: (Line | Act)[]; notes: readonly { label: string; good: boolean }[] };
   /** What draws it. A check plays a scene without a screen, and puts its own here. */
   screen?: { stage: (canvas: HTMLCanvasElement, low: boolean) => Stage; place: typeof loadPlace };
 }
@@ -232,7 +233,9 @@ class ScenePlay {
       if (seat) p!.actor.seat = seat;
     }
     // After the furniture has been moved.
-    if (scene.beats.some((b) => 'act' in b && (b.act === 'enter' || b.act === 'leave'))) {
+    // Somebody may only go once they have had their answer.
+    const walks = (b: Beat): boolean => ('ask' in b ? b.ask.some((q) => q.then.some(walks)) : 'act' in b && (b.act === 'enter' || b.act === 'leave'));
+    if (scene.beats.some(walks)) {
       const people = actors.map(([, a]) => a?.object), rest = stage.scene.children.filter((o) => o !== place.object && !people.includes(o));
       this.floor = new Floor([...place.solid, ...rest], [...Object.values(place.marks), place.third]);
     }
@@ -241,9 +244,10 @@ class ScenePlay {
     for (const p of this.people.values()) for (let i = 0; i < 40; i++) p.actor.update(0.05);
 
     this.shots = new Shots(place, new Room(place));
-    const first = scene.there[0];
-    this.shots.settle(this.eyes('you'), this.eyes(first));
-    this.listener = first;
+    // Whoever comes in first is looked for where they will stand.
+    const first = scene.there[0], come = place.marks.b;
+    this.shots.settle(this.eyes('you'), first ? this.eyes(first) : new THREE.Vector3(come.x, 1.6, come.z));
+    this.listener = first ?? null;
     this.face();
 
     // The voices of the first lines have to be here; the rest arrive as it plays.
@@ -252,7 +256,7 @@ class ScenePlay {
       for (const l of lines) this.voices.set(l, speak(l).catch(() => null));
       await Promise.race([Promise.all(lines.slice(0, 3).map((l) => this.voices.get(l))), new Promise((r) => setTimeout(r, 4000))]);
     }
-    this.show('wide', first, null);
+    this.show('wide', first ?? 'you', null);
     // Everybody is seen once while the screen is still black, so that nobody's entrance is a stutter.
     await stage.warm();
     const hidden = [...this.people.values()].filter((p) => !p.here);
@@ -528,6 +532,7 @@ class ScenePlay {
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);
     this.face(l.who, l.who === 'you' ? this.listener! : to, l.mood);
+    if (l.car && this.car) p?.actor.look(this.car.root.position.clone().setY(0.55));
     for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
     this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);
@@ -563,10 +568,18 @@ class ScenePlay {
 
   private give(p: Person, prop: Prop): void {
     if ([...this.holding.values()].includes(prop)) return;
+    if (this.scene.papers && this.holding.get(p.id) === 'box') this.setDown(p);
     p.actor.hold(prop);
     this.holding.set(p.id, prop);
     // The hand has to have come up before the camera looks for what is in it.
     for (let i = 0; i < 30; i++) p.actor.update(0.03);
+  }
+
+  /** A box is too big to go back into a pocket. It is on the floor beside them. */
+  private setDown(p: Person): void {
+    const box = makeProp('box', this.papers).object, { x, z } = facingOf(p.actor), at = p.actor.object.position;
+    box.position.set(at.x + x * 0.10 + z * 0.46, 0.10, at.z + z * 0.10 - x * 0.46); box.rotation.y = p.actor.object.rotation.y + 0.2;
+    this.stage!.scene.add(box);
   }
 
   private write(l: Line): void {
@@ -592,6 +605,7 @@ class ScenePlay {
       const { mark: m, way } = come;
       p.mark = m; p.leaves = Infinity;
       p.here = true;
+      if (a.prop) { p.actor.hold(a.prop); this.holding.set(a.who, a.prop); }
       p.actor.object.visible = true;
       walk = p.actor.walkTo(this.spot(m), way.facing, way.by);
       if (m.sit) secs = walk; else secs ||= Math.max(1.2, walk - 0.7);
@@ -727,7 +741,7 @@ class ScenePlay {
     const { speak } = this.options;
     if (speak) this.voices.set(said, speak(said).catch(() => null));
     const led = this.options.answered?.(answers.indexOf(picked));
-    if (speak) for (const l of led?.lines ?? []) this.voices.set(l, speak(l).catch(() => null));
+    if (speak) for (const l of led?.lines ?? []) if ('text' in l) this.voices.set(l, speak(l).catch(() => null));
     if (line) {
       // Said out loud, with what it did above it. Pressing on goes straight to the next question.
       const row = this.notes(led?.notes ?? []);

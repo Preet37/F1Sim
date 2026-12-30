@@ -4528,6 +4528,38 @@ says RACE"*, *"the lap line is centred at 0.846 and the reference centres it"*, 
 mark is 1.00 of the row and the reference has it at 0.51"* and *"the fastest-lap badge has
 radius 2px and the reference draws a circle"*.
 
+### Career stories — Yours sincerely
+- **A story of five scenes in the driver career, in `src/career/story/letters.ts`.** Neil Purdy
+  answers the player's post. He has been writing back, as the player, to a nurse who has not
+  driven since a crash. Two people are new: `clerk` (Neil) and `nurse` (Carol). What the player
+  tells Carol picks one of three last scenes, and each of those ends in three ways.
+- **The first scene always comes, early in the second season of a driver career** (after the film,
+  when there is one), and so does Carol's, once the third has been heard. The scenes in between
+  take their turn with the other long stories. In 60 simulated careers it crossed one winter in 25,
+  two in 27 and three in 8, and it always finished. Inside one season would be better.
+- **There is no room for another story that always happens.** `probe:story` allows somebody to talk
+  at fewer than 75% of weekends, and the game was at 74% before this. With all five scenes
+  guaranteed it went over in most versions tried, or old scenes that are seen once in 200 careers
+  were not seen at all. About forty versions were measured, and this is one of the two that pass.
+- **`byRoad` is a new condition**: the race is in a country that somebody could drive to from
+  Britain. Carol drove, so she cannot turn up in Japan.
+- **All seven scenes are staged in 3D, and what happens in them is in `src/story/careerStaging.ts`.**
+  A conversation without an entry there is played as it always was. An entry says what light it
+  is, whether they come in and go, what they hold, what is written on it, and from which words on
+  a mood, a shot or a thing in the hand begins. The words themselves stay in `letters.ts`. Those
+  words also decide where a paragraph is cut (`phrases` in `careerLines.ts`), which matters to
+  whoever records voices, and a cue that no longer begins a sentence is silently not used.
+- **Only what the story says is on the letters.** Carol's are blue, Neil's are cream. The camera
+  has the first line of a page out of the picture, so that one is empty.
+- **Neil and Carol are built by `tools/people/cast.py`** (`clerk` and `nurse`, with the clothes in
+  `outfits.py`). The data it needs is the npm package `ara3d-data` 1.4.0, and inside Blender it
+  also wants Pillow. Their portraits in the menus are taken of the figures, as `flat.cjs` does it.
+  They have no recorded voices.
+- **`probe:storywalks` does not play these scenes.** It talks to Neil and Carol in the office and
+  the paddock, but not with this staging. Played through it by hand, with every answer, one thing
+  is left: at the end of `purdy-soup` Neil's right hand, with the key in it, goes 4.4 cm into the
+  furniture as he turns to go (3 cm is allowed). The check needs Node 22; it does not start on 20.
+
 ### The team radio — one radio, one switch, one voice (issue #21)
 
 The audio chain was already the best-measured work on the project; it was

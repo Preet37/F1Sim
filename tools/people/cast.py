@@ -266,6 +266,19 @@ for name_ in CAST:
         CAST[name_]['press'] = True
 
 
+# --- The one who answers your post, and the one who wrote to you -------------
+CAST.update({
+    'clerk': boss('male', 91, dict(head_oval=.35, both_ear_wing_incr=.35, nose_scale_vert_incr=.30, nose_point_down=.15, nose_scale_horiz_decr=.1, both_eye_bag_incr=.35, both_eye_scale_incr=.12, eyebrows_angle_up=.65, chin_height_decr=.15, both_cheek_volume_incr=.15, neck_scale_horiz_decr=.30), wear_q=66, wear_n_q=64, paint_q=74, relief_q=72, old=.26, weight=.45, muscle=.28, skin='young_caucasian_male', wear='agent',
+                  suit=[.155, .058, .026], shirt=[.68, .63, .50], legs=[.052, .046, .040], tie=[.030, .085, .050], shoes=(.075, .038, .020), crumpled=2.0, pen=[.62, .36, .035], complexion=(.57, .345, .260), eyes='bluegreen', eye_tone=.85, eye_sat=.6, brow='001', brow_rgb=(.150, .068, .032), brow_a=.85,
+                  **{'pass': ([.030, .085, .050], [.030, .085, .050], [('POST', .034, .72), ('N. PURDY', .042, -.70)])}, **{**short(dict(rgb=(.155, .058, .021), light=(.37, .175, .078)), .26, 1.35, top=.044, side=.022, back=.026, forward=.10, across=1.15, part_side=1, lift=.24), 'scalp': .85}, hairline=.011, beard=.16, beard_rgb=(.24, .12, .06),
+                  whiskers=dict(count=420, long=.013, beard=0., lip=1., rgb=(.165, .066, .027), light=(.38, .19, .09)), lines=.40, tired=.6, flush=1.6, glasses=dict(wide=.0250, tall=.0195, square=2.4, thick=.0010, rgb=(.20, .15, .07), shine=.25)),
+    'nurse': boss('female', 92, dict(head_round=.45, both_cheek_volume_incr=.35, both_cheek_bones_incr=.25, nose_point_up=.25, nose_width2_incr=.15, mouth_laugh_lines_in=.45, mouth_angles_up=.55, mouth_scale_horiz_incr=.15, both_eye_scale_incr=.12, both_eye_height2_incr=.52, eyebrows_trans_up=.25, chin_width_incr=.15, neck_double_incr=.20), old=.48, weight=.55, muscle=.38, skin='middleage_caucasian_female', wear='nurse', complexion=(.55, .315, .230),
+                  **{'pass': ([.020, .036, .090], [.020, .036, .090], [('NURSE', .042, .72), ('C. DENNY', .042, -.70)])}, eyes='green', eye_tone=.95, eye_sat=.65, brow='003', brow_rgb=(.150, .100, .070), brow_a=.75, lash=.8,
+                  hair=dict(comb=cropped(top=.066, side=.044, back=.046, part_side=1, forward=.30, across=1.05, lift=.32, front=.40), rgb=(.130, .092, .068), light=(.34, .315, .29), tone=two_tone(.36, .22, spread_=.05), fall=.34, wave=.55, waves=95., puff=.010, layers=layers(
+                      (520, .0112, 4, .0008, .55, .10, 1.), (460, .0100, 5, .0026, 1., .15, 1.)), edging=dict(count=300)), gloss=1.2, hairline=-.006, hair_rgb=(.16, .125, .10), scalp=.9, tired=.25, lines=.95, flush=2.0),
+})
+
+
 class Blob:
     def __init__(self):
         self.b, self.at = [], 0

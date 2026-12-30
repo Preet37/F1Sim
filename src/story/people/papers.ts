@@ -14,9 +14,9 @@ import { seeded } from './motion';
 /** A picture for a prop. `key`: the same key is the same picture. */
 export interface Print { key: string; draw(c: HTMLCanvasElement): void }
 /** What is in a box. */
-export type Inside = 'copies' | 'pens' | 'answers';
+export type Inside = 'copies' | 'pens' | 'answers' | 'post' | 'desk';
 export interface Papers {
-  letter?: Print; post?: Print; phone?: Print;
+  letter?: Print; post?: Print; phone?: Print; card?: Print;
   box?: { inside: Inside; name?: string };
   /** The words on the letter that came, for a check. */
   page?: Page;
@@ -31,7 +31,7 @@ const HERS: Record<string, Pick<Page, 'ink' | 'paint' | 'sketch'>> = {
   'fifteen-a': { ink: '#27408f', paint: 'rgba(38,105,170,.75)', sketch: 'tyres' },
 };
 
-const letter = (page: Page, seed: string): Print => ({ key: 'letter ' + [...page.words, ...(page.foot ?? []), page.ink].join('/'), draw: (c) => drawLetter(c, seeded(seed), page) });
+export const letter = (page: Page, seed: string): Print => ({ key: 'letter ' + [...page.words, ...(page.foot ?? []), page.ink].join('/'), draw: (c) => drawLetter(c, seeded(seed), page) });
 
 /** The letter that somebody reads out in this scene, put together from what they read. */
 export function pageOf(scene: Scene, flags: ReadonlySet<Flag>): Page | undefined {
@@ -60,6 +60,6 @@ const BOXES: Record<string, Papers['box']> = { 'seven-a': { inside: 'copies', na
 /** Everything somebody in this scene can hold that says something. */
 export function papersOf(scene: Scene, flags: ReadonlySet<Flag>): Papers {
   const page = pageOf(scene, flags);
-  return { letter: letter(YOURS, 'nineteen'), post: page && letter(page, 'twenty ' + scene.id), page, phone: SCREEN[scene.id], box: BOXES[scene.id] };
+  return { letter: letter(YOURS, 'nineteen'), post: page && letter(page, 'twenty ' + scene.id), page, phone: SCREEN[scene.id], box: BOXES[scene.id], ...scene.papers };
 }
 export const YOUR_LETTER = letter(YOURS, 'nineteen');

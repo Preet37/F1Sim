@@ -22,7 +22,7 @@ export { Person } from './person';
 export { releasePictures } from './figure';
 
 /** Everybody who has been built, by the name of their files. A conversation with anybody else is a page. */
-export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', ...'abcdefghijkl'].map((x) => (x.length === 1 ? 'press-' + x : x)));
+export const BUILT: ReadonlySet<string> = new Set(['you', 'owen', 'ruth', 'ivan', 'hanne', 'rory', 'dominic', 'walt', 'mechanic', 'engineer', 'standin', 'mclaren', 'backer', 'ferrari', 'williams', 'haas', 'designer', 'audi', 'aston-martin', 'alpine', 'cadillac', 'mercedes', 'red-bull', 'racing-bulls', 'producer', 'tabloid', 'cub', 'clerk', 'nurse', ...'abcdefghijkl'].map((x) => (x.length === 1 ? 'press-' + x : x)));
 export const hasActor = (id: string): boolean => BUILT.has(id);
 
 const figures = new Map<string, Promise<Figure>>();

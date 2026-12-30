@@ -85,9 +85,28 @@ const FILL: Record<Inside, (o: THREE.Group) => void> = {
   copies: (o) => { const r = seeded('copies'); for (let i = 0; i < 19; i++) { const m = mesh(new THREE.PlaneGeometry(0.21, 0.29), typed('typed', null)); m.rotation.set(-Math.PI / 2, 0, Math.PI / 2 + (r() - 0.5) * 0.14); m.position.set((r() - 0.5) * 0.008, 0.012 + i * 0.0022, (r() - 0.5) * 0.008); m.scale.setScalar(0.94); o.add(m); } },
   // Most of it is pens.
   pens: (o) => { const r = seeded('pens'), colours = [0x16263c, 0x7d1f24, 0x1d4a2c, 0x222222, 0xc9ccd2, 0x2a4f9c]; for (let i = 0; i < 34; i++) { const m = mesh(new THREE.CylinderGeometry(0.0042, 0.0036, 0.134, 8), plain('pen' + (i % 6), colours[i % 6], 0.35)); m.rotation.set(Math.PI / 2 + (r() - 0.5) * 0.12, 0, (r() - 0.5) * 2.4); m.position.set((r() - 0.5) * 0.17, 0.010 + 0.0022 * i, (r() - 0.5) * 0.09); o.add(m); } const cup = mesh(turned(WALL, 24), plain('mug', 0x12395a, 0.22)); cup.position.set(0.10, 0.0, -0.05); o.add(cup); },
+  // What people send in: standing up in rows, and some on top.
+  post: (o) => {
+    const r = seeded('post');
+    for (let i = 0; i < 30; i++) { const m = mesh(new THREE.PlaneGeometry(0.14, 0.098), envelope(Math.floor(r() * 5))); m.position.set((i % 2 ? 0.075 : -0.075) + (r() - 0.5) * 0.012, 0.062 + r() * 0.02, -0.098 + Math.floor(i / 2) * 0.0135); m.rotation.set(-0.16 + (r() - 0.5) * 0.10, Math.PI, (r() - 0.5) * 0.10); o.add(m); }
+    for (let i = 0; i < 4; i++) { const m = mesh(new THREE.PlaneGeometry(0.14, 0.098), envelope(i)); m.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.2, 0, Math.PI + (r() - 0.5) * 1.6); m.position.set((r() - 0.5) * 0.12, 0.128 + i * 0.004, (r() - 0.5) * 0.08); o.add(m); }
+  },
+  // Everything that was on one desk: a mug of pencils, a plant, a picture in a frame, and the shoebox that he was supposed to throw away.
+  desk: (o) => {
+    const cup = mesh(turned(WALL, 24), plain('hismug', 0xe6dcc3, 0.3)), pot = mesh(turned([[0, 0], [0.032, 0], [0.044, 0.070], [0.047, 0.072], [0.044, 0.076], [0.038, 0.070], [0, 0.066]], 20), plain('pot', 0xa4552f, 0.85)), box = mesh(new THREE.BoxGeometry(0.15, 0.10, 0.10), plain('shoebox', 0x2c5a4a, 0.75), 0.070, 0.080, -0.050), frame = mesh(slab(0.09, 0.12, 0.010, 0.004, 0.001), plain('frame', 0x3a2415, 0.4), 0.04, 0.120, 0.075);
+    cup.position.set(-0.10, 0.045, 0.055); for (let i = 0; i < 5; i++) { const p = mesh(new THREE.CylinderGeometry(0.0036, 0.0036, 0.15, 6), plain('pencil', 0xe0a020, 0.5), -0.10 + Math.cos(i * 1.3) * 0.016, 0.135, 0.055 + Math.sin(i * 1.3) * 0.016); p.rotation.set(Math.sin(i * 1.3) * 0.18, 0, -Math.cos(i * 1.3) * 0.18); o.add(p); }
+    pot.position.set(-0.085, 0.050, -0.055); const leaf = plain('leaf', 0x3d7a3a, 0.7); leaf.side = THREE.DoubleSide; for (let i = 0; i < 11; i++) { const m = mesh(new THREE.CircleGeometry(0.030, 8), leaf), a = i * 2.4, up = 0.150 + (i % 4) * 0.022; m.scale.set(0.55, 1.35, 1); m.position.set(-0.085 + Math.cos(a) * 0.030, up, -0.055 + Math.sin(a) * 0.030); m.rotation.set(-0.7, Math.PI / 2 - a, 0, 'YXZ'); o.add(m); }
+    const lid = mesh(new THREE.BoxGeometry(0.156, 0.022, 0.106), plain('shoelid', 0x376f5b, 0.75), 0.070, 0.136, -0.050); frame.rotation.x = -0.25; o.add(cup, pot, box, lid, frame);
+  },
   // One from every team in the book, each on its own paper.
   answers: (o) => { const r = seeded('answers'); for (let i = 0; i < 19; i++) { const t = TEAMS[(i * 7 + 2) % TEAMS.length], m = mesh(new THREE.PlaneGeometry(0.148, 0.21), typed('head ' + t.id, t)); m.rotation.set(-Math.PI / 2 + (r() - 0.5) * 0.06, 0, (r() - 0.5) * 0.5); m.position.set((i % 2 ? 0.055 : -0.055) + (r() - 0.5) * 0.03, 0.03 + i * 0.0048, (r() - 0.5) * 0.02); m.scale.setScalar(0.90); o.add(m); } },
 };
+/** The end of an envelope, or its face with a stamp on it. */
+const envelope = (i: number): THREE.MeshStandardMaterial => painted('envelope' + i, 220, 154, (_, g) => {
+  const r = seeded('envelope' + i); g.fillStyle = ['#f3efe4', '#b9d3ea', '#efe3c8', '#f6f4ef', '#e9d2cf'][i]; g.fillRect(0, 0, 220, 154); g.strokeStyle = 'rgba(60,50,40,.35)'; g.lineWidth = 3; g.strokeRect(1, 1, 218, 152);
+  g.fillStyle = ['#b3392f', '#2c6e49', '#30589c', '#7a4a9a', '#b3392f'][i]; g.fillRect(178, 12, 28, 34); g.fillStyle = 'rgba(30,32,60,.8)'; for (let k = 0; k < 4; k++) g.fillRect(58, 66 + k * 18, 50 + r() * 60, 5);
+});
+
 /** A page out of a machine, seen from too far off to be read: only whose paper it is can be. */
 const typed = (key: string, team: { name: string; colour: number } | null): THREE.MeshStandardMaterial => painted(key, 420, 594, (_, g) => {
   const r = seeded(key); g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, 420, 594); let y = 70;
@@ -107,12 +126,19 @@ const WALL: [number, number][] = [[0, 0], [0.036, 0], [0.0395, 0.004], [0.0405, 
 const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
   letter: ({ letter }) => letterOf(letter ?? YOUR_LETTER),
   post: ({ post, letter }) => letterOf(post ?? letter ?? YOUR_LETTER),
-  card: () => {
-    const m = painted('card', 512, 320, (c, g) => { g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#ec5406'; g.fillRect(0, 0, 14, 320); g.fillStyle = '#22252b'; g.font = '600 40px sans-serif'; g.fillText('DOMINIC', 56, 128); g.font = '22px sans-serif'; g.fillStyle = '#5a5f69'; g.fillText('ALBION RACING', 56, 164); g.fillRect(56, 214, 210, 3); g.fillRect(56, 240, 160, 3); void c; }, 0.6);
+  card: ({ card }) => {
+    const m = card ? painted(card.key, 512, 320, (c) => card.draw(c), 0.35) : painted('card', 512, 320, (c, g) => { g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 512, 320); g.fillStyle = '#ec5406'; g.fillRect(0, 0, 14, 320); g.fillStyle = '#22252b'; g.font = '600 40px sans-serif'; g.fillText('DOMINIC', 56, 128); g.font = '22px sans-serif'; g.fillStyle = '#5a5f69'; g.fillText('ALBION RACING', 56, 164); g.fillRect(56, 214, 210, 3); g.fillRect(56, 240, 160, 3); void c; }, 0.6);
     const flat = (): number => 0, w = 0.085, h = 0.053;
     // By one corner, between the thumb and the first two fingers. Whoever it is held out to can read it.
     return { object: printed(new THREE.PlaneGeometry(w, h), m, true), solid: paper(w, h, flat, 1), holds: [null, { at: [-0.010, -0.004, 0], fingers: [0.62, 0.62, 0.45], palm: [0, 0, -1], pads: [0.46, 0.42, 0.22], idle: { ring: 0.55, little: 0.6 }, thumbIn: paper(w, h, flat, -1), thumbAt: [-0.018, -0.008, -0.004] }],
       carry: { at: [-0.09, -0.25, 0.30], turn: [0.75, 0.15, 0], out: 0.30 }, show: { at: [-0.08, -0.16, 0.42], turn: [0.30, 0.1, 0], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.50, 0.45, 0], out: 0.05 }, twin: 'z' };
+  },
+  /** A car key on a leather tag, held by the tag. */
+  key: () => {
+    const flat = (): number => 0, w = 0.085, h = 0.053, o = new THREE.Group(), steel = plain('keysteel', 0xb9bdc4, 0.28, 1), tag = mesh(slab(0.052, 0.030, 0.0026, 0.008, 0.0008), plain('tag', 0x6b3418, 0.7), -0.018, -0.004, 0), ring = mesh(new THREE.TorusGeometry(0.0115, 0.0012, 6, 22), steel, 0.018, -0.006, 0), head = mesh(slab(0.026, 0.030, 0.0075, 0.009, 0.0012), plain('keyhead', 0x17181b, 0.45), 0.034, -0.026, 0), blade = mesh(slab(0.0085, 0.040, 0.0022, 0.001, 0.0004), steel, 0.046, -0.056, 0);
+    head.rotation.z = 0.35; blade.rotation.z = 0.35; o.add(tag, ring, head, blade);
+    return { object: o, solid: paper(w, h, flat, 1), holds: [null, { at: [-0.010, -0.004, 0], fingers: [0.62, 0.62, 0.45], palm: [0, 0, -1], pads: [0.46, 0.42, 0.22], idle: { ring: 0.55, little: 0.6 }, thumbIn: paper(w, h, flat, -1), thumbAt: [-0.018, -0.008, -0.004] }],
+      carry: { at: [-0.09, -0.25, 0.30], turn: [0.55, 0.15, 0], out: 0.30 }, show: { at: [-0.08, -0.16, 0.42], turn: [0.20, 0.1, 0], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.20, 0, 0], out: 0.25 }, twin: 'z' };
   },
   pen: () => {
     const o = new THREE.Group(), b = mesh(turned([[0, -0.068], [0.0008, -0.066], [0.0036, -0.054], [0.0042, -0.02], [0.0042, 0.05], [0.0036, 0.066], [0, 0.068]], 14), plain('pen', 0x16263c, 0.3)), c = mesh(new THREE.BoxGeometry(0.0016, 0.034, 0.002), plain('steel', 0xc9ccd2, 0.25, 1), 0.0048, 0.045, 0);

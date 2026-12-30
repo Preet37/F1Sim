@@ -313,7 +313,7 @@ def open_shirt(v, w, M, sh, body_, lining, gap=.0020):
 
 
 def agent(v, w, M, spec):
-    """A charcoal suit, a pale shirt with the top button undone, and very nice shoes. Or, from `spec`: how `crumpled` it is, a `shirt`, `legs` and `shoes` of another colour, a `pass` round the neck, how much too big (`loose`, metres), and a pen behind the ear."""
+    """A charcoal suit, a pale shirt with the top button undone, and very nice shoes. Or, from `spec`: how `crumpled` it is, a `shirt`, `legs` and `shoes` of another colour, a `tie` of the team's colour or of one of its own, a `pass` round the neck, how much too big (`loose`, metres), and a pen behind the ear."""
     q, lab = ready('outfit_male_elegantsuit01', v, w, M); b = trunk(v, w, M); J = {n: at_joint(v, M, n + '.L____head') for n in JOINTS}; sh = J['upperarm01']; whole = posed_body(v, w, M); body_ = tree_of(whole)
     coat = patches(q, lab, lambda n, lo, hi, uv: n > 800 and lo[1] > -.2 and hi[0] - lo[0] > .1 and not (.34 < uv[0] < .5 and uv[1] < .19)); cuffs = patches(q, lab, lambda n, lo, hi, uv: 50 < n < 200 and hi[1] < J['wrist'][1] + .06 and .32 < uv[0] < .40); legs = patches(q, lab, lambda n, lo, hi, uv: lo[1] < -.5)
     crumpled, loose = spec.get('crumpled', 1.), spec.get('loose', 0.)
@@ -328,7 +328,7 @@ def agent(v, w, M, spec):
         return np.tile(spec.get('shirt', [.56, .60, .66]), (len(c.p), 1)) * (1 + .02 * c.cloud(300, 2))[:, None], np.zeros((len(c.p), 2)), .72, .0008 * smooth(.0150, .0140, np.abs(c.x - .004)) * (c.p[:, 1] < sh[1])
     def silk(c):
         x = np.abs(c.x); drop = sh[1] + .055 - c.y; wide = np.where(drop < .035, .0165 - .10 * drop.clip(0), .0125 + .085 * (drop - .035)); on = smooth(wide + .0010, wide - .0004, x) * (c.y < sh[1] + .085) * (c.n[:, 2] > .1) * (c.ouv[:, 0] > .365); a, b_, r_ = poplin(c)[:3]
-        return mix_in(a, on, COLOUR * .9 + .008), b_ + np.stack([0 * x, .10 * np.sin((c.x + c.y) * 2400) * on], -1), np.where(on > .5, .45, r_), .0012 * on
+        return mix_in(a, on, COLOUR * .9 + .008 if tie is True else np.array(tie)), b_ + np.stack([0 * x, .10 * np.sin((c.x + c.y) * 2400) * on], -1), np.where(on > .5, .45, r_), .0012 * on
     extra = [spectacles(v, w, M, spec)] if 'glasses' in spec else []
     if 'pass' in spec:
         extra.append(lanyard(tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)), tree_of((shirt.p, shirt.tri), whole), sh, sh[1] - .245, *spec['pass'], sh[1] + .035, off=.0085))
@@ -555,4 +555,20 @@ def patron(v, w, M, spec):
     return [Piece(coat, wool, 4600, size=.85, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, cotton(sh, lambda: np.array([.66, .58, .44])), 700, size=1.1), Piece(legs, flannel(J, [.020, .019, .024]), 900, size=.42), hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True), spectacles(v, w, M, spec)]
 
 
-OUTFIT = {'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran, 'engineer': engineer, 'mechanic': mechanic, 'fleece': fleece, 'patron': patron, 'staff': staff, 'maker': maker}
+def nurse(v, w, M, spec):
+    """A blue coat for all weathers, a pale uniform with a white collar, a watch pinned upside down where only she can read it, and her pass."""
+    coat, shirt, legs, whole, J = tailored(v, w, M, .62, .10); sh = J['upperarm01']; blue = spec.get('suit', [.022, .070, .150])
+    def shell(c):
+        arm = arm_share(c); ahead = (c.n[:, 2] > .1) & (arm < .3); col = np.tile(blue, (len(c.p), 1)) * (1 + .10 * c.cloud(900, 2) + .08 * c.cloud(40, 3))[:, None]; col, h = sewn(c, J, col, creases(c, J, None, .14, .45)); col, h = cuff_buttons(c, J, col, h, [.55, .56, .58]); col, h = buttoned(c, col, h, ahead, .010, (.175, .090, .005), [.55, .56, .58])
+        u, t = np.abs(c.x) - .112, c.y - .035; on = ahead * smooth(.060, .058, np.abs(u)) * smooth(.070, .068, np.abs(t)); edge = on * smooth(.050, .056, np.maximum(np.abs(u), np.abs(t) * .85)); return col * (1 - .22 * edge)[:, None], np.zeros((len(c.p), 2)), .70, h + .0020 * on
+    tree = tree_of((coat.p, coat.tri), (shirt.p, shirt.tri)); up = bone('upper'); at = lambda x, y, gap: np.array([x, y, max((h[2] for d in (-.010, 0, .010) if (h := tree.ray_cast(Vector((x + d, y, .6)), Vector((0, 0, -1)))[0])), default=.1) + gap]); x, y = .098, sh[1] - .085
+    a, b, d = at(x, y, .0030), at(x, y - .022, .0035), at(x, y - .044, .0040); d[2] = max(d[2], b[2]); parts = [tube([a - [.013, 0, 0], a + [.013, 0, 0]], .0030, up, 6), tube([a, b, d + [0, .014, 0]], .0042, up, 6, flat=1.), lathe(d, (0, 0, 1), [(-.0030, .0004), (-.0030, .0150), (.0016, .0156), (.0030, .0140), (.0024, .0128), (.0022, .0004)], up, 20)]
+    ouv = np.concatenate([q.ouv + [0, i * .5] for i, q in enumerate(parts)]); watch = parts[0].join(*parts[1:]); watch.ouv = ouv
+    def silver(c):
+        i = np.floor(c.ouv[:, 1] / .5 + 1e-6).astype(int); r = np.hypot(c.x - d[0], c.y - d[1]); face_ = (i == 2) & (r < .0125) & (c.n[:, 2] > .3); turn = np.arctan2(c.y - d[1], c.x - d[0]); mark = face_ & (r > .0095) & (np.cos(turn * 12) > .80); hand = face_ & (((np.abs(c.x - d[0]) < .0008) & (c.y < d[1])) | ((np.abs(c.y - d[1]) < .0008) & (c.x > d[0]) & (r < .008)))
+        col = np.where(face_[:, None], [.72, .72, .70], [.42, .43, .45]); return np.where((mark | hand)[:, None], [.02, .02, .025], col), np.zeros((len(r), 2)), np.where(face_, .25, .30)
+    extra = [lanyard(tree, tree_of((shirt.p, shirt.tri), whole), sh, sh[1] - .235, *spec['pass'], sh[1] + .035, off=.0085)] if 'pass' in spec else []
+    return [Piece(coat, shell, 4300, size=.85, lock=edges(coat), grain=.005, hangs=True), Piece(shirt, cotton(sh, lambda: np.array([.36, .50, .66]), lambda: np.array([.74, .75, .75])), 700, size=1.1), Piece(legs, flannel(J, [.016, .020, .034]), 900, size=.42), Piece(watch, silver, 0, size=2.2, weave=0.), *extra, hands(v, w, M, spec, 1.70), shoes('shoes04', v, w, M, ((.035, .034, .036), 0.), .34, even=True)]
+
+
+OUTFIT = {'nurse': nurse, 'team': team, 'driver': driver, 'principal': principal, 'teammate': teammate, 'writer': writer, 'rival': rival, 'agent': agent, 'veteran': veteran, 'engineer': engineer, 'mechanic': mechanic, 'fleece': fleece, 'patron': patron, 'staff': staff, 'maker': maker}

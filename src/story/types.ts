@@ -5,6 +5,8 @@
  * director and the voice tool all read it from there, so a line is written once.
  */
 
+import type { Papers } from './people/papers';
+
 /** Everybody who speaks. `you` is the player's driver, whose voice is chosen in Settings. */
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
@@ -27,7 +29,7 @@ export type Mood =
  */
 export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
 /** `post` is a letter as well: the one that comes for you at the end. */
-export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera';
+export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key';
 
 /**
  * Something remembered: an answer, or how a race went.
@@ -66,6 +68,8 @@ export interface Line {
   prop?: Prop;
   /** Seconds of silence before it. */
   wait?: number;
+  /** Whoever says it is looking at the car, where there is one. */
+  car?: true;
   only?: Only;
 }
 
@@ -89,7 +93,8 @@ export interface Answer {
   hint?: string;
   aloud?: Aloud;
   sets?: Flag[];
-  then: Line[];
+  /** What is said and done about it. */
+  then: (Line | Act)[];
 }
 
 export interface Question { ask: Answer[]; only?: Only }
@@ -112,6 +117,8 @@ export interface Scene {
    * Skip leaves for good.
    */
   brisk?: true;
+  /** What is written on the things in it, where the story mode has not said. */
+  papers?: Papers;
   beats: Beat[];
 }
 

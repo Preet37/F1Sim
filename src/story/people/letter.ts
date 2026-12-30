@@ -12,7 +12,11 @@ export interface Page {
   /** Under the drawing, at the very end. */
   foot?: string[];
   ink: string; paint: string;
-  sketch: 'car' | 'twenty' | 'tyre' | 'tyres';
+  sketch?: 'car' | 'twenty' | 'tyre' | 'tyres';
+  /** Written by somebody who has done it all their life: small, sloping and steady. */
+  grown?: boolean;
+  /** The colour of the paper, when it is not a page out of an exercise book. */
+  paper?: string;
 }
 /** Yours, from eleven years ago. */
 export const YOURS: Page = { words: ['Dear Miss Kestrel,', 'I am eleven. I am very', 'good in the rain, and', 'I am not scared', 'of corners.'], ink: '#22407c', paint: 'rgba(38,105,170,.75)', sketch: 'car' };
@@ -46,24 +50,25 @@ export function wrapped(text: string, most: number): string[] {
 
 /** Draws the page: lined paper, folded once each way, and what else there was to show in the space at the bottom. */
 export function drawLetter(c: HTMLCanvasElement, r: Random, page: Page): void {
-  const { words, ink, paint } = page, small = words.some((l) => l.length > 23);
-  const g = c.getContext('2d')!, W = c.width, H = c.height, u = W / 512, wob = (k: number): number => (r() - 0.5) * k * u, step = small ? 37 : 46;
-  plainPaper(g, r, W, H);
+  const { words, ink, paint, grown } = page, small = words.some((l) => l.length > 23);
+  const g = c.getContext('2d')!, W = c.width, H = c.height, u = W / 512, wob = (k: number): number => (r() - 0.5) * k * u * (grown ? 0.4 : 1), step = small ? 37 : 46;
+  plainPaper(g, r, W, H); if (page.paper) { g.globalCompositeOperation = 'multiply'; g.fillStyle = page.paper; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
   g.lineWidth = 1.2 * u; g.strokeStyle = 'rgba(96,140,190,.42)';
   for (let y = 92 * u; y < H - 20 * u; y += step * u) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + wob(1)); g.stroke(); }
-  g.strokeStyle = 'rgba(205,90,90,.42)'; g.beginPath(); g.moveTo(58 * u, 0); g.lineTo(58 * u, H); g.stroke();
+  if (!grown) { g.strokeStyle = 'rgba(205,90,90,.42)'; g.beginPath(); g.moveTo(58 * u, 0); g.lineTo(58 * u, H); g.stroke(); }
   g.lineCap = g.lineJoin = 'round'; g.strokeStyle = ink;
   const write = (line: string, x: number, base: number, size: number): void => {
     let drift = 0;
     for (const ch of line) {
       if (ch === ' ') { x += size * (0.66 + r() * 0.3); continue; }
-      const [w, path] = PEN[ch] ?? PEN['-'], k = 0.92 + r() * 0.2, slope = 0.06 + (r() - 0.5) * 0.12; drift = drift * 0.7 + wob(3);
+      const [w, path] = PEN[ch] ?? PEN['-'], k = 0.92 + r() * 0.2, slope = (grown ? 0.24 : 0.06) + (r() - 0.5) * (grown ? 0.04 : 0.12); drift = drift * 0.7 + wob(3);
       for (const part of path.split('|')) { g.lineWidth = (2.3 + r() * 0.7) * u * (small ? 0.9 : 1); trace(g, part.split(' ').map((p) => { const [px, py] = p.split(',').map(Number); return [x + (px + py * slope) * size * k + wob(1), base + drift - py * size * k * (py > 1 ? 0.92 : 1) + wob(1)]; })); }
       x += size * (w * k + 0.22 + r() * 0.08);
     }
   }, size = (small ? 12.4 : 15.2) * u;
   words.forEach((line, row) => write(line, (row === 0 ? 72 : 78) * u + wob(8), (92 + step * (row === 0 ? 0 : row + (small ? 0 : 0.98))) * u, size));
   (page.foot ?? []).forEach((line, i, all) => write(line, 74 * u + wob(6), H - (26 + 40 * (all.length - 1 - i)) * u, size));
+  if (!page.sketch) { folded(g, W, H); return; }
   g.save(); g.translate(120 * u, H - (128 + (page.foot ? 40 * page.foot.length : 0)) * u); g.scale(u, u);
   const pen = (colour: string, width: number, ...pts: [number, number][]): void => { g.strokeStyle = colour; g.lineWidth = width; trace(g, pts.map(([x, y]) => [x + (r() - 0.5) * 2, y + (r() - 0.5) * 2])); };
   const ring = (x: number, y: number, q: number, width: number): void => { g.strokeStyle = '#20242c'; g.lineWidth = width; g.beginPath(); g.ellipse(x + (r() - 0.5) * 2, y, q, q * (0.95 + r() * 0.1), 0.2, 0, 6.6); g.stroke(); };

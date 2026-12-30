@@ -28,7 +28,7 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
@@ -110,6 +110,8 @@ export interface When {
   circuit?: string;
   /** The race is in the player's own country. */
   home?: boolean;
+  /** Somebody could have driven to this race from home, given a few days. */
+  byRoad?: boolean;
 
   // The race that has just been run.
   maxFinish?: number; minFinish?: number;
@@ -308,6 +310,7 @@ export const ARCS = {
   desk: 'A desk of her own',
   room: 'Outside the door',
   film: 'The other end',
+  letters: 'Yours sincerely',
 } as const;
 
 export type ArcId = keyof typeof ARCS;

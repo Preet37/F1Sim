@@ -65,6 +65,6 @@ export function storyLines(): StoryLine[] {
 
 /** The lines in some beats, with what the driver says when an answer is picked. */
 function linesOf(beats: readonly Beat[]): Pick<Line, 'who' | 'mood' | 'text'>[] {
-  return beats.flatMap((b) => ('ask' in b ? b.ask.flatMap((a) => [{ who: 'you' as const, text: a.say }, ...a.then])
+  return beats.flatMap((b) => ('ask' in b ? b.ask.flatMap((a) => [{ who: 'you' as const, text: a.say }, ...a.then.flatMap((t) => ('text' in t ? [t] : []))])
     : 'text' in b ? [b] : []));
 }

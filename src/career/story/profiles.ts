@@ -242,6 +242,44 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       [0, 'He has three headlines ready about you, and none of them is nice.'],
     ],
   },
+
+  clerk: {
+    age: 33, from: 'Kettering, England',
+    line: 'Has written your name more often than you have.',
+    traits: ['Careful', 'Early', 'Sorry in advance'],
+    bio: [
+      { text: 'Neil works for a company that answers other people\'s post. It looks after nine racing drivers, two cooks and a man who reads the weather. There is a box of cards for each of them, and a number on the wall that says how many went out yesterday.' },
+      { text: 'He writes on the bus. He once wrote to the council about the stop, because there was nowhere to sit, and they put in a bench. Until Carol, it was the only letter of his that had ever done anything.' },
+      { at: 62, text: 'He keeps the real letters, the ones that people send in. He is supposed to throw them away. They are in his mother\'s spare room, in shoeboxes, and they are in order.' },
+      { when: heard('purdy-box'), text: 'Six years ago he knocked a man off his bicycle, in the rain. The man was fine. Neil walked home and left the car where it was, and ever since then he has told people that he likes the bus.' },
+      { when: heard('purdy-keys'), text: 'He lost his job for writing fourteen letters. He drove there to fetch the last of his things, and he drove home again, and nobody at work had known that he could.' },
+      { when: heard('purdy-bus'), text: 'He still has a seat that he likes on the bus, on the left, near the front, where you can see the driver\'s hands.' },
+      { when: heard('purdy-soup'), text: 'He was in your car park for an hour and ten minutes, with the engine off. Then it was on. His mother watched from the canteen, and she did not wave, because she did not want to put him off.' },
+    ],
+    moods: [
+      [75, 'He used to know what you would say. Now he asks you, and he likes that better.'],
+      [58, 'He brings your post himself. There is still a van for that.'],
+      [40, 'He is trying to work out where you are different from the letters.'],
+      [0, 'He sends your post in the van.'],
+    ],
+  },
+
+  nurse: {
+    age: 58, from: 'Kelso, Scotland',
+    line: 'Drove for three days to say thank you, because the telephone would have been rude.',
+    traits: ['Brisk', 'Kind', 'Reads the small print'],
+    bio: [
+      { text: 'Carol is a nurse who goes to people, because most of the people on her round cannot come to her. There are forty of them, up hills and down tracks. When she stopped driving she did it by bus and on foot. It took twice as long, and she did not miss anybody.' },
+      { text: 'One morning in the fog a van came round a corner on her side of the road, and she ended up in a hedge. She was in it for an hour and a half. She took her own pulse, to pass the time. The man from the van was crying, so she talked to him through the window until somebody came.' },
+      { when: heard('purdy-keys'), text: 'She has taught two of her own children to drive, and Neil. She says that Neil was the slowest, and the only one who said thank you to the car.' },
+      { when: heard('purdy-soup'), text: 'She only made one change when she copied out his letter. He had put "if you feel like it" at the end, and she left that off.' },
+    ],
+    moods: [
+      [60, 'She has told all forty of them about you. Some of them have been told twice.'],
+      [40, 'She sends you a card at Christmas. It is a proper one, and she has signed it herself.'],
+      [0, 'She is polite about you, and she changes the subject.'],
+    ],
+  },
 };
 
 // ---------------------------------------------------------------------------

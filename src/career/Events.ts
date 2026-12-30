@@ -105,6 +105,9 @@ const run = (form: readonly number[], n: number, ok: (p: number) => boolean): bo
 
 const dry = (scored: readonly boolean[], n: number): boolean => scored.length >= n && !scored.slice(-n).includes(true);
 
+/** Countries with a race that a nervous driver can get to from Scotland, with a boat in the middle or without. */
+const BY_ROAD: ReadonlySet<string> = new Set(['United Kingdom', 'Belgium', 'Netherlands', 'France', 'Monaco', 'Italy', 'Austria', 'Hungary', 'Germany', 'Spain', 'Portugal']);
+
 type Test<K extends keyof When> = (v: NonNullable<When[K]>, f: StoryFacts, ev: CareerEvent) => boolean;
 
 /** One line for every condition a scene can have. */
@@ -129,6 +132,7 @@ export const CONDITIONS: { [K in keyof Required<When>]: Test<K> } = {
   maxExpected: (v, f) => expectedFinish(f.s) <= v,
   circuit: (v, f) => f.circuitId === v,
   home: (v, f) => (f.words.country === f.s.player.nationality) === v,
+  byRoad: (v, f) => BY_ROAD.has(f.words.country) === v,
 
   maxFinish: (v, f) => f.at > 0 && f.at <= v,
   minFinish: (v, f) => f.at >= v,

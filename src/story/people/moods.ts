@@ -53,4 +53,5 @@ export const MANNERS: Readonly<Record<string, Manner>> = {
   hanne: { open: 0.88, lips: 1.12 }, producer: { open: 0.95, lips: 1.1 },
   dominic: { open: 1.1, lips: 1.2 },
   tabloid: { open: 1.05, lips: 0.9 }, cub: { open: 0.9, lips: 0.9 },
+  clerk: { open: 0.84, lips: 0.95 }, nurse: { open: 1.02, lips: 1.05 },
 };

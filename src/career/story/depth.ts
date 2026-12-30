@@ -363,6 +363,54 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     ],
   },
 
+  clerk: {
+    wants: [
+      { text: 'To send somebody an answer that is not a card. He has done it, and he feels sick about it.' },
+      { when: said('purdy-box'), text: 'For Carol never to find out who wrote to her. He thinks that if she knew, she would stop driving.' },
+      { when: said('purdy-bus', 1), state: 'done', text: 'For Carol never to find out who wrote to her. He got what he asked for. He still looks for her writing in the bag.' },
+      { when: said('purdy-bus', 0), text: 'To meet Carol. He has written to her, and he has signed it, and he has not been able to eat since.' },
+      { when: said('purdy-bus', 2), text: 'To knock on a door in Kelso. He knows the times of all five of the things that he would have to catch.' },
+      { when: either(said('purdy-keys'), said('purdy-soup')), state: 'done', text: 'To drive somewhere for no reason. He went to look at the sea. He stayed for ten minutes, and he says that it was plenty.' },
+    ],
+    fears: [
+      { when: said('purdy-box'), text: 'A sound. It is the one that wipers make on dry glass.' },
+      { when: either(said('purdy-keys'), said('purdy-soup')), text: 'Rain. He goes out in it now, and he goes slowly, and he lets people be cross.' },
+    ],
+    ties: [
+      { to: 'journalist', text: 'Hanne wrote to you once, before she had your number, to ask for an hour of your time. He sent her a card. She has still got it.' },
+      { to: 'manager', text: 'Dominic found the company that does your post. It was two pence a card. He thought that it was a very good price, and he has not thought about it since.' },
+      { to: 'nurse', when: said('purdy-keys'), text: 'She rings him when the roads are bad. She does not say why, and he says that he was going out anyway.' },
+      { to: 'nurse', when: said('purdy-bus', 1), text: 'He has never met her. He knows the names of all her neighbours.' },
+    ],
+    changed: [
+      { when: said('purdy-card', 1), text: 'You told him to stop, so he sent Carol a card. He says that it was the longest nine seconds of the year.' },
+      { when: said('purdy-minute', 0), text: 'He gives things one minute now. The dentist, the telephone, his mother. He got that from you.' },
+      { when: said('purdy-minute', 1), text: 'When he does not know where to start, he sharpens a pencil. It is the one thing. He got that from you.' },
+      { when: said('purdy-minute', 2), text: 'He says "too late to go home" when he sits down at his desk in the morning. He got that from you.' },
+      { when: said('purdy-keys', 0), text: 'He answers your post and he signs it Neil Purdy. People have started writing back to him.' },
+      { when: said('purdy-soup', 0), text: 'You sat next to him in a car that was not going anywhere. He has kept the paper cup.' },
+    ],
+  },
+
+  nurse: {
+    wants: [
+      { text: 'To do a motorway. She has been to look at one, from a bridge.' },
+    ],
+    fears: [
+      { text: 'Fog. She goes out in it all the same, and she sings, so that it knows where she is.' },
+    ],
+    ties: [
+      { to: 'clerk', when: said('purdy-carol', 0), text: 'She walked past eleven desks to get to him, and she knew which one it was. It was the only one with a pencil on it.' },
+      { to: 'clerk', when: said('purdy-bus', 0), text: 'She had been waiting for his name. She says that it suits the handwriting.' },
+      { to: 'clerk', when: said('purdy-carol', 2), text: 'She has never asked you who he is. She has asked how his mother liked the soup.' },
+    ],
+    changed: [
+      { when: said('purdy-carol', 0), text: 'You told her the truth while she still had hold of your hand. She says that it is how she would have done it.' },
+      { when: said('purdy-carol', 1), text: 'You told her that she was welcome. She has thought about that on a number of hills.' },
+      { when: said('purdy-carol', 2), text: 'You told her that somebody had asked you to say yes. She has borrowed it. She uses it on doctors.' },
+    ],
+  },
+
   pia: {
     wants: [
       { text: 'To find out when it starts working.' },
