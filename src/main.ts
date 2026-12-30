@@ -7023,7 +7023,7 @@ class Game {
       const mine = this.career ? playerHelmet(this.career.state) : player.driver.id === 'you' ? this.profiles.active?.helmet : undefined;
       this.ceremony(engine, engine.standings.slice(0, 3).map((c) => ({
         first: c.driver.firstName, last: c.driver.lastName, team: c.team.shortName, colour: c.team.colour, accent: c.team.accent,
-        number: c.driver.raceNumber, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
+        number: c.driver.raceNumber, nationality: c === player && this.career ? this.career.state.player.nationality : c.driver.nationality, me: c === player, helmet: (c === player ? mine : undefined) ?? helmetForDriver(c.driver.id),
         face: c === player && (this.career || player.driver.id === 'you') ? this.profiles.active?.face : null,
       })), engine.track.def, engine.weather.hasRained, () => this.showResults(onContinue, presser, waits));
       return;
@@ -7525,7 +7525,7 @@ class Game {
         const d = grid.find((g) => g.id === id), team = d ? getTeam(d.teamId) : getTeam(s.teamId), name = nameOf(id);
         return {
           first: name.first, last: name.last, team: team.shortName, colour: team.colour, accent: team.accent,
-          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id), face: id === me ? s.player.face : null,
+          number: id === me ? s.player.raceNumber : d?.raceNumber ?? 0, nationality: id === me ? s.player.nationality : d?.nationality, me: id === me, helmet: id === me ? playerHelmet(s) : helmetForDriver(id), face: id === me ? s.player.face : null,
         };
       }), circuit, result.wetRace ?? false, () => this.showPodium(result, onContinue));
       return;

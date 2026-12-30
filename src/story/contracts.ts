@@ -41,6 +41,8 @@ export interface Actor {
   wouldWalk(to: Vector3, facing: number, by?: readonly { x: number; z: number }[]): { seconds: number; at(seconds: number): { x: number; z: number } };
   /** Where they will be so many seconds from now, if they go on as they are. */
   ahead(seconds: number): { x: number; z: number };
+  /** Hands down and feet where they are, as for an anthem. */
+  still?: boolean;
   /** What they sit down on, when they do. */
   seat: Seat;
   /** `offered`: with the writing towards somebody who is about to be given it. */

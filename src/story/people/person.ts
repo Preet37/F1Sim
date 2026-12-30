@@ -75,6 +75,7 @@ export class Person implements Actor {
   /** How much they are talking, which comes and goes, and the nod on a stressed word, which starts at rest. */
   private talk = 0; private readonly knock = new Follow();
   private trip: Trip | null = null; private tripAt = 0;
+  still = false;
   private place: Place = { x: 0, z: 0, yaw: 0 };
   private set = { x: 0, z: 0, yaw: 0 };
   private feet: [Place, Place];
@@ -368,7 +369,7 @@ export class Person implements Actor {
     const next: Stand = sat > 0.4 ? (this.id === 'ruth' ? 'knot' : 'lap') : this.low === 'crouch' ? 'knot' : w > 0.15 || this.trip || this.off || this.sling || this.doing?.with || (this.stand === 'behind' && (this.held || this.doing)) ? 'hang' : this.stand;
     // From behind the back to the front, and the other way, hands go round by the sides.
     if (next !== this.stood) { if ((next === 'behind') !== (this.stood === 'behind')) this.round = t + 0.75; this.stood = next; }
-    const how: Stand = t < this.round ? 'hang' : next, base = STANDS[how];
+    const how: Stand = this.still || t < this.round ? 'hang' : next, base = STANDS[how];
     // One hand takes the other when it is in front, and not from the hip straight through the stomach.
     this.holding.folds((how === 'clasp' || how === 'knot') && !this.gesture && !this.doing && this.low !== 'crouch' && (this.holding.folded || this.armNow[1][2] > base[1][2] * 0.7));
     // Gestures come and go with the talk.
