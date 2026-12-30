@@ -145,7 +145,7 @@ for (const who of BUILT) {
   }
 }
 
-const questions: RailQuestion[] = (['hanne', 'wren', 'pike', 'hanne', 'pike', 'wren'] as const).map((by, i) => ({ id: 'q' + i, by, lead: i % 2 ? 'Sorry, one more.' : undefined, text: TALK.slice(0, 150), answers: [{ text: 'I would do it again.', effects: [] }, { text: 'No comment.', effects: [] }] }) as unknown as RailQuestion);
+const questions: RailQuestion[] = (['hanne', 'wren', 'pike', 'hanne', 'pike', 'wren'] as const).map((by, i) => ({ id: 'q' + i, by, lead: i % 2 ? 'Sorry, one more.' : undefined, text: TALK.slice(0, 150), answers: [{ id: `q${i}-0`, tone: 'warm', text: 'I would do it again.', effects: [] }, { id: `q${i}-1`, tone: 'cool', text: 'No comment.', effects: [] }] }) as unknown as RailQuestion);
 const rail = pressScene({ questions, where: 'The rail', light: 'day', askedByWren: 1, answer: () => ({ notes: [], last: null }) });
 await check(`the rail (${Object.values(ON_STAGE).join(', ')})`, rail, [0, 1].map((pick) => ({ pick, options: { arrange: pressRail, name: () => 'Somebody', answered: () => ({ lines: [], notes: [{ label: 'Fans up', good: true }] }) } })));
 
