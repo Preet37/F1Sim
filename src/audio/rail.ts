@@ -48,11 +48,7 @@ let index: Map<string, TalkLine> | null = null;
 /** What can be heard of a line, in order: what they say first, and then the question, when it was recorded. */
 export function railIn(l: Line): TalkLine[] {
   index ??= new Map(railLines().map((x) => [x.voice + '|' + x.text, x]));
-  const out: TalkLine[] = [];
-  for (const text of l.lead ? [l.lead, l.text] : [l.text]) {
-    const found = index.get((VOICES[l.who] ?? l.who) + '|' + text);
-    if (!found) break;
-    out.push(found);
-  }
-  return out;
+  const heard = (text: string): TalkLine | undefined => index!.get((VOICES[l.who] ?? l.who) + '|' + text), lead = l.lead ? heard(l.lead) : undefined, question = heard(l.text);
+  // Never the opening alone: a voice that stops before the question sounds broken.
+  return question ? lead ? [lead, question] : [question] : [];
 }

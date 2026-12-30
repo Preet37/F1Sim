@@ -1,6 +1,13 @@
 import { Career } from '../src/career/Career';
 import { engineOffers } from '../src/career/MyTeam';
 import { pressQuestions, pressWaits } from '../src/career/PressRoom';
+import { readFileSync } from 'node:fs';
+import { answerPress } from '../src/audio/career';
+import { railIn } from '../src/audio/rail';
+import { atTheRail } from '../src/career/AtTheRail';
+import { thursdayQuestions } from '../src/career/MediaDay';
+import type { Tone } from '../src/career/PressRoom';
+import { pressScene } from '../src/story/pressScene';
 import type { RoundResult } from '../src/career/Season';
 
 /**
@@ -121,6 +128,35 @@ const check = (what: string, got: number, want: number): void => {
   check('but after two without a word', +race(9, true), 1);
   check('after a podium', +race(3, false), 1);
   check('after a retirement', +race(0, false), 1);
+}
+
+// --- Everybody at the rail is heard: the whole question, and every answer to it. ---
+{
+  const index = JSON.parse(readFileSync('tools/voice/recorded.json', 'utf8')) as Record<string, Record<string, string>>;
+  const kept = new Set(Object.values(index).flatMap((p) => Object.keys(p)));
+  let questions = 0, silent = 0, mute = 0;
+  const heard = (talk: Parameters<typeof pressScene>[0]): void => {
+    for (const b of pressScene(talk).beats) {
+      if ('ask' in b) { for (const a of b.ask) for (const you of ['m', 'f'] as const) if (!kept.has(answerPress(you, a.aloud!.tone as Tone, a.aloud!.written).clip)) { mute++; console.log('       not recorded: ' + a.say); } }
+      else if ('text' in b && !b.off) { questions++; const found = railIn(b); if (found.length !== (b.lead ? 2 : 1) || !found.every((l) => kept.has(l.clip))) { silent++; console.log('       not heard: ' + b.who + ': ' + (b.lead ?? '') + ' | ' + b.text); } }
+    }
+  };
+  for (const seed of [3, 8, 21, 34, 55]) {
+    const career = Career.create({ firstName: 'Probe', lastName: 'Driver', nationality: 'GBR', seed }), me = career.state.playerDriverId;
+    for (const pos of [1, 0, 6, 14, 2, 3, 18, 1]) {
+      heard({ questions: thursdayQuestions(career), room: true, light: 'day', where: '', askedByWren: 3, answer: () => ({ notes: [], last: null }) });
+      const real = career.simulatePlayerRound(), others = real.order.filter((id) => id !== me);
+      const result: RoundResult = { ...real, order: pos > 0 ? [...others.slice(0, pos - 1), me, ...others.slice(pos - 1)] : [...others, me], retired: pos > 0 ? real.retired.filter((id) => id !== me) : [...real.retired, me], disqualified: [] };
+      career.recordPlayerRound(result);
+      const asked = pressQuestions(career, result);
+      heard({ questions: atTheRail(career, asked), light: 'day', where: '', askedByWren: 3, answer: () => ({ notes: [], last: null }) });
+      for (const q of asked) career.answerPress(result, q, q.answers[pos % q.answers.length]);
+      career.leaveCircuit();
+    }
+  }
+  console.log(`everybody is heard, in ${questions} questions:`);
+  check('questions without a voice', silent, 0);
+  check('answers without a voice', mute, 0);
 }
 
 if (failures) {
