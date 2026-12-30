@@ -153,7 +153,8 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
   **late** meets Mara first; from **karting** or as a **mechanic** it is Nell. The first
   one turns up from the third race on: in your first season, or in your second if you
   began late or as a mechanic. Ten races after one has finished, the next one comes.
-  Simulated races count. **People** in the career has a page for each of them, and it
+  Nell and Mara find you after a race, simulated or driven. Jet, and Neil most of the
+  time, find you on your way into a **Race Weekend**. **People** in the career has a page for each of them, and it
   remembers what you answered. Reload before answering: they ask the same question.
   - **Nell** (*The long way in*): green top, round glasses. If you teach her to pat the
     wheel and she gets the drive, watch her do it again.
