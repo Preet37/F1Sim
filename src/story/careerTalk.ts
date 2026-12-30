@@ -18,7 +18,7 @@ import type { Act, CastId, Light, Line, Mood, Scene, SetId, Shot } from './types
  * happens, and the reply is what they say back.
  */
 
-const SET: Record<Place, SetId> = { garage: 'garage', pitwall: 'garage', paddock: 'paddock', press: 'paddock', office: 'office', kart: 'shed', road: 'van' };
+const SET: Record<Place, SetId> = { garage: 'garage', pitwall: 'garage', paddock: 'paddock', press: 'paddock', office: 'office', kart: 'shed', road: 'van', stop: 'stop', carpark: 'carpark' };
 
 function lightFor(set: SetId, phase: StoryMoment['phase']): Light {
   const late = phase === 'post' || phase === 'closing';
@@ -76,6 +76,12 @@ export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene
   return moment.event.arc === 'clicks' ? stageClicks(scene, moment) : scene;
 }
 
+/** What happens once they have been given an answer. */
+export function linesAfter(moment: StoryMoment, index: number, text: string): (Line | Act)[] {
+  const { id } = moment.event, who = actorOf(moment) as CastId;
+  return onTheRoad(id) ? roadReply(id, index, text) : (text && nightReply(id, who, text, index)) || reply(moment, who, text, index);
+}
+
 export function playCareerTalk(
   app: HTMLElement, moment: StoryMoment, place: Place, where: string,
   answer: (index: number) => { reply: string; notes: EffectNote[] }, options: SceneOptions,
@@ -84,10 +90,6 @@ export function playCareerTalk(
   return playStaged(app, sceneOf(moment, place, where), [], {
     ...options,
     name: (id) => (id === who ? first : undefined),
-    answered: (i) => {
-      const { reply: text, notes } = answer(i);
-      if (onTheRoad(moment.event.id)) return { lines: roadReply(moment.event.id, i, text), notes };
-      return { lines: (text && nightReply(moment.event.id, who, text, i)) || reply(moment, who, text, i), notes };
-    },
+    answered: (i) => { const { reply: text, notes } = answer(i); return { lines: linesAfter(moment, i, text), notes }; },
   });
 }

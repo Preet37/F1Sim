@@ -664,7 +664,7 @@ class ScenePlay {
     let secs = a.secs ?? 0, walk = 0;
     if (a.act === 'enter') {
       const wide = (a.shot ?? 'wide') === 'wide', again = wide && this.shotKey.startsWith('wide') && !this.skipping;
-      let come = await this.wayIn(p, !again ? 'cut' : [...this.people.values()].some((q) => q.late) ? 'near' : 'on');
+      let come = await this.wayIn(p, !again ? 'cut' : [...this.people.values()].some((q) => q.late) ? 'near' : 'on', a.prop ? 0.5 : 0); // What they carry is in the picture before they are.
       if (await this.letPass(come.at - this.clock)) come = await this.wayIn(p, again ? 'near' : 'cut');
       const { mark: m, way } = come;
       p.mark = m; p.leaves = Infinity;
@@ -739,12 +739,12 @@ class ScenePlay {
    * Where somebody who comes in goes to stand, and how, and when they set off.
    * Nobody who has just come in sits down in somebody's chair.
    */
-  private async wayIn(p: Person, how: Entrance): Promise<WayIn> {
+  private async wayIn(p: Person, how: Entrance, ahead = 0): Promise<WayIn> {
     const { door, b } = this.place.marks, empty = this.empty, free = empty.filter((m) => !m.sit), many = this.walking(p).length > 0;
     let best: WayIn | null = null, least = Infinity, asked = 0;
     // With somebody else on the way out, a place further from them can be the quicker one.
     for (const [i, mark] of (free.length > 0 ? free : empty.length > 0 ? empty : [b]).slice(0, many ? 3 : 1).entries()) {
-      const to = this.spot(mark), from = how === 'on' ? wings(this.floor!, this.view!, door, to, this.scene.set === 'paddock', this.stage!.wide) : [door];
+      const to = this.spot(mark), from = how === 'on' ? wings(this.floor!, this.view!, door, to, this.scene.set === 'paddock', this.stage!.wide, ahead) : [door];
       for (const [k, start] of from.entries()) {
         // One in each picture, so that thinking about it is not a stutter.
         if (asked++ > 0) await this.wait2(0);

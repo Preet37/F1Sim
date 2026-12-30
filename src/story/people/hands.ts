@@ -71,7 +71,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   dominic: { stand: ['clasp', 'hang', 'clasp'], talk: ['open', 'offer', 'calm', 'cup', 'aside'], lively: 0.8 },
   engineer: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
   mechanic: { stand: ['hang', 'fold', 'hang'], talk: ['calm', 'offer', 'one'], lively: 0.4 },
-  simulator: { stand: ['hipLeft', 'hang', 'clasp'], talk: ['pinch', 'roll', 'one', 'cup', 'offer', 'self'], lively: 1.1 },
+  simulator: { stand: ['clasp', 'hang', 'clasp'], talk: ['pinch', 'roll', 'one', 'cup', 'offer', 'self'], lively: 1.1 },
   designer: { stand: ['hang', 'hip', 'clasp'], talk: ['roll', 'cup', 'pinch', 'open', 'aside'], lively: 1.2 },
   standin: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'calm', 'offer', 'open'], lively: 0.9 },
   backer: { stand: ['clasp', 'hang'], talk: ['one', 'blade', 'offer', 'calm'], lively: 0.6 },

@@ -31,9 +31,12 @@ export function stageClicks(scene: Scene, moment: StoryMoment): Scene {
       scene.intercom = who;
       speak(before, 'wide', 'dry');
       say(2, 'over', 'plain');
-      say(2, 'two', 'amused');
-      say(1, 'close', 'quiet', { reaction: 'worried' });
-      say(1, 'you', 'quiet', { radioClicks: true });
+      say(2, 'two', 'plain');
+      say(2, 'close', 'amused');
+      say(2, 'over', 'amused');
+      say(1, 'close', 'quiet', { reaction: 'worried', wait: 0.35 });
+      say(1, 'two', 'quiet');
+      say(2, 'you', 'quiet', { radioClicks: true });
       act('point', 'two', 0.72);
       rest('close', 'urgent');
       break;
@@ -52,7 +55,7 @@ export function stageClicks(scene: Scene, moment: StoryMoment): Scene {
     case 'clicks-impact':
       scene.carrying = { who, prop: 'trace' };
       speak(before, 'over', 'plain');
-      say(2, 'close', 'hard');
+      say(3, 'close', 'hard');
       act('show', 'two', 0.85, 'trace');
       say(2, 'insert', 'hard', { prop: 'trace', reaction: 'hard' });
       say(1, 'you', 'hard');
@@ -64,7 +67,7 @@ export function stageClicks(scene: Scene, moment: StoryMoment): Scene {
       scene.light = 'grey';
       speak(before, 'over', 'dry');
       say(2, 'two', 'warm');
-      act('take', 'two', 1.9, 'phone');
+      act('take', 'over', 1.9, 'phone');
       say(1, 'insert', 'worried', { prop: 'phone' });
       say(1, 'close', 'quiet', { wait: 0.38 });
       say(1, 'over', 'dry');
@@ -81,7 +84,9 @@ export function stageClicks(scene: Scene, moment: StoryMoment): Scene {
       scene.carrying = { who, prop: won ? 'trophy' : 'phone' };
       scene.openingShot = 'close';
       scene.light = scene.id === 'clicks-school' ? 'day' : 'night';
-      if (lap < 2) say(2, 'close', 'worried', { radioClicks: true });
+      say(2, 'close', 'warm');
+      if (lap === 0) say(1, 'close', 'worried', { radioClicks: true });
+      if (lap === 1) say(2, 'close', 'worried', { radioClicks: true });
       if (lap === 0) say(3, 'close', 'urgent');
       if (lap === 1) {
         say(2, 'close', 'urgent');
@@ -100,10 +105,10 @@ export function stageClicks(scene: Scene, moment: StoryMoment): Scene {
       words = ending;
       if (scene.id === 'clicks-school') {
         say(2, 'two', 'proud');
-        say(1, 'over', 'warm');
+        say(2, 'over', 'warm');
         rest('close', 'amused');
       } else {
-        say(2, 'two', 'tired');
+        say(3, 'two', 'tired');
         say(1, 'close', 'hard', { reaction: 'quiet' });
         say(1, 'you', 'quiet');
         say(1, 'over', 'dry');

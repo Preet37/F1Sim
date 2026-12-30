@@ -120,7 +120,7 @@ export interface Touch { /** Metres inside it, at the worst place. */ deep: numb
 export class Thing {
   private readonly solids: Solid[] = []; private readonly paper: number[] | null; readonly points: V[] = [];
   constructor(readonly object: THREE.Object3D, readonly kind: string) {
-    object.updateWorldMatrix(true, true); const inv = object.matrixWorld.clone().invert(), flat = ['letter', 'post', 'card'].includes(kind), paper: number[] = [];
+    object.updateWorldMatrix(true, true); const inv = object.matrixWorld.clone().invert(), flat = ['letter', 'post', 'card', 'trace', 'lady', 'hat'].includes(kind), paper: number[] = [];
     object.traverse((o) => {
       const mesh = o as THREE.Mesh; if (!mesh.isMesh) return; const g = mesh.geometry, m = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld), type = g.type, at = g.getAttribute('position');
       for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 160))) this.points.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(m));

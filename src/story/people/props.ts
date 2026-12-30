@@ -189,8 +189,9 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
   pen: () => {
     const o = new THREE.Group(), b = mesh(turned([[0, -0.068], [0.0008, -0.066], [0.0036, -0.054], [0.0042, -0.02], [0.0042, 0.05], [0.0036, 0.066], [0, 0.068]], 14), plain('pen', 0x16263c, 0.3)), c = mesh(new THREE.BoxGeometry(0.0016, 0.034, 0.002), plain('steel', 0xc9ccd2, 0.25, 1), 0.0048, 0.045, 0);
     o.add(b, c);
-    return { object: o, solid: bar([0, -0.062, 0], [0, 0.064, 0], 0.0042), holds: [null, { at: [0.018, -0.029, 0.004], fingers: [0.944, 0.330, -0.006], palm: [0.804, 0.015, -0.594], pads: [0.542, 0.713, 0.382], idle: { ring: 0.55, little: 0.6 } }],
-      carry: { at: [-0.13, -0.27, 0.24], turn: [-0.5, -0.95, 0.35], out: 0.35 }, show: { at: [-0.08, -0.20, 0.40], turn: [-0.3, -0.80, 0.35], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.40, -0.60, 0], out: 0.05 }, twin: 'z' };
+    return { object: o, solid: bar([0, -0.062, 0], [0, 0.064, 0], 0.0042), holds: [null, { at: [0.023, -0.038, -0.004], fingers: [0.976, -0.22, 0], palm: [-0.108, -0.48, -0.871], pads: [0.224, 0.625, 0.372], idle: { ring: 0.55, little: 0.65 } }],
+      // As for writing: between the thumb and two fingers, with its other end back over the hand.
+      carry: { at: [-0.07, -0.25, 0.29], turn: [-0.54, -0.89, -0.14], out: 0.35 }, show: { at: [-0.05, -0.19, 0.35], turn: [-0.54, -0.77, -0.04], out: 0.35 }, offer: { at: [0, 0, 0], turn: [1.40, -0.60, 0], out: 0.05 }, twin: 'z' };
   },
   phone: ({ phone }) => {
     const o = new THREE.Group(), body = mesh(slab(0.071, 0.146, 0.0082, 0.011, 0.0014), plain('phone', 0x16181c, 0.35, 0.4)), face = mesh(new THREE.PlaneGeometry(0.066, 0.140), painted('screen ' + (phone?.key ?? ''), phone ? 512 : 256, phone ? 1080 : 540, (c, g) => { if (phone) { phone.draw(c); return; } const s = g.createLinearGradient(0, 0, 0, 540); s.addColorStop(0, '#0d1c2c'); s.addColorStop(1, '#1d3a55'); g.fillStyle = s; g.fillRect(0, 0, 256, 540); g.fillStyle = '#e8eef5'; g.font = '300 58px sans-serif'; g.textAlign = 'center'; g.fillText('07:42', 128, 130); g.fillStyle = 'rgba(255,255,255,.16)'; for (const y of [300, 372]) g.fillRect(18, y, 220, 58); void c; }, 0.12), 0, 0, -0.0046);
@@ -249,8 +250,9 @@ const MAKE: Record<Prop, (papers: Papers) => PropModel> = {
   },
   /** Round the brim with both hands, as somebody holds a hat that is not theirs. */
   hat: ({ number }) => {
-    const hold: Hold = { at: [-0.108, -0.046, -0.022], fingers: [0.62, 0, 0.78], palm: [0, 1, 0], along: 1.02, thumbAt: [-0.112, -0.030, -0.010] };
-    return { object: hatMesh(number), solid: both(wheel(HAT.slice(0, 7)), wheel([[0, -0.030], [0.094, -0.026], [0.126, -0.040], [0.126, -0.046], [0, -0.046]])), holds: [hold, hold], carry: { at: [0, -0.285, 0.34], turn: [0.10, 0, 0], out: 0.45 }, show: { at: [0, -0.20, 0.40], turn: [0.22, 0, 0], out: 0.45 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.45 }, twin: 'y' };
+    // By the brim, from the sides, with the thumbs on top of it.
+    const hold: Hold = { at: [-0.094, -0.049, -0.055], fingers: [0.228, 0.227, 0.663], palm: [0.792, 1.123, -0.103], along: 1.074, thumbAt: [-0.121, -0.023, -0.005] };
+    return { object: hatMesh(number), solid: both(wheel(HAT.slice(0, 7)), wheel([[0, -0.030], [0.094, -0.026], [0.126, -0.040], [0.126, -0.046], [0, -0.046]])), holds: [hold, hold], carry: { at: [0, -0.285, 0.385], turn: [0.10, 0, 0], out: 0.45 }, show: { at: [0, -0.20, 0.40], turn: [0.22, 0, 0], out: 0.45 }, offer: { at: [0, 0, 0], turn: [0, 0, 0], out: 0.45 }, twin: 'y' };
   },
   /** One page, held in front of what it came in: she reads it, and the other one sees who it was to. */
   lady: () => {

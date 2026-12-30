@@ -18,8 +18,8 @@ const direction: Record<string, Direction> = {
   'night-helmet': {
     light: 'night',
     cuts: [
-      [0, 'over', 'dry'], [2, 'two', 'plain', { gesture: 'steer' }],
-      [4, 'close', 'amused'], [6, 'you', 'plain'], [8, 'close', 'quiet', { wait: 0.4 }],
+      [0, 'over', 'dry'], [2, 'close', 'plain'], [3, 'two', 'plain', { gesture: 'steer' }],
+      [5, 'close', 'amused'], [8, 'you', 'plain'], [10, 'close', 'quiet', { wait: 0.4 }],
     ],
     replies: [
       [[0, 'close', 'amused'], [2, 'over', 'dry'], [3, 'close', 'laugh']],
@@ -31,8 +31,8 @@ const direction: Record<string, Direction> = {
     light: 'dusk', memory: 'warm',
     cuts: [
       [0, 'medium', 'plain', { gesture: 'reset' }], [1, 'close', 'warm'],
-      [3, 'over', 'amused'], [5, 'close', 'proud'], [6, 'two', 'plain'],
-      [8, 'over', 'urgent'], [9, 'close', 'worried', { wait: 0.45 }],
+      [3, 'over', 'amused'], [5, 'close', 'proud'], [6, 'close', 'warm', { wait: 0.3 }], [8, 'two', 'plain'],
+      [10, 'over', 'urgent'], [11, 'close', 'worried', { wait: 0.45 }],
     ],
     replies: [
       [[0, 'over', 'proud'], [2, 'close', 'amused'], [3, 'close', 'dry', { wait: 0.3 }]],
@@ -43,8 +43,8 @@ const direction: Record<string, Direction> = {
     light: 'day',
     cuts: [
       [0, 'over', 'warm'], [2, 'close', 'proud'], [4, 'over', 'amused'],
-      [5, 'medium', 'plain', { gesture: 'steer' }], [6, 'over', 'urgent'],
-      [8, 'you', 'plain'], [9, 'close', 'worried', { wait: 0.45 }],
+      [6, 'medium', 'plain', { gesture: 'steer' }], [7, 'over', 'urgent'],
+      [9, 'you', 'plain'], [10, 'close', 'worried', { wait: 0.45 }],
     ],
     replies: [
       [[0, 'over', 'proud'], [2, 'close', 'dry']],
@@ -66,8 +66,8 @@ const direction: Record<string, Direction> = {
   'night-rota': {
     light: 'day', memory: 'laugh',
     cuts: [
-      [0, 'two', 'proud', phone], [1, 'insert', 'amused', phone],
-      [3, 'close', 'proud'], [4, 'over', 'plain'], [5, 'close', 'warm'],
+      [0, 'close', 'proud'], [2, 'two', 'proud', phone], [3, 'insert', 'amused', phone],
+      [5, 'close', 'proud'], [6, 'over', 'plain'], [7, 'close', 'warm'],
     ],
     replies: [
       [[0, 'close', 'amused'], [1, 'two', 'warm']],
@@ -89,8 +89,8 @@ const direction: Record<string, Direction> = {
   'night-start': {
     light: 'dusk', memory: 'amused',
     cuts: [
-      [0, 'over', 'proud'], [2, 'close', 'worried'], [3, 'two', 'urgent'],
-      [4, 'close', 'dry'], [5, 'close', 'quiet', { wait: 0.5 }],
+      [0, 'over', 'proud'], [3, 'close', 'worried'], [4, 'two', 'urgent'],
+      [5, 'close', 'dry'], [6, 'close', 'quiet', { wait: 0.5 }],
     ],
     replies: [
       [[0, 'two', 'warm', { gesture: 'steer' }], [1, 'close', 'amused']],
@@ -100,8 +100,8 @@ const direction: Record<string, Direction> = {
   'night-finish': {
     light: 'night', memory: 'warm',
     cuts: [
-      [0, 'close', 'proud'], [1, 'medium', 'plain', { gesture: 'reset' }],
-      [2, 'over', 'dry', { gesture: 'lookaway' }], [3, 'close', 'quiet', { wait: 0.55 }],
+      [0, 'close', 'proud'], [2, 'medium', 'plain', { gesture: 'reset' }],
+      [3, 'over', 'dry', { gesture: 'lookaway' }], [4, 'close', 'quiet', { wait: 0.55 }],
     ],
     replies: [
       [[0, 'close', 'warm'], [1, 'two', 'amused', { gesture: 'wave' }], [3, 'over', 'warm']],
@@ -161,10 +161,11 @@ export function nightScene(moment: Pick<StoryMoment, 'event' | 'text'>, who: Cas
     }
     beats.push(...cut(who, recall, memory));
   }
+  let before: Line['shot'] | undefined;
   for (const line of cut(who, paragraph, d.cuts)) {
     // Let her get the phone out before going in for the photograph.
-    if (line.prop && line.shot !== 'insert') beats.push({ who, act: 'take', prop: line.prop, shot: 'two', secs: 1.35 });
-    beats.push(line);
+    if (line.prop && line.shot !== 'insert') beats.push({ who, act: 'take', prop: line.prop, shot: before === 'two' ? 'over' : 'two', secs: 1.35 });
+    beats.push(line); before = line.shot;
   }
   return { light: d.light, beats };
 }
