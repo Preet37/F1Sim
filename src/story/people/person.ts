@@ -387,7 +387,7 @@ export class Person implements Actor {
       to[0] += 0.012 * this.drift[i].value(t, 0.4); to[2] += 0.014 * this.drift[i + 2].value(t, 0.33); to[11] += 0.06 * this.drift[i + 4].value(t, 0.25); to[10] += 0.08 * this.drift[i + 6].value(t, 0.3);
       if (how === 'keys' && this.typing) { const beat = (s: number): number => Math.max(0, Math.sin(t * s + i * 2.1) * Math.sin(t * s * 0.37 + i)), go = this.drift[i].value(t, 0.5) > -0.35 ? 1 : 0; to[10] += 0.34 * beat(15) * go; to[11] += 0.26 * beat(19) * go; to[1] += 0.012 * beat(12) * go; to[0] += 0.035 * this.drift[i + 2].value(t, 1.1); }
       if (this.gesture?.hands[i] && !this.holding.busy(i)) {
-        const g = TALK[this.gesture.kind], k = clamp(0.35 + 0.75 * (g.size ?? size), 0.4, 1.12), a = [...g.arm] as Arm; to = mixArm(to, a, 1); to[1] = lerp(-0.86, a[1], Math.min(1, k)); to[2] *= lerp(0.75, 1, k); to[0] *= k; rate = lerp(6, 9.5, clamp(size, 0, 1)) * this.pace();
+        const g = TALK[this.gesture.kind], k = clamp(0.35 + 0.75 * (g.size ?? size), 0.4, 1.12), a = [...g.arm] as Arm; to = mixArm(to, a, 1); to[1] = lerp(-0.86, a[1], Math.min(1, k)); if (this.seat && to[1] < -0.40) to[1] = -0.40; to[2] *= lerp(0.75, 1, k); to[0] *= k; rate = lerp(6, 9.5, clamp(size, 0, 1)) * this.pace();
         to[0] += 0.05 * this.drift[i].value(t, 0.7) * k; to[1] += 0.05 * this.drift[i + 2].value(t, 0.8) * k; to[4] += 0.12 * this.drift[i + 5].value(t, 0.6);
         if (f.stressed) { const j = f.beat * k * (0.7 + 0.6 * this.r()) * 9; this.pushV[i].x += g.beat[0] * j; this.pushV[i].y += g.beat[1] * j; this.pushV[i].z += g.beat[2] * j; }
       }

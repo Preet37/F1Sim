@@ -62,7 +62,7 @@ export const feetOf = (id: string): Stance => FEET[id] ?? { wide: 0.10, toe: [0.
 /** Which of them suit whom, and how each likes to stand. `loose` puts the weight well over one leg, and looks round now and then. */
 export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: number; loose?: boolean }> = {
   owen: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
-  ruth: { stand: ['clasp', 'clasp', 'hang'], talk: ['calm', 'pinch', 'one', 'offer', 'blade'], lively: 0.5 },
+  ruth: { stand: ['clasp', 'clasp', 'hang'], talk: ['calm', 'pinch', 'one', 'blade'], lively: 0.5 },
   ivan: { stand: ['fold', 'hang'], talk: ['blade', 'offer', 'one', 'calm', 'self'], lively: 0.7 },
   rory: { stand: ['hang', 'hip', 'hang'], talk: ['open', 'aside', 'offer', 'self', 'roll', 'cup'], lively: 1.1 },
   walt: { stand: ['clasp', 'hang', 'clasp'], talk: ['offer', 'cup', 'self', 'calm', 'roll'], lively: 0.6 },

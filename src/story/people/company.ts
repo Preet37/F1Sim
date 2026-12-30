@@ -57,7 +57,7 @@ export function loadCompany(guests: readonly Guest[], first = 0): Company {
     const ahead = speaks ? said : near(0, 1.55, 4);
     if (g.does === 'write') { a.typing = o.heads === 'down'; a.look(o.heads === 'down' ? near(0, 0.86, 0.18) : ahead); }
     else if (g.does === 'photo') { a.read(o.heads === 'down'); if (o.heads === 'up') a.look(ahead); }
-    else if (g.does === 'phone') { a.read(o.heads === 'down'); a.look(o.heads === 'down' ? null : ahead); }
+    else if (g.does === 'phone') { const on = o.heads === 'down' || !speaks; a.read(on); a.look(on ? null : ahead); }
     else if (o.mate) { a.look(o.mate.actor.eyes(v).clone()); a.talking(o.heads === 'up'); }
     else if (g.does !== 'walk') a.look(ahead);
   };
