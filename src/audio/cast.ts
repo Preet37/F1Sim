@@ -77,12 +77,12 @@ const PLAYED: Readonly<Record<Mood, string>> = {
 const acts = (who: string, other: Partial<Record<Mood, string>> = {}): Record<string, string> =>
   Object.fromEntries(Object.entries({ ...PLAYED, ...other }).map(([mood, clip]) => [mood, who + '-' + clip]));
 
-/** Who is acted, and in which files. Everything else is read, by the older model, until it is recorded again. */
+/** Who is acted, and in which files. Anybody who is not here is read by the older model. */
 export const ACTED: Readonly<Record<string, RegExp>> = {
-  colour: /^(show$|at-)/,
+  colour: /./,
   'driver-f': /./,
   engineer: /./,
-  lead: /^(show$|at-)/,
+  lead: /./,
   'driver-m': /./,
   'you-m': /^story-/,
   ruth: /^story-/,
