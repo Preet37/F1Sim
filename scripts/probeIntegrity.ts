@@ -2,7 +2,8 @@ import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
 import { CIRCUITS, getCircuit } from '../src/data/tracks/circuits';
 import { DRIVERS } from '../src/data/teams';
 import { PHYSICS_DT } from '../src/core/SimClock';
-import { pitLaneGeometry } from '../src/track/PitGeometry';
+import { loopDelta } from '../src/core/MathUtils';
+import { PIT_GARAGE_PARK_INSET_M, pitLaneGeometry } from '../src/track/PitGeometry';
 import type { Obstacle } from '../src/track/WorldObstacles';
 import type { CarEntry } from '../src/race/CarEntry';
 import type { TrackSpline } from '../src/track/TrackSpline';
@@ -337,6 +338,13 @@ for (const def of CIRCUITS) {
       // Every car, retired or not, in the pit lane or not. A car that has been
       // written off against a wall is still supposed to be on the correct side
       // of it, and a stuck pit flag must not be able to hide anything.
+      // Its own garage is behind the pit building's front, and is where a car waits
+      // between two runs. By where it stands and not by a flag, for the same reason.
+      // The wall it goes through at the doors is as thick as that.
+      const deep = Math.abs(car.lateral) - engine.pitGeom.garageFace;
+      if (Math.abs(loopDelta(car.pitBoxS, car.s, engine.track.length)) < 4
+        && deep > -0.6 && deep < PIT_GARAGE_PARK_INSET_M + 0.5
+        && Math.sign(car.lateral) === engine.pitGeom.sign) continue;
       const r = contain.offside(p.position.x, p.position.y);
       if (r.bad && r.distance > worstOffside) {
         worstOffside = r.distance;
