@@ -22,7 +22,7 @@
 
 import { CIRCUITS, getCircuit } from '../src/data/tracks/circuits';
 import { DRIVERS, getTeam } from '../src/data/teams';
-import { RaceEngine, type SessionConfig } from '../src/race/RaceEngine';
+import { RaceEngine, type SessionConfig, punctured } from '../src/race/RaceEngine';
 import { PHYSICS_DT } from '../src/core/SimClock';
 import {
   applyPlanToCar, pitLossS, planFor, plannedStrategy, startingCompound, stintLife,
@@ -179,8 +179,8 @@ check(car.compound === option.stints[0].compound, 'the car is not on the compoun
 // compare it against the lap its own plan named.
 // A car is judged on its plan only when it was FREE TO FOLLOW IT.
 //
-// The engine keeps four paths that override the strategist and must: a genuinely
-// dead tyre, a wet-weather crossover, a compound the rule requires, and a
+// The engine keeps five paths that override the strategist and must: a puncture,
+// a genuinely dead tyre, a wet-weather crossover, a compound the rule requires, and a
 // penalty that has to be served. A driver switching to wets in the rain has not
 // disobeyed their plan, they have done the only sensible thing with it, and a
 // measurement that scores them as disobedient cannot tell the difference between
@@ -198,6 +198,7 @@ const totalRaceLaps = config.laps;
 
 function emergencyInForce(c: (typeof engine.cars)[number]): string | null {
   if (c.pendingServePenalty() !== null) return 'penalty';
+  if (punctured(c)) return 'puncture';
   const onSlicks = !getCompound(c.compound).isWetWeather;
   if (engine.weather.wetness > 0.4 && onSlicks) return 'rain';
   if (engine.weather.wetness < 0.12 && !onSlicks && c.physics.rearTires.lapsOnSet > 2) return 'drying';
