@@ -11,7 +11,7 @@ export const PACKS: Readonly<Record<string, string>> = {
   'at-spa': '54163cee',
   'at-suzuka': '5c28bf46',
   'at-zandvoort': '8f9999f9',
-  'booth': '24442e1b',
+  'booth': 'c2135819',
   'driver-f': '8bac3faa',
   'driver-m': '6db5f345',
   'family-0': 'cd5f1e9c',
