@@ -64,29 +64,17 @@ how it is built.
 | [116](https://github.com/Preet37/F1Sim/pull/116) | The freeze when the game changed its graphics quality |
 | [117](https://github.com/Preet37/F1Sim/pull/117) | Sounds for lock-ups, flat spots, punctures, gravel and kerbs; graphics polish |
 
-### 0.2 Work in progress: the voices
+### 0.2 The voices
 
-The one big job not finished. The owner found the first voices *"robotic and monotonous"*, heard a sample of
-new ones and said *"Keep the new voices"*.
+The owner found the first voices *"robotic and monotonous"*, heard a sample of new ones and said *"Keep the new
+voices"*. Races, names, radio, the story chapters and the main career people are acted now.
 
-| Lines | State |
-|---|---|
-| Story chapters, team radio (engineer and both drivers), the pre-race show and circuit names | New voices, in the game |
-| Commentary, driver names, numbers | **Recording.** The game still has the old voice, except in the show and for circuits |
-| Career conversations | Not started. Old voice |
-
-- **Progress when this was written:** 108 of 5,025 lines (107 of the lead commentator's 2,055, 1 of the second's
-  166, none of the career's). It takes 4 to 7 seconds a line at best, so allow about ten hours. The recorder
-  stops whenever the container restarts and has to be started again by hand; it carries on where it was.
-- **It lives only in one cloud container.** The recordings are in
-  `.claude/worktrees/agent-a02152c57948f6cf7/tools/voice/.cache/acted`; the models, the list of lines
-  (`voice3/plan-70.json`) and the script (`voice3/t/all70.sh`) are in that session's scratchpad. None of it
-  is in git. **If you do not have that container, start over with `tools/voice/README.md`**, "Acting": the
-  clips each person is played after, the tools, and the words the model has to be shown differently, are in the repository. Only the 108 lines are lost.
-- **To put them in the game:** in `ACTED` in `src/audio/cast.ts`, set `lead` and `colour` to `/./` once
-  commentary and names are done. When the career is done, everybody who speaks gets `/./`. Then run
-  `record.py`, and `npm run probe:voice -- --files`.
-- **The limit is 70 MB** for `public/assets/voice` (62 MB now). It is `MOST_MB` in `scripts/probeVoice.ts`.
+- **Still in the old voice:** 1,085 career lines. Nuno 268, the two bosses 216 each, Priya 86, Gordon 73, Tomasz 49,
+  Teo 45, Joss 38, Marguerite 35, and a few each for Sumi, Dele, Anselm, Morag and the host. Each needs a voice of their
+  own to act from first, then `/./` in `ACTED` in `src/audio/cast.ts`.
+- **After you change or add a line**, record it with `tools/voice/README.md`, "Acting". Then run `record.py`
+  and `npm run probe:voice -- --files`. The game shows a line without a recording as words only.
+- **The limit is 70 MB** for `public/assets/voice` (67.4 MB now). It is `MOST_MB` in `scripts/probeVoice.ts`.
 - The commentators can only say recorded surnames. The owner agreed to have theirs added to that public list.
 - Nobody but the owner can judge how it sounds. Shouted lines are the likeliest to be wrong.
 
