@@ -55,6 +55,10 @@ const until = (now: (n: NarrativeState) => boolean, ...then: string[]): ((n: Nar
   return (n) => now(n) && !later(n);
 };
 
+const clubResult = (practice: number, radio: number) => both(
+  either(said('clicks-school'), said('clicks-key')), said('clicks-foot', practice), said('clicks-thumb', radio),
+);
+
 export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
   engineer: {
     wants: [
@@ -253,6 +257,7 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { to: 'journalist', text: 'He once gave Hanne an interview. He thought that it went on too long.' },
       { to: 'standin', when: met('standin'), text: 'He calls Joss "the boy". It took him eleven years to call anybody else anything.' },
       { to: 'designer', when: met('designer'), text: 'He has to build what Teo draws. He asked her for fewer curves. She gave him one fewer.' },
+      { to: 'chauffeur', when: said('jet-page', 1), text: 'Jet holds on to his hand when you race. He has started to wear a glove.' },
     ],
     changed: [
       { when: said('owner-first-win', 0), text: 'The first trophy that your team won is by the factory door. He built a small fence for it.' },
@@ -342,6 +347,55 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
     ],
   },
 
+  simulator: {
+    wants: [
+      { text: 'To drive a whole lap her own way and have somebody time it.' },
+      { when: said('night-inlap'), text: 'To be within two tenths of you over ten laps. It would get her two hours in a racing car.' },
+      { when: said('night-rota'), state: 'done', text: 'Two hours in the car. She got them. She can pick which two.' },
+      { when: said('night-start'), state: 'done', text: 'She took the start and handed the car over four places up.' },
+      { when: said('night-finish'), state: 'done', text: 'She drove the last two hours and took the flag in fifth.' },
+      { when: said('night-six'), state: 'lost', text: 'Two hours in the car. She missed them by six hundredths of a second.' },
+    ],
+    fears: [
+      { at: 55, text: 'That she is better at being you than she ever was at being Nell Duffy.' },
+    ],
+    ties: [
+      { to: 'engineer', text: 'Owen asks her how the car would feel to you. On a good night he stays on the line and asks how it feels to her.' },
+    ],
+    changed: [
+      { when: said('night-together'), text: 'You spent an afternoon teaching her to keep off the painted kerb. She still had front tyres on lap ten.' },
+      { when: said('night-alone', 1), text: 'She told you where to find the time that could put her out of a drive. You left it there.' },
+      { when: until(said('night-six', 0), 'night-test'), text: 'You gave her the idea of charging for her time in laps. She asked for a whole morning.' },
+      { when: said('night-test'), text: 'She got ten laps in the car. On the ninth the man who got the drive held out a board with her name on it.' },
+      { when: said('night-off'), text: 'She turned down a night of work and watched the race at home. There are two people who know who she was cheering against. Her brother and you.' },
+    ],
+  },
+
+  sparring: {
+    wants: [
+      { text: 'To be allowed to finish a shift with the blue car in front.' },
+      { when: said('clicks-foot'), text: 'To get to the end of the straight in the saloon with her foot where she put it.' },
+      { when: said('clicks-school'), state: 'done', text: 'She sets the drills now. Nobody gets a pass for free.' },
+      { when: said('clicks-key'), state: 'lost', text: 'They kept the drill. The blue car drives itself now.' },
+    ],
+    fears: [
+      { at: 54, text: 'That one day she’ll get into a racing car and find she’s very good at being in the way and good for very little else.' },
+    ],
+    ties: [
+      { to: 'mentor', text: 'Walt beat her once in a simulator. She watched the replay. He’d driven straight across a field. She rang him up to ask how he’d got through the fence.' },
+    ],
+    changed: [
+      { when: until(said('clicks-foot', 0), 'clicks-school', 'clicks-key'), text: 'She kept the recording you practised with. You can hear the clicks, then you begging her to let you by just this once.' },
+      { when: until(said('clicks-foot', 1), 'clicks-school', 'clicks-key'), text: 'You taught her a way back round the inside. She calls it the long way home.' },
+      { when: clubResult(0, 0), text: 'Mara won by a bonnet with Len apologising in her ear. At the prize giving she made him go up for the cup.' },
+      { when: clubResult(1, 0), text: 'She lost by an inch. The photo in the kitchen has a greasy thumbprint where Len keeps showing people how little an inch is.' },
+      { when: clubResult(0, 1), text: 'She came second. On the side of the van is the bit of the race she likes best, a dead straight line where she used to lift.' },
+      { when: clubResult(1, 1), text: 'She won with the move she practised on you. Len got three orders off the back of that pit board.' },
+      { when: said('clicks-school'), text: 'You stood up for her at the debrief. She still sits next to you at every one she can get to.' },
+      { when: said('clicks-key', 0), text: 'Len put both surnames on the windows of the saloon. Mara measures the letters in yours whenever she thinks he’s been at them.' },
+    ],
+  },
+
   tabloid: {
     wants: [
       { text: 'To use a headline that he has in his wallet. It says "Game over", and it is about you.' },
@@ -360,6 +414,88 @@ export const DEPTH: Record<StoryPerson | 'pia' | 'ada', Depth> = {
       { when: said('sim-two', 0), text: 'He has used "a long game" in his paper nine times. It was yours.' },
       { when: said('sim-two', 1), text: 'You told him that he was wrong. He looked the word up, and it is on a card over his desk.' },
       { when: said('sim-three', 1), text: 'He wanted to give you the frame, and you told him to keep it. It is empty now. He says that it is there to remind him.' },
+    ],
+  },
+
+  clerk: {
+    wants: [
+      { text: 'To send somebody an answer that is not a card. He has done it, and he feels sick about it.' },
+      { when: said('purdy-box'), text: 'For Carol never to find out who wrote to her. He thinks that if she knew, she would stop driving.' },
+      { when: said('purdy-bus', 1), state: 'done', text: 'For Carol never to find out who wrote to her. He got what he asked for. He still looks for her writing in the bag.' },
+      { when: said('purdy-bus', 0), text: 'To meet Carol. He has written to her, and he has signed it, and he has not been able to eat since.' },
+      { when: said('purdy-bus', 2), text: 'To knock on a door in Kelso. He knows the times of all five of the things that he would have to catch.' },
+      { when: either(said('purdy-keys'), said('purdy-soup')), state: 'done', text: 'To drive somewhere for no reason. He went to look at the sea. He stayed for ten minutes, and he says that it was plenty.' },
+    ],
+    fears: [
+      { when: said('purdy-box'), text: 'A sound. It is the one that wipers make on dry glass.' },
+      { when: either(said('purdy-keys'), said('purdy-soup')), text: 'Rain. He goes out in it now, and he goes slowly, and he lets people be cross.' },
+    ],
+    ties: [
+      { to: 'journalist', text: 'Hanne wrote to you once, before she had your number, to ask for an hour of your time. He sent her a card. She has still got it.' },
+      { to: 'manager', text: 'Dominic found the company that does your post. It was two pence a card. He thought that it was a very good price, and he has not thought about it since.' },
+      { to: 'nurse', when: said('purdy-keys'), text: 'She rings him when the roads are bad. She does not say why, and he says that he was going out anyway.' },
+      { to: 'nurse', when: said('purdy-bus', 1), text: 'He has never met her. He knows the names of all her neighbours.' },
+    ],
+    changed: [
+      { when: said('purdy-card', 1), text: 'You told him to stop, so he sent Carol a card. He says that it was the longest nine seconds of the year.' },
+      { when: said('purdy-minute', 0), text: 'He gives things one minute now. The dentist, the telephone, his mother. He got that from you.' },
+      { when: said('purdy-minute', 1), text: 'When he does not know where to start, he sharpens a pencil. It is the one thing. He got that from you.' },
+      { when: said('purdy-minute', 2), text: 'He says "too late to go home" when he sits down at his desk in the morning. He got that from you.' },
+      { when: said('purdy-keys', 0), text: 'He answers your post and he signs it Neil Purdy. People have started writing back to him.' },
+      { when: said('purdy-soup', 0), text: 'You sat next to him in a car that was not going anywhere. He has kept the paper cup.' },
+    ],
+  },
+
+  nurse: {
+    wants: [
+      { text: 'To do a motorway. She has been to look at one, from a bridge.' },
+    ],
+    fears: [
+      { text: 'Fog. She goes out in it all the same, and she sings, so that it knows where she is.' },
+    ],
+    ties: [
+      { to: 'clerk', when: said('purdy-carol', 0), text: 'She walked past eleven desks to get to him, and she knew which one it was. It was the only one with a pencil on it.' },
+      { to: 'clerk', when: said('purdy-bus', 0), text: 'She had been waiting for his name. She says that it suits the handwriting.' },
+      { to: 'clerk', when: said('purdy-carol', 2), text: 'She has never asked you who he is. She has asked how his mother liked the soup.' },
+    ],
+    changed: [
+      { when: said('purdy-carol', 0), text: 'You told her the truth while she still had hold of your hand. She says that it is how she would have done it.' },
+      { when: said('purdy-carol', 1), text: 'You told her that she was welcome. She has thought about that on a number of hills.' },
+      { when: said('purdy-carol', 2), text: 'You told her that somebody had asked you to say yes. She has borrowed it. She uses it on doctors.' },
+    ],
+  },
+
+  chauffeur: {
+    wants: [
+      { text: 'To drive you to the track in fourteen minutes. She says that this is all there is to it.' },
+      { when: said('jet-book'), text: 'To know how one of them was afterwards. One would be enough. She has four thousand to choose from.' },
+      { when: either(said('jet-doors', 0, 1), said('jet-letter')), text: 'To know how the first one was afterwards. She has found out about a man with a hat, and now she keeps looking at the clip on page one.' },
+      { when: said('jet-page'), state: 'done', text: 'To write one word in the last column on page one. She used a pen.' },
+      { when: said('jet-key', 0), state: 'lost', text: 'To write one word in the last column on page one. She has given you the page, so it will have to be you.' },
+      { when: said('jet-key', 1), text: 'To watch a whole race with the engine off, and with both eyes open.' },
+      { when: said('jet-key', 2), state: 'lost', text: 'To tell you something. She got as far as the car park.' },
+    ],
+    fears: [
+      { at: 58, text: 'Sundays. That is all that she will say about it, and she says it to the windscreen.' },
+      { at: 58, when: either(said('jet-page', 0, 1), said('jet-key', 1)), text: 'That it will be the one Sunday when she has turned the engine off.' },
+    ],
+    ties: [
+      { to: 'engineer', text: 'Owen asked her how she stops the van without moving the coffee. She showed him with her foot. He has written it down for you.' },
+      { to: 'mentor', text: 'Walt has never met her. They ring each other about birds.' },
+      { to: 'manager', text: 'Dominic is sick in cars, and he has never told anybody. She knew before the first bend, and she opened his window.' },
+      { to: 'journalist', when: said('jet-letter', 1), text: 'Hanne asked her if it was true that you had walked. She said that yes, you had walked. Hanne wrote down how long it took her to say it.' },
+    ],
+    changed: [
+      { when: said('jet-lift', 1), text: 'You asked her on the first morning if you could drive. She has thought about it since, and it is still no.' },
+      { when: said('jet-hat', 1), text: 'She tells the other drivers about the gap that you saw behind the bus. It gets smaller every time.' },
+      { when: said('jet-doors', 1), text: 'There is one line in her book with something written under After. You were standing next to her when she wrote it.' },
+      { when: said('jet-letter', 0), text: 'She has read the letter that you wrote to the man from the bus stop. She keeps a copy in the van, behind the sun visor.' },
+      { when: both(said('jet-book', 0), said('jet-page')), text: 'You told her to pick one. The boy who swallowed the whistle is grown up. He teaches the trumpet, and he plays it to her down the telephone.' },
+      { when: said('jet-page', 0), text: 'On page one, under After, it says "not yet". She reads it before every race, and then she turns the engine off.' },
+      { when: said('jet-page', 1), text: 'She has a chair in your garage. It faces the wall, and she turns round for the start and for the end.' },
+      { when: said('jet-page', 2), text: 'You sent her to ask about the others. She rings somebody from the book every evening, and she has bought a whole box of pens.' },
+      { when: said('jet-key', 0), text: 'You have page one of her book. There is a mark on it where the clip was.' },
+      { when: said('jet-key', 1), text: 'She has her key back. She says that she is only ever going to watch one race, and she has said it more than once.' },
     ],
   },
 

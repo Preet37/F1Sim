@@ -9,7 +9,7 @@ import type { CareerEvent } from './types';
  */
 export const MATE: CareerEvent[] = [
   {
-    id: 'mate-slow', arc: 'mate', title: 'A chair at the debrief', speaker: 'principal', phase: 'pre',
+    id: 'mate-slow', arc: 'mate', title: 'A chair at the debrief', speaker: 'principal', phase: 'pre', weight: 40,
     asOwner: { speaker: 'engineer' },
     when: { minMateLead: 3, minRound: 4, minLeft: 2 },
     facts: ['matescore', 'teammate'],
@@ -27,7 +27,7 @@ export const MATE: CareerEvent[] = [
     ],
   },
   {
-    id: 'mate-fast', arc: 'mate', title: 'The time is in the same car', speaker: 'engineer', anyEngineer: true, phase: 'pre',
+    id: 'mate-fast', arc: 'mate', title: 'The time is in the same car', speaker: 'engineer', anyEngineer: true, phase: 'pre', weight: 40,
     when: { maxMateLead: -2, minRound: 3, minLeft: 2 },
     facts: ['matescoreback', 'teammate'],
     text: 'There is a score on Sundays, and your teammate has the big number. I am not going to dress it up. It is the same car. I have checked, I measured them both. That is good news, if you look at it the right way round. All of that time exists. It is forty metres away, on the other side of the garage.',
@@ -62,7 +62,7 @@ export const MATE: CareerEvent[] = [
     ],
   },
   {
-    id: 'mate-turn', arc: 'mate', title: 'Two forks', speaker: 'mechanic', phase: 'post', place: 'garage',
+    id: 'mate-turn', arc: 'mate', title: 'Two forks', speaker: 'mechanic', phase: 'post', weight: 90, place: 'garage',
     when: { after: { 'mate-wing': true }, delay: 1, teammateAhead: true, minMateBond: 55 },
     facts: ['teammate'],
     text: 'Your teammate was in front of you today. There is something on your workbench. It is a plate of chips. It is the biggest plate that I have ever seen, and it came across the garage on a wheel trolley, with a cloth over it. Some of the time that they have found over there is yours, and everybody knows it. I think the chips are how you say that. There are two forks.',
@@ -76,7 +76,7 @@ export const MATE: CareerEvent[] = [
     ],
   },
   {
-    id: 'mate-turn-cold', arc: 'mate', title: 'Four conversations', speaker: 'principal', phase: 'post', weight: 40, place: 'garage',
+    id: 'mate-turn-cold', arc: 'mate', title: 'Four conversations', speaker: 'principal', phase: 'post', weight: 90, place: 'garage',
     asOwner: { speaker: 'engineer' },
     when: { after: { 'mate-wing': true }, delay: 1, teammateAhead: true, maxMateBond: 54 },
     facts: ['teammate'],

@@ -91,7 +91,7 @@ section('Every picture that can be asked for exists');
 const files = new Set(readdirSync(PICTURES));
 const wanted = new Set<string>([
   ...GRIDS.flatMap(([, teams]) => teams.map((t) => portraitFile('principal:' + t))),
-  ...FACES, 'engineer', 'mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub', 'driver', 'driver-raised',
+  ...FACES, 'engineer', 'mentor', 'manager', 'journalist', 'producer', 'tabloid', 'chauffeur', 'clerk', 'nurse', 'simulator', 'sparring', 'cub', 'driver', 'driver-raised',
 ]);
 const FULL = sizeOf(join(PICTURES, 'driver.webp'));
 ok(FULL[0] > 500 && FULL[1] > 550, 'the pictures are big enough to fill a page', FULL.join('x'));

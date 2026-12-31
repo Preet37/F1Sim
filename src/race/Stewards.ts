@@ -1755,6 +1755,8 @@ export class Stewards {
       if (to.totalDistance > car.totalDistance) {
         const beneficiary = to.driver.code;
         car.cedePositionTo = -1;
+        car.cededTo = to.index;
+        car.cededAt = now;
         this.wire.file(
           car.driver.code + ' has given the position back to ' + beneficiary,
           'info', now, car.index,

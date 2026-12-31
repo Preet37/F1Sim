@@ -121,9 +121,9 @@ export class Body {
     this.clothes?.pose(this.p, this.q); hold?.(); this.outside(0, o.arms[0], o.shrug[0], br); if (this.locks[1]?.own) this.folded(o, br); else this.outside(1, o.arms[1], o.shrug[1], br);
   }
 
-  /** An arm, and then once more a little further out if it went into the clothes. It begins with what the last picture needed: mostly that is right. */
+  /** An arm, and then once more a little further out if it went into the clothes. It begins with what the last picture needed: mostly that is right. What the left one did for the right one ends as they let go. */
   private outside(i: 0 | 1, a: Arm, shrug: number, breath: number): void {
-    const free = 1 - ease(0.85, 1, this.locks[i]?.k ?? 0), by = this.push[i].multiplyScalar(Math.min(0.85, free)); this.wide[i] = this.wide[i] < 0.01 ? 0 : this.wide[i] * 0.95; if (by.lengthSq() < 1e-7) by.set(0, 0, 0); this.front[i] = a[2] > 0.10 || (this.locks[i]?.k ?? 0) > 0.5; this.arm(i, a, shrug, breath, by); if (!this.clothes) return;
+    const free = 1 - ease(0.85, 1, this.locks[i]?.k ?? 0), own = i === 0 && this.locks[1]?.own ? this.locks[1].k : 1, by = this.push[i].multiplyScalar(Math.min(0.85, free, own)); this.wide[i] = this.wide[i] < 0.01 ? 0 : this.wide[i] * 0.95; if (by.lengthSq() < 1e-7) by.set(0, 0, 0); this.front[i] = a[2] > 0.10 || (this.locks[i]?.k ?? 0) > 0.5; this.arm(i, a, shrug, breath, by); if (!this.clothes) return;
     for (let turn = 0; turn < 4; turn++) {
       const at = this.sunk(i); if (at === 0 || (free < 0.02 && at !== 1)) return;
       // A hand that is on something stays there, and only the elbow can give way.
@@ -153,6 +153,8 @@ export class Body {
   }
   /** How much further an arm is out than was asked for, and how much further its elbow. */
   private readonly push = [vec(), vec()]; private readonly wide: [number, number] = [0, 0];
+  /** The arms are somewhere else from one picture to the next, and what they needed there is not needed here. */
+  afresh(): void { for (const i of [0, 1] as const) { this.push[i].set(0, 0, 0); this.wide[i] = 0; } }
   /** The furthest an elbow may go out for that: less between the arms of a chair. */
   room = 2.5;
   /** Arms that are ahead of somebody stay there, and do not come out behind them. */

@@ -1,3 +1,4 @@
+import type { Mood } from '../../story/types';
 import type { SaidKind } from '../Said';
 
 /**
@@ -28,13 +29,13 @@ export type SpeakerId =
   // Whoever has the job this season.
   | 'principal' | 'f1principal'
   // Made-up people who come into some careers and not others.
-  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid';
+  | 'standin' | 'mechanic' | 'designer' | 'backer' | 'producer' | 'tabloid' | 'clerk' | 'nurse' | 'chauffeur' | 'simulator' | 'sparring';
 
 /** The two who are only ever talked about. What the player does still matters to them. */
 export type SilentId = 'rival' | 'teammate';
 
 /** Where a conversation happens, for the picture behind it. */
-export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart'] as const;
+export const PLACES = ['garage', 'paddock', 'office', 'pitwall', 'press', 'kart', 'road', 'stop', 'carpark'] as const;
 export type Place = (typeof PLACES)[number];
 
 /** Effects an answer can have. Numbers are the size; 0..1 for a driver's own skills, points for the rest. */
@@ -76,6 +77,8 @@ export interface EventChoice {
   hint?: string;
   effects: Effects;
   reply: string;
+  /** Expression and gestures when the speaker answers the player. */
+  replyMood?: Mood;
   /** What is remembered: said back to the player later, and on the person's page. */
   memory?: string;
   /** Somebody else who hears about it. */
@@ -110,6 +113,8 @@ export interface When {
   circuit?: string;
   /** The race is in the player's own country. */
   home?: boolean;
+  /** Somebody could have driven to this race from home, given a few days. */
+  byRoad?: boolean;
 
   // The race that has just been run.
   maxFinish?: number; minFinish?: number;
@@ -191,6 +196,8 @@ export interface When {
   origin?: readonly string[];
   /** These beginnings do not hear it in their first season: that year has a story of its own. */
   laterFor?: readonly string[];
+  /** One of the four who bring a story of their own to the paddock (`GUESTS`): it is this one's turn, and nobody else's is being told. */
+  guest?: true;
   temperament?: readonly string[];
   style?: readonly string[];
 
@@ -248,6 +255,8 @@ export interface CareerEvent {
   id: string;
   title: string;
   speaker: SpeakerId;
+  /** How the speaker looks when they start this conversation. */
+  mood?: Mood;
   phase: Phase;
   /** Only when it is not where this person usually talks. */
   place?: Place;
@@ -308,9 +317,16 @@ export const ARCS = {
   desk: 'A desk of her own',
   room: 'Outside the door',
   film: 'The other end',
+  letters: 'Yours sincerely',
+  jet: 'Not yet',
+  night: 'The long way in',
+  clicks: 'Two clicks',
 } as const;
 
 export type ArcId = keyof typeof ARCS;
+
+/** Stories that somebody from outside brings: always told to the end, and never two at once. */
+export const GUESTS: readonly ArcId[] = ['jet', 'night', 'clicks', 'letters'];
 
 /** Arcs about whoever the teammate or the rival is, so a new person can start one. */
 export const PERSON_ARCS: readonly ArcId[] = ['rival', 'mate'];

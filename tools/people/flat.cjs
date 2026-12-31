@@ -3,6 +3,7 @@
  * were never in `portrait_cast.py`. Clothes in a team's colours are taken three times, in black, with the first
  * colour white and with the second, and `<id>-team.webp` is what each of the two adds (`src/ui/people/Portrait.ts`).
  * Needs Vite running, as `shoot.cjs` does.
+ * `AT` is the moment it is taken, in seconds (1.2), for somebody who blinks just then.
  *
  *   node tools/people/flat.cjs <id,id…>
  */
@@ -13,7 +14,7 @@ const W = 576, H = 648, TEAM = new Set(['engineer']), LEFT = new Set(['engineer'
   for (const id of process.argv[2].split(',')) {
     const take = async (team) => {
       const p = await b.newPage({ viewport: { width: W, height: H } });
-      await p.goto(`http://localhost:${process.env.PORT || 5241}/tools/people/view.html?who=${id}&flat=1&plain=1&turned=${LEFT.has(id) ? -22 : 22}&stand=hang&look=none&t=1.2${team ? '&team=' + team : ''}`); await p.waitForFunction(() => document.title === 'ready', { timeout: 180000 });
+      await p.goto(`http://localhost:${process.env.PORT || 5241}/tools/people/view.html?who=${id}&flat=1&plain=1&turned=${LEFT.has(id) ? -22 : 22}&stand=hang&look=none&t=${process.env.AT || 1.2}${team ? '&team=' + team : ''}`); await p.waitForFunction(() => document.title === 'ready', { timeout: 180000 });
       const png = await p.evaluate(() => document.querySelector('canvas').toDataURL('image/png')); await p.close(); return png;
     };
     const shots = TEAM.has(id) ? [await take('000000:000000::'), await take('ffffff:000000::'), await take('000000:ffffff::')] : [await take('')];

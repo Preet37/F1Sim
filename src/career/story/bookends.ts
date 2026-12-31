@@ -552,7 +552,7 @@ const CLOSING: CareerEvent[] = [
     ],
   },
   {
-    id: 'close-mate-lost', title: 'An honest conversation', speaker: 'principal', phase: 'closing',
+    id: 'close-mate-lost', title: 'An honest conversation', speaker: 'principal', phase: 'closing', weight: 35,
     when: { mode: 'driver', maxMateLead: -3 },
     facts: ['matescoreback', 'teammate'],
     text: 'There is a score between you and your teammate, on Sundays. It did not finish your way. I am not here to tell you that. You knew. I am here to ask what you know now that you did not know at the start of the year.',

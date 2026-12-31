@@ -49,6 +49,7 @@ const walks = (speed: number, step: number, swing: number, roll: number, stoop: 
 /** Nobody walks like anybody else. Owen: long and loose, with his mind elsewhere. Ruth: small straight steps, hands that hardly move. Ivan: slow, wide, all shoulders. Rory: long steps with a spring in them. Walt: short ones, bent, with his toes out. Dominic: as if there were a mirror. */
 const GAITS: Record<string, Gait> = {
   owen: walks(1.24, 1.03, 0.85, 0.9, 0.05, 1, 1, 0.12), ruth: walks(1.15, 0.96, 0.50, 0.75, 0, 0.7, 0.70, 0.06), ivan: walks(1.16, 1.0, 0.95, 1.5, 0.02, 0.9, 1.5, 0.22), rory: walks(1.36, 1.10, 1.25, 1.25, -0.01, 1.4, 0.9, 0.10),
+  clerk: walks(1.08, 0.86, 0.45, 0.8, 0.07, 0.9, 0.80, 0.08), nurse: walks(1.32, 0.92, 0.95, 1.2, 0.02, 1.1, 1.05, 0.14),
   walt: walks(0.98, 0.84, 0.60, 1.2, 0.10, 1.1, 1.35, 0.26), dominic: walks(1.26, 1.0, 0.85, 0.7, -0.02, 0.8, 0.9, 0.16), hanne: walks(1.30, 0.94, 0.80, 1.1, 0.03, 1, 0.65, 0.05), you: walks(1.25, 1.0, 1.0, 1.2, 0.02, 1, 1.15, 0.12),
 };
 export const gaitOf = (id: string): Gait => GAITS[id] ?? walks(1.26, 0.98, 0.9, 1, 0.02, 1, 1, 0.13);
@@ -70,6 +71,7 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   dominic: { stand: ['clasp', 'hang', 'clasp'], talk: ['open', 'offer', 'calm', 'cup', 'aside'], lively: 0.8 },
   engineer: { stand: ['hang', 'hip', 'fold'], talk: ['offer', 'blade', 'pinch', 'aside', 'calm', 'cup'], lively: 0.8 },
   mechanic: { stand: ['hang', 'fold', 'hang'], talk: ['calm', 'offer', 'one'], lively: 0.4 },
+  simulator: { stand: ['clasp', 'hang', 'clasp'], talk: ['pinch', 'roll', 'one', 'cup', 'offer', 'self'], lively: 1.1 },
   designer: { stand: ['hang', 'hip', 'clasp'], talk: ['roll', 'cup', 'pinch', 'open', 'aside'], lively: 1.2 },
   standin: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'calm', 'offer', 'open'], lively: 0.9 },
   backer: { stand: ['clasp', 'hang'], talk: ['one', 'blade', 'offer', 'calm'], lively: 0.6 },
@@ -77,11 +79,17 @@ export const HABITS: Record<string, { stand: Stand[]; talk: Gesture[]; lively: n
   producer: { stand: ['hang', 'hip', 'hang'], talk: ['cup', 'open', 'offer', 'roll', 'self', 'pinch'], lively: 0.9 },
   tabloid: { stand: ['hang', 'hip'], talk: ['blade', 'one', 'open', 'aside'], lively: 1.0 },
   cub: { stand: ['clasp', 'hang', 'clasp'], talk: ['self', 'pinch', 'offer', 'cup'], lively: 1.1 },
+  // He keeps his hands to himself until he forgets to. She has work to do with hers.
+  clerk: { stand: ['clasp', 'clasp', 'hang'], talk: ['self', 'pinch', 'cup', 'calm'], lively: 0.7 },
+  nurse: { stand: ['clasp', 'hip', 'clasp'], talk: ['calm', 'offer', 'one', 'cup'], lively: 0.8 },
+  sparring: { stand: ['hipLeft', 'hang', 'belt'], talk: ['blade', 'self', 'pinch', 'aside', 'roll'], lively: 1.05 },
   you: { stand: ['hip', 'belt', 'hipLeft'], talk: ['offer', 'calm'], lively: 0.4, loose: true },
 };
 
 /** Movements that are asked for. */
 export const DO = {
+  wheel: A([-0.06, -0.20, 0.67], [0, 0.12, 1], [-1, 0, 0], 0.45, 0.78, 0.85, 0.82),
+  button: A([0.38, -0.32, 0.72], [0.33, -0.27, 1], [-0.35, -0.92, -0.12], 0.45, 0, 0.92, 0.80),
   reach: A([-0.06, -0.34, 0.86], [-0.05, 0.10, 1], [-0.80, 0.58, 0], 0.3, 0.32, 0.36, 0.35),
   shake: A([-0.14, -0.50, 0.80], [-0.10, 0.02, 1], [-1, 0.08, 0], 0.3, 0.26, 0.34, 0.05),
   point: A([-0.05, -0.10, 0.94], [0, 0.04, 1], [-0.55, -0.82, 0], 0.4, 0.0, 1.0, 0.85),

@@ -1,4 +1,4 @@
-import type { CareerEvent, SpeakerId } from '../career/story/types';
+import { STAGED, type Cue } from './careerStaging';
 import type { CastId, Mood } from './types';
 
 /**
@@ -24,20 +24,10 @@ export function breaths(text: string, most = 118): string[] {
   return out;
 }
 
-/**
- * Everything one person can say in a scene, whichever way it goes: every opening
- * `Events.ts` can put in front of it, and the reply to every answer. Null when somebody
- * else has this scene, or when a name or a number has to be filled in first.
- */
-export function spokenBy(ev: CareerEvent, who: SpeakerId): string[] | null {
-  const told: string[] = [];
-  if (who === ev.speaker) told.push(ev.text);
-  if (ev.asOwner && who === (ev.asOwner.speaker ?? ev.speaker)) told.push(ev.asOwner.text ?? ev.text);
-  if (told.length === 0) return null;
-  const paragraphs = [
-    ...told, ...told.flatMap((t) => (ev.recall ?? []).map((r) => r.text + ' ' + t)),
-    ...ev.choices.map((c) => c.reply).filter(Boolean),
-  ];
-  if (paragraphs.some((p) => p.includes('{'))) return null;
-  return [...new Set(paragraphs.flatMap((p) => breaths(p)))];
+/** A paragraph of one scene, breath by breath: cut wherever something is to happen, and each with what happens there. `first` is the one that a cue begins at. */
+export function phrases(id: string, text: string): { text: string; cue?: Cue; first?: boolean }[] {
+  const cues = (STAGED[id]?.cues ?? []).map((cue) => ({ cue, from: text.search(new RegExp('(?:^|(?<=[.!?]["”]? ))' + cue.at.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))) })).filter((c) => c.from >= 0).sort((a, b) => a.from - b.from);
+  const out: { text: string; cue?: Cue; first?: boolean }[] = breaths(text.slice(0, cues[0]?.from ?? text.length).trim()).filter(Boolean).map((t) => ({ text: t }));
+  cues.forEach(({ cue, from }, i) => breaths(text.slice(from, cues[i + 1]?.from).trim()).forEach((t, k) => out.push({ text: t, cue, first: k === 0 })));
+  return out;
 }

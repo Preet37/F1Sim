@@ -62,7 +62,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'hire-offer', arc: 'hire', title: 'Twice the money', speaker: 'designer', phase: 'pre', ends: [0, 1],
-    when: { after: { 'hire-works': true, 'hire-bench': true }, delay: 4 },
+    when: { after: { 'hire-works': true, 'hire-bench': true }, delay: 2 },
     text: 'My old team have rung. They have offered me twice the money, and they have asked about the fish by name. I do not know how they know its name. I am telling you before I tell them anything. I did not want you to find out from the television.',
     choices: [
       { text: 'Your name goes on the car. Big. Under mine.', hint: 'It costs nothing, and it is everything',
@@ -79,7 +79,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'hire-stays', arc: 'hire', title: 'She asked the fish', speaker: 'designer', phase: 'pre', ends: true,
-    when: { after: { 'hire-offer': [2] }, delay: 1, minBond: 72 },
+    when: { after: { 'hire-offer': [2] }, delay: 1, minBond: 78 },
     text: 'I said no to them. I wrote a list. On their side it had money, and a car park with my name on it. On your side it had this place, and somebody who looked at my drawings. It was not even close. Do not ever tell me to take it if I want it again. It was a horrible week.',
     choices: [
       { text: 'I am sorry. I am really glad you stayed.', hint: 'You mean every word',
@@ -92,7 +92,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'hire-leaves', arc: 'hire', title: 'She left the chair', speaker: 'designer', phase: 'pre', weight: 24, place: 'office', ends: true,
-    when: { after: { 'hire-offer': [2] }, delay: 1, maxBond: 71 },
+    when: { after: { 'hire-offer': [2] }, delay: 1, maxBond: 77 },
     text: 'I have said yes to them. I am sorry. I waited for a few days, in case you came to talk me out of it. I am leaving you the chair, because it is a good chair. And I am leaving you the fish. It is yours. It was always going to be on your car or on nobody\'s.',
     choices: [
       { text: 'I should have come to talk to you.', hint: 'She takes that with her',
@@ -174,7 +174,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'backer-stays', arc: 'backer', title: 'One fridge and a van', speaker: 'backer', phase: 'pre', ends: true,
-    when: { after: { 'backer-nephew': true }, delay: 2, minBond: 50 },
+    when: { after: { 'backer-nephew': true }, delay: 2, minBond: 59 },
     text: 'I am too old to say things twice, so listen. When I had one fridge, a man lent me the money for the second one. He never asked for anything. He told me the truth, and he came to my wedding. I have been looking for somebody to do that for. Here is a cheque. It is not for a sticker. You can take the sticker off, if you like.',
     choices: [
       { text: 'The sticker stays on. It is my favourite one.', hint: 'It stays there for years',
@@ -189,7 +189,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'backer-leaves', arc: 'backer', title: 'The space where it was', speaker: 'backer', phase: 'pre', ends: true,
-    when: { after: { 'backer-nephew': true }, delay: 2, maxBond: 49 },
+    when: { after: { 'backer-nephew': true }, delay: 2, maxBond: 58 },
     text: 'I am taking my name off your car. I am not cross. I asked you for the real answer, and I got the comfortable one, and I have four hundred people who can give me that. I have paid you up to the end of the year, because I pay what I owe. I think that you could still be very good at this.',
     choices: [
       { text: 'You are right. I am sorry, Marguerite.', hint: 'That was the real answer',
@@ -267,7 +267,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'buy-shares', arc: 'buyout', title: 'Two hundred owners', speaker: 'mechanic', phase: 'pre', ends: true,
-    when: { after: { 'buy-frayne': [1] }, delay: 4 },
+    when: { after: { 'buy-frayne': [1] }, delay: 2 },
     text: 'Now that I own a very small bit of this team, I would like to say that it is a mess in here. Everybody has started turning the lights off. Somebody has mended the roof without being asked. The welder has put a sign on his bit of wall. It says, "This is my bit of wall." I have never seen anything like it. What have you done to us?',
     choices: [
       { text: 'Nothing. It was always yours.', hint: 'The factory has never worked like this',
@@ -280,7 +280,7 @@ export const OWNER: CareerEvent[] = [
   },
   {
     id: 'buy-refused', arc: 'buyout', title: 'The last envelope', speaker: 'manager', phase: 'pre', place: 'office', ends: true,
-    when: { after: { 'buy-frayne': [2] }, delay: 4 },
+    when: { after: { 'buy-frayne': [2] }, delay: 2 },
     text: 'There is another envelope from Frayne. This one is thin. It is not a number. It says, "I have bought thirty-one companies, and nobody has ever told me that I could not have a wheel nut. I bought a ticket for Sunday instead. Row F. I shall be shouting for you." And there is a wheel nut in it. I think that it is a joke. I think he made a JOKE.',
     choices: [
       { text: 'Send him a pass. He can stand in the garage.', hint: 'It turns out he is good company',

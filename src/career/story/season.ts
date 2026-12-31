@@ -201,7 +201,7 @@ export const SEASON: CareerEvent[] = [
 
   // --- After the last race: read it back --------------------------------------------
   {
-    id: 'end-joss-yes', title: 'Green', speaker: 'standin', phase: 'closing', weight: 200,
+    id: 'end-joss-yes', title: 'Green', speaker: 'standin', phase: 'closing', weight: 400,
     when: { aimBy: 'standin', aimMet: true },
     text: 'It happened. You said it, and I put it in the green folder, and it happened. I have never had one come out of the green folder before. I did not know what you are meant to do with it afterwards. I have been carrying it about.',
     choices: [

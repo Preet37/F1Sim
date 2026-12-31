@@ -62,7 +62,7 @@ const worse = (w: Worst, much: number, t: number, what: () => string): void => {
 /** One picture, of a scene or of the podium. `apart` keeps the same thing in two people's hands as two things. */
 function measure(f: Found, was: Map<string, THREE.Vector3>, n: number, p: { people: readonly THREE.Object3D[]; shot: Parameters<typeof inSight>[0]; cut: boolean; t: number; place?: { object: THREE.Object3D } }, apart: boolean, skipped: boolean): void {
   const here = p.people.filter((o) => o.visible && actors.has(o)), hands = new Map<string, Points>(), hand = (o: THREE.Object3D, i: 0 | 1): Points => { const k = o.id + ' ' + i; let h = hands.get(k); if (!h) hands.set(k, h = shellOf(o).hand(i)); return h; };
-  for (const o of here) o.updateMatrixWorld(true);
+  p.place?.object.updateMatrixWorld(true); for (const o of here) o.updateMatrixWorld(true);
   const close = n % 2 === 0;
   const now = new Map<string, THREE.Vector3>();
   for (const o of here) actors.get(o)!.body.wrists.forEach((w, i) => { const who = (): string => `${o.name}'s ${i ? 'right' : 'left'} ${actors.get(o)!.doing?.act ?? 'at rest'}`; worse(f.roll, Math.abs(w.roll), p.t, () => who() + (w.roll > 0 ? ' +' : ' -')); worse(f.bend, w.bend, p.t, who); });
@@ -147,13 +147,22 @@ function waysOf(scene: Scene): Way[] {
 }
 
 await openStage();
-const { sceneOf } = await import('../src/story/careerTalk');
+const { linesAfter, sceneOf } = await import('../src/story/careerTalk');
 head();
 for (const c of CHAPTERS) for (const which of ['before', 'after'] as const) await check(c[which].id, c[which], waysOf(c[which]));
 
 const TALK = 'Come in and have a seat. I wanted to see you before the weekend starts. There is something that we have to talk about! It will not take long. The numbers from the last race are not what we hoped for.';
 const talk = (who: string, place: NonNullable<StoryMoment['place']>): Scene => sceneOf({ event: { id: `${who} ${place}` }, phase: 'pre', title: 'A word', text: TALK, choices: [{ text: 'Yes. All of it.' }, { text: 'Not today.' }], slips: [], speaker: { id: who, portrait: who, name: who } } as unknown as StoryMoment, place, 'Somewhere');
 for (const [who, place] of [['engineer', 'garage'], ['mechanic', 'garage'], ['designer', 'office'], ['backer', 'paddock'], ['producer', 'paddock'], ['cub', 'press'], ['tabloid', 'press'], ['mclaren', 'office'], ['ferrari', 'paddock'], ['standin', 'garage']] as const) await check(`${who}, ${place}`, talk(who, place), [{ options: { name: () => who, answered: () => ({ lines: [], notes: [] }) } }]);
+
+/** The people from outside, in the places where they really talk, with what they really carry: every answer, and the first thing that each could remember. */
+const { SCENES } = await import('../src/career/story');
+const PEOPLE: Partial<Record<string, string>> = { letters: 'clerk', jet: 'chauffeur', night: 'simulator', clicks: 'sparring' };
+for (const ev of SCENES) {
+  const who = ev.speaker, guest = ev.arc && PEOPLE[ev.arc]; if (!guest) continue;
+  const text = [ev.recall?.[0]?.text, ev.text].filter(Boolean).join(' ').replace(/\{\w+\}/g, 'Bell'), moment = { event: ev, phase: ev.phase, title: ev.title, text, choices: ev.choices, slips: [], arc: { id: ev.arc, scene: 1 }, speaker: { id: who, portrait: who, name: who } } as unknown as StoryMoment;
+  await check(ev.id, sceneOf(moment, ev.place ?? 'garage', 'Somewhere'), ev.choices.map((c, pick) => ({ pick, options: { name: () => who, answered: (i: number) => ({ lines: linesAfter(moment, i, c.reply.replace(/\{\w+\}/g, 'Bell')), notes: [] }) } })));
+}
 
 /** Every step has somebody else on it each time, and once the player has taken the helmet off. */
 for (const [me, face] of [[0, null], [1, { id: 'a', hair: 'messy', hairColour: 'copper' }], [2, { id: 'f', hair: 'crop', hairColour: 'black' }]] as const) {

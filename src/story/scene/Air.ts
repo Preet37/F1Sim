@@ -59,6 +59,12 @@ export class Air {
       this.hum(50, 0.0025);
       this.crowd(0.004);
       this.often([1.5, 6], () => this.tick(0.014));
+    } else if (set === 'van') {
+      // A diesel that has done a lot of miles, and the road under it.
+      this.bed(180, 0.6, 0.05, 0.05);
+      this.hum(41, 0.007);
+      this.often([6, 15], () => this.passing(0.022));
+      this.often([4, 11], () => this.bird(0.004));
     } else if (set === 'medical') {
       this.bed(260, 0.5, 0.026);
       this.hum(120, 0.0022);
@@ -144,6 +150,19 @@ export class Air {
     o.frequency.setValueAtTime(70, t);
     o.frequency.linearRampToValueAtTime(165, t + long * 0.7);
     this.swell(this.filter('bandpass', 1500, 1.4, o), level, t, long, 0.3);
+  }
+
+  /** The spring in the switch and the little burst of static on release. */
+  radioClicks(): void {
+    for (const offset of [0.05, 0.34]) {
+      const at = this.ctx.currentTime + offset;
+      this.ping(1320, 0.047, at, 0.008);
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noise;
+      n.start(at, offset); n.stop(at + 0.09);
+      this.swell(this.filter('bandpass', 2280, 0.76, n), 0.14, at, 0.082, 0.08);
+      this.ping(850, 0.033, at + 0.08, 0.007);
+    }
   }
 
   private knock(level: number): void {

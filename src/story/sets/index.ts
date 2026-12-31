@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Mark, Seat, StorySet } from '../contracts';
 import { loadCompany, type Company, type Guest } from '../people/company';
+import { isRoadside, roadside, type Roadside } from './roadside';
 import type { Light, SetId } from '../types';
 import { glowMaterial, flatMaterial, propMaterial, signMaterial, tileMaterial, type Lit } from './surfaces';
 
@@ -182,7 +183,7 @@ const LATE = [4, 5];
 
 /** Somebody else who has to fit in, for the one scene with three people in it. */
 const THIRD: Record<SetId, number[]> = {
-  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 131], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180], conference: [0, 0, 0],
+  garage: [-2.85, 0.15, 150], office: [-1.4, 0.3, 131], paddock: [-1.25, 0.5, 150], medical: [0.35, 0.3, 235], shed: [-2.0, 0.0, 135], podium: [1.62, 0.45, 180], conference: [0, 0, 0], van: [-0.36, 1.32, 180], stop: [1.5, 0.6, 270], carpark: [1.2, -0.2, 270],
 };
 
 function build(head: Head, blob: ArrayBuffer): { meshes: { mesh: THREE.Mesh; group: Group }[] } {
@@ -230,9 +231,19 @@ export function openPlace(id: SetId, raw: ArrayBuffer): Pick<Place, 'solid' | 'm
   };
 }
 
+/** The van's sky is the one over the old kart track: a road between two fields. */
+const VAN_SKY: Partial<Record<Light, string>> = { day: 'shed-day-sky', grey: 'podium-grey-sky', dusk: 'shed-dusk-sky' };
+async function byTheRoad(id: 'van' | Roadside, light: Light, renderer: THREE.WebGLRenderer): Promise<Place> {
+  const [{ vanPlace }, sky, sheets] = await Promise.all([import('./van'), panorama((VAN_SKY[light] ?? 'shed-day-sky') + '.webp', 0), import('./countryside').then((m) => m.countrySheets(renderer.capabilities.getMaxAnisotropy()))]);
+  const pmrem = new THREE.PMREMGenerator(renderer), around = pmrem.fromEquirectangular(sky); pmrem.dispose();
+  const done = (): void => { around.dispose(); sky.dispose(); };
+  return id === 'van' ? vanPlace(light, around.texture, sky, sheets, done) : roadside(id, light, around.texture, sky, sheets, done);
+}
+
 /** Fetches a place and one of its lights. The other lights are fetched when they are asked for. */
 export async function loadPlace(id: SetId, light: Light, renderer: THREE.WebGLRenderer, team?: TeamLook): Promise<Place> {
   if (id === 'conference') { await document.fonts.load("700 80px 'Titillium Web'").catch(() => {}); return (await import('./conference')).loadConference(renderer, team); }
+  if (id === 'van' || isRoadside(id)) return byTheRoad(id, light, renderer);
   const raw = await bytes(`${base()}${id}.bin`);
   const { head, meshes, solid, marks, third, chair } = openPlace(id, raw);
   const lamps = head.lights[light];

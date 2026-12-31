@@ -1,7 +1,8 @@
 import { HEADS, HEAD_IDS, SAYS, TEO_SAYS, lineOf, type Topic } from '../career/Heads';
 import { SCENES } from '../career/story/index';
 import type { CareerEvent, SpeakerId } from '../career/story/types';
-import { MANNER, SAME, spokenBy } from '../story/careerLines';
+import { MANNER, SAME } from '../story/careerLines';
+import { spokenBy } from '../story/spokenLines';
 import { THURSDAY } from '../career/MediaDay';
 import { PRESS_BACK, PRESS_SILENT } from '../career/PressBack';
 import { PRESS_QUESTIONS } from '../career/PressRoom';
@@ -31,12 +32,13 @@ export const VOICES: Readonly<Record<string, string>> = {
   engineer: 'owen', walt: 'walt', dominic: 'dominic', hanne: 'hanne',
   standin: 'joss', mechanic: 'nuno', designer: 'teo', backer: 'marguerite',
   producer: 'priya', tabloid: 'gordon', cub: 'tomasz',
+  clerk: 'neil', nurse: 'carol', chauffeur: 'jet', simulator: 'nell', sparring: 'mara',
   mclaren: 'boss-m', 'red-bull': 'boss-m', 'aston-martin': 'boss-m', 'racing-bulls': 'boss-m', alpine: 'boss-m', haas: 'boss-m',
   ferrari: 'boss-f', mercedes: 'boss-f', williams: 'boss-f', audi: 'boss-f', cadillac: 'boss-f',
 };
 /** How many files each voice is in, one unless it says so here. Changing one moves its scenes about, and they have to be packed again. */
 const FILES: Readonly<Record<string, number>> = {
-  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, 'boss-m': 2, 'boss-f': 2, mine: 7,
+  owen: 8, walt: 7, dominic: 6, hanne: 5, nuno: 4, neil: 4, jet: 4, nell: 4, mara: 3, 'boss-m': 2, 'boss-f': 2, mine: 7,
 };
 
 function packOf(voice: string, scene: string): string {
@@ -48,7 +50,7 @@ function packOf(voice: string, scene: string): string {
 /** What one voice says in a scene, or null when it cannot be said out loud from end to end. */
 function linesFor(ev: CareerEvent, who: SpeakerId, voice: string): TalkLine[] | null {
   const style = MANNER[who] ?? 'plain', pack = packOf(voice, ev.id);
-  return spokenBy(ev, who)?.map((text) => ({ pack, voice, style, text, clip: talkClip(voice, style, text) })) ?? null;
+  return spokenBy(ev, who)?.map(({ text, mood = style }) => ({ pack, voice, style: mood, text, clip: talkClip(voice, mood, text) })) ?? null;
 }
 
 export const talkClip = (voice: string, style: Mood, text: string): string => clipOf('talk-' + voice, style, text);

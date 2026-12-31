@@ -16,6 +16,17 @@ import { MANNERS } from '../story/people/moods';
 /** Between what somebody says first and what they came to ask. */
 const BREATH_S = 0.4;
 
+/** A paragraph as it was recorded: whoever directed the scene decided where it is cut. */
+function pieces(text: string, said: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let rest = text.trim(); rest;) {
+    const next = said.filter((t) => rest.startsWith(t)).sort((a, b) => b.length - a.length)[0];
+    if (!next) return breaths(text);
+    out.push(next); rest = rest.slice(next.length).trim();
+  }
+  return out;
+}
+
 /**
  * The people in the story, talking: `Speak` from `src/story/contracts.ts`.
  *
@@ -82,7 +93,7 @@ export class StoryVoices {
     return async (text) => {
       this.hush();
       const turn = this.turn;
-      for (const t of breaths(text)) {
+      for (const t of pieces(text, talkIn(scene, who, actor)?.map((l) => l.text) ?? [])) {
         const spoken = await speak({ who: actor as CastId, text: t });
         if (!spoken || turn !== this.turn) return;
         spoken.play();

@@ -57,13 +57,13 @@ export function route(floor: Floor, actor: Actor, to: Spot, facing: number | nul
  * it from: the door when that cannot be seen, and out of doors any other bit of
  * ground that cannot, about as far away as a scene has time for.
  */
-export function wings(floor: Floor, view: Framing, door: Spot, to: Spot, outside: boolean, wide?: number): Spot[] {
+export function wings(floor: Floor, view: Framing, door: Spot, to: Spot, outside: boolean, wide?: number, ahead = 0): Spot[] {
   const out: (Spot & { far: number })[] = [], good = (s: Spot, edge: number): boolean => !shows(view, s.x, s.z, wide, edge) && between(s, to) < 4.6;
   if (outside) for (let a = 0; a < 24; a++) for (const r of [2.6, 3.0, 3.5]) {
     const s = { x: to.x + Math.sin(a * Math.PI / 12) * r, z: to.z + Math.cos(a * Math.PI / 12) * r, far: r };
-    if (floor.room(s.x, s.z) > 0.05 && good(s, 0.3) && out.every((o) => between(o, s) > 1)) out.push(s);
+    if (floor.room(s.x, s.z) > 0.05 && good(s, 0.3 + ahead) && out.every((o) => between(o, s) > 1)) out.push(s);
   }
-  return [...(good(door, 0.1) ? [door] : []), ...out.sort((a, b) => a.far - b.far).slice(0, 3)];
+  return [...(good(door, 0.1 + ahead) ? [door] : []), ...out.sort((a, b) => a.far - b.far).slice(0, 3)];
 }
 
 /** Where a way begins, looking along it. */

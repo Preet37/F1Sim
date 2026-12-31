@@ -27,6 +27,7 @@ export function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> 
   switch (moment.speaker.id) {
     case 'principal': case 'f1principal': case 'backer': return 'office';
     case 'producer': return 'paddock';
+    case 'chauffeur': return 'road';
     case 'manager': return moment.phase === 'closing' ? 'office' : 'paddock';
     case 'journalist': case 'tabloid': return 'press';
     case 'mentor': return 'kart';
@@ -37,7 +38,7 @@ export function placeOf(moment: StoryMoment): NonNullable<StoryMoment['place']> 
 
 /** What to call each place at the top of the page. */
 export const PLACE_NAME: Record<NonNullable<StoryMoment['place']>, string> = {
-  garage: 'Garage', paddock: 'Paddock', office: 'Office', pitwall: 'Pit lane', press: 'Press room', kart: 'Kart track',
+  garage: 'Garage', paddock: 'Paddock', office: 'Office', pitwall: 'Pit lane', press: 'Press room', kart: 'Kart track', road: 'On the road', stop: 'Bus stop', carpark: 'Car park',
 };
 
 /**

@@ -93,6 +93,11 @@ export const ACTED: Readonly<Record<string, RegExp>> = {
   'you-f': /^story-/,
   hanne: /^story-/,
   ivan: /^story-/,
+  neil: /./,
+  carol: /./,
+  jet: /./,
+  nell: /./,
+  mara: /./,
 };
 
 /** Owen Calder. One man everywhere: low, calm, a little dry. */
@@ -186,6 +191,17 @@ export const CAST = {
   teo: { mix: { af_nova: 0.5, bf_lily: 0.5 }, ...TALK, acted: acts('teo', { laugh: 'wry', warm: 'wry', proud: 'wry', worried: 'talk', sad: 'talk', tired: 'talk', quiet: 'talk', hard: 'talk', urgent: 'talk', shout: 'wry' }), throat: 1.03, styles: moods(1.15, 1.04, 1.2) },
   /** Marguerite Osei, sixty-eight, from Kumasi. Direct, and never late. */
   marguerite: { mix: { af_sarah: 0.45, af_alloy: 0.55 }, ...TALK, acted: acts('marguerite', { dry: 'talk', amused: 'talk', laugh: 'talk', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 0.92, age: 0.35, styles: moods(0.96, 0.9, 1.05) },
+  // The four who come by with a story of their own, and the nurse in Neil's.
+  /** Neil Purdy, who answers your post. Careful, polite, and sorry already. */
+  neil: { mix: { bm_daniel: 0.6, am_echo: 0.4 }, ...TALK, acted: acts('neil', { laugh: 'wry', worried: 'talk', hard: 'talk', urgent: 'talk', shout: 'talk' }), throat: 1.04, styles: moods(1.02, 1.04, 1.05) },
+  /** Carol Denny, from the Borders. Thirty-one years a nurse. */
+  carol: { mix: { bf_emma: 0.5, af_sarah: 0.5 }, ...TALK, acted: acts('carol', { dry: 'talk', amused: 'talk', laugh: 'warm', worried: 'talk', sad: 'warm', tired: 'warm', quiet: 'warm', hard: 'talk', urgent: 'talk', shout: 'warm' }), throat: 0.96, age: 0.2, styles: moods(0.98, 0.97, 1) },
+  /** Jet Kuiper, from Holland. Drove an ambulance, and talks as if it still had to be there. */
+  jet: { mix: { af_kore: 0.5, bf_isabella: 0.5 }, ...TALK, acted: acts('jet', { laugh: 'wry', worried: 'low', hard: 'talk', shout: 'hot' }), throat: 0.93, age: 0.2, styles: moods(1.05, 0.92, 0.95) },
+  /** Nell Duffy, thirty-one, from Cork. Works nights, and is wide awake. */
+  nell: { mix: { af_heart: 0.4, bf_lily: 0.6 }, ...TALK, acted: acts('nell', { laugh: 'wry', worried: 'talk', hard: 'talk', shout: 'hot' }), throat: 1.02, styles: moods(1.08, 1.04, 1.15) },
+  /** Mara Venn, twenty-nine, from Birmingham. She has known you for years, she just never said. */
+  mara: { mix: { af_nicole: 0.4, bf_emma: 0.6 }, ...TALK, acted: acts('mara', { laugh: 'wry', worried: 'talk', hard: 'talk', shout: 'hot' }), throat: 0.97, styles: moods(1.07, 0.98, 1.05) },
   /** Whoever runs a press conference, over the loudspeakers of the room. */
   host: { mix: { bf_alice: 0.45, af_sky: 0.55 }, ...TALK, styles: moods(1.06, 1, 1) },
   /** Priya Raman, thirty-six, from Leicester. Makes films, and has a day to make this one in. */

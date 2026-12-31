@@ -18,6 +18,7 @@ import { makeSling } from './sling';
 import { beside, chain, feetAfter, footAt, shiftTrip, through, turnTrip, walkTrip, type FootPose, type Gait, type Place, type Stance, type Trip } from './steps';
 
 export interface PersonOptions {
+  intercom?: boolean;
   /** How high a chair is. */
   seat?: number;
   /** One arm in a sling, from now on. */
@@ -53,8 +54,8 @@ const vec = (x = 0, y = 0, z = 0): V => new THREE.Vector3(x, y, z);
 const SPEED: Partial<Record<Mood, number>> = { tired: 0.95, sad: 0.9, quiet: 1.0, urgent: 1.65, shout: 1.65, laugh: 1.25 };
 /** How far the eyes and the head can go. The head is what the neck and the top of the back add up to. */
 export const LIMITS = { eyeYaw: 0.60, eyeUp: 0.38, eyeDown: 0.46, headYaw: 1.10, headUp: 0.50, headDown: 0.62 } as const;
-/** With a helmet on, whose edge comes to the collar and the shoulders first. Down is less when it is turned as well. */
-const HELMET = { yaw: 0.80, up: 0.08, down: 0.43, turned: 0.22, roll: 0.07 } as const;
+/** With a helmet on, whose edge comes to the collar and the shoulders first. Down is less when it is turned as well, and when they sit, for then the suit rides up. */
+const HELMET = { yaw: 0.80, sat: 0.36, up: 0.08, down: 0.43, turned: 0.22, roll: 0.07 } as const;
 
 const SLUNG: Arm = [-0.36, -0.44, 0.42, -0.98, 0.12, 0.18, -0.1, 0.05, -1, 0.35, 0.25, 0.3, 0.3];
 
@@ -136,7 +137,7 @@ export class Person implements Actor {
 
   /** It is in their hands from this moment, or it is gone. For a cut: nobody sees where it came from. */
   hold(prop: Prop | null, offered = false): void {
-    if (this.held?.kind !== prop) { this.finish(); if (prop) this.holding.have(prop, this.skin.props(prop)); else this.holding.drop(); }
+    if (this.held?.kind !== prop) { this.finish(); if (prop) this.holding.have(prop, this.skin.props(prop)); else this.holding.drop(); this.body.afresh(); }
     this.reading = false; if (offered) this.held?.model.face?.(true);
   }
   private reading = false; private readAt = 0;
@@ -153,6 +154,7 @@ export class Person implements Actor {
       case 'give': if (prop) this.hold(prop); return go(2.1);
       case 'take': { const s = go(2.4); if (prop) this.holding.fetch(prop, this.skin.props(prop), this.low === 'sit'); return s; }
       case 'show': if (prop) this.hold(prop); return go(3.2);
+      case 'steer': case 'pat': case 'reset': return go(3.6);
       case 'point': return go(2.0);
       case 'handshake': return go(2.4);
       case 'lift': return go(3.4);
@@ -280,7 +282,7 @@ export class Person implements Actor {
     b.pitch = T.back + bow + 0.02 * D[4].value(t, 0.17) + (0.03 + G.stoop) * w + 0.16 * sat + 0.28 * squat - giggle * 0.03 + 0.55 * Math.sin(Math.PI * sat) * 0.6; b.yaw = 0.035 * D[5].value(t, 0.13) * still + stride * 0.21 * G.roll + clamp(this.look2.yaw.x * 0.28, -0.30, 0.30); b.roll = -lean * 0.105 * over + 0.012 * D[6].value(t, 0.2) - this.sway(stride, w) * (3.0 - 1.2 * (G.roll - 1));
     P.breath = breath; const up = T.shoulders + 0.05 * D[7].value(t, 0.2) + giggle * 0.10; P.shrug[0] = up; P.shrug[1] = up;
     const hd = P.head; hd.yaw = this.look2.yaw.x - b.yaw - h.yaw * 1; hd.pitch = this.look2.pitch.x + T.head + nod - b.pitch * 0.85 - h.pitch + 0.02 * D[8].value(t, 0.35) - giggle * 0.05; hd.roll = this.look2.roll.step(T.tilt + (this.dart.off ? 0.05 : 0) * Math.sign(this.dart.yaw), 3, dt) + 0.030 * D[9].value(t, 0.3) * (1 + talk) - (b.roll + h.roll) * 0.7;
-    if (this.helmeted) { hd.yaw = HELMET.yaw * Math.tanh(hd.yaw / HELMET.yaw); hd.pitch = clamp(hd.pitch, -HELMET.up, HELMET.down - HELMET.turned * Math.abs(hd.yaw)); hd.roll = clamp(hd.roll, -HELMET.roll, HELMET.roll); }
+    if (this.helmeted) { hd.yaw = HELMET.yaw * Math.tanh(hd.yaw / HELMET.yaw); hd.pitch = clamp(hd.pitch, -HELMET.up, HELMET.down - HELMET.turned * Math.abs(hd.yaw) - HELMET.sat * sat); hd.roll = clamp(hd.roll, -HELMET.roll, HELMET.roll) * (1 - 0.7 * sat); }
     hd.yaw = clamp(hd.yaw, -LIMITS.headYaw, LIMITS.headYaw); hd.pitch = clamp(hd.pitch, -LIMITS.headUp, LIMITS.headDown);
 
     this.moveArms(dt, t, stride, w, sat);
@@ -415,7 +417,26 @@ export class Person implements Actor {
     const d = this.doing; if (!d) return [to, rate];
     const u = t - d.from, n = d.to - d.from, inout = ease(0, 0.35, u) * (1 - ease(n - 0.6, n - 0.25, u)), turnTo = clamp(this.look2.yaw.x, -0.9, 0.9);
     const aim = (a: Arm): Arm => { const b = [...a] as Arm, side = i ? -1 : 1, y = turnTo * 0.55 * side, c = Math.cos(y), s = Math.sin(y); for (const k of [0, 3, 6]) { const x = b[k], z = b[k + 2]; b[k] = x * c + z * s; b[k + 2] = z * c - x * s; } return b; };
-    if (d.act === 'lift') {
+    if (d.act === 'steer' || d.act === 'pat' || d.act === 'reset') {
+      // Nine and three. Start every demonstration with the same grip.
+      let hand = [...DO.wheel] as Arm;
+      if (d.act === 'steer') {
+        const lock = Math.sin(Math.PI * ease(0.45, 2.8, u));
+        hand[1] += (i ? 1 : -1) * 0.16 * lock;
+        hand[0] -= 0.05 * lock;
+      } else if (d.act === 'pat' && i === 1) {
+        // Lift the thumb from the rim and pat it back down.
+        const lift = ease(0.6, 1.2, u) * (1 - ease(1.35, 1.62, u));
+        hand[12] -= 0.76 * lift;
+        hand[1] += 0.06 * lift;
+        hand[2] -= 0.04 * lift;
+      } else if (d.act === 'reset' && i === 0) {
+        const press = ease(0.9, 1.6, u) * (1 - ease(2.35, 2.9, u));
+        hand = mixArm(hand, DO.button, press);
+        hand[2] += 0.07 * Math.sin(Math.PI * ease(1.65, 2.2, u));
+      }
+      to = mixArm(to, hand, inout);
+    } else if (d.act === 'lift') {
       const a = [...DO.lift] as Arm; a[1] += 0.05 * Math.sin(u * 5.2) * ease(0.7, 1.1, u); if (i === 1) to = mixArm(to, a, inout);
     } else if (d.act === 'wave') {
       if (i === 1) { const a = [...DO.wave] as Arm, s = Math.sin(u * 6.4); a[0] += 0.13 * s; a[3] += 0.30 * s; to = mixArm(to, a, inout); }
@@ -472,7 +493,7 @@ const HANDS: Carry = { at: [0, 0, 0], turn: [0, 0, 0], out: 0.3 };
 /** Up and clear of the lap, before it comes across. */
 const OUT: Carry = { at: [-0.16, -0.28, 0.34], turn: [1.0, 0, 0.1], out: 0.25 };
 /** Where a thing comes from that somebody takes out: under the edge of the desk, or beside the coat. */
-const DRAWER: Carry = { at: [-0.19, -0.345, 0.31], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.32, -0.34, 0.17], turn: [1.3, -0.25, 0.3], out: 0.45 };
+const DRAWER: Carry = { at: [-0.19, -0.345, 0.31], turn: [1.45, 0, 0.1], out: 0.20 }, POCKET: Carry = { at: [-0.28, -0.31, 0.23], turn: [0.96, -0.84, -0.19], out: 0.43 };
 /** Past the front of the coat with it, before it is turned up to be read. */
 const CLEAR: Carry = { at: [-0.26, -0.27, 0.40], turn: [0.9, -0.28, 0.15], out: 0.40 };
 const v0 = vec(), v1 = vec(), v2 = vec(), va = vec(), qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');

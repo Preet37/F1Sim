@@ -93,7 +93,7 @@ export const TALKBACK: CareerEvent[] = [
 
   // --- The boss ----------------------------------------------------------------------------
   {
-    id: 'back-boss-blame', title: 'Four metres', speaker: 'principal', phase: 'pre', weight: 16,
+    id: 'back-boss-blame', title: 'Four metres', speaker: 'principal', phase: 'pre', weight: 40,
     when: { said: ['blame'] },
     text: 'I have read what you said about us on Sunday. I read it standing up, and then I read it sitting down. It was the same both times. What I would like to know is why I had to buy a newspaper to find out what you think. My door is four metres from yours. It does not even shut.',
     choices: [
@@ -125,7 +125,7 @@ export const TALKBACK: CareerEvent[] = [
     ],
   },
   {
-    id: 'back-boss-promise', title: 'I was wearing the coffee', speaker: 'principal', phase: 'pre', weight: 16,
+    id: 'back-boss-promise', title: 'I was wearing the coffee', speaker: 'principal', phase: 'pre', weight: 140,
     when: { said: ['promise'] },
     text: 'I was at the back of the room on Sunday when you told everybody what is going to happen. I had a coffee in my hand, and then I was wearing it. I do not mind. I like a bit of noise. But the people who pay for this team can read as well, and they have written it down. Is there anything that I ought to know?',
     choices: [
@@ -141,7 +141,7 @@ export const TALKBACK: CareerEvent[] = [
     ],
   },
   {
-    id: 'back-boss-mock', title: 'A face for lunch', speaker: 'principal', phase: 'pre', weight: 14,
+    id: 'back-boss-mock', title: 'A face for lunch', speaker: 'principal', phase: 'pre', weight: 28,
     when: { said: ['mock'] },
     text: 'I was asked about you nine times before breakfast. About that thing you said on Sunday. I told them that you were joking. Were you joking? I need to know, because they are going to ask me again at lunch, and I would like to have the right face on.',
     choices: [
@@ -207,7 +207,7 @@ export const TALKBACK: CareerEvent[] = [
     ],
   },
   {
-    id: 'back-dom-own', title: 'Nobody has a form for that', speaker: 'manager', phase: 'pre', weight: 14,
+    id: 'back-dom-own', title: 'Nobody has a form for that', speaker: 'manager', phase: 'pre', weight: 28,
     when: { said: ['own'] },
     text: 'You told them that it was your fault. In public. On purpose. I have been in this business for a long time, and I did not know which form to use. I rang a friend who looks after four drivers, and he asked me to say it again. Then he put me on the loudspeaker.',
     choices: [
@@ -241,7 +241,7 @@ export const TALKBACK: CareerEvent[] = [
     ],
   },
   {
-    id: 'back-walt-own', title: 'The fence', speaker: 'mentor', phase: 'pre', weight: 14,
+    id: 'back-walt-own', title: 'The fence', speaker: 'mentor', phase: 'pre', weight: 60,
     when: { said: ['own'] },
     text: 'Where was I. Yes. The first time that you hit my fence, you told me that the fence had moved. You were very sure about it. We went out and we looked at the fence together. And on Sunday I heard you tell all those people that it was you, and nobody had even asked about a fence. I had to sit down on the tyres.',
     choices: [

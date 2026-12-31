@@ -520,6 +520,8 @@ Run `npm run` to list. The important ones:
 | `probe:pitrules` | Who has the crew, how long a penalty may be put off, and what happens to a stop nobody made |
 | `probe:weekend` | Practice jobs, a race left part-way, sprints, and one engine too many |
 | `probe:story` | Every scene drawn in at least 84 careers is true, finishes, and is never about somebody who has left |
+| `probe:twoclicks` | All 48 ways through Mara's story reach a fifth conversation, survive a reload at every choice and agree with her page |
+| `probe:night` | Every opening and reply of Nell's story is said word for word by her directed scenes, and her fingers are clear of the pictures on the phone |
 | `probe:storymoments` | The eight races of Nineteen Letters start as written, their goals can be met and missed, the radio speaks once and in order, and how often a simulated driver wins them (`-- table`) |
 | `probe:press` | The consequence printed on an answer is the one that happens |
 | `probe:cockpit` | The driver's-eye views, photographed and measured |
@@ -544,6 +546,7 @@ Run `npm run` to list. The important ones:
 | `probe:cascade` | **Does ordinary racing contact eventually destroy the car? — #26's third cause, judged.** `diag:attrition` reports and this judges, the same split `probe:racelog` and that diagnostic already have. Four sections, every one asserting a floor as well as a ceiling: the ratchet ladder (twenty contacts at the severity a real race produces must not walk a part to its structural floor, and a write-off must still take it there); what that costs `baseMu`, against the 0.90 the AI's own `commitmentScale` leaves itself; a car crawling out of the run-off at the speed 13 of 19 beached cars were actually doing is not retired, one that has stopped still is, and one that never rejoins is still ended; and two full-distance races counting how many cars are ground under 0.50, the health band where the excursion rate goes ×3.8. `CASCADE_BREAK=ratchet` restores the pre-fix damage model — 12 failures — and does NOT reach §4, which needs the engine changed. **§4 is currently red at 5.5 against a bar of 4 and the bar was not moved.** Node-only |
 | `probe:blockage` | A car stopped ON the racing line does not stop the race |
 | `probe:finish` | **The end of a race, both ways round.** §1–3: the field is timed across the Line one car at a time rather than stamped at one instant, and the backmarkers get a window. §4, since #44: and NOBODY RACES AFTER IT — no lap counted, no lap time set, no retirement, and no finisher stamped in a batch instead of timed at the Line. Five races, two of them at a distance where cars are a lap down, because a car that is never lapped cannot exercise the batch test |
+| `probe:vscpass` | One speed for everybody under a VSC or a safety car. You at full throttle among nineteen others on four circuits: nobody passes you, you pass nobody, they do not pass one another, and you are as quick as they are over the same road. A place handed back by order is counted, not failed. `CIRCUIT=`, `RUN=seed,throttle`, `REGIME=vsc\|safety-car` and `VERBOSE=1` pick one run |
 | `probe:neutral` | **Rewritten by #10.** The standstill (car-seconds under the engine's own stranded threshold, on clear road, under a neutralisation, at FULL distance), how much of a race is neutralised, and that the safety car is drawn from an interpolated pose on all eleven circuits. It used to be forty minutes of compute that could not report a failure |
 | `probe:stewards` | Staged incident scenarios + verdict distribution |
 | `probe:strategy` | Strategist honesty; plan reaching the car |
@@ -4362,6 +4365,7 @@ assertions mean anything.
   the routes are now held by `probe:smoke`'s required set.** See "Built, correct, and
   nobody could get to it" below. This entry stood in this file for months as a note; the
   thing that changed is that it is an assertion.
+- Nell's story, *The long way in*, is under [Career stories — four guests](#career-stories--four-guests-neil-jet-nell-and-mara).
 
 ### The timing tower: four cars of twenty, and a board that skipped (issues #17, #76)
 
@@ -4527,6 +4531,43 @@ Archivo and not Titillium Web"*, *"the header's session word reads MONZA and the
 says RACE"*, *"the lap line is centred at 0.846 and the reference centres it"*, *"the team
 mark is 1.00 of the row and the reference has it at 0.51"* and *"the fastest-lap badge has
 radius 2px and the reference draws a circle"*.
+
+### Career stories — four guests: Neil, Jet, Nell and Mara
+Four stories of five scenes, each by somebody from outside the circle. They came from an experiment
+in another chat, on an older version of the game, and were put together here.
+
+| Story | Who | Words | Staging |
+|---|---|---|---|
+| Yours sincerely | `clerk` Neil, `nurse` Carol | `src/career/story/letters.ts` | `careerStaging.ts` |
+| Not yet | `chauffeur` Jet | `jet.ts` | `roadTalk.ts`, `sets/van.ts`, `sets/countryside.ts` |
+| The long way in | `simulator` Nell | `night.ts` | `nightDirection.ts` |
+| Two clicks | `sparring` Mara | `clicks.ts` | `clicksScene.ts` |
+
+- **One guest at a time** (`GUESTS` in `Events.ts`). Who comes first depends on where the player
+  began (`GUEST_ORDER`), so that Nell or Mara is always the first, and never both in a row: they do
+  the same job. After one has finished there are ten races of peace. While one is telling a story
+  the others have less to say (`HUSH`). An owner only meets Jet.
+- **The calendar is full.** `probe:story` allows somebody to talk at fewer than 75% of weekends and
+  the game is at 74%. It also wants every scene seen once in 210 careers, whose answers are drawn by
+  lot. A new scene takes the place of an old one: give the rare ones a better chance (`weight`),
+  and never touch the numbers in the check.
+- **`byRoad` is a condition**: the race is in a country that somebody could drive to from Britain.
+  Carol drove, so she cannot turn up in Japan.
+- **`src/story/careerStaging.ts`** says for each scene what light it is, whether they come in and
+  go, what they hold, what is written on it, and from which words on a mood, a shot or a thing in the
+  hand begins. A scene without an entry is played as it always was. A cue that no longer begins a
+  sentence is silently not used.
+- **The words decide the cuts, and the cuts decide the recordings.** `spokenBy` in
+  `src/story/spokenLines.ts` asks whoever directs a scene for its pieces, so that what is recorded is
+  what is shown. None of the four has a {name} or a {number} in a line, so all of it can be said.
+  Change a word or a cue and record that line again (`tools/voice/README.md`).
+- **Neil has more than three rooms**: the bus stop and the car park are `sets/roadside.ts`, along the
+  same road as Jet's van. `tools/story/tidy.py` is what put the pens of the office into their pot.
+- **Neil, Carol and Jet are built by `tools/people/cast.py`** (clothes in `outfits.py`; it needs the
+  npm package `ara3d-data` 1.4.0, and Pillow inside Blender). Nell is the designer's rig with her own
+  face and colours (`people/nell.ts`), and Mara is the player's (`people/venn.ts`), with black curls
+  and no glasses so that nobody takes her for Nell. Portraits: `tools/people/flat.cjs`.
+- **`probe:storyhands` plays all of them with every answer**, in the van and by the road too.
 
 ### The team radio — one radio, one switch, one voice (issue #21)
 

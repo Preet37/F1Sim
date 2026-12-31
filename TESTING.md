@@ -142,12 +142,30 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
    as the grip on it. If the field still runs the dry line in a downpour, say so — that means
    the fix did not reach you.
 
+- **Virtual safety car and safety car, any race.** Hold the throttle flat. The game holds you
+  to the limit, and the other nineteen to the same one: nobody should come past, and the gap
+  to the car ahead should stay about what it was. The exceptions are a car that is broken or
+  has stopped, and one that race control has told to hand a place back.
+
 ---
 
 ## 3. Career
 
 **Career → create a driver → F3 → race a season.**
 
+- **Four guests.** Neil, Jet, Nell and Mara each have a story of five conversations, and
+  one of them is telling it at a time. A driver who started as a **simulator racer** or
+  **late** meets Mara first; from **karting** or as a **mechanic** it is Nell. The first
+  one turns up from the third race on: in your first season, or in your second if you
+  began late or as a mechanic. Ten races after one has finished, the next one comes.
+  Nell and Mara find you after a race, simulated or driven. Jet, and Neil most of the
+  time, find you on your way into a **Race Weekend**. **People** in the career has a page for each of them, and it
+  remembers what you answered. Reload before answering: they ask the same question.
+  - **Nell** (*The long way in*): green top, round glasses. If you teach her to pat the
+    wheel and she gets the drive, watch her do it again.
+  - **Mara** (*Two clicks*): blue suit, black curls. She lets you by in the simulator.
+  - **Jet** (*Not yet*): you sit next to her in the van, and the world goes by outside.
+  - **Neil** (*Yours sincerely*): answers your post. Office, bus stop, car park, garage.
 - The **podium** now fires after a simulated round — flag → rostrum → press room →
   paddock. You had never seen this; it was built and unrouted (#13).
 - **Paddock → Into the garage** shows the garage scene with your car in it (#38).

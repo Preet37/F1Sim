@@ -4,7 +4,7 @@ import type { CarCapability, TrackSpline } from '../track/TrackSpline';
 import type { VehiclePhysics, VehicleControls, ErsMode } from '../physics/VehiclePhysics';
 import { steerRackLimit } from '../physics/VehiclePhysics';
 import {
-  UNLAP_PACE_MULT, applyNeutralisedLimit, neutralisedLimit, queueHoldMs,
+  NEUTRAL_FLOOR_MS, UNLAP_PACE_MULT, neutralisedLimit, neutralisedPlan, queueHoldMs,
 } from '../physics/NeutralisedLimiter';
 import {
   PIT_ENTRY_DECEL_MS2, pitEntryDecelMs2, PIT_ENTRY_SCAN_M, PIT_ENTRY_SETTLE_M, PIT_ENTRY_TARGET_SHARE,
@@ -79,6 +79,8 @@ export interface Neighbour {
   easy: boolean;
   /** The side of the road it is going to for that: +1 left, -1 right, 0 not known. */
   aside: number;
+  /** Told by race control to give its place back to us: the one car that may be passed under a flag. */
+  cedes: boolean;
 }
 
 /** Spatial picture the race sim hands the AI each decision tick. */
@@ -342,8 +344,32 @@ export function corneringSpeedLimitMs(
   return Math.sqrt((mu * m * 9.81) / denom);
 }
 
+/** What this car can do on the tyres and the road it has now. One object, used again every time. */
+function capabilityOf(car: VehiclePhysics, track: TrackSpline): CarCapability {
+  const cap = CORNER_CAP;
+  cap.mu = car.spec.baseMu * USABLE_GRIP * car.tyreGripNow * car.weatherGripNow;
+  cap.cl = car.spec.clBase * car.dirtyAirDownforceMult;
+  cap.cd = car.spec.cdBase;
+  cap.massKg = car.totalMassKg;
+  cap.maxBrakeForceN = car.spec.maxBrakeForceN;
+  cap.maxSpeedMs = track.solverParams.maxSpeedMs;
+  return cap;
+}
+
+/**
+ * The speed a neutralisation is a share of, m/s: what the field's own
+ * `speedTargetAt` says for a car on the line. It is the speed of the CORNER
+ * here, so on a straight it is as fast as the car goes and the cap is what
+ * holds everybody. The player's limiter took a share of the racing speed
+ * instead, and at Monaco did 70 km/h in a field doing 101.
+ */
+export function fieldCornerSpeedMs(track: TrackSpline, car: VehiclePhysics, sAt: number): number {
+  const i = track.indexAt(sAt);
+  return track.corneringSpeedOnCurve(i, track.lineCurvatureWorst[i], capabilityOf(car, track)) * AI_TUNING.commitmentScale;
+}
+
 export function createNeighbour(): Neighbour {
-  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false, easy: false, aside: 0 };
+  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false, easy: false, aside: 0, cedes: false };
 }
 
 /** The levels with a name. */
@@ -695,6 +721,10 @@ const SC_HOLD_M = 40;
  * requirement to crash into it.
  */
 const NO_PASS_MIN_AHEAD_MS = 14;
+/** ...or under this share of what the flag allows there, in a corner that is slower than that itself. */
+const STOPPED_SHARE = 0.4;
+/** How hard the field slows when a VSC or a safety car is called, m/s². */
+const NEUTRAL_ARRIVAL_MS2 = 9;
 
 /**
  * Below this target speed the driver is stopping rather than going slowly, m/s.
@@ -862,6 +892,8 @@ export class AIVehicleController {
   private lastRoomRightM = Infinity;
   private squeezeLeftMs = 0;
   private squeezeRightMs = 0;
+  /** The neutralised limit this car is held to now, m/s. 0 when there is none. */
+  private neutralMs = 0;
   /** Previous steering output, for the rate limiter. */
   private lastSteer = 0;
   /** Metres left of the racing line this car is deliberately driving. */
@@ -1252,7 +1284,9 @@ export class AIVehicleController {
     // required to pass the cars on the lead lap and the Safety Car"
     // (2025 Art. 55.14 / 2026 Art. B5.13.4c). So it goes past, off the racing
     // line, while the lead-lap cars hold theirs.
-    if (p.mustUnlap) {
+    // The other is a place that is being handed back. Both did as they were told
+    // once, one waiting to be passed and one not passing, and stopped.
+    if (p.mustUnlap || (p.localYellow && p.ahead?.cedes)) {
       this.setState('OVERTAKE');
       const lineOffset = this.lineAtNode(track.indexAt(s));
       this.targetLateral = clamp(-Math.sign(lineOffset || 1) * halfWidth * 0.6, -halfWidth, halfWidth);
@@ -1844,6 +1878,9 @@ export class AIVehicleController {
     // while already using its grip to turn, exceeded the friction circle, and
     // spun. Every tight corner on the lap ended in the gravel.
     let targetSpeed = this.speedTargetAt(car, s, p);
+    let limiterMs = 0;
+    /** Road there is to lose too much speed in, m. */
+    let shedOverM = 30;
 
     // Off-line and near the edge: the road remaining is not the road the profile
     // assumed, so back off rather than arriving at the barrier at the limit.
@@ -1936,7 +1973,19 @@ export class AIVehicleController {
         p.mustUnlap,
         UNLAP_PACE_MULT,
       );
-      targetSpeed = applyNeutralisedLimit(targetSpeed, limit);
+      // The limit where the car IS is not enough of it. A driver who reads only
+      // that arrives at every corner at the straight's speed and brakes when the
+      // corner has begun: the field did Monaco's at 65 km/h with a limit of 36,
+      // and drove past the player, who was held to it. So it is planned, by the
+      // function that holds the player.
+      const { ceilingMs } = neutralisedPlan(speed, (d) => this.speedTargetAt(car, s + d, p), limit);
+      // From the speed the car has when the boards come on, and down at the rate
+      // the player's limiter manages. All of it at once is a full stop from 270
+      // with nineteen cars behind, and at Suzuka five of them hit each other.
+      this.neutralMs = Math.max(ceilingMs, (this.neutralMs || Math.max(speed, ceilingMs)) - NEUTRAL_ARRIVAL_MS2 * dt);
+      targetSpeed = Math.min(targetSpeed, this.neutralMs);
+      // ...and held by the limiter in the car, like the player's.
+      if (!inLane) limiterMs = this.neutralMs;
 
       // STATION-KEEPING, from the same shared rule the player's assist uses.
       // Measured at a wet Monza before it existed, the leader's gap to the
@@ -1962,6 +2011,9 @@ export class AIVehicleController {
       }
     }
 
+    this.controls.speedLimitMs = limiterMs;
+    if (!limiterMs) this.neutralMs = 0;
+
     // NOBODY PASSES.
     //
     // "no driver may overtake another F1 Car on the track" from the moment the
@@ -1982,15 +2034,24 @@ export class AIVehicleController {
     // exactly the speed of the car in front, not a fraction of it. An earlier
     // version targeted 92% of the car ahead unconditionally; over nineteen cars
     // that is a factor of five, and the back of the train crawled at 65 km/h.
-    if (p.localYellow && !p.mustUnlap && p.ahead !== null &&
+    if (p.localYellow && !p.mustUnlap && p.ahead !== null && !p.ahead.cedes &&
         p.ahead.gapM < NO_PASS_HOLD_M &&
         // You do not queue behind a car that has stopped racing. A driver going
         // round a spun or crawling car is not overtaking it in any sense a
         // steward recognises, and refusing to would park the entire field
         // behind the incident the flag is there to warn about.
-        p.ahead.speedMs > NO_PASS_MIN_AHEAD_MS) {
+        //
+        // Stopped for WHERE IT IS, though. A round of Monaco at VSC pace has
+        // half its corners under 50 km/h, and three cars drove round the player
+        // in them as if they were a wreck.
+        p.ahead.speedMs > this.stoppedBelowMs(car, s + p.ahead.gapM, p)) {
       const t = clamp01(p.ahead.gapM / NO_PASS_HOLD_M);
-      targetSpeed = Math.min(targetSpeed, p.ahead.speedMs * lerp(0.55, 1, t));
+      const hold = p.ahead.speedMs * lerp(0.55, 1, t);
+      if (hold < targetSpeed) {
+        targetSpeed = hold;
+        // In thirty metres is too late at a walking pace: it rolled past.
+        if (speed < 20) shedOverM = clamp(p.ahead.gapM, 4, 30);
+      }
     }
 
     // Pit lane speed limit, and the stop in the box.
@@ -2249,7 +2310,7 @@ export class AIVehicleController {
     // is trying to reach it and any overshoot at all reads as a braking demand.
     const holdSpeed = targetSpeed * 1.012;
     let aReq = speed > holdSpeed
-      ? (speed * speed - holdSpeed * holdSpeed) / (2 * 30)
+      ? (speed * speed - holdSpeed * holdSpeed) / (2 * shedOverM)
       : 0;
 
     // A real driver is flat out until the board, then hard on the pedal. So a
@@ -2440,6 +2501,13 @@ export class AIVehicleController {
   }
 
 
+  /** Slower than this at `sAt` under a flag, and a car has stopped racing, m/s. */
+  private stoppedBelowMs(car: VehiclePhysics, sAt: number, p: AIPerception): number {
+    let usual = this.speedTargetAt(car, sAt, p);
+    if (p.neutralised && p.neutralisedTargetMs > 0) usual = Math.min(usual * p.neutralisedScale, p.neutralisedTargetMs);
+    return Math.min(NO_PASS_MIN_AHEAD_MS, Math.max(usual, NEUTRAL_FLOOR_MS) * STOPPED_SHARE);
+  }
+
   /**
    * The speed this driver will attempt at a given point on the track.
    *
@@ -2454,14 +2522,8 @@ export class AIVehicleController {
 
     // What THIS car can do here on these tyres and this road — the same question
     // the coloured racing line and the player's braking aid ask.
-    const cap = CORNER_CAP;
+    const cap = capabilityOf(car, track);
     const balance = car.tyreGripNow;
-    cap.mu = car.spec.baseMu * USABLE_GRIP * balance * car.weatherGripNow;
-    cap.cl = car.spec.clBase * car.dirtyAirDownforceMult;
-    cap.cd = car.spec.cdBase;
-    cap.massKg = car.totalMassKg;
-    cap.maxBrakeForceN = car.spec.maxBrakeForceN;
-    cap.maxSpeedMs = track.solverParams.maxSpeedMs;
     // Off the line the corner is a different corner, usually a tighter one.
     const off = clamp01(Math.abs(this.pathBias) / 1.2);
     const worst = track.lineCurvatureWorst[i];

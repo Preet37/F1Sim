@@ -499,10 +499,10 @@ const SC_MAX_GAP_CAR_LENGTHS_LOW_VIS = 20;
  * it.
  */
 const SC_PACE_MS = 40;
-const VSC_PACE_MS = 44;
+const VSC_PACE_MS = 46;
 
 /**
- * The other half of the neutralised pace: a fraction of the racing-line speed.
+ * The other half of the neutralised pace: a fraction of the speed of the corner.
  *
  * A speed CAP alone cannot produce a neutralised lap of the right length, and
  * measuring it is what shows this. A cap only binds where the car would have
@@ -513,7 +513,8 @@ const VSC_PACE_MS = 44;
  * safety car. A real one runs at x1.6 to x2 EVERYWHERE, because the safety car
  * itself is slow through the corners too and the field is queued behind it.
  *
- * So the neutralised target is `min(racingLineSpeed * scale, cap)`. The scale
+ * So the neutralised target is `min(cornerSpeed * scale, cap)`, for all twenty
+ * cars, see `neutralisedPlan`. The scale
  * sets the lap-time ratio and holds it across circuits; the cap stops a queue
  * from doing 200 km/h down a long straight, which no safety car does.
  *
@@ -523,10 +524,12 @@ const VSC_PACE_MS = 44;
  * B5.13.2b and B5.12.2b). They are calibrated against the one thing that is
  * observable — how long a neutralised lap takes relative to a racing one, about
  * x1.6-2 under the safety car and about x1.4 under the VSC — and
- * `scripts/probeFlags.ts` measures exactly that and fails if it drifts.
+ * `scripts/probeFlags.ts` measures exactly that and fails if it drifts. They were
+ * 0.42 and 0.46 while the field did not brake for the limit in time and went
+ * through every corner quicker than it, which the player's limiter never let them do.
  */
-const SC_PACE_SCALE = 0.42;
-const VSC_PACE_SCALE = 0.46;
+const SC_PACE_SCALE = 0.5;
+const VSC_PACE_SCALE = 0.8;
 
 /**
  * How much of its pace the safety car keeps while it is still picking the
@@ -633,6 +636,9 @@ const NEUTRAL_PASS_PROXIMITY_M = 60;
  * laps is the longest a real deployment spends bunching.
  */
 const SC_MAX_BUNCH_EXTRA_S = 120;
+
+/** How long the car that was handed a place back may take to be clear of it, s. */
+const CEDED_S = 15;
 
 /**
  * Seconds between "VSC ENDING" and the panels going green.
@@ -2192,16 +2198,21 @@ export class RaceControlManager {
       // light is REQUIRED to pass. Ordering the place back would be punishing
       // compliance with the instruction race control has just given.
       if (a.mustUnlap) continue;
+      // Nor is a place that `b` was told to hand back. Ordered back in its turn, it
+      // went to and fro between the same two cars once a second until the green.
+      if (b.cedePositionTo === a.index || (b.cededTo === a.index && sessionTime - b.cededAt < CEDED_S)) continue;
       // B5.13.2c-viii and B5.12.2c-iv / Art. 55.8h and 56.6d: "if any F1 Car
       // slows with an obvious problem". You cannot be required to queue behind a
       // car that is no longer racing, and no steward has ever asked anyone to.
       // The floor is the same one the AI uses to decide the car in front has
-      // stopped racing.
+      // stopped racing: under a neutralisation a share of the speed that is
+      // allowed there. It was 79 km/h everywhere, so at Monaco a pass in any slow
+      // corner went unpunished.
       const bLine = this.track.targetSpeed[this.track.indexAt(b.s)];
-      const neutralFloor = this.neutralisation !== 'none' ? this.vscTargetMs * 0.5 : 0;
-      if (b.physics.speedMs < bLine * 0.45 || b.physics.speedMs < 14 ||
-          b.physics.speedMs < neutralFloor ||
-          Math.abs(b.lateral) > this.track.halfWidthAt(b.s)) {
+      const stopped = this.vscTargetMs > 0
+        ? Math.min(14, Math.max(8, Math.min(bLine * this.neutralisedScale, this.vscTargetMs)) * 0.4)
+        : Math.max(14, bLine * 0.45);
+      if (b.physics.speedMs < stopped || Math.abs(b.lateral) > this.track.halfWidthAt(b.s)) {
         continue;
       }
       // Already under an instruction about this car, or about anyone.

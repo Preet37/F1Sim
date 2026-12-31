@@ -2,9 +2,13 @@ import type { EffectNote, StoryMoment } from '../career/Events';
 import { talkAnswer } from '../audio/spoken';
 import type { Place } from '../career/story/types';
 import { portraitFile } from '../ui/people/Portrait';
-import { MANNER, SAME, breaths } from './careerLines';
+import { MANNER, SAME, phrases } from './careerLines';
+import { STAGED } from './careerStaging';
+import { onTheRoad, roadReply, roadScene } from './roadTalk';
+import { nightReply, nightScene } from './nightDirection';
+import { stageClicks } from './clicksScene';
 import { playStaged, type SceneOptions } from './ScenePlayer';
-import type { CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
+import type { Act, CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
 
 /**
  * A conversation from the career, played as a scene.
@@ -14,7 +18,7 @@ import type { CastId, Light, Line, Mood, Scene, SetId, Shot } from './types';
  * happens, and the reply is what they say back.
  */
 
-const SET: Record<Place, SetId> = { garage: 'garage', pitwall: 'garage', paddock: 'paddock', press: 'paddock', office: 'office', kart: 'shed' };
+const SET: Record<Place, SetId> = { garage: 'garage', pitwall: 'garage', paddock: 'paddock', press: 'paddock', office: 'office', kart: 'shed', road: 'van', stop: 'stop', carpark: 'carpark' };
 
 function lightFor(set: SetId, phase: StoryMoment['phase']): Light {
   const late = phase === 'post' || phase === 'closing';
@@ -33,22 +37,49 @@ export function actorOf(moment: StoryMoment): string {
 /** The first line says where we are; after that it closes in, and looks away now and then. */
 const OPENING: readonly Shot[] = ['wide', 'over', 'close', 'close', 'two', 'close', 'over', 'close'];
 
-function said(who: CastId, text: string, shots: readonly Shot[], mood: Mood | undefined): Line[] {
-  return breaths(text).map((t, i) => ({ who, text: t, shot: shots[Math.min(i, shots.length - 1)], ...(mood && { mood }) }));
+function said(id: string, who: CastId, text: string, shots: readonly Shot[], mood: Mood | undefined): (Line | Act)[] {
+  return phrases(id, text).flatMap(({ text: t, cue, first }, i): (Line | Act)[] => {
+    const feels = cue?.mood ?? mood, shot = (first && cue?.shot) || shots[Math.min(i, shots.length - 1)];
+    return [
+      ...(first && cue?.first ? [{ ...cue.first, who }] : []),
+      { who, text: t, shot, ...(feels && { mood: feels }), ...(first && cue?.prop && { prop: cue.prop }), ...(first && cue?.wait && { wait: cue.wait }), ...(cue?.car && { car: cue.car }) },
+    ];
+  });
+}
+
+/** What they do about an answer: what they say, and whether they go. */
+function reply(moment: StoryMoment, who: CastId, text: string, index: number): (Line | Act)[] {
+  const { id } = moment.event;
+  return [
+    ...(text ? said(id, who, text, ['close', 'over', 'close'], moment.event.choices[index].replyMood ?? MANNER[moment.speaker.id]) : []),
+    ...(STAGED[id]?.goes?.includes(index) ? [{ act: 'leave', who, shot: 'wide' } as const] : []),
+  ];
 }
 
 export function sceneOf(moment: StoryMoment, place: Place, where: string): Scene {
-  const who = actorOf(moment) as CastId, set = SET[place], mood = MANNER[moment.speaker.id];
-  return {
-    id: moment.event.id, set, light: lightFor(set, moment.phase),
-    caption: moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`,
-    there: [who],
+  const who = actorOf(moment) as CastId, set = SET[place], mood = moment.event.mood ?? MANNER[moment.speaker.id], { id } = moment.event, staged = STAGED[id];
+  const caption = moment.said ? `${where}. ${moment.said}` : moment.recap ? `${where}. Before: ${moment.recap}` : `${where}. ${moment.title}`;
+  if (onTheRoad(id)) return roadScene(moment, caption);
+  const night = nightScene(moment, who);
+  const scene: Scene = {
+    id, set, light: staged?.light ?? night?.light ?? lightFor(set, moment.phase), caption,
+    there: staged?.enters ? [] : [who],
     slips: moment.slips,
+    ...(staged && { papers: staged.papers }),
     beats: [
-      ...said(who, moment.text, OPENING, mood),
-      { ask: moment.choices.map((c, i) => ({ say: c.text, aloud: { written: talkAnswer(moment.event.id, i) ?? c.text }, ...(c.hint && { hint: c.hint }), then: [] })) },
+      ...(staged?.enters ? [{ act: 'enter', who, ...staged.enters } as const] : []),
+      ...(night?.beats ?? said(id, who, moment.text, OPENING, mood)),
+      // What they say to an answer is known, so that whatever they need for it is there.
+      { ask: moment.choices.map((c, i) => ({ say: c.text, aloud: { written: talkAnswer(id, i) ?? c.text }, ...(c.hint && { hint: c.hint }), then: staged ? reply(moment, who, moment.event.choices[i].reply, i) : [] })) },
     ],
   };
+  return moment.event.arc === 'clicks' ? stageClicks(scene, moment) : scene;
+}
+
+/** What happens once they have been given an answer. */
+export function linesAfter(moment: StoryMoment, index: number, text: string): (Line | Act)[] {
+  const { id } = moment.event, who = actorOf(moment) as CastId;
+  return onTheRoad(id) ? roadReply(id, index, text) : (text && nightReply(id, who, text, index)) || reply(moment, who, text, index);
 }
 
 export function playCareerTalk(
@@ -59,9 +90,6 @@ export function playCareerTalk(
   return playStaged(app, sceneOf(moment, place, where), [], {
     ...options,
     name: (id) => (id === who ? first : undefined),
-    answered: (i) => {
-      const { reply, notes } = answer(i);
-      return { lines: reply ? said(who, reply, ['close', 'over', 'close'], MANNER[moment.speaker.id]) : [], notes };
-    },
+    answered: (i) => { const { reply: text, notes } = answer(i); return { lines: linesAfter(moment, i, text), notes }; },
   });
 }

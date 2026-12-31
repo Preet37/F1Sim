@@ -16,7 +16,12 @@ export const STORY_CAST = {
   designer: { name: 'Teo Lindqvist', role: 'Your chief designer', portrait: 'f1' },
   backer: { name: 'Marguerite Osei', role: 'Owner of Osei Cold Stores', portrait: 'f9' },
   producer: { name: 'Priya Raman', role: 'Makes films about people who do not win', portrait: 'producer' },
+  sparring: { name: 'Mara Venn', role: 'Simulator driver and club racer', portrait: 'sparring' },
   tabloid: { name: 'Gordon Pike', role: 'Writes for Full Course', portrait: 'tabloid' },
+  clerk: { name: 'Neil Purdy', role: 'Answers your post', portrait: 'clerk' },
+  nurse: { name: 'Carol Denny', role: 'A nurse who wrote to you', portrait: 'nurse' },
+  chauffeur: { name: 'Jet Kuiper', role: 'Drives you from the hotel to the track', portrait: 'chauffeur' },
+  simulator: { name: 'Nell Duffy', role: 'Simulator driver', portrait: 'simulator' },
 } as const satisfies Partial<Record<SpeakerId, { name: string; role: string; portrait: string }>>;
 
 export type StoryPerson = keyof typeof STORY_CAST;
@@ -30,5 +35,5 @@ export function isStoryPerson(id: string): id is StoryPerson {
 
 /** Flags that mean somebody is not here to be talked to. */
 export const AWAY: Partial<Record<StoryPerson, string>> = {
-  engineer: 'ines-away', manager: 'dom-away', designer: 'teo-gone', backer: 'osei-gone',
+  engineer: 'ines-away', manager: 'dom-away', designer: 'teo-gone', backer: 'osei-gone', chauffeur: 'jet-gone',
 };

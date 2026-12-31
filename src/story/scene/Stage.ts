@@ -32,6 +32,12 @@ const MOODS: Record<string, Mood> = {
   'conference-day': { exposure: 1.05, key: 1.7, keyColour: 0xfff3e4, rim: 1.9, rimColour: 0xdfe8ff, around: 0.9, look: look(0.34, 0, 0.36, 1.02, 0.008) },
   'medical-night': { exposure: 1.2, key: 1.4, keyColour: 0xe8f4ff, rim: 1.6, rimColour: 0x8fb4ff, around: 1, look: look(0.42, -0.02, 0.38, 0.92, 0.014) },
   'shed-dusk': { exposure: 1.75, key: 1.6, keyColour: 0xffc48c, rim: 2.4, rimColour: 0xff8f4e, around: 1, look: look(0.4, 0.015, 0.4, 1.08, 0.012) },
+  'van-day': { exposure: 1.0, key: 1.7, keyColour: 0xfff0dc, rim: 2.2, rimColour: 0xffffff, around: 0.62, look: look(0.30, 0.008, 0.36, 1.08, 0.006) },
+  'van-grey': { exposure: 1.05, key: 1.5, keyColour: 0xeaf1ff, rim: 1.8, rimColour: 0xdce8ff, around: 0.7, look: look(0.36, -0.012, 0.36, 0.96, 0.010) },
+  'van-dusk': { exposure: 1.2, key: 1.5, keyColour: 0xffcb96, rim: 2.4, rimColour: 0xffa765, around: 0.8, look: look(0.38, 0.015, 0.40, 1.06, 0.012) },
+  'stop-dusk': { exposure: 1.2, key: 1.5, keyColour: 0xffcb96, rim: 2.4, rimColour: 0xffa765, around: 0.8, look: look(0.38, 0.015, 0.40, 1.06, 0.012) },
+  'carpark-day': { exposure: 1.0, key: 1.7, keyColour: 0xfff0dc, rim: 2.2, rimColour: 0xffffff, around: 0.62, look: look(0.30, 0.008, 0.36, 1.08, 0.006) },
+  'carpark-dusk': { exposure: 1.2, key: 1.5, keyColour: 0xffcb96, rim: 2.4, rimColour: 0xffa765, around: 0.8, look: look(0.38, 0.015, 0.40, 1.06, 0.012) },
   'shed-day': { exposure: 1.5, key: 2.0, keyColour: 0xfff0d8, rim: 2.4, rimColour: 0xfff0d0, around: 1, look: look(0.3, 0.008, 0.36, 1.08, 0.008) },
 };
 

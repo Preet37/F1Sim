@@ -26,6 +26,8 @@ export interface Profile {
   traits: [string, string, string];
   bio: Paragraph[];
   moods: Moods;
+  /** A change of job the player knows about. */
+  role?: (n: NarrativeState) => string | undefined;
   /** Instead of the usual, while they are somewhere else. */
   away?: { role: string; mood: string };
 }
@@ -224,6 +226,45 @@ export const PROFILES: Record<StoryPerson, Profile> = {
     ],
   },
 
+  simulator: {
+    age: 26, from: 'Cork, Ireland',
+    line: 'Can do a very good impression of you with her feet.',
+    traits: ['Quick', 'Blunt', 'Wide awake at three'],
+    bio: [
+      { text: 'Nell works nights at a simulator that teams hire by the hour. She learns a driver the way her brother learns a tune, a bar at a time. Sometimes he rings her and plays half of something down the phone to see if she can finish it.' },
+      { text: 'She used to race a little red saloon with a white door. For the last two years she owned it, the car lived on a trailer. She could afford to enter a race or get the car there. She sold it to a man who lived beside a circuit.' },
+      { at: 62, text: 'She can sleep through roadworks, a car alarm and the man downstairs learning the trumpet. At the first clink of a spoon in a cup she is wide awake. For years that was the sound of her brother making tea before they hitched the trailer up.' },
+      { when: heard('night-rota'), text: 'The picture of the three names on the roof is her lock screen. She had to turn it sideways to get all three in. She knows how to crop a picture.' },
+      { when: heard('night-test'), text: 'She keeps a strip of black tape in her wallet. It used to be part of the first F in Duffy.' },
+    ],
+    moods: [
+      [75, 'If she finds you a tenth she rings you on the bus home. You can tell from the way she says hello.'],
+      [60, 'She will show you a bad lap now. You still have to sit through a very good one first.'],
+      [50, 'She saves her best questions for when the two of you are alone.'],
+      [0, 'She sends your times over as soon as she has them. There used to be a little note.'],
+    ],
+  },
+
+  sparring: {
+    age: 26, from: 'Coventry, England',
+    role: (n) => n.answers?.['clicks-key'] ? 'Club racer' : n.answers?.['clicks-school'] ? 'Simulator coach and club racer' : undefined,
+    line: 'You’ve probably spent more time behind her than behind anybody on the grid.',
+    traits: ['Frank', 'Competitive', 'A terrible passenger'],
+    bio: [
+      { text: 'Mara and her brother Len bought their first racing car from a man who wanted the wheels back. Len kept him talking while Mara tried to work out whether they could push it home on the brake discs.' },
+      { text: 'She came to the paddock with a pair of linked simulators. Racing drivers get in one. In the other, out of sight, Mara can be anybody from a backmarker on cold tyres to the stubborn sod holding up a train of faster cars.' },
+      { at: 60, text: 'The carpet on the passenger side of Len’s van has a bald patch just where the brake pedal would be. Mara says it was there when he bought it. Len bought it new.' },
+      { when: heard('clicks-school'), text: 'Her first change as a coach was to pull down the curtain. Drivers have to look each other in the eye when they get out.' },
+      { when: heard('clicks-key'), text: 'The last thing she did before she left was to put the seat in the blue car all the way back. She says it might as well be comfortable in there for the computer.' },
+    ],
+    moods: [
+      [72, 'She can tell from your shoulders which way you’re going to go. She’s told you how.'],
+      [55, 'She gives you the little nod drivers give each other across a collecting area.'],
+      [45, 'She’s still trying to work out how much you want to know.'],
+      [0, 'She’ll talk racing with you. Anything else and she looks for Len.'],
+    ],
+  },
+
   tabloid: {
     age: 55, from: 'Southend, England',
     line: 'Has the headline first, and then looks for the story that goes under it.',
@@ -241,6 +282,64 @@ export const PROFILES: Record<StoryPerson, Profile> = {
       [35, 'He writes about you when it is short.'],
       [0, 'He has three headlines ready about you, and none of them is nice.'],
     ],
+  },
+
+  clerk: {
+    age: 33, from: 'Kettering, England',
+    line: 'Has written your name more often than you have.',
+    traits: ['Careful', 'Early', 'Sorry in advance'],
+    bio: [
+      { text: 'Neil works for a company that answers other people\'s post. It looks after nine racing drivers, two cooks and a man who reads the weather. There is a box of cards for each of them, and a number on the wall that says how many went out yesterday.' },
+      { text: 'He writes on the bus. He once wrote to the council about the stop, because there was nowhere to sit, and they put in a bench. Until Carol, it was the only letter of his that had ever done anything.' },
+      { at: 62, text: 'He keeps the real letters, the ones that people send in. He is supposed to throw them away. They are in his mother\'s spare room, in shoeboxes, and they are in order.' },
+      { when: heard('purdy-box'), text: 'Six years ago he knocked a man off his bicycle, in the rain. The man was fine. Neil walked home and left the car where it was, and ever since then he has told people that he likes the bus.' },
+      { when: heard('purdy-keys'), text: 'He lost his job for writing fourteen letters. He drove there to fetch the last of his things, and he drove home again, and nobody at work had known that he could.' },
+      { when: heard('purdy-bus'), text: 'He still has a seat that he likes on the bus, on the left, near the front, where you can see the driver\'s hands.' },
+      { when: heard('purdy-soup'), text: 'He was in your car park for an hour and ten minutes, with the engine off. Then it was on. His mother watched from the canteen, and she did not wave, because she did not want to put him off.' },
+    ],
+    moods: [
+      [75, 'He used to know what you would say. Now he asks you, and he likes that better.'],
+      [58, 'He brings your post himself. There is still a van for that.'],
+      [40, 'He is trying to work out where you are different from the letters.'],
+      [0, 'He sends your post in the van.'],
+    ],
+  },
+
+  nurse: {
+    age: 58, from: 'Kelso, Scotland',
+    line: 'Drove for three days to say thank you, because the telephone would have been rude.',
+    traits: ['Brisk', 'Kind', 'Reads the small print'],
+    bio: [
+      { text: 'Carol is a nurse who goes to people, because most of the people on her round cannot come to her. There are forty of them, up hills and down tracks. When she stopped driving she did it by bus and on foot. It took twice as long, and she did not miss anybody.' },
+      { text: 'One morning in the fog a van came round a corner on her side of the road, and she ended up in a hedge. She was in it for an hour and a half. She took her own pulse, to pass the time. The man from the van was crying, so she talked to him through the window until somebody came.' },
+      { when: heard('purdy-keys'), text: 'She has taught two of her own children to drive, and Neil. She says that Neil was the slowest, and the only one who said thank you to the car.' },
+      { when: heard('purdy-soup'), text: 'She only made one change when she copied out his letter. He had put "if you feel like it" at the end, and she left that off.' },
+    ],
+    moods: [
+      [60, 'She has told all forty of them about you. Some of them have been told twice.'],
+      [40, 'She sends you a card at Christmas. It is a proper one, and she has signed it herself.'],
+      [0, 'She is polite about you, and she changes the subject.'],
+    ],
+  },
+
+  chauffeur: {
+    age: 61, from: 'Zwolle, the Netherlands',
+    line: 'Has never been late, and nobody has ever seen her hurry.',
+    traits: ['Calm', 'Blunt', 'Always parked facing out'],
+    bio: [
+      { text: 'Jet drove an ambulance for thirty-one years. Then she was retired, and that lasted for nine days. On the tenth she drove her neighbour to the dentist, and he had not asked to go.' },
+      { text: 'She tells you about people the way that you hand them to a doctor. How old, what happened, what she saw. She does it in shops. The man at the bakery is fifty, standing up, a bit pale, says that he is fine.' },
+      { at: 62, text: 'She will not park with the nose to the wall. She says that you never know. She does it at home as well, and she lives next to a canal.' },
+      { at: 78, text: 'People used to bring flowers to the ambulance station, for whoever had been driving that night. She always said that it was somebody else. She did not want to be told anything with the flowers.' },
+      { when: (n) => heard('jet-page')(n) || n.answers?.['jet-key']?.[0] === 0, text: 'She began her book on the night that you were born. Before that she had never written anybody down.' },
+    ],
+    moods: [
+      [78, 'She would drive you anywhere. It would take fourteen minutes.'],
+      [60, 'She has started to tell you things without being asked, and she looks at the road while she does it.'],
+      [45, 'She likes you. She has said that you are quite good at sitting still, for somebody who does that for a living.'],
+      [0, 'She drives, you sit, and the radio is on.'],
+    ],
+    away: { role: 'Used to drive you to the track', mood: 'Somebody else drives you now. He brakes early. You still get in at the front.' },
   },
 };
 

@@ -33,6 +33,9 @@ const WIDE: Record<SetId, [eye: number[], aim: number[], lens: number]> = {
   shed: [[3.3, -3.0, 1.75], [-1.3, 1.2, 1.05], 24],
   conference: [[-2.9, -6.6, 2.85], [0.30, 0.2, 1.0], 24],
   podium: [[-3.4, -2.3, 1.7], [0.4, 0.6, 1.7], 24],
+  van: [[5.4, -6.4, 1.55], [0.1, -0.2, 1.2], 38],
+  stop: [[5.6, -2.5, 1.35], [-0.2, 0.15, 1.05], 34],
+  carpark: [[4.4, -3.3, 1.55], [-1.3, 0.35, 0.95], 27],
 };
 
 /** Whether a cut from one to the other would show the same picture again. */
@@ -123,6 +126,15 @@ export class Shots {
     const looks = Math.sign(right.dot(to.clone().sub(who))) || 1;
     const aim = who.clone().addScaledVector(right, looks * 0.085).add(new THREE.Vector3(0, -0.055, 0));
     return { eye, aim, fov, focus: who, stop: 2, creep: 0.09 };
+  }
+
+  /** A demonstration. Leave headroom and keep both hands clear of the subtitles,
+   * even when one reaches towards us and to the side. */
+  medium(who: THREE.Vector3, to: THREE.Vector3, others: readonly THREE.Vector3[], fromDriver: boolean): Framing {
+    const s = this.side * (fromDriver ? 1 : -1);
+    const eye = this.pick(to, who, [24, 34, 15, -24].map((t) => t * s), [1.65, 1.48, 1.8], -0.06, others);
+    const aim = who.clone().lerp(to, 0.09); aim.y = who.y - 0.25;
+    return { eye, aim, fov: 35, focus: aim, stop: 4, creep: 0.05 };
   }
 
   /** Past one person, at the other. */

@@ -5,11 +5,13 @@
  * director and the voice tool all read it from there, so a line is written once.
  */
 
+import type { Papers } from './people/papers';
+
 /** Everybody who speaks. `you` is the player's driver, whose voice is chosen in Settings. */
 export type CastId = 'you' | 'owen' | 'ruth' | 'ivan' | 'rory' | 'walt' | 'hanne' | 'dominic';
 
 /** Where a scene is played. */
-export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference';
+export type SetId = 'garage' | 'office' | 'paddock' | 'medical' | 'shed' | 'podium' | 'conference' | 'van' | 'stop' | 'carpark';
 export type Light = 'day' | 'grey' | 'dusk' | 'night';
 
 /** How a line is said, and what the face and the hands do with it. */
@@ -21,13 +23,18 @@ export type Mood =
  * scene is mostly seen from where the driver stands: people talk to you.
  *
  *   wide   the whole place                two     two people, from the side
+ *   medium the speaker's face and hands
  *   close  the speaker's face             over    past your helmet, at the speaker
  *   you    your helmet, listening         insert  a thing: the letter, a card, a tin
  *   react  somebody who is not speaking (`on`)
  */
-export type Shot = 'wide' | 'two' | 'close' | 'over' | 'you' | 'insert' | 'react';
+export type Shot = 'wide' | 'two' | 'medium' | 'close' | 'over' | 'you' | 'insert' | 'react';
 /** `post` is a letter as well: the one that comes for you at the end. */
-export type Prop = 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera';
+export type Prop = 'trace' | 'letter' | 'post' | 'card' | 'tin' | 'mug' | 'phone' | 'trophy' | 'cup' | 'bottle' | 'box' | 'pen' | 'camera' | 'key'
+  /** Jet's: her book shut, the same book open at page one, a fan's hat, his letter in front of its envelope. */
+  | 'book' | 'page' | 'hat' | 'lady'
+  /** What she steers with. Hers alone, and only in the van. */
+  | 'wheel';
 
 /**
  * Something remembered: an answer, or how a race went.
@@ -49,6 +56,8 @@ export interface Only {
   not?: Flag | Flag[];
 }
 
+type Gesture = 'point' | 'lookaway' | 'wave' | 'steer' | 'reset' | 'pat';
+
 export interface Line {
   who: CastId;
   /** What comes before it, in a brisk scene. Shown smaller, so that the question stands out. */
@@ -60,18 +69,36 @@ export interface Line {
   quote?: string;
   aloud?: Aloud;
   mood?: Mood;
+  /** Starts with the words. A silent movement between lines uses an Act. */
+  gesture?: Gesture;
   shot?: Shot;
   /** Who `react` looks at, or who is spoken to when it is not the driver. */
   on?: CastId;
   prop?: Prop;
+  /** Two short presses on a radio switch. */
+  radioClicks?: true;
+  /** How the listener takes the news, even before the camera cuts to them. */
+  reaction?: Mood;
   /** Seconds of silence before it. */
   wait?: number;
+  /** Whoever says it is looking at the car, where there is one. */
+  car?: true;
   only?: Only;
+  /** In the van: what it does from here on, where the camera is when that is not one of the shots, and who gets in or out. Always behind a cut. */
+  van?: { does?: VanCue; from?: VanAngle; seats?: Partial<Record<string, VanSeat>>; /** What somebody has in their hands from here on, or nothing. */ hands?: Partial<Record<string, Prop | null>>;
+    /** How somebody looks who is not the one talking, and who is having an argument that cannot be heard. */ feels?: Partial<Record<string, Mood>>; argues?: string;
+    /** The heron is by the road; the hat lies in the back window. */ heron?: true; shelf?: true; /** Nothing is said: this many seconds of looking. */ hold?: number };
 }
+
+/** What the van does. */
+export type VanCue = 'park' | 'drive' | 'hurry' | 'stop' | 'slow' | 'away' | 'doors';
+export type VanSeat = 'wheel' | 'front' | 'back' | 'beside' | 'kerb' | 'door' | 'step';
+/** From outside while it drives; through the windscreen; down the middle from behind; from the pavement; out of her window; after it, as it goes; from in front on the pavement; and in at the back window. */
+export type VanAngle = 'road' | 'glass' | 'aisle' | 'kerb' | 'window' | 'left' | 'nose' | 'behind' | 'doors';
 
 /** Somebody comes in, goes, moves, or does a thing. Nothing is said. */
 export interface Act {
-  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'point' | 'handshake' | 'show' | 'lookaway' | 'lift' | 'wave' | 'spray';
+  act: 'enter' | 'leave' | 'sit' | 'stand' | 'crouch' | 'turn' | 'give' | 'take' | 'handshake' | 'show' | 'lift' | 'spray' | Gesture;
   who: CastId;
   prop?: Prop;
   shot?: Shot;
@@ -89,7 +116,8 @@ export interface Answer {
   hint?: string;
   aloud?: Aloud;
   sets?: Flag[];
-  then: Line[];
+  /** What is said and done about it. */
+  then: (Line | Act)[];
 }
 
 export interface Question { ask: Answer[]; only?: Only }
@@ -104,6 +132,12 @@ export interface Scene {
   caption: string;
   /** Who is there when it opens. The driver always is. */
   there: CastId[];
+  /** Who is still wearing a radio headset. */
+  intercom?: CastId;
+  /** Defaults to a wide view while the caption is up. */
+  openingShot?: Shot;
+  /** Already in hand in the opening shot. */
+  carrying?: { who: CastId; prop: Prop };
   /** Names and numbers that are not said out loud, on the screen until you answer. */
   slips?: { label: string; value: string }[];
   /**
@@ -112,6 +146,8 @@ export interface Scene {
    * Skip leaves for good.
    */
   brisk?: true;
+  /** What is written on the things in it, where the story mode has not said. */
+  papers?: Papers;
   beats: Beat[];
 }
 

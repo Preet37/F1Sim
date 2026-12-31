@@ -77,7 +77,7 @@ const FAR_VERTEX = /* glsl */`
   vec3 foot = aAt.xyz;
   float tall = aAt.w, wide = aAt.w * aHow.y;
   vec3 middle = foot + vec3(0.0, uTall * tall * 0.5, 0.0);
-  vec3 toEye = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - middle;
+  vec3 toEye = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - (modelMatrix * vec4(middle, 1.0)).xyz;
   toEye.y = max(toEye.y, 0.0);
   vec3 facing = normalize(toEye + vec3(1e-4, 0.0, 0.0));
   vec3 right = normalize(vec3(facing.z, 0.0, -facing.x));

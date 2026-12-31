@@ -127,6 +127,11 @@ in the story. Every face is invented; none is meant to be a real person.
 | Everybody who talks in the story and the career, and the faces for your own driver | `public/assets/story/people/` |
 | Everybody in the stands, on the balconies and along the fences (`tools/world/people.py`) | `public/assets/world/people/` |
 
+Jet Kuiper (`chauffeur`) and the man at the bus stop (`fan`) are built by the same code from the same set
+(`tools/people/cast.py`), and Jet's portrait in the menus is a picture of that figure.
+Mara Venn's portrait (`public/assets/people/sparring.webp`) is a render of the same
+CC0 driver kit, using `tools/people/view.html` with `who=sparring` and her own suit colours.
+
 The places behind them (`public/assets/places/`) are our own, built and lit by
 `tools/people/places.py` from plain shapes.
 

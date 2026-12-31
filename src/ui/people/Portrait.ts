@@ -63,7 +63,7 @@ function load(file: string): Promise<ImageData> {
 }
 
 /** Nobody's team: there is no second picture to dye. */
-const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub']);
+const OWN_CLOTHES: ReadonlySet<string> = new Set(['mentor', 'manager', 'journalist', 'producer', 'tabloid', 'cub', 'clerk', 'nurse', 'chauffeur', 'simulator', 'sparring']);
 
 const finished = new Map<string, Promise<HTMLCanvasElement>>();
 /** Enough for a full grid of drivers and the people around them. */
@@ -241,7 +241,7 @@ export function portraitFile(id: string): string {
 /** Somebody who is not a driver. Fills its parent. */
 export function personPicture(id: string, opts: PersonPictureOptions = {}): HTMLElement {
   const file = portraitFile(id);
-  const suit = opts.suit ?? 0x39424f, accent = opts.accent ?? 0xdfe3e8;
+  const { suit = 0x39424f, accent = 0xdfe3e8 } = opts;
   return show(once(file + suit + ':' + accent, () => paint(file, suit, accent)), HEAD.person, opts.crop ?? 'figure', opts.alt);
 }
 

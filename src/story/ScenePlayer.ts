@@ -10,6 +10,7 @@ import type { Actor, Mark, PlayScene, Speak, Spoken } from './contracts';
 import { inSeasonTwo } from './index';
 import { loadActor, releasePictures, type DriverFace } from './people';
 import { papersOf, type Papers } from './people/papers';
+import { hatMesh, makeProp } from './people/props';
 import { ALBION, KESTREL } from './people/team';
 import { allowed } from './only';
 import { plainScenes } from './plainScene';
@@ -21,6 +22,7 @@ import { alike, Shots, shows, type Framing } from './scene/Shots';
 import { route, stand, wings, type Route, type Walk } from './scene/Walks';
 import { Stage } from './scene/Stage';
 import { loadPlace, type Place, type TeamLook } from './sets';
+import { VAN, vanAngle, vanFace, vanLap, vanThing, type VanPlace } from './sets/van';
 import type { Act, Answer, Beat, CastId, Flag, Line, Prop, Scene, Shot } from './types';
 
 /**
@@ -67,7 +69,7 @@ export interface SceneOptions {
   /** Moves the furniture before anybody comes in: where people stand, and what stands between them. */
   arrange?: (place: Place, scene: THREE.Scene) => void;
   /** What an answer leads to, when only the game knows. */
-  answered?: (index: number) => { lines: Line[]; notes: readonly { label: string; good: boolean }[] };
+  answered?: (index: number) => { lines: (Line | Act)[]; notes: readonly { label: string; good: boolean }[] };
   /** What draws it. A check plays a scene without a screen, and puts its own here. */
   screen?: { stage: (canvas: HTMLCanvasElement, low: boolean) => Stage; place: typeof loadPlace };
 }
@@ -108,7 +110,7 @@ const REACH = 0.90;
 interface WayIn { mark: Mark; way: Route; at: number; how: Entrance }
 
 /** What is looked at past whoever holds it, because only they can read it. */
-const READ: ReadonlySet<Prop> = new Set<Prop>(['letter', 'post', 'phone']);
+const READ: ReadonlySet<Prop> = new Set<Prop>(['trace', 'letter', 'post', 'phone', 'page']);
 
 const facingOf = (a: Actor): { x: number; z: number } => ({ x: Math.sin(a.object.rotation.y), z: Math.cos(a.object.rotation.y) });
 
@@ -192,7 +194,7 @@ class ScenePlay {
   // -------------------------------------------------------------------------
 
   async load(): Promise<void> {
-    const { scene } = this; this.papers = papersOf(scene, this.flags);
+    const { scene } = this; this.papers = { ...papersOf(scene, this.flags), number: this.options.team?.number };
     const { screen } = this.options, low = this.options.low?.() ?? false;
     const stage = this.stage = screen ? screen.stage(this.canvas, low) : new Stage(this.canvas, low);
     stage.resize();
@@ -201,6 +203,7 @@ class ScenePlay {
     const read = (beats: readonly Beat[]): void => {
       for (const b of beats) {
         if ('ask' in b) { for (const a of b.ask) read(a.then); continue; }
+        if ('text' in b) for (const [who, thing] of Object.entries(b.van?.hands ?? {})) if (thing) held.push([who as CastId, thing]);
         if (!('text' in b && b.off)) cast.add(b.who); if (b.prop) held.push([b.who, b.prop, 'act' in b && b.act === 'give' ? 'you' : undefined]);
         if ('text' in b) { lines.push(b); if (!b.off) this.spoke = [b.who, b.on ?? 'you']; } else if (b.act === 'handshake') held.push([b.who, null, this.partner(b.who)]);
       }
@@ -224,6 +227,10 @@ class ScenePlay {
       stage.ground(actor.object);
     }
     for (const [who, prop, to] of held) this.people.get(who)?.actor.practise(prop, to && this.people.get(to)?.actor);
+    if (scene.carrying) {
+      const p = this.people.get(scene.carrying.who);
+      if (p) this.give(p, scene.carrying.prop);
+    }
     if (scene.set === 'garage') this.park(stage);
     this.put('you', place.marks.driver);
     for (const id of scene.there) this.put(id, this.free()!);
@@ -231,8 +238,11 @@ class ScenePlay {
       const p = this.people.get(b.who), seat = b.act === 'sit' && p?.mark && !p.mark.sit ? place.chair(p.mark) : null;
       if (seat) p!.actor.seat = seat;
     }
+    const opens = scene.beats[0]; if (opens && 'text' in opens && opens.van) { this.begun = opens; this.inVan(opens.van); this.angle = opens.van.from ?? null; }
     // After the furniture has been moved.
-    if (scene.beats.some((b) => 'act' in b && (b.act === 'enter' || b.act === 'leave'))) {
+    // Somebody may only go once they have had their answer.
+    const walks = (b: Beat): boolean => ('ask' in b ? b.ask.some((q) => q.then.some(walks)) : 'act' in b && (b.act === 'enter' || b.act === 'leave'));
+    if (scene.beats.some(walks)) {
       const people = actors.map(([, a]) => a?.object), rest = stage.scene.children.filter((o) => o !== place.object && !people.includes(o));
       this.floor = new Floor([...place.solid, ...rest], [...Object.values(place.marks), place.third]);
     }
@@ -241,9 +251,10 @@ class ScenePlay {
     for (const p of this.people.values()) for (let i = 0; i < 40; i++) p.actor.update(0.05);
 
     this.shots = new Shots(place, new Room(place));
-    const first = scene.there[0];
-    this.shots.settle(this.eyes('you'), this.eyes(first));
-    this.listener = first;
+    // Whoever comes in first is looked for where they will stand.
+    const first = scene.there[0], come = place.marks.b;
+    this.shots.settle(this.eyes('you'), first ? this.eyes(first) : new THREE.Vector3(come.x, 1.6, come.z));
+    this.listener = first ?? null;
     this.face();
 
     // The voices of the first lines have to be here; the rest arrive as it plays.
@@ -252,7 +263,7 @@ class ScenePlay {
       for (const l of lines) this.voices.set(l, speak(l).catch(() => null));
       await Promise.race([Promise.all(lines.slice(0, 3).map((l) => this.voices.get(l))), new Promise((r) => setTimeout(r, 4000))]);
     }
-    this.show('wide', first, null);
+    this.show(scene.openingShot ?? 'wide', first ?? 'you', null);
     // Everybody is seen once while the screen is still black, so that nobody's entrance is a stutter.
     await stage.warm();
     const hidden = [...this.people.values()].filter((p) => !p.here);
@@ -275,7 +286,7 @@ class ScenePlay {
     const { team, helmet, face } = this.options;
     // In the second season his arm is better, and he and Rory have changed teams.
     const second = inSeasonTwo(this.scene.id), moved = second ? { rory: { ...KESTREL, number: ALBION.number }, ivan: { ...ALBION, number: 12 } }[id as string] : undefined;
-    const look = { sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
+    const look = { intercom: id === this.scene.intercom, sling: id === 'ivan' && !second && !this.scene.id.startsWith('two'), team: team ? { ...team, name: team.name.toUpperCase() } : moved, helmet: helmet?.(), face: (id === 'you' && face?.()) || undefined, papers: this.papers };
     try {
       return await loadActor(id, look);
     } catch (err) {
@@ -353,6 +364,8 @@ class ScenePlay {
 
   /** What is shown is only on its way up when the shot begins. */
   private raising = false;
+  /** Where the camera is in the van, when a line says so. */
+  private angle: NonNullable<Line['van']>['from'] | null = null;
   private show(shot: Shot, who: CastId, on: CastId | null, holder?: CastId, still = false, between?: CastId): void {
     const stage = this.stage!;
     const listener = this.listener && this.people.get(this.listener)?.here ? this.listener : this.scene.there[0];
@@ -361,7 +374,7 @@ class ScenePlay {
     if (who === 'you' && shot === 'close') shot = 'you';
     if (shot === 'insert' && !this.people.has(holder ?? who)) shot = 'react';
     const subject: CastId = shot === 'you' ? 'you' : shot === 'react' ? on ?? listener : shot === 'over' && who === 'you' && !this.people.has('you') ? listener : who;
-    const key = `${shot}|${subject}|${shot === 'insert' ? holder ?? who : ''}`;
+    const key = `${this.angle ?? shot}|${subject}|${shot === 'insert' ? holder ?? who : ''}`;
     // The same shot again is the same shot going on.
     if (key === this.shotKey && stage.held < 14) return;
     this.shotKey = key;
@@ -370,21 +383,42 @@ class ScenePlay {
 
     let f: Framing, facing: THREE.Vector3 | null = null, broad = false;
     let follow: ((out: THREE.Vector3) => THREE.Vector3) | null = this.people.has(subject) ? (out) => this.people.get(subject)!.actor.eyes(out) : null;
-    if (shot === 'wide') { f = this.shots.wide(); broad = true; follow = null; facing = this.eyes('you'); }
+    if (this.scene.set === 'van') (this.place as VanPlace).clear = this.angle === 'road';
+    const sits = this.scene.set === 'van' && !!this.people.get(shot === 'insert' ? holder ?? who : subject)?.mark?.sit;
+    if (this.angle && this.scene.set === 'van') { f = vanAngle(this.angle); broad = true; follow = null; facing = null; }
+    else if (sits && shot === 'two') { f = vanAngle('glass'); broad = true; follow = null; }
+    else if (sits && shot === 'insert') {
+      const h = this.people.get(holder ?? who)!, thing = h.actor.thing(new THREE.Vector3()) ?? this.eyes(h.id).add(new THREE.Vector3(0, -0.4, 0.35));
+      f = this.holding.get(h.id) === 'hat' ? vanLap(thing, this.eyes(h.id)) : vanThing(thing, this.eyes(h.id), h.actor.object.rotation.y, this.holding.get(h.id) === 'page'); follow = null;
+    } else if (sits && shot !== 'wide') {
+      const at = this.eyes(subject), next = this.people.get(subject === 'you' ? listener : 'you');
+      const past = shot === 'over' && next?.mark?.sit && Math.abs(next.mark.z - this.people.get(subject)!.mark!.z) < 0.5 ? this.eyes(next.id) : null;
+      f = vanFace(at, this.take(subject), past); facing = this.eyes(subject === 'you' ? listener : 'you');
+    } else if (shot === 'wide') { f = this.shots.wide(); broad = true; follow = null; facing = this.eyes('you'); }
     else if (shot === 'two') { f = this.shots.two(this.eyes(who), this.eyes(partner), this.others(who, partner)); broad = true; follow = null; facing = this.eyes(partner); }
     else if (shot === 'insert') {
       const h = this.people.get(holder ?? who)!, yaw = h.actor.object.rotation.y;
       // Where it will be. It is on its way there, or is still in a drawer, when the shot begins.
       const reads = READ.has(this.holding.get(h.id)!), off = reads && !between ? 0.28 : 0.42, there = this.eyes(h.id).add(new THREE.Vector3(Math.sin(yaw) * off, off === 0.42 ? -0.42 : -0.39, Math.cos(yaw) * off));
-      const find = (out: THREE.Vector3): THREE.Vector3 => { const at = h.actor.thing(out); return at && at.distanceTo(there) < 0.6 ? at : out.copy(there); };
+      // On the held shot of a trophy, follow the bowl above the hands.
+      const up = !between && !this.raising && this.holding.get(h.id) === 'trophy' ? new THREE.Vector3() : undefined;
+      const find = (out: THREE.Vector3): THREE.Vector3 => {
+        const at = h.actor.thing(out, up);
+        if (!at || at.distanceTo(there) >= 0.6) return out.copy(there);
+        return up ? at.addScaledVector(up, 0.13) : at;
+      };
       const thing = this.raising && reads ? there.clone() : find(new THREE.Vector3());
       f = between ? this.shots.hands(this.eyes(h.id), this.eyes(between), this.others(h.id, between)) : reads ? this.shots.reading(thing, yaw) : this.shots.insert(thing, h.id === 'you' ? this.eyes(listener) : this.eyes('you'), this.holding.get(h.id) === 'box');
+      // All five columns: it is the last one that matters, and it is at the top on the right.
+      if (this.holding.get(h.id) === 'page' && !between) { f.fov = 41; f.aim.add(new THREE.Vector3(Math.sin(yaw) * 0.075, 0, Math.cos(yaw) * 0.075)); }
+      if (up) f.fov = 43;
       follow = between ? null : find;
       facing = null;
     } else {
       const from: CastId = subject === 'you' ? listener : shot === 'react' && who !== subject ? (who === 'you' ? 'you' : 'you') : partner === subject ? 'you' : partner;
       const at = this.eyes(subject), to = this.eyes(from);
-      f = shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
+      f = shot === 'medium' ? this.shots.medium(at, to, this.others(subject, from), from === 'you')
+        : shot === 'over' && from !== subject ? this.shots.over(at, to, this.others(subject, from), from === 'you')
         : this.shots.close(at, to, this.others(subject, from), from === 'you', this.take(subject));
       facing = to;
     }
@@ -447,7 +481,8 @@ class ScenePlay {
       const at = p.actor.object;
       if (this.clock > p.leaves && !(this.view && shows(this.view, at.position.x, at.position.z, this.stage!.wide))) { at.visible = false; p.leaves = Infinity; }
     }
-    this.place.update(dt);
+    const heat = this.arguing; if (heat) { const t = this.clock; heat.actor.mouth({ open: 0.55 * Math.max(0, Math.sin(t * 13)) * Math.max(0, Math.sin(t * 2.1) + 0.5), wide: 0.3 * Math.max(0, Math.sin(t * 7.3)) }); }
+    this.place.update(dt); this.steer();
     stage.render(dt);
     const due = this.waits.filter((w) => w.until <= this.clock);
     if (due.length > 0) {
@@ -516,9 +551,34 @@ class ScenePlay {
     }
   }
 
+  /** The van pulls away, or stops, and people are in other seats than before. Nobody is seen getting there. */
+  private inVan(v: NonNullable<Line['van']>): void {
+    const place = this.place as VanPlace; if (!place.van) return;
+    this.shotKey = '';
+    if (v.does) place.cue(v.does);
+    if (v.heron) place.heron.visible = true;
+    if (v.shelf && place.van.shelf.children.length === 0) place.van.shelf.add(hatMesh(this.papers.number));
+    for (const [id, mood] of Object.entries(v.feels ?? {})) this.people.get(id as CastId)?.actor.feel(mood!);
+    if (v.argues) this.arguing = this.people.get(v.argues as CastId) ?? null;
+    for (const [id, thing] of Object.entries(v.hands ?? {})) { const p = this.people.get(id as CastId); if (!p) continue; if (thing) for (const [who, had] of this.holding) if (had === thing) { this.holding.delete(who); this.people.get(who)?.actor.hold(null); } p.actor.hold(thing ?? null); if (thing) this.holding.set(p.id, thing); else this.holding.delete(p.id); for (let i = 0; i < 40; i++) p.actor.update(0.05); }
+    for (const [id, seat] of Object.entries(v.seats ?? {})) this.sitIn(id as CastId, VAN[seat!]);
+    // Whoever is in it goes where it goes.
+    for (const p of this.people.values()) (p.mark?.sit ? place.van.object : this.stage!.scene).add(p.actor.object);
+  }
+  /** The first line, when the van is where it says already. */
+  private begun: Line | null = null;
+  /** Somebody who is heard by the others and not by us. */
+  private arguing: Person | null = null;
+  private sitIn(id: CastId, m: Mark): void {
+    const p = this.people.get(id); if (!p) return;
+    if (!m.sit) p.actor.act('stand');
+    this.put(id, m); for (let i = 0; i < 50; i++) p.actor.update(0.05);
+  }
+
   private async say(l: Line, line: Line = l): Promise<void> {
-    if (this.skipping) return;
+    if (this.skipping) { if (l.van) this.inVan(l.van); return; }
     if (l.off) { await this.announce(l); return; }
+    if (l.van && l !== this.begun) this.inVan(l.van);
     const p = this.people.get(l.who);
     if (l.who !== 'you') this.listener = l.who;
     this.spoke = [l.who, l.on ?? 'you'];
@@ -528,14 +588,20 @@ class ScenePlay {
     const to: CastId = l.on && l.shot !== 'react' ? l.on : 'you';
     if (l.prop && p) this.give(p, l.prop);
     this.face(l.who, l.who === 'you' ? this.listener! : to, l.mood);
+    if (l.car && this.car) p?.actor.look(this.car.root.position.clone().setY(0.55));
+    if (l.reaction) this.people.get(to)?.actor.feel(l.reaction);
     for (const q of this.people.values()) q.actor.read(q === p && !!l.prop && this.holding.get(q.id) === l.prop);
     const holder = l.prop ? [...this.holding].find(([, q]) => q === l.prop)?.[0] : undefined;
+    this.angle = l.van?.from ?? null;
     this.show(l.shot ?? 'close', l.who, l.on ?? null, holder);
     p?.actor.feel(l.mood ?? 'plain');
+    if (!l.text) { this.words.replaceChildren(); await this.wait(l.van?.hold ?? 2); return; }
 
     const spoken = await this.voices.get(line) ?? null;
     if (this.skipping) return;
+    if (l.gesture) p?.actor.act(l.gesture);
     this.write(l);
+    if (l.radioClicks) this.air?.radioClicks();
     p?.actor.talking(true);
     const voice = spoken?.play() ?? null;
     if (p) this.speaking = { person: p, voice, spoken };
@@ -561,12 +627,23 @@ class ScenePlay {
     if (!this.skipping) await this.wait(0.28);
   }
 
+  /** There is one steering wheel: the one in her hands, or the one she has let go of. */
+  private steer(): void { const v = (this.place as VanPlace).van; if (v) v.wheel.visible = ![...this.holding.values()].includes('wheel'); }
+
   private give(p: Person, prop: Prop): void {
     if ([...this.holding.values()].includes(prop)) return;
+    if (this.scene.papers && this.holding.get(p.id) === 'box') this.setDown(p);
     p.actor.hold(prop);
     this.holding.set(p.id, prop);
     // The hand has to have come up before the camera looks for what is in it.
     for (let i = 0; i < 30; i++) p.actor.update(0.03);
+  }
+
+  /** A box is too big to go back into a pocket. It is on the floor beside them. */
+  private setDown(p: Person): void {
+    const box = makeProp('box', this.papers).object, { x, z } = facingOf(p.actor), at = p.actor.object.position;
+    box.position.set(at.x + x * 0.10 + z * 0.46, 0.10, at.z + z * 0.10 - x * 0.46); box.rotation.y = p.actor.object.rotation.y + 0.2;
+    this.stage!.scene.add(box);
   }
 
   private write(l: Line): void {
@@ -587,11 +664,12 @@ class ScenePlay {
     let secs = a.secs ?? 0, walk = 0;
     if (a.act === 'enter') {
       const wide = (a.shot ?? 'wide') === 'wide', again = wide && this.shotKey.startsWith('wide') && !this.skipping;
-      let come = await this.wayIn(p, !again ? 'cut' : [...this.people.values()].some((q) => q.late) ? 'near' : 'on');
+      let come = await this.wayIn(p, !again ? 'cut' : [...this.people.values()].some((q) => q.late) ? 'near' : 'on', a.prop ? 0.5 : 0); // What they carry is in the picture before they are.
       if (await this.letPass(come.at - this.clock)) come = await this.wayIn(p, again ? 'near' : 'cut');
       const { mark: m, way } = come;
       p.mark = m; p.leaves = Infinity;
       p.here = true;
+      if (a.prop) { p.actor.hold(a.prop); this.holding.set(a.who, a.prop); }
       p.actor.object.visible = true;
       walk = p.actor.walkTo(this.spot(m), way.facing, way.by);
       if (m.sit) secs = walk; else secs ||= Math.max(1.2, walk - 0.7);
@@ -661,12 +739,12 @@ class ScenePlay {
    * Where somebody who comes in goes to stand, and how, and when they set off.
    * Nobody who has just come in sits down in somebody's chair.
    */
-  private async wayIn(p: Person, how: Entrance): Promise<WayIn> {
+  private async wayIn(p: Person, how: Entrance, ahead = 0): Promise<WayIn> {
     const { door, b } = this.place.marks, empty = this.empty, free = empty.filter((m) => !m.sit), many = this.walking(p).length > 0;
     let best: WayIn | null = null, least = Infinity, asked = 0;
     // With somebody else on the way out, a place further from them can be the quicker one.
     for (const [i, mark] of (free.length > 0 ? free : empty.length > 0 ? empty : [b]).slice(0, many ? 3 : 1).entries()) {
-      const to = this.spot(mark), from = how === 'on' ? wings(this.floor!, this.view!, door, to, this.scene.set === 'paddock', this.stage!.wide) : [door];
+      const to = this.spot(mark), from = how === 'on' ? wings(this.floor!, this.view!, door, to, this.scene.set === 'paddock', this.stage!.wide, ahead) : [door];
       for (const [k, start] of from.entries()) {
         // One in each picture, so that thinking about it is not a stutter.
         if (asked++ > 0) await this.wait2(0);
@@ -689,6 +767,7 @@ class ScenePlay {
     if (this.skipping) this.arrive();
     this.skipping = false;
     if (line) this.listener = line.who;
+    this.angle = null;
     if (this.listener) { this.face(this.listener); this.show(line?.shot ?? 'over', this.listener, null); }
     this.words.replaceChildren();
     const list = el('div', 'scene-answers' + (line ? ' with-question' : ''), this.root);
@@ -727,7 +806,7 @@ class ScenePlay {
     const { speak } = this.options;
     if (speak) this.voices.set(said, speak(said).catch(() => null));
     const led = this.options.answered?.(answers.indexOf(picked));
-    if (speak) for (const l of led?.lines ?? []) this.voices.set(l, speak(l).catch(() => null));
+    if (speak) for (const l of led?.lines ?? []) if ('text' in l) this.voices.set(l, speak(l).catch(() => null));
     if (line) {
       // Said out loud, with what it did above it. Pressing on goes straight to the next question.
       const row = this.notes(led?.notes ?? []);
