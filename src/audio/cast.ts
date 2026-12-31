@@ -86,7 +86,7 @@ export const ACTED: Readonly<Record<string, RegExp>> = {
   'driver-m': /./,
   'you-m': /^story-/,
   ruth: /^story-/,
-  walt: /^story-/,
+  walt: /./,
   rory: /^story-/,
   owen: /^story-/,
   dominic: /^story-/,
