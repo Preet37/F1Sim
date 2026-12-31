@@ -283,6 +283,7 @@ export class Commentary {
     switch (e.kind) {
       case 'formation':
         void this.welcome();
+        this.add(6, 25, () => (engine.formation ? [['formation']] : null));
         return;
       case 'lights':
         void this.welcome();
@@ -405,6 +406,8 @@ export class Commentary {
       case 'flag':
         if (e.to === 'safety-car') this.add(9, 10, () => (engine.raceControl.neutralisation === 'safety-car' ? [['sc']] : null));
         else if (e.to === 'vsc') this.add(7, 10, () => (engine.raceControl.neutralisation === 'vsc' ? [['vsc']] : null));
+        else if (e.to === 'red') this.add(12, 12, () => (engine.raceControl.sessionFlag === 'red' ? [['red']] : null));
+        else if (e.to === 'grid') { const a = at(0); if (a) this.add(9, 4, () => (engine.started ? null : [['red.grid', { who: whoFill(a) }]])); }
         else if (e.to === 'in') this.add(8, 15, () => [['sc.in']]);
         else if (!engine.over && watch.since0 > 20 && this.since('restart') > 30) {
           this.mark('restart');
@@ -415,6 +418,11 @@ export class Commentary {
         const drive = e.penalty.kind === 'drive-through' || e.penalty.kind === 'stop-go-10s';
         if (!drive && e.penalty.timeS <= 0) return;
         const i = this.interest(e.car);
+        if (/JUMP START/.test(e.penalty.reason)) {
+          this.mark('penalty');
+          this.add(6 + i, 20, () => [['jump', { who: whoFill(e.car) }]], { about: [e.car], wait: 6 });
+          return;
+        }
         if (i === 0 && this.since('penalty') < 60) return;
         this.add(3 + i, 25, () => {
           if (!in_(e.car)) return null;

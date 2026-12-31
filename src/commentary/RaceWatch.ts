@@ -37,7 +37,7 @@ export type RaceEvent =
   | { kind: 'crash'; car: CarEntry; corner: string }
   | { kind: 'contact'; a: CarEntry; b: CarEntry }
   | { kind: 'out'; car: CarEntry }
-  | { kind: 'flag'; to: 'safety-car' | 'vsc' | 'in' | 'green' }
+  | { kind: 'flag'; to: 'safety-car' | 'vsc' | 'in' | 'green' | 'red' | 'grid' }
   | { kind: 'penalty'; car: CarEntry; penalty: Penalty }
   | { kind: 'rain' }
   | { kind: 'drying' }
@@ -261,7 +261,9 @@ export class RaceWatch {
       const was = this.saw.neutral;
       this.saw.neutral = rc.neutralisation;
       // A stopped race and the lap to the grid both end with the lights, which have words of their own.
-      if (rc.neutralisation !== 'red-flag' && rc.neutralisation !== 'formation' && was !== 'red-flag' && was !== 'formation') out.push({ kind: 'flag', to: rc.neutralisation === 'safety-car' || rc.neutralisation === 'vsc' ? rc.neutralisation : 'green' });
+      if (rc.neutralisation === 'red-flag') out.push({ kind: 'flag', to: 'red' });
+      else if (was === 'red-flag') out.push({ kind: 'flag', to: 'grid' });
+      else if (rc.neutralisation !== 'formation' && was !== 'formation') out.push({ kind: 'flag', to: rc.neutralisation === 'safety-car' || rc.neutralisation === 'vsc' ? rc.neutralisation : 'green' });
     }
     if (rc.endingPhase !== this.saw.ending) {
       this.saw.ending = rc.endingPhase;
