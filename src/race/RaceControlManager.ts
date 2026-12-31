@@ -33,7 +33,7 @@ export type NeutralisationState = 'none' | 'vsc' | 'safety-car' | 'sc-ending' | 
 /** Cars standing on the road before it counts as blocked, and how long the field drives slowly before it is stopped. */
 const BLOCKED_CARS = 3, RED_SLOW_S = 24;
 /** An accident this heavy may have broken the barrier, and how often it has. */
-const HEAVY_WRECK = 0.85, BARRIER_CHANCE = 0.3;
+const HEAVY_WRECK = 0.85, BARRIER_CHANCE = 0.12;
 /** A race this near its end, or stopped this often already, is not stopped again. */
 const RED_LAPS_LEFT = 2, MOST_STOPPAGES = 2;
 
