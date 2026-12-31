@@ -4009,6 +4009,8 @@ export class RaceEngine {
       if (other === car || !other.inPitLane || other.inPitBox || other.inGarage || other.retired) continue;
       // Over by the garages, with its crew.
       if (other.run?.phase === 'arriving' && Math.abs(other.lateral) > this.pitGeom.divider + 1) continue;
+      // Letting this one by. Waiting for it as well was the whole pit lane shut for the session.
+      if (this.runs?.waitsAtDoor(other)) continue;
       // One still in its own box is beside the lane, not in it.
       if (!other.pulledAwayFromBox && !other.leftThePits) continue;
       const gap = loopDelta(car.s, other.s, len);

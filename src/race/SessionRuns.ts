@@ -606,6 +606,11 @@ export class SessionRuns {
     car.ai!.onPitStopComplete();
   }
 
+  /** Nose at its own door, waiting for a gap: beside the lane and not in it. Whoever is in the lane goes first. */
+  waitsAtDoor(car: CarEntry): boolean {
+    return car.run?.phase === 'leaving' && car.run.distM < DOOR_M;
+  }
+
   // --- Coming in ----------------------------------------------------------------
 
   /** Where along the lane the car stops for its crew: past its own doors, to be pushed back round into them. */
