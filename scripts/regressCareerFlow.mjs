@@ -402,7 +402,13 @@ check(pageErrors.length === 0, 'creating a career threw nothing (' + pageErrors.
 console.log('\nA WEEKEND IN PROGRESS IS SAVED');
 
 await clickByText('.btn', 'Race Weekend');
-await page.waitForTimeout(400);
+// Thursday comes first: the press conference, and it can be left.
+for (let i = 0; i < 60; i++) {
+  if (await page.evaluate(() => !!window.__game?.career?.state.weekendInProgress)) break;
+  const skip = page.locator('button', { hasText: /^Skip$/ }).first();
+  if (await skip.count() > 0 && await skip.isVisible().catch(() => false)) await skip.click({ force: true, noWaitAfter: true }).catch(() => {});
+  await page.waitForTimeout(500);
+}
 {
   const saved = await page.evaluate(() => {
     const c = window.__game?.career;

@@ -142,6 +142,11 @@ Start a **Quick Race** or a career weekend at any of the eleven circuits.
    as the grip on it. If the field still runs the dry line in a downpour, say so — that means
    the fix did not reach you.
 
+- **Virtual safety car and safety car, any race.** Hold the throttle flat. The game holds you
+  to the limit, and the other nineteen to the same one: nobody should come past, and the gap
+  to the car ahead should stay about what it was. The exceptions are a car that is broken or
+  has stopped, and one that race control has told to hand a place back.
+
 ---
 
 ## 3. Career
