@@ -24,6 +24,10 @@ export const RACE = book({
   'welcome.wet': [
     ['L lively| Welcome to a very wet {circuit}! {who} is on pole.'],
   ],
+  'formation': [
+    ['L lively| And away they go on the formation lap. One slow lap, and then it counts.', "C| Weave, brake, burn the clutch, find your grid slot. And try not to think about turn one."],
+    ['L lively| Engines fire, and the grid rolls away. This is the formation lap.', "C lively| Longest lap of the day, this one. Your heart's already racing and you're doing eighty."],
+  ],
   'lights': [
     ['L lively| Here come the red lights.'],
     ['L lively| Engines up. Everybody waiting.'],
@@ -317,6 +321,14 @@ export const RACE = book({
     ['L lively| Virtual safety car. Everybody slows down, and nobody may pass.', "C| It's a strange one to drive. You're chasing a number on your wheel, not a car."],
     ["L lively| It's a virtual safety car. They all have to slow down where they are.", "C| The gaps stay the same, that's the idea. Your heart rate doesn't."],
   ],
+  'red': [
+    ["L roar| Red flag! Red flag! The race is stopped!", "C lively| Wow. Everybody slow down, right now. That is a mess out there, and nobody goes near it at speed."],
+    ["L roar| It's a red flag! They're stopping the race!", "C lively| Rip up the plans! New tyres for everybody, mended cars, and we start all over again!"],
+  ],
+  'red.grid': [
+    ["L excited| So here we are again. {who} at the front, and a second standing start!", "C lively| All that lead, gone. Imagine having to do the scariest ten seconds of your job twice in one day."],
+    ["L excited| They're back on the grid, and {who} has to win this start all over again!", "C lively| Cold hands, fresh tyres, and everybody behind is angry. I love this!"],
+  ],
   'sc.talk': [
     ['L| {who} leads them round behind the safety car. What do you do in there, Dex?', "C| Weave, brake, weave. You're trying to keep four tyres warm at the speed of a bus."],
     ["C| It's lonely in the lead right now. Everybody you beat is parked right behind you, on tyres as good as yours."],
@@ -336,6 +348,10 @@ export const RACE = book({
   'penalty': [
     ['L| A penalty for {who}. {n} seconds, for {why}.'],
     ['L| {n} second penalty for {who}, for {why}.', "C| They'll want that one back. But the stewards have more cameras than we do."],
+  ],
+  'jump': [
+    ['L excited| Oh, {who} moved! {who} went before the lights!', "C| Five seconds, thank you very much. Your foot hears the gun before you do."],
+    ["L excited| That's a jump start! {who} has gone too early!", 'C lively| You sit there, five lights on, and your brain just says go. I have been that brain.'],
   ],
   'penalty.drive': [
     ['L lively| Drive-through penalty for {who}, for {why}.', 'C| That one really hurts. Right through the pit lane, at the speed limit, with everybody watching.'],

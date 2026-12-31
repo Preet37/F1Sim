@@ -27,6 +27,7 @@ import { setRubberLine } from './render/SurfaceDetail';
 import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
 import { FinishSequence } from './render/FinishSequence';
 import { GridShow } from './render/GridShow';
+import { GridCut } from './ui/GridCut';
 import { preRace, seasonFacts } from './commentary/PreRace';
 import { PhotoMode } from './render/PhotoMode';
 import { Replay } from './race/Replay';
@@ -737,6 +738,7 @@ class Game {
     // Whoever was talking on the page of a conversation is no longer there.
     if (this.screen === 'event') this.storyVoices?.hush();
     this.screen = s;
+    if (s !== 'racing') this.gridCut?.update(null, false, 0);
     const inSession = s === 'racing';
     // The commentators may finish over the results. Any other screen has nothing to do with them.
     if (!inSession && this.scored !== this.engine) {
@@ -3314,6 +3316,12 @@ class Game {
             value: now.pit,
             onChange: (v) => set('pit', v),
           });
+          k.toggle(panel, {
+            name: 'Hold the car at the start',
+            note: 'Off, you can move before the lights go out, and that costs five seconds.',
+            value: now.start,
+            onChange: (v) => set('start', v),
+          });
           k.choice(panel, {
             name: 'Traction control',
             value: String(now.traction),
@@ -3415,6 +3423,12 @@ class Game {
             note: 'The commentators welcome everybody, talk about the weather and the grid, and say why today matters. You can always skip it.',
             value: s.raceShow,
             onChange: (v) => { s.raceShow = v; save(); repaint(); },
+          });
+          k.toggle(panel, {
+            name: 'Formation lap',
+            note: 'One slow lap in grid order before the lights. You can skip it once it has begun.',
+            value: s.formationLap,
+            onChange: (v) => { s.formationLap = v; save(); repaint(); },
           });
           k.toggle(panel, {
             name: 'Ghost of your best lap',
@@ -5532,6 +5546,11 @@ class Game {
         config.aiDifficulty = this.settings.aiDifficulty;
       }
 
+      if (config.kind === 'race' && !run && !config.school) {
+        const q = new URLSearchParams(window.location.search);
+        config.formationLap = q.has('circuit') ? q.get('formation') === '1' : this.settings.formationLap && !config.sprint;
+        config.jumpStarts = true;
+      } else config.redFlags = false;
       this.engine = new RaceEngine(def, config, field);
       this.hud.driverSaid.length = 0;
       this.notes = this.career && config.kind === 'race' && !run ? new RaceNotes(this.engine) : null;
@@ -5965,6 +5984,7 @@ class Game {
     // mid-incident most needs to remember when they come back.
     const flag =
       rc.sessionFlag === 'red' ? 'Red flag'
+      : rc.neutralisation === 'formation' ? 'Formation lap'
       : rc.neutralisation === 'safety-car' ? 'Safety car'
       : rc.neutralisation === 'vsc' ? 'Virtual safety car'
       : player
@@ -6713,6 +6733,7 @@ class Game {
 
   /** The two commentators and the cameras, before the lights. */
   private show: GridShow | null = null;
+  private gridCut: GridCut | null = null;
   /** The next session is one that is being started again, and its show has been on. */
   private showSeen = false;
 
@@ -8101,7 +8122,9 @@ class Game {
         // The start sequence. The HUD owns the gantry's state and reports the
         // transitions, so the beep, the flash and the bulb all happen on the
         // same frame instead of three near-misses.
-        const light = this.hud.updateStartLights(engine.startLightsLit, engine.started);
+        this.gridCut ??= new GridCut(this.canvas.parentElement ?? document.body, () => this.renderer.jump());
+        this.gridCut.update(engine, !this.show && !this.clock.paused, this.clock.frameDt);
+        const light = this.hud.updateStartLights(engine.startLightsLit, engine.started || engine.formation);
         if (light.kind === 'light') {
           this.audio.playStartLight(light.index);
         } else if (light.kind === 'go') {

@@ -93,6 +93,7 @@
     "probe:pitrules": "tsx scripts/probePitRules.ts",
     "probe:sessions": "tsx scripts/probeSessions.ts",
     "probe:pitexit": "tsx scripts/probePitExit.ts",
+    "probe:racerules": "tsx scripts/probeRaceRules.ts",
     "probe:pitaid": "tsx scripts/probePitAid.ts",
     "probe:phone": "tsx scripts/probePhone.ts",
     "probe:traffic": "tsx scripts/probeTraffic.ts",

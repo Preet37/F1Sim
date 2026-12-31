@@ -2511,7 +2511,7 @@ export class Hud {
     // The driver's own number against the delta, once a sector under the
     // neutralisation has actually produced one. See the `delta` moment for why
     // this is not said at the deployment.
-    if (rc.neutralisation !== 'none' && !player.mustUnlap && !player.inPitLane) {
+    if (rc.neutralisation !== 'none' && rc.neutralisation !== 'formation' && rc.neutralisation !== 'red-flag' && !player.mustUnlap && !player.inPitLane) {
       const margin = player.deltaSectorTime - rc.minimumSectorTimeS;
       const bad = margin < 0 && player.deltaSectorTime > 0.5;
       if (bad && !this.deltaShown) {
@@ -3502,6 +3502,9 @@ export function neutralisationCue(
   const limiter = player.appliedControls.speedLimitMs > 0
     ? 'NO OVERTAKING · LIMITER ON ' + Math.round(player.appliedControls.speedLimitMs * MS_TO_KPH) + ' KM/H'
     : 'LIFT';
+
+  if (rc.neutralisation === 'formation') return { text: 'FORMATION LAP · KEEP YOUR PLACE AND WARM THE TYRES', cls: 'hud-neutral-cue cue-live' };
+  if (rc.neutralisation === 'red-flag') return { text: limiter + ' · RESTART FROM THE GRID', cls: 'hud-neutral-cue cue-warn' };
 
   // A car told to unlap itself is under the opposite instruction and must not
   // be shown a delta it is required to ignore. Art. 55.14 / B5.13.4c.
@@ -4517,7 +4520,7 @@ export function flagBandState(
     return { label: 'CHEQUERED FLAG', cause: 'SESSION OVER', tone: 'chequered' };
   }
   if (rc.sessionFlag === 'red') {
-    return { label: 'RED FLAG', cause: 'SESSION STOPPED', tone: 'red' };
+    return { label: 'RED FLAG', cause: 'RACE STOPPED, SLOW DOWN', tone: 'red' };
   }
   if (rc.neutralisation === 'safety-car') {
     return { label: 'SAFETY CAR', cause: 'FIELD NEUTRALISED', tone: 'yellow' };

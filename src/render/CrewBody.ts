@@ -147,6 +147,21 @@ export function bendCrew(posture: Posture, build: CrewBuild, detail: CrewDetail,
   return { position, normal };
 }
 
+/** How far each vertex goes with one arm, from the shoulder down, and with the forearm, hand and all. Side 0 is the right. */
+export function crewArm(detail: CrewDetail, who: Figure, side: 0 | 1): { arm: Float32Array; fore: Float32Array } {
+  const l = lodFor(detail, who), arm = new Float32Array(l.verts), fore = new Float32Array(l.verts);
+  for (let i = 0; i < l.verts; i++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += l.share[i * 4 + k];
+    for (let k = 0; k < 4; k++) {
+      const s = l.slot[i * 4 + k], w = l.share[i * 4 + k] / sum;
+      if (s === 6 + side || s === 8 + side || s === 10 + side) arm[i] += w;
+      if (s === 8 + side || s === 10 + side) fore[i] += w;
+    }
+  }
+  return { arm, fore };
+}
+
 /** What each vertex of a person is coloured in, for anything that cannot read the texture. */
 export function crewVertexColours(team: THREE.ColorRepresentation, build: CrewBuild, detail: CrewDetail): Float32Array {
   const l = lodFor(detail);

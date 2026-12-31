@@ -18,7 +18,9 @@ import { LapWatch, type LapEvent } from './LapWatch';
  */
 export type RaceEvent =
   | { kind: 'lights' }
-  | { kind: 'go' }
+  /** The slow lap to the grid has begun. */
+  | { kind: 'formation' }
+  | { kind: 'go'; again?: boolean }
   /** The first corners are done and there is an order. */
   | { kind: 'settled' }
   | { kind: 'pass'; by: CarEntry; on: CarEntry; place: number; corner: string; fight: boolean; back: boolean }
@@ -35,7 +37,7 @@ export type RaceEvent =
   | { kind: 'crash'; car: CarEntry; corner: string }
   | { kind: 'contact'; a: CarEntry; b: CarEntry }
   | { kind: 'out'; car: CarEntry }
-  | { kind: 'flag'; to: 'safety-car' | 'vsc' | 'in' | 'green' }
+  | { kind: 'flag'; to: 'safety-car' | 'vsc' | 'in' | 'green' | 'red' | 'grid' }
   | { kind: 'penalty'; car: CarEntry; penalty: Penalty }
   | { kind: 'rain' }
   | { kind: 'drying' }
@@ -128,7 +130,7 @@ export class RaceWatch {
   private readonly gaps: { lap: number; to: number; gap: number; line: boolean }[] = [];
   private lastMessage: RaceControlMessage | null = null;
   private saw = {
-    lights: false, go: false, settled: false, stops: 0, fastest: Infinity, fastestBy: -1, neutral: 'none', ending: 'none',
+    lights: false, go: false, again: false, parade: false, settled: false, stops: 0, fastest: Infinity, fastestBy: -1, neutral: 'none', ending: 'none',
     raining: false, wet: 0, lap: 0, over: false, minute: Infinity, goAt: 0,
   };
 
@@ -225,10 +227,20 @@ export class RaceWatch {
   private start(out: RaceEvent[]): void {
     const { engine, saw } = this;
     if (!this.racing) return;
+    if (engine.formation) {
+      if (!saw.parade) out.push({ kind: 'formation' });
+      saw.parade = true;
+      return;
+    }
     if (!saw.lights && !engine.started) {
       saw.lights = true;
       this.grid.push(...engine.standings.map((c) => c.index));
       out.push({ kind: 'lights' });
+    }
+    if (saw.go && !engine.started) saw.again = true;
+    if (saw.again && engine.started) {
+      saw.again = false;
+      out.push({ kind: 'go', again: true });
     }
     if (!saw.go && engine.started) {
       saw.go = true;
@@ -236,7 +248,7 @@ export class RaceWatch {
       if (this.grid.length === 0) this.grid.push(...engine.standings.map((c) => c.index));
       out.push({ kind: 'go' });
     }
-    if (saw.go && !saw.settled && engine.time - saw.goAt > 14) {
+    if (saw.go && !saw.settled && engine.started && engine.time - saw.goAt > 14) {
       saw.settled = true;
       this.order = this.live();
       out.push({ kind: 'settled' });
@@ -246,8 +258,12 @@ export class RaceWatch {
   private flags(out: RaceEvent[]): void {
     const rc = this.engine.raceControl;
     if (rc.neutralisation !== this.saw.neutral) {
+      const was = this.saw.neutral;
       this.saw.neutral = rc.neutralisation;
-      out.push({ kind: 'flag', to: rc.neutralisation === 'safety-car' || rc.neutralisation === 'vsc' ? rc.neutralisation : 'green' });
+      // A stopped race and the lap to the grid both end with the lights, which have words of their own.
+      if (rc.neutralisation === 'red-flag') out.push({ kind: 'flag', to: 'red' });
+      else if (was === 'red-flag') out.push({ kind: 'flag', to: 'grid' });
+      else if (rc.neutralisation !== 'formation' && was !== 'formation') out.push({ kind: 'flag', to: rc.neutralisation === 'safety-car' || rc.neutralisation === 'vsc' ? rc.neutralisation : 'green' });
     }
     if (rc.endingPhase !== this.saw.ending) {
       this.saw.ending = rc.endingPhase;

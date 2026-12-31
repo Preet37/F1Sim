@@ -288,7 +288,7 @@ export class EngineSound {
     // The physics reports the revs the road implies, so a car standing still
     // idles however hard it is being revved, and the first two seconds of every
     // launch are a tractor. A driver holds the revs and slips the clutch.
-    const holding = !engine.started && !car.inPitLane;
+    const holding = !engine.started && !engine.formation && !car.inPitLane && !car.jumped;
     if (holding && !car.isPlayer) throttle = 0.22 + 0.10 * engine.startLightsLit;
     if (p.gear === 1 && throttle > 0.02) {
       rpm = Math.max(rpm, redline * (0.34 + 0.40 * throttle));
