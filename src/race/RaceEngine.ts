@@ -33,7 +33,7 @@ import {
 import { SurfaceMap, bodySurfaceOf } from './SurfaceMap';
 import type { Neighbour, AIDifficultyId } from '../ai/AIVehicleController';
 import { PaceMatch } from './PaceMatch';
-import { corneringSpeedLimitMs, createNeighbour } from '../ai/AIVehicleController';
+import { corneringSpeedLimitMs, createNeighbour, fieldCornerSpeedMs } from '../ai/AIVehicleController';
 import {
   CONTACT_GAP_M, CONTACT_WIDTH_M, HAZARD_CORRIDOR_M, isAlongside, lateralOverlap, safeFollowSpeedMs,
 } from '../ai/TrafficAwareness';
@@ -49,7 +49,7 @@ import {
   pitEntryTargetMs, pitLimiterShedDistanceM,
 } from '../physics/PitLimiter';
 import {
-  NEUTRAL_COMMITMENT, NEUTRAL_FLOOR_MS, UNLAP_PACE_MULT, neutralisedLimit, neutralisedPlan, queueHoldMs,
+  NEUTRAL_FLOOR_MS, UNLAP_PACE_MULT, neutralisedLimit, neutralisedPlan, queueHoldMs,
 } from '../physics/NeutralisedLimiter';
 import { fuelPaceScale, raceFuelLoadL } from '../physics/FuelPlan';
 import { BASE_JUNIOR_SPEC, baseSpecFor, type TeamPerformance } from '../physics/VehicleSpec';
@@ -3646,18 +3646,11 @@ export class RaceEngine {
     );
 
     const len = this.track.length;
-    const plan = neutralisedPlan(car.physics.speedMs, (d) => {
-      const sAt = (car.s + d) % len;
-      // The speed the car "would otherwise carry" — the same reference the AI
-      // scales down, which is the racing line capped by what this car's own
-      // grip and downforce can actually do through the corner. See
-      // `NEUTRAL_COMMITMENT` for what taking the raw line speed instead cost.
-      // `neutralisedPlan` then runs a braking pass over it, which is the other
-      // half of the same idea.
-      const line = this.track.targetSpeed[this.track.indexAt(sAt)];
-      const grip = corneringSpeedLimitMs(this.track, car.physics, sAt) * NEUTRAL_COMMITMENT;
-      return Math.min(line, grip);
-    }, limit);
+    // A share of the same speed the field takes a share of, or it is a different
+    // limit with the same name. See `fieldCornerSpeedMs`.
+    const plan = neutralisedPlan(
+      car.physics.speedMs, (d) => fieldCornerSpeedMs(this.track, car.physics, (car.s + d) % len), limit,
+    );
 
     // Both halves of the assist are rate-limited, and neither used to be. See
     // `NeutralisedAssistState` for the measurement: a pedal that moved half its

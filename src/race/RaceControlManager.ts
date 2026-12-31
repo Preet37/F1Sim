@@ -499,10 +499,10 @@ const SC_MAX_GAP_CAR_LENGTHS_LOW_VIS = 20;
  * it.
  */
 const SC_PACE_MS = 40;
-const VSC_PACE_MS = 44;
+const VSC_PACE_MS = 46;
 
 /**
- * The other half of the neutralised pace: a fraction of the racing-line speed.
+ * The other half of the neutralised pace: a fraction of the speed of the corner.
  *
  * A speed CAP alone cannot produce a neutralised lap of the right length, and
  * measuring it is what shows this. A cap only binds where the car would have
@@ -513,7 +513,8 @@ const VSC_PACE_MS = 44;
  * safety car. A real one runs at x1.6 to x2 EVERYWHERE, because the safety car
  * itself is slow through the corners too and the field is queued behind it.
  *
- * So the neutralised target is `min(racingLineSpeed * scale, cap)`. The scale
+ * So the neutralised target is `min(cornerSpeed * scale, cap)`, for all twenty
+ * cars, see `neutralisedPlan`. The scale
  * sets the lap-time ratio and holds it across circuits; the cap stops a queue
  * from doing 200 km/h down a long straight, which no safety car does.
  *
@@ -523,10 +524,12 @@ const VSC_PACE_MS = 44;
  * B5.13.2b and B5.12.2b). They are calibrated against the one thing that is
  * observable — how long a neutralised lap takes relative to a racing one, about
  * x1.6-2 under the safety car and about x1.4 under the VSC — and
- * `scripts/probeFlags.ts` measures exactly that and fails if it drifts.
+ * `scripts/probeFlags.ts` measures exactly that and fails if it drifts. They were
+ * 0.42 and 0.46 while the field did not brake for the limit in time and went
+ * through every corner quicker than it, which the player's limiter never let them do.
  */
-const SC_PACE_SCALE = 0.42;
-const VSC_PACE_SCALE = 0.46;
+const SC_PACE_SCALE = 0.5;
+const VSC_PACE_SCALE = 0.8;
 
 /**
  * How much of its pace the safety car keeps while it is still picking the

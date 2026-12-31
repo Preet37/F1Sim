@@ -52,6 +52,7 @@
     "probe:cascade": "tsx scripts/probeDamageCascade.ts",
     "probe:recovery": "tsx scripts/probeRecovery.ts",
     "probe:neutralplayer": "tsx scripts/probeNeutralPlayer.ts",
+    "probe:vscpass": "tsx scripts/probeVscPass.ts",
     "probe:neutralsteer": "tsx scripts/probeNeutralSteering.ts",
     "probe:pitlimiter": "tsx scripts/probePitLimiter.ts",
     "probe:racesweep": "tsx scripts/raceSweep.ts",

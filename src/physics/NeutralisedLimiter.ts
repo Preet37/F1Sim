@@ -275,29 +275,6 @@ export const NEUTRAL_LOOKAHEAD_STEP_M = 10;
 export const NEUTRAL_LIMIT_MARGIN = 0.97;
 
 /**
- * How close to the theoretical cornering limit the neutralised limit is set.
- *
- * The neutralised pace is a FRACTION of the speed the car would otherwise
- * carry, and "would otherwise carry" has to mean the same thing for the player
- * as for the nineteen cars around them. The AI never runs at the theoretical
- * corner limit — nobody does; the limit assumes a perfect line, ideal load
- * distribution and no longitudinal force — and its own commitment factor lands
- * between 0.855 and 0.93 depending on the driver and the circuit.
- *
- * Taking the raw racing-line speed instead is the mistake this exists to
- * prevent, and it is invisible at a circuit like Monza where the neutralised
- * CAP binds on the straights and hides it. At Monaco, where nothing on the lap
- * is quicker than the cap anyway, it let the player run 47% faster than the
- * queue they were sitting in while every individual number involved looked
- * correct.
- *
- * The top of the AI's range rather than the middle, because this is a CEILING
- * the player is held under rather than a target they are driven to: a limit
- * that is stricter than what the field is doing is a different kind of wrong.
- */
-export const NEUTRAL_COMMITMENT = 0.93;
-
-/**
  * What the limiter should hold, and what the driver has to do to get there.
  *
  * The pit lane's two halves, in the pit lane's own order. `applyPitLaneAssist`
@@ -323,27 +300,8 @@ export interface NeutralisedPlan {
 
 const plan: NeutralisedPlan = { ceilingMs: 0, brake: 0 };
 
-/**
- * Deceleration the GREEN reference profile is built with, m/s².
- *
- * Not the same number as `NEUTRAL_DECEL_MS2` and not used for the same thing.
- * This one answers "how fast would a racing car actually be going here", which
- * is the quantity the neutralised scale multiplies — and the answer on a short
- * straight between two hairpins is "much less than the racing line's speed,
- * because it is already braking for the next one". Racing braking, not
- * neutralised braking.
- *
- * Leaving it out is what let the player run twice the field's pace at Monaco.
- * The racing line's speed is a corner-by-corner ideal that a car only ever
- * touches at the fastest point of each straight; scale THAT by a half and the
- * result is a limit which, everywhere else on a tight circuit, is well above
- * what the nineteen cars around the player are doing.
- */
-const GREEN_BRAKE_MS2 = 18;
-
-/** The reference profile, pre-allocated: nothing here allocates per step. */
+/** Points of the lookahead. */
 const N_LOOKAHEAD = Math.round(NEUTRAL_LOOKAHEAD_M / NEUTRAL_LOOKAHEAD_STEP_M) + 1;
-const baseProfile = new Float64Array(N_LOOKAHEAD);
 
 /**
  * @param baseAtM the speed the car would carry `d` metres ahead if the race
@@ -357,25 +315,11 @@ const baseProfile = new Float64Array(N_LOOKAHEAD);
 export function neutralisedPlan(
   speedMs: number, baseAtM: (d: number) => number, limit: NeutralisedLimit,
 ): NeutralisedPlan {
-  for (let i = 0; i < N_LOOKAHEAD; i++) {
-    baseProfile[i] = baseAtM(i * NEUTRAL_LOOKAHEAD_STEP_M);
-  }
-  // Backwards pass: a car cannot be doing more here than it can shed before the
-  // corner it is approaching. One O(n) sweep turns a set of independent corner
-  // limits into the speed profile a car actually drives.
-  for (let i = N_LOOKAHEAD - 2; i >= 0; i--) {
-    const reachable = Math.sqrt(
-      baseProfile[i + 1] * baseProfile[i + 1] +
-      2 * GREEN_BRAKE_MS2 * NEUTRAL_LOOKAHEAD_STEP_M,
-    );
-    if (reachable < baseProfile[i]) baseProfile[i] = reachable;
-  }
-
   let ceiling = Infinity;
   let pedal = 0;
   for (let i = 0; i < N_LOOKAHEAD; i++) {
     const d = i * NEUTRAL_LOOKAHEAD_STEP_M;
-    const v = applyNeutralisedLimit(baseProfile[i], limit);
+    const v = applyNeutralisedLimit(baseAtM(d), limit);
     // v = sqrt(vt² + 2ad): the constant-deceleration solution, so a limit that
     // drops for a corner is met by lifting early rather than by cutting late.
     const allowed = Math.sqrt(v * v + 2 * NEUTRAL_DECEL_MS2 * d);
