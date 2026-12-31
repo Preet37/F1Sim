@@ -105,7 +105,8 @@ const CALM = WREN_LEADS.findIndex((l) => l.id === 'wren-7'), LAST = WREN_LEADS[W
 /** The next thing somebody says before a question. */
 function next(open: readonly Lead[], lastRace: boolean, rng: { pick<T>(from: readonly T[]): T }): Lead | undefined {
   if (!WREN_LEADS.includes(open[0])) return open[0];
-  if (lastRace && open.includes(LAST)) return LAST;
+  // Unless nobody has seen him this year. He says who he is before he says anything else.
+  if (lastRace && open.includes(LAST) && !open.some((l) => l.id === 'wren-1' || l.id === 'wren-back')) return LAST;
   const calm = open.filter((l) => l !== LAST);
   return WREN_LEADS.indexOf(calm[0]) >= CALM ? rng.pick(calm) : calm[0];
 }
