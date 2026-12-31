@@ -94,13 +94,17 @@ const GUEST_ORDER: Readonly<Record<string, readonly ArcId[]>> = {
 /** Two of the beginnings have a first season that is full already. */
 const GUEST_FROM: Readonly<Record<string, number>> = { late: 2, mechanic: 2 };
 /** While one of them is telling a story, everybody else has less to say. */
-const HUSH = 0.4;
+const HUSH = 0.2;
 /** How likely a one-off is, by races since anybody last spoke. */
 const CHATTER = { pre: [0, 0, 0.2, 0.6], post: [0, 0, 0.05, 0.12] } as const;
 /** The chance of a word after a race that went a way it may never go again. */
 const RARE = 0.25;
 /** The chance that somebody comes back to what the player told a reporter, and a long story waits a race for it. */
 const ECHO = 0.45;
+/** ...or of the next scene of somebody from outside, who can wait a race. What was said on Sunday cannot. */
+const ECHO_GUEST = 0.28;
+/** The chance of an answer that has to come at the very next race. */
+const AT_ONCE = 0.25;
 /** The chance of a word about the circuit, for as long as it has not been said. */
 const HERE = 0.07;
 /** And the chance of something that is only true today, and has not been said before. */
@@ -423,13 +427,17 @@ export class CareerEventManager {
     // While somebody from outside is telling a story there is a weekend of peace in between, for whatever can wait for one.
     const guest = GUESTS.map((arc) => n.arcs?.[arc]).find((a) => a && !a.done);
     const waits = (ev: CareerEvent): boolean => guest !== undefined && quiet < 2 && (GUESTS.includes(ev.arc!) ? f.clock - guest.at < GUEST_WAIT
-      : howOften(ev) === 'season' && !ev.choices.some((c) => c.aim));
+      : howOften(ev) === 'season' && !isEcho(ev) && !ev.choices.some((c) => c.aim));
     const pool = this.events.filter((ev) => ev.phase === phase && this.matches(ev, f) && !waits(ev));
     // Somebody who has moved on gets their ending first: every week makes it more of an afterthought. So does one who came along to a new team.
     const chapter = pool.find((ev) => ev.chapter && ev.parting) ?? pool.find((ev) => ev.chapter && ev.when.newTeam && ev.when.after) ?? pool.find((ev) => ev.chapter);
     // Whoever has waited longest goes first.
     const stale = guest && chapter && GUESTS.includes(chapter.arc!) ? pool.filter((ev) => ev.arc && ev.when.after && !GUESTS.includes(ev.arc) && (n.arcs?.[arcKey(ev, f)]?.at ?? f.clock) < guest.at) : [];
     if (stale.length > 0) return this.stage(f, this.pick(stale, f, rng, (ev) => (PERSON_ARCS.includes(ev.arc!) ? 4 : 1)));
+    // What the player said on Sunday is old by the race after, so it goes ahead of things that can wait.
+    const echo = pool.filter(isEcho);
+    const notYet = (ev: CareerEvent): number => (this.lastHeard(ev, f) === null ? 4 : 1);
+    if (chapter && GUESTS.includes(chapter.arc!) && echo.length > 0 && rng.chance(ECHO_GUEST)) return this.stage(f, this.pick(echo, f, rng, notYet));
     if (chapter) return this.stage(f, chapter);
 
     // There is only one first time at Monaco, so a word about the place does not wait its turn.
@@ -443,14 +451,12 @@ export class CareerEventManager {
     const fresh = phase === 'pre' ? pool.filter((ev) => !ev.arc && ev.when.circuit === undefined && !aboutToday(ev) && !isEcho(ev) && this.lastHeard(ev, f) === null) : [];
     if (fresh.length > 0 && quiet > 1 && rng.chance(FRESH)) return this.stage(f, this.pick(fresh, f, rng, () => 1));
 
-    // What the player said on Sunday is old by the race after, so it goes ahead of things that can wait.
-    const echo = pool.filter(isEcho);
 
     // An answer that has to be followed at once does not wait for the others.
     const sinceArc = f.clock - (n.lastArcAt ?? -WINTER);
     const ready = pool.filter((ev) => ev.arc && (sinceArc >= ARC_DELAY || (sinceArc >= 1 && ev.when.delay === 1)) && (!guest || GUESTS.includes(ev.arc) || quiet >= 2));
-    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.6 : 0.13)) {
-      if (echo.length > 0 && sinceArc < 5 && rng.chance(ECHO)) return this.stage(f, this.pick(echo, f, rng, () => 1));
+    if (ready.length > 0 && rng.chance(sinceArc >= 4 ? 1 : sinceArc >= 3 ? 0.55 : ready.some((ev) => ev.when.delay === 1) ? AT_ONCE : 0.13)) {
+      if (echo.length > 0 && sinceArc < 5 && rng.chance(ECHO)) return this.stage(f, this.pick(echo, f, rng, notYet));
       const begun = ready.filter((ev) => ev.when.after);
       return this.stage(f, this.pick(begun.length > 0 ? begun : ready, f, rng, (ev) => {
         const st = f.n.arcs?.[arcKey(ev, f)];
@@ -463,8 +469,8 @@ export class CareerEventManager {
     const others = pool.filter((ev) => !ev.arc);
     const rare = quiet > 0 && phase === 'post' && others.some((ev) => howOften(ev) === 'career' && aboutToday(ev));
     if (others.length === 0 || !rng.chance(rare ? RARE : CHATTER[phase][quiet] * (guest ? HUSH : 1))) return null;
-    // Every weekend is at some circuit, so that is not news in the way that a win is. What came of something the player did is.
-    return this.stage(f, this.pick(others, f, rng, (ev) => (ev.when.circuit !== undefined ? 0.3 : aboutToday(ev) ? 5 : ev.when.after && howOften(ev) === 'career' ? 4 : 1)));
+    // Every weekend is at some circuit, so that is not news in the way that a win is, or what the player said on Sunday. What came of something the player did is.
+    return this.stage(f, this.pick(others, f, rng, (ev) => (ev.when.circuit !== undefined ? 0.3 : isEcho(ev) ? 12 * notYet(ev) : aboutToday(ev) ? 5 : ev.when.after && howOften(ev) === 'career' ? 4 : 1)));
   }
 
   /** The first or the last scene of a season. There is always one. */
