@@ -637,6 +637,9 @@ const NEUTRAL_PASS_PROXIMITY_M = 60;
  */
 const SC_MAX_BUNCH_EXTRA_S = 120;
 
+/** How long the car that was handed a place back may take to be clear of it, s. */
+const CEDED_S = 15;
+
 /**
  * Seconds between "VSC ENDING" and the panels going green.
  *
@@ -2195,16 +2198,21 @@ export class RaceControlManager {
       // light is REQUIRED to pass. Ordering the place back would be punishing
       // compliance with the instruction race control has just given.
       if (a.mustUnlap) continue;
+      // Nor is a place that `b` was told to hand back. Ordered back in its turn, it
+      // went to and fro between the same two cars once a second until the green.
+      if (b.cedePositionTo === a.index || (b.cededTo === a.index && sessionTime - b.cededAt < CEDED_S)) continue;
       // B5.13.2c-viii and B5.12.2c-iv / Art. 55.8h and 56.6d: "if any F1 Car
       // slows with an obvious problem". You cannot be required to queue behind a
       // car that is no longer racing, and no steward has ever asked anyone to.
       // The floor is the same one the AI uses to decide the car in front has
-      // stopped racing.
+      // stopped racing: under a neutralisation a share of the speed that is
+      // allowed there. It was 79 km/h everywhere, so at Monaco a pass in any slow
+      // corner went unpunished.
       const bLine = this.track.targetSpeed[this.track.indexAt(b.s)];
-      const neutralFloor = this.neutralisation !== 'none' ? this.vscTargetMs * 0.5 : 0;
-      if (b.physics.speedMs < bLine * 0.45 || b.physics.speedMs < 14 ||
-          b.physics.speedMs < neutralFloor ||
-          Math.abs(b.lateral) > this.track.halfWidthAt(b.s)) {
+      const stopped = this.vscTargetMs > 0
+        ? Math.min(14, Math.max(8, Math.min(bLine * this.neutralisedScale, this.vscTargetMs)) * 0.4)
+        : Math.max(14, bLine * 0.45);
+      if (b.physics.speedMs < stopped || Math.abs(b.lateral) > this.track.halfWidthAt(b.s)) {
         continue;
       }
       // Already under an instruction about this car, or about anyone.

@@ -502,6 +502,8 @@ const CEDE_EASE_RANGE_M = 75;
 const CEDE_EASE_THROTTLE = 0.35;
 /** How hard. Enough to be decisive, not enough to invite a rear-end shunt. */
 const CEDE_BRAKE = 0.2;
+/** This much slower than the car it is letting by, and it need not slow any more, m/s. */
+const CEDE_SLOWER_MS = 6;
 
 /** How far above the road each part is mounted, metres. */
 const PART_MOUNT_HEIGHT_M: Record<BodyPartId, number> = {
@@ -2680,6 +2682,7 @@ export class RaceEngine {
     // Slow because its lap is not being timed is not in trouble: it is passed where there is road for it.
     n.easy = this.runs !== null && this.runs.givesWayTo(other, self);
     n.limping = other.failing !== null || (n.easy ? this.runs!.passes(self, other) : other.slowS > LIMPING_AFTER_S);
+    n.cedes = other.cedePositionTo === self.index;
     n.aside = n.easy && other.ai ? other.ai.yieldSide : 0;
     // Gap in seconds at our own speed, which is how a driver perceives it.
     n.gapS = n.gapM / Math.max(self.physics.speedMs, 8);
@@ -3573,6 +3576,11 @@ export class RaceEngine {
     const gapM = car.totalDistance - to.totalDistance;
     if (gapM > CEDE_LIFT_RANGE_M) {
       if (gapM < CEDE_EASE_RANGE_M) c.throttle = Math.min(c.throttle, CEDE_EASE_THROTTLE);
+      return;
+    }
+    // Slow enough to be passed is slow enough. Nobody parks to hand a place back.
+    if (car.physics.speedMs < to.physics.speedMs - CEDE_SLOWER_MS) {
+      c.throttle = Math.min(c.throttle, CEDE_EASE_THROTTLE);
       return;
     }
     c.throttle = 0;

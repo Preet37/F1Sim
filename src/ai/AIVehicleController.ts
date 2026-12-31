@@ -79,6 +79,8 @@ export interface Neighbour {
   easy: boolean;
   /** The side of the road it is going to for that: +1 left, -1 right, 0 not known. */
   aside: number;
+  /** Told by race control to give its place back to us: the one car that may be passed under a flag. */
+  cedes: boolean;
 }
 
 /** Spatial picture the race sim hands the AI each decision tick. */
@@ -367,7 +369,7 @@ export function fieldCornerSpeedMs(track: TrackSpline, car: VehiclePhysics, sAt:
 }
 
 export function createNeighbour(): Neighbour {
-  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false, easy: false, aside: 0 };
+  return { index: -1, gapM: 0, gapS: 0, lateral: 0, speedMs: 0, closingMs: 0, limping: false, easy: false, aside: 0, cedes: false };
 }
 
 /** The levels with a name. */
@@ -721,6 +723,8 @@ const SC_HOLD_M = 40;
 const NO_PASS_MIN_AHEAD_MS = 14;
 /** ...or under this share of what the flag allows there, in a corner that is slower than that itself. */
 const STOPPED_SHARE = 0.4;
+/** How hard the field slows when a VSC or a safety car is called, m/s². */
+const NEUTRAL_ARRIVAL_MS2 = 9;
 
 /**
  * Below this target speed the driver is stopping rather than going slowly, m/s.
@@ -888,6 +892,8 @@ export class AIVehicleController {
   private lastRoomRightM = Infinity;
   private squeezeLeftMs = 0;
   private squeezeRightMs = 0;
+  /** The neutralised limit this car is held to now, m/s. 0 when there is none. */
+  private neutralMs = 0;
   /** Previous steering output, for the rate limiter. */
   private lastSteer = 0;
   /** Metres left of the racing line this car is deliberately driving. */
@@ -1278,7 +1284,9 @@ export class AIVehicleController {
     // required to pass the cars on the lead lap and the Safety Car"
     // (2025 Art. 55.14 / 2026 Art. B5.13.4c). So it goes past, off the racing
     // line, while the lead-lap cars hold theirs.
-    if (p.mustUnlap) {
+    // The other is a place that is being handed back. Both did as they were told
+    // once, one waiting to be passed and one not passing, and stopped.
+    if (p.mustUnlap || (p.localYellow && p.ahead?.cedes)) {
       this.setState('OVERTAKE');
       const lineOffset = this.lineAtNode(track.indexAt(s));
       this.targetLateral = clamp(-Math.sign(lineOffset || 1) * halfWidth * 0.6, -halfWidth, halfWidth);
@@ -1971,9 +1979,13 @@ export class AIVehicleController {
       // and drove past the player, who was held to it. So it is planned, by the
       // function that holds the player.
       const { ceilingMs } = neutralisedPlan(speed, (d) => this.speedTargetAt(car, s + d, p), limit);
-      targetSpeed = Math.min(targetSpeed, ceilingMs);
+      // From the speed the car has when the boards come on, and down at the rate
+      // the player's limiter manages. All of it at once is a full stop from 270
+      // with nineteen cars behind, and at Suzuka five of them hit each other.
+      this.neutralMs = Math.max(ceilingMs, (this.neutralMs || Math.max(speed, ceilingMs)) - NEUTRAL_ARRIVAL_MS2 * dt);
+      targetSpeed = Math.min(targetSpeed, this.neutralMs);
       // ...and held by the limiter in the car, like the player's.
-      if (!inLane) limiterMs = ceilingMs;
+      if (!inLane) limiterMs = this.neutralMs;
 
       // STATION-KEEPING, from the same shared rule the player's assist uses.
       // Measured at a wet Monza before it existed, the leader's gap to the
@@ -2000,6 +2012,7 @@ export class AIVehicleController {
     }
 
     this.controls.speedLimitMs = limiterMs;
+    if (!limiterMs) this.neutralMs = 0;
 
     // NOBODY PASSES.
     //
@@ -2021,7 +2034,7 @@ export class AIVehicleController {
     // exactly the speed of the car in front, not a fraction of it. An earlier
     // version targeted 92% of the car ahead unconditionally; over nineteen cars
     // that is a factor of five, and the back of the train crawled at 65 km/h.
-    if (p.localYellow && !p.mustUnlap && p.ahead !== null &&
+    if (p.localYellow && !p.mustUnlap && p.ahead !== null && !p.ahead.cedes &&
         p.ahead.gapM < NO_PASS_HOLD_M &&
         // You do not queue behind a car that has stopped racing. A driver going
         // round a spun or crawling car is not overtaking it in any sense a
@@ -2037,7 +2050,7 @@ export class AIVehicleController {
       if (hold < targetSpeed) {
         targetSpeed = hold;
         // In thirty metres is too late at a walking pace: it rolled past.
-        shedOverM = clamp(p.ahead.gapM, 4, 30);
+        if (speed < 20) shedOverM = clamp(p.ahead.gapM, 4, 30);
       }
     }
 

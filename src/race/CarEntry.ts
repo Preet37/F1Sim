@@ -299,6 +299,9 @@ export class CarEntry {
    * — which converts it to a penalty — or the moment either car's race ends.
    */
   cedePositionTo = -1;
+  /** Who was last handed a place back by this car, and when: that pass was an order, not an offence. */
+  cededTo = -1;
+  cededAt = 0;
   /** Session time by which `cedePositionTo` must have been satisfied. */
   cedeDeadline = 0;
 

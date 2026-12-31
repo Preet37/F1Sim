@@ -36,6 +36,9 @@ function run(circuit: string, seed: number, slow: number, regime: Regime): void 
   const view = { ...me.perception };
   const before = new Map<string, number>();
   let since = -1, staged = -1, onMe = 0, among = 0, pit = 0, mine = 0, t = 0, myV = 0, theirV = 0, n = 0;
+  /** When each car last stood still, near enough: that one has spun, and may be driven round. */
+  const stood = new Map<unknown, number>();
+  let spins = 0, back = 0;
   const notes: string[] = [];
   /** Speed by hundred metres of road, of cars with nobody close in front: the player's and the field's. */
   const road = new Map<number, { you: [number, number]; field: [number, number] }>();
@@ -62,6 +65,10 @@ function run(circuit: string, seed: number, slow: number, regime: Regime): void 
     if (wreck && e.time - staged > HOLD_S + 5) break;
     if (rc.neutralisation !== regime) { since = -1; before.clear(); continue; }
     if (since < 0) since = e.time;
+    for (const x of e.cars) if (!x.retired && !x.inPitLane && x.physics.speedMs < 3.5) {
+      if (e.time - (stood.get(x) ?? -99) > 5) spins++;
+      stood.set(x, e.time);
+    }
     // The first seconds belong to whoever was already alongside.
     if (e.time - since < 6) continue;
     t += PHYSICS_DT;
@@ -85,6 +92,9 @@ function run(circuit: string, seed: number, slow: number, regime: Regime): void 
       const was = before.get(key); before.set(key, Math.sign(d));
       if (was !== undefined && was !== Math.sign(d)) {
         const winner = d > 0 ? a : b, loser = d > 0 ? b : a;
+        if (e.time - (stood.get(loser) ?? -99) < 5) continue;
+        // A place handed back by order is counted, and there may be one or two of those, not one a second.
+        if (loser.cedePositionTo === winner.index || (loser.cededTo === winner.index && e.time - loser.cededAt < 3)) { back++; continue; }
         if (loser === me) onMe++; else if (winner === me) mine++; else among++;
         notes.push(`      ${(e.time - since).toFixed(0)}s ${winner === me ? 'YOU' : winner.driver.id} ${(winner.physics.speedMs * 3.6).toFixed(0)} km/h past ${loser === me ? 'YOU' : loser.driver.id} ${(loser.physics.speedMs * 3.6).toFixed(0)} km/h, line ${(e.track.targetSpeed[e.track.indexAt(loser.s)] * 3.6).toFixed(0)}, s ${loser.s.toFixed(0)}, lat ${winner.lateral.toFixed(1)}/${loser.lateral.toFixed(1)}`);
       }
@@ -94,15 +104,15 @@ function run(circuit: string, seed: number, slow: number, regime: Regime): void 
   for (const { you, field } of road.values()) if (you[1] && field[1]) { yours += you[1] / you[0]; theirs += field[1] / field[0]; }
   const slower = yours / theirs;
   // Half a throttle is a slow driver, and slow is what it should be.
-  const fail = onMe + among > 0 || pit > 0 || t < 60 || (slow === 1 && Math.abs(slower - 1) > 0.08);
+  const fail = onMe + among > 0 || back > 4 || pit > 0 || t < 60 || (slow === 1 && Math.abs(slower - 1) > 0.08);
   if (fail) bad++;
-  console.log(`  ${fail ? 'FAIL' : 'ok  '} ${regime.padEnd(10)} ${circuit.padEnd(12)} seed ${seed} throttle ${slow}: ${t.toFixed(0)} s, P${me.position}; past you ${onMe}, by you ${mine}, others ${among}; you ${(myV / n * 3.6).toFixed(0)} km/h, field ${(theirV / n * 3.6).toFixed(0)}, same road x${slower.toFixed(2)}${pit ? `; PIT LIMITER on the road ${pit.toFixed(0)} s` : ''}`);
+  console.log(`  ${fail ? 'FAIL' : 'ok  '} ${regime.padEnd(10)} ${circuit.padEnd(12)} seed ${seed} throttle ${slow}: ${t.toFixed(0)} s, P${me.position}; past you ${onMe}, by you ${mine}, others ${among}, handed back ${back}, stopped ${spins}; you ${(myV / n * 3.6).toFixed(0)} km/h, field ${(theirV / n * 3.6).toFixed(0)}, same road x${slower.toFixed(2)}${pit ? `; PIT LIMITER on the road ${pit.toFixed(0)} s` : ''}`);
   if (VERBOSE) for (const x of notes) console.log(x);
 }
 
 const only = process.env.CIRCUIT, sort = process.env.REGIME as Regime | undefined, one = process.env.RUN?.split(',').map(Number);
 console.log('\nNOBODY PASSES UNDER A VSC OR A SAFETY CAR');
-for (const c of only ? [only] : ['monaco', 'singapore', 'hungaroring', 'monza']) {
+for (const c of only ? [only] : ['monaco', 'zandvoort', 'suzuka', 'monza']) {
   for (const [seed, throttle] of one ? [one] : [[4, 1], [11, 1], [4, 0.5]]) for (const r of sort ? [sort] : (['vsc', 'safety-car'] as const)) run(c, seed, throttle, r);
 }
 console.log(bad ? `\n${bad} of the runs had somebody passed, or held to another pace` : '\nall good');
