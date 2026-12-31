@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SAFE_COLOURS } from './Comfort';
-import { crewMaterial, standingCrew } from './CrewBody';
-import { CREW_BUILD_STOCK, CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, makeCrewJoints, poseCrew } from './CrewFigure';
+import { crewArm, crewMaterial, standingCrew } from './CrewBody';
+import { CREW_BUILD_STOCK, CREW_DETAIL_HIGH, CREW_DETAIL_LOW, POSTURES, makeCrewJoints, poseCrew, type CrewDetail, type CrewJoints } from './CrewFigure';
 import { Model } from './Model';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { berths } from '../track/Berths';
@@ -188,19 +188,126 @@ function postGeometry(): THREE.BufferGeometry {
   return m.solidGeometry();
 }
 
-/** One arm up with the flag and the other at the side. */
-const WAVING = { ...POSTURES.stand, armPitch: 1.32, asymArm: 2.4, elbowBend: 0.2, armSpread: 0.14 };
+/** One arm out in front with the flag and the other at the side. */
+const WAVING = { ...POSTURES.stand, armPitch: 0.72, asymArm: 1.25, elbowBend: 0.62, armSpread: 0.2 };
 /** The same in the other hand: the flag is always waved clear of the panels. */
 const waving = (hand: number) => ({ ...WAVING, asymArm: WAVING.asymArm * hand });
 /** Overalls every marshal in the world wears. */
 const OVERALLS = 0xef6a14;
 
-/** A stick and a cloth, which the shader swings and ripples. */
+/** The arm swings from the shoulder and the hand from the wrist, side to side, and the stick with them. Radians. */
+const ARM_SWING = 0.3, HAND_SWING = 0.52, HAND_TIP = 0.2, BEAT = 5.2;
+/** Without a flag the arm hangs. */
+const ARM_DOWN = 0.95;
+/** Radius of the ring the fingers make round the stick, and the length of the hand that stays flat. */
+const FIST_R = 0.03, PALM_M = 0.088;
+/** How far the heel of the hand is up the sleeve. */
+const SLEEVE_M = 0.02;
+/** Where the thumb leaves the hand, and the ring it makes. */
+const THUMB_H = 0.045, THUMB_U = 0.055, THUMB_R = 0.036;
+
+/** What one marshal does with one arm: where it turns, and how the stick lies in the fist. */
+interface Grasp { shoulder: THREE.Vector3; wrist: THREE.Vector3; stick: THREE.Matrix4 }
+
+/**
+ * Shuts one hand of a person who was built with both open, and says where a
+ * stick goes through it. The fingers are wound round a ring in front of the
+ * palm; the stick is the middle of the ring.
+ */
+function grasp(people: THREE.BufferGeometry, detail: CrewDetail, side: 0 | 1, joints: CrewJoints): Grasp {
+  const shoulder = joints.shoulder[side], wrist = joints.hand[side];
+  const { arm, fore } = crewArm(detail, 'staff', side);
+  const at = people.getAttribute('position') as THREE.BufferAttribute, lit = people.getAttribute('normal') as THREE.BufferAttribute;
+  // The hand: along the forearm, across the row of fingers with the thumb on top, and out of the palm. The right palm faces left.
+  const along = wrist.clone().sub(joints.elbow[side]).normalize();
+  const across = new THREE.Vector3(0, 1, 0).addScaledVector(along, -along.y).normalize();
+  const palm = new THREE.Vector3().crossVectors(across, along).multiplyScalar(side === 0 ? 1 : -1);
+  // The hand was made to stop short of the sleeve. It goes up it, in the middle of the cuff.
+  const bare = people.getAttribute('aBare'), skin = (i: number): boolean => fore[i] > 0.5 && bare.getX(i) > 0.5;
+  const mid = (of: (i: number, u: number) => boolean): THREE.Vector3 => {
+    const sum = new THREE.Vector3(), q = new THREE.Vector3();
+    let k = 0;
+    for (let i = 0; i < fore.length; i++) if (of(i, q.fromBufferAttribute(at, i).sub(wrist).dot(along))) { sum.add(q); k++; }
+    return sum.divideScalar(Math.max(k, 1));
+  };
+  let heel = Infinity;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < fore.length; i++) if (skin(i)) heel = Math.min(heel, v.fromBufferAttribute(at, i).sub(wrist).dot(along));
+  const cuff = mid((i, u) => fore[i] > 0.5 && !skin(i) && u > -0.05);
+  const moved = cuff.sub(mid((i, u) => skin(i) && u < heel + 0.03)).addScaledVector(along, -SLEEVE_M);
+  const from = wrist.clone().add(moved);
+  const ring = from.clone().addScaledVector(along, PALM_M).addScaledVector(palm, FIST_R);
+  const limb = new Float32Array(arm.length * 3), p = new THREE.Vector3(), n = new THREE.Vector3(), axis = new THREE.Vector3().crossVectors(along, palm);
+  for (let i = 0; i < arm.length; i++) {
+    p.fromBufferAttribute(at, i);
+    if (skin(i)) at.setXYZ(i, ...p.add(moved).toArray());
+    p.sub(from);
+    const u = p.dot(along), h = p.dot(palm), w = p.dot(across);
+    limb.set([arm[i], fore[i] * THREE.MathUtils.smoothstep(u, -0.2, -0.02), side], i * 3);
+    if (!skin(i)) continue;
+    let turn = 0;
+    if (h > THUMB_H && w > 0 && u < 0.125) {
+      // The thumb comes round the other way and lies over the fingers.
+      turn = -Math.min((h - THUMB_H) / THUMB_R, 2);
+      const r = Math.max(THUMB_R - (u - THUMB_U - (h - THUMB_H) * 0.8), 0.014);
+      p.set(0, 0, 0).addScaledVector(along, THUMB_U + THUMB_R - r * Math.cos(turn)).addScaledVector(palm, THUMB_H - r * Math.sin(turn)).addScaledVector(across, w).add(from);
+    } else if (u > PALM_M) {
+      turn = Math.min((u - PALM_M) / FIST_R, 4.2);
+      const r = Math.max(FIST_R - h * (1 - Math.min(turn, 1) * 0.5), 0.016);
+      p.copy(ring).addScaledVector(along, r * Math.sin(turn)).addScaledVector(palm, -r * Math.cos(turn)).addScaledVector(across, w);
+    } else continue;
+    at.setXYZ(i, p.x, p.y, p.z);
+    lit.setXYZ(i, ...n.fromBufferAttribute(lit, i).applyAxisAngle(axis, turn).toArray());
+  }
+  people.setAttribute('aLimb', new THREE.BufferAttribute(limb, 3));
+  // The cloth flies away from the body.
+  const out = new THREE.Vector3(shoulder.x < 0 ? -1 : 1, 0, 0).addScaledVector(across, -across.x * (shoulder.x < 0 ? -1 : 1)).normalize();
+  const stick = new THREE.Matrix4().makeBasis(out, across, new THREE.Vector3().crossVectors(out, across)).setPosition(ring);
+  return { shoulder: shoulder.clone(), wrist: wrist.clone(), stick };
+}
+const _turn = new THREE.Matrix4(), _step = new THREE.Matrix4(), _tip = new THREE.Matrix4();
+
+/** The same movement the shader gives the arm, for the stick in its hand. */
+function swung(g: Grasp, clock: number, into: THREE.Matrix4): THREE.Matrix4 {
+  const { shoulder: s, wrist: w } = g, beat = clock * BEAT;
+  into.makeTranslation(s).multiply(_turn.makeRotationZ(ARM_SWING * Math.sin(beat))).multiply(_step.makeTranslation(w.x - s.x, w.y - s.y, w.z - s.z));
+  return into.multiply(_turn.makeRotationZ(HAND_SWING * Math.sin(beat - 0.35))).multiply(_tip.makeRotationX(HAND_TIP * Math.sin(beat * 2)))
+    .multiply(_step.makeTranslation(-w.x, -w.y, -w.z)).multiply(g.stick);
+}
+
+/** Moves the arm of a standing marshal, who is otherwise a statue. */
+function waves(cloth: THREE.MeshStandardMaterial, clock: { value: number }, grasps: readonly Grasp[]): void {
+  const base = cloth.onBeforeCompile;
+  cloth.onBeforeCompile = (s, r) => {
+    base.call(cloth, s, r);
+    s.uniforms.uClock = clock;
+    s.uniforms.uShoulder = { value: grasps.map((g) => g.shoulder) };
+    s.uniforms.uWrist = { value: grasps.map((g) => g.wrist) };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', /* glsl */`#include <common>
+        attribute vec3 aLimb;
+        attribute float aWave;
+        uniform float uClock;
+        uniform vec3 uShoulder[2];
+        uniform vec3 uWrist[2];
+        mat3 aboutZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+        mat3 aboutX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+        mat3 armTurn() { return aboutX(${ARM_DOWN.toFixed(2)} * (1.0 - aWave) * aLimb.x) * aboutZ(${ARM_SWING.toFixed(3)} * sin(uClock * ${BEAT.toFixed(2)}) * aWave * aLimb.x); }
+        mat3 handTurn() { return aboutZ(${HAND_SWING.toFixed(3)} * sin(uClock * ${BEAT.toFixed(2)} - 0.35) * aWave * aLimb.y) * aboutX(${HAND_TIP.toFixed(3)} * sin(uClock * ${(BEAT * 2).toFixed(2)}) * aWave * aLimb.y); }`)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = armTurn() * handTurn() * objectNormal;')
+      .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+        int of = int(aLimb.z + 0.5);
+        transformed = uWrist[of] + handTurn() * (transformed - uWrist[of]);
+        transformed = uShoulder[of] + armTurn() * (transformed - uShoulder[of]);`);
+  };
+}
+
+/** A stick and a cloth, which the shader ripples. The hand that holds it does the rest. */
 function flagGeometry(): THREE.BufferGeometry {
   const cloth = new THREE.PlaneGeometry(1.0, 0.76, 8, 3);
   cloth.translate(0.5, 0.82, 0);
   const stick = new THREE.CylinderGeometry(0.014, 0.014, 1.36, 5);
-  stick.translate(0, 0.54, 0);
+  stick.translate(0, 0.56, 0);
   const shaded = ([[cloth, 1], [stick, 0.09]] as const).map(([g, shade]) => {
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(shade), 3));
     return g;
@@ -209,6 +316,8 @@ function flagGeometry(): THREE.BufferGeometry {
   for (const s of shaded) s.dispose();
   return g;
 }
+
+const _flag = new THREE.Matrix4();
 
 export class MarshalPosts {
   readonly root = new THREE.Group();
@@ -222,7 +331,10 @@ export class MarshalPosts {
   /** Which picture each panel shows, and how it blinks: 0 steady, 1 and 2 in turns. */
   private readonly panelCells: THREE.InstancedBufferAttribute;
   private readonly flagCells: THREE.InstancedBufferAttribute;
-  private readonly hands: THREE.Matrix4[] = [];
+  /** Per post: which way round its marshal is, where they stand, and which one of their mesh they are. */
+  private readonly stood: { hand: 0 | 1; at: THREE.Matrix4; n: number }[] = [];
+  private readonly waving: THREE.InstancedBufferAttribute[] = [];
+  private readonly grasps: Grasp[];
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
 
@@ -251,16 +363,16 @@ export class MarshalPosts {
     const flagMat = new THREE.MeshStandardMaterial({
       side: THREE.DoubleSide, roughness: 0.9, vertexColors: true, map: this.atlas, emissive: 0xffffff, emissiveIntensity: 0.0,
     });
-    // Waved in a figure of eight from the hand, the cloth trailing the stick.
+    // The cloth trails the stick.
     useCells(flagMat, this.clock, /* glsl */`
       float far = clamp(position.x, 0.0, 1.1);
-      float beat = uClock * 5.2 - far * 0.55;
-      float swing = 0.95 * sin(beat), tip = 0.35 * sin(beat * 2.0);
+      float beat = uClock * ${BEAT.toFixed(2)};
+      float swing = 0.8 * (sin(beat - far * 0.55) - sin(beat));
       transformed.z += sin(position.x * 5.0 - uClock * 13.0) * 0.11 * far;
       transformed = vec3(
         transformed.x * cos(swing) - transformed.y * sin(swing),
         transformed.x * sin(swing) + transformed.y * cos(swing),
-        transformed.z + tip * length(position.xy));
+        transformed.z);
     `);
     const postMat = wear(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }), low ? 'low' : 'high', { top: 'slabs', panel: [9, 9] });
     this.materials.push(panelMat, postMat, flagMat);
@@ -280,18 +392,23 @@ export class MarshalPosts {
     const cloth = crewMaterial(null, 'staff');
     this.materials.push(cloth);
     const build = { ...CREW_BUILD_STOCK, accentSleeves: false };
-    const reach = [-1, 1].map((hand) => {
+    this.grasps = ([-1, 1] as const).map((hand) => {
       const people = standingCrew([{
         posture: waving(hand), build, team: OVERALLS, at: new THREE.Matrix4(), detail: low ? CREW_DETAIL_LOW : CREW_DETAIL_HIGH,
       }], 'staff');
       this.geometries.push(people);
+      const lit = new THREE.InstancedBufferAttribute(new Float32Array(sectorCount), 1);
+      people.setAttribute('aWave', lit);
+      this.waving.push(lit);
+      const side = hand > 0 ? 1 : 0, joints = poseCrew(waving(hand), makeCrewJoints(), build);
       const mesh = new THREE.InstancedMesh(people, cloth, sectorCount);
       mesh.count = 0;
       mesh.frustumCulled = false;
       this.marshals.push(mesh);
       this.root.add(mesh);
-      return poseCrew(waving(hand), makeCrewJoints(), build).hand[hand > 0 ? 1 : 0].clone();
+      return grasp(people, low ? CREW_DETAIL_LOW : CREW_DETAIL_HIGH, side, joints);
     });
+    waves(cloth, this.clock, this.grasps);
 
     const places = berths(track, world);
 
@@ -344,8 +461,8 @@ export class MarshalPosts {
       const hand = outward > 0 ? 1 : 0;
       const stood = new THREE.Matrix4().compose(new THREE.Vector3(STAND_ASIDE_M, STAND_H, 0).applyMatrix4(m), q, scale);
       const who = this.marshals[hand];
+      this.stood.push({ hand, at: stood, n: who.count });
       who.setMatrixAt(who.count++, stood);
-      this.hands.push(new THREE.Matrix4().compose(reach[hand].clone().applyMatrix4(stood), turned, scale));
 
       for (let p = 0; p < 2; p++) {
         // In front of the wire, on the driver's side of the arms that carry it.
@@ -404,16 +521,20 @@ export class MarshalPosts {
       this.setPanels(i, sig);
       dirty = true;
     }
-    if (!dirty) return;
-    this.panelCells.needsUpdate = true;
-    if (this.panels.instanceColor) this.panels.instanceColor.needsUpdate = true;
+    if (dirty) {
+      this.panelCells.needsUpdate = true;
+      if (this.panels.instanceColor) this.panels.instanceColor.needsUpdate = true;
+    }
+    if (!dirty && this.flags.count === 0) return;
 
     let n = 0;
     for (let i = 0; i < this.count; i++) {
       const cloth = FLAG_COLOUR[this.shown[i]];
       // There is one chequered flag, and it is waved at the line.
-      if (cloth === undefined || (this.shown[i] === 'chequered' && i > 0)) continue;
-      this.flags.setMatrixAt(n, this.hands[i]);
+      const { hand, at, n: who } = this.stood[i], waved = cloth !== undefined && (this.shown[i] !== 'chequered' || i === 0);
+      if (dirty) this.waving[hand].setX(who, waved ? 1 : 0);
+      if (!waved) continue;
+      this.flags.setMatrixAt(n, swung(this.grasps[hand], this.clock.value, _flag).premultiply(at));
       this.flags.setColorAt(n, this.colour.setHex(cloth));
       this.flagCells.setXY(n, CELLS.indexOf(this.shown[i] === 'chequered' ? 'chequer' : 'plain'), 0);
       n++;
@@ -421,13 +542,16 @@ export class MarshalPosts {
     this.flags.count = n;
     this.flags.visible = n > 0;
     this.flags.instanceMatrix.needsUpdate = true;
+    if (!dirty) return;
+    for (const w of this.waving) w.needsUpdate = true;
     this.flagCells.needsUpdate = true;
     if (this.flags.instanceColor) this.flags.instanceColor.needsUpdate = true;
   }
 
   /** Where the marshal at this post holds a flag, in the world. */
   handAt(post: number, into: THREE.Vector3): THREE.Vector3 {
-    return into.setFromMatrixPosition(this.hands[post]);
+    const { hand, at } = this.stood[post];
+    return into.setFromMatrixPosition(this.grasps[hand].stick).applyMatrix4(at);
   }
 
   dispose(): void {
