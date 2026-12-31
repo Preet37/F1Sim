@@ -63,7 +63,8 @@ export function loadCompany(guests: readonly Guest[], first = 0): Company {
   };
 
   const ready = Promise.all(guests.map(async (guest, n) => {
-    const who = PRESS[(first + n) % PRESS.length], actor = await loadActor(who, { seed: `${who} ${first + n}` });
+    const who = PRESS[(first + n) % PRESS.length], actor = await loadActor(who, { seed: `${who} ${first + n}` }).catch(() => null);
+    if (!actor) return; // One face fewer at the back is no reason to call the whole thing off.
     if (gone) { actor.dispose(); return; }
     const r = seeded(who + n), o: One = { guest, actor, r, usual: USUAL[(first + n) % USUAL.length], at: new THREE.Vector3(guest.at[0], 0, guest.at[1]), next: 1 + r() * 5, back: 0, owes: 0, heads: r() < 0.5 ? 'up' : 'down', mate: null, leg: 0 };
     actor.object.position.copy(o.at); actor.object.rotation.y = guest.turn; actor.feel(o.usual);

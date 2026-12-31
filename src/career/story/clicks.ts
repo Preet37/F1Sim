@@ -98,7 +98,6 @@ export const CLICKS: CareerEvent[] = [
   {
     id: 'clicks-school', arc: 'clicks', title: 'Lesson one', speaker: 'sparring', mood: 'proud', phase: 'post', place: 'paddock', chapter: true, ends: true,
     when: { after: { 'clicks-thumb': true }, chose: { 'clicks-impact': [0] }, delay: 1 },
-    facts: ['matescore'],
     recall: LAST_LAP,
     text: 'And I’ve still got a job. On Monday they put me in charge of both simulators. No more clicks. I get to teach. I want the new lot to see what happens when you let a driver win. Will you talk them through a lap? Your pick.',
     choices: [
@@ -113,7 +112,6 @@ export const CLICKS: CareerEvent[] = [
   {
     id: 'clicks-key', arc: 'clicks', title: 'Half a saloon car', speaker: 'sparring', mood: 'quiet', phase: 'post', place: 'garage', chapter: true, ends: true,
     when: { after: { 'clicks-thumb': true }, chose: { 'clicks-impact': [1] }, delay: 1 },
-    facts: ['matescore'],
     recall: LAST_LAP,
     text: 'And I’ve left the simulator job. I handed in my pass this morning. They’ve put a computer in the blue car. I’m still cross you let me walk into that office on my own. Thing is, I need a second driver for the winter series. Somebody I can call an idiot to their face. Fancy half a saloon car?',
     choices: [
