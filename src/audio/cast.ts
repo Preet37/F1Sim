@@ -41,6 +41,8 @@ export interface VoiceSpec {
   kbps: number;
   /** How much of the voice goes into the file at a time, thousandths of a second. Longer is smaller. */
   frame: 20 | 40 | 60;
+  /** Kept larger than others in a career: a hoarse voice squeezed as small as the rest is mud. */
+  career?: Readonly<Pick<VoiceSpec, 'kbps' | 'frame'>>;
 }
 
 const st = (speed: number, pitch: number, range: number, gain = 0): Style => ({ speed, pitch, range, gain });
@@ -173,7 +175,7 @@ export const CAST = {
   /** Twenty-four, and never had to ask twice. */
   rory: { mix: { am_eric: 0.6, am_fenrir: 0.4 }, ...SCENE, throat: 1.04, acted: acts('rory', { worried: 'low' }), styles: moods(1.1, 1.05, 1.15) },
   /** Seventy-three. Warm, hoarse, takes his time. */
-  walt: { mix: { am_santa: 0.6, bm_george: 0.4 }, ...SCENE, throat: 0.98, age: 1, acted: acts('walt', { worried: 'low', urgent: 'joy', hard: 'talk' }), styles: moods(0.93, 1, 1.05) },
+  walt: { mix: { am_santa: 0.6, bm_george: 0.4 }, ...SCENE, throat: 0.98, age: 0.3, tilt: 4, career: { kbps: 20, frame: 60 }, acted: acts('walt', { worried: 'low', urgent: 'joy', hard: 'talk' }), styles: moods(0.93, 1, 1.05) },
   /** Level. She is writing it down already. */
   hanne: { mix: { ff_siwis: 0.65, af_kore: 0.35 }, ...SCENE, acted: acts('hanne', { warm: 'talk', proud: 'talk', laugh: 'wry' }), styles: moods(1.04, 0.96, 0.8) },
   /** Every sentence is good news. */

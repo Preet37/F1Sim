@@ -248,6 +248,9 @@ def performed(job: dict, spec: dict) -> tuple:
     """A line that was acted. `act/speak.py` has written it down already, with the time of every sound."""
     with np.load(os.path.join(CACHE, 'acted', script(job, spec) + '.npz')) as f:
         a, phones = f['a'].astype(np.float32) / 32767 * float(f['top']), json.loads(str(f['phones']))
+    if spec.get('tilt'):
+        import speech
+        a = speech.tilt(a, spec['tilt'])
     owner = [i for i, s in enumerate(job['written']) for _ in s]
     assert len(owner) == len(phones), job
     phones = [(c, t0 * RATE, t1 * RATE) for c, t0, t1 in phones]
@@ -280,7 +283,7 @@ def said(mouth, written: list, spec: dict, style: dict) -> tuple:
 
 def recipe(job: dict, spec: dict, written: list, version: int) -> str:
     if job.get('acted'):
-        size = {k: spec[k] for k in SIZE}
+        size = {k: spec[k] for k in (*SIZE, 'tilt') if k in spec}
         return digest(script(job, spec), size, spec['styles'][job['style']].get('gain', 0), [bool(p.get('clip')) for p in job['parts']],
                       bool(job.get('mouth')))
     voice = {k: v for k, v in spec.items() if k not in ('styles', 'acted')}
@@ -379,7 +382,7 @@ def main() -> None:
     for j in jobs:
         for size in ('headset', 'career'):
             if j.get(size):
-                voices.setdefault(j['voice'] + '+' + size, {**voices[j['voice']], **listed[size]})
+                voices.setdefault(j['voice'] + '+' + size, {**voices[j['voice']], **listed[size], **voices[j['voice']].get(size, {})})
                 j['voice'] += '+' + size
     if o.list:
         jobs = own_list(o.list, o.pack, voices)
