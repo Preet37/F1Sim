@@ -280,6 +280,8 @@ export function roomWasDenied(roomM: number): boolean {
  * rather than a paraphrase.
  */
 export type Offence =
+  /** Moving on the grid before the lights go out. */
+  | 'JUMP START'
   /** ISC Appendix H Art. 2.5.5e: let the car lapping you past. */
   | 'IGNORING BLUE FLAGS'
   /**
@@ -358,6 +360,8 @@ export function tariffSeconds(offence: Offence, severity: number): 5 | 10 {
     // A collision that ended someone's race is not the same offence as a rub at
     // the hairpin. 0.6 of `RaceEngine`'s severity is a 7.2 m/s closing speed,
     // which is the point at which bodywork comes off rather than scuffing.
+    case 'JUMP START':
+      return 5;
     case 'CAUSING A COLLISION':
       return severity >= 0.6 ? 10 : 5;
     // Running a driver off the road is the one on this list that is squarely a

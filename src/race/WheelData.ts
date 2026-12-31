@@ -98,6 +98,7 @@ export function tyreHeat(tyre: TireState): TyreHeat {
 
 /** The lap in progress against the driver's best, seconds, or null with no best to go by. */
 export function lapDeltaS(engine: RaceEngine, car: CarEntry): number | null {
+  if (!engine.started) return null;
   // Against a lap that was written down, place by place, there is nothing to guess.
   const gap = ghostOf.get(car)?.gap();
   if (gap != null) return gap;

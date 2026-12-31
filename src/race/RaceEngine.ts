@@ -98,6 +98,12 @@ export interface SessionConfig {
   playerIndex: number;
   /** Cars start from a standing grid rather than rolling out of the pits. */
   standingStart: boolean;
+  /** A slow lap behind the leader first, and then the lights. */
+  formationLap?: boolean;
+  /** Moving before the lights go out is possible, and costs five seconds. */
+  jumpStarts?: boolean;
+  /** Races are stopped when a safety car is not enough. On unless this is false. */
+  redFlags?: boolean;
   /**
    * Cars begin stationary in their garages and must leave down the pit lane
    * under the speed limiter.
@@ -519,6 +525,9 @@ const PART_MOUNT_HEIGHT_M: Record<BodyPartId, number> = {
  * light when there is a car in the fast lane, which is the one part of a stop
  * that genuinely cannot be known in advance.
  */
+/** How often a computer driver goes before the lights do. About one start in twenty has one. */
+const AI_JUMPS = 0.0025;
+
 interface PitBoxState {
   result: PitStopResult | null;
   /** Seconds since the car came to rest in the box. */
@@ -718,6 +727,12 @@ export class RaceEngine {
     return clamp(Math.floor(this.startSequenceS - this.startLights), 0, 5);
   }
   started = false;
+  /** The slow lap before the race. `started` is still false: the race has not. */
+  formation = false;
+  /** How often the field has been put on the grid since the session began, for whoever hides the cut. */
+  lineUps = 0;
+  private formationHomeS = 0;
+  private readonly beforeFormation: { fuel: number; front: number; rear: number; warm: number }[] = [];
 
   /** Cars in classified order. Rebuilt each timing tick, never reallocated. */
   readonly standings: CarEntry[] = [];
@@ -1196,6 +1211,14 @@ export class RaceEngine {
       this.startLights = this.startSequenceS;
       this.drawStarts();
       this.started = false;
+      this.raceControl.raceLaps = this.config.laps || this.track.def.raceLaps;
+      this.raceControl.redFlags = this.config.redFlags ?? true;
+      if (this.config.formationLap && this.config.kind === 'race') {
+        this.formation = true;
+        this.formationHomeS = 0;
+        for (const car of field) car.parading = true;
+        this.raceControl.beginFormation(this.time);
+      }
       return;
     }
 
@@ -1607,7 +1630,8 @@ export class RaceEngine {
     this.updatePitWalls(dt);
 
     // Start lights.
-    if (!this.started) {
+    if (this.formation) this.watchFormation(dt);
+    else if (!this.started) {
       this.startLights -= dt;
       if (this.startLights <= 0) {
         this.started = true;
@@ -1675,7 +1699,7 @@ export class RaceEngine {
       }
 
       // Before the lights go out nobody moves.
-      if (!this.started) {
+      if (!this.started && !this.formation && !this.movesEarly(car, controls)) {
         this.holdOnGrid(car);
         continue;
       }
@@ -1697,7 +1721,7 @@ export class RaceEngine {
         );
       } else {
         const since = this.time - this.lightsOutAt;
-        if (since < car.reactionS) { car.appliedControls.throttle = 0; car.appliedControls.brake = 1; }
+        if (this.started && since < car.reactionS) { car.appliedControls.throttle = 0; car.appliedControls.brake = 1; }
         else if (since < 6 && car.physics.speedMs < 45) car.appliedControls.throttle *= car.launchShare;
         this.applyCedeInstruction(car, car.appliedControls);
       }
@@ -1735,7 +1759,7 @@ export class RaceEngine {
 
       car.damage.applyWear(dt, car.physics.surface, car.physics.speedMs, car.physics.rpmFraction);
       if (car.physics.plankLoad > 0.15) car.damage.scrape(car.physics.plankLoad * car.physics.speedMs * dt * FLOOR_FILED_PER_M);
-      const trouble = this.mishaps.step(car, dt, this.weather.airTempC, this.debris.piles);
+      const trouble = this.formation ? null : this.mishaps.step(car, dt, this.weather.airTempC, this.debris.piles);
       if (trouble && this.config.kind !== 'practice') {
         this.raceControl.log(car.driver.code + ': ' + trouble.kind, trouble.kind === 'puncture' ? 'critical' : 'info',
           this.time, car.index, { feed: 'team', team: trouble });
@@ -1752,6 +1776,7 @@ export class RaceEngine {
       this.updateSectorTiming(car);
       this.updatePitLane(car, dt);
 
+      if (this.formation) { if (car.damage.worst().health < 0.999) car.damage.repair(); continue; }
       if (crossedLine) this.onCrossLine(car);
       this.checkReliability(car, dt);
       if (car.isPlayer) {
@@ -1783,7 +1808,7 @@ export class RaceEngine {
     }
 
     // 4. Race control.
-    this.raceControl.update(
+    if (!this.formation) this.raceControl.update(
       dt, this.cars, this.standings, this.time,
       this.config.kind === 'race', this.weather.wetness, this.debris,
     );
@@ -1794,6 +1819,8 @@ export class RaceEngine {
       // come past — Art. 55.14 / B5.13.4c.
       car.holdRacingLine = this.raceControl.lappedCarsWaved && car.lap >= leadLap;
     }
+
+    if (this.raceControl.readyToRestart) this.restartFromGrid();
 
     // 5. Session end.
     this.checkSessionEnd();
@@ -3625,7 +3652,7 @@ export class RaceEngine {
     // neutralised in every other sense. A limiter armed with a cap of zero would
     // stop the car dead.
     if (!this.neutralisationAssist || rc.vscTargetMs <= 0 ||
-        rc.neutralisation === 'none' || car.inPitLane || car.retired || !this.started) {
+        rc.neutralisation === 'none' || car.inPitLane || car.retired || !(this.started || this.formation)) {
       c.speedLimitMs = 0;
       car.neutralLimitMs = 0;
       car.neutralAssist.reset();
@@ -3831,12 +3858,125 @@ export class RaceEngine {
   /** When the lights went out. Long ago, for a session that had none. */
   private lightsOutAt = -1e9;
 
+  /**
+   * Whether this car is on its way before the lights have gone out, which costs
+   * five seconds. Until all five are lit the throttle only revs the engine. A
+   * car with the start held for its driver cannot do it.
+   */
+  private movesEarly(car: CarEntry, c: VehicleControls): boolean {
+    if (car.jumped) return true;
+    if (!this.config.jumpStarts || this.startLightsLit < 5) return false;
+    if (car.isPlayer ? this.playerAids.start || c.throttle < 0.25 || c.brake > 0.3 : this.startLights > -car.reactionS) return false;
+    car.jumped = true;
+    this.raceControl.jumpStart(car, this.time);
+    return true;
+  }
+
+  /** The formation lap is over when the leader is back and the player is, or has had long enough. */
+  private watchFormation(dt: number): void {
+    // On the first step, because the tyres to start on are chosen after the cars are put here.
+    if (this.beforeFormation.length === 0) this.noteBeforeFormation();
+    let lead = 0;
+    for (const car of this.participants) lead = Math.max(lead, car.totalDistance);
+    if (lead < this.track.length - 30) return;
+    this.formationHomeS += dt;
+    const me = this.playerCar;
+    if (me && me.totalDistance < this.track.length - 160 && this.formationHomeS < 20) return;
+    this.endFormation();
+  }
+
+  private noteBeforeFormation(): void {
+    for (const { physics: p } of this.participants) this.beforeFormation.push({ fuel: p.fuelL, front: p.frontTires.wear, rear: p.rearTires.wear, warm: p.rearTires.tempC });
+  }
+
+  /** Straight to the lights. The driver may ask for this at any time. */
+  endFormation(): void {
+    if (!this.formation) return;
+    if (this.beforeFormation.length === 0) this.noteBeforeFormation();
+    this.formation = false;
+    for (const [i, car] of this.participants.entries()) {
+      // Weaving about has kept the tyres warm, and that is all the lap did to the car.
+      const had = this.beforeFormation[i], p = car.physics;
+      p.fuelL = had.fuel;
+      p.frontTires.fit(car.compound, Math.max(had.warm, p.frontTires.tempC));
+      p.rearTires.fit(car.compound, Math.max(had.warm, p.rearTires.tempC));
+      p.frontTires.wear = had.front;
+      p.rearTires.wear = had.rear;
+      this.lineUpAt(car, i, 0);
+    }
+    this.linedUp();
+  }
+
+  /**
+   * After a red flag: everybody still running stands on the grid in the order
+   * the race was stopped in, mended and on fresh tyres, with the laps they had.
+   */
+  private restartFromGrid(): void {
+    const L = this.track.length, laps = this.raceControl.raceLaps;
+    for (const car of this.cars) {
+      if (!car.retired) continue;
+      car.recovery.done = car.recovered = car.cleared = true;
+      this.debris.clearOwner(car.index);
+    }
+    for (const pile of [...this.debris.piles]) this.debris.clearOwner(pile.ownerIndex);
+    const order = this.raceControl.stoppedOrder.map((i) => this.cars[i]).filter((c) => !c.retired && !c.sittingOut);
+    const lead = order[0];
+    if (!lead) return;
+    // Whole laps down, by distance: whoever had not reached the line yet when the leader crossed it is not a lap down.
+    const top = Math.max(...order.map((c) => c.lap)), far = Math.max(...order.map((c) => c.totalDistance));
+    order.map((car) => Math.floor((far - car.totalDistance) / L)).forEach((down, i) => {
+      const car = order[i];
+      this.lineUpAt(car, i, Math.max(0, top - down));
+      const box = this.pitBox[car.index];
+      box.result = null;
+      box.elapsedS = box.holdS = 0;
+      box.fitting = null;
+      box.wallCalledIn = box.missedBox = false;
+      car.damage.repair();
+      car.physics.spec = car.damage.applyTo(car.physics.baseSpec);
+      this.freshTyres(car, laps);
+    });
+    // Two cars of a row are level, and a tie is settled by who was ahead before.
+    const was = this.raceControl.stoppedOrder;
+    this.standings.sort((x, y) => was.indexOf(x.index) - was.indexOf(y.index));
+    this.linedUp();
+  }
+
+  /** New tyres while the race is stopped. They are the planned stop if that was nearly due, and a bonus if it was not. */
+  private freshTyres(car: CarEntry, laps: number): void {
+    const due = car.targetPitLap > 0 && car.targetPitLap - car.lap <= Math.max(2, (laps - car.lap) * 0.3);
+    const wet = isWetCompound(this.compoundForStint(car)) !== isWetCompound(car.compound);
+    const compound = due || wet ? this.compoundForStint(car) : car.compound;
+    car.serviceInBox(compound, 0, this.weather.trackTempC + 40);
+    if (due) {
+      const next = car.plan[Math.min(car.pitStops, car.plan.length - 1)];
+      car.targetPitLap = next && next.pitOnLap > car.lap ? next.pitOnLap : -1;
+    } else car.pitStops--;
+    car.pitCompoundRequest = null;
+    car.pitNoseChangeRequest = null;
+  }
+
+  private lineUpAt(car: CarEntry, i: number, lap: number): void {
+    car.lineUp(this.track, 12 + Math.floor(i / 2) * GRID_ROW_SPACING_M, (i % 2 === 0 ? 1 : -1) * GRID_SIDE_OFFSET_M, lap, this.time);
+  }
+
+  private linedUp(): void {
+    this.raceControl.lineUp(this.cars, this.time);
+    this.startSequenceS = 5 + 0.4 + this.rng.next() * 2.2;
+    this.startLights = this.startSequenceS;
+    this.drawStarts();
+    this.started = false;
+    this.lineUps++;
+    this.updateStandings();
+  }
+
   /** No two drivers get off the line alike, and once in a while one makes a mess of it. */
   private drawStarts(): void {
     const rng = new Rng(this.config.seed ^ 0x51a7);
     for (const car of this.cars) {
       const steady = car.driver.consistency;
       car.reactionS = 0.14 + rng.next() * lerp(0.3, 0.12, steady);
+      car.reactionS = this.config.jumpStarts && !car.isPlayer && rng.next() < AI_JUMPS ? -0.2 : car.reactionS;
       car.launchShare = rng.next() < 0.05 ? 0.72 : lerp(0.86, 1, rng.next() * 0.6 + steady * 0.4);
     }
   }

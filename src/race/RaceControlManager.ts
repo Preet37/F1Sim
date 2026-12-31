@@ -28,7 +28,14 @@ const PIT_ROAD_IN_M = 20;
  */
 
 export type FlagState = 'green' | 'yellow' | 'double-yellow' | 'red' | 'chequered';
-export type NeutralisationState = 'none' | 'vsc' | 'safety-car' | 'sc-ending';
+export type NeutralisationState = 'none' | 'vsc' | 'safety-car' | 'sc-ending' | 'red-flag' | 'formation';
+
+/** Cars standing on the road before it counts as blocked, and how long the field drives slowly before it is stopped. */
+const BLOCKED_CARS = 3, RED_SLOW_S = 24;
+/** An accident this heavy may have broken the barrier, and how often it has. */
+const HEAVY_WRECK = 0.85, BARRIER_CHANCE = 0.3;
+/** A race this near its end, or stopped this often already, is not stopped again. */
+const RED_LAPS_LEFT = 2, MOST_STOPPAGES = 2;
 
 /**
  * Half the car's OVERALL width, over the tyres, in metres.
@@ -1007,6 +1014,9 @@ export class RaceControlManager {
     this.lowVisibility = false;
     this.scWaveLap = -1;
     this.vscGreenIn = -1;
+    this.stoppages = 0;
+    this.stoppedOrder.length = 0;
+    this.inspected.clear();
   }
 
   /** How many marshalling sectors the lap is divided into. */
@@ -1476,6 +1486,16 @@ export class RaceControlManager {
       return;
     }
 
+    if (this.neutralisation === 'red-flag') {
+      this.redTimer = Math.max(0, this.redTimer - dt);
+      return;
+    }
+    const reason = this.reasonToStop(cars, standings);
+    if (reason) {
+      this.beginNeutralisationPeriod(cars);
+      this.stopRace(reason, standings, sessionTime);
+      return;
+    }
     if (this.neutralisation === 'safety-car' || this.neutralisation === 'sc-ending') {
       this.runSafetyCar(dt, cars, standings, sessionTime);
       return;
@@ -1528,6 +1548,95 @@ export class RaceControlManager {
   // -------------------------------------------------------------------------
   // Virtual safety car — Art. 56 / B5.12
   // -------------------------------------------------------------------------
+
+  /** Laps in this race. */
+  raceLaps = Infinity;
+  /** Whether races are stopped at all. A staged moment has its own idea of what happens after a crash. */
+  redFlags = true;
+  /** How often this race has been stopped, and the order it was in when it was. */
+  stoppages = 0;
+  readonly stoppedOrder: number[] = [];
+  private redTimer = 0;
+  private readonly inspected = new Set<number>();
+
+  /** The field has slowed down and everybody who could get back has: they can be lined up again. */
+  get readyToRestart(): boolean { return this.neutralisation === 'red-flag' && this.redTimer <= 0; }
+
+  /**
+   * Why the race has to be stopped, or null. Only where a safety car would not
+   * do: the road is blocked, or a barrier has to be mended before anybody may
+   * pass it at speed.
+   */
+  private reasonToStop(cars: readonly CarEntry[], standings: readonly CarEntry[]): string | null {
+    if (!this.redFlags || this.mostSevere !== 'safety-car' || this.raceFinished || this.stoppages >= MOST_STOPPAGES) return null;
+    const lead = standings[0];
+    if (!lead || lead.lap < 1 || this.raceLaps - lead.lap < RED_LAPS_LEFT) return null;
+    let onRoad = 0;
+    let broken: CarEntry | null = null;
+    for (const car of cars) {
+      if (!car.retired || car.recovered || car.inPitLane || car.sittingOut) continue;
+      if (Math.abs(car.lateral) < this.track.halfWidthAt(car.s) + 1) onRoad++;
+      if (this.inspected.has(car.index)) continue;
+      this.inspected.add(car.index);
+      if (car.wreckSeverity >= HEAVY_WRECK && this.rng() < BARRIER_CHANCE) broken = car;
+    }
+    if (onRoad >= BLOCKED_CARS) return 'the track is blocked';
+    return broken ? 'barrier repairs at ' + (this.track.cornerNameAt(broken.s) || 'the scene of the accident') : null;
+  }
+
+  private stopRace(reason: string, standings: readonly CarEntry[], sessionTime: number): void {
+    this.stoppages++;
+    this.stoppedOrder.length = 0;
+    for (const c of standings) this.stoppedOrder.push(c.index);
+    this.neutralisation = 'red-flag';
+    this.scPhase = 'none';
+    this.safetyCar.reset();
+    this.lappedCarsWaved = false;
+    this.pitExitClosed = false;
+    this.redTimer = RED_SLOW_S;
+    this.vscTargetMs = VSC_PACE_MS;
+    this.neutralisedScale = VSC_PACE_SCALE;
+    this.vscGreenIn = -1;
+    this.redFlag(reason, sessionTime);
+  }
+
+  /** The slow lap to the grid. Nobody races, and nothing is judged. */
+  beginFormation(sessionTime: number): void {
+    this.neutralisation = 'formation';
+    this.vscTargetMs = VSC_PACE_MS;
+    this.neutralisedScale = VSC_PACE_SCALE;
+    this.log('Formation lap', 'info', sessionTime);
+  }
+
+  /** Everybody is on the grid. */
+  lineUp(cars: readonly CarEntry[], sessionTime: number): void {
+    const stopped = this.sessionFlag === 'red';
+    this.neutralisation = 'none';
+    this.scPhase = 'none';
+    this.safetyCar.reset();
+    this.vscTargetMs = 0;
+    this.neutralisedScale = 0;
+    this.lappedCarsWaved = false;
+    this.confirmedOrder = [];
+    for (const car of cars) {
+      car.holdUntilLine = false;
+      car.mustUnlap = false;
+      car.cedePositionTo = -1;
+      car.yellowRaised = false;
+      car.deltaSectorIndex = -1;
+      car.deltaSectorTime = 0;
+      car.deltaSectorPartial = true;
+    }
+    if (!stopped) return;
+    this.sessionFlag = 'green';
+    this.sectorFlags.fill('green');
+    this.log('Race to be restarted from the grid', 'info', sessionTime);
+  }
+
+  /** Moved before the lights went out. */
+  jumpStart(car: CarEntry, sessionTime: number): void {
+    this.issueTimePenalty(car, 5, 'JUMP START', 'the grid', sessionTime);
+  }
 
   private deployVirtualSafetyCar(cars: CarEntry[], sessionTime: number): void {
     this.beginNeutralisationPeriod(cars);

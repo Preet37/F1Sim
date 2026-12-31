@@ -1,3 +1,4 @@
+import { wrapDistance } from '../core/MathUtils';
 import { VehiclePhysics, type VehicleControls } from '../physics/VehiclePhysics';
 import { applySetup, baselineSetupFor, specForTeam, type CarSetup } from '../physics/VehicleSpec';
 import {
@@ -392,6 +393,10 @@ export class CarEntry {
   }
   /** Whether the driver has touched the throttle since the lights. Until then a shove from behind is not their stop. */
   pulledAway = false;
+  /** On the formation lap, where nobody is put out of a race that has not begun. */
+  parading = false;
+  /** Off the mark before the lights went out. */
+  jumped = false;
   /** `totalDistance` as the car was placed on the grid. */
   gridDistance = Number.NaN;
   /**
@@ -959,6 +964,33 @@ export class CarEntry {
     return sessionTime - this.lapStartTime;
   }
 
+  /**
+   * Put on a grid slot, `lap` laps into the race. The lap that was being driven
+   * is over without a time, and whatever this car was doing in the pits with it.
+   */
+  lineUp(track: TrackSpline, back: number, side: number, lap: number, sessionTime: number): void {
+    this.placeOnTrack(track, wrapDistance(-back, track.length), side, 0);
+    this.lap = lap;
+    this.totalDistance = lap * track.length - back;
+    this.gridDistance = this.totalDistance;
+    this.distanceAtLastCrossing = this.totalDistance - track.length;
+    this.holdClock(sessionTime);
+    this.currentSectorIndex = 0;
+    this.currentSectors.fill(0);
+    this.currentLapInvalidated = false;
+    this.onOutLap = this.onInLap = false;
+    this.inPitLane = this.inPitBox = false;
+    this.pitBoxTimer = 0;
+    this.blendRemainingM = 0;
+    this.exitByHand = false;
+    this.pitRequested = this.pitEntryRefused = this.pitEntryMissed = this.pitTransitOnly = false;
+    this.perception.pitThisLap = false;
+    this.stuckTimer = this.strandedTotalS = 0;
+    this.stuckAnchorSet = false;
+    this.pulledAway = this.jumped = this.parading = false;
+    this.ai?.onRejoinTrack();
+  }
+
   /** Fits a new set of tyres and adds fuel. */
   serviceInBox(compound: CompoundId, fuelToAddL: number, blanketTempC: number): void {
     this.physics.serviceCar(compound, fuelToAddL, blanketTempC);
@@ -976,7 +1008,7 @@ export class CarEntry {
    *        impact leaves one that has to be lifted and swept up after.
    */
   retire(reason: string, sessionTime: number, wreckSeverity = 0): void {
-    if (this.retired) return;
+    if (this.retired || this.parading) return;
     this.retired = true;
     this.retirementReason = reason;
     this.finishTime = sessionTime;

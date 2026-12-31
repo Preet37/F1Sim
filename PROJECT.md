@@ -205,8 +205,14 @@ Other checks, run again on 30 December on `main`'s code unless a date is given:
 
 Reported by the owner and **not explained**: *"there was somehow a slip at the last corner of the first rcae"*.
 
-Asked for (28 December, a long list) and **not in the game**: red flags (the state exists in `RaceControlManager.ts`, nothing
-sets it), jump starts, a formation lap, a clutch at the start, a track builder. Also Madring as a circuit, mentioned once.
+**Formation lap, jump starts and red flags** are in, for races (`probe:racerules`). `RaceEngine.formation` is the slow lap: `started`
+is still false, nothing is judged and nobody can retire. `endFormation` and `restartFromGrid` both put the field on the grid with
+`CarEntry.lineUp` and run the lights again; `lineUps` tells `src/ui/GridCut.ts` to hide the cut. Race control stops a race only when
+three wrecks block the road or a barrier needs mending, at most twice, and not in the last two laps. Story moments switch it off
+(`config.redFlags`). Jump starts need `config.jumpStarts` and the driving aid `start` off, which it is in Racer and Pro.
+Practice and qualifying are not red-flagged yet, and nobody has recorded words about a stopped race.
+
+Asked for (28 December, a long list) and **not in the game**: a clutch at the start, a track builder. Also Madring as a circuit, mentioned once.
 
 Not looked at since the last graphics work: pit lane, podium and story rooms. Low quality was looked at only at Spa, and
 medium only at Zandvoort.
@@ -547,6 +553,7 @@ Run `npm run` to list. The important ones:
 | `probe:blockage` | A car stopped ON the racing line does not stop the race |
 | `probe:finish` | **The end of a race, both ways round.** §1–3: the field is timed across the Line one car at a time rather than stamped at one instant, and the backmarkers get a window. §4, since #44: and NOBODY RACES AFTER IT — no lap counted, no lap time set, no retirement, and no finisher stamped in a batch instead of timed at the Line. Five races, two of them at a distance where cars are a lap down, because a car that is never lapped cannot exercise the batch test |
 | `probe:pitexit` | Out of the garage with the pit aid on and the foot flat, 180 times on three circuits: nobody is held. The aid waited for a car that stood in its own door waiting for the player, and both stood there until the session ended, one time in six. `CIRCUIT=` picks circuits |
+| `npm run probe:racerules` | The formation lap, a jumped start, and a race that is stopped and restarted |
 | `probe:vscpass` | One speed for everybody under a VSC or a safety car. You at full throttle among nineteen others on four circuits: nobody passes you, you pass nobody, they do not pass one another, and you are as quick as they are over the same road. A place handed back by order is counted, not failed. `CIRCUIT=`, `RUN=seed,throttle`, `REGIME=vsc\|safety-car` and `VERBOSE=1` pick one run |
 | `probe:neutral` | **Rewritten by #10.** The standstill (car-seconds under the engine's own stranded threshold, on clear road, under a neutralisation, at FULL distance), how much of a race is neutralised, and that the safety car is drawn from an interpolated pose on all eleven circuits. It used to be forty minutes of compute that could not report a failure |
 | `probe:stewards` | Staged incident scenarios + verdict distribution |

@@ -281,6 +281,9 @@ export class Commentary {
     const in_ = (c: CarEntry): boolean => watch.running(c);
     if (!watch.racing && engine.config.kind === 'qualifying' && this.qualifying.hear(e)) return;
     switch (e.kind) {
+      case 'formation':
+        void this.welcome();
+        return;
       case 'lights':
         void this.welcome();
         this.add(4, 12, () => (engine.started ? null : [['lights']]));
@@ -288,6 +291,7 @@ export class Commentary {
       case 'go':
         this.calls.length = 0;
         this.add(10, 2, () => [['go']]);
+        if (e.again) return;
         this.add(8, 12, () => {
           const [a, b] = engine.standings;
           if (!a || !b) return null;

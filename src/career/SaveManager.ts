@@ -111,6 +111,8 @@ export interface GameSettings {
   nearCars: boolean;
   /** Two people and a camera on the grid before a race. */
   raceShow: boolean;
+  /** One slow lap before the lights. */
+  formationLap: boolean;
   /** Your best lap driving along with you, in practice and qualifying. */
   ghostCar: boolean;
   /**
@@ -190,6 +192,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   racingLine: true,
   nearCars: true,
   raceShow: true,
+  formationLap: true,
   ghostCar: true,
   aiDifficulty: DEFAULT_AI_DIFFICULTY,
   matchPace: true,
