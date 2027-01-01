@@ -4,6 +4,7 @@ import { getCompound, compoundInk } from '../data/tires';
 import { isOnlySession, liveGapCell } from '../race/Classification';
 import { punctured, type RaceEngine } from '../race/RaceEngine';
 import { NearView } from './NearView';
+import { RevDial } from './RevDial';
 import { ENGINE_HOT_C } from '../race/Mishaps';
 import { PIT_STEPS, pitGuide } from '../race/PitGuide';
 import {
@@ -420,6 +421,8 @@ export class Hud {
   /** The driver has answered the engineer, with either answer. */
   onRadioAnswered: (() => void) | null = null;
 
+  private readonly dial = new RevDial();
+
   constructor(parent: HTMLElement, radio?: TeamRadio) {
     this.root = document.createElement('div');
     this.root.className = 'hud';
@@ -427,6 +430,7 @@ export class Hud {
     this.radio = radio ?? (this.ownRadio as TeamRadio);
     this.build();
     parent.appendChild(this.root);
+    window.addEventListener('pointermove', this.mouseMoved);
     this.unsubscribeRadio = this.radio.addListener((ev) => this.onRadioEvent(ev));
 
     // The HUD is pointer-events:none so it never blocks the driving surface;
@@ -650,6 +654,7 @@ export class Hud {
     // the one element a driver already looks at, which is the least a mode can
     // cost and still be a mode. It sits in the gap under the numeral inside the
     // 58px disc rather than taking a new box, so no other panel moves.
+    wheelRow.append(this.dial.root);
     const gearCol = this.el('hud-gearcol', wheelRow);
     const gearDisc = this.el('hud-geardisc', gearCol);
     this.gear = this.el('hud-gear', gearDisc, 'N');
@@ -1157,6 +1162,7 @@ export class Hud {
       setText(this.damageSummary, trouble);
       setClass(this.damageSummary, 'hud-damagesummary dmg-text-' + (flat >= 0 ? 'critical' : 'worn'));
       this.root.classList.toggle('is-hurt', true);
+      this.root.classList.toggle('car-news', true);
       return;
     }
     const text = band === 'ok'
@@ -1166,6 +1172,7 @@ export class Hud {
     setClass(this.damageSummary, 'hud-damagesummary dmg-text-' + band);
     // On a phone the diagram has the map's place, and only while it has something to say.
     this.root.classList.toggle('is-hurt', band === 'damaged' || band === 'critical');
+    this.root.classList.toggle('car-news', band !== 'ok');
   }
 
   /**
@@ -1281,6 +1288,8 @@ export class Hud {
       this.carNumbers = new Map(engine.cars.map((c) => [c.driver.code, c.driver.raceNumber]));
     }
 
+    this.root.classList.toggle('has-mouse', performance.now() - this.mouseAt < MOUSE_SHOWN_MS);
+
     // --- Speed, gear, rpm -------------------------------------------------
     setText(this.speed, Math.round(p.speedKph).toString());
     const gearLabel = p.inReverse ? 'R'
@@ -1305,6 +1314,8 @@ export class Hud {
       const band = i < 7 ? 'g' : i < 12 ? 'a' : 'r';
       setClass(this.leds[i], 'hud-led led-' + band + (on ? ' on' : ''));
     }
+
+    this.dial.update(frac, limiter && !flashOn, p.spec.redlineRpm);
 
     // --- Wings ------------------------------------------------------------
     const mine = p.drsAvailable && input.wings !== 'auto';
@@ -1331,7 +1342,8 @@ export class Hud {
       setText(this.overrideState, override === 'on' ? 'On' : override === 'used' ? 'Used'
         : override === 'off' ? 'Under 1 second' : this.overrideKey ? 'Hold ' + this.overrideKey : 'Ready');
     }
-    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode + (override === null ? '' : ' has-override'));
+    setClass(this.ersBadge, 'hud-ersbadge ers-' + mode + (override === null ? '' : ' has-override')
+      + (override === 'on' || override === 'ready' ? ' can-override' : ''));
 
     // The brake knob, shown in place of the battery for a moment after a click.
     const bias = p.brakeBiasFront;
@@ -1380,6 +1392,13 @@ export class Hud {
     setText(this.tyreTempRear, TEMP_WORD[tyreHeat(p.rearTires)]);
     setClass(this.tyreTempFront, 'hud-tyretemp ' + tyreHeat(p.frontTires));
     setClass(this.tyreTempRear, 'hud-tyretemp ' + tyreHeat(p.rearTires));
+
+    // The clean screen keeps the car's own boxes away until they have news:
+    // worn or overheated tyres, a stop within a lap, fuel that will not last.
+    const stopSoon = race && player.targetPitLap > 0
+      && player.targetPitLap - currentLap(player, engine.config.laps || engine.track.def.raceLaps) <= 1;
+    this.root.classList.toggle('tyre-news', this.pitSheetOpen || stopSoon || (margin !== null && margin < 0)
+      || [p.frontTires, p.rearTires].some((t) => wearClass(t.wear) !== 'ok' || tyreHeat(t) === 'hot'));
 
     // --- Position and timing ---------------------------------------------
     setStyle(this.teamStripe, 'background',
@@ -1653,7 +1672,8 @@ export class Hud {
     // because the tower was capped at fourteen rows. Eight rows is the leader,
     // the fight and the player; the other twelve can wait for the few seconds
     // a tyre choice takes.
-    const capped = this.pitSheetOpen ? Math.min(fit.rows, PIT_OPEN_ROWS) : fit.rows;
+    const few = !this.cleanNow ? fit.rows : engine.config.kind === 'race' ? CLEAN_ROWS.race : CLEAN_ROWS.timed;
+    const capped = Math.min(fit.rows, few, this.pitSheetOpen ? PIT_OPEN_ROWS : Infinity);
     const shown = squeezed ? 0 : Math.min(standings.length, capped);
     this.ensureRows(shown);
 
@@ -3393,6 +3413,24 @@ export class Hud {
   /** The height of the screen, in the HUD's own pixels. */
   private get tall(): number { return window.innerHeight / this.scale; }
 
+  /**
+   * The clean screen: a dial for the revs, a handful of cars, and the boxes about tyres,
+   * damage and weather only while they have something to say. The full one shows all of it
+   * all the time. Small and touched screens have a layout of their own and keep it.
+   */
+  setClean(on: boolean): void {
+    this.clean = on;
+    this.root.classList.toggle('is-clean', on);
+  }
+  private clean = false;
+  /** The same limits as the block for `.is-clean` in the stylesheet. */
+  private get cleanNow(): boolean {
+    return this.clean && window.innerWidth > 900 && window.innerHeight > 470 && !this.root.classList.contains('is-touch');
+  }
+  /** The buttons come with the mouse, and go when it has been still for a while. */
+  private mouseAt = -1e9;
+  private readonly mouseMoved = (e: PointerEvent): void => { if (e.pointerType === 'mouse') this.mouseAt = performance.now(); };
+
   setVisible(v: boolean): void {
     this.root.style.display = v ? 'block' : 'none';
   }
@@ -3456,6 +3494,10 @@ function wearClass(wear: number): string {
 const CHARGING_W = 4000;
 /** How long the brake balance stays up after a click, ms. */
 const BIAS_SHOWN_MS = 1800;
+/** How long the buttons stay after the mouse last moved, ms. */
+const MOUSE_SHOWN_MS = 2500;
+/** Cars in the running order of the clean screen. A session against the clock is about the whole board. */
+const CLEAN_ROWS = { race: 6, timed: 10 } as const;
 
 /** A tyre temperature, as the driver needs it. */
 const TEMP_WORD: Record<TyreHeat, string> = { hot: 'Hot', cold: 'Cold', ideal: 'Good' };

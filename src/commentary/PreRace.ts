@@ -24,6 +24,8 @@ export interface Beat {
   /** Who the picture is of. */
   car?: CarEntry;
   card?: { title: string; rows: string[] };
+  /** The whole grid, two at a time, over the picture. See `StartingGrid`. */
+  lineUp?: boolean;
 }
 
 /** What the championship says on the morning of the race. */
@@ -127,8 +129,7 @@ export function preRace(engine: RaceEngine, season: SeasonFacts | null, gridNote
     const same = a.driver.teamId === b.driver.teamId;
     out.push({
       say: [...(a === me ? [['show.front.you', f] as const] : []), ...(same ? [['show.front.mates', f] as const] : []), ['show.front', f]],
-      shot: 'front', car: a,
-      card: { title: 'Starting grid', rows: grid.slice(0, 6).map((c, i) => `${i + 1}  ${name(c)}`) },
+      shot: 'front', car: a, lineUp: true,
     });
   }
   const why = reasons(engine, season);

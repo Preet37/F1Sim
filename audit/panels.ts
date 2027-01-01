@@ -516,6 +516,7 @@ window.__panels = {
       hudCar = hudEngine.cars[6];
       hud = new Hud(app);
       hudPrompt = new PitStopPrompt(hud.pitSlot);
+      hud.setClean(new URLSearchParams(location.search).has('clean'));
       hud.setVisible(true);
       hud.setHelpVisible(false);
       hudDriver = new AIVehicleController(hudCar.driver, hudEngine.track, 991, 'hard');

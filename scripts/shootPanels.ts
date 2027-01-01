@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   await server.listen();
   const addr = server.httpServer!.address();
   if (!addr || typeof addr === 'string') throw new Error('vite gave no port');
-  const url = `http://127.0.0.1:${addr.port}/audit/panels.html`;
+  const url = `http://127.0.0.1:${addr.port}/audit/panels.html${process.env.SHOOT_CLEAN ? '?clean' : ''}`;
 
   const browser: Browser = await puppeteer.launch({
     executablePath: chromePath(),
