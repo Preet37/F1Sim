@@ -597,7 +597,7 @@ class ScenePlay {
     p?.actor.feel(l.mood ?? 'plain');
     if (!l.text) { this.words.replaceChildren(); await this.wait(l.van?.hold ?? 2); return; }
 
-    const spoken = await this.voices.get(line) ?? null;
+    const spoken = await this.voiceOf(line);
     if (this.skipping) return;
     if (l.gesture) p?.actor.act(l.gesture);
     this.write(l);
@@ -613,10 +613,19 @@ class ScenePlay {
     if (!this.skipping) await this.wait(0.28);
   }
 
+  /**
+   * The recording of a line. They are all asked for while the scene is made ready, and the
+   * sound may have been asleep just then: a tab in the background, headphones being changed.
+   * So whoever has no voice by their turn is asked for once more.
+   */
+  private async voiceOf(l: Line): Promise<Spoken | null> {
+    return await this.voices.get(l) ?? await this.options.speak?.(l).catch(() => null) ?? null;
+  }
+
   /** Somebody nobody sees, over the loudspeakers. Everybody listens, and the picture is of the room. */
   private async announce(l: Line): Promise<void> {
     this.show(l.shot ?? 'wide', this.scene.there[0], null);
-    const spoken = await this.voices.get(l) ?? null;
+    const spoken = await this.voiceOf(l);
     if (this.skipping) return;
     this.words.replaceChildren();
     el('span', 'scene-who', this.words, l.off!);

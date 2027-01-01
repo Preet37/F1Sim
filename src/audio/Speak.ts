@@ -75,12 +75,14 @@ export class StoryVoices {
    */
   talk(scene: string, who: SpeakerId, actor: string): Speak {
     const lines = talkIn(scene, who, actor);
-    const ready = lines && this.bank.load(lines[0].pack).then((ok) => ok && lines.every((l) => this.bank.has(l.clip)));
+    // Asked every time. It is fetched once, and again if it did not arrive.
+    const ready = async (): Promise<boolean> => !!lines && await this.bank.load(lines[0].pack) && lines.every((l) => this.bank.has(l.clip));
+    void ready();
     const own = this.mine(scene);
     return async (line) => {
       if (line.who === 'you') return own(line);
       const l = lines?.find((x) => x.text === line.text);
-      return l && line.who === actor && await ready && this.awake ? this.say(l.clip, l.text, MANNERS[actor]) : null;
+      return l && line.who === actor && await ready() && this.awake ? this.say(l.clip, l.text, MANNERS[actor]) : null;
     };
   }
 
