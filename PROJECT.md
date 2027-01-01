@@ -4528,6 +4528,18 @@ says RACE"*, *"the lap line is centred at 0.846 and the reference centres it"*, 
 mark is 1.00 of the row and the reference has it at 0.51"* and *"the fastest-lap badge has
 radius 2px and the reference draws a circle"*.
 
+### The starting grid and the clean driving screen
+- **`src/ui/StartingGrid.ts`** is the beat with `lineUp` in the show before a race (`PreRace.ts`, `GridShow.ts`): two
+  drivers at a time in suit and helmet, from `driverPicture`, with the order filling in between them. They are
+  painted one at a time during the beats before it (`prepare`).
+- **`Hud.setClean`** (setting `cleanScreen`, on by default; Settings, View, Driving screen) is a stylesheet block
+  for `.is-clean` at the end of `styles.css` and a dial, `RevDial.ts`. Tyres, damage and weather come up with the
+  classes `tyre-news` and `car-news` or when it is not dry. The buttons come with the mouse. Phones and touch keep
+  their own layout. The dial is in the corner and never in front of the car. `SHOOT_CLEAN=1 npm run shoot:panels`
+  measures it; without that it measures the full screen.
+- **A scene asks for its voices while it loads.** If the sound is asleep just then they all come back empty, so
+  `ScenePlayer.voiceOf` asks again when it is somebody's turn.
+
 ### Career stories — four guests: Neil, Jet, Nell and Mara
 Four stories of five scenes, each by somebody from outside the circle. They came from an experiment
 in another chat, on an older version of the game, and were put together here.

@@ -26,6 +26,7 @@ import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './r
 import { setRubberLine } from './render/SurfaceDetail';
 import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
 import { FinishSequence } from './render/FinishSequence';
+import { StartingGrid } from './ui/StartingGrid';
 import { GridShow } from './render/GridShow';
 import { GridCut } from './ui/GridCut';
 import { preRace, seasonFacts } from './commentary/PreRace';
@@ -498,6 +499,7 @@ class Game {
     // a request written there was erased within eight milliseconds — the player
     // could never pit at all, on any lap, in any session.
     this.hud.setScale(this.settings.hudScale);
+    this.hud.setClean(this.settings.cleanScreen);
     this.hud.onPitPressed = () => this.togglePitRequest();
     this.hud.onMenuPressed = () => this.openPauseMenu();
     this.hud.onDrsHeld = (held) => this.input.touchDrs(held);
@@ -550,13 +552,13 @@ class Game {
       });
     };
     // `touchend` and `click` as well as the press: a phone does not count a touch
-    // that has only just landed as permission. They stay until it is running.
+    // that has only just landed as permission. They stay for good: a computer that slept, or
+    // whose headphones were changed, can leave the sound asleep in the middle of a game.
     const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
-    const unlockOnce = (): void => {
-      if (!this.audio.running) { unlockAudio(); return; }
-      for (const g of gestures) window.removeEventListener(g, unlockOnce);
+    const wakeAudio = (): void => {
+      if (!this.audio.running) unlockAudio();
     };
-    for (const g of gestures) window.addEventListener(g, unlockOnce);
+    for (const g of gestures) window.addEventListener(g, wakeAudio);
 
     // Buttons answer. Everything that is a button, in one place.
     document.addEventListener('click', (e) => {
@@ -3559,6 +3561,15 @@ class Game {
         title: 'View',
         note: 'Where you sit, and how big the numbers are.',
         build: (panel, k) => {
+          k.choice(panel, {
+            name: 'Driving screen',
+            value: s.cleanScreen ? 'clean' : 'full',
+            options: [
+              { id: 'clean', label: 'Clean', note: 'A rev dial, the cars around you and your lap. Tyres, damage and weather only when something is up. Phones keep their own.' },
+              { id: 'full', label: 'Everything', note: 'Every box, all the time.' },
+            ],
+            onChange: (v) => { s.cleanScreen = v === 'clean'; this.hud.setClean(s.cleanScreen); save(); repaint(); },
+          });
           k.choice(panel, {
             name: 'Size of the race display',
             value: String(s.hudScale),
@@ -6757,10 +6768,18 @@ class Game {
     this.hud.setVisible(false);
     // Seen from outside, so the car is drawn whole whatever the player sits in.
     director.setMode('chase');
+    const me = engine.playerCar, { laps } = engine.config;
+    const mine = this.career ? playerHelmet(this.career.state) : me?.driver.id === 'you' ? this.profiles.active?.helmet : undefined;
     this.show = new GridShow({
       host: this.canvas.parentElement ?? document.body,
       engine,
       beats: preRace(engine, this.career ? seasonFacts(this.career, engine.track.def.country) : null, this.gridNote(engine.config)),
+      lineUp: new StartingGrid({
+        cars: [...engine.standings], me: me ?? null,
+        where: engine.track.def.name + (laps > 0 ? ` · ${laps} lap${laps === 1 ? '' : 's'}` : ''),
+        helmet: (c) => (c === me ? mine : undefined) ?? helmetForDriver(c.driver.id),
+        name: (c) => c.driver.lastName || c.driver.firstName,
+      }),
       say: (b) => this.voices.showing(b),
       talking: () => this.voices.talking,
       paused: () => this.clock.paused,

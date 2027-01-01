@@ -163,6 +163,8 @@ export interface GameSettings {
   helpSeen: boolean;
   /** How big everything drawn over the race is. 1 is the designed size, 0 follows the screen. */
   hudScale: number;
+  /** Drive with a dial and a few cars, and the rest only when it has news. See `Hud.setClean`. */
+  cleanScreen: boolean;
   /**
    * Who talks during a session. See `src/commentary/RaceVoices.ts`.
    *
@@ -201,6 +203,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   quickDriver: '',
   helpSeen: false,
   hudScale: 0,
+  cleanScreen: true,
   voices: { ...DEFAULT_VOICES },
   // Copied rather than shared: DEFAULT_SETTINGS is spread into a live settings
   // object, and a shared `profiles` map would let one career's controller

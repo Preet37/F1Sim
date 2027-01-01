@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Beat, ShotKind } from '../commentary/PreRace';
 import { clamp01, lerp, smoothstep, Vec2 } from '../core/MathUtils';
 import type { RaceEngine } from '../race/RaceEngine';
+import type { StartingGrid } from '../ui/StartingGrid';
 import type { CameraShot } from './CameraDirector';
 
 /** A subject is on the screen this long, longer while somebody is talking about it, and never longer than this. */
@@ -10,6 +11,7 @@ const LEAST_S = 3.4, MOST_S = 16, BREATH_S = 0.35;
 const PER_ROW_S = 0.45;
 /** Nothing ends it this soon: that is the press that started the race. */
 const GUARD_S = 0.7;
+const SAID_TOP = 'calc(18px + env(safe-area-inset-top,0px))';
 
 export interface GridShowSpec {
   host: HTMLElement;
@@ -19,6 +21,8 @@ export interface GridShowSpec {
   say(b: Beat): void;
   talking(): boolean;
   paused(): boolean;
+  /** The screen for the beat with `lineUp`. */
+  lineUp: StartingGrid;
   onDone(skipped: boolean): void;
 }
 
@@ -68,14 +72,15 @@ export class GridShow {
     this.card.append(this.title, this.rows);
     const skip = document.createElement('button');
     skip.type = 'button';
-    skip.textContent = 'Skip';
+    skip.textContent = window.matchMedia('(hover: hover)').matches ? 'Skip · Enter' : 'Skip';
     skip.style.cssText = 'position:absolute;right:calc(20px + env(safe-area-inset-right,0px));'
       + 'bottom:calc(20px + env(safe-area-inset-bottom,0px));min-height:44px;padding:10px 22px;border-radius:9px;'
       + 'border:1px solid rgba(255,255,255,0.3);background:rgba(8,10,15,0.7);color:#f4f6f8;font:600 15px system-ui,sans-serif';
-    this.said.style.cssText = 'position:absolute;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translateX(-50%);'
-      + 'width:max-content;max-width:min(760px,86vw);box-sizing:border-box;padding:8px 18px;border-radius:8px;text-align:center;text-wrap:balance;'
+    this.said.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);'
+      + 'width:max-content;box-sizing:border-box;padding:8px 18px;border-radius:8px;text-align:center;text-wrap:balance;'
       + 'background:rgba(8,10,15,0.62);color:#fff;font:500 clamp(15px,1.7vw,20px)/1.35 var(--font-ui, system-ui, sans-serif);opacity:0;transition:opacity .15s';
-    this.root.append(this.card, this.said, skip);
+    spec.lineUp.root.style.display = 'none';
+    this.root.append(spec.lineUp.root, this.card, this.said, skip);
     this.root.addEventListener('click', () => { if (this.t >= GUARD_S && !spec.paused()) this.finish(true); });
     window.addEventListener('keydown', this.onKey, true);
     spec.host.append(this.root);
@@ -103,6 +108,11 @@ export class GridShow {
     const b = this.spec.beats[this.at];
     if (!b) { this.finish(false); return; }
     this.card.style.opacity = b.card ? '1' : '0';
+    this.spec.lineUp.root.style.display = b.lineUp ? '' : 'none';
+    // The words go under the order and not across its title.
+    this.said.style.top = b.lineUp ? 'auto' : SAID_TOP;
+    this.said.style.bottom = b.lineUp ? 'calc(12px + env(safe-area-inset-bottom,0px))' : 'auto';
+    this.said.style.maxWidth = b.lineUp ? 'min(620px, 56vw)' : 'min(760px, 86vw)';
     if (b.card) {
       this.title.textContent = b.card.title;
       this.rows.replaceChildren(...b.card.rows.map((r) => { const d = document.createElement('div'); d.textContent = r; return d; }));
@@ -117,9 +127,10 @@ export class GridShow {
     this.since += step;
     if (this.padPressed() && this.t >= GUARD_S) { this.finish(true); return; }
     this.quiet = this.spec.talking() ? 0 : this.quiet + step;
-    const rows = this.spec.beats[this.at]?.card?.rows.length ?? 0;
-    const least = LEAST_S + Math.max(0, rows - 1) * PER_ROW_S;
-    if (this.since >= MOST_S || (this.quiet >= BREATH_S && this.since >= least)) this.next();
+    const { lineUp } = this.spec, b = this.spec.beats[this.at], rows = b?.card?.rows.length ?? 0;
+    if (b?.lineUp) lineUp.update(this.since); else lineUp.prepare(step);
+    const least = b?.lineUp ? lineUp.seconds : LEAST_S + Math.max(0, rows - 1) * PER_ROW_S;
+    if (this.since >= Math.max(MOST_S, least) || (this.quiet >= BREATH_S && this.since >= least)) this.next();
   }
 
   private padWas = true;

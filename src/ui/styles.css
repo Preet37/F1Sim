@@ -6539,3 +6539,135 @@ table.standings tr.me td.who { font-weight: 700; }
 @media (min-width: 901px) and (min-height: 831px) {
   .hud[data-camera='cockpit'] .hud-damagesvg { width: auto; height: 100px; }
 }
+
+/* ==========================================================================
+   The clean driving screen, `Hud.setClean`. The road, a dial in the corner, a few cars, the lap.
+   Everything else comes up when it has something to say and goes again. Screens that are
+   small or touched keep their own layout: `Hud.cleanNow` holds the same limits.
+   ========================================================================== */
+.hud-dial { display: none; }
+@media (min-width: 901px) and (min-height: 471px) {
+  .hud.is-clean:not(.is-touch) {
+    --dial: 184px;
+    /* Over the mirrors, and under the map. */
+    &[data-mirrors] { --dial: 146px; }
+
+    .hud-gaps, .hud-leds, .tower-fastest, .hud-erslabel { display: none !important; }
+    /* The short running order leaves room for a question with its answers under it. */
+    .hud-radiocard { --radio-h-max: 214px; }
+    .hud-weather.is-dry, &:not(.tyre-news) .hud-carstate, &:not(.car-news) .hud-damage { display: none; }
+
+    /* The lap: the three sectors are three colours now, and the number is the lap. */
+    .hud-timing { width: 196px; padding: 7px 11px 8px; }
+    .timing-sector { padding: 0; height: 5px; border-radius: 3px; }
+    .timing-sectorname, .timing-sectortime { display: none; }
+    .timing-lap { margin-top: 6px; }
+
+    .hud-wheel {
+      top: auto; bottom: calc(10px + var(--safe-b) + var(--floor)); width: var(--dial); gap: 2px; padding: 0;
+      background: none;
+    }
+    .hud-wheelrow { position: relative; display: block; width: var(--dial); height: var(--dial); }
+    .hud-dial { display: block; position: absolute; top: 0; left: 0; width: var(--dial); height: var(--dial); overflow: visible; }
+    .hud-wheelrow::before { content: ''; position: absolute; top: 0; left: 0; width: var(--dial); height: var(--dial); border-radius: 50%; background: radial-gradient(circle, rgba(12, 15, 21, 0.82) 62%, rgba(12, 15, 21, 0.55) 100%); }
+    .hud-gearcol, .hud-speed { position: absolute; left: 0; width: 100%; text-align: center; }
+    .hud-gearcol { top: 24%; display: block; }
+    .hud-geardisc { width: auto; height: auto; background: none; }
+    .hud-gear { font-size: calc(var(--dial) * 0.4); line-height: 0.95; }
+    .hud-gearmode { position: absolute; left: 0; width: 100%; top: calc(var(--dial) * 0.6); font-size: 11px; }
+    .hud-gearmode:not(.manual) { display: none; }
+    .hud-speed { top: 72%; display: flex; flex-direction: column; align-items: center; }
+    .hud-speedvalue { font-size: calc(var(--dial) * 0.147); line-height: 1; min-width: 0; text-align: center; }
+    .hud-speedunit { font-size: 11px; line-height: 1.1; }
+    /* The wings speak up when there is something to press, or while they are open. */
+    .hud-drs { display: none; position: absolute; right: calc(100% + 8px); bottom: 8px; }
+    .hud-drs:is(.drs-armed, .drs-open) { display: block; }
+
+    .hud-ersbadge { padding: 5px 10px 7px; border-radius: 8px; background: rgba(12, 15, 21, 0.82); margin: 0; row-gap: 4px; grid-template-columns: 1fr auto; }
+    .hud-ersbar { height: 6px; }
+    &[data-mirrors] .hud-ersbadge { padding-inline: 7px; column-gap: 4px; }
+    .hud-ersbadge:not(.can-override) .hud-override { display: none !important; }
+
+    .hud-map { top: calc(118px + var(--safe-t)); bottom: auto; width: 150px; height: auto; display: block; padding: 0; background: none; }
+    .map-title { display: none; }
+    .map-holder { aspect-ratio: 1 / 1; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.75)); }
+    .map-road { stroke: rgba(8, 10, 15, 0.55); stroke-width: 5; }
+    &[data-camera='driver'] .hud-map { display: none; }
+
+    .hud-weather { left: calc(232px + var(--safe-l)); right: auto; top: calc(10px + var(--safe-t)); width: auto; }
+    .hud-carstate, &[data-mirrors] .hud-carstate { top: calc(10px + var(--safe-t)); right: calc(216px + var(--safe-r)); }
+    .hud-damage, &[data-mirrors] .hud-damage { top: calc(118px + var(--safe-t)); right: calc(216px + var(--safe-r)); }
+
+    /* For the mouse: the keys do the same, and a still mouse takes them away. */
+    .hud-buttons {
+      top: auto; bottom: calc(10px + var(--safe-b) + var(--floor)); right: calc(var(--dial) + 74px + var(--safe-r));
+      width: 84px; flex-direction: column; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s;
+    }
+    .hud-buttons > .hud-btn { flex: none; height: 32px; }
+    &.has-mouse .hud-buttons { opacity: 1; visibility: visible; }
+  }
+}
+@media (min-width: 1500px) and (min-height: 471px) {
+  .hud.is-clean:not(.is-touch) .hud-weather { left: calc(254px + var(--safe-l)); }
+}
+.dial-back, .dial-red, .dial-fill { fill: none; stroke-width: 11; }
+.dial-back { stroke: rgba(255, 255, 255, 0.15); }
+.dial-red { stroke: rgba(255, 59, 59, 0.5); }
+.dial-fill { stroke: #f1f4f8; }
+.dial-fill.is-near { stroke: #ffb02e; }
+.dial-fill.is-red { stroke: #ff3b3b; }
+.dial-fill.is-dark { stroke: rgba(255, 59, 59, 0.25); }
+.dial-tick { stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.6; }
+.dial-number { fill: #c9d1db; font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+
+/* ==========================================================================
+   The starting grid before a race, `StartingGrid`
+   ========================================================================== */
+.lineup { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr minmax(230px, 25vw) 1fr; background: #0b0d12; color: #fff; font-family: var(--font-ui, system-ui, sans-serif); overflow: hidden; }
+.lineup-side { position: relative; overflow: hidden; }
+.lineup-card { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.55)), repeating-linear-gradient(var(--lean, 62deg), rgba(255, 255, 255, 0.045) 0 2px, transparent 2px 34px), var(--ground); animation: lineup-in-left 0.4s cubic-bezier(0.2, 0.8, 0.25, 1); }
+.is-right .lineup-card { --lean: -62deg; animation-name: lineup-in-right; }
+.lineup-place { position: absolute; top: 3vh; left: 3vw; display: flex; align-items: flex-start; font: 850 min(30vh, 17vw)/0.85 var(--font-display, sans-serif); letter-spacing: -0.05em; color: rgba(255, 255, 255, 0.94); font-variant-numeric: lining-nums; }
+.lineup-tail { font-size: 0.27em; line-height: 1; letter-spacing: 0; margin: 0.12em 0 0 0.3em; }
+.is-right .lineup-place { left: auto; right: 3vw; }
+.lineup-figure { position: absolute; bottom: 0; left: 50%; height: min(86vh, 46vw); aspect-ratio: 576 / 648; transform: translateX(-44%); filter: drop-shadow(0 12px 34px rgba(0, 0, 0, 0.5)); }
+.is-right .lineup-figure { transform: translateX(-56%) scaleX(-1); }
+.lineup-plate { position: absolute; left: 0; right: 0; bottom: 0; padding: 7vh 3vw calc(74px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgba(5, 7, 11, 0.86) 58%); }
+.is-right .lineup-plate { text-align: right; }
+.lineup-team { font-size: clamp(13px, 1.5vw, 20px); font-weight: 600; opacity: 0.85; }
+.lineup-name { font: 850 calc(clamp(18px, 4.1vw, 60px) * var(--fit, 1))/1 var(--font-display, sans-serif); text-transform: uppercase; letter-spacing: -0.01em; white-space: nowrap; }
+.lineup-middle { display: flex; flex-direction: column; padding: calc(3vh + env(safe-area-inset-top, 0px)) 14px calc(66px + env(safe-area-inset-bottom, 0px)); min-height: 0; text-align: center; z-index: 1; box-shadow: 0 0 40px rgba(0, 0, 0, 0.6); }
+.lineup-title { font: 850 clamp(19px, 2.3vw, 34px)/1.05 var(--font-display, sans-serif); text-transform: uppercase; }
+.lineup-where { margin: 5px 0 1.6vh; font-size: clamp(12px, 1.1vw, 15px); color: #aeb8c5; }
+/* Two files, the right one half a place back, as they stand on the road. */
+.lineup-list { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 4px 8px; padding-bottom: 2.2vh; }
+.lineup-slot { position: relative; min-height: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px; border-radius: 5px; border-left: 4px solid transparent; background: rgba(255, 255, 255, 0.05); font-size: clamp(11px, min(2.5vh, 1.5vw), 20px); font-weight: 750; line-height: 1; color: #fff; }
+.lineup-slot:nth-child(even) { top: 2.2vh; }
+.lineup-slot > * { opacity: 0; transition: opacity 0.25s; }
+.lineup-slot.is-in { border-left-color: var(--team); }
+.lineup-slot.is-in > * { opacity: 1; }
+.lineup-slot.is-now { background: rgba(255, 255, 255, 0.17); }
+.lineup-at { min-width: 1.3em; text-align: right; color: #aeb8c5; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lineup-you { margin-left: auto; padding: 2px 5px; border-radius: 3px; background: #ffd23f; color: #17120a; font-size: 0.68em; font-weight: 800; text-transform: uppercase; }
+/* Where the player starts is no secret: that one place is marked from the beginning. */
+.lineup-slot.is-me { outline: 2px solid #ffd23f; outline-offset: -2px; }
+.lineup-slot.is-me > * { opacity: 1; }
+@keyframes lineup-in-left { from { transform: translateX(-9%); opacity: 0; } }
+@keyframes lineup-in-right { from { transform: translateX(9%); opacity: 0; } }
+@media (orientation: portrait) {
+  .lineup { grid-template-columns: 1fr 1fr; grid-template-rows: 42% 1fr; }
+  .lineup-middle { grid-column: 1 / -1; grid-row: 2; }
+  .lineup-side.is-left { grid-column: 1; grid-row: 1; }
+  .lineup-side.is-right { grid-column: 2; grid-row: 1; }
+  .lineup-figure { height: 34vh; }
+  .lineup-place { font-size: 24vw; }
+  .lineup-plate { padding-bottom: 12px; }
+}
+@media (max-height: 470px) {
+  .lineup-middle { padding-bottom: 8px; padding-top: 8px; }
+  .lineup-where { margin-bottom: 4px; }
+  .lineup-list { gap: 2px 6px; }
+  .is-right .lineup-plate { padding-right: 104px; }
+  .lineup-plate { padding-bottom: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .lineup-card { animation: none; } }
