@@ -141,6 +141,13 @@ The places behind them (`public/assets/places/`) are our own, built and lit by
   packed in the npm package `ara3d-data` 1.4.0
 - **Licence:** CC0 1.0 (public domain) — <https://creativecommons.org/publicdomain/zero/1.0/>
 
+## The land on the globe
+
+`public/assets/world/globe.json`, cut and simplified by `scripts/buildGlobe.mjs`.
+
+- **What:** coasts and borders at 1:50m from Natural Earth, which is in the public domain — <https://www.naturalearthdata.com/about/terms-of-use/>
+- **Packed by:** Michael Bostock, npm package `world-atlas` 2.0.2, ISC licence — <https://github.com/topojson/world-atlas>
+
 ## The places in the story
 
 Built and lit by `tools/story/`, which writes `public/assets/story/sets/`: the rooms are our own

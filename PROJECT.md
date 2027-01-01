@@ -4528,6 +4528,13 @@ says RACE"*, *"the lap line is centred at 0.846 and the reference centres it"*, 
 mark is 1.00 of the row and the reference has it at 0.51"* and *"the fastest-lap badge has
 radius 2px and the reference draws a circle"*.
 
+### The globe for picking a track
+- **`src/ui/TrackGlobe.ts`** is on the page for a quick race. It is a flat canvas, not WebGL, and draws only while
+  something turns. Main keeps one (`this.globe`), so that it flies from the circuit before to the one picked.
+  A new circuit needs a line in `PLACES` there; without one it is only in the list below.
+- The pins are for a mouse or a finger. The list below has every circuit, for the keyboard and a controller.
+- The land is `public/assets/world/globe.json`, made by `scripts/buildGlobe.mjs`.
+
 ### The starting grid and the clean driving screen
 - **`src/ui/StartingGrid.ts`** is the beat with `lineUp` in the show before a race (`PreRace.ts`, `GridShow.ts`): two
   drivers at a time in suit and helmet, from `driverPicture`, with the order filling in between them. They are
