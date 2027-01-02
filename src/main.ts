@@ -26,6 +26,7 @@ import { CAMERA_LABELS, CAMERA_MODES, isOnboardMode, type CameraMode } from './r
 import { setRubberLine } from './render/SurfaceDetail';
 import { canFillScreen, fillsScreen, keepOffline, StayAwake, toggleFullScreen } from './render/Screen';
 import { FinishSequence } from './render/FinishSequence';
+import { TrackGlobe } from './ui/TrackGlobe';
 import { StartingGrid } from './ui/StartingGrid';
 import { GridShow } from './render/GridShow';
 import { GridCut } from './ui/GridCut';
@@ -314,6 +315,8 @@ class Game {
   /** Circuit chosen for a one-off session outside career mode. */
   // A daytime circuit first: Bahrain, round one, is a night race.
   private quickCircuitId = 'silverstone';
+  private globe: TrackGlobe | null = null;
+  private takeCircuit: ((id: string) => void) | null = null;
 
   /**
    * The player's car setup, and the circuit it was chosen for.
@@ -2720,16 +2723,17 @@ class Game {
     const pick = this.el('div', 'qr', body);
     const where = this.el('div', 'qr-where', pick);
     const what = this.el('div', 'qr-what', pick);
+    // One globe for as long as the game is open: it turns from the last circuit to this one.
+    const take = (id: string): void => { this.quickCircuitId = id; this.showSessionSelect(quick); };
+    this.takeCircuit = take;
+    const globe = this.globe ??= new TrackGlobe(CIRCUITS, (id) => this.takeCircuit?.(id));
+    where.appendChild(globe.root);
+    globe.show(circuit.id);
     const cards = this.el('div', 'grid-circuits', where);
     for (const [i, c] of CIRCUITS.entries()) {
-      this.circuitCard(cards, c, {
-        selected: c.id === circuit.id,
-        index: i,
-        onClick: () => {
-          this.quickCircuitId = c.id;
-          this.showSessionSelect(quick);
-        },
-      });
+      const card = this.circuitCard(cards, c, { selected: c.id === circuit.id, index: i, onClick: () => take(c.id) });
+      card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') globe.point(c.id); });
+      card.addEventListener('pointerleave', () => globe.point(''));
     }
 
     // The circuit itself, at the size it deserves: this is the decision the

@@ -1,0 +1,39 @@
+/* The globe for picking a track, and the list under it. */
+.globe { position: relative; height: clamp(300px, 50vh, 480px); overflow: hidden; border-radius: var(--card-r); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(120% 90% at 30% 0%, #131c29, #0a0e14 70%); }
+.globe.is-held { cursor: grabbing; }
+.globe-ball { position: absolute; inset: 0; width: 100%; height: 100%; }
+.globe-pins { position: absolute; inset: 0; }
+.globe.is-held .globe-pins { pointer-events: none; }
+.globe-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; cursor: pointer; }
+.globe-pin.is-away { visibility: hidden; }
+.globe-pin.is-over { z-index: 2; }
+.globe-pin.is-chosen { z-index: 3; }
+.globe-dot { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; }
+.globe-dot::before { content: ''; position: absolute; inset: 6.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(8, 12, 18, 0.75); }
+.globe-pin.is-over .globe-dot::before { inset: 5px; }
+.globe-pin.is-chosen .globe-dot::before { inset: 4px; background: var(--act); box-shadow: 0 0 0 2.5px #fff; }
+.globe-pin.is-chosen .globe-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #fff; animation: globe-ring 1.8s ease-out 3; opacity: 0; }
+@keyframes globe-ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.3); opacity: 0; } }
+.globe-name { position: absolute; left: 10px; top: -9px; padding: 0 6px 0 2px; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; color: #fff; text-shadow: 0 0 3px #060a10, 0 0 3px #060a10, 0 1px 6px #060a10; }
+.globe-pin.to-left .globe-name { left: auto; right: 10px; padding: 0 2px 0 6px; }
+.globe-pin.no-name .globe-name { display: none; }
+.globe-pin.is-over .globe-name { display: block; }
+.globe-pin.is-over .globe-name, .globe-pin.is-chosen .globe-name { top: -12px; padding: 0 8px; line-height: 24px; border-radius: 6px; background: #fff; color: #10151c; text-shadow: none; }
+.globe-pin.is-over .globe-name, .globe-pin.is-chosen .globe-name { left: 16px; }
+.globe-pin.to-left.is-over .globe-name, .globe-pin.to-left.is-chosen .globe-name { left: auto; right: 16px; }
+.globe-zoom { position: absolute; right: 10px; bottom: 10px; display: grid; gap: 6px; }
+.globe-zoom button { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: rgba(20, 26, 34, 0.82); color: #fff; font: 600 20px/1 inherit; font-family: inherit; cursor: pointer; }
+.globe-zoom button:hover { background: var(--carbon-3); }
+.globe-zoom button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* One line for each circuit: its shape, its name, where it is. */
+.qr-where .grid-circuits { margin-top: 10px; gap: 6px; }
+.qr-where .circuit-card { flex-direction: row; align-items: center; min-height: 52px; }
+.qr-where .circuit-card .cc-map { flex: none; width: 46px; height: 46px; aspect-ratio: auto; margin: 0 0 0 6px; padding: 5px; }
+.qr-where .circuit-card .cc-map .circuit-art { width: 100%; height: 100%; }
+.qr-where .circuit-card .cc-body { flex: 1; min-width: 0; padding: 4px 8px 4px 4px; }
+.qr-where .circuit-card .cc-name { font-size: 14px; line-height: 1.2; }
+.qr-where .circuit-card .cc-where { margin: 1px 0 0; font-size: 12px; line-height: 1.25; }
+@media (max-width: 1080px) { .globe { height: clamp(240px, 62vw, 400px); max-height: 78vh; } }
+@media (prefers-reduced-motion: reduce) { .globe-pin.is-chosen .globe-dot::after { animation: none; } }
